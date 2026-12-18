@@ -14,9 +14,11 @@ import static org.chromium.chrome.browser.customtabs.CustomTabIntentDataProvider
 import static org.chromium.chrome.browser.customtabs.CustomTabIntentDataProvider.getClientPackageNameFromSessionOrCallingActivity;
 import static org.chromium.chrome.browser.customtabs.CustomTabIntentDataProvider.isTrustedCustomTab;
 
+import android.app.PendingIntent;
 import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
+import android.os.Bundle;
 
 import androidx.browser.customtabs.CustomTabsIntent;
 
@@ -108,6 +110,9 @@ public class IncognitoCustomTabIntentDataProvider extends BrowserServicesIntentD
                                 IntentHandler.EXTRA_INCOGNITO_CCT_CALLER_ID,
                                 IncognitoCctCallerId.OTHER_CHROME_FEATURES));
             }
+            CustomTabIntentDataProvider.populateColorSchemeAndTimeoutExtras(builder, intent);
+            builder.setInternalExtras(
+                    CustomTabsConnection.getInstance().extractInternalExtras(intent));
 
             mDataHolder = builder.build();
         }
@@ -117,7 +122,9 @@ public class IncognitoCustomTabIntentDataProvider extends BrowserServicesIntentD
         assert mDataHolder.mCloseButtonIcon == null;
         mCloseButtonIcon = TintedDrawable.constructTintedDrawable(context, R.drawable.btn_close);
 
-        logFeatureUsage(intent);
+        if (dataHolder == null) {
+            logFeatureUsage(intent);
+        }
     }
 
     private static @CustomTabsUiType int getUiType(Intent intent) {
@@ -354,5 +361,20 @@ public class IncognitoCustomTabIntentDataProvider extends BrowserServicesIntentD
     @Override
     public CustomTabIntentDataHolder getCustomTabIntentDataHolder() {
         return mDataHolder;
+    }
+
+    @Override
+    public @Nullable Integer getTimeoutMinutes() {
+        return mDataHolder.mTimeoutMinutes;
+    }
+
+    @Override
+    public @Nullable PendingIntent getTimeoutPendingIntent() {
+        return mDataHolder.mTimeoutPendingIntent;
+    }
+
+    @Override
+    public @Nullable Bundle getInternalExtras() {
+        return mDataHolder.mInternalExtras;
     }
 }

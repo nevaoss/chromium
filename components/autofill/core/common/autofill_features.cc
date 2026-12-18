@@ -565,18 +565,6 @@ BASE_FEATURE(kAutofillAtMemoryPreviouslyFilled,
 BASE_FEATURE(kAutofillAtMemorySearchStatefulness,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Controls whether contenteditable fields on Android are supported for
-// AtMemory.
-BASE_FEATURE(kAutofillAtMemorySupportContenteditableOnAndroid,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
-// Controls whether <textarea> fields on Android are supported for AtMemory.
-// When enabled, the keyboard accessory is shown on textareas with only the
-// AtMemory entry point, and regular Autofill suggestions are not generated
-// for them.
-BASE_FEATURE(kAutofillAtMemorySupportTextAreaOnAndroid,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
 // If enabled, AtMemory can be triggered with a keyboard shortcut like
 // Ctrl+Space.
 BASE_FEATURE(kAutofillAtMemoryTriggerShortcut,
@@ -919,6 +907,11 @@ BASE_FEATURE_PARAM(int,
                    "autocomplete_label_sensitive_migration_generation",
                    0);
 
+// Kill switch: When enabled, logs character script metrics for stored Autofill
+// profiles on startup.
+BASE_FEATURE(kAutofillLogStoredProfileScriptMetrics,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 // If enabled, add autocomplete suggestions for email fields to the currently
 // shown address suggestions if they are valid email addresses.
 // TODO(crbug.com/506033768): Remove when launched.
@@ -1138,17 +1131,6 @@ BASE_FEATURE(kAutofillShowGmailOtpSuggestions,
 // right after a phone number were misclassified as PHONE_HOME_EXTENSION.
 // TODO(crbug.com/417192418): Clean up when launched.
 BASE_FEATURE(kAutofillStricterPhoneExtensionRegex,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
-// If this feature is enabled, the AddressFieldParser does NOT try to parse
-// address lines once it has found a street name and house number or other
-// combinations of fields that indicate that an address form uses structured
-// addresses. This should be the default in all countries with fully supported
-// structured addresses. However, if a country is not sufficiently modeled,
-// autofill may still do the right thing if it recognizes "Street name, house
-// number, address line 2" as a sequence.
-// TODO(crbug.com/40266693) Remove once launched.
-BASE_FEATURE(kAutofillStructuredFieldsDisableAddressLines,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Enables parsing of fields that combine postal code and city in France,

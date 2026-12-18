@@ -85,7 +85,6 @@
 <translation id="188102464690227119">ટૂલબાર પરના "બાજુની પૅનલમાં Search" બટનમાં નવું આઇકન છે. તમે બાજુની પૅનલમાં Search વડે બ્રાઉઝ કરો ત્યારે પ્રશ્નો પૂછવા માટે તેના પર ક્લિક કરો.</translation>
 <translation id="1896836275755235458">Chromium દ્વારા સ્મૂધ સ્ક્રોલિંગ અને વીડિયોના ફ્રેમ રેટ જેવી બૅકગ્રાઉન્ડ ઍક્ટિવિટી અને વિઝ્યુઅલ ઇફેક્ટને મર્યાદિત કરીને બૅટરીના પાવરની બચત કરવામાં આવે છે. <ph name="BEGIN_LINK" />એનર્જી સેવર વિશે વધુ જાણો<ph name="END_LINK" /></translation>
 <translation id="1900969832270057921">Chromium અપડેટર સેવા</translation>
-<translation id="1911763535808217981">આને બંધ કરવાથી, તમે Chromiumમાં સાઇન ઇન કર્યા સિવાય Gmail જેવી Googleની સાઇટમાં સાઇન ઇન કરી શકશો</translation>
 <translation id="1929939181775079593">Chromium પ્રતિસાદ આપતું નથી. હવે ફરીથી લોંચ કરીએ?</translation>
 <translation id="1933341829955786215">તમારી સંસ્થાના <ph name="MANAGER" /> માટે જરૂરી છે કે તમે Chromiumમાં સાઇન ઇન કરો</translation>
 <translation id="193439633299369377">અપડેટ લાગુ કરવા માટે ChromiumOSને ફરી શરૂ કરવાની જરૂર છે.</translation>
@@ -132,7 +131,6 @@
 <translation id="2361918034042471035">\"<ph name="EXTENSION_NAME" />\" એક્સ્ટેન્શન ઇચ્છે છે કે તમે Chromiumમાં સાઇન ઇન કરો</translation>
 <translation id="236943522426971115">ઍપ માટે બૅકગ્રાઉન્ડમાં Chromium ચલાવવાનું બંધ કરો</translation>
 <translation id="2374216753258219393"><ph name="USER_EMAIL_ADDRESS" /> તરીકે આ એક્સ્ટેન્શનનો ઉપયોગ કરવા માટે, Chromiumમાં સાઇન ઇન કરો.</translation>
-<translation id="2384373936468275798">તમારા એકાઉન્ટની સાઇન ઇન વિગતો જૂની હોવાને કારણે ChromiumOS તમારા ડેટાને સિંક કરી શક્યું નથી.</translation>
 <translation id="2398377054246527950">{NUM_DEVICES,plural, =0{1 HID ડિવાઇસને એક કે વધુ Chromium એક્સ્ટેન્શન દ્વારા ઍક્સેસ કરવામાં આવી રહ્યું હતું}=1{1 HID ડિવાઇસને એક કે વધુ Chromium એક્સ્ટેન્શન દ્વારા ઍક્સેસ કરવામાં આવી રહ્યું છે}one{# HID ડિવાઇસને એક કે વધુ Chromium એક્સ્ટેન્શન દ્વારા ઍક્સેસ કરવામાં આવી રહ્યું છે}other{# HID ડિવાઇસને એક કે વધુ Chromium એક્સ્ટેન્શન દ્વારા ઍક્સેસ કરવામાં આવી રહ્યાં છે}}</translation>
 <translation id="2401032172288869980">આ સાઇટ માટે Chromiumને કૅમેરા અને માઇક્રોફોનની પરવાનગીઓની જરૂર છે</translation>
 <translation id="2403703063067034158">સ્ટાર્ટઅપ દરમિયાન ભૂલ: અન્ય સેટઅપ હાલમાં ચાલી રહ્યું છે, કૃપા કરીને પછીથી પ્રયાસ કરો.</translation>
@@ -151,6 +149,7 @@
 <translation id="2572494885440352020">Chromium હેલ્પર</translation>
 <translation id="2575822587468774919">'છબી વડે શોધ' સુવિધા વડે શોધવા માટે કંઈપણ પસંદ કરો</translation>
 <translation id="2576118232315942160">તમારા બધા ડિવાઇસ પર તમારા પાસવર્ડ અને બીજું ઘણું મેળવવા માટે, Chromiumમાં સાઇન ઇન કરો</translation>
+<translation id="2587622539943955767">Chromium ડાઉનલોડ કરવા અને તમારા Google એકાઉન્ટમાં સાઇન ઇન કરવા માટે તમારા ફોન વડે QR કોડને સ્કૅન કરો.</translation>
 <translation id="2587885422541096572">Chromium વડે શોધવા માટે.</translation>
 <translation id="2592940277904433508">Chromiumનો ઉપયોગ કરવાનું ચાલુ રાખો</translation>
 <translation id="259935314519650377">ડાઉનલોડ કરેલા ઇન્સ્ટૉલરને કૅશ મેમરીમાં સાચવવામાં નિષ્ફળ રહ્યાં. ભૂલ: <ph name="UNPACK_CACHING_ERROR_CODE" />.</translation>
@@ -174,7 +173,6 @@
 <translation id="2819844767470613567">ચેતવણી: Chromium એક્સ્ટેન્શનને તમારો બ્રાઉઝિંગ ઇતિહાસ રેકોર્ડ કરવાથી અટકાવી શકતું નથી. આઇસોલેટેડ મોડમાં આ એક્સ્ટેન્શનને બંધ કરવા માટે, આ વિકલ્પનને નાપસંદ કરો.</translation>
 <translation id="2841525013647267359">આમાંથી અનુવાદ કરો</translation>
 <translation id="2846251086934905009">ઇન્સ્ટૉલ કરવામાં ભૂલ: ઇન્સ્ટૉલર પૂર્ણ થયું નહીં. ઇન્સ્ટોલેશન રદ કરવામાં આવ્યું છે.</translation>
-<translation id="2847479871509788944">Chromium માંથી દૂર કરો...</translation>
 <translation id="2850691299438350830">તમને Chromium પર સલામત રાખે છે અને જ્યારે તમે સાઇન ઇન થયા હો, ત્યારે Googleની અન્ય ઍપમાં તમારી સુરક્ષા બહેતર બનાવવામાં કદાચ ઉપયોગમાં લેવાઈ શકે છે</translation>
 <translation id="2885378588091291677">કાર્ય વ્યવસ્થાપક</translation>
 <translation id="2898830646167954300">તમારા મેનેજ ન કરાતા Gemini આસિસ્ટન્ટ પર પાછા સ્વિચ કરો</translation>
@@ -385,7 +383,6 @@
 <translation id="5346389065299425353">એકથી વધુ ટૅબ, ફાઇલો અને ટૂલ ઉમેરીને તમારી શોધને વધુ ઊંડી બનાવો</translation>
 <translation id="5352264705793813212">Chromiumને તમારા રિવ્યૂ માટે કેટલાક સલામતી સંબંધિત સુઝાવો મળ્યા છે</translation>
 <translation id="5352361688875342522">અન્ય Chromium પ્રોફાઇલ</translation>
-<translation id="535243042947607642">તમારા એકાઉન્ટની સાઇન ઇન વિગતો જૂની હોવાને કારણે ChromiumOS તમારા Google એકાઉન્ટમાં Chromium ડેટા સાચવી શક્યું નથી</translation>
 <translation id="5368118228313795342">વધારાનો કોડ: <ph name="EXTRA_CODE" />.</translation>
 <translation id="5377622451696208284">મનગમતું બનાવવાની સુવિધા મેળવવા માટે, Chromiumમાં વેબ અને ઍપ ઍક્ટિવિટી ઉમેરો</translation>
 <translation id="5382964351116519680">Chromium વડે શોધ ખોલો</translation>
@@ -400,7 +397,6 @@
 <translation id="5460618461609401056">{NUM_TABS,plural, =1{Chromiumનો સુઝાવ છે કે તમારા બ્રાઉઝરની સ્પીડને ધીમી કરી રહ્યું હોય એવા ટૅબને થોભાવી દો}one{Chromiumનો સુઝાવ છે કે તમારા બ્રાઉઝરની સ્પીડને ધીમી કરી રહ્યું હોય એવા ટૅબને થોભાવી દો}other{Chromiumનો સુઝાવ છે કે તમારા બ્રાઉઝરની સ્પીડને ધીમી કરી રહ્યાં હોય એવા ટૅબને થોભાવી દો}}</translation>
 <translation id="5473971139929175403">આ Linux વિતરણ સિસ્ટમ પર Chromium હવે સપોર્ટ કરતું ન હોવાથી કદાચ તે યોગ્ય રીતે કાર્ય ન કરે</translation>
 <translation id="5475924890392386523">Chromium દ્વારા આ ડાઉનલોડ બ્લૉક કરવામાં આવ્યું છે, કારણ કે આ ફાઇલ તમારા વ્યક્તિગત અને સોશિયલ નેટવર્ક એકાઉન્ટને નુકસાન પહોંચાડી શકે છે</translation>
-<translation id="549669000822060376">કૃપા કરીને Chromium, નવીનતમ સિસ્ટમ અપડેટ્સ ઇન્સ્ટોલ કરે ત્યાં સુધી રાહ જુઓ.</translation>
 <translation id="5496810170689441661">Chromium પાસવર્ડમાં ફેરફાર કરવાનો પ્રયાસ કરે છે. આની મંજૂરી આપવા માટે તમારો Windows પાસવર્ડ લખો.</translation>
 <translation id="5524890928877629608">શોધ વિસ્તારના સૌથી ઉપર ડાબા ખૂણે: ડાબી બાજુ <ph name="LEFT" />%, સૌથી ઉપર <ph name="TOP" />%</translation>
 <translation id="5527463683072221100">Chromiumમાં PDFs ખોલો</translation>
@@ -495,7 +491,6 @@
 <translation id="6390800440335263989">ચાલુ રાખવા માટે, Chromiumમાં <ph name="EMAIL" /> તરીકે સાઇન ઇન કરો. આનાથી ખાતરી થાય છે કે તમને તમારી સંસ્થાની પૉલિસીઓ મળી ગઈ છે.</translation>
 <translation id="6400112897226594999">કમ્પ્યૂટરની સ્ક્રીનમાં Chromiumનો લોગો.</translation>
 <translation id="6403826409255603130">Chromium એ એક એવું વેબ બ્રાઉઝર છે જે પ્રકાશની ગતિએ વેબપૃષ્ઠો અને એપ્લિકેશંસને ચલાવે છે. તે ઝડપી, સ્થિર અને ઉપયોગમાં સરળ છે. Google Chromium માં નિર્મિત મૉલવેર અને ફિશીંગ સુરક્ષા સાથે વેબને વધુ સુરક્ષિત રૂપે બ્રાઉઝ કરો.</translation>
-<translation id="6414624068245092115">તમે હંમેશાં તમારા Google એકાઉન્ટમાં Chromiumના ડેટાનો ઉપયોગ કરી શકો અને તેને સાચવી શકો તેની ખાતરી કરવા માટે, આ તમે જ છો તેની ચકાસણી કરો</translation>
 <translation id="642132557830635295">Chromium વધુ ઝડપથી કામ કરે છે અને JavaScriptનો ઉપયોગ કરતી સુવિધાઓ ડિઝાઇન પ્રમાણે કામ કરવી જોઈએ</translation>
 <translation id="6434631832954028336">Search પૅનલ ફરીથી ખોલો</translation>
 <translation id="6436260184216827876">'છબી વડે શોધ' સુવિધા ઉપલબ્ધ નથી. થોડા સમય પછી ફરી પ્રયાસ કરો.</translation>
@@ -526,7 +521,6 @@
 <translation id="665732753414869868">તમારા આસપાસનો 3D નકશો બનાવવા માટે, Chromiumને કૅમેરાની પરવાનગીની જરૂર છે</translation>
 <translation id="6669284030132180248">જો તમે બુકમાર્કને તમારા Google એકાઉન્ટમાં પણ સાચવશો, તો તમે પ્રોડક્ટની કિંમતો Chromiumમાં ટ્રૅક કરી શકશો તેમજ જ્યારે પણ કિંમતમાં ઘટાડો થાય ત્યારે નોટિફિકેશન મેળવશો</translation>
 <translation id="6676384891291319759">ઇંટરનેટ ઍક્સેસ કરો</translation>
-<translation id="668175097507315160">સાઇન ઇનમાં થયેલી ભૂલને કારણે ChromiumOS તમારા ડેટાને સિંક કરી શક્યું નથી.</translation>
 <translation id="6691132793308828750">Chromiumમાંથી આ ઍપનો ડેટા કાઢી નાખો</translation>
 <translation id="6709350901466051922">આ સાઇટ માટે Chromiumને માઇક્રોફોનની પરવાનગીની જરૂર છે</translation>
 <translation id="6712881677154121168">ડાઉનલોડ કરવામાં ભૂલ: <ph name="DOWNLOAD_ERROR" />.</translation>
@@ -589,7 +583,6 @@
 <translation id="7213407614656404070">જ્યારે પણ તમે મેસેજ, દસ્તાવેજો અને અન્ય ઍપમાંની લિંક પર ક્લિક કરો, ત્યારે Chromiumનો ઉપયોગ કરો</translation>
 <translation id="7216228761061470870">જ્યારે તમે ડેસ્કટૉપ પર 'છબી વડે શોધ' સુવિધાનો ઉપયોગ કરો છો, ત્યારે PDFs સહિત પેજનું શીર્ષક, URL અને કન્ટેન્ટ સર્વરને મોકલવામાં આવે છે.</translation>
 <translation id="7223968959479464213">કાર્ય વ્યવસ્થાપક - Chromium</translation>
-<translation id="7226331818892775989">Chromiumની બહારના કન્ટેન્ટ વિશે પૂછો, જેમ કે અન્ય ઍપ અથવા ફાઇલો</translation>
 <translation id="7227958669698166857"><ph name="EXISTING_USER" /> દ્વારા પહેલેથી જ સાઇન ઇન કરવામાં આવ્યું છે. તમારું બ્રાઉઝિંગ અલગ રાખવા માટે, તમારી પોતાની પ્રોફાઇલમાં Chromiumમાં <ph name="USER_EMAIL_ADDRESS" /> તરીકે સાઇન ઇન કરો. તમને તમારા બધા ડિવાઇસ પર તમારી સાચવેલી માહિતી તેમજ બીજું પણ ઘણું મળશે.</translation>
 <translation id="7252276985725323153">ઝટપટ બ્રાઉઝિંગ શરૂ કરો: હવે Windows શરૂ થાય ત્યારે Chromium લૉન્ચ થઈ શકે છે.</translation>
 <translation id="7274695763216404502">પિન કરેલી છે! ટૂલબારમાંથી ફરીથી 'છબી વડે શોધ' સુવિધાનો ઉપયોગ કરો</translation>
@@ -684,7 +677,6 @@ Chromium તમારા સેટિંગને રિકવર શકતુ�
 <translation id="8107060931443639922">આગલી વખતે જ્યારે તમે તમારા <ph name="DEVICE_TYPE" /> પર Chromium ખોલો, ત્યારે તમને કિંમત ટ્રૅક કરવાના અલર્ટ ચાલુ કરવા માટેનો પ્રૉમ્પ્ટ દેખાશે.</translation>
 <translation id="8118331347066725040">'Lens વડે શોધો' માટે પ્રતિસાદ મોકલો</translation>
 <translation id="8130609355518033382">Chromiumને કસ્ટમાઇઝ કરો</translation>
-<translation id="8133124826068723441">તમારા ડોમેન પર સિંકની સુવિધા ઉપલબ્ધ ન હોવાને કારણે ChromiumOS તમારા ડેટાને સિંક કરી શક્યું નથી.</translation>
 <translation id="813913629614996137">પ્રારંભ કરી રહ્યું છે...</translation>
 <translation id="8158143604667288086">તમે બ્રાઉઝ કરો ત્યારે પ્રશ્નો પૂછવા માટે, તમે Chromeમાં Searchને પિન કરી શકો છો</translation>
 <translation id="8161503455832158203">કીબોર્ડ શૉર્ટકટ વડે Chromiumમાં Gemini ખોલો.</translation>
@@ -707,7 +699,6 @@ Chromium તમારા સેટિંગને રિકવર શકતુ�
 <translation id="8310603974518734211"><ph name="USER_NAME" /> તરીકે Chromiumમાં સાઇન ઇન કરવા માટેનો QR કોડ</translation>
 <translation id="8313851650939857356">સ્ટાર્ટઅપ દરમિયાન ભૂલ: <ph name="STARTUP_ERROR" />.</translation>
 <translation id="8318772038038596122">જ્યારે તમારી સંસ્થા <ph name="TIMEOUT_DURATION" /> માટે Chromiumનો ઉપયોગ ન કરે ત્યારે તેને બંધ કરે છે.</translation>
-<translation id="8321888067342493336">છબી તરીકે સાચવો</translation>
 <translation id="8340674089072921962"><ph name="USER_EMAIL_ADDRESS" />, પહેલાં Chromium નો ઉપયોગ કરી રહ્યાં હતાં</translation>
 <translation id="8351551329754447960">Chromiumમાં કૌશલ્યો ચાલુ કરો</translation>
 <translation id="8359544530202147897">તમારા Google એકાઉન્ટ <ph name="ACCOUNT_EMAIL" />માં Chromium ડેટાનો ઉપયોગ કરવાનું ચાલુ રાખવા માટે Chromium અપડેટ કરો</translation>
@@ -751,11 +742,9 @@ Chromium તમારા સેટિંગને રિકવર શકતુ�
 <translation id="8816416449795340678">ઝડપી ઓવરવ્યૂ મેળવવા અને ફૉલોઅપ પ્રશ્નો પૂછવા માટે, આ દસ્તાવેજને Chromiumમાં Gemini સાથે શેર કરો</translation>
 <translation id="8818550178040858407">શું Chromiumમાં સાઇન ઇન કરીએ?</translation>
 <translation id="8826492472752484139">“Password Manager” પર ક્લિક કરો</translation>
-<translation id="8833697763442816810">ChromiumOS સિસ્ટમ</translation>
 <translation id="8852026904190808918">આ ભાષાનો ઉપયોગ Chromiumમાંના મેનૂ, સેટિંગ, અલર્ટ અને અન્ય ટેક્સ્ટ બતાવવા માટે થાય છે</translation>
 <translation id="8862326446509486874">તમારી પાસે સિસ્ટમ-સ્તરનાં ઇન્સ્ટોલ માટે ઉચિત અધિકારો નથી. એડમિન તરીકે ઇન્સ્ટૉલરને ફરીથી ચલાવવનો પ્રયાસ કરો.</translation>
 <translation id="8876044221123442390">Chromium પ્રોફાઇલ ઉમેરો</translation>
-<translation id="8890569919834781711">સાઇન ઇન કરવામાં ભૂલ આવવાને કારણે, ChromiumOS તમારા Google એકાઉન્ટમાં Chromium ડેટા સાચવી શક્યું નથી</translation>
 <translation id="8891709362986793894">તમારી સંસ્થા માટે જરૂરી છે કે તમે Chromiumમાં સાઇન ઇન કરો</translation>
 <translation id="8906384069222226849">Chromium માટે Windows 10 વર્ઝન 1809 અથવા તે પછીનું વર્ઝન આવશ્યક છે.</translation>
 <translation id="8907580949721785412">Chromium પાસવર્ડ્સ બતાવવાનો પ્રયાસ કરી રહ્યું છે. આની મંજૂરી આપવા માટે તમારો Windows પાસવર્ડ લખો.</translation>

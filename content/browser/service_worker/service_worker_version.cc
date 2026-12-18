@@ -335,7 +335,12 @@ ServiceWorkerVersion::ServiceWorkerVersion(
       creator_network_restrictions_id_(creator_network_restrictions_id),
       creator_policies_(creator_policies.Clone()),
       network_restrictions_id_(
-          network_restrictions_id.value_or(base::UnguessableToken::Create())) {
+          network_restrictions_id.value_or(base::UnguessableToken::Create())),
+      storage_partition_(
+          (context_ && context_->wrapper() &&
+           context_->wrapper()->storage_partition())
+              ? context_->wrapper()->storage_partition()->GetWeakPtr()
+              : nullptr) {
   DCHECK_NE(blink::mojom::kInvalidServiceWorkerVersionId, version_id);
   DCHECK(context_);
   DCHECK(registration);
@@ -377,6 +382,20 @@ ServiceWorkerVersion::~ServiceWorkerVersion() {
 
   if (context_) {
     context_->RemoveLiveVersion(version_id_);
+  }
+
+  // Note: `ServiceWorkerNewScriptFetcher` and `ServiceWorkerNewScriptLoader`
+  // hold a `scoped_refptr<ServiceWorkerVersion>`, so
+  // `NetworkRestrictionsWorkerThrottle` cannot register
+  // `network_restrictions_id_` after `~ServiceWorkerVersion()`.
+  // TODO(crbug.com/580435305): Guard `NetworkRestrictionsWorkerThrottle`
+  // registration with an owner `WeakPtr` (or ref-counted RAII handle) so
+  // in-flight `WorkerScriptFetcher` loads cannot register restrictions after
+  // `DedicatedWorkerHost` or `SharedWorkerHost` destruction.
+  if (storage_partition_ &&
+      storage_partition_->HasNetworkRestrictions(network_restrictions_id_)) {
+    storage_partition_->ClearNetworkRestrictionsAfterDelay(
+        {network_restrictions_id_});
   }
 
   embedded_worker_->RemoveObserver(this);
@@ -2323,6 +2342,10 @@ void ServiceWorkerVersion::NavigateClient(const std::string& client_uuid,
     return;
   }
 
+  // Protect `this` across NavigateClient(), which can synchronously activate a
+  // waiting version or run `callback` and drop the last reference to `this`
+  // before NotifyClientNavigated() reads `script_url_`.
+  scoped_refptr<ServiceWorkerVersion> protect(this);
   service_worker_client_utils::NavigateClient(
       url, script_url_, key_, service_worker_client->GetRenderFrameHostId(),
       BuildClientSecurityState(), policy_container_host(), context_,
@@ -2454,6 +2477,10 @@ void ServiceWorkerVersion::OpenWindow(
     return;
   }
 
+  // Protect `this` across OpenWindow(), which can synchronously run `callback`
+  // and drop the last reference to `this` before NotifyWindowOpened() reads
+  // `script_url_`.
+  scoped_refptr<ServiceWorkerVersion> protect(this);
   // TODO(crbug.com/379869738) Remove GetUnsafeValue.
   service_worker_client_utils::OpenWindow(
       url, script_url_, key_, embedded_worker_->embedded_worker_id(),
@@ -3484,6 +3511,10 @@ void ServiceWorkerVersion::OnNoWorkInBrowser() {
     }
   }
   if (context_ && worker_is_idle_on_renderer_) {
+    // Protect `this` because ServiceWorkerRegistration::OnNoWork() can
+    // synchronously activate a waiting version and drop the registration's
+    // reference to `this` before `observers_` are notified.
+    scoped_refptr<ServiceWorkerVersion> protect(this);
     scoped_refptr<ServiceWorkerRegistration> registration =
         context_->GetLiveRegistration(registration_id());
     if (registration) {

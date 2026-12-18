@@ -51,6 +51,7 @@
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_edit_model.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_state_manager.h"
 #include "chrome/browser/ui/omnibox/omnibox_popup_view.h"
 #include "chrome/browser/ui/omnibox/omnibox_tab_helper.h"
 #include "chrome/browser/ui/page_action/page_action_icon_type.h"
@@ -446,6 +447,19 @@ void OmniboxViewViews::Update() {
     // all is unnecessary since the selection will change on regaining focus.
     if (controller()->edit_model()->has_focus()) {
       SelectAll(true);
+    }
+
+    // In Full WebUI mode while kFull is open, the popup's WebUI input is what
+    // the user sees, and reverting the native view doesn't reach it so also
+    // perform a sync.
+    if (IsFullWebUIOmnibox() &&
+        controller()->popup_state_manager()->popup_state() ==
+            OmniboxPopupState::kFull &&
+        location_bar_view_) {
+      if (auto* popup_view = location_bar_view_->GetOmniboxPopupView()) {
+        popup_view->SyncNativeStateToWebUI(/*query_zps=*/false,
+                                           /*show_full_url=*/false);
+      }
     }
   } else {
     // If the text is unchanged, we still need to re-emphasize the text, as the
@@ -2356,6 +2370,23 @@ bool OmniboxViewViews::HandleKeyEvent(views::Textfield* textfield,
       }
       controller()->edit_model()->ClearKeyword();
       return true;
+
+    case ui::VKEY_LEFT:
+    case ui::VKEY_RIGHT:
+    case ui::VKEY_END: {
+      // With the caret at the end, End and the arrow toward the end (Right in
+      // LTR text, Left in RTL text) should accept the additional text.
+      const bool is_rtl = GetTextDirection() == base::i18n::RIGHT_TO_LEFT;
+      const ui::KeyboardCode key_code = event.key_code();
+      const bool moves_to_end =
+          key_code == ui::VKEY_END ||
+          key_code == (is_rtl ? ui::VKEY_LEFT : ui::VKEY_RIGHT);
+      if (moves_to_end && !shift && !control && !alt && !command &&
+          controller()->edit_model()->AcceptAdditionalText()) {
+        return true;
+      }
+      break;
+    }
 
     case ui::VKEY_HOME:
       // The Home key indicates that the user wants to move the cursor to the

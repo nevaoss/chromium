@@ -29,6 +29,7 @@
 #import "google_apis/gaia/gaia_id.h"
 #import "ios/chrome/browser/assistant/coordinator/assistant_container_commands.h"
 #import "ios/chrome/browser/assistant/ui/assistant_container_detent.h"
+#import "ios/chrome/browser/assistant/ui/assistant_container_view_controller.h"
 #import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/fullscreen/public/fullscreen_metrics.h"
 #import "ios/chrome/browser/fullscreen/ui_bundled/test/test_fullscreen_controller.h"
@@ -38,6 +39,7 @@
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_actor_task_store_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_mediator_delegate.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_mediator_event_handler.h"
+#import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_snackbar_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/metrics/gemini_metrics.h"
 #import "ios/chrome/browser/intelligence/bwg/metrics/gemini_session_metrics_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_configuration.h"
@@ -2288,7 +2290,8 @@ TEST_F(GeminiContainerMediatorTest,
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
       {kAssistantContainer, kIOSGeminiBottomSheetMigration, kPageActionMenu,
-       kGeminiLive, kGeminiLiveDormantReasons, kFullscreenRefactoring},
+       kGeminiLive, kEnableGeminiLiveInBottomSheet, kGeminiLiveDormantReasons,
+       kFullscreenRefactoring},
       {});
 
   AppendActiveWebState();
@@ -2341,7 +2344,8 @@ TEST_F(GeminiContainerMediatorTest,
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
       {kAssistantContainer, kIOSGeminiBottomSheetMigration, kPageActionMenu,
-       kGeminiLive, kGeminiLiveDormantReasons, kFullscreenRefactoring},
+       kGeminiLive, kEnableGeminiLiveInBottomSheet, kGeminiLiveDormantReasons,
+       kFullscreenRefactoring},
       {});
 
   AppendActiveWebState();
@@ -2430,7 +2434,8 @@ class GeminiContainerMediatorZeroStateTest
 };
 
 // Tests that detaching the active tab's page context hides zero-state
-// suggestions and resets the medium detent to its default, and that
+// suggestions and sizes the medium detent to the remaining content, but at
+// least to half of the large detent height reported by the container, and that
 // re-attaching it fetches them again and sizes the detent to the content.
 TEST_F(GeminiContainerMediatorZeroStateTest,
        TestSuggestionsHiddenWhenActiveTabDetachedAndRestoredOnAttach) {
@@ -2438,12 +2443,28 @@ TEST_F(GeminiContainerMediatorZeroStateTest,
   ASSERT_EQ(std::optional<NSInteger>(kContentHeight),
             container_handler_.mediumDetentHeight);
 
+  id container = OCMClassMock([AssistantContainerViewController class]);
+  OCMStub([container heightForDetent:AssistantContainerDetent::kLarge])
+      .andReturn(520);
+  [mediator_ assistantContainerDidUpdateDetentHeights:container];
+
+  // Without suggestions, content shorter than the minimum uses the minimum.
+  container_consumer_.contentHeight = 180.0;
   [mediator_ didDetachTabWithID:ActiveTabID()];
   EXPECT_TRUE(zero_state_consumer_.hidden);
-  EXPECT_EQ(std::nullopt, container_handler_.mediumDetentHeight);
+  EXPECT_EQ(std::optional<NSInteger>(260),
+            container_handler_.mediumDetentHeight);
 
-  // Input plate changes while suggestions are hidden size the detent to the
-  // content again.
+  // A large detent height change (e.g. rotation) re-applies the minimum.
+  id resized_container = OCMClassMock([AssistantContainerViewController class]);
+  OCMStub([resized_container heightForDetent:AssistantContainerDetent::kLarge])
+      .andReturn(400);
+  [mediator_ assistantContainerDidUpdateDetentHeights:resized_container];
+  EXPECT_EQ(std::optional<NSInteger>(200),
+            container_handler_.mediumDetentHeight);
+
+  // Without suggestions, content taller than the minimum uses the content
+  // height.
   constexpr CGFloat kNanoBananaContentHeight = 300.0;
   container_consumer_.contentHeight = kNanoBananaContentHeight;
   [mediator_ inputPlateDidChangeNanoBananaAttachment:YES];
@@ -2451,6 +2472,8 @@ TEST_F(GeminiContainerMediatorZeroStateTest,
             container_handler_.mediumDetentHeight);
   container_consumer_.contentHeight = kContentHeight;
 
+  // With suggestions, the detent is sized to the content even when shorter
+  // than the minimum.
   [mediator_ didAttachTabWithID:ActiveTabID()];
   EXPECT_FALSE(zero_state_consumer_.hidden);
   EXPECT_EQ(std::optional<NSInteger>(kContentHeight),
@@ -2464,6 +2487,42 @@ TEST_F(GeminiContainerMediatorZeroStateTest,
   ASSERT_FALSE(zero_state_consumer_.hidden);
 
   [mediator_ didDetachTabWithID:@"inactive_tab_id"];
+  EXPECT_FALSE(zero_state_consumer_.hidden);
+}
+
+// Tests that the suggestion chips are hidden while the personalization notice
+// is shown, even when suggestions are refetched (e.g. on tab attachment), and
+// fetched again once it is dismissed. The zero-state view itself stays visible.
+TEST_F(GeminiContainerMediatorZeroStateTest,
+       TestSuggestionsHiddenWhilePersonalizationNoticeShown) {
+  ASSERT_FALSE(zero_state_consumer_.hidden);
+  ASSERT_TRUE(container_consumer_.zeroState);
+
+  [mediator_ didPresentDiscoveryBannerWithType:
+                 ios::provider::GeminiDiscoveryBannerType::kPersonalization
+                                conversationID:kTestConversationID];
+  EXPECT_TRUE(zero_state_consumer_.hidden);
+  EXPECT_TRUE(container_consumer_.zeroState);
+
+  [mediator_ didAttachTabWithID:ActiveTabID()];
+  EXPECT_TRUE(zero_state_consumer_.hidden);
+
+  [mediator_ didDismissDiscoveryBannerWithType:
+                 ios::provider::GeminiDiscoveryBannerType::kPersonalization
+                                conversationID:kTestConversationID];
+  EXPECT_FALSE(zero_state_consumer_.hidden);
+  EXPECT_TRUE(container_consumer_.zeroState);
+}
+
+// Tests that discovery banners other than the personalization notice don't
+// hide the suggestion chips.
+TEST_F(GeminiContainerMediatorZeroStateTest,
+       TestSuggestionsShownForUnknownDiscoveryBanner) {
+  ASSERT_FALSE(zero_state_consumer_.hidden);
+
+  [mediator_ didPresentDiscoveryBannerWithType:
+                 ios::provider::GeminiDiscoveryBannerType::kUnknown
+                                conversationID:kTestConversationID];
   EXPECT_FALSE(zero_state_consumer_.hidden);
 }
 
@@ -2893,6 +2952,326 @@ TEST_F(GeminiContainerMediatorTest, TestDisconnectCancelsPendingPresentation) {
 
   task_environment_.FastForwardBy(kAutoSubmitPageContextTimeout);
   EXPECT_EQ(0, mediator_delegate.readyForPresentationCallCount);
+}
+
+// Tests that `prepareForPresentation` exits fullscreen once ready to present
+// (deferring while waiting on auto-submit page context), and that re-invoking
+// via `updateWithStartupState:` exits fullscreen when `kFullscreenRefactoring`
+// is disabled.
+TEST_F(GeminiContainerMediatorTest,
+       TestPresentationAndReinvokeExitsFullscreenLegacy) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kAssistantContainer, kIOSGeminiBottomSheetMigration},
+      {kFullscreenRefactoring});
+
+  TestFullscreenController* fullscreen_controller =
+      TestFullscreenController::FromBrowser(browser_.get());
+  ASSERT_TRUE(fullscreen_controller);
+
+  web::FakeWebState* web_state = AppendActiveWebState();
+  web_state->SetCurrentURL(GURL("https://example.com"));
+  web_state->SetContentsMimeType("text/html");
+  web_state->WasShown();
+
+  id mock_delegate =
+      OCMProtocolMock(@protocol(GeminiContainerMediatorDelegate));
+  mediator_.delegate = mock_delegate;
+
+  GeminiStartupState* auto_submit_state = [[GeminiStartupState alloc]
+      initWithEntryPoint:gemini::EntryPoint::ContextualCueInfobar];
+  auto_submit_state.prepopulatedPrompt = kAutoSubmitPrompt;
+  auto_submit_state.shouldAutoSubmit = YES;
+  mediator_.startupState = auto_submit_state;
+
+  fullscreen_controller->EnterFullscreen();
+  ASSERT_EQ(0.0, fullscreen_controller->GetProgress());
+
+  [mediator_ prepareForPresentation];
+  // Fullscreen remains active while waiting for auto-submit page context.
+  EXPECT_EQ(0.0, fullscreen_controller->GetProgress());
+
+  __block CGFloat progress_when_ready = 0.0;
+  OCMExpect(
+      [mock_delegate geminiContainerMediatorReadyForPresentation:mediator_])
+      .andDo(^(NSInvocation* invocation) {
+        progress_when_ready = fullscreen_controller->GetProgress();
+      });
+
+  FakePageContextWrapper* wrapper =
+      fake_page_context_wrapper_factory_.last_wrapper();
+  ASSERT_TRUE(wrapper);
+  [wrapper completeWithEmptyPageContext];
+  EXPECT_OCMOCK_VERIFY(mock_delegate);
+  EXPECT_EQ(1.0, progress_when_ready);
+
+  [mediator_ didPresentContainer];
+
+  // Minimize the container and enter fullscreen, then re-invoke via startup
+  // state.
+  [mediator_ assistantContainer:nil
+                didChangeDetent:AssistantContainerDetent::kMinimized];
+  fullscreen_controller->EnterFullscreen();
+  ASSERT_EQ(0.0, fullscreen_controller->GetProgress());
+
+  OCMExpect([mock_container_handler_
+      animateAssistantContainerToDetent:AssistantContainerDetent::kMedium]);
+  [mediator_ updateWithStartupState:startup_state_];
+  EXPECT_EQ(1.0, fullscreen_controller->GetProgress());
+  EXPECT_OCMOCK_VERIFY(mock_container_handler_);
+}
+
+// Tests that `prepareForPresentation` dispatches
+// `exitFullscreenWithTrigger:animated:` once ready to present (deferring while
+// waiting on auto-submit page context), and that re-invoking via
+// `updateWithStartupState:` also exits fullscreen when
+// `kFullscreenRefactoring` is enabled.
+TEST_F(GeminiContainerMediatorTest,
+       TestPresentationAndReinvokeExitsFullscreenRefactored) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kAssistantContainer, kIOSGeminiBottomSheetMigration,
+       kFullscreenRefactoring},
+      {});
+
+  web::FakeWebState* web_state = AppendActiveWebState();
+  web_state->SetCurrentURL(GURL("https://example.com"));
+  web_state->SetContentsMimeType("text/html");
+  web_state->WasShown();
+
+  id strict_fullscreen_handler =
+      OCMStrictProtocolMock(@protocol(FullscreenCommands));
+  mediator_.fullscreenHandler = strict_fullscreen_handler;
+  id mock_delegate =
+      OCMProtocolMock(@protocol(GeminiContainerMediatorDelegate));
+  mediator_.delegate = mock_delegate;
+
+  GeminiStartupState* auto_submit_state = [[GeminiStartupState alloc]
+      initWithEntryPoint:gemini::EntryPoint::ContextualCueInfobar];
+  auto_submit_state.prepopulatedPrompt = kAutoSubmitPrompt;
+  auto_submit_state.shouldAutoSubmit = YES;
+  mediator_.startupState = auto_submit_state;
+
+  // Waiting on page context should not exit fullscreen prematurely.
+  [mediator_ prepareForPresentation];
+  EXPECT_OCMOCK_VERIFY(strict_fullscreen_handler);
+
+  __block BOOL fullscreen_exited = NO;
+  __block BOOL exited_before_ready = NO;
+  OCMExpect([strict_fullscreen_handler
+                exitFullscreenWithTrigger:FullscreenModeTransitionTrigger::
+                                              kForcedByCode
+                                 animated:YES])
+      .andDo(^(NSInvocation* invocation) {
+        fullscreen_exited = YES;
+      });
+  OCMExpect(
+      [mock_delegate geminiContainerMediatorReadyForPresentation:mediator_])
+      .andDo(^(NSInvocation* invocation) {
+        exited_before_ready = fullscreen_exited;
+      });
+
+  FakePageContextWrapper* wrapper =
+      fake_page_context_wrapper_factory_.last_wrapper();
+  ASSERT_TRUE(wrapper);
+  [wrapper completeWithEmptyPageContext];
+  EXPECT_OCMOCK_VERIFY(strict_fullscreen_handler);
+  EXPECT_OCMOCK_VERIFY(mock_delegate);
+  EXPECT_TRUE(exited_before_ready);
+
+  // Presenting minimized for auto-submit should not exit fullscreen again.
+  [mediator_ didPresentContainer];
+  EXPECT_OCMOCK_VERIFY(strict_fullscreen_handler);
+
+  // Minimizing should not exit fullscreen.
+  [mediator_ assistantContainer:nil
+                didChangeDetent:AssistantContainerDetent::kMinimized];
+  EXPECT_OCMOCK_VERIFY(strict_fullscreen_handler);
+
+  // Re-invoking via startup state should exit fullscreen.
+  OCMExpect([strict_fullscreen_handler
+      exitFullscreenWithTrigger:FullscreenModeTransitionTrigger::kForcedByCode
+                       animated:YES]);
+  OCMExpect([mock_container_handler_
+      animateAssistantContainerToDetent:AssistantContainerDetent::kMedium]);
+  [mediator_ updateWithStartupState:startup_state_];
+  EXPECT_OCMOCK_VERIFY(strict_fullscreen_handler);
+  EXPECT_OCMOCK_VERIFY(mock_container_handler_);
+}
+
+// Tests that `updateWithStartupState:` skips animating to the medium detent for
+// an auto-submit prompt, and falls back to medium when the prompt is empty.
+TEST_F(GeminiContainerMediatorTest,
+       TestUpdateWithStartupStateAutoSubmitDetent) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kAssistantContainer, kIOSGeminiBottomSheetMigration}, {});
+
+  GeminiStartupState* empty_prompt_state = [[GeminiStartupState alloc]
+      initWithEntryPoint:gemini::EntryPoint::ContextualCueInfobar];
+  empty_prompt_state.prepopulatedPrompt = @"";
+  empty_prompt_state.shouldAutoSubmit = YES;
+
+  OCMExpect([mock_container_handler_
+      animateAssistantContainerToDetent:AssistantContainerDetent::kMedium]);
+  [mediator_ updateWithStartupState:empty_prompt_state];
+  EXPECT_OCMOCK_VERIFY(mock_container_handler_);
+
+  GeminiStartupState* auto_submit_state = [[GeminiStartupState alloc]
+      initWithEntryPoint:gemini::EntryPoint::ContextualCueInfobar];
+  auto_submit_state.prepopulatedPrompt = kAutoSubmitPrompt;
+  auto_submit_state.shouldAutoSubmit = YES;
+
+  [[mock_container_handler_ reject]
+      animateAssistantContainerToDetent:AssistantContainerDetent::kMedium];
+  [mediator_ updateWithStartupState:auto_submit_state];
+  EXPECT_OCMOCK_VERIFY(mock_container_handler_);
+}
+
+// Tests that an auto-submit flow starts directly in the minimized detent
+// without expanding to medium or prematurely dismissing under `kChromeNextIa`,
+// clears consumer padding, and expands to medium with accurate metrics once a
+// response arrives.
+TEST_F(GeminiContainerMediatorTest,
+       TestAutoSubmitStartsMinimizedAndExpandsOnResponse) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kAssistantContainer, kIOSGeminiBottomSheetMigration, kChromeNextIa}, {});
+
+  base::HistogramTester histogram_tester;
+  web::FakeWebState* web_state = AppendActiveWebState();
+  web_state->SetCurrentURL(GURL("https://example.com"));
+  web_state->SetContentsMimeType("text/html");
+  web_state->WasShown();
+
+  ios::provider::ResetGemini();
+
+  FakeGeminiContainerConsumer* consumer =
+      [[FakeGeminiContainerConsumer alloc] init];
+  mediator_.consumer = consumer;
+  FakeGeminiContainerMediatorDelegate* delegate =
+      [[FakeGeminiContainerMediatorDelegate alloc] init];
+  mediator_.delegate = delegate;
+
+  GeminiStartupState* startup_state = [[GeminiStartupState alloc]
+      initWithEntryPoint:gemini::EntryPoint::ContextualCueInfobar];
+  startup_state.prepopulatedPrompt = kAutoSubmitPrompt;
+  startup_state.shouldAutoSubmit = YES;
+  mediator_.startupState = startup_state;
+
+  [[mock_container_handler_ reject]
+      animateAssistantContainerToDetent:AssistantContainerDetent::kMedium];
+  [[mock_gemini_handler_ reject] dismissGeminiFlowWithCompletion:nil];
+  OCMExpect([mock_container_handler_
+      animateAssistantContainerToDetent:AssistantContainerDetent::kMinimized]);
+  OCMExpect([mock_container_handler_ setAssistantContainerGrabberHidden:YES
+                                                               animated:YES]);
+
+  [mediator_ prepareForPresentation];
+  FakePageContextWrapper* wrapper =
+      fake_page_context_wrapper_factory_.last_wrapper();
+  ASSERT_TRUE(wrapper);
+  [wrapper completeWithEmptyPageContext];
+
+  EXPECT_EQ(1, delegate.readyForPresentationCallCount);
+  EXPECT_FALSE(consumer.zeroState);
+  EXPECT_FALSE(consumer.hasPadding);
+  EXPECT_OCMOCK_VERIFY(mock_container_handler_);
+
+  // Layout callbacks reporting `kMinimized` right after presentation must not
+  // dismiss the flow or record a collapse transition.
+  [mediator_ assistantContainer:nil
+                didChangeDetent:AssistantContainerDetent::kMinimized];
+  EXPECT_FALSE(consumer.hasPadding);
+  histogram_tester.ExpectTotalCount(kFloatyViewStateTransitionHistogram, 0);
+  EXPECT_OCMOCK_VERIFY(mock_gemini_handler_);
+
+  [mediator_
+      didUpdateProcessingStatus:ios::provider::GeminiClientMode::kThinking
+                      sessionID:kTestSessionID
+                 conversationID:kTestConversationID];
+  task_environment_.FastForwardBy(base::Seconds(2));
+
+  // Replace the handler mock so the prior `kMedium` rejection does not block
+  // the expected expansion on `kResponding`.
+  mock_container_handler_ =
+      OCMProtocolMock(@protocol(AssistantContainerCommands));
+  mediator_.containerHandler = mock_container_handler_;
+  OCMExpect([mock_container_handler_
+      animateAssistantContainerToDetent:AssistantContainerDetent::kMedium]);
+  OCMExpect([mock_container_handler_ setAssistantContainerGrabberHidden:NO
+                                                               animated:YES]);
+  [mediator_
+      didUpdateProcessingStatus:ios::provider::GeminiClientMode::kResponding
+                      sessionID:kTestSessionID
+                 conversationID:kTestConversationID];
+  EXPECT_TRUE(consumer.hasPadding);
+  EXPECT_OCMOCK_VERIFY(mock_container_handler_);
+
+  [mediator_ assistantContainer:nil
+                didChangeDetent:AssistantContainerDetent::kMedium];
+  histogram_tester.ExpectBucketCount(
+      kFloatyViewStateTransitionHistogram,
+      IOSGeminiViewStateTransition::kCollapsedToExpanded, 1);
+  histogram_tester.ExpectTotalCount(kFloatyTimeMinimizedHistogram, 0);
+}
+
+// Tests that `config.shouldShowAccountSnackbar` is disabled for the SDK when
+// `IsIOSGeminiBottomSheetMigrationEnabled()` is true.
+TEST_F(GeminiContainerMediatorTest,
+       TestMigrationAccountSnackbarConfigurationDisabledForSDK) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kAssistantContainer, kIOSGeminiBottomSheetMigration,
+       kAppSwitcherAISummarization, kPageActionMenu},
+      {});
+
+  AppendActiveWebState();
+
+  GeminiStartupState* startup_state = [[GeminiStartupState alloc]
+      initWithEntryPoint:gemini::EntryPoint::AppSwitcherAISummarization];
+  startup_state.isMismatchedAccount = YES;
+
+  GeminiConfiguration* config =
+      [mediator_ createGeminiConfigurationForActiveWebState:startup_state
+                                                pageContext:nil];
+  EXPECT_FALSE(config.shouldShowAccountSnackbar);
+}
+
+// Tests that when `IsIOSGeminiBottomSheetMigrationEnabled()` is true,
+// `didPresentContainer` and `updateWithStartupState:` delegate mismatched
+// account snackbars to `snackbarManager` instead of calling the SDK API.
+TEST_F(GeminiContainerMediatorTest,
+       TestMigrationAccountSnackbarDelegatedToSnackbarManager) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kAssistantContainer, kIOSGeminiBottomSheetMigration,
+       kAppSwitcherAISummarization, kPageActionMenu},
+      {});
+
+  id mock_snackbar_manager =
+      OCMClassMock([GeminiContainerSnackbarManager class]);
+  mediator_.snackbarManager = mock_snackbar_manager;
+
+  GeminiStartupState* startup_state = [[GeminiStartupState alloc]
+      initWithEntryPoint:gemini::EntryPoint::AppSwitcherAISummarization];
+  startup_state.isMismatchedAccount = YES;
+  mediator_.startupState = startup_state;
+
+  OCMExpect([mock_snackbar_manager
+      showSnackbarIfAccountMismatchedForStartupState:startup_state]);
+  [mediator_ didPresentContainer];
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_manager);
+
+  OCMExpect([mock_container_handler_
+      animateAssistantContainerToDetent:AssistantContainerDetent::kMedium]);
+  OCMExpect([mock_snackbar_manager
+      showSnackbarIfAccountMismatchedForStartupState:startup_state]);
+  [mediator_ updateWithStartupState:startup_state];
+
+  EXPECT_FALSE(ios::provider::WasShowAccountSnackbarCalled());
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_manager);
+  EXPECT_OCMOCK_VERIFY(mock_container_handler_);
 }
 
 }  // namespace

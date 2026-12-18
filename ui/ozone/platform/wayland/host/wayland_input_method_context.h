@@ -13,6 +13,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/nix/xdg_util.h"
+#include "ui/base/buildflags.h"
 #include "ui/base/ime/character_composer.h"
 #include "ui/base/ime/linux/linux_input_method_context.h"
 #include "ui/base/ime/surrounding_text_tracker.h"
@@ -23,6 +24,10 @@
 #include "ui/ozone/platform/wayland/host/wayland_window.h"
 #include "ui/ozone/platform/wayland/host/zwp_text_input_v1.h"
 #include "ui/ozone/platform/wayland/host/zwp_text_input_v3.h"
+
+#if BUILDFLAG(USE_XKBCOMMON)
+#include "ui/events/ozone/layout/xkb/xkb_composer.h"
+#endif
 
 namespace base {
 class Environment;
@@ -124,6 +129,10 @@ class WaylandInputMethodContext : public LinuxInputMethodContext,
     desktop_environment_ = desktop_environment;
   }
 
+#if BUILDFLAG(USE_XKBCOMMON)
+  XkbComposer& xkb_composer_for_testing() { return xkb_composer_; }
+#endif
+
  private:
   void CreateTextInput();
   void Focus(bool skip_virtual_keyboard_update);
@@ -185,12 +194,19 @@ class WaylandInputMethodContext : public LinuxInputMethodContext,
   // compositor.
   bool activated_ = false;
 
+  // Whether DisplayVirtualKeyboard() was called for text-input-v3 while
+  // focused but not yet activated.
+  bool pending_display_virtual_keyboard_ = false;
+
   // Cache of current TextInputClient's attributes.
   TextInputClientAttributes attributes_;
 
   // An object to compose a character from a sequence of key presses
   // including dead key etc.
   CharacterComposer character_composer_;
+#if BUILDFLAG(USE_XKBCOMMON)
+  XkbComposer xkb_composer_;
+#endif
 
   // Stores the parameters required for OnCursorPosition.
   // The index moved by SetSurroundingText due to the maximum length of wayland

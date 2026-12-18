@@ -598,11 +598,6 @@ UserMediaRequest* UserMediaRequest::Create(
 
   result->set_suppress_local_audio_playback(
       suppress_local_audio_playback.value_or(false));
-  if (media_type == UserMediaRequestType::kDisplayMedia) {
-    RecordBooleanConstraintUma(
-        suppress_local_audio_playback,
-        "Media.GetDisplayMedia.Constraints.SuppressLocalAudioPlayback");
-  }
   result->set_restrict_own_audio(restrict_own_audio.value_or(false));
   if (RuntimeEnabledFeatures::RestrictOwnAudioEnabled()) {
     if (media_type == UserMediaRequestType::kDisplayMedia) {
@@ -930,7 +925,7 @@ void UserMediaRequest::Fail(Result error, const String& message) {
     case Result::CAPTURE_NOT_ALLOWED_FOR_LONG_DOMAINS:
     case Result::STREAM_NOT_FOUND_IN_REGISTRY:
     case Result::REGISTRY_REQUEST_UNVERIFIED:
-    case Result::START_TIMEOUT:
+    case Result::START_VIDEO_SOURCE_TIMEOUT:
     case Result::INVALID_DISPLAY_CAPTURE_CONSTRAINTS:
     case Result::INVALID_GUM_TAB_CAPTURE_CONSTRAINTS:
     case Result::INVALID_GUM_SCREEN_CAPTURE_CONSTRAINTS:

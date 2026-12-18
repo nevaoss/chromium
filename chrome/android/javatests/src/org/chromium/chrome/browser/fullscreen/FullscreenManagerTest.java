@@ -53,7 +53,6 @@ import org.chromium.chrome.test.transit.ChromeTransitTestRules;
 import org.chromium.chrome.test.transit.FreshCtaTransitTestRule;
 import org.chromium.chrome.test.transit.page.WebPageStation;
 import org.chromium.chrome.test.transit.tabmodel.TabSelectedCondition;
-import org.chromium.chrome.test.util.ChromeTabUtils;
 import org.chromium.chrome.test.util.FullscreenTestUtils;
 import org.chromium.components.browser_ui.widget.gesture.BackPressHandler;
 import org.chromium.content_public.browser.SelectionPopupController;
@@ -238,7 +237,7 @@ public class FullscreenManagerTest {
         FullscreenTestUtils.waitForPersistentFullscreen(delegate, false);
 
         // Open a new tab, which puts the tab to test background.
-        ChromeTabUtils.newTabFromMenu(InstrumentationRegistry.getInstrumentation(), activity);
+        page.openNewTabFast();
 
         // Having the background tab enter fullscreen should be delayed until it comes foreground.
         FullscreenTestUtils.togglePersistentFullscreen(tab, true);
@@ -264,7 +263,7 @@ public class FullscreenManagerTest {
         FullscreenTestUtils.waitForPersistentFullscreen(delegate, false);
 
         // Open a new tab, which puts the tab to test background.
-        ChromeTabUtils.newTabFromMenu(InstrumentationRegistry.getInstrumentation(), activity);
+        page.openNewTabFast();
 
         // Having the background tab enter fullscreen should be delayed until it comes foreground.
         FullscreenTestUtils.togglePersistentFullscreen(tab, true);
@@ -474,18 +473,18 @@ public class FullscreenManagerTest {
         View view = tab.getView();
         final TabWebContentsDelegateAndroid delegate = TabTestUtils.getTabWebContentsDelegate(tab);
 
+        FullscreenManagerTestUtils.waitForBrowserControlsPosition(activity, 0);
         TouchCommon.singleClickView(view);
         FullscreenTestUtils.waitForPersistentFullscreen(delegate, true);
 
         FullscreenManagerTestUtils.waitForBrowserControlsPosition(activity, -browserControlsHeight);
+        FullscreenTestUtils.waitForFullscreenFlag(tab, true, activity);
 
         TestTouchUtils.sleepForDoubleTapTimeout(InstrumentationRegistry.getInstrumentation());
         TouchCommon.singleClickView(view);
         FullscreenTestUtils.waitForPersistentFullscreen(delegate, false);
-        FullscreenManagerTestUtils.waitForBrowserControlsPosition(activity, 0);
-
-        FullscreenManagerTestUtils.scrollBrowserControls(activity, false);
-        FullscreenManagerTestUtils.scrollBrowserControls(activity, true);
+        FullscreenTestUtils.waitForFullscreenFlag(tab, false, activity);
+        FullscreenManagerTestUtils.waitForBrowserControlsToBeMoveable(activity);
     }
 
     @Test

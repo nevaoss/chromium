@@ -27,6 +27,7 @@ import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.ExternalResource;
 import org.junit.runner.RunWith;
 
 import org.chromium.base.ThreadUtils;
@@ -67,8 +68,9 @@ import org.chromium.chrome.browser.ui.system.StatusBarColorController;
 import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
 import org.chromium.chrome.test.transit.AutoResetCtaTransitTestRule;
 import org.chromium.chrome.test.transit.ChromeTransitTestRules;
+import org.chromium.chrome.test.transit.ChromeTriggers;
+import org.chromium.chrome.test.transit.tabmodel.TabClosingCondition;
 import org.chromium.chrome.test.util.ActivityTestUtils;
-import org.chromium.chrome.test.util.ChromeTabUtils;
 import org.chromium.chrome.test.util.NewTabPageTestUtils;
 import org.chromium.components.browser_ui.widget.scrim.ScrimManager;
 import org.chromium.components.browser_ui.widget.scrim.ScrimProperties;
@@ -91,7 +93,19 @@ import java.io.IOException;
 @EnableFeatures(ChromeFeatureList.DRAW_CUTOUT_EDGE_TO_EDGE)
 public class EdgeToEdgeInstrumentationTest {
 
-    @Rule
+    @Rule(order = 0)
+    public final ExternalResource mOverrideNavBarRule =
+            new ExternalResource() {
+                @Override
+                protected void before() {
+                    // Must be set before mActivityTestRule launches ChromeTabbedActivity so
+                    // startup eligibility histograms and EdgeToEdgeController creation observe
+                    // gesture navigation even on 3-button-nav emulators (Android 11 & 12).
+                    EdgeToEdgeUtils.setHas3ButtonNavBarForTesting(false);
+                }
+            };
+
+    @Rule(order = 1)
     public final AutoResetCtaTransitTestRule mActivityTestRule =
             ChromeTransitTestRules.fastAutoResetCtaActivityRule();
 
@@ -146,7 +160,6 @@ public class EdgeToEdgeInstrumentationTest {
         assertFalse(
                 "Setup error, all tests start not opted into edge-to-edge!",
                 mEdgeToEdgeController.isPageOptedIntoEdgeToEdge());
-        EdgeToEdgeUtils.setHas3ButtonNavBarForTesting(false);
     }
 
     @After
@@ -216,6 +229,9 @@ public class EdgeToEdgeInstrumentationTest {
     /** Tests a failure case when rotating while ToNormal after going ToEdge. */
     @Test
     @MediumTest
+    // Bots <= VERSION_CODES.S use 3-button nav bar, which moves to the side in landscape and
+    // leaves bottomInset == 0 (disallowing the bottom chin). See crbug.com/352402600.
+    @MinAndroidSdkLevel(Build.VERSION_CODES.S_V2)
     public void testRotationToLandscape_WhileNotOptedIntoE2E() {
         // We must activate ToEdge to test the closure capturing the local toEdge value instead of
         // the updated private member and passing that to adjustEdges.
@@ -462,10 +478,10 @@ public class EdgeToEdgeInstrumentationTest {
     }
 
     private void assertDrawingToEdge() {
-        assertTrue(
+        CriteriaHelper.pollUiThread(
+                () -> mEdgeToEdgeController.isDrawingToEdge(),
                 "Rotation did not preserve ToEdge setting. The device should still be drawing"
-                        + " ToEdge for the bottom chin.",
-                mEdgeToEdgeController.isDrawingToEdge());
+                        + " ToEdge for the bottom chin.");
     }
 
     private void assertNavigationBarColor(int color) {
@@ -556,10 +572,9 @@ public class EdgeToEdgeInstrumentationTest {
     }
 
     /**
-     * Verifies that when NEW_TAB_PAGE_CUSTOMIZATION_V2 and EDGE_TO_EDGE_TOP_INSET are enabled,
-     * navigating from an NTP with a customized background theme (where top edge-to-edge is active)
-     * to a standard web page properly transitions isDrawingToTopEdge to false without displacing
-     * browser controls.
+     * Verifies that when EDGE_TO_EDGE_TOP_INSET is enabled, navigating from an NTP with a
+     * customized background theme (where top edge-to-edge is active) to a standard web page
+     * properly transitions isDrawingToTopEdge to false without displacing browser controls.
      */
     @Test
     @MediumTest
@@ -657,7 +672,8 @@ public class EdgeToEdgeInstrumentationTest {
 
         // 3. Close the customized NTP tab directly (without entering the Tab Switcher Hub) so the
         // already-loaded viewport-fit=cover tab becomes active without an offset delta.
-        ChromeTabUtils.closeCurrentTab(InstrumentationRegistry.getInstrumentation(), mActivity);
+        ChromeTriggers.closeCurrentTabTo(mActivity)
+                .waitFor(new TabClosingCondition(mActivity::getCurrentTabModel));
         CriteriaHelper.pollUiThread(
                 () -> {
                     Criteria.checkThat(
@@ -678,8 +694,7 @@ public class EdgeToEdgeInstrumentationTest {
     @MediumTest
     @EnableFeatures({
         ChromeFeatureList.EDGE_TO_EDGE_TOP_INSET + ":enable_top_edge_to_edge/true",
-        ChromeFeatureList.EDGE_TO_EDGE_EVERYWHERE,
-        ChromeFeatureList.NEW_TAB_PAGE_CUSTOMIZATION_V2
+        ChromeFeatureList.EDGE_TO_EDGE_EVERYWHERE
     })
     public void testTopEdgeToEdge_customNtpWithStatusIndicator() {
         TabbedRootUiCoordinator.setDisableTopControlsAnimationsForTesting(true);

@@ -188,7 +188,7 @@ chromium-metrics-reviews@google.com.
 <!-- LINT.ThenChange(//tools/metrics/histograms/metadata/ui/histograms.xml:WebUIHostname) -->
 
 <histogram name="ActivityReporter.IncompleteReports" units="reports"
-    expires_after="2027-01-27">
+    expires_after="2027-05-23">
   <owner>sorin@chromium.org</owner>
   <owner>src/components/activity_reporter/OWNERS</owner>
   <summary>
@@ -205,12 +205,50 @@ chromium-metrics-reviews@google.com.
   <owner>noahrose@google.com</owner>
   <owner>src/components/activity_reporter/OWNERS</owner>
   <summary>
-    Records the persisted DateLastActive state in Local State for the Chrome
-    Activity Reporter when ActivityReporterImpl is constructed. Because
-    ActivityReporterImpl is constructed lazily on the first ReportActive() call,
-    this is emitted at most once per browser session and only in sessions that
-    report activity. Used to diagnose whether prior sessions failed to persist
-    DateLastActive data (e.g., due to a race during browser shutdown).
+    Records the persisted DateLastActive state of the Chrome activity app id in
+    Local State for the Chrome Activity Reporter on the first ReportActive()
+    call in a session. Emitted at most once per browser session, and only in
+    sessions that report activity. Used to diagnose whether prior sessions
+    failed to persist DateLastActive data (e.g., due to a race during browser
+    shutdown).
+  </summary>
+</histogram>
+
+<histogram name="ActivityReporter.PingFreshnessAge" units="hours"
+    expires_after="2027-05-12">
+  <owner>sorin@chromium.org</owner>
+  <owner>src/components/activity_reporter/OWNERS</owner>
+  <summary>
+    Records how long ago the ping freshness value was written, when the Chrome
+    Activity Reporter starts an update check for an activity report.
+    update_client writes a new value after each successful update check. When
+    the ActivityReporterPingFreshnessRotation feature is enabled, the reporter
+    also writes a new value right after it records this histogram, if the value
+    has reached the max age (the feature's PingFreshnessRotationMaxAge
+    parameter: 53 hours by default, clamped to between 24 hours and 28 days), or
+    if the time it was written is unknown or in the future. Recorded before that
+    replacement, so samples can exceed the max age. Not recorded when there is
+    no value yet, or when the time the value was written is unknown or in the
+    future (see ActivityReporter.PingFreshnessState). Samples are truncated to
+    whole hours: ages under 1 hour fall in the underflow bucket, and ages of 28
+    days or more in the overflow bucket. Emitted at most once every 5 hours in a
+    browser session.
+  </summary>
+</histogram>
+
+<histogram name="ActivityReporter.PingFreshnessState" enum="PingFreshnessState"
+    expires_after="2027-05-12">
+  <owner>sorin@chromium.org</owner>
+  <owner>src/components/activity_reporter/OWNERS</owner>
+  <summary>
+    Records the state of the ping freshness value when the Chrome Activity
+    Reporter starts an update check for an activity report. A value expires when
+    it reaches the max age, which the PingFreshnessRotationMaxAge parameter of
+    the ActivityReporterPingFreshnessRotation feature sets: 53 hours by default,
+    clamped to between 24 hours and 28 days. When the feature is enabled, the
+    reporter then replaces values that are expired, or whose write time is
+    unknown or in the future. Emitted at most once every 5 hours in a browser
+    session.
   </summary>
 </histogram>
 
@@ -1088,7 +1126,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Document.BeforeUnloadDialog" enum="BeforeUnloadDialogResult"
-    expires_after="2027-03-14">
+    expires_after="2027-05-23">
   <owner>panicker@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <summary>
@@ -1133,7 +1171,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="DocumentScan.ScanRequested" enum="DocumentScanSaneBackend"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>bmgordon@chromium.org</owner>
   <owner>project-bolton@google.com</owner>
   <summary>
@@ -1143,7 +1181,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="DocumentScan.ScanSucceeded" enum="DocumentScanSaneBackend"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>bmgordon@chromium.org</owner>
   <owner>project-bolton@google.com</owner>
   <summary>
@@ -2619,7 +2657,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Hardware.Display.Count.OnChange" units="units"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>sashamcintosh@chromium.org</owner>
   <owner>chromeos-gfx@chromium.org</owner>
   <summary>
@@ -2629,7 +2667,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Hardware.Display.Count.OnStartup" units="units"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>sashamcintosh@chromium.org</owner>
   <owner>chromeos-gfx@chromium.org</owner>
   <summary>
@@ -2639,7 +2677,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Hardware.Display.SupportsHDR" enum="BooleanSupported"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>cassew@google.com</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
@@ -2651,7 +2689,7 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Hardware.TotalDiskSpace" units="GB" expires_after="2027-03-21">
+<histogram name="Hardware.TotalDiskSpace" units="GB" expires_after="2027-05-23">
   <owner>zmo@chromium.org</owner>
   <owner>chrome-gpu-metric-alerts@chromium.org</owner>
   <summary>
@@ -2852,7 +2890,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="InstanceID.GetToken.RequestStatus.SyncInvalidations"
-    enum="GCMRegistrationRequestStatus" expires_after="2027-03-21">
+    enum="GCMRegistrationRequestStatus" expires_after="2027-05-23">
   <owner>rushans@google.com</owner>
   <owner>peter@chromium.org</owner>
   <owner>treib@chromium.org</owner>
@@ -3071,7 +3109,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mojo.Channel.WriteQueuePendingMessages2" units="count"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>pasko@chromium.org</owner>
   <owner>bgeffon@chromium.org</owner>
   <summary>
@@ -3081,7 +3119,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Mojo.Channel.WriteSendMessageProcessType"
-    enum="ShortProcessType" expires_after="2027-03-21">
+    enum="ShortProcessType" expires_after="2027-05-23">
   <owner>amanvr@chromium.org</owner>
   <owner>woa-performance@google.com</owner>
   <summary>
@@ -4238,13 +4276,6 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="ReadingList.OfflineVersionDisplayed" enum="Boolean"
-    expires_after="2026-11-29">
-  <owner>gambard@chromium.org</owner>
-  <owner>bling-team@google.com</owner>
-  <summary>Whether the displayed version is the offline one.</summary>
-</histogram>
-
 <histogram name="ReadingList.Read.AgeOnDeletion" units="hours"
     expires_after="2027-03-11">
   <owner>gambard@chromium.org</owner>
@@ -4299,7 +4330,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ReadingList.{ReadStatus}.Count.{RecordedAt}.{StorageState}"
-    units="count" expires_after="2027-02-07">
+    units="count" expires_after="2027-05-23">
   <owner>mastiz@chromium.org</owner>
   <owner>mmrashad@google.com</owner>
   <owner>treib@chromium.org</owner>
@@ -4548,7 +4579,7 @@ should be kept until we remove incident reporting. -->
 </histogram>
 
 <histogram name="SBIRS.UploadResult" enum="ReportProcessingResult"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
 <!-- Note to owner: This histogram can be renewed 1 full year if it is still
 useful for Chirp alerts (go/crca-alerts). -->
 
@@ -4638,7 +4669,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="Shutdown.BrowserExit.Time2" units="ms"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>etienneb@chromium.org</owner>
   <owner>gab@chromium.org</owner>
   <summary>
@@ -4707,7 +4738,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="Shutdown.EndSession.Time2" units="ms"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>etienneb@chromium.org</owner>
   <owner>gab@chromium.org</owner>
   <summary>
@@ -4752,7 +4783,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="Shutdown.OtherExit.Time2" units="ms"
-    expires_after="2027-02-14">
+    expires_after="2027-05-23">
   <owner>etienneb@chromium.org</owner>
   <owner>gab@chromium.org</owner>
   <summary>
@@ -4763,7 +4794,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="Shutdown.ShutdownType2" enum="ShutdownType"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>etienneb@chromium.org</owner>
   <owner>gab@chromium.org</owner>
   <summary>
@@ -4788,7 +4819,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="Shutdown.Time.BrowserCloseManager.Canceled" units="ms"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>aattar@google.com</owner>
   <owner>catan-team@chromium.org</owner>
   <summary>
@@ -4800,7 +4831,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="Shutdown.Time.BrowserCloseManager.Confirmed" units="ms"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>aattar@google.com</owner>
   <owner>catan-team@chromium.org</owner>
   <summary>
@@ -4812,7 +4843,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="Shutdown.Time.RenderProcess.Termination" units="ms"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>aattar@google.com</owner>
   <owner>catan-team@chromium.org</owner>
   <summary>
@@ -4823,7 +4854,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 </histogram>
 
 <histogram name="Shutdown.WindowClose.Time2" units="ms"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>etienneb@chromium.org</owner>
   <owner>gab@chromium.org</owner>
   <summary>
@@ -5009,26 +5040,6 @@ useful for Chirp alerts (go/crca-alerts). -->
   <summary>
     The amount of time spent to fetch a code cache. Recorded only for a JS code
     cache, and recorded only when a non-empty code cache is found.
-  </summary>
-</histogram>
-
-<histogram name="SiteIsolatedCodeCache.JS.Hit" enum="Boolean"
-    expires_after="2023-10-08">
-  <owner>yhirano@chromium.org</owner>
-  <owner>loading-dev@chromium.org</owner>
-  <summary>
-    Represents whether fetching from the code cache succeeded. Recorded when the
-    code cache result gets available.
-  </summary>
-</histogram>
-
-<histogram name="SiteIsolatedCodeCache.JS.MemoryBackedCodeCachePotentialImpact"
-    units="Milliseconds" expires_after="2023-10-08">
-  <owner>yhirano@chromium.org</owner>
-  <owner>loading-dev@chromium.org</owner>
-  <summary>
-    The amount of time that could be saved if we had a memory-backed code cache.
-    Recorded when the code cache result gets available.
   </summary>
 </histogram>
 
@@ -5511,7 +5522,7 @@ useful for Chirp alerts (go/crca-alerts). -->
 
 <histogram name="SubscriptionEligibility.AiSubscriptionTierStatus"
     enum="SubscriptionEligibilityAiSubscriptionTierStatus"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>sophiechang@chromium.org</owner>
   <owner>chrome-intelligence-core@google.com</owner>
   <summary>
@@ -5892,7 +5903,7 @@ should be kept until we use this API.  -->
 </histogram>
 
 <histogram name="UpdateClient.UnzipTime{AppID}" units="ms"
-    expires_after="2027-02-07">
+    expires_after="2027-05-23">
   <owner>noahrose@google.com</owner>
   <owner>sorin@chromium.org</owner>
   <summary>
@@ -6115,13 +6126,16 @@ should be kept until we use this API.  -->
 </histogram>
 
 <histogram name="UserManager.LoginUserType" enum="UserType"
-    expires_after="2026-07-26">
+    expires_after="2027-11-23">
   <owner>achuith@chromium.org</owner>
   <owner>antrim@chromium.org</owner>
   <owner>cros-lurs@google.com</owner>
   <summary>
     The number of users of different types that log in to the system (Chrome
     OS).
+
+    Warning: this histogram was expired from 2026-07-26 to 2026-11-23; data may
+    be missing.
   </summary>
 </histogram>
 
@@ -6176,7 +6190,7 @@ regressions. -->
 </histogram>
 
 <histogram name="VoiceInteraction.FinishEventSource"
-    enum="VoiceInteractionEventSource" expires_after="2027-03-21">
+    enum="VoiceInteractionEventSource" expires_after="2027-05-23">
   <owner>basiaz@google.com</owner>
   <owner>chrome-language@google.com</owner>
   <summary>
@@ -6196,7 +6210,7 @@ regressions. -->
 </histogram>
 
 <histogram name="VoiceInteraction.VoiceResultConfidenceValue" units="%"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>basiaz@google.com</owner>
   <owner>chrome-language@google.com</owner>
   <summary>

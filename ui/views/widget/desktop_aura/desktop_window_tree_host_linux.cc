@@ -11,6 +11,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/feature_list.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
@@ -24,6 +25,7 @@
 #include "ui/aura/window_delegate.h"
 #include "ui/base/dragdrop/mojom/drag_drop_types.mojom.h"
 #include "ui/base/ozone_buildflags.h"
+#include "ui/base/ui_base_features.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
 #include "ui/compositor/compositor.h"
@@ -41,6 +43,8 @@
 #include "ui/platform_window/wm/wm_move_resize_handler.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/views_delegate.h"
+#include "ui/views/widget/desktop_aura/desktop_capture_client.h"
+#include "ui/views/widget/desktop_aura/window_event_filter_linux.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/window/frame_view_linux.h"
 #include "ui/views/window/frame_view_utils_linux.h"
@@ -51,6 +55,7 @@
 #include "ui/accessibility/platform/atk_util_auralinux.h"
 #endif
 
+<<<<<<< HEAD
 ///@name IS_NEVA_APPRUNTIME
 ///@{
 #if defined(USE_OZONE)
@@ -60,6 +65,8 @@
 
 #include "ui/views/widget/desktop_aura/window_event_filter_linux.h"
 
+=======
+>>>>>>> 160.0.8183.0~1
 namespace views {
 namespace {
 
@@ -330,6 +337,21 @@ void DesktopWindowTreeHostLinux::OnNativeThemeUpdated(
   UpdateFrameRegions();
 }
 
+void DesktopWindowTreeHostLinux::OnWindowActivated(ActivationReason reason,
+                                                   aura::Window* gained_active,
+                                                   aura::Window* lost_active) {
+  // Transfer Wayland subsurface activation within an already-active toplevel
+  // when a window inside an inactive host gains Aura activation.
+  if (!base::FeatureList::IsEnabled(
+          features::kOzoneBubblesUsePlatformWidgets) ||
+      !gained_active || IsActive() || !platform_window()) {
+    return;
+  }
+  if (auto* wayland_extension = ui::GetWaylandExtension(*platform_window())) {
+    wayland_extension->ActivateWithinToplevel();
+  }
+}
+
 void DesktopWindowTreeHostLinux::Init(const Widget::InitParams& params) {
   DesktopWindowTreeHostPlatform::Init(params);
 
@@ -348,6 +370,23 @@ void DesktopWindowTreeHostLinux::OnNativeWidgetCreated(
     const Widget::InitParams& params) {
   CreateNonClientEventFilter();
   DesktopWindowTreeHostPlatform::OnNativeWidgetCreated(params);
+}
+
+void DesktopWindowTreeHostLinux::OnWidgetInitDone() {
+  DesktopWindowTreeHostPlatform::OnWidgetInitDone();
+  if (auto* activation_client = wm::GetActivationClient(window())) {
+    activation_observation_.Observe(activation_client);
+  }
+}
+
+void DesktopWindowTreeHostLinux::Close() {
+  activation_observation_.Reset();
+  DesktopWindowTreeHostPlatform::Close();
+}
+
+void DesktopWindowTreeHostLinux::CloseNow() {
+  activation_observation_.Reset();
+  DesktopWindowTreeHostPlatform::CloseNow();
 }
 
 void DesktopWindowTreeHostLinux::InitModalType(
@@ -401,6 +440,21 @@ Widget::MoveLoopResult DesktopWindowTreeHostLinux::RunMoveLoop(
 
   Widget::MoveLoopResult result = DesktopWindowTreeHostPlatform::RunMoveLoop(
       drag_offset, source, escape_behavior);
+
+  // The platform may consume the button release that ends the loop (e.g. when
+  // the X11 window manager performs the move), which would leave aura::Env
+  // reporting the button as held and suppress tooltips until the next click.
+  // Keep the state only if capture was transferred to another window during
+  // the loop, which happens when a tab drag attaches to another tab strip
+  // while the button is still held.
+  aura::Window* capture_window = DesktopCaptureClient::GetCaptureWindowGlobal();
+  const bool capture_transferred =
+      capture_window &&
+      (!weak_this || !GetContentWindow()->Contains(capture_window));
+  if (!capture_transferred) {
+    aura::Env::GetInstance()->set_mouse_button_flags(0);
+  }
+
   if (weak_this.get()) {
     GetContentWindow()->ReleaseCapture();
   }
@@ -466,6 +520,7 @@ void DesktopWindowTreeHostLinux::DispatchEvent(ui::Event* event) {
 }
 
 void DesktopWindowTreeHostLinux::OnClosed() {
+  activation_observation_.Reset();
   DestroyNonClientEventFilter();
   DesktopWindowTreeHostPlatform::OnClosed();
 }
@@ -555,14 +610,6 @@ void DesktopWindowTreeHostLinux::AddAdditionalInitProperties(
   const auto* linux_ui_theme = ui::LinuxUiTheme::GetDefault();
   properties->prefer_dark_theme =
       linux_ui_theme && linux_ui_theme->PreferDarkTheme();
-}
-
-base::flat_map<std::string, std::string>
-DesktopWindowTreeHostLinux::GetKeyboardLayoutMap() {
-  if (auto* linux_ui = ui::LinuxUi::instance()) {
-    return linux_ui->GetKeyboardLayoutMap();
-  }
-  return WindowTreeHostPlatform::GetKeyboardLayoutMap();
 }
 
 bool DesktopWindowTreeHostLinux::SupportsMouseLock() {

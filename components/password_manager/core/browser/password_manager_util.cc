@@ -12,6 +12,7 @@
 #include <tuple>
 #include <utility>
 
+#include "base/check.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
@@ -209,7 +210,8 @@ GetRecoverableErrorBlockingPasswordSavingOnDesktop(
   if (!form_manager) {
     return std::nullopt;
   }
-  bool has_trusted_vault_error = false;
+  bool has_recoverable_passphrase_error = false;
+  bool has_recoverable_trusted_vault_error = false;
   bool has_other_blocking_errors = false;
   // It might be that the credential is updated in both stores. In this case
   // `store_for_saving` will be the enum value with both bits set (the account
@@ -231,15 +233,36 @@ GetRecoverableErrorBlockingPasswordSavingOnDesktop(
       continue;
     }
     password_manager::ActionableError error = store->GetError();
-    if (error == password_manager::ActionableError::kTrustedVaultKeyNeeded) {
-      has_trusted_vault_error = true;
+    if (error == password_manager::ActionableError::kNeedsPassphrase &&
+        base::FeatureList::IsEnabled(
+            password_manager::features::
+                kPasswordSaveInContextPassphraseErrorResolution)) {
+      has_recoverable_passphrase_error = true;
+    } else if (error ==
+                   password_manager::ActionableError::kTrustedVaultKeyNeeded &&
+               base::FeatureList::IsEnabled(
+                   password_manager::features::
+                       kPasswordSaveInContextErrorResolution)) {
+      has_recoverable_trusted_vault_error = true;
     } else if (!IsAbleToSavePasswords(error)) {
       has_other_blocking_errors = true;
     }
   }
-  if (has_trusted_vault_error && !has_other_blocking_errors &&
-      base::FeatureList::IsEnabled(
-          password_manager::features::kPasswordSaveInContextErrorResolution)) {
+  if (has_other_blocking_errors) {
+    return std::nullopt;
+  }
+  // In practice, `has_recoverable_passphrase_error` and
+  // `has_recoverable_trusted_vault_error` cannot both be true: on desktop, both
+  // `kProfileStore` and `kAccountStore` use `PasswordStoreBuiltInBackend`,
+  // observe the same `SyncService`, and map
+  // `SyncService::GetUserActionableError()` (which returns a single error, and
+  // Sync's Nigori encryption has a single mutually exclusive `PassphraseType`).
+  DCHECK(!(has_recoverable_passphrase_error &&
+           has_recoverable_trusted_vault_error));
+  if (has_recoverable_passphrase_error) {
+    return password_manager::ActionableError::kNeedsPassphrase;
+  }
+  if (has_recoverable_trusted_vault_error) {
     return password_manager::ActionableError::kTrustedVaultKeyNeeded;
   }
   return std::nullopt;
@@ -312,7 +335,8 @@ bool IsSavingBlockedByRecoverableError(
 }
 
 bool ShouldShowTrustedVaultErrorInAutofill(
-    const password_manager::PasswordManagerClient* client) {
+    const password_manager::PasswordManagerClient* client,
+    const password_manager::PasswordManagerDriver* driver) {
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
     BUILDFLAG(IS_CHROMEOS)
   if (!base::FeatureList::IsEnabled(
@@ -330,12 +354,16 @@ bool ShouldShowTrustedVaultErrorInAutofill(
     return false;
   }
 
-  const GURL& url = client->GetLastCommittedURL();
-  if (!url.is_valid() || !url.SchemeIsHTTPOrHTTPS()) {
+  auto is_eligible_url = [](const GURL& url) {
+    return url.is_valid() && url.SchemeIsHTTPOrHTTPS() &&
+           !google_util::IsGoogleDomainUrl(
+               url, google_util::ALLOW_SUBDOMAIN,
+               google_util::ALLOW_NON_STANDARD_PORTS);
+  };
+  if (!is_eligible_url(client->GetLastCommittedURL())) {
     return false;
   }
-  if (google_util::IsGoogleDomainUrl(url, google_util::ALLOW_SUBDOMAIN,
-                                     google_util::ALLOW_NON_STANDARD_PORTS)) {
+  if (driver && !is_eligible_url(driver->GetLastCommittedOrigin().GetURL())) {
     return false;
   }
 
@@ -494,7 +522,7 @@ const PasswordForm* FindFormByUsername(base::span<const PasswordForm> forms,
 }
 
 const PasswordForm* FindFormByUsername(
-    const std::vector<raw_ptr<const PasswordForm, VectorExperimental>>& forms,
+    const std::vector<raw_ptr<const PasswordForm>>& forms,
     const std::u16string& username_value) {
   for (const PasswordForm* form : forms) {
     if (form->username_value == username_value) {
@@ -516,8 +544,7 @@ const StoredCredential* FindCredentialByUsername(
 }
 
 const StoredCredential* FindCredentialByUsername(
-    const std::vector<raw_ptr<const StoredCredential, VectorExperimental>>&
-        forms,
+    const std::vector<raw_ptr<const StoredCredential>>& forms,
     const std::u16string& username_value) {
   for (const StoredCredential* form : forms) {
     if (form->username_value == username_value) {
@@ -542,8 +569,7 @@ const password_manager::StoredCredential* FindChangedPasswordLoginWithBackup(
 
 const StoredCredential* GetMatchForUpdating(
     const PasswordForm& submitted_form,
-    const std::vector<raw_ptr<const StoredCredential, VectorExperimental>>&
-        credentials,
+    const std::vector<raw_ptr<const StoredCredential>>& credentials,
     bool username_updated_in_bubble) {
   // This is the case for the credential management API. It should not depend on
   // form managers. Once that's the case, this should be turned into a DCHECK.

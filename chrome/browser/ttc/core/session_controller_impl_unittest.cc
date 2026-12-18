@@ -8,14 +8,19 @@
 #include <cstdint>
 #include <memory>
 #include <numbers>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
 
+#include "base/check_deref.h"
+#include "base/feature_list.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ref.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/to_string.h"
 #include "base/task/task_traits.h"
 #include "base/task/thread_pool.h"
 #include "base/test/power_monitor_test.h"
@@ -24,11 +29,13 @@
 #include "build/build_config.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_task.h"
+#include "chrome/browser/actor/actor_test_util.h"
 #include "chrome/browser/critical_actions/critical_action_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ttc/app/public/audio_controller.h"
 #include "chrome/browser/ttc/core/buildflags.h"
 #include "chrome/browser/ttc/core/features.h"
+#include "chrome/browser/ttc/core/output_volume_monitor.h"
 #include "chrome/browser/ttc/core/pointer_tracker.h"
 #include "chrome/browser/ttc/core/states.h"
 #if BUILDFLAG(ENABLE_TTC_WEBUI)
@@ -38,10 +45,15 @@
 #include "chrome/browser/ttc/core/test_utils.h"
 #include "chrome/browser/ttc/core/ttc_keyed_service.h"
 #include "chrome/browser/ttc/core/ttc_keyed_service_factory.h"
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+#include "chrome/browser/ttc/debug/ttc_debug_session.h"
+#include "chrome/browser/ttc/debug/ttc_debug_tools_service.h"
+#endif  // BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
 #include "chrome/test/base/testing_profile.h"
 #include "components/critical_actions/core/browser/critical_action_service.h"
 #include "components/keyed_service/core/keyed_service.h"
 #include "components/ttc/app/public/conversation.h"
+#include "components/ttc/app/public/debug_sink.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/test/browser_task_environment.h"
 #include "testing/gmock/include/gmock/gmock.h"
@@ -209,6 +221,49 @@ TEST_F(TtcSessionControllerImplTest,
 
   controller.RemoveObserver(&observer);
 }
+
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+// With the debug tools off (the default), nothing is created for them and the
+// pipeline gets no sink to report into.
+TEST_F(TtcSessionControllerImplTest, NoDebugSinkWhenDebugToolsDisabled) {
+  ASSERT_FALSE(base::FeatureList::IsEnabled(kTtcDebugTools));
+  SessionControllerImpl controller(*service_);
+  EXPECT_EQ(controller.GetDebugSink(), nullptr);
+  EXPECT_EQ(TtcDebugToolsService::Get(&profile_), nullptr);
+
+  // Reports that would go to the debug tools are skipped.
+  controller.OnError(ErrorCode::kInternalBackendError);
+}
+
+TEST_F(TtcSessionControllerImplTest, DebugSinkWhenDebugToolsEnabled) {
+  base::test::ScopedFeatureList debug_tools_feature(kTtcDebugTools);
+  auto controller = std::make_unique<SessionControllerImpl>(*service_);
+  TtcDebugToolsService* debug_tools = TtcDebugToolsService::Get(&profile_);
+  ASSERT_NE(debug_tools, nullptr);
+  TtcDebugSession* session = debug_tools->current_session();
+  ASSERT_NE(session, nullptr);
+  // The pipeline reports straight into the record.
+  DebugSink* debug_sink = controller->GetDebugSink();
+  ASSERT_EQ(debug_sink, session);
+
+  // Session errors reach the record.
+  controller->OnError(ErrorCode::kInternalBackendError);
+  EXPECT_EQ(session->GetSnapshot().last_error,
+            base::ToString(ErrorCode::kInternalBackendError));
+
+  // A tool call opens a turn. When the session ends, the record closes the
+  // turn and logs it to the session journal, which still exists then.
+  actor::ActorJournalRecorder journal_recorder(
+      CHECK_DEREF(actor::ActorKeyedService::Get(&profile_)).GetJournal());
+  debug_sink->OnServerFrame(DebugSink::ToolCall{
+      .call_id = "call-1", .name = "navigate", .arguments_json = "{}"});
+  EXPECT_TRUE(journal_recorder.GetEntries("TtcDebugTurn").empty());
+  controller.reset();
+  ASSERT_EQ(debug_tools->current_session(), session);
+  EXPECT_TRUE(session->ended());
+  EXPECT_EQ(journal_recorder.GetEntries("TtcDebugTurn").size(), 1u);
+}
+#endif  // BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
 
 TEST_F(TtcSessionControllerImplTest, SendTextInputForwardsToConversation) {
   SessionControllerImpl controller(*service_);
@@ -857,5 +912,133 @@ TEST_F(TtcSessionControllerImplTest,
   EXPECT_EQ(controller.GetBrowserWindowInterface(), window2);
 }
 #endif  // BUILDFLAG(IS_ANDROID)
+
+namespace {
+
+constexpr OutputVolumeState kAudible{.muted = false, .level = 0.5f};
+
+}  // namespace
+
+class TtcSessionControllerImplSpeakerVolumeTest
+    : public TtcSessionControllerImplTest {
+ public:
+  // Stands in for the platform's monitor. Registers itself with the test while
+  // it lives, so the test can change the volume.
+  class FakeOutputVolumeMonitor : public OutputVolumeMonitor {
+   public:
+    FakeOutputVolumeMonitor(TtcSessionControllerImplSpeakerVolumeTest& test,
+                            StateChangedCallback callback)
+        : test_(test),
+          state_(test.initial_state_),
+          callback_(std::move(callback)) {
+      test_->monitor_ = this;
+    }
+    ~FakeOutputVolumeMonitor() override { test_->monitor_ = nullptr; }
+
+    std::optional<OutputVolumeState> GetState() const override {
+      return state_;
+    }
+
+    void SetState(const OutputVolumeState& state) {
+      state_ = state;
+      callback_.Run(state);
+    }
+
+   private:
+    const raw_ref<TtcSessionControllerImplSpeakerVolumeTest> test_;
+    std::optional<OutputVolumeState> state_;
+    const StateChangedCallback callback_;
+  };
+
+  TtcSessionControllerImplSpeakerVolumeTest() {
+    feature_list_.InitAndEnableFeature(kTtcSpeakerVolumeWarning);
+  }
+
+ protected:
+  std::unique_ptr<OutputVolumeMonitor> CreateMonitor(
+      OutputVolumeMonitor::StateChangedCallback callback) {
+    ++monitors_created_;
+    if (!platform_supported_) {
+      return nullptr;
+    }
+    return std::make_unique<FakeOutputVolumeMonitor>(*this,
+                                                     std::move(callback));
+  }
+
+  void SetVolume(const OutputVolumeState& state) {
+    ASSERT_TRUE(monitor_);
+    monitor_->SetState(state);
+  }
+
+  base::test::ScopedFeatureList feature_list_;
+  // What the monitor reports when a session creates it.
+  std::optional<OutputVolumeState> initial_state_ = kAudible;
+  // Whether the platform can read the volume, i.e. `Create()` returns one.
+  bool platform_supported_ = true;
+  int monitors_created_ = 0;
+  // The live session's monitor, if any.
+  raw_ptr<FakeOutputVolumeMonitor> monitor_ = nullptr;
+  OutputVolumeMonitor::ScopedFactoryForTesting factory_{base::BindRepeating(
+      &TtcSessionControllerImplSpeakerVolumeTest::CreateMonitor,
+      base::Unretained(this))};
+};
+
+TEST_F(TtcSessionControllerImplSpeakerVolumeTest, NoMonitorWithoutFeature) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(kTtcSpeakerVolumeWarning);
+  SessionControllerImpl controller(*service_);
+  EXPECT_EQ(monitors_created_, 0);
+}
+
+// The session follows the volume for as long as it lives.
+TEST_F(TtcSessionControllerImplSpeakerVolumeTest, SessionOwnsMonitor) {
+  {
+    SessionControllerImpl controller(*service_);
+    EXPECT_EQ(monitors_created_, 1);
+    ASSERT_TRUE(monitor_);
+  }
+  EXPECT_FALSE(monitor_);
+}
+
+TEST_F(TtcSessionControllerImplSpeakerVolumeTest, LogsVolumeToJournal) {
+  actor::ActorJournalRecorder recorder(
+      actor::ActorKeyedService::Get(&profile_)->GetJournal());
+  SessionControllerImpl controller(*service_);
+  SetVolume({.muted = true, .level = std::nullopt});
+
+  const std::vector<actor::ActorJournalRecorder::Entry> entries =
+      recorder.GetEntries("TtcSystemSpeakerVolume");
+  ASSERT_EQ(entries.size(), 2u);
+  // The state read when the session starts.
+  EXPECT_THAT(entries[0].details,
+              testing::Contains(testing::Pair("muted", "false")));
+  EXPECT_THAT(entries[0].details,
+              testing::Contains(testing::Pair("level", "0.5")));
+  // A change on a device without a volume level.
+  EXPECT_THAT(entries[1].details,
+              testing::Contains(testing::Pair("muted", "true")));
+  EXPECT_THAT(entries[1].details,
+              testing::Not(testing::Contains(testing::Key("level"))));
+}
+
+TEST_F(TtcSessionControllerImplSpeakerVolumeTest,
+       UnknownInitialVolumeIsNotLogged) {
+  initial_state_ = std::nullopt;
+  actor::ActorJournalRecorder recorder(
+      actor::ActorKeyedService::Get(&profile_)->GetJournal());
+  SessionControllerImpl controller(*service_);
+  EXPECT_TRUE(recorder.GetEntries("TtcSystemSpeakerVolume").empty());
+
+  SetVolume(kAudible);
+  EXPECT_EQ(recorder.GetEntries("TtcSystemSpeakerVolume").size(), 1u);
+}
+
+TEST_F(TtcSessionControllerImplSpeakerVolumeTest,
+       UnsupportedPlatformHasNoMonitor) {
+  platform_supported_ = false;
+  SessionControllerImpl controller(*service_);
+  EXPECT_EQ(monitors_created_, 1);
+  EXPECT_FALSE(monitor_);
+}
 
 }  // namespace ttc

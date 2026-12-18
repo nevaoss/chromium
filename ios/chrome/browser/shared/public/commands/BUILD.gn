@@ -13,7 +13,6 @@ source_set("commands") {
     "autofill_commands.h",
     "bookmarks_commands.h",
     "bring_android_tabs_commands.h",
-    "browser_commands.h",
     "browser_coordinator_commands.h",
     "cobalt_commands.h",
     "collaboration_group_commands.h",
@@ -114,6 +113,7 @@ source_set("commands") {
     "tips_passwords_commands.h",
     "toolbar_commands.h",
     "unit_conversion_commands.h",
+    "voice_search_commands.h",
     "web_content_commands.h",
     "whats_new_commands.h",
   ]
@@ -125,7 +125,6 @@ source_set("commands") {
     "//ios/chrome/browser/authentication/ui_bundled/signin:constants",
     "//ios/chrome/browser/browsing_data/model:util",
     "//ios/chrome/browser/enterprise/enterprise_dialog/model",
-    "//ios/chrome/browser/fullscreen/public:metrics",
     "//ios/chrome/browser/intelligence/bwg/utils:constants",
     "//ios/chrome/browser/lens_overlay/public:entrypoint",
     "//ios/chrome/browser/level_up/model:task_info",

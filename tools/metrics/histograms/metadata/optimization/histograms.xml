@@ -733,7 +733,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="OptimizationGuide.AIPageContent.ActiveRequestCount"
-    units="requests" expires_after="2027-03-21">
+    units="requests" expires_after="2027-05-23">
   <owner>alexmt@chromium.org</owner>
   <owner>khushalsagar@chromium.org</owner>
   <summary>
@@ -1216,6 +1216,21 @@ chromium-metrics-reviews@google.com.
   <token key="ModelExecutionFeature" variants="ModelExecutionFeature"/>
 </histogram>
 
+<histogram name="OptimizationGuide.ModelExecution.AndroidManifestLoadResult"
+    enum="OptimizationGuideAndroidManifestLoadResult"
+    expires_after="2027-05-02">
+  <owner>holte@chromium.org</owner>
+  <owner>wittman@chromium.org</owner>
+  <owner>feich@microsoft.com</owner>
+  <summary>
+    Records the result of each completed Android component config load when
+    kAndroidModelConfigComponentLoading is enabled and the provider reports an
+    installed directory, including at startup and after updates. Success means
+    the config was read, parsed, and specifies the expected model execution
+    feature.
+  </summary>
+</histogram>
+
 <histogram
     name="OptimizationGuide.ModelExecution.ConnectLatency.{ModelExecutionFeature}"
     units="ms" expires_after="2027-04-30">
@@ -1481,6 +1496,26 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram
+    name="OptimizationGuide.ModelExecution.OnDeviceModelOnDemandUpdateResult.{BaseModel}"
+    enum="UpdateClientErrors" expires_after="2027-04-18">
+  <owner>zekunjiang@google.com</owner>
+  <owner>wittman@chromium.org</owner>
+  <summary>
+    Records the update_client::Error reported asynchronously to the
+    OnDemandUpdater::OnDemandUpdate() completion callback (or by delegate
+    pre-checks before calling OnDemandUpdate()) for {BaseModel}. Recorded when
+    an on-demand update request initiated by ManifestAssetManager finishes or is
+    rejected pre-flight (e.g. NONE, UPDATE_IN_PROGRESS, UPDATE_DISABLED, or
+    RETRY_LATER). Note that NONE only indicates that the update task completed
+    without a pre-flight or update-check error; per-component download, unpack,
+    or install failures during the task still report NONE here and are recorded
+    in OnDeviceModelUpdateAttemptOutcome.{BaseModel} instead. Requests that are
+    superseded or invalidated before completion are not recorded.
+  </summary>
+  <token key="BaseModel" variants="BaseModel"/>
+</histogram>
+
+<histogram
     name="OptimizationGuide.ModelExecution.OnDeviceModelPerformanceClass"
     enum="OnDeviceModelPerformanceClass" expires_after="2027-04-14">
   <owner>cduvall@chromium.org</owner>
@@ -1490,6 +1525,20 @@ chromium-metrics-reviews@google.com.
     Records the estimated performance class of this device based on a
     microbenchmark. This is recorded once on startup after a delay.
   </summary>
+</histogram>
+
+<histogram
+    name="OptimizationGuide.ModelExecution.OnDeviceModelRegistrationMode.{BaseModel}"
+    enum="OnDeviceModelRegistrationMode" expires_after="2027-04-19">
+  <owner>zekunjiang@google.com</owner>
+  <owner>wittman@chromium.org</owner>
+  <summary>
+    Records how ManifestAssetManager initiates or schedules downloading for a
+    registered {BaseModel} component (e.g. immediate vs. deferred). Recorded
+    once when a model is registered and requires download and again if an
+    existing registration is promoted to foreground on-demand download.
+  </summary>
+  <token key="BaseModel" variants="BaseModel"/>
 </histogram>
 
 <histogram
@@ -2049,7 +2098,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="OptimizationGuide.PageContentAnnotations.CategoryClassifier.EducationScore"
-    units="%" expires_after="2027-03-21">
+    units="%" expires_after="2027-05-23">
   <owner>zekunjiang@google.com</owner>
   <owner>chrome-intelligence-core@google.com</owner>
   <summary>
@@ -2060,7 +2109,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="OptimizationGuide.PageContentAnnotations.CategoryClassifier.ShoppingScore"
-    units="%" expires_after="2027-03-21">
+    units="%" expires_after="2027-05-23">
   <owner>zekunjiang@google.com</owner>
   <owner>chrome-intelligence-core@google.com</owner>
   <summary>
@@ -2443,7 +2492,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="OptimizationGuide.PageContentExtraction.AutomaticOnLoad.ExtractionLatency"
-    units="ms" expires_after="2027-03-21">
+    units="ms" expires_after="2027-05-23">
   <owner>alexmt@chromium.org</owner>
   <owner>chrome-intelligence-core@google.com</owner>
   <summary>

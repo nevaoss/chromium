@@ -1,28 +1,28 @@
 {
     "trace_processor_shell": {
         "linux_arm64": {
-            "hash": "e809d51d2492fcaf70a4161f284b74ecd7f7713f",
-            "full_remote_path": "perfetto-luci-artifacts/66e3df42f6017ae8f1562eaa9ee3aea3f4ede5d5/linux-arm64/trace_processor_shell"
+            "hash": "eba94e29328570c8fa55abbcca7ec19554e48b18",
+            "full_remote_path": "perfetto-luci-artifacts/6327533d577b18931bedc48a5d1f83cacfa4e9d9/linux-arm64/trace_processor_shell"
         },
         "win": {
-            "hash": "4d4128731e3d71340f886fea360648e5a9a8fc8b",
-            "full_remote_path": "chromium-telemetry/perfetto_binaries/trace_processor_shell/win/a462441a8acb9a612c3bc1d9b66cfd0f2975b257/trace_processor_shell.exe"
+            "hash": "90a58556e5a88597c86e5deaed53fd23cf484daa",
+            "full_remote_path": "chromium-telemetry/perfetto_binaries/trace_processor_shell/win/a1a4126b6a80061a7b36b88570ec61ffbede1e0d/trace_processor_shell.exe"
         },
         "linux_arm": {
-            "hash": "7fc937a9a15a99c68bee44926bc7ada8b8840aa8",
-            "full_remote_path": "perfetto-luci-artifacts/66e3df42f6017ae8f1562eaa9ee3aea3f4ede5d5/linux-arm/trace_processor_shell"
+            "hash": "49d330c06e5680a96dc9259d3be99a158e1f0166",
+            "full_remote_path": "perfetto-luci-artifacts/6327533d577b18931bedc48a5d1f83cacfa4e9d9/linux-arm/trace_processor_shell"
         },
         "mac": {
             "hash": "5df665c3834be9a2cc3f45fd1cc4f64814b64d36",
             "full_remote_path": "perfetto-luci-artifacts/d64dfb7175a5e91d2d6308d4aefaf671da641cf3/mac-amd64/trace_processor_shell"
         },
         "mac_arm64": {
-            "hash": "852318e8656f43e93b370b4dd7ef5b6dad00e911",
-            "full_remote_path": "perfetto-luci-artifacts/66e3df42f6017ae8f1562eaa9ee3aea3f4ede5d5/mac-arm64/trace_processor_shell"
+            "hash": "bd9e97ac1f80e6335e804cd8da6ca94c95a76d97",
+            "full_remote_path": "perfetto-luci-artifacts/6327533d577b18931bedc48a5d1f83cacfa4e9d9/mac-arm64/trace_processor_shell"
         },
         "linux": {
-            "hash": "1200ff0b0819312f184df0208f3bbb96743fd95a",
-            "full_remote_path": "chromium-telemetry/perfetto_binaries/trace_processor_shell/linux/a462441a8acb9a612c3bc1d9b66cfd0f2975b257/trace_processor_shell"
+            "hash": "48b9de3c99828f0109c72401aa8b71513f2d1733",
+            "full_remote_path": "chromium-telemetry/perfetto_binaries/trace_processor_shell/linux/17d7c10065d143c18e855fd21e3a847f14c68d47/trace_processor_shell"
         }
     },
     "power_profile.sql": {

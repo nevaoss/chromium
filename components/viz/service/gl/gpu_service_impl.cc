@@ -15,7 +15,6 @@
 #include "base/debug/crash_logging.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
-#include "base/memory/memory_pressure_listener_registry.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/metrics/histogram_macros.h"
 #include "base/no_destructor.h"
@@ -1420,7 +1419,7 @@ gpu::SharedImageManager* GpuServiceImpl::CreateSharedImageManager(
 
 gpu::Scheduler* GpuServiceImpl::CreateScheduler(
     gpu::SyncPointManager* sync_point_manager) {
-  owned_scheduler_ = std::make_unique<gpu::Scheduler>(sync_point_manager);
+  owned_scheduler_ = gpu::Scheduler::Create(sync_point_manager);
   return owned_scheduler_.get();
 }
 

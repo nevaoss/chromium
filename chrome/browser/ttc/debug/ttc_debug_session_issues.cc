@@ -4,15 +4,24 @@
 
 // Tool call tracing and real-time problem detection for TtcDebugSession.
 
+#include <stddef.h>
+
 #include <optional>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "base/functional/bind.h"
+#include "base/json/json_reader.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/stringprintf.h"
+#include "base/strings/to_string.h"
+#include "base/values.h"
 #include "chrome/browser/ttc/debug/ttc_debug_session.h"
+#include "components/actor/public/mojom/actor_types.mojom-shared.h"
+#include "components/page_content_annotations/content/page_context_fetcher.h"
+#include "url/gurl.h"
 
 namespace ttc {
 
@@ -36,6 +45,42 @@ bool IsInForeground(const TtcDebugSession::TabSnapshot& tab) {
 
 // The kind of the "<kind>:<tool call id>" issue raised for a background target.
 constexpr std::string_view kBackgroundTarget = "tool_background_target";
+
+// The error reported by a tool call response of the form {"error": {"message":
+// ..., "code": <actor error code>}}. Either part may be missing.
+struct ResponseError {
+  std::string code;
+  std::string message;
+};
+
+ResponseError ParseResponseError(std::string_view response_json) {
+  ResponseError result;
+  std::optional<base::DictValue> response =
+      base::JSONReader::ReadDict(response_json, base::JSON_PARSE_RFC);
+  const base::DictValue* error =
+      response ? response->FindDict("error") : nullptr;
+  if (!error) {
+    return result;
+  }
+  if (std::optional<int> code = error->FindInt("code")) {
+    result.code = TtcDebugSession::ActionResultCodeName(*code);
+  }
+  if (const std::string* message = error->FindString("message")) {
+    result.message = *message;
+  }
+  return result;
+}
+
+// The bytes of text in the detail and evidence of an issue.
+size_t IssueTextBytes(
+    const std::string& detail,
+    const std::vector<std::pair<std::string, std::string>>& evidence) {
+  size_t bytes = detail.size();
+  for (const auto& [name, value] : evidence) {
+    bytes += name.size() + value.size();
+  }
+  return bytes;
+}
 
 }  // namespace
 
@@ -64,7 +109,23 @@ std::string_view TtcDebugSession::ToolStatusName(ToolStatus status) {
       return "error";
     case ToolStatus::kRejected:
       return "rejected";
+    case ToolStatus::kInterrupted:
+      return "interrupted";
   }
+}
+
+// static
+std::string TtcDebugSession::ActionResultCodeName(int32_t code) {
+  const auto action_result_code =
+      static_cast<actor::mojom::ActionResultCode>(code);
+  if (!actor::mojom::IsKnownEnumValue(action_result_code)) {
+    return base::NumberToString(code);
+  }
+  std::string name = base::ToString(action_result_code);
+  if (size_t pos = name.rfind("::"); pos != std::string::npos) {
+    name.erase(0, pos + 2);
+  }
+  return name;
 }
 
 // static
@@ -136,7 +197,7 @@ void TtcDebugSession::RaiseIssue(std::string key, IssueSpec spec) {
     return;
   }
   TruncateInPlace(key, kMaxIssueKeyLength);
-  TruncateInPlace(spec.title);
+  TruncateInPlace(spec.title, kMaxNameLength);
   TruncateInPlace(spec.detail);
   for (auto& entry : spec.evidence) {
     TruncateInPlace(entry.second);
@@ -145,8 +206,7 @@ void TtcDebugSession::RaiseIssue(std::string key, IssueSpec spec) {
   if (Issue* open = FindOpenIssue(key)) {
     ++open->count;
     open->last_ms = now;
-    open->detail = std::move(spec.detail);
-    open->evidence = std::move(spec.evidence);
+    SetIssueText(*open, std::move(spec.detail), std::move(spec.evidence));
     MarkIssueChanged(*open);
     return;
   }
@@ -166,8 +226,7 @@ void TtcDebugSession::RaiseIssue(std::string key, IssueSpec spec) {
   issue.severity = spec.severity;
   issue.category = spec.category;
   issue.title = std::move(spec.title);
-  issue.detail = std::move(spec.detail);
-  issue.evidence = std::move(spec.evidence);
+  SetIssueText(issue, std::move(spec.detail), std::move(spec.evidence));
   issue.first_ms = now;
   issue.last_ms = now;
   issue.tool_call_id = spec.tool_call_id;
@@ -183,6 +242,25 @@ void TtcDebugSession::RaiseIssue(std::string key, IssueSpec spec) {
                base::StrCat({IssueSeverityName(added.severity), ": ",
                              added.title, ". ", added.detail}));
   MarkIssueChanged(added);
+}
+
+void TtcDebugSession::SetIssueText(Issue& issue,
+                                   std::string detail,
+                                   Evidence evidence) {
+  issue_text_.Release(IssueTextBytes(issue.detail, issue.evidence));
+  if (!issue_text_.Take(IssueTextBytes(detail, evidence))) {
+    // Swapped rather than cleared, so that no memory is kept for text that
+    // was dropped.
+    std::string().swap(issue.detail);
+    Evidence().swap(issue.evidence);
+    if (!issue.text_dropped) {
+      issue.text_dropped = true;
+      DropItem("issue details");
+    }
+    return;
+  }
+  issue.detail = std::move(detail);
+  issue.evidence = std::move(evidence);
 }
 
 void TtcDebugSession::ResolveIssue(std::string_view key) {
@@ -217,21 +295,12 @@ void TtcDebugSession::MarkIssueChanged(const Issue& issue) {
 // ---------------------------------------------------------------------------
 // Tool calls
 
-// static
-TtcDebugSession::TabSnapshot TtcDebugSession::TruncateTab(
-    const TabSnapshot& tab) {
-  TabSnapshot truncated = tab;
-  TruncateInPlace(truncated.url);
-  TruncateInPlace(truncated.title);
-  return truncated;
-}
-
 TtcDebugSession::ToolCall* TtcDebugSession::FindToolCall(
     std::string_view call_id) {
   // Stored ids are truncated.
   std::string truncated;
-  if (call_id.size() > kMaxTextLength) {
-    truncated = Truncate(call_id);
+  if (call_id.size() > kMaxNameLength) {
+    truncated = Truncate(call_id, kMaxNameLength);
     call_id = truncated;
   }
   // The most recent call with this id; ids are unique per session in practice.
@@ -252,7 +321,7 @@ TtcDebugSession::ToolCall* TtcDebugSession::FindOrCreateToolCall(
   if (tool_calls_.size() >= kMaxToolCalls) {
     // A call is usually reported several times (received, dispatched,
     // finished, response sent); count it once.
-    std::string truncated_id = Truncate(call_id);
+    std::string truncated_id = Truncate(call_id, kMaxNameLength);
     if (truncated_id != last_dropped_call_id_) {
       last_dropped_call_id_ = std::move(truncated_id);
       DropItem("tool calls");
@@ -262,8 +331,8 @@ TtcDebugSession::ToolCall* TtcDebugSession::FindOrCreateToolCall(
   const double now = NowMs();
   ToolCall tool_call;
   tool_call.id = static_cast<int>(tool_calls_.size()) + 1;
-  tool_call.call_id = Truncate(call_id);
-  tool_call.name = Truncate(name);
+  tool_call.call_id = Truncate(call_id, kMaxNameLength);
+  tool_call.name = Truncate(name, kMaxNameLength);
   tool_call.received_ms = now;
   if (Turn* turn = EnsureOpenTurn(last_speech_end_ms_.value_or(now))) {
     tool_call.turn_index = turn->index;
@@ -271,6 +340,36 @@ TtcDebugSession::ToolCall* TtcDebugSession::FindOrCreateToolCall(
   tool_calls_.push_back(std::move(tool_call));
   MarkToolCallChanged(tool_calls_.back());
   return &tool_calls_.back();
+}
+
+void TtcDebugSession::SetToolCallText(ToolCall& tool_call,
+                                      std::string& field,
+                                      std::string_view text,
+                                      size_t max_length) {
+  tool_call_text_.Release(field.size());
+  std::string truncated = Truncate(text, max_length);
+  if (tool_call_text_.Take(truncated.size())) {
+    field = std::move(truncated);
+    return;
+  }
+  // Swapped rather than cleared, so that no memory is kept for text that was
+  // dropped.
+  std::string().swap(field);
+  if (!tool_call.text_dropped) {
+    tool_call.text_dropped = true;
+    DropItem("tool call details");
+  }
+}
+
+void TtcDebugSession::SetToolCallTab(ToolCall& tool_call,
+                                     std::optional<TabSnapshot>& field,
+                                     const TabSnapshot& tab) {
+  TabSnapshot& stored = field ? *field : field.emplace();
+  stored.tab_id = tab.tab_id;
+  stored.visible = tab.visible;
+  stored.active_in_window = tab.active_in_window;
+  SetToolCallText(tool_call, stored.url, tab.url);
+  SetToolCallText(tool_call, stored.title, tab.title);
 }
 
 void TtcDebugSession::MarkToolCallChanged(const ToolCall& tool_call) {
@@ -336,33 +435,9 @@ void TtcDebugSession::RaiseToolIssue(std::string_view kind,
               .tool_call_id = tool_call.id});
 }
 
-void TtcDebugSession::OnToolCallRejected(std::string_view call_id,
-                                         std::string_view reason) {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (ended_) {
-    return;
-  }
-  ToolCall* tool_call = FindOrCreateToolCall(call_id, "");
-  if (!tool_call) {
-    return;
-  }
-  tool_call->status = ToolStatus::kRejected;
-  tool_call->finished_ms = NowMs();
-  tool_call->result_message = Truncate(reason);
-  AddEvent(EventKind::kToolEnd, static_cast<float>(tool_call->id),
-           base::StrCat({tool_call->name, " rejected: ", reason}));
-  MarkToolCallChanged(*tool_call);
-  RaiseToolIssue("tool_rejected", *tool_call, IssueSeverity::kError,
-                 base::StrCat({"Tool call rejected: ", tool_call->name}),
-                 base::StrCat({"The tool call never reached the browser: ",
-                               reason, ". The model was told it failed."}));
-}
-
 void TtcDebugSession::OnToolDispatched(std::string_view call_id,
                                        std::string_view name,
-                                       std::string_view arguments_json,
-                                       const std::optional<TabSnapshot>& target,
-                                       bool verifying) {
+                                       std::string_view arguments_json) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (ended_) {
     return;
@@ -372,19 +447,32 @@ void TtcDebugSession::OnToolDispatched(std::string_view call_id,
     return;
   }
   if (tool_call->arguments_json.empty()) {
-    tool_call->arguments_json = Truncate(arguments_json);
+    SetToolCallText(*tool_call, tool_call->arguments_json, arguments_json);
   }
   tool_call->status = ToolStatus::kRunning;
   tool_call->dispatched_ms = NowMs();
-  // Browser-level tools (e.g. switch_tab) don't act on a tab.
-  if (target) {
-    tool_call->target_before = TruncateTab(*target);
+  tool_call->effect = ToolEffect::kNotChecked;
+  MarkToolCallChanged(*tool_call);
+}
+
+void TtcDebugSession::OnToolTarget(std::string_view call_id,
+                                   const TabSnapshot& target,
+                                   bool verifying) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ended_) {
+    return;
   }
-  tool_call->effect =
-      verifying ? ToolEffect::kChecking : ToolEffect::kNotChecked;
+  ToolCall* tool_call = FindOrCreateToolCall(call_id, "");
+  if (!tool_call) {
+    return;
+  }
+  SetToolCallTab(*tool_call, tool_call->target_before, target);
+  if (verifying) {
+    tool_call->effect = ToolEffect::kChecking;
+  }
   MarkToolCallChanged(*tool_call);
 
-  if (target && !IsInForeground(*target)) {
+  if (!IsInForeground(target)) {
     RaiseToolIssue(
         kBackgroundTarget, *tool_call, IssueSeverity::kWarning,
         base::StrCat({tool_call->name, " is acting on a background tab"}),
@@ -394,73 +482,77 @@ void TtcDebugSession::OnToolDispatched(std::string_view call_id,
   }
 }
 
-void TtcDebugSession::OnToolNoTarget(std::string_view call_id,
-                                     std::string_view name) {
+TtcDebugSession::ToolCall* TtcDebugSession::FinishToolCall(
+    std::string_view call_id,
+    ToolStatus status,
+    std::string_view result_code,
+    std::string_view message,
+    const std::optional<TabSnapshot>& target_after) {
+  ToolCall* tool_call = FindOrCreateToolCall(call_id, "");
+  if (!tool_call) {
+    return nullptr;
+  }
+  tool_call->status = status;
+  tool_call->finished_ms = NowMs();
+  tool_call->result_code = Truncate(result_code, kMaxNameLength);
+  SetToolCallText(*tool_call, tool_call->result_message, message);
+  if (target_after) {
+    SetToolCallTab(*tool_call, tool_call->target_after, *target_after);
+  }
+  const double latency =
+      *tool_call->finished_ms -
+      tool_call->dispatched_ms.value_or(tool_call->received_ms);
+  AddEvent(EventKind::kToolEnd, static_cast<float>(tool_call->id),
+           base::StrCat(
+               {tool_call->name, " ",
+                result_code.empty() ? ToolStatusName(status) : result_code,
+                " in ", Ms(latency), message.empty() ? "" : ": ", message}));
+  MarkToolCallChanged(*tool_call);
+  ResolveIssue(ToolIssueKey("tool_timeout", tool_call->id));
+  return tool_call;
+}
+
+void TtcDebugSession::OnToolSucceeded(
+    std::string_view call_id,
+    const std::optional<TabSnapshot>& target_after) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (ended_) {
     return;
   }
-  ToolCall* tool_call = FindOrCreateToolCall(call_id, name);
-  if (!tool_call) {
-    return;
-  }
-  tool_call->dispatched_ms = NowMs();
-  MarkToolCallChanged(*tool_call);
-  RaiseToolIssue(
-      "tool_no_target", *tool_call, IssueSeverity::kError,
-      base::StrCat({tool_call->name, " had no tab to act on"}),
-      "TTC isn't voice-focused on any tab, so the action couldn't run.");
+  // A background target is only an issue at dispatch (OnToolTarget()). After
+  // the tool, it's often expected: a tool that opens a new tab, such as
+  // open_url with new_tab, leaves the tab it acted on behind it.
+  FinishToolCall(call_id, ToolStatus::kOk, "kOk", /*message=*/"", target_after);
 }
 
-void TtcDebugSession::OnToolFinished(
+void TtcDebugSession::OnToolFailed(
     std::string_view call_id,
-    bool ok,
-    std::string_view result_code,
+    std::string_view error_code,
     std::string_view message,
     const std::optional<TabSnapshot>& target_after) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (ended_) {
     return;
   }
-  ToolCall* tool_call = FindOrCreateToolCall(call_id, "");
+  ToolCall* tool_call = FinishToolCall(call_id, ToolStatus::kError, error_code,
+                                       message, target_after);
   if (!tool_call) {
     return;
   }
-  tool_call->status = ok ? ToolStatus::kOk : ToolStatus::kError;
-  tool_call->finished_ms = NowMs();
-  tool_call->result_code = Truncate(result_code);
-  tool_call->result_message = Truncate(message);
-  if (target_after) {
-    tool_call->target_after = TruncateTab(*target_after);
-  }
-  if (!ok && tool_call->effect == ToolEffect::kChecking) {
+  // A failed tool has no effect to check. Its effect may already have been
+  // reported missing (e.g. a navigation that committed an error page reports
+  // before the tool does), which the failure explains.
+  if (tool_call->effect == ToolEffect::kChecking ||
+      tool_call->effect == ToolEffect::kNoEffect) {
     tool_call->effect = ToolEffect::kNotChecked;
+    ResolveIssue(ToolIssueKey("tool_no_effect", tool_call->id));
   }
-  const double latency =
-      *tool_call->finished_ms -
-      tool_call->dispatched_ms.value_or(tool_call->received_ms);
-  AddEvent(EventKind::kToolEnd, static_cast<float>(tool_call->id),
-           base::StrCat({tool_call->name, " ", result_code, " in ", Ms(latency),
-                         message.empty() ? "" : ": ", message}));
-  MarkToolCallChanged(*tool_call);
-  ResolveIssue(ToolIssueKey("tool_timeout", tool_call->id));
-
-  if (!ok) {
-    RaiseToolIssue(
-        "tool_error", *tool_call, IssueSeverity::kError,
-        base::StrCat({tool_call->name, " failed: ", result_code}),
-        message.empty()
-            ? std::string("The action failed in the browser.")
-            : base::StrCat({"The action failed in the browser: ", message}));
-  } else if (target_after && !IsInForeground(*target_after) &&
-             !FindOpenIssue(ToolIssueKey(kBackgroundTarget, tool_call->id))) {
-    // Skipped if the dispatch already flagged a background target.
-    RaiseToolIssue(
-        kBackgroundTarget, *tool_call, IssueSeverity::kWarning,
-        base::StrCat({tool_call->name, " finished in a background tab"}),
-        "The action reported success, but the tab it acted on isn't "
-        "the visible, active tab.");
-  }
+  RaiseToolIssue(
+      "tool_error", *tool_call, IssueSeverity::kError,
+      base::StrCat({tool_call->name, " failed: ", error_code}),
+      message.empty()
+          ? std::string("The action failed in the browser.")
+          : base::StrCat({"The action failed in the browser: ", message}));
 }
 
 void TtcDebugSession::OnToolEffect(std::string_view call_id,
@@ -475,7 +567,7 @@ void TtcDebugSession::OnToolEffect(std::string_view call_id,
     return;
   }
   tool_call->effect = verified ? ToolEffect::kVerified : ToolEffect::kNoEffect;
-  tool_call->effect_detail = Truncate(detail);
+  SetToolCallText(*tool_call, tool_call->effect_detail, detail);
   MarkToolCallChanged(*tool_call);
   if (!verified) {
     RaiseToolIssue(
@@ -498,9 +590,23 @@ void TtcDebugSession::OnToolResponseSent(std::string_view call_id,
     return;
   }
   tool_call->response_sent_ms = NowMs();
-  tool_call->response_json = Truncate(response_json);
+  SetToolCallText(*tool_call, tool_call->response_json, response_json);
   tool_call->response_dropped = !sent;
   MarkToolCallChanged(*tool_call);
+  if (tool_call->status == ToolStatus::kPending) {
+    // The call never ran: the browser rejected it (e.g. busy, or cancelled
+    // after an earlier call failed) or couldn't parse its arguments.
+    const ResponseError error = ParseResponseError(response_json);
+    FinishToolCall(call_id, ToolStatus::kRejected, error.code, error.message,
+                   std::nullopt);
+    RaiseToolIssue(
+        "tool_rejected", *tool_call, IssueSeverity::kError,
+        base::StrCat({"Tool call not run: ", tool_call->name}),
+        base::StrCat({"The browser didn't run the tool call (",
+                      error.code.empty() ? "no error code" : error.code,
+                      error.message.empty() ? "" : ": ", error.message,
+                      "). The model was told it failed."}));
+  }
   if (!sent) {
     RaiseToolIssue("tool_response_not_sent", *tool_call, IssueSeverity::kError,
                    base::StrCat({"Result of ", tool_call->name, " never sent"}),
@@ -535,9 +641,22 @@ void TtcDebugSession::OnActorJournalEntry(std::string_view event,
   ToolCall* running = RunningToolCall();
   if (running && running->actor_steps.size() < kMaxActorStepsPerTool) {
     const double now = NowMs();
-    running->actor_steps.push_back(base::StrCat(
-        {"+", Ms(now - running->dispatched_ms.value_or(now)), " ", label}));
-    MarkToolCallChanged(*running);
+    // Left empty if the tool call text budget is spent.
+    std::string step;
+    const bool text_was_dropped = running->text_dropped;
+    SetToolCallText(
+        *running, step,
+        base::StrCat(
+            {"+", Ms(now - running->dispatched_ms.value_or(now)), " ", label}),
+        kMaxActorStepLength);
+    const bool step_kept = !step.empty();
+    if (step_kept) {
+      running->actor_steps.push_back(std::move(step));
+    }
+    // A dropped step still changes the call: it is now marked text_dropped.
+    if (step_kept || running->text_dropped != text_was_dropped) {
+      MarkToolCallChanged(*running);
+    }
   }
   if (has_error) {
     RaiseIssue(base::StrCat({"actor_error:", event}),
@@ -553,38 +672,36 @@ void TtcDebugSession::OnActorJournalEntry(std::string_view event,
   }
 }
 
-void TtcDebugSession::OnPageContextFailed(std::string_view url,
-                                          std::string_view error) {
+void TtcDebugSession::OnPageContextFetchFailed(
+    const GURL& url,
+    page_content_annotations::FetchPageContextError error) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (ended_) {
     return;
   }
-  RaiseIssue(
-      "page_context_failed",
-      {.severity = IssueSeverity::kWarning,
-       .category = IssueCategory::kPageContext,
-       .title = "Page context unavailable",
-       .detail = base::StrCat({"The page's content couldn't be "
-                               "extracted (",
-                               error,
-                               "), so the model may be working from a "
-                               "stale or empty view of the page."}),
-       .evidence = {{"url", std::string(url)}, {"error", std::string(error)}}});
-}
-
-void TtcDebugSession::OnPageContextBlocked(std::string_view url) {
-  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (ended_) {
+  if (error == page_content_annotations::FetchPageContextError::
+                   kPageContextNotEligible) {
+    RaiseIssue(base::StrCat({"page_context_blocked:", url.spec()}),
+               {.severity = IssueSeverity::kInfo,
+                .category = IssueCategory::kPageContext,
+                .title = "Model can't see this page",
+                .detail = "Page context isn't sent for this URL (unsupported "
+                          "or blocked page), so the model doesn't know what's "
+                          "on it.",
+                .evidence = {{"url", url.spec()}}});
     return;
   }
-  RaiseIssue(base::StrCat({"page_context_blocked:", url}),
-             {.severity = IssueSeverity::kInfo,
+  const std::string error_name = page_content_annotations::ToString(error);
+  RaiseIssue("page_context_failed",
+             {.severity = IssueSeverity::kWarning,
               .category = IssueCategory::kPageContext,
-              .title = "Model can't see this page",
-              .detail = "Page context isn't sent for this URL (unsupported or "
-                        "blocked page), so the model doesn't know what's on "
-                        "it.",
-              .evidence = {{"url", std::string(url)}}});
+              .title = "Page context unavailable",
+              .detail = base::StrCat({"The page's content couldn't be "
+                                      "extracted (",
+                                      error_name,
+                                      "), so the model may be working from a "
+                                      "stale or empty view of the page."}),
+              .evidence = {{"url", url.spec()}, {"error", error_name}}});
 }
 
 // ---------------------------------------------------------------------------
@@ -617,7 +734,7 @@ void TtcDebugSession::RunDetectors() {
     return t ? now - *t : 0.0;
   };
 
-  // Tools that never finish. Resolved by OnToolFinished().
+  // Tools that never finish. Resolved by OnToolSucceeded() or OnToolFailed().
   for (const ToolCall& tool_call : tool_calls_) {
     if (tool_call.status == ToolStatus::kRunning && tool_call.dispatched_ms &&
         age(tool_call.dispatched_ms) >= kToolTimeout.InMillisecondsF()) {
@@ -749,6 +866,7 @@ void TtcDebugSession::AppendProblemsToValue(base::DictValue& dict) const {
     value.Set("response_dropped", tool_call.response_dropped);
     value.Set("model_followed_up", tool_call.model_followed_up);
     value.Set("actor_steps", std::move(steps));
+    value.Set("text_dropped", tool_call.text_dropped);
     if (tool_call.dispatched_ms) {
       value.Set("dispatched_ms", *tool_call.dispatched_ms);
     }
@@ -780,6 +898,7 @@ void TtcDebugSession::AppendProblemsToValue(base::DictValue& dict) const {
     value.Set("last_ms", issue.last_ms);
     value.Set("count", issue.count);
     value.Set("resolved", issue.resolved);
+    value.Set("text_dropped", issue.text_dropped);
     if (issue.turn_index) {
       value.Set("turn", *issue.turn_index);
     }

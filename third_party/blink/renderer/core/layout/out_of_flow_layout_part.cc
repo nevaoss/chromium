@@ -55,6 +55,7 @@
 #include "third_party/blink/renderer/core/view_transition/view_transition.h"
 #include "third_party/blink/renderer/core/view_transition/view_transition_utils.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/clear_collection_scope.h"
+#include "third_party/blink/renderer/platform/heap/collection_support/stable_sort.h"
 #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 
 namespace blink {
@@ -1542,14 +1543,19 @@ void OutOfFlowLayoutPart::LayoutOOFsInMulticol(
       const auto* fragment = child.get();
       LogicalOffset offset =
           converter.ToLogical(child.Offset(), fragment->Size());
+      BoxStrut margins;
       if (fragment->IsFragmentainerBox()) {
         current_column_break_token =
             To<BlockBreakToken>(fragment->GetBreakToken());
         current_column_index = multicol_children.size();
         last_fragment_with_fragmentainer = multicol_box_fragment;
+      } else {
+        DCHECK(fragment->IsCSSBox());
+        margins = To<PhysicalBoxFragment>(fragment)->Margins().ConvertToLogical(
+            writing_direction);
       }
 
-      limited_multicol_container_builder.AddChild(*fragment, offset);
+      limited_multicol_container_builder.AddChild(*fragment, offset, margins);
       multicol_children.emplace_back(MulticolChildInfo());
     }
 
@@ -2262,8 +2268,8 @@ void SortNonOverflowingCandidates(
 
   // §5.2, most-block-size (etc): "Stably sort the position fallbacks list
   // according to this size, with the largest coming first".
-  std::stable_sort(
-      candidates.begin(), candidates.end(),
+  StableSort(
+      candidates,
       [physical_position_try_order](const NonOverflowingCandidate& a,
                                     const NonOverflowingCandidate& b) {
         switch (physical_position_try_order) {
@@ -3353,7 +3359,12 @@ void OutOfFlowLayoutPart::AddOOFToFragmentainer(
         &descendant.node_info.fixedpos_inline_container,
         additional_fixedpos_offset);
   }
-  algorithm->AppendOutOfFlowResult(result, adjusted_offset);
+  const BoxStrut margins =
+      descendant.offset_info.node_dimensions.margins
+          .ConvertToPhysical(
+              descendant.node_info.node.Style().GetWritingDirection())
+          .ConvertToLogical(container_builder_.GetWritingDirection());
+  algorithm->AppendOutOfFlowResult(result, adjusted_offset, margins);
 }
 
 ConstraintSpace OutOfFlowLayoutPart::GetFragmentainerConstraintSpace(

@@ -349,14 +349,9 @@ void ChromeAutofillClient::AtMemoryCopyPasteObserver::OnPaste() {
   }
   const SessionID current_tab_id =
       sessions::SessionTabHelper::IdForTab(client_->web_contents());
-  if (tracker->OnPaste(current_tab_id, client_->web_contents()
-                                           ->GetPrimaryMainFrame()
-                                           ->GetPageUkmSourceId())) {
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
-    BUILDFLAG(IS_CHROMEOS)
-    client_->ShowAutofillAtMemoryPromo();
-#endif
-  }
+  tracker->OnPaste(
+      current_tab_id,
+      client_->web_contents()->GetPrimaryMainFrame()->GetPageUkmSourceId());
 }
 
 // Observes direct user interaction events to detect hotkey paste (e.g., Ctrl+V,
@@ -404,24 +399,19 @@ void ChromeAutofillClient::AtMemoryCopyPasteObserver::DidGetUserInteraction(
   OnPaste();
 }
 
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
-    BUILDFLAG(IS_CHROMEOS)
-void ChromeAutofillClient::ShowAutofillAtMemoryPromo() {
-  // TODO(crbug.com/519061643) Double check if we also need to check a field
-  // url here.
-  if (!MayPerformAtMemoryAction(AtMemoryAction::kShowIph, *this,
-                                GetLastCommittedPrimaryMainFrameURL())) {
-    return;
-  }
-  auto* user_education_interface =
-      BrowserUserEducationInterface::MaybeGetForWebContentsInTab(
-          web_contents());
-  if (user_education_interface) {
-    user_education_interface->MaybeShowFeaturePromo(
-        feature_engagement::kIPHAutofillAtMemoryFeature);
+ChromeAutofillClient::WebOtpObserver::WebOtpObserver(
+    content::WebContents* web_contents)
+    : content::WebContentsObserver(web_contents) {}
+
+ChromeAutofillClient::WebOtpObserver::~WebOtpObserver() = default;
+
+void ChromeAutofillClient::WebOtpObserver::OnDocumentUsedWebOtp(
+    content::RenderFrameHost* render_frame_host) {
+  if (ContentAutofillDriver* driver =
+          ContentAutofillDriver::GetForRenderFrameHost(render_frame_host)) {
+    driver->GetAutofillManager().OnDocumentUsedWebOtp();
   }
 }
-#endif
 
 base::WeakPtr<AutofillClient> ChromeAutofillClient::GetWeakPtr() {
   return weak_ptr_factory_.GetWeakPtr();
@@ -829,11 +819,18 @@ void ChromeAutofillClient::ShowAutofillSettings(
             autofill_metrics::AutofillSettingsReferrer::kFillingFlowDropdown);
         chrome::ShowSettingsSubPage(browser, chrome::kShoppingSubPage);
         return;
+      case SuggestionType::kManageOffers:
+        base::UmaHistogramEnumeration(
+            "Autofill.YourSavedInfoSettingsPage.VisitReferrer",
+            autofill_metrics::AutofillSettingsReferrer::kFillingFlowDropdown);
+        chrome::ShowSettingsSubPage(
+            browser, base::FeatureList::IsEnabled(
+                         features::kAutofillEnableOffersAndLoyaltyCardsSettings)
+                         ? chrome::kOffersAndLoyaltyCardsSubPage
+                         : chrome::kPaymentsSubPage);
+        return;
       case SuggestionType::kManageCreditCard:
       case SuggestionType::kManageIban:
-      // TODO(crbug.com/546252995): Open up the shopping leaf for Wallet Direct
-      // Offers when navigating to settings.
-      case SuggestionType::kManageOffers:
         base::UmaHistogramEnumeration(
             "Autofill.YourSavedInfoSettingsPage.VisitReferrer",
             autofill_metrics::AutofillSettingsReferrer::kFillingFlowDropdown);
@@ -1065,18 +1062,19 @@ void ChromeAutofillClient::TriggerAtMemoryPersonalizationAndTrustSurvey(
 void ChromeAutofillClient::
     TriggerOneTimePasswordDismissalPersonalizationAndTrustSurvey(
         const HatsSurveyStringData& product_specific_data) {
-  Profile* profile =
-      Profile::FromBrowserContext(web_contents()->GetBrowserContext());
-  HatsService* hats_service =
-      HatsServiceFactory::GetForProfile(profile, /*create_if_necessary=*/true);
+  HatsService* hats_service = HatsServiceFactory::GetForProfile(
+      GetProfile(), /*create_if_necessary=*/true);
   if (!hats_service) {
     return;
   }
 
-  hats_service->LaunchSurvey(
+  // Launch survey asynchronously with 0ms delay to avoid blocking when called
+  // during teardown. Use variant that binds to `web_contents()` because
+  // `LaunchSurvey()` without web contents is not implemented on Android.
+  hats_service->LaunchDelayedSurveyForWebContents(
       kHatsSurveyTriggerAutofillPersonalizationAndTrustOneTimePasswordDismissed,
-      /*success_callback=*/base::DoNothing(),
-      /*failure_callback=*/base::DoNothing(),
+      web_contents(),
+      /*timeout_ms=*/0,
       /*product_specific_bits_data=*/{},
       /*product_specific_string_data=*/product_specific_data);
 }
@@ -1404,8 +1402,7 @@ ChromeAutofillClient::ChromeAutofillClient(content::WebContents* web_contents)
     autofill_ai_save_update_entity_flow_manager_ =
         std::make_unique<AutofillAiSaveUpdateEntityFlowManager>(
             web_contents, GetAutofillMessageController(),
-            GetAutofillDialogController(),
-            std::string(GetAppLocale().tag_string()));
+            GetAutofillDialogController(), GetAppLocale());
   }
   save_update_address_profile_flow_manager_ =
       std::make_unique<SaveUpdateAddressProfileFlowManager>(
@@ -1710,7 +1707,7 @@ void ChromeAutofillClient::ShowEntityImportBubble(
   }
 #else
   if (auto* controller = AutofillAiImportDataController::GetOrCreate(
-          web_contents(), std::string(GetAppLocale().tag_string()))) {
+          web_contents(), GetAppLocale())) {
     // TODO(crbug.com/556588522): Rename `ShowPrompt()`'s `legal_message_lines`
     // to `public_passes_notice`.
     controller->ShowPrompt(std::move(new_entity), std::move(old_entity),
@@ -1738,7 +1735,7 @@ void ChromeAutofillClient::ShowAutofillAiLocalSaveNotification() {
   }
 #else
   if (auto* controller = AutofillAiImportDataController::GetOrCreate(
-          web_contents(), std::string(GetAppLocale().tag_string()))) {
+          web_contents(), GetAppLocale())) {
     controller->ShowLocalSaveNotification();
   }
 #endif  // BUILDFLAG(IS_ANDROID)
@@ -1934,6 +1931,7 @@ void ChromeAutofillClient::OnActorTaskStateChange(actor::ActorTask& task) {
           .critical_action_logger_supports_task_source =
               actor::ActorCriticalActionLogger::IsTaskSourceSupported(
                   task.source_info().type),
+          .skip_history_recording = task.skip_history_recording(),
       });
 
   // If the task was just created, known forms should be reparsed to ensure that

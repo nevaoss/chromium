@@ -25,7 +25,9 @@
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/test/test_future.h"
 #include "base/time/time.h"
+#include "base/timer/elapsed_timer.h"
 #include "build/build_config.h"
 #include "components/pdf/renderer/pdf_accessibility_metrics.h"
 #include "components/strings/grit/components_strings.h"
@@ -259,6 +261,18 @@ void CheckParagraph(const ui::AXNode* node, std::string_view expected_text) {
             static_text->GetStringAttribute(ax::mojom::StringAttribute::kName));
 }
 
+void CheckListMarker(const ui::AXNode* marker,
+                     std::string_view expected_marker_name) {
+  ASSERT_NE(nullptr, marker);
+  EXPECT_EQ(ax::mojom::Role::kListMarker, marker->GetRole());
+  EXPECT_EQ("::marker",
+            marker->GetStringAttribute(ax::mojom::StringAttribute::kHtmlTag));
+  EXPECT_EQ(expected_marker_name,
+            marker->GetStringAttribute(ax::mojom::StringAttribute::kName));
+  EXPECT_EQ(0u, marker->GetChildCount());
+  EXPECT_FALSE(marker->data().relative_bounds.bounds.IsEmpty());
+}
+
 void CheckListItem(const ui::AXNode* item,
                    std::string_view expected_text,
                    std::string_view expected_marker_name = "• ") {
@@ -270,15 +284,7 @@ void CheckListItem(const ui::AXNode* item,
       item->GetBoolAttribute(ax::mojom::BoolAttribute::kIsLineBreakingObject));
   ASSERT_EQ(2u, item->GetChildCount());
 
-  const ui::AXNode* marker = item->GetChildAtIndex(0u);
-  ASSERT_NE(nullptr, marker);
-  EXPECT_EQ(ax::mojom::Role::kListMarker, marker->GetRole());
-  EXPECT_EQ("::marker",
-            marker->GetStringAttribute(ax::mojom::StringAttribute::kHtmlTag));
-  EXPECT_EQ(expected_marker_name,
-            marker->GetStringAttribute(ax::mojom::StringAttribute::kName));
-  EXPECT_EQ(0u, marker->GetChildCount());
-  EXPECT_FALSE(marker->data().relative_bounds.bounds.IsEmpty());
+  CheckListMarker(item->GetChildAtIndex(0u), expected_marker_name);
 
   const ui::AXNode* item_static_text = item->GetChildAtIndex(1u);
   ASSERT_NE(nullptr, item_static_text);
@@ -310,14 +316,7 @@ const ui::AXNode* CheckListItemWithNestedList(
   }
 
   // The child count check above guarantees non-null children.
-  const ui::AXNode* marker = item->GetChildAtIndex(0u);
-  EXPECT_EQ(ax::mojom::Role::kListMarker, marker->GetRole());
-  EXPECT_EQ("::marker",
-            marker->GetStringAttribute(ax::mojom::StringAttribute::kHtmlTag));
-  EXPECT_EQ(expected_marker_name,
-            marker->GetStringAttribute(ax::mojom::StringAttribute::kName));
-  EXPECT_EQ(0u, marker->GetChildCount());
-  EXPECT_FALSE(marker->data().relative_bounds.bounds.IsEmpty());
+  CheckListMarker(item->GetChildAtIndex(0u), expected_marker_name);
 
   const ui::AXNode* item_static_text = item->GetChildAtIndex(1u);
   EXPECT_EQ(ax::mojom::Role::kStaticText, item_static_text->GetRole());
@@ -422,8 +421,26 @@ class TestPdfAccessibilityImageFetcher
   SkBitmap GetImageBitmap(uint32_t page_index,
                           int32_t page_object_index,
                           uint32_t max_image_dimension) override {
-    return SkBitmap();
+    received_image_info_ =
+        PdfAccessibilityTree::ImageInfo{page_index, page_object_index};
+    received_max_image_dimension_ = max_image_dimension;
+    return image_bitmap_;
   }
+
+  void set_image_bitmap(const SkBitmap& bitmap) { image_bitmap_ = bitmap; }
+
+  std::optional<PdfAccessibilityTree::ImageInfo> received_image_info() const {
+    return received_image_info_;
+  }
+
+  std::optional<uint32_t> received_max_image_dimension() const {
+    return received_max_image_dimension_;
+  }
+
+ private:
+  SkBitmap image_bitmap_;
+  std::optional<PdfAccessibilityTree::ImageInfo> received_image_info_;
+  std::optional<uint32_t> received_max_image_dimension_;
 };
 
 struct ImagePosition {
@@ -437,6 +454,24 @@ void WaitForThreadTasks() {
   base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE, run_loop.QuitClosure());
   run_loop.Run();
+}
+
+const ui::AXNode* GetImageNode(const ui::AXNode* root,
+                               size_t page_index,
+                               size_t image_index) {
+  // Child 0 of `root` is the banner node; pages start at index 1.
+  if (!root || page_index + 1 >= root->GetChildCount()) {
+    return nullptr;
+  }
+  const ui::AXNode* page_node = root->GetChildAtIndex(page_index + 1);
+  if (!page_node || page_node->GetChildCount() == 0u) {
+    return nullptr;
+  }
+  const ui::AXNode* para_node = page_node->GetChildAtIndex(0u);
+  if (!para_node || image_index >= para_node->GetChildCount()) {
+    return nullptr;
+  }
+  return para_node->GetChildAtIndex(image_index);
 }
 
 class TestPdfAccessibilityTree : public PdfAccessibilityTree {
@@ -752,6 +787,25 @@ class PdfAccessibilityTreeTest : public content::RenderViewTest {
     image.bounds = gfx::RectF(0.0f, 0.0f, 1.0f, 1.0f);
     image.page_object_index = 0;
     return image;
+  }
+
+  // Populates the accessibility tree with one page per entry in
+  // `pages_of_images` and waits for the tree to finish unserializing.
+  void SetUpPagesWithImages(
+      const std::vector<std::vector<chrome_pdf::AccessibilityImageInfo>>&
+          pages_of_images) {
+    page_count_ = pages_of_images.size();
+    pdf_accessibility_tree_->SetAccessibilityViewportInfo(viewport_info_);
+    pdf_accessibility_tree_->SetAccessibilityDocInfo(
+        CreateAccessibilityDocInfo());
+    for (size_t i = 0; i < pages_of_images.size(); ++i) {
+      page_info_.page_index = i;
+      page_objects_.images = pages_of_images[i];
+      pdf_accessibility_tree_->SetAccessibilityPageInfo(page_info_, text_runs_,
+                                                        chars_, page_objects_);
+    }
+    WaitForThreadTasks();
+    WaitForThreadDelayedTasks();
   }
 
   // Builds a tagged tree whose only page child is a `tag_type` element holding
@@ -1911,6 +1965,46 @@ TEST_F(PdfAccessibilityTreeTest, HeadingToBodySizeRatioMetrics) {
       "Accessibility.PdfHeuristics.HeadingToBodySizeRatioMax", 240, 1);
   histogram_tester.ExpectUniqueSample(
       "Accessibility.PdfHeuristics.HeadingToBodySizeRatioMin", 180, 1);
+}
+
+TEST_F(PdfAccessibilityTreeTest, HeuristicPageRecordsBuildPageTreeTime2) {
+  base::HistogramTester histogram_tester;
+  base::ScopedMockElapsedTimersForTest mock_elapsed_timers;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  SetUpHeuristicAccessibilityTree(/*font_sizes=*/{12.0f, 12.0f});
+
+  // Microsecond timing histograms drop samples on low-resolution clocks.
+  if (base::TimeTicks::IsHighResolution()) {
+    histogram_tester.ExpectUniqueSample(
+        "Accessibility.PDF.Heuristic.BuildPageTreeTime2",
+        base::ScopedMockElapsedTimersForTest::kMockElapsedTime.InMicroseconds(),
+        1);
+  } else {
+    histogram_tester.ExpectTotalCount(
+        "Accessibility.PDF.Heuristic.BuildPageTreeTime2", 0);
+  }
+  histogram_tester.ExpectTotalCount(
+      "Accessibility.PDF.Heuristic.BuildPageTreeTime", 0);
+}
+
+TEST_F(PdfAccessibilityTreeTest, StructureTreePageSkipsBuildPageTreeTime2) {
+  base::HistogramTester histogram_tester;
+  SetUpStyleSplittingTestRunsAndChars();
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {chrome_pdf::features::kPdfTags,
+       ::features::kPdfAccessibilityHeuristicEnhancements},
+      {});
+
+  CreatePdfAccessibilityTree();
+  ASSERT_NE(nullptr, SetUpAccessibilityTreeForStyleSplitting());
+
+  histogram_tester.ExpectTotalCount(
+      "Accessibility.PDF.Heuristic.BuildPageTreeTime2", 0);
 }
 
 TEST_F(PdfAccessibilityTreeTest, HeaderFooterNormalizedLocationMetrics) {
@@ -7784,6 +7878,37 @@ TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListLowerAlphaStartsAtX) {
       ListStartReason::kLowerAlphaStartsAboveA, 1);
 }
 
+// A list starting at "i." is lettered when "j." follows, e.g. when a lettered
+// list continues at the top of a new page.
+TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListLowerAlphaStartsAtI) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"i.", "Item I", "j.", "Item J", "k.", "Item K"},
+      {
+          gfx::RectF(30.0f, 20.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 20.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 35.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 35.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 50.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 50.0f, 60.0f, 12.0f),
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  CheckOrderedList(page->GetChildAtIndex(0u), {"Item I", "Item J", "Item K"},
+                   {"i. ", "j. ", "k. "});
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.ListStartReason",
+      ListStartReason::kLowerAlphaStartsAboveA, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.OrderedListLookaheadLines", 0, 1);
+}
+
 // A lone letter followed by a period (e.g. "v." in a case name) needs the next
 // letter to confirm a list, and abbreviations such as "e.g." aren't markers.
 TEST_F(PdfAccessibilityTreeTest,
@@ -8035,6 +8160,104 @@ TEST_F(PdfAccessibilityTreeTest,
   histogram_tester.ExpectUniqueSample(
       "Accessibility.PdfHeuristics.ListStartReason",
       ListStartReason::kLowerRomanStartsAboveI, 1);
+}
+
+// A list starting at "v." is Roman when "vi." follows, e.g. when a Roman list
+// continues at the top of a new page.
+TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListLowerRomanStartsAtV) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"v.", "Item v", "vi.", "Item vi", "vii.", "Item vii"},
+      {
+          gfx::RectF(30.0f, 20.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 20.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 35.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 35.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 50.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 50.0f, 60.0f, 12.0f),
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  CheckOrderedList(page->GetChildAtIndex(0u), {"Item v", "Item vi", "Item vii"},
+                   {"v. ", "vi. ", "vii. "});
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.ListStartReason",
+      ListStartReason::kLowerRomanStartsAboveI, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.OrderedListLookaheadLines", 0, 1);
+}
+
+// A list starting at "x." is Roman when "xi." follows.
+TEST_F(PdfAccessibilityTreeTest, HeuristicOrderedListLowerRomanStartsAtX) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"x.", "Item x", "xi.", "Item xi", "xii.", "Item xii"},
+      {
+          gfx::RectF(30.0f, 20.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 20.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 35.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 35.0f, 60.0f, 12.0f),
+          gfx::RectF(30.0f, 50.0f, 20.0f, 12.0f),
+          gfx::RectF(55.0f, 50.0f, 60.0f, 12.0f),
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+
+  CheckOrderedList(page->GetChildAtIndex(0u), {"Item x", "Item xi", "Item xii"},
+                   {"x. ", "xi. ", "xii. "});
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.ListStartReason",
+      ListStartReason::kLowerRomanStartsAboveI, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.OrderedListLookaheadLines", 0, 1);
+}
+
+// The letter "v." reads the Roman list below it as item text and reaches the
+// lookahead limit. The lookahead histogram records the Roman retry instead,
+// which confirms the list on the next line.
+TEST_F(PdfAccessibilityTreeTest,
+       HeuristicOrderedListLowerRomanStartsAtVRecordsRetryLookahead) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  // "vi." is followed by 15 lines of its item text, so the letter "v." scans
+  // 16 lines without finding "w.".
+  std::vector<std::string> texts = {"v.", "Item v", "vi.", "Item vi"};
+  std::vector<gfx::RectF> bounds = {gfx::RectF(30.0f, 20.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 20.0f, 60.0f, 12.0f),
+                                    gfx::RectF(30.0f, 35.0f, 20.0f, 12.0f),
+                                    gfx::RectF(55.0f, 35.0f, 60.0f, 12.0f)};
+  for (int i = 2; i <= 16; ++i) {
+    texts.push_back("Line");
+    bounds.emplace_back(55.0f, 20.0f + i * 15.0f, 60.0f, 12.0f);
+  }
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(texts, bounds);
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+  const ui::AXNode* list = page->GetChildAtIndex(0u);
+  EXPECT_EQ(ax::mojom::Role::kList, list->GetRole());
+  EXPECT_EQ(2u, list->GetChildCount());
+
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.ListStartReason",
+      ListStartReason::kLowerRomanStartsAboveI, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.OrderedListLookaheadLines", 0, 1);
 }
 
 // "x." after "ix." is a Roman numeral, not a letter, and numerals past ten
@@ -9744,6 +9967,93 @@ TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableEmptyCellAndSameLineRuns) {
                 ax::mojom::IntAttribute::kPreviousOnLineId));
 }
 
+TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableShapeMetrics) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  // Table grid ruling lines: 3 rows x 2 cols, so swapping rows and columns
+  // fails. The top-left cell holds two runs, and the bottom-right cell is
+  // empty.
+  constexpr float kRowBoundaries[] = {50.0f, 80.0f, 110.0f, 140.0f};
+  page_objects_.line_segments =
+      CreateGridLineSegments(kGridTableColumnBoundaries, kRowBoundaries);
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"A1", "x", "B1", "A2", "B2", "A3"},
+      {
+          gfx::RectF(55.0f, 55.0f, 20.0f, 12.0f),   // "A1"
+          gfx::RectF(78.0f, 55.0f, 15.0f, 12.0f),   // "x"
+          gfx::RectF(105.0f, 55.0f, 40.0f, 12.0f),  // "B1"
+          gfx::RectF(55.0f, 85.0f, 40.0f, 12.0f),   // "A2"
+          gfx::RectF(105.0f, 85.0f, 40.0f, 12.0f),  // "B2"
+          gfx::RectF(55.0f, 115.0f, 40.0f, 12.0f),  // "A3"
+      });
+  ASSERT_NE(nullptr, page);
+  ASSERT_EQ(1u, page->GetChildCount());
+  CheckGridTable(page->GetChildAtIndex(0u),
+                 {{"A1x", "B1"}, {"A2", "B2"}, {"A3", ""}});
+
+  // 5 of 6 cells have text, and the longest cell is "A1x".
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.TableCountPerPage", 1, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.TableRowCount", 3, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.TableColumnCount", 2, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.TablePopulatedCellPercentage", 83, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.TableMaxCellLength", 3, 1);
+}
+
+TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableNoTablesOnPage) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage(
+      {"First", "Second"}, {
+                               gfx::RectF(50.0f, 10.0f, 100.0f, 12.0f),
+                               gfx::RectF(50.0f, 30.0f, 100.0f, 12.0f),
+                           });
+  ASSERT_NE(nullptr, page);
+
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.TableCountPerPage", 0, 1);
+  histogram_tester.ExpectTotalCount("Accessibility.PdfHeuristics.TableRowCount",
+                                    0);
+  histogram_tester.ExpectTotalCount(
+      "Accessibility.PdfHeuristics.TableColumnCount", 0);
+  histogram_tester.ExpectTotalCount(
+      "Accessibility.PdfHeuristics.TablePopulatedCellPercentage", 0);
+  histogram_tester.ExpectTotalCount(
+      "Accessibility.PdfHeuristics.TableMaxCellLength", 0);
+}
+
+// Pages with no text, such as scanned pages without OCR, don't record a table
+// count.
+TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableNoTextOnPage) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {::features::kPdfAccessibilityHeuristicEnhancements},
+      {chrome_pdf::features::kPdfTags});
+
+  page_objects_.line_segments = CreateGridLineSegments(
+      kGridTableColumnBoundaries, kGridTableRowBoundaries);
+
+  const ui::AXNode* page = SetUpUniformHeuristicPage({}, {});
+  ASSERT_NE(nullptr, page);
+
+  histogram_tester.ExpectTotalCount(
+      "Accessibility.PdfHeuristics.TableCountPerPage", 0);
+}
+
 TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableParagraphTableAtEndOfPage) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures(
@@ -10065,6 +10375,7 @@ TEST_F(PdfAccessibilityTreeTest,
 }
 
 TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableFeatureDisabled) {
+  base::HistogramTester histogram_tester;
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures(
       {}, {::features::kPdfAccessibilityHeuristicEnhancements,
@@ -10088,9 +10399,12 @@ TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableFeatureDisabled) {
   for (size_t i = 0; i < page->GetChildCount(); ++i) {
     EXPECT_NE(ax::mojom::Role::kTable, page->GetChildAtIndex(i)->GetRole());
   }
+  histogram_tester.ExpectTotalCount(
+      "Accessibility.PdfHeuristics.TableCountPerPage", 0);
 }
 
 TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableBackToBackTables) {
+  base::HistogramTester histogram_tester;
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeatures(
       {::features::kPdfAccessibilityHeuristicEnhancements},
@@ -10126,6 +10440,11 @@ TEST_F(PdfAccessibilityTreeTest, HeuristicGridTableBackToBackTables) {
   CheckGridTable(page->GetChildAtIndex(1u), {{"A1", "B1"}, {"A2", "B2"}});
   CheckGridTable(page->GetChildAtIndex(2u), {{"C1", "D1"}, {"C2", "D2"}});
   CheckParagraph(page->GetChildAtIndex(3u), "Outro");
+
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.TableCountPerPage", 2, 1);
+  histogram_tester.ExpectUniqueSample(
+      "Accessibility.PdfHeuristics.TableRowCount", 2, 2);
 }
 
 // Images in a table aren't added to its cells yet. The image goes in the
@@ -11922,7 +12241,7 @@ TEST_F(PdfAccessibilityTreeTest, TestOverlappingAnnots) {
   ui::AXNode* paragraph_node = page_node->GetChildAtIndex(0);
   ASSERT_TRUE(paragraph_node);
   EXPECT_EQ(ax::mojom::Role::kParagraph, paragraph_node->GetRole());
-  const std::vector<raw_ptr<ui::AXNode, VectorExperimental>>& child_nodes =
+  const std::vector<raw_ptr<ui::AXNode, DanglingUntriaged>>& child_nodes =
       paragraph_node->GetAllChildren();
   ASSERT_EQ(3u, child_nodes.size());
 
@@ -12708,10 +13027,10 @@ TEST_F(PdfAccessibilityTreeTest, TestClickActionDataConversion) {
   ASSERT_NE(nullptr, page_node);
   ASSERT_EQ(ax::mojom::Role::kRegion, page_node->GetRole());
 
-  const std::vector<raw_ptr<ui::AXNode, VectorExperimental>>& para_nodes =
+  const std::vector<raw_ptr<ui::AXNode, DanglingUntriaged>>& para_nodes =
       page_node->GetAllChildren();
   ASSERT_EQ(2u, para_nodes.size());
-  const std::vector<raw_ptr<ui::AXNode, VectorExperimental>>& link_nodes =
+  const std::vector<raw_ptr<ui::AXNode, DanglingUntriaged>>& link_nodes =
       para_nodes[1]->GetAllChildren();
   ASSERT_EQ(1u, link_nodes.size());
 
@@ -12854,24 +13173,24 @@ TEST_F(PdfAccessibilityTreeTest, TestSelectionActionDataConversion) {
   ui::AXNode* page_node = root_node->GetChildAtIndex(1);
   ASSERT_NE(nullptr, page_node);
   ASSERT_EQ(ax::mojom::Role::kRegion, page_node->GetRole());
-  const std::vector<raw_ptr<ui::AXNode, VectorExperimental>>& para_nodes =
+  const std::vector<raw_ptr<ui::AXNode, DanglingUntriaged>>& para_nodes =
       page_node->GetAllChildren();
   ASSERT_EQ(2u, para_nodes.size());
   ASSERT_TRUE(para_nodes[0]);
-  const std::vector<raw_ptr<ui::AXNode, VectorExperimental>>&
+  const std::vector<raw_ptr<ui::AXNode, DanglingUntriaged>>&
       static_text_nodes1 = para_nodes[0]->GetAllChildren();
   ASSERT_EQ(1u, static_text_nodes1.size());
   ASSERT_TRUE(static_text_nodes1[0]);
-  const std::vector<raw_ptr<ui::AXNode, VectorExperimental>>&
+  const std::vector<raw_ptr<ui::AXNode, DanglingUntriaged>>&
       inline_text_nodes1 = static_text_nodes1[0]->GetAllChildren();
   ASSERT_TRUE(inline_text_nodes1[0]);
   ASSERT_EQ(1u, inline_text_nodes1.size());
   ASSERT_TRUE(para_nodes[1]);
-  const std::vector<raw_ptr<ui::AXNode, VectorExperimental>>&
+  const std::vector<raw_ptr<ui::AXNode, DanglingUntriaged>>&
       static_text_nodes2 = para_nodes[1]->GetAllChildren();
   ASSERT_EQ(1u, static_text_nodes2.size());
   ASSERT_TRUE(static_text_nodes2[0]);
-  const std::vector<raw_ptr<ui::AXNode, VectorExperimental>>&
+  const std::vector<raw_ptr<ui::AXNode, DanglingUntriaged>>&
       inline_text_nodes2 = static_text_nodes2[0]->GetAllChildren();
   ASSERT_TRUE(inline_text_nodes2[0]);
   ASSERT_EQ(1u, inline_text_nodes2.size());
@@ -13120,32 +13439,18 @@ TEST_F(PdfAccessibilityTreeTest, StitchChildTreeAction) {
 TEST_F(PdfAccessibilityTreeTest, GetImageInfo) {
   CreatePdfAccessibilityTree();
 
-  page_count_ = 2u;
-  pdf_accessibility_tree_->SetAccessibilityViewportInfo(viewport_info_);
-  pdf_accessibility_tree_->SetAccessibilityDocInfo(
-      CreateAccessibilityDocInfo());
-
-  // Page 0 with two images at non-zero page object indices.
-  page_info_.page_index = 0u;
-  page_objects_.images.emplace_back(
-      /*alt_text=*/"Image 1", /*text_run_index=*/0u,
-      gfx::RectF(10.0f, 10.0f, 50.0f, 50.0f), /*page_object_index=*/3);
-  page_objects_.images.emplace_back(
-      /*alt_text=*/"Image 2", /*text_run_index=*/0u,
-      gfx::RectF(10.0f, 70.0f, 50.0f, 50.0f), /*page_object_index=*/7);
-  pdf_accessibility_tree_->SetAccessibilityPageInfo(page_info_, text_runs_,
-                                                    chars_, page_objects_);
-
-  // Page 1 with one image.
-  page_info_.page_index = 1u;
-  page_objects_.images.clear();
-  page_objects_.images.emplace_back(
-      /*alt_text=*/"Image 3", /*text_run_index=*/0u,
-      gfx::RectF(20.0f, 20.0f, 40.0f, 40.0f), /*page_object_index=*/5);
-  pdf_accessibility_tree_->SetAccessibilityPageInfo(page_info_, text_runs_,
-                                                    chars_, page_objects_);
-  WaitForThreadTasks();
-  WaitForThreadDelayedTasks();
+  // Page 0 with two images at non-zero page object indices, and page 1 with
+  // one image.
+  SetUpPagesWithImages(
+      {{chrome_pdf::AccessibilityImageInfo(
+            /*alt_text=*/"Image 1", /*text_run_index=*/0u,
+            gfx::RectF(10.0f, 10.0f, 50.0f, 50.0f), /*page_object_index=*/3),
+        chrome_pdf::AccessibilityImageInfo(
+            /*alt_text=*/"Image 2", /*text_run_index=*/0u,
+            gfx::RectF(10.0f, 70.0f, 50.0f, 50.0f), /*page_object_index=*/7)},
+       {chrome_pdf::AccessibilityImageInfo(
+           /*alt_text=*/"Image 3", /*text_run_index=*/0u,
+           gfx::RectF(20.0f, 20.0f, 40.0f, 40.0f), /*page_object_index=*/5)}});
 
   const ui::AXNode* root_node = pdf_accessibility_tree_->GetRoot();
   CheckRootAndStatusNodes(root_node, page_count_,
@@ -13153,27 +13458,17 @@ TEST_F(PdfAccessibilityTreeTest, GetImageInfo) {
                           /*create_empty_ocr_results=*/false);
   ASSERT_EQ(3u, root_node->GetChildCount());
 
-  const ui::AXNode* page0_node = root_node->GetChildAtIndex(1u);
-  ASSERT_NE(nullptr, page0_node);
-  ASSERT_EQ(1u, page0_node->GetChildCount());
-  const ui::AXNode* para0_node = page0_node->GetChildAtIndex(0u);
-  ASSERT_NE(nullptr, para0_node);
-  ASSERT_EQ(2u, para0_node->GetChildCount());
-  const ui::AXNode* page0_image0 = para0_node->GetChildAtIndex(0u);
-  const ui::AXNode* page0_image1 = para0_node->GetChildAtIndex(1u);
+  const ui::AXNode* page0_image0 =
+      GetImageNode(root_node, /*page_index=*/0u, /*image_index=*/0u);
+  const ui::AXNode* page0_image1 =
+      GetImageNode(root_node, /*page_index=*/0u, /*image_index=*/1u);
+  const ui::AXNode* page1_image0 =
+      GetImageNode(root_node, /*page_index=*/1u, /*image_index=*/0u);
   ASSERT_NE(nullptr, page0_image0);
   ASSERT_NE(nullptr, page0_image1);
+  ASSERT_NE(nullptr, page1_image0);
   EXPECT_EQ(ax::mojom::Role::kImage, page0_image0->GetRole());
   EXPECT_EQ(ax::mojom::Role::kImage, page0_image1->GetRole());
-
-  const ui::AXNode* page1_node = root_node->GetChildAtIndex(2u);
-  ASSERT_NE(nullptr, page1_node);
-  ASSERT_EQ(1u, page1_node->GetChildCount());
-  const ui::AXNode* para1_node = page1_node->GetChildAtIndex(0u);
-  ASSERT_NE(nullptr, para1_node);
-  ASSERT_EQ(1u, para1_node->GetChildCount());
-  const ui::AXNode* page1_image0 = para1_node->GetChildAtIndex(0u);
-  ASSERT_NE(nullptr, page1_image0);
   EXPECT_EQ(ax::mojom::Role::kImage, page1_image0->GetRole());
 
   const int32_t page0_image0_id = page0_image0->id();
@@ -13188,6 +13483,10 @@ TEST_F(PdfAccessibilityTreeTest, GetImageInfo) {
             pdf_accessibility_tree_->GetImageInfo(page1_image0_id));
 
   // Non-image nodes and unknown IDs should return std::nullopt.
+  const ui::AXNode* page0_node = root_node->GetChildAtIndex(1u);
+  ASSERT_NE(nullptr, page0_node);
+  const ui::AXNode* para0_node = page0_node->GetChildAtIndex(0u);
+  ASSERT_NE(nullptr, para0_node);
   EXPECT_EQ(std::nullopt,
             pdf_accessibility_tree_->GetImageInfo(root_node->id()));
   EXPECT_EQ(std::nullopt,
@@ -13197,15 +13496,7 @@ TEST_F(PdfAccessibilityTreeTest, GetImageInfo) {
   EXPECT_EQ(std::nullopt, pdf_accessibility_tree_->GetImageInfo(0));
 
   // Reloading the accessibility tree should clear previous image mappings.
-  page_count_ = 1u;
-  page_info_.page_index = 0u;
-  page_objects_.images.clear();
-  pdf_accessibility_tree_->SetAccessibilityDocInfo(
-      CreateAccessibilityDocInfo());
-  pdf_accessibility_tree_->SetAccessibilityPageInfo(page_info_, text_runs_,
-                                                    chars_, page_objects_);
-  WaitForThreadTasks();
-  WaitForThreadDelayedTasks();
+  SetUpPagesWithImages({{}});
 
   EXPECT_EQ(std::nullopt,
             pdf_accessibility_tree_->GetImageInfo(page0_image0_id));
@@ -13232,11 +13523,9 @@ TEST_F(PdfAccessibilityTreeTest, GetImageInfo) {
   WaitForThreadTasks();
   WaitForThreadDelayedTasks();
 
-  const ui::AXNode* reloaded_root = pdf_accessibility_tree_->GetRoot();
-  ASSERT_NE(nullptr, reloaded_root);
   const ui::AXNode* valid_image_node =
-      reloaded_root->GetChildAtIndex(1u)->GetChildAtIndex(0u)->GetChildAtIndex(
-          0u);
+      GetImageNode(pdf_accessibility_tree_->GetRoot(), /*page_index=*/0u,
+                   /*image_index=*/0u);
   ASSERT_NE(nullptr, valid_image_node);
   const int32_t valid_image_node_id = valid_image_node->id();
   EXPECT_EQ((PdfAccessibilityTree::ImageInfo{0u, 9}),
@@ -13254,6 +13543,49 @@ TEST_F(PdfAccessibilityTreeTest, GetImageInfo) {
   EXPECT_EQ(nullptr, pdf_accessibility_tree_->GetRoot());
   EXPECT_EQ(std::nullopt,
             pdf_accessibility_tree_->GetImageInfo(valid_image_node_id));
+}
+
+TEST_F(PdfAccessibilityTreeTest, GetImageForNode) {
+  CreatePdfAccessibilityTree();
+
+  SetUpPagesWithImages({{chrome_pdf::AccessibilityImageInfo(
+      /*alt_text=*/"Image 1", /*text_run_index=*/0u,
+      gfx::RectF(0.0f, 0.0f, 10.0f, 10.0f), /*page_object_index=*/5)}});
+
+  const ui::AXNode* image_node =
+      GetImageNode(pdf_accessibility_tree_->GetRoot(), /*page_index=*/0u,
+                   /*image_index=*/0u);
+  ASSERT_NE(nullptr, image_node);
+  EXPECT_EQ(ax::mojom::Role::kImage, image_node->GetRole());
+
+  SkBitmap expected_bitmap;
+  expected_bitmap.allocN32Pixels(24, 36);
+  image_fetcher_.set_image_bitmap(expected_bitmap);
+
+  // Unknown node ID returns an empty bitmap without querying `image_fetcher_`.
+  {
+    base::test::TestFuture<const SkBitmap&> future;
+    pdf_accessibility_tree_->GetImageForNode(/*ax_node_id=*/999,
+                                             future.GetCallback());
+    EXPECT_TRUE(future.Get().drawsNothing());
+    EXPECT_EQ(std::nullopt, image_fetcher_.received_image_info());
+    EXPECT_EQ(std::nullopt, image_fetcher_.received_max_image_dimension());
+  }
+
+  // Valid image node ID resolves to (`page_index`=0, `page_object_index`=5)
+  // and returns the bitmap from `image_fetcher_`.
+  {
+    base::test::TestFuture<const SkBitmap&> future;
+    pdf_accessibility_tree_->GetImageForNode(image_node->id(),
+                                             future.GetCallback());
+    const SkBitmap& result = future.Get();
+    EXPECT_FALSE(result.drawsNothing());
+    EXPECT_EQ(24, result.width());
+    EXPECT_EQ(36, result.height());
+    EXPECT_EQ((PdfAccessibilityTree::ImageInfo{0u, 5}),
+              image_fetcher_.received_image_info());
+    EXPECT_EQ(4096u, image_fetcher_.received_max_image_dimension());
+  }
 }
 
 #if BUILDFLAG(ENABLE_SCREEN_AI_SERVICE)

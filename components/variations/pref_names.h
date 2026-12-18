@@ -57,6 +57,13 @@ inline constexpr char kVariationsGoogleGroups[] = "variations_google_groups";
 // Variations server responds with 200 or 304). This is a client timestamp.
 inline constexpr char kVariationsLastFetchTime[] = "variations_last_fetch_time";
 
+// Pref indicating that this client has received and verified a seed signed by
+// one of the pinned post-quantum hybrid keys (Key IDs 1, 2, or 3). Once set to
+// true, the client stops advertising legacy Key ID 0 in `X-Seed-Key-Ids` and
+// rejects seeds signed only by the legacy ECDSA P-256 key.
+inline constexpr char kVariationsLegacySeedKeyDistrusted[] =
+    "variations_legacy_seed_key_distrusted";
+
 // The milestone, e.g. 96, with which the regular seed was fetched.
 inline constexpr char kVariationsSeedMilestone[] = "variations_seed_milestone";
 
@@ -97,9 +104,9 @@ inline constexpr char kVariationsSafeCompressedSeed[] =
 // be one of the following:
 // (A) A build timestamp if the received date is unknown.
 // (B) A client-provided timestamp set during the FRE on select platforms in
-//     ChromeFeatureListCreator::SetupInitialPrefs() when the client fetches a
-//     seed from a Variations server and the regular seed is promoted to the
-//     safe seed.
+//     first_run::ExtractVariationsSeedFromInitialPrefs() when the client
+//     fetches a seed from a Variations server and the regular seed is promoted
+//     to the safe seed.
 // (C) An empty (default-constructed) base::Time if there is no known "safe"
 //     seed.
 //
@@ -147,7 +154,8 @@ inline constexpr char kVariationsSafeSeedSignature[] =
 //
 // On select platforms, this is set to a client-provided timestamp until a seed
 // is fetched from a Variations server and the pref is updated with a
-// server-provided timestamp. See ChromeFeatureListCreator::SetupInitialPrefs().
+// server-provided timestamp. See
+// first_run::ExtractVariationsSeedFromInitialPrefs().
 inline constexpr char kVariationsSeedDate[] = "variations_seed_date";
 
 // Digital signature of the binary variations seed data, base64-encoded.

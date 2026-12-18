@@ -15,6 +15,7 @@
 #include "base/trace_event/typed_macros.h"
 #include "base/unguessable_token.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
+#include "services/network/public/cpp/permissions_policy/permissions_policy.h"
 #include "services/network/public/mojom/fetch_api.mojom-blink.h"
 #include "third_party/blink/public/common/blob/blob_utils.h"
 #include "third_party/blink/public/mojom/browser_interface_broker.mojom-blink.h"
@@ -286,11 +287,32 @@ void DedicatedWorker::Start() {
 
   if (!CheckCanReadScriptURLForNoThrow(script_request_url_) ||
       !CheckAllowedByCSPForNoThrow(script_request_url_)) {
-    // The same as in OnScriptLoadStartFailed, reset factory_client_ and return.
-    // This leaves the worker in a state the same as if script loading failed.
-    factory_client_.reset();
-    context_proxy_->DidFailToFetchScript();
+    // Abort startup and asynchronously invoke OnScriptLoadStartFailed() so the
+    // caller has a chance to register an error event handler before the error
+    // event is dispatched and the proxy is terminated.
+    GetExecutionContext()
+        ->GetTaskRunner(TaskType::kInternalLoading)
+        ->PostTask(FROM_HERE,
+                   BindOnce(&DedicatedWorker::OnScriptLoadStartFailed,
+                            WrapPersistent(this)));
     return;
+  }
+
+  if (RuntimeEnabledFeatures::PermissionsPolicyForDedicatedWorkersEnabled()) {
+    std::optional<network::ParsedPermissionsPolicy> parsed_permissions_policy =
+        ParsePermissionsPolicy(script_request_url_, options_->hasAllow()
+                                                        ? options_->allow()
+                                                        : g_empty_string);
+    if (!parsed_permissions_policy) {
+      factory_client_.reset();
+      GetExecutionContext()
+          ->GetTaskRunner(TaskType::kInternalLoading)
+          ->PostTask(FROM_HERE,
+                     BindOnce(&DedicatedWorker::OnScriptLoadStartFailed,
+                              WrapPersistent(this)));
+      return;
+    }
+    parsed_allow_parameter_ = std::move(parsed_permissions_policy).value();
   }
 
   start_time_ = base::TimeTicks::Now();
@@ -379,9 +401,9 @@ void DedicatedWorker::OnWorkerHostCreated(
 
 void DedicatedWorker::OnScriptLoadStartFailed() {
   TRACE_EVENT("blink.worker", "DedicatedWorker::OnScriptLoadStartFailed");
-  // Specify empty source code here because scripts will be fetched on the
-  context_proxy_->DidFailToFetchScript();
   factory_client_.reset();
+  context_proxy_->DidFailToFetchScript();
+  context_proxy_->TerminateGlobalScope();
 }
 
 void DedicatedWorker::DispatchErrorEventForScriptFetchFailure() {
@@ -415,10 +437,15 @@ void DedicatedWorker::OnScriptLoadStarted(
     CrossVariantMojoReceiver<mojom::blink::ReportingObserverInterfaceBase>
         coep_reporting_observer,
     CrossVariantMojoReceiver<mojom::blink::ReportingObserverInterfaceBase>
-        dip_reporting_observer) {
+        dip_reporting_observer,
+    const std::optional<WebSecurityOrigin>& updated_origin) {
   UMA_HISTOGRAM_TIMES("Worker.TopLevelScript.LoadStartedTime",
                       base::TimeTicks::Now() - start_time_);
   TRACE_EVENT("blink.worker", "DedicatedWorker::OnScriptLoadStarted");
+  if (updated_origin) {
+    origin_ = blink::SecurityOrigin::CreateFromUrlOrigin(
+        url::Origin(*updated_origin));
+  }
   if (base::FeatureList::IsEnabled(
           features::kDedicatedWorkerAblationStudyEnabled)) {
     CHECK(GetExecutionContext());
@@ -572,11 +599,27 @@ DedicatedWorker::CreateGlobalScopeCreationParams(
       /*interface_registry=*/nullptr,
       std::move(agent_group_scheduler_compositor_task_runner),
       top_level_frame_security_origin,
-      execution_context->GetStorageAccessApiStatus(),
+      (origin_ && origin_->IsOpaque() &&
+       base::FeatureList::IsEnabled(features::kCSPSandboxedWorkerOpaqueOrigin))
+          ? net::StorageAccessApiStatus::kNone
+          : execution_context->GetStorageAccessApiStatus(),
       /*require_cross_site_request_for_cookies=*/false,
       origin_ ? origin_->IsolatedCopy() : nullptr,
       std::move(coep_reporting_observer), std::move(dip_reporting_observer));
   params->dedicated_worker_start_time = start_time_;
+
+  if (RuntimeEnabledFeatures::PermissionsPolicyForDedicatedWorkersEnabled()) {
+    const url::Origin worker_origin =
+        (params->origin_to_use ? params->origin_to_use.get()
+                               : execution_context->GetSecurityOrigin())
+            ->ToUrlOrigin();
+    params->worker_permissions_policy =
+        network::PermissionsPolicy::CreateFromParentPolicy(
+            execution_context->GetSecurityContext().GetPermissionsPolicy(),
+            // TODO(https://crbug.com/562705553): Parse the Permissions-Policy
+            // header and take header_policy into account.
+            /*header_policy=*/{}, parsed_allow_parameter_, worker_origin);
+  }
 
   // Store the creator's document policy for inheritance by local-scheme
   // workers.

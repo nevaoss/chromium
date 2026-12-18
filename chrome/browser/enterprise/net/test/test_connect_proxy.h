@@ -24,10 +24,11 @@ namespace enterprise::test {
 // challenges, disguised error realms, and multi-proxy failover.
 class TestConnectProxy {
  public:
-  TestConnectProxy(
-      std::string hostname,
-      std::vector<net::HostPortPair> proxied_destinations,
-      std::string default_challenge_realm = "cloud_secure_gateway");
+  TestConnectProxy(std::string hostname,
+                   std::vector<net::HostPortPair> proxied_destinations,
+                   std::string default_challenge_realm = "cloud_secure_gateway",
+                   net::EmbeddedTestServer::Type server_type =
+                       net::EmbeddedTestServer::TYPE_HTTPS);
   TestConnectProxy(const TestConnectProxy&) = delete;
   TestConnectProxy& operator=(const TestConnectProxy&) = delete;
   ~TestConnectProxy();
@@ -47,6 +48,14 @@ class TestConnectProxy {
 
   void SetRequireAuth(bool require_auth);
   void SetChallengeRealm(std::string realm);
+  // Overrides the full `Proxy-Authenticate` header value on unauthenticated 407
+  // responses (e.g. `Basic realm="403",url="...",message="..."`).
+  void SetChallengeHeader(std::string header);
+  // When non-empty, responds to authenticated `CONNECT` requests (that already
+  // carry `Proxy-Authorization`) with a second 407 carrying this
+  // `Proxy-Authenticate` header, matching upstream disguised errors returned
+  // after OAuth token verification.
+  void SetPostAuthChallengeHeader(std::string header);
   void ResetStats();
 
   bool was_accessed() const;
@@ -64,13 +73,15 @@ class TestConnectProxy {
   mutable base::Lock lock_;
   bool require_auth_ GUARDED_BY(lock_) = true;
   std::string challenge_realm_ GUARDED_BY(lock_);
+  std::string challenge_header_ GUARDED_BY(lock_);
+  std::string post_auth_challenge_header_ GUARDED_BY(lock_);
   std::string last_received_auth_header_ GUARDED_BY(lock_);
   std::vector<std::string> tunneled_targets_ GUARDED_BY(lock_);
 
   // Declared last so `~EmbeddedTestServer()` joins `io_thread_` before `lock_`
   // and `GUARDED_BY(lock_)` fields accessed by `HandleAuthRequest()` are
   // destroyed.
-  net::EmbeddedTestServer server_{net::EmbeddedTestServer::TYPE_HTTPS};
+  net::EmbeddedTestServer server_;
 };
 
 }  // namespace enterprise::test

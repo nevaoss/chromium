@@ -157,6 +157,20 @@ class CONTENT_EXPORT NavigationControllerImpl : public NavigationController {
   bool IsInitialNavigation() override;
   bool IsInitialBlankNavigation() override;
   void Reload(ReloadType reload_type, bool check_for_repost) override;
+
+  // Runs when the form repost check of a reload is complete. `proceed` is
+  // false if the user cancelled the form repost dialog, or if the pending
+  // reload was discarded. Otherwise `proceed` is true, and the callback runs
+  // immediately before the reload navigation starts. `proceed` is also true if
+  // there is no entry to reload. The callback must not start a navigation.
+  using RepostCheckCallback = base::OnceCallback<void(bool proceed)>;
+
+  // Same as Reload(), but runs `callback` when the form repost check is
+  // complete. If the form repost dialog shows, `callback` runs after the user
+  // responds to the dialog.
+  void ReloadWithRepostCheckCallback(ReloadType reload_type,
+                                     bool check_for_repost,
+                                     RepostCheckCallback callback);
   void NotifyEntryChanged(NavigationEntry* entry) override;
   void CopyStateFrom(NavigationController* source, bool needs_reload) override;
   bool CanPruneAllButLastCommitted() override;
@@ -553,6 +567,7 @@ class CONTENT_EXPORT NavigationControllerImpl : public NavigationController {
                            ResetPendingLoadTypeWhenCancelPendingReload);
   FRIEND_TEST_ALL_PREFIXES(NavigationControllerDisableHistoryIntervention,
                            GoToOffsetWithSkippingDisableHistoryIntervention);
+  friend class PageReloadRepostTest;
   FRIEND_TEST_ALL_PREFIXES(NavigationControllerHistoryInterventionBrowserTest,
                            GoToOffsetWithSkippingEnableHistoryIntervention);
   FRIEND_TEST_ALL_PREFIXES(NavigationControllerHistoryInterventionBrowserTest,
@@ -673,8 +688,7 @@ class CONTENT_EXPORT NavigationControllerImpl : public NavigationController {
     // Preprocessed maps used in PopulateKeySet(), mapping frame names
     // to their respective FrameTreeNodes, and FrameTreeNode ids to their
     // current document sequences numbers.
-    std::map<std::string, raw_ptr<FrameTreeNode, CtnExperimental>>
-        names_to_nodes_;
+    std::map<std::string, raw_ptr<FrameTreeNode>> names_to_nodes_;
     std::map<FrameTreeNodeId, int64_t> frame_tree_node_id_to_doc_seq_nos_;
 
     // The output of PopulateKeySet(), which maps FrameTreeNode ids to the keys
@@ -1209,7 +1223,7 @@ class CONTENT_EXPORT NavigationControllerImpl : public NavigationController {
   //
   // This is meant to avoid a class of URL spoofs where the navigation is
   // canceled, but the stale pending NavigationEntry is left in place.
-  std::set<raw_ptr<PendingEntryRef, SetExperimental>> pending_entry_refs_;
+  std::set<raw_ptr<PendingEntryRef>> pending_entry_refs_;
 
   // If a new entry fails loading, details about it are temporarily held here
   // until the error page is shown (or 0 otherwise).
@@ -1264,6 +1278,9 @@ class CONTENT_EXPORT NavigationControllerImpl : public NavigationController {
   // If a repost is pending, its type (RELOAD or RELOAD_BYPASSING_CACHE),
   // NO_RELOAD otherwise.
   ReloadType pending_reload_ = ReloadType::NONE;
+
+  // The callback of the pending repost, if a repost is pending.
+  RepostCheckCallback pending_reload_callback_;
 
   // Used to get timestamps for newly-created navigation entries.
   base::RepeatingCallback<base::Time()> get_timestamp_callback_;

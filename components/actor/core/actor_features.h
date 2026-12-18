@@ -14,8 +14,6 @@
 
 namespace actor {
 
-BASE_DECLARE_FEATURE(kActorBypassTOUValidationForGuestView);
-
 // Temporary migration flag: when enabled, a tab-backed ActorSurface uses its
 // TabHandle value as its ActorSurfaceHandle (> 0), and headless surfaces
 // allocate negative handles (< 0) so the two ranges never collide. When
@@ -194,6 +192,8 @@ extern const base::FeatureParam<base::TimeDelta>
 // same-local-root page actions in a bundle and waits once at the end of the
 // bundle (or at a bundle boundary).
 BASE_DECLARE_FEATURE(kActorStabilizeOncePerBundle);
+extern const base::FeatureParam<bool>
+    kActorBundleSameDocumentNavigationIsBoundary;
 
 // Tool execution delay and timeout parameters for Actor.
 BASE_DECLARE_FEATURE(kActorPageToolTimeout);

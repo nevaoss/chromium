@@ -794,7 +794,10 @@ void Node::moveBefore(Node* new_child,
   // impossible for nested `moveBefore()` calls to occur. Assert that no atomic
   // move is already in progress.
   DCHECK(!GetDocument().StatePreservingAtomicMoveInProgress());
-  GetDocument().SetStatePreservingAtomicMoveInProgress(true);
+  GetDocument().SetStatePreservingAtomicMoveType(
+      GetTreeScope() == new_child->GetTreeScope()
+          ? Document::AtomicMoveType::kSameTree
+          : Document::AtomicMoveType::kBetweenTrees);
 
   ContainerNode* old_parent = new_child->parentNode();
   auto* moved_element = DynamicTo<Element>(new_child);
@@ -806,7 +809,8 @@ void Node::moveBefore(Node* new_child,
   }
 
   insertBefore(new_child, ref_child, exception_state);
-  GetDocument().SetStatePreservingAtomicMoveInProgress(false);
+  GetDocument().SetStatePreservingAtomicMoveType(
+      Document::AtomicMoveType::kNone);
 
   if (exception_state.HadException()) {
     return;
@@ -2019,6 +2023,12 @@ void Node::AttachLayoutTree(AttachContext& context) {
 }
 
 void Node::DetachLayoutTree(bool performing_reattach) {
+  DetachLayoutTree(performing_reattach,
+                   /*dom_children_already_detached=*/false);
+}
+
+void Node::DetachLayoutTree(bool performing_reattach,
+                            bool dom_children_already_detached) {
   DCHECK(GetDocument().Lifecycle().StateAllowsDetach() ||
          GetDocument().GetStyleEngine().InInterleavedStyleRecalc() ||
          GetDocument().GetStyleEngine().InScrollMarkersAttachment());
@@ -2028,7 +2038,8 @@ void Node::DetachLayoutTree(bool performing_reattach) {
   DocumentLifecycle::DetachScope will_detach(GetDocument().Lifecycle());
 
   if (auto* cache = GetDocument().ExistingAXObjectCache()) {
-    cache->RemoveSubtree(this);
+    cache->RemoveSubtree(this, /*remove_root=*/true, /*notify_parent=*/true,
+                         dom_children_already_detached);
   }
 
   if (performing_reattach) {
@@ -2861,7 +2872,8 @@ String Node::ToString() const {
     DumpAttributeDesc(*this, html_names::kStyleAttr, builder);
   }
 #if DCHECK_IS_ON()
-  if (!GetDocument().IsSlotAssignmentRecalcForbidden() && IsEditable(*this)) {
+  if (!GetDocument().IsSlotAssignmentRecalcForbidden() &&
+      !SlotAssignmentRecalcInProgressScope::IsActive() && IsEditable(*this)) {
     builder.Append(" (editable)");
   }
 #else
@@ -3362,6 +3374,10 @@ void Node::MoveMutationObserversToNewDocument(Document& new_document) {
           MutationObserverRegistry()) {
     for (const auto& registration : *registry) {
       new_document.AddMutationObserverTypes(registration->MutationTypes());
+      if (registration->DeliveryOptions() &
+          MutationObserver::kActiveTemplateAttributeFilter) {
+        new_document.SetMayHaveActiveTemplateMutationObservers();
+      }
     }
   }
 
@@ -3369,6 +3385,10 @@ void Node::MoveMutationObserversToNewDocument(Document& new_document) {
           transient_registry = TransientMutationObserverRegistry()) {
     for (const auto& registration : *transient_registry) {
       new_document.AddMutationObserverTypes(registration->MutationTypes());
+      if (registration->DeliveryOptions() &
+          MutationObserver::kActiveTemplateAttributeFilter) {
+        new_document.SetMayHaveActiveTemplateMutationObservers();
+      }
     }
   }
 }
@@ -3422,27 +3442,78 @@ void Node::GetRegisteredMutationObserversOfType(
   }
 }
 
+template <typename Registry>
+static inline void CollectMatchingActiveTemplateFilter(
+    const MutationObserver& observer,
+    HashSet<AtomicString>& filter,
+    Registry* registry,
+    Node& target) {
+  if (!registry) {
+    return;
+  }
+  for (const auto& registration : *registry) {
+    if (&registration->Observer() != &observer) {
+      continue;
+    }
+    if (!(registration->DeliveryOptions() &
+          MutationObserver::kActiveTemplateAttributeFilter)) {
+      continue;
+    }
+    if (registration->RegistrationNode() != &target &&
+        !registration->IsSubtree()) {
+      continue;
+    }
+    for (const AtomicString& attr :
+         registration->ActiveTemplateAttributeFilter()) {
+      filter.insert(attr);
+    }
+  }
+}
+
+void Node::CollectActiveTemplateAttributeFilter(
+    const MutationObserver& observer,
+    HashSet<AtomicString>& filter) {
+  CollectMatchingActiveTemplateFilter(observer, filter,
+                                      MutationObserverRegistry(), *this);
+  CollectMatchingActiveTemplateFilter(
+      observer, filter, TransientMutationObserverRegistry(), *this);
+  ScriptForbiddenScope forbid_script_during_raw_iteration;
+  for (Node* node = parentNode(); node; node = node->parentNode()) {
+    CollectMatchingActiveTemplateFilter(
+        observer, filter, node->MutationObserverRegistry(), *this);
+    CollectMatchingActiveTemplateFilter(
+        observer, filter, node->TransientMutationObserverRegistry(), *this);
+  }
+}
+
 void Node::RegisterMutationObserver(
     MutationObserver& observer,
     MutationObserverOptions options,
-    const HashSet<AtomicString>& attribute_filter) {
+    const HashSet<AtomicString>& attribute_filter,
+    const HashSet<AtomicString>& active_template_attribute_filter) {
   MutationObserverRegistration* registration = nullptr;
   auto& mutation_observer_data =
       EnsureRareData().EnsureMutationObserverData().RefreshNodeAndUnwrap(*this);
   for (const auto& item : mutation_observer_data.Registry()) {
     if (&item->Observer() == &observer) {
       registration = item.Get();
-      registration->ResetObservation(options, attribute_filter);
+      registration->ResetObservation(options, attribute_filter,
+                                     active_template_attribute_filter);
     }
   }
 
   if (!registration) {
     registration = MakeGarbageCollected<MutationObserverRegistration>(
-        observer, this, options, attribute_filter);
+        observer, this, options, attribute_filter,
+        active_template_attribute_filter);
     mutation_observer_data.AddRegistration(registration);
   }
 
   GetDocument().AddMutationObserverTypes(registration->MutationTypes());
+  if (registration->DeliveryOptions() &
+      MutationObserver::kActiveTemplateAttributeFilter) {
+    GetDocument().SetMayHaveActiveTemplateMutationObservers();
+  }
 }
 
 void Node::UnregisterMutationObserver(
@@ -3728,25 +3799,14 @@ HTMLSlotElement* Node::AssignedSlot() const {
     return nullptr;
   }
 
-  SlotAssignmentRecalcInProgressScope::ReportViolationIf(
-      SlotAssignmentRecalcInProgressScope::IsFlatTreeTraversalForbidden(),
-      SlotAssignmentInvariant::kNoFlatTreeAccessWhileForbidden);
-
-  // TODO(hayato): Node::AssignedSlot() shouldn't be called while
-  // in executing RecalcAssignment(), however, unfortunately,
-  // that could happen as follows:
-  //
-  // 1. RecalcAssignment() can detach a node
-  // 2. Then, DetachLayoutTree() may use FlatTreeTraversal via the hook of
-  // AXObjectCacheImpl::ChildrenChanged().
-  //
-  // Note that using FlatTreeTraversal in detaching layout tree should be banned
-  // in the long term.
-  //
-  // If we can remove such code path, we don't need to check
-  // SlotAssignmentRecalcInProgressScope::IsActive() here.
-  if (SlotAssignmentRecalcInProgressScope::IsActive()) {
-    // FlatTreeNodeData is not realiable here. Entering slow path.
+  // FlatTreeNodeData is being recomputed during pass 1 of slot assignment
+  // recalc, so it must not be read then. During pass 2, every shadow root in
+  // the recalc list is clean, so RecalcAssignment() below is a no-op. If this
+  // is reached during pass 1 anyway, use the slow path, since FlatTreeNodeData
+  // is not reliable then.
+  if (SlotAssignmentRecalcInProgressScope::ReportViolationIf(
+          SlotAssignmentRecalcInProgressScope::IsFlatTreeTraversalForbidden(),
+          SlotAssignmentInvariant::kNoFlatTreeAccessWhileForbidden)) {
     return root->AssignedSlotFor(*this);
   }
 
@@ -3770,7 +3830,7 @@ HTMLSlotElement* Node::AssignedSlot() const {
 
 // Used when assignment recalc is forbidden, i.e., DetachLayoutTree().
 // Returned assignedSlot is not guaranteed up to date (see "Stale accessors" in
-// slot_assignment.h).
+// slot_assignment.h). It is accurate during pass 2 of slot assignment recalc.
 HTMLSlotElement* Node::AssignedSlotWithoutRecalc() const {
   if (!GetSlotAssignmentRoot()) {
     return nullptr;

@@ -6,10 +6,12 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 #include "base/command_line.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
+#include "base/strings/to_string.h"
 #include "base/test/bind.h"
 #include "base/test/scoped_command_line.h"
 #include "base/test/test_future.h"
@@ -33,6 +35,7 @@
 #include "chrome/test/base/testing_profile.h"
 #include "chrome/test/base/testing_profile_manager.h"
 #include "components/actor/core/actor_switches.h"
+#include "components/actor/core/journal_details_builder.h"
 #include "components/actor/core/task_source_info.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
 #include "components/actor/transport/proto/actuation_transport.pb.h"
@@ -352,6 +355,35 @@ TEST_F(ActorKeyedServiceTest, InitialHeadlessSurfaceAssociationOnCreate) {
   EXPECT_TRUE(task->IsActingOnActorSurface(handle));
 }
 
+// The journal identifies a tab by its tab ID and a headless surface, which has
+// no tab, by its surface ID.
+TEST_F(ActorKeyedServiceTest, JournalDetailsAddActorSurface) {
+  auto mock_tab = CreateMockTab();
+  const ActorSurfaceHandle tab_surface =
+      ActorSurfaceHandle::From(mock_tab->GetHandle());
+  std::vector<mojom::JournalDetailsPtr> tab_details =
+      JournalDetailsBuilder()
+          .AddActorSurface(tab_surface.raw_value(),
+                           tab_surface.GetTabHandle().raw_value())
+          .Build();
+  ASSERT_EQ(tab_details.size(), 1u);
+  EXPECT_EQ(tab_details[0]->key, "tab_id");
+  EXPECT_EQ(tab_details[0]->value,
+            base::ToString(mock_tab->GetHandle().raw_value()));
+
+  ScopedHeadlessActorSurface headless =
+      ActorKeyedService::Get(profile())->CreateHeadlessActorSurface();
+  const ActorSurfaceHandle handle = headless.actor_surface_handle();
+  std::vector<mojom::JournalDetailsPtr> headless_details =
+      JournalDetailsBuilder()
+          .AddActorSurface(handle.raw_value(),
+                           handle.GetTabHandle().raw_value())
+          .Build();
+  ASSERT_EQ(headless_details.size(), 1u);
+  EXPECT_EQ(headless_details[0]->key, "actor_surface_id");
+  EXPECT_EQ(headless_details[0]->value, base::ToString(handle.raw_value()));
+}
+
 // `actuation_tab_id` can come from the web client, so a surface ID that another
 // profile owns must not be attached to the task.
 TEST_F(ActorKeyedServiceTest, InitialSurfaceFromOtherProfileNotAssociated) {
@@ -451,6 +483,47 @@ TEST_F(ActorKeyedServiceTest, HeadlessModeKeepsCallerOwnedSurface) {
   actor_service->StopTask(id, ActorTask::StoppedReason::kTaskComplete);
 
   EXPECT_TRUE(actor_service->GetSurfaceRegistry().Get(handle));
+}
+
+// GetActingActorTaskForWebContents() returns a task only while one is acting on
+// the surface that the WebContents backs.
+TEST_F(ActorKeyedServiceTest, GetActingActorTaskForWebContents) {
+  auto* actor_service = ActorKeyedService::Get(profile());
+  ScopedHeadlessActorSurface headless =
+      actor_service->CreateHeadlessActorSurface();
+  ScopedHeadlessActorSurface other_headless =
+      actor_service->CreateHeadlessActorSurface();
+  const ActorSurfaceHandle handle = headless.actor_surface_handle();
+  ActorSurface* surface = actor_service->GetSurfaceRegistry().Get(handle);
+  ASSERT_TRUE(surface);
+  ActorSurface* other_surface = actor_service->GetSurfaceRegistry().Get(
+      other_headless.actor_surface_handle());
+  ASSERT_TRUE(other_surface);
+  content::WebContents* web_contents = surface->GetWebContents();
+  content::WebContents* other_web_contents = other_surface->GetWebContents();
+
+  // The surfaces exist, but no task does.
+  EXPECT_FALSE(actor_service->GetActingActorTaskForWebContents(web_contents));
+
+  ActorTaskOptions options;
+  options.webui_task_options = webui::mojom::TaskOptions::New();
+  options.webui_task_options->actuation_tab_id = handle.raw_value();
+  TaskId id = actor_service->CreateTaskWithOptions(
+      TestTaskSourceInfo(), NoEnterprisePolicyChecker(), ui_state_manager(),
+      std::move(options));
+  ActorTask* task = actor_service->GetTask(id);
+  ASSERT_TRUE(task);
+  EXPECT_EQ(actor_service->GetActingActorTaskForWebContents(web_contents),
+            task);
+  // The task is not acting on the other surface.
+  EXPECT_FALSE(
+      actor_service->GetActingActorTaskForWebContents(other_web_contents));
+
+  actor_service->StopTask(id, ActorTask::StoppedReason::kTaskComplete);
+
+  // The surface outlives the task, so the WebContents still backs it.
+  ASSERT_TRUE(actor_service->GetSurfaceRegistry().Get(handle));
+  EXPECT_FALSE(actor_service->GetActingActorTaskForWebContents(web_contents));
 }
 
 TEST_F(ActorKeyedServiceTest, TraceRecordingToFile) {

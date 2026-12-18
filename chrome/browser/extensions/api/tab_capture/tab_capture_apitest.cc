@@ -23,7 +23,6 @@
 #include "base/time/time.h"
 #include "build/build_config.h"
 #include "chrome/browser/extensions/api/tab_capture/tab_capture_api.h"
-#include "chrome/browser/extensions/api/tabs/tabs_constants.h"
 #include "chrome/browser/extensions/extension_apitest.h"
 #include "chrome/browser/extensions/extension_management_test_util.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
@@ -31,8 +30,6 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/tabs/tab_utils.h"
 #include "chrome/common/chrome_switches.h"
-#include "chrome/common/pref_names.h"
-#include "components/prefs/pref_service.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_process_host.h"
 #include "content/public/common/content_features.h"
@@ -45,13 +42,13 @@
 #include "extensions/browser/permissions/active_tab_permission_granter.h"
 #include "extensions/browser/permissions_manager.h"
 #include "extensions/buildflags/buildflags.h"
-#include "extensions/common/extension_builder.h"
 #include "extensions/common/extension_features.h"
 #include "extensions/common/switches.h"
 #include "extensions/test/extension_test_message_listener.h"
 #include "extensions/test/result_catcher.h"
 #include "extensions/test/test_extension_dir.h"
 #include "net/base/filename_util.h"
+#include "net/dns/mock_host_resolver.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "ui/gl/gl_switches.h"
 #include "url/gurl.h"
@@ -63,10 +60,6 @@
 #include "components/tabs/public/tab_alert.h"
 #include "components/tabs/public/tab_interface.h"
 #endif
-
-#if BUILDFLAG(IS_CHROMEOS)
-#include "chrome/browser/chromeos/policy/dlp/test/mock_dlp_content_manager.h"
-#endif  // BUILDFLAG(IS_CHROMEOS)
 
 static_assert(BUILDFLAG(ENABLE_EXTENSIONS_CORE));
 
@@ -94,6 +87,13 @@ class TabCaptureApiTest : public ExtensionApiTest {
   void SetUpCommandLine(base::CommandLine* command_line) override {
     ExtensionApiTest::SetUpCommandLine(command_line);
     SetUpTabCaptureCommandLine(command_line);
+  }
+
+  void SetUpOnMainThread() override {
+    ExtensionApiTest::SetUpOnMainThread();
+    // Lets tests load pages from a host that is not potentially trustworthy
+    // (unlike localhost) from the embedded test server.
+    host_resolver()->AddRule("example.com", "127.0.0.1");
   }
 
   void AddExtensionToCommandLineAllowlist() {
@@ -129,6 +129,7 @@ IN_PROC_BROWSER_TEST_F(TabCaptureApiTest, StartTabCapture) {
 // Tests API behaviors, including info queries, and constraints violations.
 IN_PROC_BROWSER_TEST_F(TabCaptureApiTest, ApiTests) {
   AddExtensionToCommandLineAllowlist();
+  ASSERT_TRUE(StartEmbeddedTestServer());
   ASSERT_TRUE(RunExtensionTest("tab_capture/api_tests",
                                {.extension_url = "api_tests.html"}))
       << message_;
@@ -618,13 +619,37 @@ class TabCaptureApiPolicyTest : public ExtensionApiTestWithManagementPolicy {
         }
       }
 
+      let lastStreamId = '';
+
       async function getMediaStreamId(tabId) {
         captureResult = 'none';
+        lastStreamId = '';
         try {
-          await chrome.tabCapture.getMediaStreamId({targetTabId: tabId});
+          lastStreamId =
+              await chrome.tabCapture.getMediaStreamId({targetTabId: tabId});
           captureResult = 'success';
         } catch (e) {
           captureResult = e.message;
+        }
+      }
+
+      async function redeemLastMediaStreamId() {
+        captureResult = 'none';
+        try {
+          const constraints = {
+            mandatory: {
+              chromeMediaSource: 'tab',
+              chromeMediaSourceId: lastStreamId,
+            },
+          };
+          const stream = await navigator.mediaDevices.getUserMedia({
+            audio: false,
+            video: constraints,
+          });
+          captureResult = 'success';
+          stream.getVideoTracks()[0].stop();
+        } catch (e) {
+          captureResult = e.name;
         }
       }
 
@@ -665,6 +690,10 @@ class TabCaptureApiPolicyTest : public ExtensionApiTestWithManagementPolicy {
     EXPECT_TRUE(
         content::ExecJs(extension_contents_,
                         base::StringPrintf("getMediaStreamId(%d);", tab_id)));
+  }
+  void RedeemLastMediaStreamId() {
+    EXPECT_TRUE(
+        content::ExecJs(extension_contents_, "redeemLastMediaStreamId();"));
   }
   void StartCapture() {
     EXPECT_TRUE(content::ExecJs(extension_contents_, "startCapture();"));
@@ -871,6 +900,78 @@ IN_PROC_BROWSER_TEST_F(TabCaptureApiPolicyTest,
   EXPECT_EQ("stopped", GetCaptureState());
 }
 
+// Tests that a stream ID obtained via tabCapture.getMediaStreamId() can be
+// redeemed on the same page view, but cannot be redeemed after the target tab
+// navigates cross-origin (such as to another extension's page or another web
+// host).
+IN_PROC_BROWSER_TEST_F(
+    TabCaptureApiPolicyTest,
+    PreNavigationStreamIdRejectedAfterCrossOriginNavigation) {
+  ASSERT_TRUE(StartEmbeddedTestServer());
+
+  TestExtensionDir other_dir;
+  other_dir.WriteManifest(R"({
+    "name": "Other Extension",
+    "version": "0.1",
+    "manifest_version": 3
+  })");
+  other_dir.WriteFile(FILE_PATH_LITERAL("other.html"),
+                      "<!doctype html><p>Other extension page</p>");
+  const Extension* other_extension = LoadExtension(other_dir.UnpackedPath());
+  ASSERT_TRUE(other_extension);
+
+  // 1. Redeeming on the granted page view without cross-origin navigation
+  // succeeds.
+  content::WebContents* const web_contents1 =
+      OpenNewTabAndGrantActiveTab("b.test");
+  GetMediaStreamIdForTab(ExtensionTabUtil::GetTabId(web_contents1));
+  ASSERT_EQ("success", GetCaptureResult());
+  RedeemLastMediaStreamId();
+  EXPECT_EQ("success", GetCaptureResult());
+
+  // 2. Redeeming a pre-navigation stream ID after navigating to another
+  // extension's page is rejected.
+  content::WebContents* const web_contents2 =
+      OpenNewTabAndGrantActiveTab("b.test");
+  GetMediaStreamIdForTab(ExtensionTabUtil::GetTabId(web_contents2));
+  ASSERT_EQ("success", GetCaptureResult());
+  ASSERT_TRUE(content::NavigateToURL(
+      web_contents2, other_extension->GetResourceURL("other.html")));
+  RedeemLastMediaStreamId();
+  EXPECT_EQ("AbortError", GetCaptureResult());
+
+  // 3. Redeeming a pre-navigation stream ID after navigating cross-origin to
+  // another web host is rejected, and does not leave the tab wedged in a
+  // pending capture state.
+  content::WebContents* const web_contents3 =
+      OpenNewTabAndGrantActiveTab("b.test");
+  GetMediaStreamIdForTab(ExtensionTabUtil::GetTabId(web_contents3));
+  ASSERT_EQ("success", GetCaptureResult());
+  ASSERT_TRUE(content::NavigateToURL(
+      web_contents3, embedded_test_server()->GetURL("a.test", "/simple.html")));
+  RedeemLastMediaStreamId();
+  EXPECT_EQ("AbortError", GetCaptureResult());
+
+  ActiveTabPermissionGranter::FromWebContents(web_contents3)
+      ->GrantIfRequested(extension(), base::DoNothing());
+  GetMediaStreamIdForTab(ExtensionTabUtil::GetTabId(web_contents3));
+  ASSERT_EQ("success", GetCaptureResult());
+  RedeemLastMediaStreamId();
+  EXPECT_EQ("success", GetCaptureResult());
+
+  // 4. Navigating back to the original page (e.g. via BFCache) still rejects
+  // a stream ID minted before the forward navigation.
+  content::WebContents* const web_contents4 =
+      OpenNewTabAndGrantActiveTab("b.test");
+  GetMediaStreamIdForTab(ExtensionTabUtil::GetTabId(web_contents4));
+  ASSERT_EQ("success", GetCaptureResult());
+  ASSERT_TRUE(content::NavigateToURL(
+      web_contents4, embedded_test_server()->GetURL("a.test", "/simple.html")));
+  ASSERT_TRUE(content::HistoryGoBack(web_contents4));
+  RedeemLastMediaStreamId();
+  EXPECT_EQ("AbortError", GetCaptureResult());
+}
+
 // Tests the interaction between tab capture and hosts on which the user has
 // blocked all extensions.
 class TabCaptureApiUserHostRestrictionsTest : public TabCaptureApiPolicyTest {
@@ -916,73 +1017,6 @@ IN_PROC_BROWSER_TEST_F(TabCaptureApiUserHostRestrictionsTest,
   GetMediaStreamIdForTab(ExtensionTabUtil::GetTabId(web_contents));
   EXPECT_EQ(tab_capture_errors::kCannotCapturePage, GetCaptureResult());
 }
-
-IN_PROC_BROWSER_TEST_F(TabCaptureApiTest, ScreenshotsDisabledByPreferences) {
-  AddExtensionToCommandLineAllowlist();
-  scoped_refptr<const Extension> extension = ExtensionBuilder("TabCapture")
-                                                 .SetID(kExtensionId)
-                                                 .AddAPIPermission("tabCapture")
-                                                 .Build();
-
-  content::WebContents* web_contents = GetActiveWebContents();
-  ASSERT_TRUE(web_contents);
-
-  profile()->GetPrefs()->SetBoolean(prefs::kDisableScreenshots, true);
-
-  auto capture_function = base::MakeRefCounted<TabCaptureCaptureFunction>();
-  capture_function->set_extension(extension.get());
-  capture_function->SetRenderFrameHost(web_contents->GetPrimaryMainFrame());
-  EXPECT_EQ(tabs_constants::kScreenshotsDisabled,
-            api_test_utils::RunFunctionAndReturnError(
-                capture_function.get(), R"([{"video": true}])", profile()));
-
-  auto stream_id_function =
-      base::MakeRefCounted<TabCaptureGetMediaStreamIdFunction>();
-  stream_id_function->set_extension(extension.get());
-  stream_id_function->SetRenderFrameHost(web_contents->GetPrimaryMainFrame());
-  stream_id_function->set_source_process_id(
-      web_contents->GetPrimaryMainFrame()->GetProcess()->GetDeprecatedID());
-  EXPECT_EQ(tabs_constants::kScreenshotsDisabled,
-            api_test_utils::RunFunctionAndReturnError(stream_id_function.get(),
-                                                      "[{}]", profile()));
-}
-
-#if BUILDFLAG(IS_CHROMEOS)
-IN_PROC_BROWSER_TEST_F(TabCaptureApiTest, ScreenshotsRestrictedByDlp) {
-  AddExtensionToCommandLineAllowlist();
-  scoped_refptr<const Extension> extension = ExtensionBuilder("TabCapture")
-                                                 .SetID(kExtensionId)
-                                                 .AddAPIPermission("tabCapture")
-                                                 .Build();
-
-  content::WebContents* web_contents = GetActiveWebContents();
-  ASSERT_TRUE(web_contents);
-
-  policy::MockDlpContentManager mock_dlp_content_manager;
-  policy::ScopedDlpContentObserverForTesting scoped_dlp_content_observer(
-      &mock_dlp_content_manager);
-  EXPECT_CALL(mock_dlp_content_manager, IsScreenshotApiRestricted(web_contents))
-      .Times(2)
-      .WillRepeatedly(testing::Return(true));
-
-  auto capture_function = base::MakeRefCounted<TabCaptureCaptureFunction>();
-  capture_function->set_extension(extension.get());
-  capture_function->SetRenderFrameHost(web_contents->GetPrimaryMainFrame());
-  EXPECT_EQ(tabs_constants::kScreenshotsDisabledByDlp,
-            api_test_utils::RunFunctionAndReturnError(
-                capture_function.get(), R"([{"video": true}])", profile()));
-
-  auto stream_id_function =
-      base::MakeRefCounted<TabCaptureGetMediaStreamIdFunction>();
-  stream_id_function->set_extension(extension.get());
-  stream_id_function->SetRenderFrameHost(web_contents->GetPrimaryMainFrame());
-  stream_id_function->set_source_process_id(
-      web_contents->GetPrimaryMainFrame()->GetProcess()->GetDeprecatedID());
-  EXPECT_EQ(tabs_constants::kScreenshotsDisabledByDlp,
-            api_test_utils::RunFunctionAndReturnError(stream_id_function.get(),
-                                                      "[{}]", profile()));
-}
-#endif  // BUILDFLAG(IS_CHROMEOS)
 
 }  // namespace
 

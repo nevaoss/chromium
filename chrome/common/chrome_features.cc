@@ -422,7 +422,7 @@ BASE_FEATURE(kGlicActorObservationDelayExcludeAdFrameLoading,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Controls whether typing happens incrementally.
-BASE_FEATURE(kGlicActorIncrementalTyping, base::FEATURE_ENABLED_BY_DEFAULT);
+BASE_FEATURE(kGlicActorIncrementalTyping, base::FEATURE_DISABLED_BY_DEFAULT);
 
 const base::FeatureParam<base::TimeDelta> kGlicActorKeyDownDuration{
     &kGlicActorIncrementalTyping,
@@ -528,8 +528,6 @@ const base::FeatureParam<base::TimeDelta> kGlicActorMoveBeforeClickDelay{
 // Controls country and locale filtering for Glic.
 // See chrome/browser/glic/public/glic_enabling.cc for more details.
 BASE_FEATURE(kGlicCountryFiltering, base::FEATURE_ENABLED_BY_DEFAULT);
-BASE_FEATURE(kGlicUseSessionCountryForFiltering,
-             base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicLocaleFiltering, base::FEATURE_ENABLED_BY_DEFAULT);
 // Controls country filtering for Glic for users who cannot use adult features
 // (e.g. minors). When disabled, such users are blocked in all countries.
@@ -1543,6 +1541,19 @@ BASE_FEATURE(kIndigoComponent, base::FEATURE_DISABLED_BY_DEFAULT);
 const base::FeatureParam<std::string> kIndigoComponentAttribute{
     &kIndigoComponent, "indigo_component_attribute", ""};
 
+// Umbrella feature for startup optimizations in //chrome enabled together with
+// InitialWebUI. Individual optimizations are controlled via default-true
+// boolean parameters on this feature.
+BASE_FEATURE(kInitialWebUIChromeOptimizations,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
+// Defers creating `PageActionView` children inside `PageActionContainerView`
+// until an action becomes visible or is explicitly requested.
+BASE_FEATURE_PARAM(bool,
+                   kPageActionsLazyViewCreation,
+                   &kInitialWebUIChromeOptimizations,
+                   true);
+
 // If enabled, the initial WebUI skips spell check initialization on startup for
 // NTP.
 BASE_FEATURE(kInitialWebUIWithoutSpellCheckForNtp,
@@ -1725,6 +1736,15 @@ const base::FeatureParam<base::TimeDelta> kSCTLogMaxIngestionRandomDelay{
     base::Hours(1),
 };
 
+#if BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY) && \
+    (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX))
+// When enabled, renderer processes load chrome_renderer.dll (on Windows) or
+// launch the separate chrome_renderer executable (on Linux, which currently
+// requires --no-zygote; see crbug.com/552312254) instead of the main browser
+// binary.
+BASE_FEATURE(kSeparateRendererBinary, base::FEATURE_ENABLED_BY_DEFAULT);
+#endif
+
 // When enabled, an extension service worker's render process is given
 // foreground priority while the worker is STARTING. Extension service workers
 // are often started headlessly (e.g. to register webRequest listeners) with no
@@ -1787,10 +1807,10 @@ BASE_FEATURE(kProcessPerSiteForDSE,
 );
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-// Uses native resolution for system proxy baselines on Windows and macOS.
-// Linux builds with D-Bus support use the XDG portal resolver directly.
-// TODO(crbug.com/40111093): Restrict Linux native resolution to system proxy
-// configurations as well.
+// Uses native resolution for system proxy baselines on Windows, macOS, and
+// Linux (on Linux builds with D-Bus support, via the XDG ProxyResolver portal;
+// Flatpak sandboxes enable the portal resolver by default via
+// kPortalProxyResolverWhenSandboxed).
 BASE_FEATURE(kSystemProxyResolver, base::FEATURE_DISABLED_BY_DEFAULT);
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 

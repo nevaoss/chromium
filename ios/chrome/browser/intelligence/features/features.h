@@ -5,6 +5,8 @@
 #ifndef IOS_CHROME_BROWSER_INTELLIGENCE_FEATURES_FEATURES_H_
 #define IOS_CHROME_BROWSER_INTELLIGENCE_FEATURES_FEATURES_H_
 
+#import <string>
+
 #import "base/feature_list.h"
 #import "components/optimization_guide/proto/features/actions_data.pb.h"
 
@@ -23,12 +25,6 @@ BASE_DECLARE_FEATURE(kEnhancedCalendar);
 
 // Returns true if enhanced calendar is enabled.
 bool IsEnhancedCalendarEnabled();
-
-// Feature flag controlling the proactive suggestions framework.
-BASE_DECLARE_FEATURE(kProactiveSuggestionsFramework);
-
-// Returns true if the proactive suggestions framework is enabled.
-bool IsProactiveSuggestionsFrameworkEnabled();
 
 // Page action menu feature flag, used to roll out and toggle in chrome://flags.
 BASE_DECLARE_FEATURE(kPageActionMenu);
@@ -184,6 +180,14 @@ bool IsGeminiEligibilityAblationEnabled();
 
 // Feature flag for Gemini Live.
 BASE_DECLARE_FEATURE(kGeminiLive);
+
+// Feature flag to allow Gemini Live when `kIOSGeminiBottomSheetMigration` is
+// enabled. This is useful for running Gemini Live experiments excluding
+// `kIOSGeminiBottomSheetMigration` users, or experiments that combine
+// `kIOSGeminiBottomSheetMigration` and Gemini Live.
+BASE_DECLARE_FEATURE(kEnableGeminiLiveInBottomSheet);
+
+// Returns true if Gemini Live is enabled.
 bool IsGeminiLiveEnabled();
 
 // Parameter to skip the Gemini Live FRE intro.
@@ -254,8 +258,19 @@ bool ActorDisablesInputDuringActuation();
 // Feature flag controlling Actor origin gating.
 BASE_DECLARE_FEATURE(kActorOriginGating);
 
+// Feature parameter controlling whether uncached navigation responses prompt
+// the user for confirmation directly.
+extern const char kActorOriginGatingPromptUserForNavigationToNewOriginsParam[];
+BASE_DECLARE_FEATURE_PARAM(
+    bool,
+    kActorOriginGatingPromptUserForNavigationToNewOrigins);
+
 // Returns true if Actor origin gating is enabled.
 bool IsActorOriginGatingEnabled();
+
+// Returns true if uncached navigations to new origins should prompt the user
+// for confirmation.
+bool ShouldPromptUserForActorNavigationToNewOrigins();
 
 extern const char kActorOriginGatingExplicitParam[];
 extern const char kActorOriginGatingImplicitParam[];
@@ -282,6 +297,42 @@ bool IsActorSuppressDialogsEnabled();
 // geolocation) are automatically denied while actuating.
 inline constexpr char kActorSuppressDialogsPermissionsParam[] = "permissions";
 BASE_DECLARE_FEATURE_PARAM(bool, kActorSuppressDialogsPermissionsFeatureParam);
+
+// Feature flag for the backgrounded scene rendering mode of tabs controlled by
+// the actor.
+BASE_DECLARE_FEATURE(kActorBackgroundedSceneRenderingMode);
+
+// Returns whether the backgrounded scene rendering mode is enabled for the
+// actor.
+bool IsActorBackgroundedSceneRenderingModeEnabled();
+
+// Param names of `kActorBackgroundedSceneRenderingMode`.
+extern const char kActorBackgroundedSceneBackgroundRenderingEnabledParam[];
+extern const char kActorBackgroundedSceneCustomSnapshotEnabledParam[];
+extern const char kActorBackgroundedSceneRenderingModeRefreshIntervalParam[];
+extern const char kActorBackgroundedSceneRenderingModeActiveInForegroundParam[];
+extern const char kActorBackgroundedSceneRenderingModeBlockedIOSVersionsParam[];
+
+// Returns whether web views keep rendering while their scene is in the
+// background (killswitch enabled by default; does not affect custom
+// snapshots).
+bool IsActorBackgroundedSceneBackgroundRenderingEnabled();
+
+// Returns whether custom snapshots may be taken in the rendering mode
+// (killswitch enabled by default).
+bool IsActorBackgroundedSceneCustomSnapshotEnabled();
+
+// Returns the interval at which rendering is refreshed, or zero when the
+// feature is disabled.
+base::TimeDelta GetActorBackgroundedSceneRenderingModeRefreshInterval();
+
+// Returns whether rendering is also refreshed while the web view is in a
+// foreground scene.
+bool IsActorBackgroundedSceneRenderingModeActiveInForeground();
+
+// Returns the comma-separated list of exact iOS versions on which the rendering
+// mode does not run, or an empty string when the feature is disabled.
+std::string GetActorBackgroundedSceneRenderingModeBlockedIOSVersions();
 
 // Feature flag for Model based page classification experiment.
 BASE_DECLARE_FEATURE(kModelBasedPageClassification);
@@ -582,5 +633,12 @@ BASE_DECLARE_FEATURE(kGeminiNativeHeader);
 // Returns true if both `kGeminiNativeHeader` and
 // `kIOSGeminiBottomSheetMigration` are enabled.
 bool IsGeminiNativeHeaderEnabled();
+
+// Passes the Model Quality Logging Service (MQLS) client ID to the embedded
+// Gemini iOS SDK for donated logs.
+BASE_DECLARE_FEATURE(kGeminiModelQualityClientID);
+
+// Returns true if `kGeminiModelQualityClientID` is enabled.
+bool IsGeminiModelQualityClientIDEnabled();
 
 #endif  // IOS_CHROME_BROWSER_INTELLIGENCE_FEATURES_FEATURES_H_

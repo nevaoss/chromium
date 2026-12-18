@@ -15,7 +15,9 @@
 #include "base/byte_size.h"
 #include "base/cancelable_callback.h"
 #include "base/functional/callback_forward.h"
+#include "base/memory/ref_counted.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/notreached.h"
 #include "base/time/time.h"
 #include "cc/paint/paint_record.h"
@@ -23,6 +25,7 @@
 #include "components/viz/common/gpu/raster_context_provider.h"
 #include "gpu/command_buffer/client/shared_image_pool.h"
 #include "gpu/command_buffer/common/shared_image_usage.h"
+#include "third_party/blink/public/platform/web_graphics_shared_image_interface_provider.h"
 #include "third_party/blink/renderer/bindings/modules/v8/v8_canvas_fill_rule.h"
 #include "third_party/blink/renderer/bindings/modules/v8/v8_image_smoothing_quality.h"
 #include "third_party/blink/renderer/core/html/canvas/canvas_rendering_context.h"
@@ -96,7 +99,6 @@ enum class RasterMode;
 class MODULES_EXPORT BaseRenderingContext2D
     : public CanvasRenderingContext,
       public Canvas2DRecorderContext,
-      public CanvasResource::Client,
       public MemoryManagedPaintRecorder::Client,
       public FlushForImageObserver,
       public CanvasMemoryDumpClient,
@@ -340,9 +342,7 @@ class MODULES_EXPORT BaseRenderingContext2D
   uint64_t GetSwSnapshotSkImageIdForTesting() const {
     return sw_snapshot_sk_image_id_;
   }
-  int NumInflightResourcesForTesting() const;
   bool HasUnusedResourcesForTesting() const;
-  bool UnusedResourcesReclaimTimerIsRunningForTesting() const;
 
   HeapTaskRunnerTimer<BaseRenderingContext2D>
       dispatch_context_lost_event_timer_;
@@ -418,7 +418,6 @@ class MODULES_EXPORT BaseRenderingContext2D
                              gpu::SharedImageUsageSet shared_image_usage_flags);
   void CreateSharedImagePoolForSoftwareCompositor();
   void CreateSoftwareSurface();
-  void RecordBackingHistograms();
   scoped_refptr<StaticBitmapImage> Snapshot();
 
   bool context_restorable_{true};
@@ -452,10 +451,6 @@ class MODULES_EXPORT BaseRenderingContext2D
 
   scoped_refptr<StaticBitmapImage> UnacceleratedSnapshot();
 
-  // CanvasResource::Client implementation.
-  void OnResourceRefReturned(scoped_refptr<CanvasResource> resource) override;
-  void OnDestroyResource() override { --num_inflight_resources_; }
-
   // CanvasMemoryDumpClient implementation.
   void OnMemoryDump(base::trace_event::ProcessMemoryDump*) override;
   size_t GetSize() const override;
@@ -480,6 +475,7 @@ class MODULES_EXPORT BaseRenderingContext2D
   void EndWriteAccess();
   void RasterRecordToSharedImage(cc::PaintRecord last_recording);
   void RasterRecordToSoftwareSurface(cc::PaintRecord last_recording);
+  void UploadSoftwareRenderingResults(CanvasResource& resource);
   void ApplyAnimatedImageFrameIndexesForId(SkCanvas* canvas, uint32_t id);
   // Returns a map of frame indexes to be used by
   // PlaybackImageProvider::GetRasterContent, indexed by `id` (one map per
@@ -493,14 +489,15 @@ class MODULES_EXPORT BaseRenderingContext2D
   static constexpr int kMaxRecycledCanvasResources = 3;
 
   Canvas2DColorParams color_params_;
-  // If this instance is single-buffered or `resource_recycling_enabled_` is
-  // false, `image_pool_` will not recycle resources.
+  // If this instance is single-buffered or `resource_recycling_enabled_->data`
+  // is false, `image_pool_` will not recycle resources.
   std::unique_ptr<gpu::SharedImagePool<CanvasResource>> image_pool_;
+  // Pool-scoped flag wrapped in `RefCountedData` so resource release callbacks
+  // can check whether recycling is enabled without binding the Oilpan-managed
+  // `BaseRenderingContext2D`. Non-null iff `image_pool_` is non-null.
+  scoped_refptr<base::RefCountedData<bool>> resource_recycling_enabled_;
   scoped_refptr<CanvasResource> resource_;
   bool is_accelerated_ = false;
-  bool resource_recycling_enabled_ = true;
-  int num_inflight_resources_ = 0;
-  int max_inflight_resources_ = 0;
   sk_sp<SkSurface> surface_;
   std::unique_ptr<CanvasImageProvider> canvas_image_provider_;
   // Initialized on GPU-composited SharedImage backing creation and checked to
@@ -550,8 +547,6 @@ class MODULES_EXPORT BaseRenderingContext2D
   base::RepeatingClosure on_restore_failed_callback_for_testing_;
   Vector<scoped_refptr<const cc::AnimatedImageFrameIndexMap>>
       animated_image_frame_index_maps_;
-  base::WeakPtrFactory<CanvasResource::Client>
-      resource_client_weak_ptr_factory_{this};
 };
 
 }  // namespace blink

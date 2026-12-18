@@ -368,9 +368,6 @@ HEADLESS_MODE_PROTOCOL_TEST(CreateTargetPosition,
 HEADLESS_MODE_PROTOCOL_TEST(CreateTargetWindowState,
                             "shared/create-target-window-state.js")
 
-HEADLESS_MODE_PROTOCOL_TEST(ActivateTargetFullscreen,
-                            "shared/activate-target-fullscreen.js")
-
 HEADLESS_MODE_PROTOCOL_TEST(DocumentVisibilityState,
                             "shared/document-visibility-state.js")
 
@@ -540,6 +537,10 @@ HEADLESS_MODE_PROTOCOL_TEST(InteractionMediaFeatures,
 
 HEADLESS_MODE_PROTOCOL_TEST(StorageCookiesIsolatedByContext,
                             "storage/storage-cookies-isolated-by-context.js")
+
+HEADLESS_MODE_PROTOCOL_TEST(
+    CreateTargetUsesSessionBrowserContext,
+    "target/create-target-uses-session-browser-context.js")
 
 class HeadlessModeProtocolBrowserTestWithDownload
     : public HeadlessModeProtocolBrowserTest {

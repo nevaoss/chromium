@@ -24,6 +24,7 @@ BASE_DECLARE_FEATURE(kWebViewAwClassPreloader);
 BASE_DECLARE_FEATURE(kWebViewBackForwardCache);
 BASE_DECLARE_FEATURE(kWebViewBackgroundClassPreloading);
 BASE_DECLARE_FEATURE(kWebViewBackgroundTracingInit);
+BASE_DECLARE_FEATURE(kWebViewBlockNetworkLoadsForWebSockets);
 BASE_DECLARE_FEATURE(kWebViewBoostRendererPriorityOnNavigation);
 // TODO(crbug.com/455296998): Remove this code for M145.
 BASE_DECLARE_FEATURE(kWebViewBypassHttpCacheForPrefetchFromHeader);
@@ -37,7 +38,6 @@ BASE_DECLARE_FEATURE(kWebViewContentRestrictionSupport);
 extern const base::FeatureParam<base::TimeDelta>
     kWebViewContentRestrictionTimeout;
 BASE_DECLARE_FEATURE(kWebViewCookieManagerSimplerUrlFixups);
-BASE_DECLARE_FEATURE(kWebViewCppMetricsFiltering);
 BASE_DECLARE_FEATURE(kWebViewCrossOriginAllowlistApi);
 BASE_DECLARE_FEATURE(kWebViewDownloadFavicons);
 BASE_DECLARE_FEATURE(kWebViewEarlyStartupTracing);

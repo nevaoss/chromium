@@ -217,6 +217,7 @@ _CONFIG = [
             # //base/observer_list.h.
             'base::CheckedObserver',
             'base::ObserverList',
+            'base::ReentrantObserverList',
             # //base/functional/callback_helpers.h.
             'base::DoNothing',
             'base::DoNothingAs',
@@ -347,6 +348,7 @@ _CONFIG = [
             # State transition checking
             'base::StateTransitions',
             # Shared memory
+            'base::AtomicSharedMemory',
             'base::MappedReadOnlyRegion',
             'base::ReadOnlySharedMemoryMapping',
             'base::ReadOnlySharedMemoryRegion',
@@ -607,6 +609,7 @@ _CONFIG = [
             'cc::BeginMainFrameReason',
             'cc::CategorizedWorkerPool',
             'cc::ColorFilter',
+            'cc::DeferredPropertyKey',
             'cc::DeferredPropertyType',
             'cc::DrawImage',
             'cc::DrawLooper',
@@ -615,6 +618,7 @@ _CONFIG = [
             'cc::NodeId',
             'cc::NodeInfo',
             'cc::PaintCanvas',
+            'cc::PaintColor',
             'cc::PaintFlags',
             'cc::PaintImage',
             'cc::PaintImageBuilder',
@@ -1028,6 +1032,7 @@ _CONFIG = [
             'base::ProtectedMemory',
             'base::ProtectedMemoryInitializer',
             'base::AutoWritableMemory',
+            'base::subtle::OneShotProtectedPage',
             # Allow Highway SIMD Library and the possible namespace aliases.
             'hwy::HWY_NAMESPACE.*',
             'hw::.+',
@@ -2309,9 +2314,7 @@ _CONFIG = [
         # explicitly blocked. blink::RefCounted and blink::ThreadSafeRefCounted
         # should be used instead.
         # Also, there is a blink-specific version of MemoryConsumerRegistration
-        # that should be used over its base counterpart, and
-        # base::MemoryPressureListener is deprecated in favor of
-        # base::MemoryConsumer.
+        # that should be used over its base counterpart.
         'allowed': ['.+'],
         'inclass_allowed': ['.+'],
         'disallowed': [
@@ -2324,10 +2327,6 @@ _CONFIG = [
             (
                 'base::AsyncMemoryConsumerRegistration',
                 'Use blink::MemoryConsumerRegistration',
-            ),
-            (
-                'base::MemoryPressureListenerRegistration',
-                'Use base::MemoryConsumer with blink::MemoryConsumerRegistration',
             ),
             # TODO(https://crbug.com/1267866): this warning is shown twice for
             # renderer/platform/ violations.

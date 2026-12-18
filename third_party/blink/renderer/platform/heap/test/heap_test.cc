@@ -45,6 +45,8 @@
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_set.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_linked_hash_set.h"
+#include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
+#include "third_party/blink/renderer/platform/heap/collection_support/stable_sort.h"
 #include "third_party/blink/renderer/platform/heap/cross_thread_persistent.h"
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 #include "third_party/blink/renderer/platform/heap/heap_test_objects.h"
@@ -3293,5 +3295,255 @@ TEST_F(HeapTest, HeapVectorPromptlyFree) {
 
   ProcessHeap::SetHeapVectorPromptlyFreeEnabledForTesting(was_enabled);
 }
+
+TEST_F(HeapTest, StableSortMemberVector) {
+  auto compare_values = [](const IntWrapper* a, const IntWrapper* b) {
+    return a->Value() < b->Value();
+  };
+
+  // Empty and single-element vectors.
+  {
+    HeapVector<Member<IntWrapper>> empty_vec;
+    StableSort(empty_vec, compare_values);
+    EXPECT_TRUE(empty_vec.empty());
+
+    HeapVector<Member<IntWrapper>> single_vec;
+    auto* only = MakeGarbageCollected<IntWrapper>(7);
+    single_vec.push_back(only);
+    StableSort(single_vec, compare_values);
+    ASSERT_EQ(1u, single_vec.size());
+    EXPECT_EQ(only, single_vec[0]);
+  }
+
+  // Already-sorted vector with duplicate keys preserves exact pointer order.
+  {
+    HeapVector<Member<IntWrapper>> sorted_vec;
+    auto* a1 = MakeGarbageCollected<IntWrapper>(1);
+    auto* a2 = MakeGarbageCollected<IntWrapper>(1);
+    auto* b1 = MakeGarbageCollected<IntWrapper>(2);
+    sorted_vec.push_back(a1);
+    sorted_vec.push_back(a2);
+    sorted_vec.push_back(b1);
+    StableSort(sorted_vec, compare_values);
+    ASSERT_EQ(3u, sorted_vec.size());
+    EXPECT_EQ(a1, sorted_vec[0]);
+    EXPECT_EQ(a2, sorted_vec[1]);
+    EXPECT_EQ(b1, sorted_vec[2]);
+  }
+
+  // Unsorted vector with duplicate keys preserves relative insertion order.
+  {
+    HeapVector<Member<IntWrapper>> vec;
+    std::array<Vector<Persistent<IntWrapper>>, 7> expected_by_key;
+    constexpr int kCount = 50;
+    for (int i = 0; i < kCount; ++i) {
+      const size_t key = static_cast<size_t>((kCount - 1 - i) % 7);
+      auto* item = MakeGarbageCollected<IntWrapper>(static_cast<int>(key));
+      vec.push_back(item);
+      expected_by_key[key].push_back(item);
+    }
+
+    StableSort(vec, compare_values);
+
+    ASSERT_EQ(static_cast<wtf_size_t>(kCount), vec.size());
+    wtf_size_t pos = 0;
+    for (const auto& bucket : expected_by_key) {
+      for (const auto& expected : bucket) {
+        EXPECT_EQ(expected.Get(), vec[pos]);
+        ++pos;
+      }
+    }
+  }
+
+  // Subrange span overload sorts only the requested prefix.
+  {
+    HeapVector<Member<IntWrapper>> span_vec;
+    auto* first_two = MakeGarbageCollected<IntWrapper>(2);
+    auto* first_one = MakeGarbageCollected<IntWrapper>(1);
+    auto* second_two = MakeGarbageCollected<IntWrapper>(2);
+    auto* trailing_zero = MakeGarbageCollected<IntWrapper>(0);
+    span_vec.push_back(first_two);
+    span_vec.push_back(first_one);
+    span_vec.push_back(second_two);
+    span_vec.push_back(trailing_zero);
+
+    StableSort(base::span(span_vec).first(3u), compare_values);
+
+    ASSERT_EQ(4u, span_vec.size());
+    EXPECT_EQ(first_one, span_vec[0]);
+    EXPECT_EQ(first_two, span_vec[1]);
+    EXPECT_EQ(second_two, span_vec[2]);
+    EXPECT_EQ(trailing_zero, span_vec[3]);
+  }
+}
+
+namespace {
+struct SortablePartObject {
+  DISALLOW_NEW();
+
+ public:
+  SortablePartObject() = default;
+  SortablePartObject(int k,
+                     int order,
+                     IntWrapper* w,
+                     IncrementalMarkingTestDriver* d = nullptr)
+      : key(k), original_order(order), wrapper(w), driver(d) {}
+
+  SortablePartObject(SortablePartObject&& other) noexcept
+      : key(other.key),
+        original_order(other.original_order),
+        wrapper(std::move(other.wrapper)),
+        driver(other.driver) {
+    if (driver && ThreadState::Current()->IsIncrementalMarking()) {
+      driver->TriggerMarkingSteps();
+    }
+  }
+
+  SortablePartObject& operator=(SortablePartObject&& other) noexcept {
+    key = other.key;
+    original_order = other.original_order;
+    wrapper = std::move(other.wrapper);
+    driver = other.driver;
+    if (driver && ThreadState::Current()->IsIncrementalMarking()) {
+      driver->TriggerMarkingSteps();
+    }
+    return *this;
+  }
+
+  void Trace(Visitor* visitor) const { visitor->Trace(wrapper); }
+
+  int key = 0;
+  int original_order = 0;
+  Member<IntWrapper> wrapper;
+  IncrementalMarkingTestDriver* driver = nullptr;
+};
+}  // namespace
+
+template <>
+struct VectorTraits<SortablePartObject> : VectorTraitsBase<SortablePartObject> {
+  static constexpr bool kCanClearUnusedSlotsWithMemset = true;
+};
+
+TEST_F(HeapTest, StableSortTraceablePartObjects) {
+  Persistent<GCedHeapVector<SortablePartObject>> vec =
+      MakeGarbageCollected<GCedHeapVector<SortablePartObject>>();
+  IncrementalMarkingTestDriver driver(ThreadState::Current());
+
+  // Populate `vec` with elements whose keys cycle through 0..4 in descending
+  // order so multiple elements share each key. Each element records its
+  // pre-sort insertion index `i` (`original_order`), holds a distinct
+  // `IntWrapper(100 + i)` without any other root keeping it alive, and advances
+  // incremental marking via `driver` whenever it is moved during `StableSort`.
+  constexpr int kCount = 40;
+  for (int i = 0; i < kCount; ++i) {
+    const int key = (kCount - i) % 5;
+    vec->push_back(SortablePartObject(
+        key, i, MakeGarbageCollected<IntWrapper>(100 + i), &driver));
+  }
+
+  driver.StartGC();
+  StableSort(*vec, [](const SortablePartObject& a,
+                      const SortablePartObject& b) { return a.key < b.key; });
+  driver.FinishGC();
+
+  ASSERT_EQ(static_cast<wtf_size_t>(kCount), vec->size());
+  for (wtf_size_t i = 0; i < vec->size(); ++i) {
+    // Verify that incremental GC triggered mid-move kept every element's
+    // `IntWrapper` alive and paired with the element from `original_order`.
+    ASSERT_TRUE((*vec)[i].wrapper);
+    EXPECT_EQ(100 + (*vec)[i].original_order, (*vec)[i].wrapper->Value());
+    if (i > 0) {
+      // Verify that keys are non-decreasing and that elements with equal keys
+      // preserved their pre-sort `original_order` (stability).
+      EXPECT_LE((*vec)[i - 1].key, (*vec)[i].key);
+      if ((*vec)[i - 1].key == (*vec)[i].key) {
+        EXPECT_LT((*vec)[i - 1].original_order, (*vec)[i].original_order);
+      }
+    }
+  }
+}
+
+#if !defined(ANNOTATE_CONTIGUOUS_CONTAINER)
+TEST_F(HeapTest, InlineCapacityHeapVectorDefaultInitialization) {
+  using InnerVector = HeapVector<Member<IntWrapper>, 4>;
+  Persistent<GCedHeapVector<InnerVector>> vec =
+      MakeGarbageCollected<GCedHeapVector<InnerVector>>();
+  InnerVector initial;
+  initial.push_back(MakeGarbageCollected<IntWrapper>(42));
+  vec->push_back(std::move(initial));
+  ASSERT_EQ(4u, (*vec)[0].capacity());
+  ASSERT_EQ(42, (*vec)[0][0]->Value());
+
+  // Growing via `resize` default-initializes slot 1; if
+  // VectorTrait's kCanInitializeWithMemset was true, the inner vector at slot 1
+  // would have a null `buffer_` and zero capacity instead of pointing to its
+  // inline buffer.
+  vec->resize(2);
+  EXPECT_EQ(4u, (*vec)[1].capacity());
+  (*vec)[1].push_back(MakeGarbageCollected<IntWrapper>(99));
+  EXPECT_EQ(42, (*vec)[0][0]->Value());
+  EXPECT_EQ(99, (*vec)[1][0]->Value());
+}
+
+TEST_F(HeapTest, InlineCapacityHeapVectorMove) {
+  using InnerVector = HeapVector<Member<IntWrapper>, 4>;
+  Persistent<GCedHeapVector<InnerVector>> vec =
+      MakeGarbageCollected<GCedHeapVector<InnerVector>>();
+  InnerVector inner0;
+  inner0.push_back(MakeGarbageCollected<IntWrapper>(42));
+  InnerVector inner1;
+  inner1.push_back(MakeGarbageCollected<IntWrapper>(99));
+  vec->push_back(std::move(inner0));
+  vec->push_back(std::move(inner1));
+  // Allocate another backing in the same space so `reserve(16)` cannot expand
+  // `vec`'s backing in-place and must move elements to a new backing.
+  Persistent<GCedHeapVector<InnerVector>> blocker =
+      MakeGarbageCollected<GCedHeapVector<InnerVector>>();
+  blocker->push_back(InnerVector());
+  ASSERT_EQ(42, (*vec)[0][0]->Value());
+  ASSERT_EQ(99, (*vec)[1][0]->Value());
+
+  vec->reserve(16);
+  // Check that the inner vector's first element resides within the inner
+  // vector. Since there is only a single element in the inner vector, it should
+  // reside in the inline buffer.
+  const auto front0 = reinterpret_cast<uintptr_t>(&(*vec)[0].front());
+  EXPECT_GE(front0, reinterpret_cast<uintptr_t>(&(*vec)[0]));
+  EXPECT_LT(front0,
+            reinterpret_cast<uintptr_t>(&(*vec)[0]) + sizeof(InnerVector));
+  // The elements of the inner vectors are preserved.
+  EXPECT_EQ(42, (*vec)[0][0]->Value());
+  EXPECT_EQ(99, (*vec)[1][0]->Value());
+
+  vec->EraseAt(0);
+  ASSERT_EQ(1u, vec->size());
+  const auto shifted_front = reinterpret_cast<uintptr_t>(&(*vec)[0].front());
+  EXPECT_GE(shifted_front, reinterpret_cast<uintptr_t>(&(*vec)[0]));
+  EXPECT_LT(shifted_front,
+            reinterpret_cast<uintptr_t>(&(*vec)[0]) + sizeof(InnerVector));
+  EXPECT_EQ(99, (*vec)[0][0]->Value());
+}
+
+TEST_F(HeapTest, InlineCapacityHeapVectorDestruction) {
+  using InnerVector = HeapVector<Member<IntWrapper>, 2>;
+  const bool was_enabled = ProcessHeap::IsHeapVectorPromptlyFreeEnabled();
+
+  PreciselyCollectGarbage();
+  const size_t initial_size = GetOverallObjectSize();
+
+  ProcessHeap::SetHeapVectorPromptlyFreeEnabledForTesting(true);
+  {
+    HeapVector<InnerVector> outer;
+    outer.push_back(InnerVector(100));
+    EXPECT_GT(GetOverallObjectSize(), initial_size);
+    // `outer.clear()` destroys its `InnerVector` elements; with
+    // `kNeedsDestruction = true`, `~InnerVector()` runs and promptly frees the
+    // spilled out-of-line backing without waiting for a GC.
+    outer.clear();
+    EXPECT_EQ(GetOverallObjectSize(), initial_size);
+  }
+  ProcessHeap::SetHeapVectorPromptlyFreeEnabledForTesting(was_enabled);
+}
+#endif  // !defined(ANNOTATE_CONTIGUOUS_CONTAINER)
 
 }  // namespace blink

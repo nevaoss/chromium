@@ -18,12 +18,11 @@
 #import "ios/chrome/browser/authentication/ui_bundled/signin/signin_screen_provider.h"
 #import "ios/chrome/browser/authentication/ui_bundled/signin/signin_utils.h"
 #import "ios/chrome/browser/policy/model/policy_util.h"
-#import "ios/chrome/browser/policy/model/policy_watcher_browser_agent.h"
-#import "ios/chrome/browser/policy/model/policy_watcher_browser_agent_observer_bridge.h"
 #import "ios/chrome/browser/scoped_ui_blocker/ui_bundled/scoped_ui_blocker.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
 #import "ios/chrome/browser/shared/coordinator/scene/scene_ui_provider.h"
 #import "ios/chrome/browser/shared/coordinator/scene/state/scene_ui_blocker_state.h"
+#import "ios/chrome/browser/shared/model/browser/browser.h"
 #import "ios/chrome/browser/shared/model/browser/browser_provider_interface.h"
 #import "ios/chrome/browser/shared/public/commands/command_dispatcher.h"
 #import "ios/chrome/browser/shared/public/commands/policy_change_commands.h"
@@ -256,13 +255,17 @@
                                    sceneState.profileState.appState);
 
     __weak __typeof(self) weakSelf = self;
-    [self.sceneHandler dismissModalDialogsWithCompletion:^{
-      [weakSelf showForcedSigninPrompt];
-      // Remove the blocker after the showSignin: command to make sure that the
-      // blocker doesn't go down to 0 in which case the other scenes will try to
-      // take over handling the force sign-in prompt.
-      uiBlocker.reset();
-    }];
+    [self.sceneHandler
+        dismissModalDialogsWithCompletion:^{
+          [weakSelf showForcedSigninPrompt];
+          // Remove the blocker after the showSignin: command to make sure that
+          // the blocker doesn't go down to 0 in which case the other scenes
+          // will try to take over handling the force sign-in prompt.
+          uiBlocker.reset();
+        }
+                           dismissOmnibox:YES
+                         dismissSnackbars:YES
+                  geminiDismissalBehavior:GeminiDismissalBehavior::kDismiss];
   }
 }
 

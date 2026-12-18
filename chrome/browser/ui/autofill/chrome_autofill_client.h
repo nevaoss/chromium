@@ -129,12 +129,6 @@ class ChromeAutofillClient : public ContentAutofillClient {
   ChromeAutofillClient& operator=(const ChromeAutofillClient&) = delete;
   ~ChromeAutofillClient() override;
 
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
-    BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_ANDROID)
-  // Triggers the AtMemory promo bubble.
-  void ShowAutofillAtMemoryPromo();
-#endif
-
   // AutofillClient:
   base::WeakPtr<AutofillClient> GetWeakPtr() final;
   const base::i18n::LanguageTag& GetAppLocale() const final;
@@ -501,6 +495,18 @@ class ChromeAutofillClient : public ContentAutofillClient {
     const base::raw_ref<ChromeAutofillClient> client_;
   };
   OtpTabActivityObserver otp_tab_activity_observer_{this};
+
+  // Observes WebOTP API usage and forwards it to the frame's AutofillManager.
+  class WebOtpObserver final : public content::WebContentsObserver {
+   public:
+    explicit WebOtpObserver(content::WebContents* web_contents);
+    ~WebOtpObserver() override;
+
+    // content::WebContentsObserver:
+    void OnDocumentUsedWebOtp(
+        content::RenderFrameHost* render_frame_host) override;
+  };
+  WebOtpObserver web_otp_observer_{web_contents()};
 
   SEQUENCE_CHECKER(sequence_checker_);
 

@@ -373,6 +373,7 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="1619648179761984213"><ph name="USER_DISPLAY_NAME" /> quitou unha pestana</translation>
 <translation id="1620510694547887537">Cámara</translation>
 <translation id="1623104350909869708">Evitar que esta páxina cree caixas de diálogo adicionais</translation>
+<translation id="1624535934412288769">Columnas</translation>
 <translation id="1629390138158333592">Buscar na web</translation>
 <translation id="1633137413609266904">{0,plural, =1{A política do administrador non permite abrir este ficheiro}other{A política do administrador non permite abrir # ficheiros}}</translation>
 <translation id="1634828734222219955">Total</translation>
@@ -582,6 +583,7 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="1988881251331415125">Se está ben escrito, podes <ph name="BEGIN_LINK" />probar a executar diagnósticos de conectividade<ph name="END_LINK" />.</translation>
 <translation id="1991370806334788445">Proba a permitir as cookies de terceiros. Terás menos protección durante a navegación, pero é máis probable que as funcións do sitio marchen segundo o previsto.</translation>
 <translation id="1992331125980284532">JIS B3</translation>
+<translation id="1995173078718234136">Buscando contido...</translation>
 <translation id="1996557034791506430">Queres eliminar o permiso?</translation>
 <translation id="1997484222658892567">O URL <ph name="URL" /> quere almacenar un gran volume de datos de forma permanente no teu ordenador local</translation>
 <translation id="1997774360448418989">Papel (lixeiro)</translation>
@@ -1082,6 +1084,7 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="2803320044666896137">Ignórase o valor desta política porque o usuario non está afiliado.</translation>
 <translation id="2807052079800581569">Posición Y de imaxe</translation>
 <translation id="2808278141522721006">Podes activar e desactivar Windows Hello en <ph name="SETTINGS" /></translation>
+<translation id="2820159698793041599">O servidor proxy non puido establecer unha conexión segura.</translation>
 <translation id="2820957248982571256">Buscando…</translation>
 <translation id="282457273878278063">Xestionar a información de contacto</translation>
 <translation id="2824775600643448204">Barra de enderezos e de busca</translation>
@@ -1263,6 +1266,7 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="3120807611504813890">Sobre (lixeiro)</translation>
 <translation id="3121994479408824897">Ir a <ph name="DOMAIN" /></translation>
 <translation id="3126023634486644099">Etiquetas (permanente)</translation>
+<translation id="3128081114752791872">O certificado de seguranza do servidor proxy non é válido.</translation>
 <translation id="3131746543143948171">Este sitio parece similar a outros asociados a estafas, software malicioso e phishing. <ph name="BEGIN_LEARN_MORE_LINK" />Máis información<ph name="END_LEARN_MORE_LINK" /></translation>
 <translation id="3132345256151444894">Garda o número Redress</translation>
 <translation id="3133565499688974786"><ph name="SEARCH_ENGINE_NAME" /> agora é o teu buscador predeterminado</translation>
@@ -1681,7 +1685,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="3800436529451849929">De <ph name="SITE" /></translation>
 <translation id="3801297763951514916">Acceso frecuente</translation>
 <translation id="380329542618494757">Nome</translation>
-<translation id="3803481123869276674">Cando fagas compras en Chrome, verás o moedeiro electrónico como opción</translation>
 <translation id="3803801106042434208">Estes buscadores son populares na túa rexión</translation>
 <translation id="3804112825000113857">Ver a configuración de autocompletar</translation>
 <translation id="380666903981445943">Garda un método de pago na túa Conta de Google para que se autocomplete a información cando fagas compras en Chrome</translation>
@@ -2164,6 +2167,7 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="4612631413844865947">Produciuse un erro ao procesar o teu pedido en <ph name="MERCHANT_ORIGIN" /> a través de <ph name="PAYMENT_APP_ORIGIN" />.</translation>
 <translation id="4612904677925722054">É posible que este sitio inclúa contido non adecuado para menores. Para poderes acceder a este sitio web, ten que darche permiso o teu pai, nai, titor ou titora.</translation>
 <translation id="4613873770449493819">O URL debe dirixir a un dominio de <ph name="GEMINI_ENTERPRISE_PRODUCT_NAME" />.</translation>
+<translation id="4615154194248230658">Parece que este padrón non coincide con ningún dominio de enderezo electrónico válido. É posible que os usuarios non poidan iniciar sesión ou que se quiten os perfís existentes.</translation>
 <translation id="4619564267100705184">Verificar a túa identidade</translation>
 <translation id="4619669610757527494">Garda o permiso de conducir en Google Wallet</translation>
 <translation id="4622292761762557753">Transferir de todos os xeitos</translation>
@@ -2682,7 +2686,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="5447235695608032700">Permitir que <ph name="SITE" /> use a información que gardase sobre ti</translation>
 <translation id="5447973833955560753">Contrasinal de recuperación</translation>
 <translation id="5452270690849572955">Non se pode atopar esta páxina de <ph name="HOST_NAME" /></translation>
-<translation id="5452923259299906094">Pagar co moedeiro electrónico e con Pix</translation>
 <translation id="5455374756549232013">Marca de tempo da política incorrecta</translation>
 <translation id="5456428544444655325">Non mostrar nunca</translation>
 <translation id="5457082343331641453">Engade unha consulta á busca</translation>
@@ -3333,6 +3336,7 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="6520509611422418552"><ph name="MEMBER_FIRST_NAME" /> uniuse ao grupo de pestanas "<ph name="GROUP_NAME" />"</translation>
 <translation id="6521745193039995384">Non activa</translation>
 <translation id="6524830701589638230">Botón para xestionar a configuración de accesibilidade. Actívao para personalizar as túas ferramentas de accesibilidade na configuración de Chrome</translation>
+<translation id="652643331002043144">Este sitio parece similar a outros asociados a estafas, software malicioso e phishing.</translation>
 <translation id="6529173248185917884">Sétimo rolo</translation>
 <translation id="6529602333819889595">&amp;Refacer eliminación</translation>
 <translation id="6532101170117367231">Gardar en Google Drive</translation>
@@ -3897,7 +3901,6 @@ Detalles adicionais:
 <translation id="7489919936111034362">Tes ocupado todo o espazo de almacenamento de Google Drive</translation>
 <translation id="7490622939531327327">Comprensión de formularios máis intelixente</translation>
 <translation id="7495528107193238112">Este contido está bloqueado. Ponte en contacto co propietario do sitio para corrixir o problema.</translation>
-<translation id="7499188644237027195">Cando fagas compras en Chrome, verás o moedeiro electrónico e Pix como opcións</translation>
 <translation id="7499684925421947861">Queres permitir que <ph name="ACTOR_NAME" /> inicie sesión por ti en <ph name="DOMAIN" />?</translation>
 <translation id="7501663406926337752">A túa organización marcou como inadecuado o sitio anteriormente</translation>
 <translation id="7502044688973049724">xestionar a túa información</translation>
@@ -4022,7 +4025,6 @@ Detalles adicionais:
 <translation id="7676840398262504532">A túa organización supervisa as copias</translation>
 <translation id="767806704757698045">Só funciona nos sitios compatibles</translation>
 <translation id="7678730592635586336">Volver realizar vídeo</translation>
-<translation id="7679287273775285018">Pagar co moedeiro electrónico</translation>
 <translation id="7679367271685653708">Ver e xestionar o teu historial de navegación na configuración de Chrome</translation>
 <translation id="7680990533995586733"><ph name="CARD_NETWORK_NAME" />, <ph name="CARD_LAST_FOUR_DIGITS" />; data de caducidade: <ph name="CARD_EXPIRATION" /></translation>
 <translation id="7682287625158474539">Envío</translation>
@@ -4097,7 +4099,6 @@ Detalles adicionais:
 <translation id="7791543448312431591">Engadir</translation>
 <translation id="7798389633136518089">Ignorouse porque a política non se estableceu desde a nube.</translation>
 <translation id="7800304661137206267">A conexión cifrouse mediante <ph name="CIPHER" /> con <ph name="MAC" /> para a autenticación da mensaxe e con <ph name="KX" /> como mecanismo de intercambio de claves.</translation>
-<translation id="780228007282527248">Engade unha pestana ou unha imaxe para mellorar a busca</translation>
 <translation id="7802523362929240268">O sitio é lexítimo</translation>
 <translation id="7802989406998618639">Indica o código de seguranza de <ph name="NUMBER_OF_DIGITS" /> díxitos que se atopa no <ph name="SIDE_OF_CARD" /> para que o banco poida verificar a túa identidade</translation>
 <translation id="780301667611848630">Non, grazas</translation>
@@ -4163,6 +4164,7 @@ Detalles adicionais:
 <translation id="7916162853251942238">Base flexográfica</translation>
 <translation id="7916802424606434188">Abrir a ventá <ph name="WINDOW_INDEX" /> (<ph name="NUM_TABS" /> pestanas) nunha ventá nova</translation>
 <translation id="791698251820376781">A túa organización non permite que inicies sesión</translation>
+<translation id="7918936720558783139">A oferta que gardaches estará dispoñible ao tramitar a compra usando a función de autocompletar. <ph name="BEGIN_LINK" />Xestionar ofertas<ph name="END_LINK" /></translation>
 <translation id="7927046851848613453">Garda entradas, eventos e outra información das páxinas que consultes, non só dos formularios que completes. Despois, accede rapidamente aos teus pases, como entradas de eventos e tarxetas de fidelidade. A información que gardes pode mostrarse nos teus dispositivos e nos produtos de Google.</translation>
 <translation id="7930282586031445870">Pantalla das condicións de servizo do pago aprazado pechada.</translation>
 <translation id="7932035970207573919">Enderezo do traballo, <ph name="ADDRESS" /></translation>
@@ -4232,6 +4234,7 @@ Detalles adicionais:
 <translation id="8029829038322015001">Vermello 1</translation>
 <translation id="8032546467100845887">Transparencia</translation>
 <translation id="8035152190676905274">Bolígrafo</translation>
+<translation id="803703704549420287">Borrar filtros</translation>
 <translation id="8037117624646282037">Quen utilizou recentemente o dispositivo?</translation>
 <translation id="803771048473350947">Ficheiro</translation>
 <translation id="8038182528865038593">Vermello 2</translation>
@@ -4420,6 +4423,7 @@ Detalles adicionais:
 <translation id="8363502534493474904">Desactivar o modo avión</translation>
 <translation id="8363929499301563123">Cookies de sitios web (conservarase o estado de sesión iniciada nos sitios web visitados recentemente)</translation>
 <translation id="8364627913115013041">Sen configurar.</translation>
+<translation id="8364664414979300296">Engade pestanas, fotos e moito máis para mellorar a busca</translation>
 <translation id="836616551641291797">Máis información sobre como se xestiona o teu navegador</translation>
 <translation id="8367705492654390392">Pregunta o que queiras</translation>
 <translation id="8368001212524806591">Facer seguimento do prezo</translation>

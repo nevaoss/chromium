@@ -36,7 +36,7 @@ import org.chromium.chrome.browser.compositor.overlays.strip.TabContextMenuCoord
 import org.chromium.chrome.browser.compositor.overlays.strip.TabStripMenuMetricsUtils.TabMenuAction;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.glic.ConversationInfo;
-import org.chromium.chrome.browser.glic.GlicEnabling;
+import org.chromium.chrome.browser.glic.GlicContextMenuUtils;
 import org.chromium.chrome.browser.glic.GlicKeyedService;
 import org.chromium.chrome.browser.glic.GlicKeyedServiceFactory;
 import org.chromium.chrome.browser.multiwindow.InstanceInfo;
@@ -167,12 +167,6 @@ public class TabContextMenuCoordinator extends TabStripReorderingHelper<AnchorIn
     static void setSendTabToSelfCreatorForTesting(SendTabToSelfCoordinatorCreator creator) {
         sSendTabToSelfCreator = creator;
     }
-
-    // Feature param on ClankGlicContextMenu gating the tab strip "Share tab with
-    // Gemini" entry point, so every Glic context-menu entry shares the same feature
-    // (and experiment). Defaults to true and acts as a kill switch.
-    @VisibleForTesting
-    static final String PARAM_SHOW_GEMINI_ON_TAB_STRIP = "show_gemini_on_tab_strip";
 
     // Maximum number of recent Glic conversations shown in the share submenu.
     private static final int MAX_GLIC_RECENT_CONVERSATIONS = 10;
@@ -835,15 +829,10 @@ public class TabContextMenuCoordinator extends TabStripReorderingHelper<AnchorIn
      */
     private void appendGlicItems(ModelList itemList, List<Tab> tabs, boolean isIncognito) {
         if (isIncognito) return;
-        if (!ChromeFeatureList.isEnabled(ChromeFeatureList.CLANK_GLIC_CONTEXT_MENU)
-                || !ChromeFeatureList.getFieldTrialParamByFeatureAsBoolean(
-                        ChromeFeatureList.CLANK_GLIC_CONTEXT_MENU,
-                        PARAM_SHOW_GEMINI_ON_TAB_STRIP,
-                        /* defaultValue= */ true)) {
+        Profile profile = getTabModel().getProfile();
+        if (profile == null || !GlicContextMenuUtils.shouldShowGeminiOnTabStrip(profile)) {
             return;
         }
-        Profile profile = getTabModel().getProfile();
-        if (profile == null || !GlicEnabling.isReadyForProfile(profile)) return;
         GlicKeyedService glicService = GlicKeyedServiceFactory.getForProfile(profile);
         if (glicService == null) return;
 
@@ -931,37 +920,18 @@ public class TabContextMenuCoordinator extends TabStripReorderingHelper<AnchorIn
                 .build();
     }
 
-    private static @Nullable Token getSharedTabGroupId(List<Tab> tabs) {
-        if (tabs.isEmpty()) {
-            return null;
-        }
-        Token firstGroupId = tabs.get(0).getTabGroupId();
-        if (firstGroupId == null) {
-            return null;
-        }
-        for (int i = 1; i < tabs.size(); i++) {
-            Token tabGroupId = tabs.get(i).getTabGroupId();
-            if (!Objects.equals(firstGroupId, tabGroupId)) {
-                return null;
-            }
-        }
-        return firstGroupId;
-    }
-
     private ListItem createMoveToTabGroupItem(
             AnchorInfo anchorInfo, List<Tab> tabs, boolean isIncognito) {
         // Available tab groups.
-        @Nullable Token groupToNotBeIncluded = getSharedTabGroupId(tabs);
+        @Nullable Token groupToNotBeIncluded = TabGroupUtils.findSingleTabGroupIfPresent(tabs);
         TabModel tabModel = getTabModel();
         GroupWindowChecker windowChecker =
                 new GroupWindowChecker(mActivity, mTabGroupSyncService, tabModel);
         boolean hasOtherGroups = windowChecker.hasOtherGroups(groupToNotBeIncluded);
+        String title =
+                TabGroupUiUtils.getAddToGroupMenuItemTitle(
+                        mActivity, groupToNotBeIncluded, hasOtherGroups, tabs.size());
         if (!hasOtherGroups) {
-            int tabCount = tabs.size();
-            String title =
-                    mActivity
-                            .getResources()
-                            .getQuantityString(R.plurals.add_tab_to_new_group_menu_item, tabCount);
             return new ListItemBuilder()
                     .withTitle(title)
                     .withMenuId(R.id.add_to_new_tab_group)
@@ -969,10 +939,6 @@ public class TabContextMenuCoordinator extends TabStripReorderingHelper<AnchorIn
                     .build();
         }
 
-        int tabCount = tabs.size();
-        String title =
-                TabGroupUiUtils.getAddToGroupMenuItemTitle(
-                        mActivity, groupToNotBeIncluded, tabCount);
         Supplier<List<ListItem>> submenuProvider =
                 () -> buildMoveToTabGroupSubmenu(anchorInfo, isIncognito);
         return new ListItemBuilder()
@@ -987,7 +953,7 @@ public class TabContextMenuCoordinator extends TabStripReorderingHelper<AnchorIn
         List<Integer> tabIds = anchorInfo.getAllTabIds();
         TabModel tabModel = getTabModel();
         List<Tab> liveTabs = TabModelUtils.getTabsById(tabIds, tabModel, /* allowClosing= */ false);
-        @Nullable Token groupToNotBeIncluded = getSharedTabGroupId(liveTabs);
+        @Nullable Token groupToNotBeIncluded = TabGroupUtils.findSingleTabGroupIfPresent(liveTabs);
 
         // "Add to new group" item
         OnClickListener newGroupClickListener = (v) -> onAddToNewGroupClicked(tabIds, isIncognito);

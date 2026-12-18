@@ -185,7 +185,6 @@ source_set("misc") {
     ]
     deps += [
       "//chrome/browser:chrome_content_browser_client",
-      "//chrome/browser/accessibility/tree_fixing:prefs",
       "//chrome/browser/ui/dialogs:browser_dialogs",
       "//chrome/browser/ui/signin",
     ]
@@ -961,7 +960,6 @@ source_set("profiles_extra_parts_impl") {
   } else {
     deps += [
       "//chrome/browser/accessibility/phrase_segmentation",
-      "//chrome/browser/accessibility/tree_fixing:service",
       "//chrome/browser/apps/app_service",
       "//chrome/browser/autofill",
       "//chrome/browser/badging",
@@ -1052,6 +1050,7 @@ source_set("profiles_extra_parts_impl") {
   if (is_win || is_mac || is_linux) {
     deps += [
       "//chrome/browser/browser_switcher",
+      "//chrome/browser/dino",
       "//chrome/browser/search_integrity",
     ]
   }
@@ -1118,6 +1117,10 @@ source_set("profiles_extra_parts_impl") {
       "//chrome/browser/gapis",
       "//components/gapis",
     ]
+  }
+
+  if (is_mac) {
+    deps += [ "//chrome/browser/browser_actuator/profile_registry" ]
   }
 
   if (!is_android) {
@@ -1329,7 +1332,7 @@ if (!is_android) {
       "//chrome/test/base:profile_lifecycle_test_utils",
       "//chrome/test/base:testing_browser_process",
       "//components/commerce/core:feature_list",
-      "//components/enterprise/isolated_mode",
+      "//components/enterprise/isolated_mode:test_support",
       "//components/policy/core/common:test_support",
       "//components/spellcheck/common",
       "//components/universal_optout:features",
@@ -1400,6 +1403,7 @@ source_set("test_support") {
   ]
   deps = [
     "//chrome/test/base:testing_browser_process",
+    "//components/enterprise/isolated_mode:test_support",
     "//testing/gtest",
   ]
 

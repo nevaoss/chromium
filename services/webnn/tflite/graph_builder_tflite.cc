@@ -46,9 +46,9 @@
 #include "third_party/flatbuffers/src/include/flatbuffers/flexbuffers.h"
 #include "third_party/fp16/src/include/fp16.h"
 #include "third_party/tflite/buildflags.h"
-#include "third_party/tflite/src/tensorflow/compiler/mlir/lite/schema/schema_generated.h"
 #include "third_party/tflite/src/tensorflow/compiler/mlir/lite/schema/schema_utils.h"
 #include "third_party/tflite/src/tensorflow/compiler/mlir/lite/tools/optimize/reduced_precision_metadata.h"
+#include "third_party/tflite/src/tensorflow/lite/schema/schema_generated.h"
 
 #if BUILDFLAG(BUILD_TFLITE_WITH_XNNPACK)
 #include "third_party/xnnpack/src/include/xnnpack.h"  // nogncheck
@@ -1212,11 +1212,17 @@ ContextProperties GraphBuilderTflite::GetContextProperties(
        /*where_value=*/
        {kFloat16To32AndInt8To64AndUint32, SupportedRanks::UpTo(5)}});
 
-  // The ML Drift GPU delegate does not support the int64 data type, so remove
-  // it from all op support limits when targeting the GPU to guide developers
-  // away from using operators that will fall back to the CPU.
   if (context_device == mojom::Device::kGpu) {
+    // The ML Drift GPU delegate does not support the int64 data type, so remove
+    // it from all op support limits when targeting the GPU to guide developers
+    // away from using operators that will fall back to the CPU.
     properties.data_type_limits.RemoveDataType(OperandDataType::kInt64);
+
+    // The ML Drift GPU delegate's CONCATENATION parser reads constant inputs
+    // via `ObjectReader::AddConstInput()`, which CHECK-fails on uint32 tensors
+    // instead of rejecting the node, so keep uint32 concat off the GPU.
+    properties.data_type_limits.concat_inputs.data_types.Remove(
+        OperandDataType::kUint32);
   }
 
   return properties;

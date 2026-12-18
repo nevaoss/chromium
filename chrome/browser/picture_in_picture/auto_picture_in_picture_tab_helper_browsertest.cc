@@ -14,7 +14,6 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/simple_test_tick_clock.h"
 #include "base/test/test_future.h"
-#include "build/branding_buildflags.h"
 #include "build/build_config.h"
 #include "chrome/browser/chrome_content_browser_client.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
@@ -52,7 +51,7 @@
 #include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
-#include "components/enterprise/isolated_mode/isolated_mode_features.h"
+#include "components/enterprise/isolated_mode/scoped_isolated_mode_override_for_testing.h"
 #include "components/keyed_service/content/browser_context_dependency_manager.h"
 #include "components/metrics/content/subprocess_metrics_provider.h"
 #include "components/permissions/permission_decision_auto_blocker.h"
@@ -98,10 +97,6 @@
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_observer.h"
-
-#if BUILDFLAG(GOOGLE_CHROME_BRANDING) && !BUILDFLAG(IS_CHROMEOS)
-#include "chrome/test/base/scoped_channel_override.h"
-#endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING) && !BUILDFLAG(IS_CHROMEOS)
 
 #if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
 #include "chrome/browser/safe_browsing/test_safe_browsing_service.h"
@@ -2270,7 +2265,7 @@ IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperBrowserTest,
   observer.Wait();
 }
 
-IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperBrowserTest,
+IN_PROC_BROWSER_TEST_P(AutoPictureInPictureDocumentPipBackendBrowserTest,
                        CachedBoundsUsedWhenPermissionPromtNotVisible) {
   // Load a page that registers for autopip and starts using camera/microphone.
   LoadCameraMicrophonePage(browser());
@@ -2286,10 +2281,9 @@ IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperBrowserTest,
   auto* pip_contents =
       PictureInPictureWindowManager::GetInstance()->GetChildWebContents();
   ASSERT_NE(nullptr, pip_contents);
-  auto* browser_view = BrowserView::GetBrowserViewForNativeWindow(
+  ExpectPipBackend(pip_contents);
+  auto* pip_widget = views::Widget::GetWidgetForNativeWindow(
       pip_contents->GetTopLevelNativeWindow());
-  ASSERT_TRUE(browser_view);
-  auto* pip_widget = browser_view->GetWidget();
   ASSERT_TRUE(pip_widget);
   views::test::WidgetVisibleWaiter(pip_widget).Wait();
 
@@ -2312,13 +2306,14 @@ IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperBrowserTest,
   auto* new_pip_contents =
       PictureInPictureWindowManager::GetInstance()->GetChildWebContents();
   ASSERT_NE(nullptr, new_pip_contents);
-  auto* new_pip_widget = BrowserView::GetBrowserViewForNativeWindow(
-                             new_pip_contents->GetTopLevelNativeWindow())
-                             ->GetWidget();
+  ExpectPipBackend(new_pip_contents);
+  auto* new_pip_widget = views::Widget::GetWidgetForNativeWindow(
+      new_pip_contents->GetTopLevelNativeWindow());
+  ASSERT_TRUE(new_pip_widget);
   EXPECT_EQ(moved_bounds, new_pip_widget->GetWindowBoundsInScreen());
 }
 
-IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperBrowserTest,
+IN_PROC_BROWSER_TEST_P(AutoPictureInPictureDocumentPipBackendBrowserTest,
                        CachedBoundsIgnoredWhenPermissionPromtIsVisible) {
   // Load a page that registers for autopip and starts using camera/microphone.
   LoadCameraMicrophonePage(browser());
@@ -2333,10 +2328,9 @@ IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperBrowserTest,
   auto* pip_contents =
       PictureInPictureWindowManager::GetInstance()->GetChildWebContents();
   ASSERT_NE(nullptr, pip_contents);
-  auto* browser_view = BrowserView::GetBrowserViewForNativeWindow(
+  ExpectPipBackend(pip_contents);
+  auto* pip_widget = views::Widget::GetWidgetForNativeWindow(
       pip_contents->GetTopLevelNativeWindow());
-  ASSERT_TRUE(browser_view);
-  auto* pip_widget = browser_view->GetWidget();
   ASSERT_TRUE(pip_widget);
   views::test::WidgetVisibleWaiter(pip_widget).Wait();
 
@@ -2359,9 +2353,10 @@ IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperBrowserTest,
   auto* new_pip_contents =
       PictureInPictureWindowManager::GetInstance()->GetChildWebContents();
   ASSERT_NE(nullptr, new_pip_contents);
-  auto* new_pip_widget = BrowserView::GetBrowserViewForNativeWindow(
-                             new_pip_contents->GetTopLevelNativeWindow())
-                             ->GetWidget();
+  ExpectPipBackend(new_pip_contents);
+  auto* new_pip_widget = views::Widget::GetWidgetForNativeWindow(
+      new_pip_contents->GetTopLevelNativeWindow());
+  ASSERT_TRUE(new_pip_widget);
   EXPECT_NE(moved_bounds, new_pip_widget->GetWindowBoundsInScreen());
   WidgetBoundsChangeWaiter(new_pip_widget,
                            WidgetBoundsChangeWaiter::Comparison::kIsEqual)
@@ -2766,19 +2761,9 @@ IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperBrowserTest,
 
 class AutoPictureInPictureTabHelperIsolatedModeBrowserTest
     : public AutoPictureInPictureTabHelperBrowserTest {
- public:
-  void SetUpCommandLine(base::CommandLine* command_line) override {
-    AutoPictureInPictureTabHelperBrowserTest::SetUpCommandLine(command_line);
-    command_line->AppendSwitch(
-        enterprise_isolated_mode::switches::
-            kForceEnterpriseIsolatedModeReplacesIncognito);
-  }
-
  private:
-#if BUILDFLAG(GOOGLE_CHROME_BRANDING) && !BUILDFLAG(IS_CHROMEOS)
-  chrome::ScopedChannelOverride channel_override_{
-      chrome::ScopedChannelOverride::Channel::kDev};
-#endif  // BUILDFLAG(GOOGLE_CHROME_BRANDING) && !BUILDFLAG(IS_CHROMEOS)
+  enterprise_isolated_mode::ScopedIsolatedModeOverrideForTesting
+      scoped_isolated_mode_;
 };
 
 IN_PROC_BROWSER_TEST_F(AutoPictureInPictureTabHelperIsolatedModeBrowserTest,

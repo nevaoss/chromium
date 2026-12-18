@@ -188,6 +188,10 @@ extern const base::FeatureParam<int>
     kPasswordSaveInContextErrorResolutionMinGmsVersion;
 #endif
 
+// When enabled, the user can resolve custom passphrase errors in context during
+// a password save flow. Only has an effect on desktop.
+BASE_DECLARE_FEATURE(kPasswordSaveInContextPassphraseErrorResolution);
+
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
     BUILDFLAG(IS_CHROMEOS)
 // Enables resolution of Trusted Vault encryption errors directly within the
@@ -229,6 +233,13 @@ BASE_DECLARE_FEATURE(kSkipChromeReauthForCredMan);
 // Displays at least the decryptable and never saved logins in the password
 // manager
 BASE_DECLARE_FEATURE(kSkipUndecryptablePasswords);
+
+#if BUILDFLAG(IS_ANDROID)
+// When enabled, the Touch To Fill sheet names the site by the frame's origin
+// instead of its URL.
+// Kill switch. TODO(crbug.com/585368181): Remove in M163.
+BASE_DECLARE_FEATURE(kTouchToFillSheetShowsFrameOrigin);
+#endif  // BUILDFLAG(IS_ANDROID)
 
 // Starts passwords resync when undecryptable passwords are detected.
 BASE_DECLARE_FEATURE(kTriggerPasswordResyncWhenUndecryptablePasswordsDetected);

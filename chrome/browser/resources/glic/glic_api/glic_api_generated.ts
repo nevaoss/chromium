@@ -85,6 +85,18 @@ export enum CloseAuthTabResult {
   NAVIGATED_AWAY = 6,
 }
 
+// Result of attempting to select a Gemini Enterprise rollout stage.
+export enum SelectRolloutStageResult {
+  UNKNOWN = 0,
+  // The stage preference was saved, and a browser restart was initiated if the
+  // target stage differs from the current session's stage.
+  SUCCESS = 1,
+  // The requested stage ID does not match any selectable rollout stage.
+  UNKNOWN_STAGE = 2,
+  // Stage switching is not supported (e.g. overridden by policy or switch).
+  NOT_SUPPORTED = 3,
+}
+
 export enum FileUploadPolicyState {
   ENABLED = 0,
   DISABLED = 1,
@@ -188,6 +200,20 @@ export enum SbThreatType {
   SOCIAL_ENGINEERING = 1,
   MALWARE = 2,
   UNWANTED_SOFTWARE = 3,
+}
+
+// Reason why a page-declared WebMCP script tool set was withheld.
+export enum ScriptToolRejectionReason {
+  // Default / unspecified reason (also used for unrecognized future values).
+  UNSPECIFIED = 0,
+  // Withheld due to a security or safety check.
+  SECURITY = 1,
+  // Withheld because the site is rate-limited / throttled.
+  THROTTLING = 2,
+  // Withheld due to a quality check.
+  QUALITY = 3,
+  // Withheld while an asynchronous evaluation or scan is still in flight.
+  SCAN_PENDING = 4,
 }
 
 // Enum to specify the image format of the screenshot.
@@ -574,6 +600,39 @@ export enum HostCapability {
   // Indicates that the host supports isolated-world JavaScript execution for
   // browser actuation.
   EXECUTE_JS = 21,
+  // Indicates that the current profile is eligible to switch to another
+  // assistant provider via switchAssistant().
+  SWITCH_ASSISTANT = 22,
+  // Indicates that the host supports the drive picker.
+  DRIVE_PICKER = 23,
+}
+
+// Reason why showDrivePicker() failed.
+export enum DrivePickerErrorReason {
+  UNKNOWN = 0,
+  // The primary account is absent from or signed out of the browser's Google
+  // cookie jar, either before the picker opened or while it was open.
+  WEB_SESSION_SIGNED_OUT = 1,
+  // Chrome has no signed-in primary account or its refresh token is missing or
+  // in a persistent error state (e.g. sign-in paused), so the browser cannot
+  // mint an OAuth token for the picker.
+  CHROME_SIGN_IN_REQUIRED = 2,
+  // The web client's account isn't the browser's primary account.
+  ACCOUNT_MISMATCH = 3,
+  // A picker is already open.
+  ALREADY_ACTIVE = 4,
+  // There is no active browser window or floating Glic window to anchor the
+  // picker dialog to.
+  NO_ANCHOR_WINDOW = 5,
+  // The picker failed to load, returned no valid files, or encountered a token
+  // or IPC error.
+  LOAD_FAILED = 6,
+  // The picker is disabled by policy or Glic is not enabled and consented for
+  // the profile.
+  DISABLED_BY_POLICY = 7,
+  // The picker isn't supported on this platform, provider, or feature
+  // configuration.
+  UNSUPPORTED = 8,
 }
 
 // Lists capabilities that the glic web client may support.
@@ -581,6 +640,32 @@ export enum ClientCapabilities {
   // The glic web client does not use favicons in TabData, so they can
   // be omitted from TabData.
   IGNORES_TAB_DATA_FAVICONS = 0,
+}
+
+// Target assistant for switching the profile's active assistant provider.
+export enum AssistantTarget {
+  // Unknown or unsupported target (e.g. sent by a newer web client). Always
+  // rejected.
+  UNKNOWN = 0,
+  // Consumer Gemini in Chrome (GiC).
+  GEMINI_CONSUMER = 1,
+  // Gemini Enterprise in Chrome (GEiC).
+  GEMINI_ENTERPRISE = 2,
+}
+
+// Result of attempting to switch the active assistant provider.
+export enum SwitchAssistantResult {
+  UNKNOWN = 0,
+  // The assistant selection preference was updated to the requested target and
+  // a browser relaunch was initiated.
+  SUCCESS = 1,
+  // Switching to the requested assistant target is not allowed for the current
+  // profile (e.g. no machine-scoped `GeminiEnterpriseUrl` policy,
+  // off-the-record or managed profile, consumer Gemini disabled by
+  // `GeminiSettings` policy, or already latched to the requested target).
+  ERROR_NOT_ALLOWED = 2,
+  // The requested assistant target is unknown or unsupported.
+  ERROR_INVALID_TARGET = 3,
 }
 
 // Describes the duration of the actions in the task.  This is used by the actor
@@ -791,6 +876,8 @@ export enum InvocationSource {
   // From the "Open chat" button on a chrome://history critical action row.
   // Targets the turn where the action happened, when known.
   HISTORY_PAGE_CRITICAL_ACTION_CHAT_LINKOUT = 51,
+  // From the Context Hub Record Replay UI.
+  CONTEXT_HUB_RECORD_REPLAY = 52,
 }
 
 // Target for actuation.
@@ -851,6 +938,37 @@ export declare interface CloseAuthTabResponse {
   result: CloseAuthTabResult;
 }
 
+// A selectable Gemini Enterprise rollout stage.
+export declare interface GeicRolloutStage {
+  // Stable identifier for the stage, persisted in preferences when selected.
+  id: string;
+  // Human-readable display label shown in the stage switcher UI.
+  label: string;
+}
+
+// Available Gemini Enterprise rollout stages and the active stage for the
+// current session.
+export declare interface GeicRolloutStagesInfo {
+  // Selectable rollout stages. Empty when stage switching is unavailable or
+  // overridden by enterprise policy or command-line flags.
+  stages: GeicRolloutStage[];
+  // Identifier of the stage active in the current session, if known.
+  currentStageId?: string;
+}
+
+// Options for selecting a Gemini Enterprise rollout stage.
+export declare interface SelectRolloutStageOptions {
+  // Identifier of the rollout stage to switch to on the next browser launch.
+  stageId: string;
+}
+
+// Response for `SelectRolloutStage`. Wrapped in a struct so fields can be
+// added later without breaking backwards compatibility.
+export declare interface SelectRolloutStageResponse {
+  // The result of attempting to select the rollout stage.
+  result: SelectRolloutStageResult;
+}
+
 // TODO(b/570016708): Remove once web client usages are eliminated.
 // Deprecated: Formerly settings for Gemini Enterprise as a Tool.
 export declare interface GeminiEnterpriseSettings {
@@ -893,6 +1011,23 @@ export declare interface SafeBrowsingVerdict {
 // The type of counter abuse verdict that was received.
 export declare interface CounterAbuseVerdict {
   sbVerdictResult: SafeBrowsingVerdict;
+}
+
+// Identifies a page document whose declared WebMCP tools were withheld.
+export declare interface ScriptToolRejectionDocument {
+  // Optional ID of the tab hosting the document, when known by the web client.
+  tabId?: string;
+  // DocumentIdentifier.serialized_token from AnnotatedPageContent.
+  documentId: string;
+  // Page-declared WebMCP tool names withheld for this document.
+  toolNames: string[];
+}
+
+// Groups page documents whose declared WebMCP tools were withheld for a shared
+// reason.
+export declare interface ScriptToolRejection {
+  reason: ScriptToolRejectionReason;
+  documents: ScriptToolRejectionDocument[];
 }
 
 // Options for screenshot collection.
@@ -1499,6 +1634,15 @@ export declare interface TabData {
   lightweightPageFeatures?: LightweightPageFeature[];
 }
 
+// Pre-consent Action First FRE suggestions for a tab.
+export declare interface ActionFirstSuggestions {
+  // ID of the tab these suggestions apply to.
+  tabId: string;
+  // Ordered chip IDs from the pre-reviewed chip catalog (e.g. "FACT_CHECK").
+  // Empty means the client should show generic chips.
+  chipIds: string[];
+}
+
 // Information about the annotated page content.
 export declare interface AnnotatedPageData {
   // Proto for AnnotatedPageContent.
@@ -1568,6 +1712,45 @@ export declare interface OpenSettingsOptions {
   // Optionally select a field to be highlighted while opening the Glic settings
   // page.
   highlightField?: SettingsPageField;
+}
+
+// Represents a file selected from Google Drive.
+export declare interface DriveFileSelection {
+  // The Google Drive file ID, used to identify and fetch the file.
+  id: string;
+  // The user-visible display name of the file (e.g. "Q3 Report.pdf").
+  title: string;
+  // The file's MIME type (e.g. "application/pdf", "image/png"), used to
+  // validate upload support and choose client rendering.
+  mimeType: string;
+  // The file size in bytes, when reported by Drive (0 for Google Docs editors
+  // files that have no raw byte size).
+  sizeBytes: number;
+  // Optional resource key required alongside `id` to access link-shared Drive
+  // files.
+  resourceKey?: string;
+}
+
+// Options for showing the Drive picker.
+export declare interface DrivePickerOptions {
+  // The web client's obfuscated Gaia ID. The browser fails with
+  // kAccountMismatch if this is empty or does not match the primary account,
+  // whose files the picker shows.
+  accountId: string;
+}
+
+// Options for `SwitchAssistant`.
+export declare interface SwitchAssistantOptions {
+  // The assistant target to switch the current profile to.
+  target: AssistantTarget;
+}
+
+// Response for `SwitchAssistant`. A struct (rather than a bare enum) so that
+// fields can be added later without breaking the glic API's backwards
+// compatibility.
+export declare interface SwitchAssistantResponse {
+  // The result of attempting to switch the active assistant provider.
+  result: SwitchAssistantResult;
 }
 
 // Contains information about the task.
@@ -1766,4 +1949,16 @@ export declare interface CapturedRegion {
   // by these points is not required to be closed, and it represents a shape
   // (path), not necessarily a region.
   polyline?: Point[];
+}
+
+// Result of showing the Drive picker. Exactly one field is set: either the
+// selected files (empty if the user cancelled or the picker was closed before
+// a selection was made), or the error reason if the picker could not be shown
+// or failed.
+export declare interface DrivePickerResult {
+  // The files selected by the user, or an empty array if the picker was
+  // cancelled.
+  files?: DriveFileSelection[];
+  // The reason the picker could not be shown or failed.
+  errorReason?: DrivePickerErrorReason;
 }

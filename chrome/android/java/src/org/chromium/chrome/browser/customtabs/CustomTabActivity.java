@@ -46,6 +46,7 @@ import org.chromium.chrome.browser.auxiliary_search.AuxiliarySearchControllerFac
 import org.chromium.chrome.browser.auxiliary_search.AuxiliarySearchMetrics;
 import org.chromium.chrome.browser.browserservices.intents.BrowserServicesIntentDataProvider.CustomTabsUiType;
 import org.chromium.chrome.browser.browserservices.intents.SessionHolder;
+import org.chromium.chrome.browser.compositor.CompositorViewHolder;
 import org.chromium.chrome.browser.customtabs.content.CustomTabActivityNavigationController.FinishReason;
 import org.chromium.chrome.browser.customtabs.content.CustomTabActivityTabProvider;
 import org.chromium.chrome.browser.customtabs.features.desktop_popup_header.PopupBoundsAdjuster;
@@ -156,7 +157,9 @@ public class CustomTabActivity extends BaseCustomTabActivity {
     public void performPreInflationStartup() {
         super.performPreInflationStartup();
         var savedInstanceState = getSavedInstanceState();
-        mTimeoutHandler = new CustomTabActivityTimeoutHandler(this, this::finish, getIntent());
+        var intentDataProvider = assertNonNull(getIntentDataProvider());
+        mTimeoutHandler =
+                new CustomTabActivityTimeoutHandler(this, this::finish, intentDataProvider);
 
         // If the activity is being recreated, #onEnterAnimationComplete() doesn't get called.
         // So, we need to manually set mIsEnterAnimationCompleted to true. See crbug.com/399194973.
@@ -165,7 +168,6 @@ public class CustomTabActivity extends BaseCustomTabActivity {
                 mIsEnterAnimationCompleted = true;
             }
         }
-        var intentDataProvider = assertNonNull(getIntentDataProvider());
         mOpenTimeRecorder =
                 new CustomTabsOpenTimeRecorder(
                         getLifecycleDispatcher(),
@@ -190,6 +192,18 @@ public class CustomTabActivity extends BaseCustomTabActivity {
         mRootUiCoordinator.getStatusBarColorController().updateStatusBarColor();
 
         var intentDataProvider = assumeNonNull(getIntentDataProvider());
+        int initialBackgroundColor =
+                intentDataProvider.getColorProvider().getInitialBackgroundColor();
+        if (intentDataProvider.isTrustedIntent()
+                && initialBackgroundColor != Color.TRANSPARENT
+                && !intentDataProvider.hasTranslucentBackgroundColor()) {
+            CompositorViewHolder compositorViewHolder = getCompositorViewHolderSupplier().get();
+            if (compositorViewHolder != null) {
+                compositorViewHolder
+                        .getCompositorView()
+                        .updateTempBackgroundColor(initialBackgroundColor);
+            }
+        }
         int toolbarColor = intentDataProvider.getColorProvider().getToolbarColor();
         // Not setting the task title and icon or setting them to null (pre-Android T) will preserve
         // the client app's title and icon.
@@ -224,23 +238,25 @@ public class CustomTabActivity extends BaseCustomTabActivity {
         // branch and leave the compositor view hidden indefinitely for navigations that
         // never emit FCP.
         int bg = intentDataProvider.getTranslucentBackgroundColor(this);
-        if (CustomTabIntentDataProvider.hasTranslucentBackgroundColor(getIntent())
+        if (intentDataProvider.hasTranslucentBackgroundColor()
                 && bg != SemanticColorUtils.getDefaultBgColor(this)) {
-            setContentVisibility(false);
             getWindow().setBackgroundDrawable(new ColorDrawable(bg));
-            PageLoadMetrics.addObserver(
-                    new PageLoadMetrics.Observer() {
-                        @Override
-                        public void onFirstContentfulPaint(
-                                WebContents webContents,
-                                long navigationId,
-                                long navigationStartMicros,
-                                long firstContentfulPaintMs) {
-                            setContentVisibility(true);
-                            PageLoadMetrics.removeObserver(this);
-                        }
-                    },
-                    true);
+            if (getSavedInstanceState() == null) {
+                setContentVisibility(false);
+                PageLoadMetrics.addObserver(
+                        new PageLoadMetrics.Observer() {
+                            @Override
+                            public void onFirstContentfulPaint(
+                                    WebContents webContents,
+                                    long navigationId,
+                                    long navigationStartMicros,
+                                    long firstContentfulPaintMs) {
+                                setContentVisibility(true);
+                                PageLoadMetrics.removeObserver(this);
+                            }
+                        },
+                        true);
+            }
         }
     }
 
@@ -251,8 +267,11 @@ public class CustomTabActivity extends BaseCustomTabActivity {
 
     @Override
     public void finishNativeInitialization() {
-        mConnection.showSignInToastIfNecessary(
-                getIntent(), SupplierUtils.asNonNull(getProfileProviderSupplier()));
+        if (getSavedInstanceState() == null) {
+            mConnection.showSignInToastIfNecessary(
+                    assumeNonNull(getIntentDataProvider()),
+                    SupplierUtils.asNonNull(getProfileProviderSupplier()));
+        }
 
         var windowAndroid = assertNonNull(getWindowAndroid());
         new CustomTabTrustedCdnPublisherUrlVisibility(
@@ -381,7 +400,7 @@ public class CustomTabActivity extends BaseCustomTabActivity {
             mPopupBoundsAdjuster.destroy();
             mPopupBoundsAdjuster = null;
         }
-        if (mTimeoutHandler != null) mTimeoutHandler.onDestroy();
+        if (mTimeoutHandler != null) mTimeoutHandler.onDestroy(this);
         super.onDestroyInternal();
     }
 
@@ -600,16 +619,28 @@ public class CustomTabActivity extends BaseCustomTabActivity {
     @Override
     protected boolean requiresFirstRunToBeCompleted(Intent intent) {
         // Custom Tabs can be used to open Chrome help pages before the ToS has been accepted.
-        if (CustomTabIntentDataProvider.isTrustedCustomTab(intent, mSession)
-                && IntentUtils.safeGetIntExtra(
-                                intent,
-                                CustomTabIntentDataProvider.EXTRA_UI_TYPE,
-                                CustomTabIntentDataProvider.CustomTabsUiType.DEFAULT)
-                        == CustomTabIntentDataProvider.CustomTabsUiType.INFO_PAGE) {
-            return false;
+        // Checked in #onCreateInternal (before IntentDataProvider exists; recreated launches have
+        // a stripped |intent| and must read saved state) and #onStart (after IntentDataProvider is
+        // built and savedInstanceState may have been cleared).
+        boolean isTrustedInfoPage;
+        var dataProvider = getIntentDataProvider();
+        var savedHolder = dataProvider == null ? getSavedDataHolder() : null;
+        if (dataProvider != null) {
+            isTrustedInfoPage = dataProvider.isTrustedIntent() && dataProvider.isInfoPage();
+        } else if (savedHolder != null) {
+            isTrustedInfoPage =
+                    savedHolder.mIsTrustedIntent
+                            && savedHolder.mUiType == CustomTabsUiType.INFO_PAGE;
+        } else {
+            isTrustedInfoPage =
+                    CustomTabIntentDataProvider.isTrustedCustomTab(intent, mSession)
+                            && IntentUtils.safeGetIntExtra(
+                                            intent,
+                                            CustomTabIntentDataProvider.EXTRA_UI_TYPE,
+                                            CustomTabsUiType.DEFAULT)
+                                    == CustomTabsUiType.INFO_PAGE;
         }
-
-        return super.requiresFirstRunToBeCompleted(intent);
+        return isTrustedInfoPage ? false : super.requiresFirstRunToBeCompleted(intent);
     }
 
     @Override

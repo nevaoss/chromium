@@ -961,10 +961,10 @@ TEST_F(ManifestAssetManagerTest, AssetRemainsInstalledAfterRetentionPeriod) {
   Startup();
   EXPECT_TRUE(component_state_.WaitForRegistration(asset.ToInstallTarget()));
 
-  // Within the 30-day retention period, the asset should remain installed.
+  // Within the 45-day retention period, the asset should remain installed.
   {
     base::HistogramTester histogram_tester;
-    task_environment_.FastForwardBy(base::Days(29));
+    task_environment_.FastForwardBy(base::Days(44));
     UpdateManifest(DummyManifest().Add(asset));
     task_environment_.RunUntilIdle();
     EXPECT_FALSE(component_state_.WasUninstallRequested(asset.public_key));
@@ -1000,10 +1000,10 @@ TEST_F(ManifestAssetManagerTest,
   Startup();
   EXPECT_TRUE(component_state_.WaitForRegistration(asset.ToInstallTarget()));
 
-  // Within the 30-day retention period, the asset should remain installed.
+  // Within the 45-day retention period, the asset should remain installed.
   {
     base::HistogramTester histogram_tester;
-    task_environment_.FastForwardBy(base::Days(29));
+    task_environment_.FastForwardBy(base::Days(44));
     UpdateManifest(DummyManifest().Add(asset));
     task_environment_.RunUntilIdle();
     EXPECT_FALSE(component_state_.WasUninstallRequested(asset.public_key));
@@ -1012,7 +1012,7 @@ TEST_F(ManifestAssetManagerTest,
         1);
   }
 
-  // After the 30-day retention period expires, the asset should be uninstalled.
+  // After the 45-day retention period expires, the asset should be uninstalled.
   {
     base::HistogramTester histogram_tester;
     task_environment_.FastForwardBy(base::Days(2));
@@ -1044,11 +1044,11 @@ TEST_F(ManifestAssetManagerTest, AutoRemoveUnusedModelsPrefControlsEviction) {
   Startup();
   EXPECT_TRUE(component_state_.WaitForRegistration(asset.ToInstallTarget()));
 
-  // Advance past the 30-day retention period. Because auto-remove is false, the
+  // Advance past the 45-day retention period. Because auto-remove is false, the
   // asset should remain installed.
   {
     base::HistogramTester histogram_tester;
-    task_environment_.FastForwardBy(base::Days(31));
+    task_environment_.FastForwardBy(base::Days(46));
     UpdateManifest(DummyManifest().Add(asset));
     ASSERT_TRUE(base::test::RunUntil([&]() {
       return histogram_tester
@@ -1108,14 +1108,14 @@ TEST_F(ManifestAssetManagerTest, UninstallModels) {
       "OptimizationGuide.ModelExecution.OnDeviceModelUninstallReason.Unknown",
       Manifest::UninstallReason::kUserRequested, 1);
 
-  // Re-install the asset and advance past the 30-day retention period. Because
+  // Re-install the asset and advance past the 45-day retention period. Because
   // auto-remove is still false, background eviction must remain disabled.
   task_environment_.FastForwardBy(base::Seconds(2));
   MakeAssetsInstallable(DummyManifest().Add(asset));
   manifest_broker_state_->SetUseCaseRequested(asset.use_case, true);
   EXPECT_TRUE(component_state_.WaitForRegistration(asset.ToInstallTarget()));
   EXPECT_EQ(component_state_.GetRegistrationCount(asset.public_key), 2);
-  task_environment_.FastForwardBy(base::Days(31));
+  task_environment_.FastForwardBy(base::Days(46));
   UpdateManifest(DummyManifest().Add(asset));
   task_environment_.RunUntilIdle();
   EXPECT_FALSE(component_state_.WasUninstallRequested(asset.public_key));
@@ -1145,9 +1145,9 @@ TEST_F(ManifestAssetManagerTest,
   EXPECT_TRUE(
       component_state_.WaitForRegistration(test_asset.ToInstallTarget()));
 
-  // Advance past the 30-day retention period so `test_asset` is kEvictable,
+  // Advance past the 45-day retention period so `test_asset` is kEvictable,
   // but retained because auto-remove is disabled.
-  task_environment_.FastForwardBy(base::Days(31));
+  task_environment_.FastForwardBy(base::Days(46));
 
   base::HistogramTester histogram_tester;
   manifest_broker_state_->UninstallCapability(OnDeviceBaseModel::kGemma4);
@@ -2129,13 +2129,13 @@ TEST_F(ManifestAssetManagerTest, ModelInstallStateAndObserverEvents) {
       manifest_broker_state_->GetModelInstallState(OnDeviceBaseModel::kGemma4));
   EXPECT_THAT(observer.installed_events_, testing::IsEmpty());
 
-  // Retiring an installed model records `kUninstalled` and notifies once.
+  // Retiring an installed model records `kUninstalledObsolete` and notifies.
   UpdateManifest(DummyManifest());
   EXPECT_TRUE(component_state_.WaitForUninstall(gemma4_v2.public_key));
   ASSERT_TRUE(base::test::RunUntil(
       [&]() { return !observer.uninstalled_events_.empty(); }));
   EXPECT_EQ(
-      ModelInstallState::kUninstalled,
+      ModelInstallState::kUninstalledObsolete,
       manifest_broker_state_->GetModelInstallState(OnDeviceBaseModel::kGemma4));
   EXPECT_THAT(observer.uninstalled_events_,
               testing::ElementsAre(OnDeviceBaseModel::kGemma4));
@@ -2143,8 +2143,21 @@ TEST_F(ManifestAssetManagerTest, ModelInstallStateAndObserverEvents) {
   SimulateShutdown();
   Startup();
   EXPECT_EQ(
-      ModelInstallState::kUninstalled,
+      ModelInstallState::kUninstalledObsolete,
       manifest_broker_state_->GetModelInstallState(OnDeviceBaseModel::kGemma4));
+
+  // Reinstalling and then deleting by user request records `kUninstalled`.
+  MakeAssetsInstallable(DummyManifest().Add(gemma4_v2));
+  ASSERT_TRUE(WaitForClient(mojom::OnDeviceFeature::kCompose));
+  EXPECT_EQ(
+      ModelInstallState::kInstalled,
+      manifest_broker_state_->GetModelInstallState(OnDeviceBaseModel::kGemma4));
+  manifest_broker_state_->UninstallCapability(OnDeviceBaseModel::kGemma4);
+  EXPECT_TRUE(component_state_.WaitForUninstall(gemma4_v2.public_key));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return manifest_broker_state_->GetModelInstallState(
+               OnDeviceBaseModel::kGemma4) == ModelInstallState::kUninstalled;
+  }));
 }
 
 TEST_F(ManifestAssetManagerTest, ModelInstallStateFromExistingPrefs) {
@@ -2162,6 +2175,13 @@ TEST_F(ManifestAssetManagerTest, ModelInstallStateFromExistingPrefs) {
                    .Set("asset_id", "nano_v3_cpu_component")
                    .Set("requested_version", "")
                    .Set("install_state",
+                        static_cast<int>(
+                            ModelInstallState::kUninstalledObsolete)))
+          .Set("uninstalled_key",
+               base::DictValue()
+                   .Set("asset_id", "classifier_component")
+                   .Set("requested_version", "")
+                   .Set("install_state",
                         static_cast<int>(ModelInstallState::kUninstalled)))
           .Set("uninstalling_key",
                base::DictValue()
@@ -2174,9 +2194,12 @@ TEST_F(ManifestAssetManagerTest, ModelInstallStateFromExistingPrefs) {
   EXPECT_EQ(ModelInstallState::kInstalled,
             ManifestAssetManager::GetModelInstallState(
                 prefs, OnDeviceBaseModel::kV3NanoGpu));
-  EXPECT_EQ(ModelInstallState::kUninstalled,
+  EXPECT_EQ(ModelInstallState::kUninstalledObsolete,
             ManifestAssetManager::GetModelInstallState(
                 prefs, OnDeviceBaseModel::kV3NanoCpu));
+  EXPECT_EQ(ModelInstallState::kUninstalled,
+            ManifestAssetManager::GetModelInstallState(
+                prefs, OnDeviceBaseModel::kClassifier));
   EXPECT_EQ(ModelInstallState::kNeverInstalled,
             ManifestAssetManager::GetModelInstallState(
                 prefs, OnDeviceBaseModel::kGemma4));
@@ -2355,6 +2378,8 @@ TEST_F(ManifestAssetManagerTest,
         static_cast<int>(update_client::CrxDownloaderError::DISK_FULL));
     component_state_.SendUpdateEvent(ignored_public_key,
                                      update_client::ComponentState::kUpdated);
+    component_state_.SendUpdateRequestComplete(
+        ignored_public_key, update_client::Error::UPDATE_DISABLED);
   }
 
   // Transition `uninstalling_asset` to `ComponentState::kUninstalling` and hold
@@ -2369,11 +2394,131 @@ TEST_F(ManifestAssetManagerTest,
       static_cast<int>(update_client::CrxDownloaderError::DISK_FULL));
   component_state_.SendUpdateEvent(uninstalling_asset.public_key,
                                    update_client::ComponentState::kUpdated);
+  component_state_.SendUpdateRequestComplete(
+      uninstalling_asset.public_key, update_client::Error::UPDATE_DISABLED);
 
   EXPECT_TRUE(histogram_tester
                   .GetTotalCountsForPrefix(
                       "OptimizationGuide.ModelExecution.OnDeviceModelUpdate")
                   .empty());
+  EXPECT_TRUE(
+      histogram_tester
+          .GetTotalCountsForPrefix(
+              "OptimizationGuide.ModelExecution.OnDeviceModelOnDemandUpdate")
+          .empty());
+}
+
+TEST_F(ManifestAssetManagerTest, RecordsRegistrationMode) {
+  DummyAsset background_asset =
+      DummyAsset::For("compose").WithAssetId("gemma4_component");
+  DummyAsset foreground_asset =
+      DummyAsset::For("prompt_api").WithAssetId("nano_v3_gpu_component");
+
+  usage_tracker_.RaisePriority(background_asset.use_case,
+                               UsageTracker::Priority::kBestEffort);
+  component_state_.SetDownloadScenario(
+      TestManifestAssetManagerComponentState::DownloadScenario::kOffline);
+
+  base::HistogramTester startup_histograms;
+  UpdateManifest(DummyManifest().Add(background_asset).Add(foreground_asset));
+  Startup();
+  manifest_broker_state_->SetUseCaseRequested(foreground_asset.use_case, true);
+  EXPECT_TRUE(
+      component_state_.WaitForRegistration(background_asset.ToInstallTarget()));
+  EXPECT_TRUE(
+      component_state_.WaitForRegistration(foreground_asset.ToInstallTarget()));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return startup_histograms.GetBucketCount(
+               "OptimizationGuide.ModelExecution."
+               "OnDeviceModelRegistrationMode.Gemma4",
+               ManifestAssetManager::RegistrationMode::kPassiveBackground) ==
+               1 &&
+           startup_histograms.GetBucketCount(
+               "OptimizationGuide.ModelExecution."
+               "OnDeviceModelRegistrationMode.V3NanoGpu",
+               ManifestAssetManager::RegistrationMode::kForegroundOnDemand) ==
+               1;
+  }));
+
+  startup_histograms.ExpectUniqueSample(
+      "OptimizationGuide.ModelExecution.OnDeviceModelRegistrationMode.Gemma4",
+      ManifestAssetManager::RegistrationMode::kPassiveBackground, 1);
+  startup_histograms.ExpectUniqueSample(
+      "OptimizationGuide.ModelExecution."
+      "OnDeviceModelRegistrationMode.V3NanoGpu",
+      ManifestAssetManager::RegistrationMode::kForegroundOnDemand, 1);
+
+  // Unrelated `UpdateRegistrations()` passes run synchronously on pref updates
+  // when disk space is fresh and do not re-emit `kPassiveBackground`.
+  {
+    base::HistogramTester histogram_tester;
+    local_state_.local_state().SetBoolean(
+        model_execution::prefs::localstate::
+            kOnDeviceAiAutoRemoveUnusedModelsEnabled,
+        false);
+    histogram_tester.ExpectUniqueSample(
+        "OptimizationGuide.ModelExecution.OnDeviceModelEvictableAssetsCount", 0,
+        1);
+    histogram_tester.ExpectTotalCount(
+        "OptimizationGuide.ModelExecution.OnDeviceModelRegistrationMode.Gemma4",
+        0);
+  }
+
+  // Promoting `background_asset` to foreground logs `kForegroundOnDemand`.
+  {
+    base::HistogramTester histogram_tester;
+    manifest_broker_state_->SetUseCaseRequested(background_asset.use_case,
+                                                true);
+    ASSERT_TRUE(base::test::RunUntil([&]() {
+      return histogram_tester.GetBucketCount(
+                 "OptimizationGuide.ModelExecution."
+                 "OnDeviceModelRegistrationMode.Gemma4",
+                 ManifestAssetManager::RegistrationMode::kForegroundOnDemand) ==
+             1;
+    }));
+    histogram_tester.ExpectUniqueSample(
+        "OptimizationGuide.ModelExecution.OnDeviceModelRegistrationMode.Gemma4",
+        ManifestAssetManager::RegistrationMode::kForegroundOnDemand, 1);
+  }
+}
+
+TEST_F(ManifestAssetManagerTest, RecordsOnDemandUpdateResults) {
+  DummyAsset base_asset =
+      DummyAsset::For("prompt_api").WithAssetId("nano_v3_gpu_component");
+
+  component_state_.SetDownloadScenario(
+      TestManifestAssetManagerComponentState::DownloadScenario::kOffline);
+  component_state_.SetOnDemandUpdateError(
+      update_client::Error::UPDATE_DISABLED);
+
+  base::HistogramTester startup_histograms;
+  UpdateManifest(DummyManifest().Add(base_asset));
+  Startup();
+  manifest_broker_state_->SetUseCaseRequested(base_asset.use_case, true);
+  EXPECT_TRUE(
+      component_state_.WaitForRegistration(base_asset.ToInstallTarget()));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return startup_histograms.GetBucketCount(
+               "OptimizationGuide.ModelExecution."
+               "OnDeviceModelOnDemandUpdateResult.V3NanoGpu",
+               update_client::Error::UPDATE_DISABLED) == 1;
+  }));
+
+  startup_histograms.ExpectUniqueSample(
+      "OptimizationGuide.ModelExecution."
+      "OnDeviceModelOnDemandUpdateResult.V3NanoGpu",
+      update_client::Error::UPDATE_DISABLED, 1);
+
+  base::HistogramTester histogram_tester;
+  for (update_client::Error error :
+       {update_client::Error::NONE, update_client::Error::UPDATE_IN_PROGRESS,
+        update_client::Error::RETRY_LATER}) {
+    component_state_.SendUpdateRequestComplete(base_asset.public_key, error);
+    histogram_tester.ExpectBucketCount(
+        "OptimizationGuide.ModelExecution."
+        "OnDeviceModelOnDemandUpdateResult.V3NanoGpu",
+        error, 1);
+  }
 }
 
 }  // namespace

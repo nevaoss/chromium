@@ -2,7 +2,7 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import {Color, OrganizerListSectionItemIconType, TabGroupDotSize, tabGroupsBrowserProxyFactory, TabGroupsDelegate, TabGroupsOrganizerPageHandlerRemote} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
+import {Color, OrganizerListSectionItemIconType, OrganizerPanelAction, SectionId, TabGroupDotSize, tabGroupsBrowserProxyFactory, TabGroupsDelegate, TabGroupsOrganizerPageHandlerRemote} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import type {OrganizerListSectionClient, OrganizerListSectionItem, OrganizerListSectionItemElement, TabGroup, TabGroupsOrganizerPageRemote} from 'chrome://organizer-panel.top-chrome/organizer_panel.js';
 import type {CrIconElement} from 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
 import {assert} from 'chrome://resources/js/assert.js';
@@ -78,10 +78,10 @@ suite('TabGroupsDelegateTest', () => {
   });
 
   test('returns id and header', () => {
-    assertEquals('tab-groups', delegate.getId());
+    assertEquals(SectionId.kTabGroups, delegate.getId());
     assertEquals('Tab groups', delegate.getHeader());
-    assertEquals('TabGroups', delegate.getHistogramSectionName());
-    assertEquals('OpenTabGroup', delegate.getItemClickAction());
+    assertEquals(
+        OrganizerPanelAction.kOpenTabGroup, delegate.getItemClickAction());
   });
 
   test('returns tab groups', async () => {

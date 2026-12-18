@@ -99,7 +99,7 @@ chromium-metrics-reviews@google.com.
 </variants>
 
 <histogram name="Notifications.Actions" enum="NotificationActionType"
-    expires_after="2027-03-21">
+    expires_after="2027-05-23">
   <owner>dewittj@chromium.org</owner>
   <owner>newcomer@chromium.org</owner>
   <owner>cros-status-area-eng@google.com</owner>
@@ -453,30 +453,6 @@ chromium-metrics-reviews@google.com.
     crbug.com/1385455.
 
     This histogram was previously unused from 2023-11-12 to 2026-02-13, so data
-    might be missing.
-  </summary>
-</histogram>
-
-<histogram name="Notifications.Blocker.ScreenCapture.SnoozedCount"
-    units="notifications" expires_after="2027-02-13">
-  <owner>knollr@chromium.org</owner>
-  <owner>peter@chromium.org</owner>
-  <summary>
-    The number of snoozed notifications that got prevented from showing up on
-    screen during a screen capture session. This means that the user clicked on
-    the &quot;Snooze&quot; action of a muted notification and continued to
-    receive notifications but we queued them without notifying the user at all.
-    Logged once after each screen capture session ends.
-
-    This metric was expired between August 2022 and January 2023, and may be
-    missing data until M111.
-
-    This metric may be logged at possibly inappropriate times, such as when
-    system profiles are being used. We expect that the number of &quot;0&quot;
-    samples is likely an overestimate because of this. This issue is tracked in
-    crbug.com/1385455.
-
-    This histogram was previously unused from 2023-07-09 to 2026-02-13, so data
     might be missing.
   </summary>
 </histogram>
@@ -870,7 +846,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Notifications.macOS.DisplayNotificationResult.{Style}"
-    enum="MacNotificationDisplayResult" expires_after="2027-03-01">
+    enum="MacNotificationDisplayResult" expires_after="2027-05-23">
   <owner>mek@chromium.org</owner>
   <owner>pwa-team@google.com</owner>
   <summary>
@@ -920,7 +896,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Notifications.macOS.{ProcessType}.TimeToFirstResponse"
-    units="ms" expires_after="2027-03-01">
+    units="ms" expires_after="2027-05-23">
   <owner>mek@chromium.org</owner>
   <owner>pwa-team@google.com</owner>
   <summary>
@@ -1207,7 +1183,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Notifications.PersistentNotificationDisplayResult"
-    enum="PersistentNotificationDisplayResult" expires_after="2027-03-21">
+    enum="PersistentNotificationDisplayResult" expires_after="2027-05-23">
   <owner>knollr@chromium.org</owner>
   <owner>peter@chromium.org</owner>
   <summary>
@@ -1398,17 +1374,45 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
-<histogram name="Notifications.Tips.OptInPromo.EventType2"
+<histogram name="Notifications.Tips.OptInPromo.EventType3"
     enum="TipsNotificationsOptInPromoEventType" expires_after="2027-03-21">
   <owner>wylieb@google.com</owner>
   <owner>bjfong@google.com</owner>
   <summary>
-    Records the event type for user actions on the Tips Opt In Promo. This is
-    recorded on show, on promo acceptance, on promo decline, and on promo
-    ignore. Declining the promo includes clicking the negative button. Ignoring
-    the promo includes dismissal by scrim touch, backpress, and swipe away. This
-    is for Android only.
+    Records the event type for user actions on the Tips Opt In Promo. Shown is
+    recorded once, when the sheet opens. After that, exactly one of the other
+    events is recorded: acceptance, decline (the negative button), ignore
+    (dismissal by scrim touch, back press, or swipe away), or closed by system
+    (closed without a user choice, e.g. by navigation, omnibox focus, another
+    sheet, or the activity being destroyed). This is for Android only.
   </summary>
+</histogram>
+
+<histogram name="Notifications.Tips.OptInPromo.TriggerOutcome.{StartType}"
+    enum="TipsNotificationsOptInPromoTriggerOutcome" expires_after="2027-11-30">
+  <owner>bjfong@google.com</owner>
+  <owner>wylieb@google.com</owner>
+  <summary>
+    Records why each foreground evaluation of the Tips opt-in promo did or did
+    not request the bottom sheet. Recorded once per evaluation of the tabbed
+    activity's foreground promos, either when the Glic promo wins (before Tips
+    eligibility is checked) or, when the bottom sheet controller and snackbar
+    manager are available, at the first failing Tips eligibility check or with
+    the result of requesting the sheet. Shown means the bottom sheet accepted
+    the request without immediate suppression (the sheet can still be dropped
+    before opening; see Notifications.Tips.OptInPromo.EventType3 for actual
+    opens). {StartType} This is for Android only.
+  </summary>
+  <token key="StartType">
+    <variant name="ColdStart"
+        summary="The first foreground after the activity was created
+                 (including activity recreation). May be recorded twice on a
+                 single cold start when the Feature Engagement tracker
+                 initializes before the first foreground callback (first with
+                 unknown background time, then again on foreground)."/>
+    <variant name="WarmStart"
+        summary="A later foreground of the same activity."/>
+  </token>
 </histogram>
 
 <histogram name="Notifications.UsingSystemNotificationCenter"
@@ -1435,36 +1439,6 @@ chromium-metrics-reviews@google.com.
     from default priority to high priority, from high priority to default
     priority, or whether no migration was needed.
   </summary>
-</histogram>
-
-<histogram name="Notifications.WebPlatformV2.{Action}.TimeToActivity"
-    units="ms" expires_after="M112">
-  <owner>peconn@chromium.org</owner>
-  <owner>peter@chromium.org</owner>
-  <summary>
-    Records the delay between the user clicking on the {Action} of a web
-    platform notification, and an Activity being launched. Only records if the
-    duration is less than 10 seconds.
-  </summary>
-  <token key="Action">
-    <variant name="ActionButton" summary="action button"/>
-    <variant name="Body" summary="body"/>
-  </token>
-</histogram>
-
-<histogram name="Notifications.WebPlatformV2.{Action}.TimeToClose" units="ms"
-    expires_after="M112">
-  <owner>peconn@chromium.org</owner>
-  <owner>peter@chromium.org</owner>
-  <summary>
-    Records the delay between the user clicking on the {Action} of a web
-    platform notification, and the notification being closed. Only records if
-    the duration is less than 10 seconds.
-  </summary>
-  <token key="Action">
-    <variant name="ActionButton" summary="action button"/>
-    <variant name="Body" summary="body"/>
-  </token>
 </histogram>
 
 <histogram name="Notifications.Windows.ActivationStatus"

@@ -9,6 +9,7 @@ import android.content.Context;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
+import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.image_descriptions.ImageDescriptionsController;
 import org.chromium.chrome.browser.preferences.Pref;
 import org.chromium.chrome.browser.profiles.Profile;
@@ -97,6 +98,11 @@ public class ChromeAccessibilitySettingsDelegate implements AccessibilitySetting
     @Override
     public boolean shouldShowImageDescriptionsSetting() {
         return ImageDescriptionsController.getInstance().shouldShowImageDescriptionsMenuItem();
+    }
+
+    @Override
+    public boolean shouldShowReaderModeToggleLinksSetting() {
+        return ChromeFeatureList.sReaderModeToggleLinks.isEnabled();
     }
 
     @Override

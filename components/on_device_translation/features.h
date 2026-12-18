@@ -33,6 +33,25 @@ extern const base::FeatureParam<base::TimeDelta>
 // created per browser context.
 extern const base::FeatureParam<size_t> kTranslationAPIMaxServiceCount;
 
+// How long a translator in the translation service can go without a
+// translation before the service unloads its TranslateKit model, and whether
+// moderate or critical memory pressure unloads all models immediately. The
+// model loads again on the next translation. 0 keeps the model loaded for as
+// long as the translator exists.
+extern const base::FeatureParam<base::TimeDelta>
+    kTranslationAPIModelIdleUnloadTimeout;
+
+// The largest input in UTF-8 bytes that `translate()` and
+// `translateStreaming()` accept. Larger input fails with a QuotaExceededError
+// before it reaches the translation service. 0 or less turns the limit off.
+// The limit applies to each call. It doesn't limit how many calls a page
+// queues, which the service runs one after another.
+extern const base::FeatureParam<int> kTranslationAPIMaxInputSizeBytes;
+
+// Minimum total physical RAM in MB required to use on-device translation.
+// Devices below this floor report the API as unavailable. 0 disables the check.
+extern const base::FeatureParam<size_t> kTranslationAPIMinPhysicalMemoryMB;
+
 // Enables automatic download of language packs for on-device translation.
 BASE_DECLARE_FEATURE(kAutoDownloadTranslateLanguagePacks);
 

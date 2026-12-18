@@ -96,6 +96,7 @@ const base::Feature* const kAllFeatures[] = {
     &kIPHNewTabPageThemeCustomizationFeature,
     &kIPHNewTabPageThemeCustomizationMagicStackFeature,
     &kIPHNtpFuseboxAnimationFeature,
+    &kIPHOnStartupSettingsNewLabel,
     &kIPHPageInfoFeature,
     &kIPHPageInfoStoreInfoFeature,
     &kIPHPageSummaryPdfMenuFeature,
@@ -150,6 +151,7 @@ const base::Feature* const kAllFeatures[] = {
     &kIPHiOSPasswordPromoDesktopFeature,
     &kIPHiOSPaymentPromoDesktopFeature,
     &kIPHiOSPriceTrackingDesktopFeature,
+    &kIPHiOSSafetyPromoDesktopFeature,
     &kIPHiOSTabGroupsDesktopFeature,
 // keep-sorted end
 #endif  // BUILDFLAG(IS_ANDROID)
@@ -402,6 +404,7 @@ const base::Feature* const kAllFeatures[] = {
         // BUILDFLAG(IS_CHROMEOS)
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+    &kIPHExtensionsManageSiteAccessTutorial,
     &kIPHExtensionsPinnedByDefaultFeature,
 #endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 
