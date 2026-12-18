@@ -42,7 +42,8 @@ namespace neva_app_runtime {
 
 AppRuntimeRenderFrameObserver::AppRuntimeRenderFrameObserver(
     content::RenderFrame* render_frame)
-    : content::RenderFrameObserver(render_frame) {
+    : content::RenderFrameObserver(render_frame),
+      blink::WebLocalFrameObserver(render_frame->GetWebFrame()) {
   render_frame->GetAssociatedInterfaceRegistry()
       ->AddInterface<mojom::AppRuntimeWebViewClient>(base::BindRepeating(
           &AppRuntimeRenderFrameObserver::BindPendingReceiver,
@@ -71,6 +72,10 @@ void AppRuntimeRenderFrameObserver::BindPendingReceiver(
   // receiver should be reset before.
   receiver_.reset();
   receiver_.Bind(std::move(pending_receiver));
+}
+
+void AppRuntimeRenderFrameObserver::OnFrameDetached() {
+  // Lifetime is managed by RenderFrameObserver::OnDestruct().
 }
 
 void AppRuntimeRenderFrameObserver::ScriptedPrint(bool user_initiated) {
