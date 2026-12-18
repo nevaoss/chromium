@@ -807,7 +807,7 @@ RendererBlinkPlatformImpl::CreateWebGLGraphicsContextProvider(
 
   const bool isolate_worker_stream =
       context_thread == blink::Platform::GraphicsContextThread::kWorker &&
-      base::FeatureList::IsEnabled(features::kIsolateWebGLAndWorkerGpuStreams);
+      base::FeatureList::IsEnabled(::features::kIsolateWebGLAndWorkerGpuStreams);
   const int32_t stream_id =
       isolate_worker_stream ? kGpuStreamIdWorker : kGpuStreamIdDefault;
   const gpu::SchedulingPriority stream_priority =
@@ -844,7 +844,7 @@ RendererBlinkPlatformImpl::CreateRasterGraphicsContextProvider(
   const bool isolate_worker_stream =
       context_type ==
           blink::Platform::RasterContextType::kSharedGpuContextWorker &&
-      base::FeatureList::IsEnabled(features::kIsolateWebGLAndWorkerGpuStreams);
+      base::FeatureList::IsEnabled(::features::kIsolateWebGLAndWorkerGpuStreams);
   const int32_t stream_id =
       isolate_worker_stream ? kGpuStreamIdWorker : kGpuStreamIdDefault;
 
