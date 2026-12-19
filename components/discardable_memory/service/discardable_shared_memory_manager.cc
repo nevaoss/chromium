@@ -199,7 +199,7 @@ base::ByteSize GetDefaultMaxBytes() {
             cmd_line.GetSwitchValueASCII(switches::kDiscardableMemoryLimitMB),
             &new_limit) &&
         new_limit > 0) {
-      default_max_bytes = new_limit * kMegabyte;
+      default_max_bytes = base::MiB(new_limit);
     }
   }
   VLOG(1) << "Discardable memory limit before checking environment: "
@@ -279,14 +279,10 @@ DiscardableSharedMemoryManager::DiscardableSharedMemoryManager()
   DCHECK(!g_instance)
       << "A DiscardableSharedMemoryManager already exists in this process.";
   g_instance = this;
-<<<<<<< HEAD
-  DCHECK_NE(max_bytes_, 0u);
+  DCHECK(!max_bytes_.is_zero());
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
   VLOG(1) << "Discardable memory limit: " << default_max_bytes_ << " bytes";
 #endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
-=======
-  DCHECK(!max_bytes_.is_zero());
->>>>>>> 160.0.8183.0~1
   enforce_memory_policy_callback_ =
       base::BindRepeating(&DiscardableSharedMemoryManager::EnforceMemoryPolicy,
                           weak_ptr_factory_.GetWeakPtr());
