@@ -24,6 +24,18 @@
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/scoped_xkb.h"
 
+// TODO(neva): These dead-key keysyms are defined in libxkbcommon 1.7.0+, but
+// the current libxkbcommon version used in webOS/OSE is 1.6.0 so these keysyms
+// are missing.
+// Define these macros here with their canonical values to be used in this file.
+// Remove this workaround once webOS/OSE supports libxkbcommon 1.7.0+.
+#ifndef XKB_KEY_dead_lowline
+#define XKB_KEY_dead_lowline 0xfe90
+#endif
+#ifndef XKB_KEY_dead_longsolidusoverlay
+#define XKB_KEY_dead_longsolidusoverlay 0xfe93
+#endif
+
 namespace ui {
 
 namespace {
