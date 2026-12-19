@@ -150,7 +150,6 @@ For å se flere innstillinger som bruker data for å forbedre Chrome-opplevelsen
 <translation id="1543035591122163372">Logg på for å få passordene dine med mer fra <ph name="DEVICE_TYPE" /></translation>
 <translation id="1544084554881119930">Betalingsmåter og adresser krypteres ikke. Nettleserloggen fra Chrome synkroniseres ikke.
 Bare personer som har passordfrasen din, kan lese de krypterte dataene. Passordfrasen blir verken sendt til eller lagret av Google. Hvis du glemmer passordfrasen eller vil endre denne innstillingen, kan du <ph name="BEGIN_LINK" />slette Chrome-dataene i kontoen din<ph name="END_LINK" />.</translation>
-<translation id="1544826120773021464">For å administrere Google-kontoen din, trykk på «Administrer kontoen»-knappen</translation>
 <translation id="1549000191223877751">Flytt til det andre vinduet</translation>
 <translation id="1553358976309200471">Oppdater Chrome</translation>
 <translation id="1554352084785952638"><ph name="SEARCH_ENGINE" /> for «<ph name="SEARCH_TERMS" />»</translation>
@@ -167,7 +166,6 @@ Bare personer som har passordfrasen din, kan lese de krypterte dataene. Passordf
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, delingsfane</translation>
 <translation id="1601378265092360672">Nettlesingsdata omfatter nettleserloggen, informasjonskapsler og andre nettstedsdata, bufrede bilder og filer samt åpne faner</translation>
 <translation id="160275202205869636">Når dette er på, kan du bruke og lagre data i Google-kontoen din. Når dette er slått av, lagres data bare på denne enheten.</translation>
-<translation id="160403827062749147">Velkommen til Google Chrome – verdens sikreste nettleser</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Fjern 1 valgt element}other{Fjern # valgte elementer}}</translation>
 <translation id="1639239467298939599">Laster inn</translation>
 <translation id="1641113438599504367">Safe Browsing</translation>
@@ -212,6 +210,7 @@ Bare personer som har passordfrasen din, kan lese de krypterte dataene. Passordf
 <translation id="1820408774134375111">Påloggingsfeltet nederst</translation>
 <translation id="1824902652744048041">Trykk på Slett nettlesingsdata.</translation>
 <translation id="1829244130665387512">Finn på side</translation>
+<translation id="1831587114257679402">Laget med fokus på sikkerhet, slik at du kan surfe trygt</translation>
 <translation id="1832459821645506983">Ja, den er grei</translation>
 <translation id="1845958458910716240">For å beskytte dataene dine, la Chrome fjerne tillatelser fra nettsteder du ikke har besøkt i det siste</translation>
 <translation id="1851551847729706116">Deler <ph name="TAB_NAME" /> med denne fanen</translation>
@@ -283,6 +282,7 @@ Bare personer som har passordfrasen din, kan lese de krypterte dataene. Passordf
 <translation id="2122601567107267586">Kunne ikke åpne appen</translation>
 <translation id="2128579426409352593"><ph name="TAB_TITLE" />, flere valgte festede delingsfaner</translation>
 <translation id="213279576345780926">Lukket <ph name="TAB_TITLE" /></translation>
+<translation id="2133857665503360653">Prøv å laste ned <ph name="FILE_NAME" /> på nytt</translation>
 <translation id="2138283760993967204">Administrer-ikon</translation>
 <translation id="2138632817776076519"><ph name="TAB_TITLE" />, valgt opptaksfane</translation>
 <translation id="2141396931810938595">Basert på bruken din</translation>
@@ -450,6 +450,7 @@ Bare personer som har passordfrasen din, kan lese de krypterte dataene. Passordf
 <translation id="2762000892062317888">akkurat nå</translation>
 <translation id="276378135349383280">Vis Gemini på bunnverktøylinjen</translation>
 <translation id="276969039800130567">Pålogget som <ph name="USER_EMAIL_ADDRESS" />.</translation>
+<translation id="2770082596325051055">Sett <ph name="FILE_NAME" /> på pause</translation>
 <translation id="2777555524387840389"><ph name="SECONDS" /> sekunder igjen</translation>
 <translation id="2779651927720337254">mislyktes</translation>
 <translation id="2781151931089541271">1 sekund igjen</translation>
@@ -791,6 +792,7 @@ Bare personer som har passordfrasen din, kan lese de krypterte dataene. Passordf
 <translation id="4121654769234887259">Du trenger ikke å huske dette passordet. Det blir lagret i Google Passordlagring for <ph name="USERNAME" />.</translation>
 <translation id="4128312955780560730">Lås inkognitofanene dine</translation>
 <translation id="4132137475637520539">La alle som har linken, bli med</translation>
+<translation id="4132969033912447558">Fortsett å laste ned <ph name="FILE_NAME" /></translation>
 <translation id="4136632885151622181"><ph name="TAB_TITLE" />, flere valgte festede opptaksfaner</translation>
 <translation id="4137746084635924146">Nåværende enhetsspråk</translation>
 <translation id="414128724510021958">Nettsteder for datamaskiner blir forespurt som standard</translation>
@@ -866,7 +868,6 @@ Bare personer som har passordfrasen din, kan lese de krypterte dataene. Passordf
 <translation id="4374192654218566997">\n\nDu kan også fjerne disse dataene fra denne enheten:</translation>
 <translation id="4378154925671717803">Telefon</translation>
 <translation id="4380055775103003110">Hvis problemet vedvarer, kan du prøve å fortsette på <ph name="SITE_ETLD_PLUS_ONE" /> på andre måter.</translation>
-<translation id="4381351546374507910">Logg på for å få bokmerker, passord og autofyllinformasjon på alle enhetene dine.</translation>
 <translation id="4384468725000734951">Bruker Sogou til å søke</translation>
 <translation id="4387647248986092471">Lag en profillås for bilen</translation>
 <translation id="4387817230000841154">Åpne Nedlastinger</translation>
@@ -981,7 +982,6 @@ Google-kontoen din kan ha andre former for nettleserlogger, for eksempel søk og
 <translation id="4777866634702576038">Vil du slette fanegruppen?</translation>
 <translation id="4778653490315793244">Ingenting å vise ennå</translation>
 <translation id="4782929588435725897"><ph name="SEARCH_ENGINE" /> er standardsøkemotoren din</translation>
-<translation id="4784349455504343791"><ph name="WEBSITE_ORIGIN" /> vil bruke personopplysninger fra den digitale lommeboken din.</translation>
 <translation id="4787736314074622408">Vil du slette <ph name="ITEM_TITLE" />?</translation>
 <translation id="4793679854893018356">Finn ut hvordan Chrome holder deg trygg</translation>
 <translation id="4794291718671962615">(<ph name="MEGABYTES" />) <ph name="URL" /></translation>
@@ -1893,6 +1893,7 @@ For å endre denne innstillingen, <ph name="BEGIN_LINK" />slett Chrome-dataene i
 <translation id="8152331954420209374">Gå til Lens</translation>
 <translation id="8153206878708357851">Slå markørsurfing av/på</translation>
 <translation id="8154784523622173959">Tilpass bakgrunnen på denne siden</translation>
+<translation id="8161480780962562636">Sørg for at passordene dine er trygge, finn ut om de har vært utsatt for sikkerhetsbrudd, og få råd om å beskytte deg på nettet</translation>
 <translation id="8163820386638255770">For å bruke og lagre passord i Google-kontoen din, bekreft at det er deg</translation>
 <translation id="8174047975335711832">Enhetsinformasjon</translation>
 <translation id="8175940240143658258">{ARCHIVED_TAB_COUNT,plural, =1{(1) inaktivt element}other{(#) inaktive elementer}}</translation>
@@ -1907,7 +1908,6 @@ For å endre denne innstillingen, <ph name="BEGIN_LINK" />slett Chrome-dataene i
 <translation id="8210770465353466621">Her finner du fanene dine</translation>
 <translation id="8212799748012101103">Åpne fanesøket</translation>
 <translation id="8215740705341534369">Sidefelt</translation>
-<translation id="8218622182176210845">Administrer kontoen din</translation>
 <translation id="8221985041778490865">Sletter nettlesingsdata</translation>
 <translation id="8223642481677794647">Feedkortmeny</translation>
 <translation id="82296173028782770">Endre søket: <ph name="SEARCH_QUERY" /></translation>
@@ -2038,6 +2038,7 @@ For å endre denne innstillingen, <ph name="BEGIN_LINK" />slett Chrome-dataene i
 <translation id="8676789164135894283">Påloggingsbekreftelser</translation>
 <translation id="867914734596684889">Vis eller skjul bokmerkeraden</translation>
 <translation id="8683039184091909753">bilde</translation>
+<translation id="8687103160920393343">Avbryt <ph name="FILE_NAME" /></translation>
 <translation id="8688183792442786085"><ph name="TAB_TITLE" /> – valgt fane</translation>
 <translation id="8694622119922491927"><ph name="APP_NAME" /> trenger tilgang til HID-enheter (Human Interface Devices) for dette nettstedet. Du kan endre denne innstillingen senere i Innstillinger &gt; Apper &gt; Spesiell apptilgang.</translation>
 <translation id="8696297579102085705">Send til enheten din</translation>
@@ -2086,6 +2087,7 @@ For å endre denne innstillingen, <ph name="BEGIN_LINK" />slett Chrome-dataene i
 <translation id="8865415417596392024">Chrome-data i kontoen din</translation>
 <translation id="886968456388055613">Filtrer etter hvem som har surfet</translation>
 <translation id="8872506776304248286">Åpne i appen</translation>
+<translation id="8876112961028111440">Logg på for å få bokmerker, passord, autofyllinformasjon med mer på alle enhetene dine.</translation>
 <translation id="8880275451109933094">Visning med to sider</translation>
 <translation id="8890668505403261809">Søk i inkognitofanene dine</translation>
 <translation id="8892234476517513962">Du er allerede logget på</translation>
@@ -2166,7 +2168,6 @@ For å endre denne innstillingen, <ph name="BEGIN_LINK" />slett Chrome-dataene i
 <translation id="9153056436992761257">Velg ønsket posisjon</translation>
 <translation id="9157212632995922070">Velg en konto for å fortsette på <ph name="SITE_ETLD_PLUS_ONE" /></translation>
 <translation id="9158770349521403363">Del kun innhold</translation>
-<translation id="9161172953291434881">Vil du gi dette nettstedet tilgang til dataene dine?</translation>
 <translation id="916607977885256133">Bilde i bilde</translation>
 <translation id="9168847423516963845">Flytt adressefeltet til bunnen</translation>
 <translation id="9169507124922466868">Navigasjonshistorikken er halvveis åpnet</translation>

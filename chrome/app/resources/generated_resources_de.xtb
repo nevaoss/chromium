@@ -79,6 +79,7 @@
 <translation id="1081893794570042235">{COUNT,plural, =1{Dein Inkognitofenster wird nach dem Neustart nicht wieder geöffnet}other{Deine {COUNT} Inkognitofenster werden nach dem Neustart nicht wieder geöffnet}}</translation>
 <translation id="1081956462909987459">{NUM_TABS,plural, =1{<ph name="GROUP_TITLE" /> – 1 Tab}other{<ph name="GROUP_TITLE" /> – # Tabs}}</translation>
 <translation id="1082398631555931481"><ph name="THIRD_PARTY_TOOL_NAME" /> möchte deine Chrome-Einstellungen auf ihre ursprünglichen Standardwerte zurücksetzen. Hierdurch werden deine Startseite, die "Neuer Tab"-Seite und die Suchmaschine zurückgesetzt, deine Erweiterungen deaktiviert und sämtliche Tabs losgelöst. Außerdem werden sonstige temporäre und im Cache gespeicherte Daten wie Cookies, Inhalte und Websitedaten gelöscht.</translation>
+<translation id="1082423423253606499">In Google Wallet kannst du <ph name="BEGIN_LINK_PAYMENT_METHODS" />Zahlungsmethoden<ph name="END_LINK_PAYMENT_METHODS" /> sowie <ph name="BEGIN_LINK_PASSES" />Karten und Tickets<ph name="END_LINK_PASSES" /> hinzufügen oder verwalten</translation>
 <translation id="1083050113196701330">Prüfung auf Updates abgeschlossen. Es war kein Update verfügbar.</translation>
 <translation id="1083980330680874079">Chrome-Steuerfelder</translation>
 <translation id="1084096383128641877">Durch das Entfernen dieses Passworts wird dein <ph name="DOMAIN" />-Konto nicht gelöscht. Ändere dein Passwort oder lösche dein <ph name="DOMAIN_LINK" />-Konto, um es vor anderen zu schützen.</translation>
@@ -99,7 +100,6 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1100040363679327583">Aufgabe prüfen. Gemini nach etwas fragen.</translation>
 <translation id="1100504063505580045">Aktuelles Symbol</translation>
 <translation id="1101267749138963680">Sicherheitscheck läuft…</translation>
-<translation id="1102759278139578486">Dateien zur Annotation von Hauptknoten können nicht heruntergeladen werden. Versuch es später noch einmal.</translation>
 <translation id="1103523840287552314"><ph name="LANGUAGE" /> immer übersetzen</translation>
 <translation id="1104098698795583187">Du verlierst dann sofort den Zugriff auf diese Tabgruppe und sie wird von allen deinen Geräten gelöscht</translation>
 <translation id="1106270460549661906">Teilen mit Gemini aufheben</translation>
@@ -209,7 +209,6 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1202116106683864634">Möchtest du diesen Passkey wirklich löschen?</translation>
 <translation id="1202892408424955784">Beobachtete Produkte</translation>
 <translation id="1203247227716551969">Konto bestätigen</translation>
-<translation id="120368089816228251">Musiknote</translation>
 <translation id="1203942045716040624">Shared Worker: <ph name="SCRIPT_URL" /></translation>
 <translation id="1206832039833782423">Der Sicherheitscode befindet sich auf der Rückseite deiner Karte</translation>
 <translation id="1208339823324516598">{GROUP_COUNT,plural, =1{Gruppe löschen}other{Gruppen löschen}}</translation>
@@ -218,6 +217,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1215411991991485844">Neue Hintergrund-App hinzugefügt</translation>
 <translation id="121586831132481915">Automatisches Maximieren von Tabs deaktivieren</translation>
 <translation id="1216628023580643945">Gib deinem Skill einen Namen</translation>
+<translation id="1216649545251458081">Du kannst Gemini in Chrome weiterhin verwenden, aber Gemini kann Informationen, die von deiner Organisation verwaltet werden, nicht mehr finden oder darauf verweisen. Dein Chatverlauf wird möglicherweise nicht übernommen.</translation>
 <translation id="1216891999012841486">Weitere Informationen zum Beheben von Updatefehlern</translation>
 <translation id="1217117837721346030">Verdächtige Datei herunterladen</translation>
 <translation id="1217437913373100941">Neuer Tab in „<ph name="GROUP_NAME" />“</translation>
@@ -261,6 +261,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1256143630373008432">Selbsttest fehlgeschlagen</translation>
 <translation id="1257336506558170607">Ausgewähltes Zertifikat exportieren</translation>
 <translation id="1258491128795710625">Neue Funktionen</translation>
+<translation id="1259453023447377372">Gespeicherte Tabgruppe</translation>
 <translation id="1260451001046713751">Pop-ups und Weiterleitungen von <ph name="HOST" /> immer zulassen</translation>
 <translation id="1262395978737369974">Dürfen immer die JavaScript-Optimierung verwenden</translation>
 <translation id="1262564987698748643">Websites dürfen nachfragen, ob sie meine Tastatureingaben überschreiben dürfen</translation>
@@ -274,6 +275,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1274721046703404848">Verbindung zwischen Suchdiensten und Google Workspace-Apps wie Google Drive verwalten</translation>
 <translation id="1274997165432133392">Cookies und andere Websitedaten</translation>
 <translation id="1277020343994096713">Lege eine neue PIN fest, die sich von deiner aktuellen PIN unterscheidet</translation>
+<translation id="1277738741297162935">Im Google Passwortmanager ansehen</translation>
 <translation id="1279024913354609713">Nicht zulassen</translation>
 <translation id="1282311502488501110">Nicht anmelden</translation>
 <translation id="1282436639288565079">Details zur Tabgruppe</translation>
@@ -304,6 +306,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1308105352527684175">Möglicherweise kannst du auf bestimmte Inhalte nicht zugreifen</translation>
 <translation id="1311092170520822848">Diese Website steuert Smartcard-Lesegeräte, die mit deinem Gerät verbunden sind, und möglicherweise Smartcards, die für sie verfügbar sind</translation>
 <translation id="131112695174432497">Daten, die sich auf personalisierte Werbung auswirken, werden gelöscht</translation>
+<translation id="13115907161008983">Links kopieren</translation>
 <translation id="131188242279372879">Aktiviere den erweiterten Schutz, um bei Downloads in Chrome von einem Höchstmaß an Sicherheit zu profitieren</translation>
 <translation id="1312298796781107732">{NUM_TABS,plural, =1{Problem auf dem Tab beheben, der deinen Browser verlangsamt}other{Problem auf den Tabs beheben, die deinen Browser verlangsamen}}</translation>
 <translation id="1312721752506309252">Erweiterter Schutz ist aktiviert</translation>
@@ -362,7 +365,6 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1386966479075994683">Tabs maximieren</translation>
 <translation id="1388253969141979417">Dürfen mein Mikrofon verwenden</translation>
 <translation id="139013308650923562">Darf auf meinem Gerät installierte Schriftarten verwenden</translation>
-<translation id="1393283411312835250">Sonne und Wolken</translation>
 <translation id="1396120028054416908">Zurück zu „<ph name="FOLDER_TITLE" />“</translation>
 <translation id="1396139853388185343">Fehler beim Einrichten des Druckers</translation>
 <translation id="1398853756734560583">Maximieren</translation>
@@ -421,7 +423,6 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1464047267926346987">Passwörter, Lesezeichen und mehr speichern</translation>
 <translation id="1465176863081977902">Audioadresse k&amp;opieren</translation>
 <translation id="146522654774760805">Passwörter und Autofill</translation>
-<translation id="1465827627707997754">Pizzascheibe</translation>
 <translation id="1467005863208369884">Diese Datei kann nicht überprüft werden, weil Safe Browsing deaktiviert ist</translation>
 <translation id="1467432559032391204">Links</translation>
 <translation id="1468571364034902819">Dieses Profil kann nicht verwendet werden</translation>
@@ -439,6 +440,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1482626744466814421">Lesezeichen für diesen Tab erstellen…</translation>
 <translation id="1482772681918035149">Passwörter bearbeiten</translation>
 <translation id="1483137792530497944">Fluss</translation>
+<translation id="1483148302144576204">Links kopieren</translation>
 <translation id="1483151333977672176">Gesendet</translation>
 <translation id="1483431819520123112">Anzeigename in Zwischenablage kopiert</translation>
 <translation id="1483493594462132177">Senden</translation>
@@ -516,12 +518,12 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1570990174567554976">Lesezeichenordner „<ph name="BOOKMARK_TITLE" />“ erstellt.</translation>
 <translation id="1571041387761170095">Keine schwachen oder wiederverwendeten Passwörter</translation>
 <translation id="1571304935088121812">Nutzernamen kopieren</translation>
+<translation id="1571371559291327711">&amp;Suchen, bearbeiten und weitere Tools</translation>
 <translation id="1571738973904005196">Tab <ph name="TAB_ORIGIN" /> ansehen</translation>
 <translation id="1572139610531470719"><ph name="WINDOW_TITLE" /> (Gast)</translation>
 <translation id="1573127087832371028">Bitte schildere das Problem</translation>
 <translation id="1573415331092567032">Diese Tastenkombination außerhalb von Chrome verwenden</translation>
 <translation id="1574335334663388774">Version <ph name="APP_VERSION" /> von <ph name="APP_NAME" /> ist bereits auf diesem Gerät installiert</translation>
-<translation id="1576594961618857597">Weißer Standardavatar</translation>
 <translation id="1578488449637163638">Dunkel</translation>
 <translation id="157931050206866263">Weitere Informationen zu Malware-Scans</translation>
 <translation id="1581962803218266616">Im Finder anzeigen</translation>
@@ -651,7 +653,6 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1709916727352927457">Passkey löschen</translation>
 <translation id="1712143791363119140">Läuft</translation>
 <translation id="1714265454085143857">Angepinnte Tabs</translation>
-<translation id="1714326320203665217">Dateien zur Annotation von Hauptknoten wurden heruntergeladen</translation>
 <translation id="1716034099915639464">Websitedaten und Berechtigungen für <ph name="SITE_NAME" /> und die auf ihr installierten Apps löschen?</translation>
 <translation id="1718835860248848330">Letzte Stunde</translation>
 <translation id="1720244237656138008">Impressionismus</translation>
@@ -792,6 +793,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1871131409931646355">Vollständiger Downloadverlauf</translation>
 <translation id="1872846000961079826">Während der Passwortänderung werden Inhalte von Passwortseiten und zugehörige Informationen an Google gesendet und können von Prüfern angesehen werden, um die Qualität dieser Funktion zu verbessern</translation>
 <translation id="1873513359268939357">Outlook-Kalender</translation>
+<translation id="1873841881061248761">Deine Organisation hat die Richtlinien aktualisiert und verlangt, dass du Chrome neu startest, um Gemini Enterprise in Chrome weiterhin zu verwenden</translation>
 <translation id="1873920700418191231">Berechtigung wieder zulassen für <ph name="WEBSITE" /></translation>
 <translation id="1874248162548993294">Dürfen beliebige Werbung zeigen</translation>
 <translation id="1874972853365565008">{NUM_TABS,plural, =1{Tab in ein anderes Fenster verschieben}other{Tabs in ein anderes Fenster verschieben}}</translation>
@@ -807,6 +809,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="188537499764410817">Hier werden die Websites angezeigt, auf denen Gemini dich anmelden kann</translation>
 <translation id="1886996562706621347">Registrierung von Websites als Standard-Handler für Protokolle zulassen (empfohlen)</translation>
 <translation id="1887210448491286312">Streamen des Tabs an „<ph name="DEVICE_NAME" />“ beenden</translation>
+<translation id="1888096615505794228">Aktivitäten prüfen</translation>
 <translation id="1888692623866312036">Gespeicherte Kompetenz</translation>
 <translation id="1890026367080681123">Zu den Einstellungen für eingebettete Inhalte gehen</translation>
 <translation id="1892453608039100484">1. Klicke unten auf <ph name="BUTTON_LABEL" />
@@ -832,7 +835,6 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1913749768968678106">Streamen, speichern und teilen</translation>
 <translation id="19147273405311768">Symbolleiste auf Standardeinstellungen zurücksetzen</translation>
 <translation id="1915307458270490472">Auflegen</translation>
-<translation id="1916502483199172559">Roter Standardavatar</translation>
 <translation id="1916770123977586577">Lade diese Seite neu, um die aktualisierten Einstellungen für diese Website zu übernehmen</translation>
 <translation id="1917766536967060661">Du verlierst dann sofort den Zugriff auf die Tabgruppe „<ph name="GROUP_NAME" />“ und <ph name="BLOCKED_MEMBER_FULL_NAME" /> (<ph name="BLOCKED_MEMBER_EMAIL" />) kann nicht mehr über Google-Dienste mit dir interagieren.</translation>
 <translation id="1918141783557917887">&amp;Kleiner</translation>
@@ -840,6 +842,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="1921544956190977703">Chrome bietet umfangreichen Schutz gegen schädliche Websites, Downloads und Erweiterungen</translation>
 <translation id="1921584744613111023"><ph name="DPI" /> dpi</translation>
 <translation id="1921600948984918136">Die Erweiterung „<ph name="NAME" />“ ist nur auf diesem Gerät gespeichert. Wenn du sie auf deinen anderen Geräten verwenden möchtest, speichere sie in deinem Konto.</translation>
+<translation id="1924725605995508501"><ph name="PORT_NAME" /> (<ph name="SERVICE_NAME" />)</translation>
 <translation id="192494336144674234">Öffnen mit</translation>
 <translation id="1925017091976104802">Zum Einfügen <ph name="MODIFIER_KEY_DESCRIPTION" /> drücken</translation>
 <translation id="1925021887439448749">Benutzerdefinierte Webadresse eingeben</translation>
@@ -954,6 +957,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="204914487372604757">Verknüpfung erstellen</translation>
 <translation id="2050339315714019657">Porträt</translation>
 <translation id="2051669996101374349">Es wird nach Möglichkeit HTTPS verwendet und du erhältst eine Warnung, bevor Websites geladen werden, die das Protokoll nicht unterstützen. Du kannst diese Einstellung nicht ändern, da das erweiterte Sicherheitsprogramm aktiviert ist.</translation>
+<translation id="2052353138844549871">Die Verwendung von Gemini Enterprise mit einem nicht verwalteten Profil wird möglicherweise nicht empfohlen</translation>
 <translation id="2052723746739622752">Gemini loslösen</translation>
 <translation id="2061366302742593739">Nichts zum Anzeigen verfügbar</translation>
 <translation id="2061589908388230480">Wenn Chromium eines deiner Passwörter bei einer öffentlichen Datenpanne findet, kann der Google Passwortmanager dir bei der Anmeldung anbieten, dein Passwort zu ändern. <ph name="BEGIN_LINK" />Weitere Informationen zur automatisierten Passwortänderung<ph name="END_LINK" /></translation>
@@ -1053,6 +1057,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2168036794078614559">Meldung gesendet</translation>
 <translation id="2168735174585029637">Tabs einen neuen transparenten Look verleihen</translation>
 <translation id="217120844667431680">Mit dem KI-Modus mehr erreichen</translation>
+<translation id="2172046302886074612">„<ph name="MODEL_CATEGORY" />“ entfernt</translation>
 <translation id="2173302385160625112">Bitte überprüfe deine Internetverbindung</translation>
 <translation id="2175384018164129879">Suchmaschinen und die Websitesuche verwalten</translation>
 <translation id="2175773164573457310">Wähle einen beliebigen Text oder ein beliebiges Bild aus, um Gemini etwas zu fragen</translation>
@@ -1153,7 +1158,6 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2270668657177045040">Eine Website und ihre Subdomains können sehen, welche ähnlichen Webanwendungen auf deinem Gerät installiert sind.</translation>
 <translation id="2271452184061378400">Hier werden deine Tabgruppen gespeichert</translation>
 <translation id="2271986192355138465">Informationen zum Installieren von Web-Apps</translation>
-<translation id="2272570998639520080">Martiniglas</translation>
 <translation id="2275352532065325930">Position der Tab-Suche</translation>
 <translation id="227763434929139750">Websites dürfen keine Bewegungs- oder Lichtsensoren verwenden</translation>
 <translation id="2278193750452754829">Erweiterungen sind auf dieser Website zulässig. Wähle den Button aus, um das Menü zu öffnen.</translation>
@@ -1181,6 +1185,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2300332192655962933">Datei ist auf der Website nicht verfügbar</translation>
 <translation id="2300383962156589922"><ph name="APP_NAME" /> anpassen und verwalten</translation>
 <translation id="2301382460326681002">Stammverzeichnis der Erweiterung ist ungültig.</translation>
+<translation id="2301564937934269788">KI verwalten, die für Funktionen wie die Schreibhilfe verwendet wird</translation>
 <translation id="2304820083631266885">Planet</translation>
 <translation id="2306794767168143227">Auf diesem Gerät in <ph name="BRAND" /> speichern</translation>
 <translation id="2309620859903500144">Diese Website darf nicht auf meine Bewegungs- oder Lichtsensoren zugreifen.</translation>
@@ -1197,6 +1202,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2327920026543055248">Zeichen <ph name="CHARACTER" /> von <ph name="TOTAL" /> eingeben</translation>
 <translation id="2328474416100889417">Alle Mitglieder verlieren dann sofort den Zugriff auf die Tabgruppe „<ph name="GROUP_NAME" />“ und alle Einladungslinks werden deaktiviert</translation>
 <translation id="2328773543844041445">Tabs automatisch maximieren, wenn der Mauszeiger darauf bewegt wird</translation>
+<translation id="232936259653692697">Du kannst Gemini beim Surfen Fragen stellen und Antworten erhalten, die auf Dateien und Diensten in deiner Organisation basieren – mit Schutz auf Unternehmensniveau</translation>
 <translation id="2330182457402792918">Dateien auswählen, die von dieser Website gelesen werden können</translation>
 <translation id="2332131598580221120">Im Store ansehen</translation>
 <translation id="2332515770639153015">Erweitertes Safe Browsing ist aktiviert</translation>
@@ -1217,6 +1223,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2348729153658512593"><ph name="WINDOW_TITLE" /> – Berechtigung angefordert. Drücke „Ctrl + Weiter“, um zu reagieren.</translation>
 <translation id="2349610121459545414">Weiterhin zulassen, dass diese Website auf deinen Standort zugreifen kann</translation>
 <translation id="2350133097354918058">Neu geladen</translation>
+<translation id="2351165193188463938">Du surfst jetzt mit Gemini Enterprise</translation>
 <translation id="2352662711729498748">&lt; 1 MB</translation>
 <translation id="2353297238722298836">Kamera- und Mikrofonnutzung zulässig</translation>
 <translation id="2353682139907904963">Neue Erweiterungen an die Symbolleiste anpinnen</translation>
@@ -1264,6 +1271,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2408955596600435184">PIN eingeben</translation>
 <translation id="2409709393952490731">Smartphone oder Tablet verwenden</translation>
 <translation id="2410940059315936967">Auf einer Website, die du besuchst, können Inhalte von anderen Websites eingebettet sein, z. B. Bilder, Werbung und Text. Cookies, die von diesen anderen Websites gesetzt werden, werden als Drittanbieter-Cookies bezeichnet.</translation>
+<translation id="2412885537108786454">{NUM_TABS,plural, =1{Fokus auf 1 Tab}other{Fokus auf # Tabs}}</translation>
 <translation id="2413009156320833859">Mit Erweiterungen aus dem <ph name="BEGIN_LINK1" />Chrome Web Store<ph name="END_LINK1" /> kannst du deinen Browser noch weiter personalisieren.</translation>
 <translation id="2414159296888870200">Suche nach <ph name="MODULE_TITLE" /> fortsetzen</translation>
 <translation id="2414886740292270097">Dunkel</translation>
@@ -1374,6 +1382,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2519517390894391510">Name des Zertifikats</translation>
 <translation id="2520644704042891903">Warten auf verfügbaren Socket...</translation>
 <translation id="2522757085249311407">Bluetooth-Geräten in der Nähe erlauben, dieses Gerät zu finden und sich mit ihm zu verbinden.</translation>
+<translation id="2523048609826818526">Schreiben für allgemeine Zwecke</translation>
 <translation id="2523184218357549926">URLs der von dir besuchten Seiten werden an Google gesendet</translation>
 <translation id="252513908494776481">Frage zu diesem Tab stellen</translation>
 <translation id="2525746158911982776">Das Update ist fehlgeschlagen, weil im System nicht genügend Speicherplatz vorhanden ist.</translation>
@@ -1384,6 +1393,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2528487766183344810">Entsperre <ph name="TOKEN_NAME" />, um das Clientzertifikat zu exportieren.</translation>
 <translation id="2532198298278778531">Sicheres DNS in den Chrome OS Flex-Einstellungen verwalten</translation>
 <translation id="253434972992662860">&amp;Anhalten</translation>
+<translation id="2534439599863644240">Serieller Port</translation>
 <translation id="253498598929009420">Die Website kann dann den Bildschirminhalt sehen</translation>
 <translation id="253557089021624350">Keepalive-Zahl</translation>
 <translation id="2537395079978992874"><ph name="ORIGIN" /> kann die folgenden Dateien und Ordner lesen und bearbeiten</translation>
@@ -1395,6 +1405,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2543780089903485983">{NUM_SUB_APP_INSTALLS,plural, =1{Für die App <ph name="APP_NAME" /> erteilte Berechtigungen werden auch auf diese App angewendet. <ph name="MANAGE_LINK" />}other{Für die App <ph name="APP_NAME" /> erteilte Berechtigungen werden auch auf diese Apps angewendet. <ph name="MANAGE_LINK" />}}</translation>
 <translation id="2546302722632337735">Websites dürfen keine Kennungen verwenden, um geschützte Inhalte wiederzugeben</translation>
 <translation id="2548347166720081527"><ph name="PERMISSION" /> zugelassen</translation>
+<translation id="2549960622681003635">{COUNT,plural, =1{1 weiteren Tab anzeigen}other{# weitere Tabs anzeigen}}</translation>
 <translation id="2549985041256363841">Aufnahme starten</translation>
 <translation id="2550212893339833758">Swap-Speicher</translation>
 <translation id="2550596535588364872">Zulassen, dass <ph name="EXTENSION_NAME" /> <ph name="FILE_NAME" /> öffnet?</translation>
@@ -1416,6 +1427,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2575502321843437554">Nicht ansprechend genug</translation>
 <translation id="2575713839157415345">{YEARS,plural, =1{Dieses Gerät wird für ein Jahr gespeichert und du kannst dich das nächste Mal ohne einen Code verbinden. Dies wird von deinem Administrator festgelegt.}other{Dieses Gerät wird für {YEARS} Jahre gespeichert und du kannst dich das nächste Mal ohne einen Code verbinden. Dies wird von deinem Administrator festgelegt.}}</translation>
 <translation id="2577981599306533385"><ph name="MEMBER_FULL_NAME" /> (<ph name="EMAIL" />) verliert dann sofort den Zugriff auf die Tabgruppe „<ph name="GROUP_NAME" />“ und kann nicht mehr über Google-Dienste mit dir interagieren.</translation>
+<translation id="2579341115189727508">Hilft Websites beim Zusammenfassen, Korrekturlesen, Erstellen von Untertiteln und mehr</translation>
 <translation id="2580889980133367162"><ph name="HOST" /> immer das Herunterladen mehrerer Dateien gestatten</translation>
 <translation id="2583877283803564049">An Symbolleiste anpinnen</translation>
 <translation id="2583905535229480958">Jedes intelligentes Kartenlesegerät</translation>
@@ -1436,6 +1448,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2610374175948698697">Können Dateien und Ordner auf meinem Gerät ansehen</translation>
 <translation id="2610780100389066815">Microsoft-Vertrauenslistensignatur</translation>
 <translation id="2611885296070244383">Mikrofon (intern)</translation>
+<translation id="2612346259364350954">Seiteninhalt verwenden, um markierten Text zu erklären</translation>
 <translation id="2612676031748830579">Kartennummer</translation>
 <translation id="261305050785128654">Gib für Websites an, welche Sprachen du sprichst. Sofern möglich, werden Inhalte in diesen Sprachen angezeigt.</translation>
 <translation id="2613210758071148851">Keine Erweiterungen auf <ph name="RESTRICTED_SITE" /> zulassen</translation>
@@ -1472,10 +1485,10 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2637852492915204064">Tab-Suche schließen</translation>
 <translation id="263796568413910992"><ph name="SEARCH_ENGINE_NAME" /> fragen oder URL eingeben</translation>
 <translation id="2640299212685523844">GTK verwenden</translation>
-<translation id="2642111877055905627">Fußball</translation>
 <translation id="2642206811783203764">Immer auf <ph name="SITE_NAME" /></translation>
 <translation id="2643379881528582459">Sollte Chromium eines deiner Passwörter bei einer öffentlichen Datenpanne finden, wird dir angeboten, dein Passwort zu ändern, sofern du in deinem Konto angemeldet bist</translation>
 <translation id="2643698698624765890">Klicke zum Verwalten deiner Erweiterungen im Menü „Fenster“ auf „Erweiterungen“.</translation>
+<translation id="2643831649507982404"><ph name="BEGIN_BOLD" />Damit du relevantere Antworten erhältst, werden Tabs mit Gemini geteilt.<ph name="END_BOLD" /> Google verwendet die Inhalte und URLs geteilter Tabs. Dein aktueller Tab wird in neuen Chats geteilt. Du kannst diese Einstellung jederzeit ändern.</translation>
 <translation id="2643967675101729581">Enddatum:</translation>
 <translation id="2645047101481282803">Das Gerät wird von <ph name="PROFILE_NAME" /> verwaltet</translation>
 <translation id="2645388244376970260">Dieser Tab wird auf „<ph name="DEVICE_NAME" />“ gestreamt</translation>
@@ -1613,6 +1626,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2785975315093449168">GTK</translation>
 <translation id="2787354132612937472">—</translation>
 <translation id="2788135150614412178">+</translation>
+<translation id="2790090628764536480">Damit du relevantere Antworten erhältst, werden Tabs mit Gemini geteilt. Google verwendet die Inhalte und URLs geteilter Tabs. Dein aktueller Tab wird in neuen Chats geteilt. Du kannst diese Einstellung jederzeit ändern. Die Daten deiner Organisation bleiben privat und geschützt. Sie werden nicht zur Verbesserung generativer KI-Modelle verwendet.</translation>
 <translation id="2790112944253231361">Tab wurde geändert</translation>
 <translation id="2794977172822818797">Aktuelle Websites hinzufügen</translation>
 <translation id="2795716239552913152">Websites verwenden deinen Standort normalerweise für relevante Funktionen oder Informationen, wie etwa Lokalnachrichten oder Geschäfte in deiner Nähe</translation>
@@ -1663,8 +1677,10 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="284581348330507117">Erstelle unterschiedliche Passwörter</translation>
 <translation id="284884486564166077">Mit Lens in einem Bild suchen</translation>
 <translation id="284970761985428403"><ph name="ASCII_NAME" /> (<ph name="UNICODE_NAME" />)</translation>
+<translation id="2849926636739429924">Weitere Optionen für „<ph name="TAB_GROUP_NAME" />“</translation>
 <translation id="285033512555869047">Geschlossen</translation>
 <translation id="2851291081585704741">Du bist offline</translation>
+<translation id="2851527955600412545">Deine Organisation hat die Richtlinien für Gemini Enterprise in Chrome aktualisiert. Dein Chatverlauf wird möglicherweise nicht übernommen.</translation>
 <translation id="285237063405807022">(wird geladen)</translation>
 <translation id="2853121255651601031">Passwort gespeichert</translation>
 <translation id="2855243985454069333">Löscht den Verlauf auf allen synchronisierten Geräten</translation>
@@ -1716,6 +1732,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="290415756080113152">Websites dürfen nicht nach für dein Gerät zugänglichen Druckern suchen oder diese verwenden</translation>
 <translation id="2904506722835398619">Anmeldung und Synchronisierung erforderlich</translation>
 <translation id="2907619724991574506">"Beim Start"-URLs</translation>
+<translation id="2909334296570021569">Tabgruppe öffnen</translation>
 <translation id="2909487040556589351">Chrome für dein Mobilgerät herunterladen</translation>
 <translation id="2910678330803525229">Du kannst jetzt lossurfen</translation>
 <translation id="2912247081180973411">Fenster schließen</translation>
@@ -1763,6 +1780,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2964387589834028666">Begeistert</translation>
 <translation id="2966705348606485669">Weitere Optionen für den Lesezeichenordner „<ph name="FOLDER_TITLE" />“</translation>
 <translation id="2967926928600500959">Für URLs, die mit diesen Regeln übereinstimmen, wird beim Öffnen ein bestimmter Browser erzwungen.</translation>
+<translation id="2968862786921219863"><ph name="CONTEXT" /> – <ph name="VALUE" /></translation>
 <translation id="2969411787010981955">Daten wurden in den ausgewählten Speicherort exportiert</translation>
 <translation id="2970982365449313350">Chrome mit diesem Google-Konto</translation>
 <translation id="2972557485845626008">Firmware</translation>
@@ -1782,6 +1800,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="2985476671756533899">{NUM_SUB_APPS,plural, =1{<ph name="APP_NAME" /> hat eine App deinstalliert}other{<ph name="APP_NAME" /> hat # Apps deinstalliert}}</translation>
 <translation id="2988018669686457659">Verfügbarer Renderer</translation>
 <translation id="2988328607561082373">Du verwendest keine Passwörter mehrfach</translation>
+<translation id="298928587890404307">Liefert die wichtigsten Punkte, eine kurze Zusammenfassung oder eine Überschrift</translation>
 <translation id="2989523299700148168">Kürzlich besucht</translation>
 <translation id="2989786307324390836">DER-verschlüsselte Binärdatei, Einzelzertifikat</translation>
 <translation id="2990583317361835189">Websites dürfen keine Bewegungssensoren verwenden</translation>
@@ -1843,6 +1862,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="304169924727249890">Tabgruppe mit <ph name="OWNER_FIRST_NAME" /> beitreten</translation>
 <translation id="3043016484125065343">Melde dich an, um deine Lesezeichen zu sehen</translation>
 <translation id="3043581297103810752">Von <ph name="ORIGIN" /></translation>
+<translation id="3043977478651331629">Optionen für <ph name="SECTION_NAME" /></translation>
 <translation id="3044066905368192931">Mit KI optimieren</translation>
 <translation id="3045447014237878114">Diese Website hat automatisch mehrere Dateien heruntergeladen</translation>
 <translation id="304644035656848980">Mikrofon-Audiovorschau</translation>
@@ -1859,6 +1879,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3057938290530993634">Halte deine am häufigsten besuchten Websites gedrückt, um sie anzupinnen und so beim nächsten Mal leichter darauf zugreifen zu können</translation>
 <translation id="3058498974290601450">Du kannst die Synchronisierung jederzeit in den Einstellungen aktivieren</translation>
 <translation id="3060694926634506594">Skills</translation>
+<translation id="3061501546390656547">Zusammenfassen</translation>
 <translation id="306166624240243643">Aktualisierung des Namens und der URL überprüfen</translation>
 <translation id="3062037978804523418"><ph name="TASK_TITLE" />: Wenn du nicht bald antwortest, stoppt Gemini die Bearbeitung dieser Aufgabe, um den Akku zu schonen.</translation>
 <translation id="3062655045399308513">Browserdaten löschen...</translation>
@@ -1918,12 +1939,12 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3124950826511066429">Einstellungen, die sich auf die Funktionsweise von Autofill für verschiedene Arten von Informationen auswirken</translation>
 <translation id="3125361247594231799">Für das nächste Mal anpinnen</translation>
 <translation id="3129173833825111527">Linker Rand</translation>
+<translation id="3130976918283115695">Amtliche Ausweise, Reisepässe und Führerscheine</translation>
 <translation id="3132896062549112541">Regel</translation>
 <translation id="3132996321662585180">Täglich aktualisieren</translation>
 <translation id="3134312457920437826">Die Erweiterung kann nicht installiert werden, da sie eine nicht unterstützte Manifestversion verwendet.</translation>
 <translation id="3134393957315651797">Wähle den Teststatus für den Test „<ph name="EXPERIMENT_NAME" />“ aus. Testbeschreibung: <ph name="EXPERIMENT_DESCRIPTION" /></translation>
 <translation id="3134822828309700120">Anderen Gemini-Apps Remote-Browsing von jedem Gerät aus erlauben</translation>
-<translation id="3139925690611372679">Gelber Standardavatar</translation>
 <translation id="314095642664111744">Fokus deaktivieren</translation>
 <translation id="3141093262818886744">Trotzdem öffnen</translation>
 <translation id="3141318088920353606">Jetzt sprechen…</translation>
@@ -1950,6 +1971,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3163085718713826852">Passwort für Zertifikat eingeben</translation>
 <translation id="3163201441334626963">Unbekanntes Produkt <ph name="PRODUCT_ID" /> von Anbieter <ph name="VENDOR_ID" /></translation>
 <translation id="3164329792803560526">Tab wird mit <ph name="APP_NAME" /> geteilt</translation>
+<translation id="3164924738522238507">Privat, geschäftlich und mehr</translation>
 <translation id="316542773973815724">Navigation</translation>
 <translation id="3166256634240273583">Du kannst die Google Suche direkt über die Adressleiste deines Browsers und beim Öffnen eines neuen Tabs nutzen.</translation>
 <translation id="3166443275568926403">Leistung und Akkustatus</translation>
@@ -2005,7 +2027,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3222066309010235055">Vorab rendern: <ph name="PRERENDER_CONTENTS_NAME" /></translation>
 <translation id="3223109931751684474">Zugriff auf deine Passkeys auf diesem Gerät entfernen</translation>
 <translation id="3224803532980286809">Google sieht nur, was für dich sichtbar ist</translation>
-<translation id="3225084153129302039">Lila Standardavatar</translation>
+<translation id="3225741048815287955"><ph name="BEGIN_BOLD_1" />Damit du relevantere Antworten erhältst, werden Tabs mit Gemini geteilt.<ph name="END_BOLD_1" /> Google verwendet die Inhalte und URLs geteilter Tabs. Dein aktueller Tab wird in neuen Chats geteilt. Du kannst diese Einstellung jederzeit ändern. <ph name="BEGIN_BOLD_2" />Die Daten deiner Organisation bleiben privat und geschützt.<ph name="END_BOLD_2" /> Sie werden nicht zur Verbesserung generativer KI-Modelle verwendet.</translation>
 <translation id="3226249862705569834">Verwendete Sensoren</translation>
 <translation id="3227137524299004712">Mikrofon</translation>
 <translation id="3227701057281907159">Patchen</translation>
@@ -2013,6 +2035,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3228985231489269630">{NUM_EXTENSIONS,plural, =1{Entferne sie oder ersetze sie durch ähnliche Erweiterungen aus dem <ph name="BEGIN_LINK" />Chrome Web Store<ph name="END_LINK" />.}other{Entferne sie oder ersetze sie durch ähnliche Erweiterungen aus dem <ph name="BEGIN_LINK" />Chrome Web Store<ph name="END_LINK" />}}</translation>
 <translation id="3229254977651514276">Bitte überprüfe das Datum</translation>
 <translation id="3232168089952388105">Informationen zu deinem Gerät teilen?</translation>
+<translation id="3232217591415188687">Die Skill-Galerie in Chrome wird für Gemini Enterprise derzeit nicht unterstützt. In der Gemini Enterprise App kannst du aber weiterhin Skills erstellen und die von deiner Organisation verwalteten Skills verwenden.</translation>
 <translation id="323251815203765852">Kreativ</translation>
 <translation id="323262942975422760">Weitere Optionen zum Bearbeiten oder Löschen von „<ph name="ENTITY_INSTANCE_LABEL" />, <ph name="ENTITY_INSTANCE_SUBLABEL" />“</translation>
 <translation id="3233577317461669428">Kein anderes Gerät gefunden</translation>
@@ -2061,6 +2084,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3270965368676314374">Fotos, Musik und andere Medien auf deinem Computer lesen, ändern und löschen</translation>
 <translation id="3275464924531706548"><ph name="HEADER" /> minimieren</translation>
 <translation id="3275778913554317645">In neuem Fenster öffnen</translation>
+<translation id="3277325180914877290">Text vergrößern</translation>
 <translation id="3280237271814976245">Speichern &amp;unter...</translation>
 <translation id="3280243678470289153">In Chrome bleiben</translation>
 <translation id="3282210178675490297">Tab wird mit <ph name="APP_NAME" /> geteilt</translation>
@@ -2180,6 +2204,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3402255108239926910">Avatar auswählen</translation>
 <translation id="3402276740728396499">Gestapelte Tabs anzeigen</translation>
 <translation id="340282674066624"><ph name="DOWNLOAD_RECEIVED" />, <ph name="TIME_LEFT" /></translation>
+<translation id="3402919263942402995">Die Skill-Galerie in Chrome wird für Gemini Enterprise derzeit nicht unterstützt. In der <ph name="BEGIN_LINK" />Gemini Enterprise App<ph name="END_LINK" /> kannst du aber weiterhin Skills erstellen und die von deiner Organisation verwalteten Skills verwenden.</translation>
 <translation id="3404065873681873169">Für diese Website sind keine Passwörter gespeichert</translation>
 <translation id="3405664148539009465">Schriftarten anpassen</translation>
 <translation id="3405763860805964263">...</translation>
@@ -2215,7 +2240,6 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3436118221454753036">Im KI-Modus fragen</translation>
 <translation id="3437397693214267762">Outlook-Kalender sowie SharePoint- und OneDrive-Dateien aufrufen</translation>
 <translation id="3437494162908353428">Entwicklertools sind für diese URL nicht zulässig.</translation>
-<translation id="3438633801274389918">Ninja</translation>
 <translation id="3439153939049640737"><ph name="HOST" /> immer Zugriff auf dein Mikrofon gestatten</translation>
 <translation id="3439970425423980614">PDF-Vorschau wird geöffnet...</translation>
 <translation id="3440478087746699229">Intern</translation>
@@ -2297,6 +2321,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3526034519184079374">Daten der Website können nicht gelesen oder geändert werden</translation>
 <translation id="3527085408025491307">Ordner</translation>
 <translation id="3527473647192919613">Neues isoliertes Fenster</translation>
+<translation id="3527740693434122323">Kredit- und Debitkarten, IBANs und Kundenkarten</translation>
 <translation id="3528498924003805721">Verknüpfungsziele</translation>
 <translation id="35296112145429559">Scrollbuttons anpinnen</translation>
 <translation id="3530919970074558307">Fokus auf Gruppe aufheben</translation>
@@ -2395,12 +2420,14 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3624583033347146597">Einstellungen für Cookies von Drittanbietern festlegen</translation>
 <translation id="3627588569887975815">Link in Inko&amp;gnito-Fenster öffnen</translation>
 <translation id="3627671146180677314">Verlängerungszeit für Netscape-Zertifikate</translation>
+<translation id="3628853654317797767">Seiteninhalt wird abgerufen</translation>
 <translation id="3629630597033136279">Deaktiviert • Für diese Erweiterung wurden keine Informationen zum Umgang mit dem Datenschutz veröffentlicht, wie z. B. Informationen darüber, wie Daten erhoben und verwendet werden</translation>
 <translation id="3629657562876345602">Wichtige Informationen lesen</translation>
 <translation id="3629664892718440872">Auswahl speichern</translation>
 <translation id="3630132874740063857">Mein Smartphone</translation>
 <translation id="3633492436029262388">Wenn du auf allen deinen Geräten auf deine Passwörter, Lesezeichen und andere Daten zugreifen möchtest, speichere sie in deinem Google-Konto</translation>
 <translation id="3633759325857031264">HDMI-Gerät</translation>
+<translation id="3634271025780115616">On-Device-KI deaktivieren?</translation>
 <translation id="3634652306074934350">Berechtigungsanfrage abgelaufen</translation>
 <translation id="3635353578505343390">Feedback an Google senden</translation>
 <translation id="3636538438330991674">Bestimme selbst, mit welchen Apps Gemini eine Verbindung herstellt</translation>
@@ -2522,6 +2549,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3745306754941902605">Küche</translation>
 <translation id="3748424433435232460">Auf diesem Gerät ist bereits ein Passwort für dieses Konto gespeichert</translation>
 <translation id="3748466028423001972">Mit unterer Ansicht tauschen</translation>
+<translation id="3750406842345107892">Der Inhalt und die URL der aktuellen Seite sowie der markierte Text werden an Google gesendet, um eine Erklärung zu erstellen</translation>
 <translation id="3752115502500640407">Kopie deines Passworts für <ph name="WEBSITE" /> teilen</translation>
 <translation id="3753412199586870466">Seitenleiste öffnen</translation>
 <translation id="375636864092143889">Die Website verwendet dein Mikrofon</translation>
@@ -2551,6 +2579,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3771721161825963003">Tabs vertikal anzeigen</translation>
 <translation id="3771851622616482156">Du wirst von dieser Website abgemeldet, auch in offenen Tabs</translation>
 <translation id="3772951945682043324">Keine kürzlich geschlossenen Tabs</translation>
+<translation id="3775389358290351377">Anbieter wechseln (Tab-Taste)</translation>
 <translation id="3775432569830822555">SSL-Serverzertifikat</translation>
 <translation id="3776508619697147021">Websites dürfen nachfragen, ob sie automatisch mehrere Dateien herunterladen dürfen</translation>
 <translation id="3776796446459804932">Diese Erweiterung verletzt die Chrome Web Store-Richtlinien.</translation>
@@ -2565,6 +2594,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3786890785076278600">Statische Zeile</translation>
 <translation id="3787434344076711519">Auf Übersetzung warten…</translation>
 <translation id="3789432704615470433">SharePoint- und OneDrive-Dateien</translation>
+<translation id="3789493399245366422">Vollbildmodus, Vollbildansicht, ganzer Bildschirm, maximieren, bildschirmfüllend, Symbolleiste ausblenden, Präsentation, Präsentationsmodus, F11</translation>
 <translation id="3789841737615482174">Installieren</translation>
 <translation id="3790417903123637354">Ein Fehler ist aufgetreten. Versuche es später noch einmal.</translation>
 <translation id="379082410132524484">Deine Karte ist abgelaufen.</translation>
@@ -2597,6 +2627,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3810593934879994994"><ph name="ORIGIN" /> kann Dateien in den folgenden Ordnern lesen</translation>
 <translation id="3810770279996899697">Der Passwortmanager benötigt Zugriff auf den macOS-Schlüsselbund</translation>
 <translation id="3810973564298564668">Verwalten</translation>
+<translation id="3811424142236602772">Du kannst mit Gemini surfen. Gemini wurde von <ph name="DOMAIN" /> für die Arbeit eingerichtet. Du hast die Möglichkeit, beim Surfen Fragen zu stellen, indem du Tabs als Kontext teilst, und erhältst Antworten, die auf den Dateien und Diensten deiner Organisation basieren.</translation>
 <translation id="3812525830114410218">Ungültiges Zertifikat</translation>
 <translation id="3813296892522778813">Wenn du keine Ergebnisse erhältst, <ph name="BEGIN_LINK_CHROMIUM" />rufe die Google Chrome-Hilfe auf<ph name="END_LINK_CHROMIUM" /></translation>
 <translation id="3815509884387832993">Diese Seite lässt sich über die KI-Wiedergabe wie ein Podcast anhören. Verwende dazu den Button „KI-Wiedergabe aktivieren“ in der Symbolleiste des Lesemodus.</translation>
@@ -2635,6 +2666,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3850989673553106152">Passwort geändert</translation>
 <translation id="3851428669031642514">Unsichere Skripts laden</translation>
 <translation id="3851464569313827017"><ph name="SITE_ETLD_PLUS_ONE" /> bettet Inhalte aus <ph name="IFRAME_ETLD_PLUS_ONE" /> ein</translation>
+<translation id="385245682397782972">Du findest alle deine Tabgruppen über den Button „Tab-Suche“ in der vertikalen Tableiste</translation>
 <translation id="3854348409770521214">Ölmalerei</translation>
 <translation id="3854976556788175030">Ausgabefach ist voll</translation>
 <translation id="3855441664322950881">Erweiterung packen</translation>
@@ -2672,6 +2704,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3893268973182382220">Fehler beim Abrufen des Bereichs</translation>
 <translation id="3893536212201235195">Einstellungen für Bedienungshilfen lesen und ändern</translation>
 <translation id="3893858854379998374">Wenn du neue Lesezeichen in deinem Konto speichern möchtest, lösche deine nicht verwendeten Lesezeichen</translation>
+<translation id="3893902465710154528">KI-Modelle auf diesem Gerät</translation>
 <translation id="3894427358181296146">Ordner hinzufügen</translation>
 <translation id="389521680295183045">Websites dürfen nachfragen, ob sie Informationen zu meiner aktiven Nutzung dieses Geräts abrufen dürfen</translation>
 <translation id="3898327728850887246"><ph name="SITE_NAME" /> möchte: <ph name="FIRST_PERMISSION" /> und <ph name="SECOND_PERMISSION" /></translation>
@@ -2705,6 +2738,7 @@ Du kannst deine Passwörter jederzeit im <ph name="GOOGLE_PASSWORD_MANAGER" /> p
 <translation id="3928570707778085600">Änderungen an "<ph name="FILE_OR_FOLDER_NAME" />" speichern?</translation>
 <translation id="3928659086758780856">Tinte fast leer</translation>
 <translation id="3929426037718431833">Diese Erweiterungen können Daten dieser Website abrufen und verändern.</translation>
+<translation id="3930298488600685734">Hilft beim Entwerfen, Umformulieren und Organisieren von Text auf Websites, die diese Funktion verwenden</translation>
 <translation id="3930737994424905957">Suche nach Geräten läuft</translation>
 <translation id="3930968231047618417">Hintergrundfarbe</translation>
 <translation id="3932356525934356570"><ph name="EXTENSION_NAME" /> anpinnen</translation>
@@ -2796,7 +2830,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4034824040120875894">Drucker</translation>
 <translation id="4035758313003622889">&amp;Taskmanager</translation>
 <translation id="4035877632587724847">Nicht zulassen</translation>
-<translation id="4037084878352560732">Pferd</translation>
 <translation id="4040041015953651705">Ausgangssprache</translation>
 <translation id="4040854068229263729">&amp;Aus Wörterbuch entfernen</translation>
 <translation id="4042863763121826131">{NUM_PAGES,plural, =1{Seite verlassen}other{Seiten verlassen}}</translation>
@@ -2886,6 +2919,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4156297721709710037"><ph name="WINDOW_TITLE" /> – Ansicht links</translation>
 <translation id="4156532396656021084">Suchmaschinen und Kürzel &amp;verwalten</translation>
 <translation id="4157869833395312646">Microsoft Server Gated Cryptography</translation>
+<translation id="4165077084524712774">Weitere Tools</translation>
 <translation id="4165986682804962316">Website-Einstellungen</translation>
 <translation id="4167924027691268367">Weitere Aktionen für das Textkürzel „<ph name="SHORTCUT_TITLE" />“</translation>
 <translation id="4168651806173792090"><ph name="NETWORK_NAME" /> mit den Endziffern <ph name="LAST_FOUR_DIGITS" /></translation>
@@ -2917,8 +2951,8 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4202536110335087135">Jetzt ausprobieren</translation>
 <translation id="4203065553461038553">Dateiname oder Speicherort zu lang</translation>
 <translation id="4203769790323223880">Kameranutzung nicht zulässig</translation>
+<translation id="4203999225629028925">On-Device-KI verwenden</translation>
 <translation id="4204415812590935863">Design kann momentan nicht erstellt werden.</translation>
-<translation id="4206144641569145248">Außerirdischer</translation>
 <translation id="4206323443866416204">Feedbackbericht</translation>
 <translation id="4206585797409671301">Dürfen Anfragen anzeigen</translation>
 <translation id="4207638506590582629"><ph name="DEVICE_NAME" /> (<ph name="LAST_ACTIVE_TIME" />)</translation>
@@ -2928,7 +2962,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4209251085232852247">Deaktiviert</translation>
 <translation id="4210380525132844778">Grund: <ph name="RULE" /> wurde in der Liste „<ph name="LIST_NAME" />“ gefunden.</translation>
 <translation id="4210428686880035809">Link in Ansicht links öffnen</translation>
-<translation id="4211362364312260125">Hauptmarkierung auf Webseiten für Hilfstechnologien identifizieren</translation>
 <translation id="42126664696688958">Exportieren</translation>
 <translation id="4213540068152645535">Passwort konnte nicht geändert werden</translation>
 <translation id="42137655013211669">Der Zugriff auf diese Ressource wurde vom Server nicht zugelassen.</translation>
@@ -2938,6 +2971,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4216511743389425832">Diese Seite anhören</translation>
 <translation id="4218081191298393750">Klicke auf das Lautsprechersymbol, um diesen Tab stummzuschalten</translation>
 <translation id="4220157655212610908">Externen Sicherheitsschlüssel verwenden</translation>
+<translation id="4222217401873406622">Schneller und kompakter als die Funktion für allgemeine Texte</translation>
 <translation id="4222917615373664617">Preis-Tracking ist aktiviert. Aktueller Preis: <ph name="CURRENT_PRICE" />.</translation>
 <translation id="4223404254440398437">Mikrofonnutzung nicht zulässig</translation>
 <translation id="4224541845943007092">Tastatureingaben aus der Adressleiste lesen und speichern</translation>
@@ -2949,6 +2983,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4230659518013393045">Der Seitentitel, die URL und der Inhalt deines aktuellen Tabs werden mit Google geteilt, um dir relevantere Antworten zu bieten. Du kannst beim Surfen Tabs hinzufügen oder entfernen.</translation>
 <translation id="4232376164796433044">Passwörter und Autofill</translation>
 <translation id="4235200303672858594">Gesamten Bildschirm</translation>
+<translation id="4235638340861052804">Hier findest du alle deine Tabgruppen in der Tab-Suche</translation>
 <translation id="4236163961381003811">Mehr Erweiterungen entdecken</translation>
 <translation id="4241140145060464825">App-Inhalte</translation>
 <translation id="4242245038391716252">Von Erweiterung heruntergeladen: &lt;a href="<ph name="URL" />"&gt;<ph name="EXTENSION" />&lt;/a&gt;</translation>
@@ -3010,6 +3045,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="429530814437327574">Gestapelte Tabs anzeigen</translation>
 <translation id="4296632172536745000">Dein ursprüngliches Passwort für diese Website wurde in einer öffentlichen Datenpanne gefunden. Am <ph name="DATE" /> hast du den <ph name="BRAND" /> gebeten, dein Passwort automatisch zu ändern.</translation>
 <translation id="42981349822642051">Maximieren</translation>
+<translation id="4298381759837744019">In den Einstellungen nach „<ph name="QUERY" />“ suchen</translation>
 <translation id="4298660926525614540">Namen von Wechselmedien</translation>
 <translation id="4299022904780065004">Neues &amp;Inkognitofenster</translation>
 <translation id="4301231341924904092">Passwort ändern lassen</translation>
@@ -3030,6 +3066,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4312866146174492540">Blockieren (Standard)</translation>
 <translation id="4316850752623536204">Website des Entwicklers</translation>
 <translation id="4319441675152393296">Klicke auf das Symbol dieser Erweiterung, um das Abrufen und Ändern von Daten auf <ph name="HOST" /> zu erlauben</translation>
+<translation id="4320177379694898372">Keine Internetverbindung</translation>
 <translation id="432160826079505197">„<ph name="FILE_NAME" />“ in Finder anzeigen</translation>
 <translation id="4322394346347055525">Andere Tabs schließen</translation>
 <translation id="4322400254469690320">Du findest <ph name="FILENAME" /> im Ordner „<ph name="FEATURE_NAME" />“</translation>
@@ -3172,7 +3209,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4472533928615930332">Bild <ph name="INDEX" /> von <ph name="SUBJECT" /> wurde im Stil „<ph name="STYLE" />“ generiert</translation>
 <translation id="4472575034687746823">Jetzt starten</translation>
 <translation id="4474155171896946103">Alle Tabs als Lesezeichen speichern...</translation>
-<translation id="4476590490540813026">Athletin</translation>
 <translation id="4476659815936224889">Du kannst eine QR-Scanner-App oder bestimmte Kamera-Apps auf deinem Smartphone verwenden, um diesen Code zu scannen.</translation>
 <translation id="4477015793815781985">Verwende Strg, Alt oder ⌘</translation>
 <translation id="4478161224666880173">Du kannst dein <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" />-Konto auf dieser Website verwenden. Melde dich bei <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> an, um fortzufahren.</translation>
@@ -3180,6 +3216,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4479424953165245642">Kioskanwendungen verwalten</translation>
 <translation id="4481467543947557978">Service Worker</translation>
 <translation id="4482990632723642375">Kürzlich geschlossener Tab</translation>
+<translation id="4487416356987296988">In Google Wallet kannst du deine <ph name="BEGIN_LINK1" />Daten- und Datenschutzeinstellungen<ph name="END_LINK1" /> anpassen oder <ph name="BEGIN_LINK2" />Zahlungsmethoden<ph name="END_LINK2" /> sowie <ph name="BEGIN_LINK3" />Karten/Tickets<ph name="END_LINK3" /> verwalten</translation>
 <translation id="4488257340342212116">Dürfen meine Kamera verwenden</translation>
 <translation id="4490798467014431984">Erweiterungen sind auf dieser Website nicht erlaubt</translation>
 <translation id="4492265221907525667">Melde dich an, um diese neue experimentelle Funktion zu verwenden.</translation>
@@ -3189,6 +3226,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4500055235123625757">Gemini kann Fragen zu Videos oder Audioinhalten beantworten, die du auf <ph name="LINK_BEGIN" />bestimmten Websites<ph name="LINK_END" /> abgespielt hast.</translation>
 <translation id="4500647907053779331">Auswahl auf <ph name="LANGUAGE" /> überse&amp;tzen</translation>
 <translation id="4502477450742595012">Klicke mit der rechten Maustaste auf einen Tab und wähle „Tab neuer Gruppe hinzufügen“ aus</translation>
+<translation id="450300557121092531">Tabs nach Gerät</translation>
 <translation id="4503362512377701151">Du siehst deine zuletzt verwendeten Tabgruppen, damit du leichter dort weitermachen kannst, wo du aufgehört hast.
         <ph name="BREAK" />
         <ph name="BREAK" />
@@ -3224,7 +3262,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4540780316273593836">Ein Problem ist aufgetreten</translation>
 <translation id="4541396589393395475">Diese Funktion wurde von deiner Organisation deaktiviert</translation>
 <translation id="4542520061254486227">Deine Daten auf <ph name="WEBSITE_1" /> und <ph name="WEBSITE_2" /> lesen</translation>
-<translation id="4544174279960331769">Blauer Standardavatar</translation>
 <translation id="4545028762441890696">Akzeptiere die neuen Berechtigungen, um die Erweiterung wieder zu aktivieren:</translation>
 <translation id="4545759655004063573">Speichern aufgrund unzureichender Berechtigungen nicht möglich. Wähle bitte einen anderen Speicherort aus.</translation>
 <translation id="4549791035683739768">Auf deinem Sicherheitsschlüssel sind keine Fingerabdrücke gespeichert</translation>
@@ -3232,6 +3269,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4550926046134589611">Einige unterstützte Links werden weiterhin in <ph name="APP_NAME" /> geöffnet.</translation>
 <translation id="4551379727767354516">Meine letzten KI-Designs</translation>
 <translation id="4551763574344810652">"<ph name="MODIFIER_KEY_DESCRIPTION" />" drücken, um Aktion rückgängig zu machen</translation>
+<translation id="4552721860956824254">Stumm geschaltet</translation>
 <translation id="4553807334824079753">Eine neue Version dieser App ist erforderlich</translation>
 <translation id="4555769855065597957">Schatten</translation>
 <translation id="4556072422434361369"><ph name="SENDER_NAME" /> hat ein Passwort für <ph name="WEBSITE_NAME" /> freigegeben. Du kannst es im Anmeldeformular verwenden.</translation>
@@ -3241,6 +3279,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4562155266774382038">Vorschlag ablehnen</translation>
 <translation id="4563883094055457792">Geteilte Ansicht w&amp;iederherstellen</translation>
 <translation id="456449593072900590">Beim Beenden löschen</translation>
+<translation id="4564636746145660922">Prüfe deine Verbindung und versuch es noch einmal.</translation>
 <translation id="4565377596337484307">Passwort ausblenden</translation>
 <translation id="4565465014351935093">Nur auf der Seite „Neuer Tab“ anzeigen</translation>
 <translation id="4566417217121906555">Mikrofon stummschalten</translation>
@@ -3331,6 +3370,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4665035764476941598">Klicke hier, um deine anderen Tabs wieder einzublenden</translation>
 <translation id="4665446389743427678">Alle von <ph name="SITE" /> gespeicherten Daten werden gelöscht.</translation>
 <translation id="4666483368282673356">Gemini-Verlauf verwalten</translation>
+<translation id="4667646546186544608">herauszoomen, rauszoomen, verkleinern, kleiner, kleiner machen, Textgröße, Zoom, Seitenzoom, Zoom verringern</translation>
 <translation id="4668929960204016307">,</translation>
 <translation id="4670909875730475086">Glückwunsch. <ph name="APP_NAME" /> wurde auf deinem Gerät installiert.</translation>
 <translation id="4672759829555593783"><ph name="FILE_NAME" /> jetzt öffnen</translation>
@@ -3378,6 +3418,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4712404868219726379">Windows Hello</translation>
 <translation id="4713409221649555176">Löschen, wenn alle Fenster geschlossen werden</translation>
 <translation id="4714414859110184926">Passkeys verwenden</translation>
+<translation id="4715398813921022332">Erledigt viele Aufgaben, sodass ein Download mehrere Funktionen abdeckt</translation>
 <translation id="4715631922189108923">Nutzername bearbeiten</translation>
 <translation id="47158868804223727">Klicke auf den Namen der Gruppe, um sie zu maximieren oder zu minimieren</translation>
 <translation id="471759229191973607">Design ändern</translation>
@@ -3411,6 +3452,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="475088594373173692">Erster Nutzer</translation>
 <translation id="4751925628341802838">Wenn du deinen Verlauf von deinen anderen Geräten abrufen möchtest, melde dich an und synchronisiere deinen Verlauf und deine Tabs mit <ph name="EMAIL" />. Du kannst dann auch auf allen deinen Geräten auf deine Erweiterungen und weitere Daten zugreifen. Du kannst die Synchronisierung jederzeit in den Einstellungen beenden. Google kann die Google Suche und andere Dienste auf der Grundlage deines Verlaufs personalisieren.</translation>
 <translation id="4754590344707355551">Browser mit Erweiterungen optimieren</translation>
+<translation id="4754903312643763797">Es gelten möglicherweise andere Datenschutzbestimmungen</translation>
 <translation id="4756130875344525429">Wenn du deinen Verlauf von <ph name="DEVICE" /> abrufen möchtest, melde dich an und synchronisiere deinen Verlauf und deine Tabs mit <ph name="EMAIL" />. Du kannst dann auch auf allen deinen Geräten auf deine gespeicherten Informationen und weitere Daten zugreifen. Du kannst die Synchronisierung jederzeit in den Einstellungen beenden. Google kann die Google Suche und andere Dienste auf der Grundlage deines Verlaufs personalisieren.</translation>
 <translation id="4756378406049221019">Stopp/Neu laden</translation>
 <translation id="4756388243121344051">&amp;Verlauf</translation>
@@ -3534,6 +3576,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4876273079589074638">Unterstütze unsere Entwickler beim Untersuchen und Beheben dieses Absturzes. Beschreibe möglichst genau alle Schritte. Kein noch so kleines Detail ist überflüssig!</translation>
 <translation id="4876305945144899064">Kein Nutzername</translation>
 <translation id="4876327226315760474">Das bedeutet, dass die Websitefunktionen wie erwartet funktionieren sollten, der Browserschutz aber möglicherweise geringer ist.</translation>
+<translation id="4876867869589423092">Prüft Rechtschreibung und Grammatik</translation>
 <translation id="4877276003880815204">Elemente untersuchen</translation>
 <translation id="4878634973244289103">Feedback kann nicht gesendet werden. Bitte versuche es später noch einmal.</translation>
 <translation id="4878718769565915065">Fehler beim Hinzufügen eines Fingerabdrucks zu diesem Sicherheitsschlüssel</translation>
@@ -3578,6 +3621,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4922104989726031751">Wenn du den Passwortmanager mit deinem Betriebssystem verwenden möchtest, starte Chromium neu und erlaube den Zugriff auf den Passwortmanager deines Computers. Deine Tabs werden nach dem Neustart wieder geöffnet.</translation>
 <translation id="4923561999941435531">{0,plural, =1{1 Element im Konto speichern}other{# Elemente im Konto speichern}}</translation>
 <translation id="4923977675318667854">Tabgruppen anzeigen</translation>
+<translation id="4924283156756356309">Auf Ihrem Gerät</translation>
 <translation id="49265687513387605">Der Bildschirm kann nicht gestreamt werden. Überprüfe, ob du die Aufforderung zum Teilen deines Bildschirms bestätigt hast.</translation>
 <translation id="4927753642311223124">Du hast keine Benachrichtigungen.</translation>
 <translation id="4928488083257788101">An Google gesendete Daten können zur Verbesserung dieser Funktion von Prüfern angesehen werden</translation>
@@ -3600,10 +3644,10 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="4949898053053527676">Für deine Suche gibt es keine Ergebnisse</translation>
 <translation id="4949954144207118092">In einem vorhandenen <ph name="APP_NAME" />-Tab öffnen</translation>
 <translation id="4950100687509657457">Profil erstellen</translation>
+<translation id="4951243490849567729">Skills in der Gemini Enterprise App verwalten</translation>
 <translation id="495170559598752135">Aktionen</translation>
 <translation id="4951966678293618079">Passwörter für diese Website niemals speichern</translation>
 <translation id="4952628481830269193">Lesezeichenleiste einblenden</translation>
-<translation id="4953808748584563296">Orangefarbener Standardavatar</translation>
 <translation id="4954652437333037880">Datei</translation>
 <translation id="4954831709600868883">Eine Frage zu <ph name="TEXT" /> stellen</translation>
 <translation id="4956593309300508411">Freigabe beenden?</translation>
@@ -3653,7 +3697,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5012016139642806466">Passwörter und andere Daten auf allen deinen Geräten abrufen</translation>
 <translation id="5012523644916800014">Passwörter und Passkeys verwalten</translation>
 <translation id="5015344424288992913">Proxy auflösen...</translation>
-<translation id="5017250179386090956">Dateien zur Annotation von Hauptknoten werden heruntergeladen</translation>
 <translation id="5017529052065664584">Letzte 15 Minuten</translation>
 <translation id="5018207570537526145">Erweiterungs-Website öffnen</translation>
 <translation id="5020008942039547742">Anderes Fenster auswählen</translation>
@@ -3664,6 +3707,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5026572062076949786">Einstellungen, Anpassung, Sprache, Datenschutz, Standardeinstellungen, Standard, erweitert</translation>
 <translation id="5026874946691314267">Nicht mehr anzeigen</translation>
 <translation id="5027550639139316293">E-Mail-Zertifikat</translation>
+<translation id="5027821222544962995">Wandelt Sprache in Text um, z. B. in Untertitel</translation>
 <translation id="502811790397568978">Entsperre <ph name="TOKEN_NAME" />, um das Clientzertifikat von <ph name="HOST_NAME" /> zu importieren.</translation>
 <translation id="5031769842769721381">{SELECTED_ITEMS,plural, =0{Adressen}=1{Adresse ({SELECTED_ITEMS})}other{Adressen ({SELECTED_ITEMS})}}</translation>
 <translation id="5032430150487044192">QR-Code konnte nicht erstellt werden</translation>
@@ -3839,7 +3883,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5225463052809312700">Kamera einschalten</translation>
 <translation id="5226253862147382094">Aktualisierung des Logos und der URL überprüfen</translation>
 <translation id="5226514125747186">Ein gepunkteter Kreis erscheint um Websitesymbole. <ph name="BEGIN_LINK" />Weitere Informationen zu inaktiven Tabs<ph name="END_LINK" /></translation>
-<translation id="5227679487546032910">Blaugrüner Standardavatar</translation>
 <translation id="5228704301508740018">{GROUP_COUNT,plural, =1{Tabgruppe aufheben?}other{Tabgruppen aufheben?}}</translation>
 <translation id="5230516054153933099">Fenster</translation>
 <translation id="5231255476752743708">Chrome benötigt Hilfe beim Ändern deines Passworts</translation>
@@ -3851,6 +3894,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5234764350956374838">Schließen</translation>
 <translation id="5235050375939235066">App deinstallieren?</translation>
 <translation id="5235750401727657667">Seite ändern, die beim Öffnen eines neuen Tabs angezeigt wird</translation>
+<translation id="5235961530490811036">Schlägt während der Eingabe Korrekturen für Rechtschreibung, Grammatik und Zeichensetzung vor</translation>
 <translation id="5238301240406177137">Im Konto speichern</translation>
 <translation id="523862956770478816">Websiteberechtigungen</translation>
 <translation id="5240247138804326767">Geteilte Ansicht anordnen</translation>
@@ -3882,7 +3926,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="527335345740023523">Du hast derzeit u. a. <ph name="NUMBERED_ITEM_1" />, <ph name="NUMBERED_ITEM_2" /> und <ph name="NUMBERED_ITEM_3" />. Deine Organisation (<ph name="ACCOUNT_MANAGER" />) kann diese Daten einsehen und verwalten.</translation>
 <translation id="5273806377963980154">Website-URL bearbeiten</translation>
 <translation id="5275338516105640560">Button „Gespeicherte Tabgruppe“</translation>
-<translation id="5275352920323889391">Hund</translation>
 <translation id="5275946508817197540">Deine Sicherheitseinstellungen lassen die Installation isolierter Web-Apps nicht zu. <ph name="CHANGE_PREFERENCE" />.</translation>
 <translation id="527605719918376753">Stummschalten</translation>
 <translation id="527605982717517565">JavaScript auf <ph name="HOST" /> immer zulassen</translation>
@@ -3961,6 +4004,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5376169624176189338">Klicken, um zurückzugehen. Gedrückt halten, um den Verlauf aufzurufen.</translation>
 <translation id="5376931455988532197">Datei zu groß</translation>
 <translation id="5379140238605961210">Zugriff auf das Mikrofon weiter blockieren</translation>
+<translation id="5386856927586721327">Mit <ph name="LENS_ICON" /> Google Lens Fragen zu deinem Bildschirm stellen</translation>
 <translation id="5387116558048951800"><ph name="CREDENTIAL_TYPE" /> bearbeiten</translation>
 <translation id="538822246583124912">Die Unternehmensrichtlinie hat sich geändert. Der Button für Tests wurde zur Symbolleiste hinzugefügt. Klicke auf den Button, um das Dialogfeld zum Aktivieren von Tests zu öffnen.</translation>
 <translation id="5388719243178419614">Datei kann nicht hochgeladen werden. Die Bilddatei konnte nicht verarbeitet werden.</translation>
@@ -3972,6 +4016,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5395353843367783642">Wird in deinem Konto gespeichert…</translation>
 <translation id="5397656531674854099">Tabgruppen auf deinem Smartphone verwenden</translation>
 <translation id="5397794290049113714">Ich</translation>
+<translation id="5397922003973770546"><ph name="MODEL_NAME" /> · etwa <ph name="SIZE" /></translation>
 <translation id="5398497406011404839">Ausgeblendete Lesezeichen</translation>
 <translation id="5398572795982417028">Der Seitenbereich ist zu groß. Die maximale Seitenanzahl liegt bei <ph name="MAXIMUM_PAGE" /></translation>
 <translation id="539882584649709174">Hilft dir, Kurztexte im Web zu verfassen, also beispielsweise Rezensionen.</translation>
@@ -4088,6 +4133,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5509914365760201064">Aussteller: <ph name="CERTIFICATE_AUTHORITY" /></translation>
 <translation id="5510775624736435856">Bildbeschreibungen von Google verwenden</translation>
 <translation id="5512739112435045339">Gib Speicherplatz auf dem Gerät frei. Versuch dann, die Datei noch einmal herunterzuladen.</translation>
+<translation id="5513121759801003159">Dein Chatverlauf wird nicht übertragen</translation>
 <translation id="5514315914873062345">Tabulatortaste</translation>
 <translation id="5515048886012998157">Weitere Optionen für <ph name="EXTENSION_NAME" /> ansehen</translation>
 <translation id="5521078259930077036">Ist das deine erwartete Startseite?</translation>
@@ -4204,7 +4250,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5643191124441701136">Der Sicherheitscode befindet sich auf der Vorderseite deiner Karte</translation>
 <translation id="5645369002069651355">E‑Mail-Adresse wird geprüft</translation>
 <translation id="5646376287012673985">Standort</translation>
-<translation id="5646558797914161501">Geschäftsmann</translation>
 <translation id="5647989922796038257">Auch jede Audioausgabe teilen</translation>
 <translation id="5648166631817621825">Letzte 7 Tage</translation>
 <translation id="5654226590297731684">{NUM_SITES,plural, =1{Berechtigungen für 1 Website entzogen}other{Berechtigungen für {NUM_SITES} Websites entzogen}}</translation>
@@ -4229,9 +4274,11 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5683916195767086779">Tabgruppe</translation>
 <translation id="5684110242705861346">Die Erweiterung „<ph name="NAME" />“ wurde durch die Richtlinie deiner Organisation hinzugefügt und steuert diese Einstellung. <ph name="BEGIN_LINK" />Details anzeigen<ph name="END_LINK" /></translation>
 <translation id="5687340364605915800">Bei dieser Anfrage ändern Websites ihr Verhalten nicht immer</translation>
+<translation id="5688905504429733599">Hilft beim Schreiben, Umformulieren und Zusammenfassen von Texten</translation>
 <translation id="5689516760719285838">Standort</translation>
 <translation id="568984110402742489">Feedback kann nicht gesendet werden</translation>
 <translation id="5691772641933328258">Fingerabdruck nicht erkannt</translation>
+<translation id="5693100627879528952">Weitere Informationen zu den Einstellungen für Suchmaschinen und die Websitesuche</translation>
 <translation id="5693255400847650006">Mikrofon aktiv</translation>
 <translation id="5693806089748511108">Deine Skills</translation>
 <translation id="5694689722959820210">Tabgruppe erstellen</translation>
@@ -4314,6 +4361,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5796485699458186843">Neuer Inkognito&amp;tab</translation>
 <translation id="5796656350463724">Tab-Stil</translation>
 <translation id="5796956053441619942">Die URL des Remote-Geräts wird nicht unterstützt</translation>
+<translation id="5797148980414822942">Chrome-Funktionen und -Aktionen suchen</translation>
 <translation id="5798079537501238810">Websites dürfen Zahlungs-Handler installieren</translation>
 <translation id="5798574502832537664">Wähle Text auf einer Seite aus, um eine Definition oder weitere Informationen zu einem Thema zu erhalten</translation>
 <translation id="579915268381781820">Dein Sicherheitsschlüssel wurde entfernt.</translation>
@@ -4488,6 +4536,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="5992652489368666106">Kein Rand</translation>
 <translation id="5996490984199062729">Dein Profil wurde nicht eingerichtet</translation>
 <translation id="5997337190805127100">Weitere Informationen zum Websitezugriff</translation>
+<translation id="5997562608469198702">Details zu <ph name="MODEL_CATEGORY" /> anzeigen</translation>
 <translation id="5997802678829218272">Wenn du in Chrome mit demselben Konto angemeldet bist, kannst du Links ganz einfach zwischen all deinen Geräten senden</translation>
 <translation id="5998458948782718639">Hilf mit, Autofill zu verbessern</translation>
 <translation id="6000758707621254961"><ph name="RESULT_COUNT" /> Ergebnisse für "<ph name="SEARCH_TEXT" />"</translation>
@@ -4558,7 +4607,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="6086418630711763366">Du kannst dich mit einem Textcursor auf den Seiten bewegen. Wenn du die Tastaturnavigation deaktivieren möchtest, drücke Strg + <ph name="KEY" />.</translation>
 <translation id="6086846494333236931">Von deinem Administrator installiert</translation>
 <translation id="6087286598828478206">Blockieren und Gruppe verlassen?</translation>
-<translation id="6087960857463881712">Cooles Gesicht</translation>
 <translation id="608819668983150122">Bestätige deine Identität, um deine Passkeys auf diesem Gerät zu speichern und zu verwenden</translation>
 <translation id="6088475950266477163">Einstellun&amp;gen</translation>
 <translation id="608912389580139775">Wenn du deiner Leseliste diese Seite hinzufügen möchtest, klicke auf das Lesezeichensymbol</translation>
@@ -4608,6 +4656,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="6135826623269483856">Websites dürfen Fenster auf allen deinen Bildschirmen nicht verwalten</translation>
 <translation id="6136287496450963112">Dein Sicherheitsschlüssel ist nicht durch eine PIN geschützt. Erstelle zuerst eine PIN, um Fingerabdrücke zu verwalten.</translation>
 <translation id="6136637346277431354">Tabs und mehr hinzufügen</translation>
+<translation id="6138948698908944955">Gemini Enterprise in Chrome ist aufgrund der Richtlinien deiner Organisation nicht verfügbar.</translation>
 <translation id="6140948187512243695">Details ansehen</translation>
 <translation id="6141988275892716286">Download bestätigen</translation>
 <translation id="6142784636114866877">Tabs maximieren (<ph name="KEYBOARD_SHORTCUT" />)</translation>
@@ -4725,6 +4774,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="6255253900817321392">Schneller suchen, ohne einen neuen Tab zu öffnen – von überall auf deinem Mac</translation>
 <translation id="6257602895346497974">Synchronisierung aktivieren…</translation>
 <translation id="6258818697161346451">Passkeys auf diesem Gerät verwenden</translation>
+<translation id="6259429507754648364">{NUM_TABS,plural, =1{Link kopieren}other{Links kopieren}}</translation>
 <translation id="6261688934280090835">Kiosk-App-Protokolle unter ChromeOS</translation>
 <translation id="6263082573641595914">Microsoft - Version der Zertifizierungsstelle</translation>
 <translation id="6264060420924719834">Diese App enthält Webinhalte von anderen Websites</translation>
@@ -4732,6 +4782,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="6264376385120300461">Trotzdem herunterladen</translation>
 <translation id="6264636978858465832">Der Passwortmanager benötigt einen umfassenderen Zugriff</translation>
 <translation id="626495329434552273">Dürfen deine Tastatureingaben überschreiben</translation>
+<translation id="6265472496386910894">Mit Google Lens Fragen zu Ihrem Bildschirm stellen</translation>
 <translation id="6266984048393265562">Profil anpassen</translation>
 <translation id="6267166720438879315">Wähle ein Zertifikat für die Authentifizierung bei <ph name="HOST_NAME" /> aus.</translation>
 <translation id="6269392226729599142">Geteilte Ansicht wiederherstellen</translation>
@@ -4805,7 +4856,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="6356893102071098867">Prüfe, ob du das richtige Konto ausgewählt hast</translation>
 <translation id="6357305427698525450">Einige unterstützte Links werden weiterhin in <ph name="APP_NAME" /> oder <ph name="APP_NAME_2" /> geöffnet.</translation>
 <translation id="6357750620525943720">Andere stabile Kennungen (z. B. Hashes oder UUIDs)</translation>
-<translation id="6357830294871526418">Tabs auf anderen Geräten</translation>
 <translation id="6358884629796491903">Drache</translation>
 <translation id="6362853299801475928">P&amp;roblem melden...</translation>
 <translation id="6365069501305898914">Facebook</translation>
@@ -4838,7 +4888,6 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="6395423953133416962"><ph name="BEGIN_LINK1" />Systeminformationen<ph name="END_LINK1" /> und <ph name="BEGIN_LINK2" />Messwerte<ph name="END_LINK2" /> senden</translation>
 <translation id="6398765197997659313">Vollbildmodus beenden</translation>
 <translation id="639880411171387127">Deine Google Lens-Auswahl. Drücke die Eingabetaste oder die Rücktaste, um deine Google Lens-Auswahl zu löschen.</translation>
-<translation id="6399774419735315745">Spionin</translation>
 <translation id="6400360390396538896">Immer auf <ph name="ORIGIN" /></translation>
 <translation id="6400714103322134861">Fokus auf Tabgruppe aufheben</translation>
 <translation id="6402042774506839496">Wende dich an den App-Entwickler, um den Grund zu erfahren</translation>
@@ -4853,6 +4902,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="640980925764810750"><ph name="MENU_ITEM" />…</translation>
 <translation id="6410257289063177456">Bilddateien</translation>
 <translation id="6410390304316730527">Safe Browsing schützt dich gegen Angreifer, die dich dazu verleiten möchten, Risiken einzugehen, wie z. B. schädliche Software zu installieren oder personenbezogene Daten wie Passwörter, Telefonnummern oder Kreditkartendaten preiszugeben. Wenn du Safe Browsing deaktivierst, sei besonders vorsichtig, wenn du auf unbekannten oder zweifelhaften Websites surfst.</translation>
+<translation id="6411490324917773403">Text verkleinern</translation>
 <translation id="6416743254476733475">Wechsle auf den Computer, um sie zuzulassen oder zu blockieren.</translation>
 <translation id="6416856063840710198">Um dein Besuchserlebnis zu optimieren, speichern Websites oft deine Aktivitäten und oft auch auf deinem Gerät. <ph name="SETTINGS" /></translation>
 <translation id="6417468503703810114">Standardeinstellung</translation>
@@ -4887,6 +4937,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="6451861213630784801">Du bist abgemeldet</translation>
 <translation id="6453191633103419909">Projektionsqualität auf Tab oder Bildschirm</translation>
 <translation id="6453306703004115497">In <ph name="LANGUAGE" /> übersetzt</translation>
+<translation id="6454212815056355439">In On-Device-KI suchen</translation>
 <translation id="645433497989692531">Dadurch werden die Browserdaten dauerhaft von diesem Gerät gelöscht. Wenn du die Daten wiederherstellen möchtest, melde dich an als</translation>
 <translation id="6455264371803474013">Auf bestimmten Websites</translation>
 <translation id="6455521402703088376">Deaktiviert • Die Veröffentlichung dieser Erweiterung wurde vom Entwickler aufgehoben</translation>
@@ -4986,6 +5037,7 @@ Möchtest du <ph name="CONTROL_PANEL_APPLET_NAME" /> starten?</translation>
 <translation id="6571178651832779742">Wenn du deine Lesezeichen bereinigen und Duplikate entfernen möchtest, speichere sie in deinem Google-Konto</translation>
 <translation id="6571533309669248172">Textformatierung</translation>
 <translation id="6571772921213691236">Anmeldedaten bearbeiten</translation>
+<translation id="657215700875716805">Fasst lange Textseiten in Stichpunkten zusammen</translation>
 <translation id="657229725818377235">Mehr Schutz vor gefährlichen Websites und Downloads</translation>
 <translation id="6573096386450695060">Immer zulassen</translation>
 <translation id="657402800789773160">&amp;Diese Seite neu laden</translation>
@@ -5055,6 +5107,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="663569763553406962">Erweiterungen, die eine Website lesen oder ändern können</translation>
 <translation id="6636258750460740634">Verlauf</translation>
 <translation id="6636623428211296678">Weitere Einstellungen ansehen oder jetzt beenden</translation>
+<translation id="6638255874883623697">Gemini Enterprise</translation>
 <translation id="6639405694338292402">Die Funktion „Skills“ ist derzeit deaktiviert. Aktualisiere deine Chrome-Einstellungen, um loszulegen.</translation>
 <translation id="6639554308659482635">SQLite-Speicher</translation>
 <translation id="6640268266988685324">Geöffneter Tab</translation>
@@ -5158,6 +5211,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="6746834324024491643">Wenn du auf allen deinen Geräten auf deine Passwörter und andere Daten zugreifen möchtest, melde dich als <ph name="EMAIL" /> an</translation>
 <translation id="6749077623962119521">Berechtigungen zurücksetzen?</translation>
 <translation id="6751344591405861699"><ph name="WINDOW_TITLE" /> (anonym)</translation>
+<translation id="6754302065638000088">Korrekturlesen</translation>
 <translation id="6754359471209693699">Neue Suche starten</translation>
 <translation id="6756882635793733911">Du kannst Fragen zu Bildschirminhalten stellen</translation>
 <translation id="6757615605516049275">Bitte entsperre <ph name="TOKEN_NAME" />.</translation>
@@ -5187,6 +5241,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="6785779729084003225">Du kannst Gemini in Chrome mit <ph name="FOCUS_TOGGLE_HOTKEY" /> öffnen</translation>
 <translation id="67862343314499040">Violett</translation>
 <translation id="6786480815699355166">Übersetzungen sind nur in die unterstützten Sprachen für automatische Untertitel möglich</translation>
+<translation id="6786498102134843646">Antworten basieren nicht auf Dateien oder Diensten, die von <ph name="DOMAIN" /> verwaltet werden</translation>
 <translation id="6786747875388722282">Erweiterungen</translation>
 <translation id="6786804673213172567">Stufe 3: HOCH</translation>
 <translation id="6787531944787756058">Der Nutzername <ph name="USER_EMAIL" /> wird nur auf diesem Gerät gespeichert. Details ansehen</translation>
@@ -5262,6 +5317,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="6853118789186721762">Erinnerung an dein Gerät (<ph name="DEVICE_TYPE" />) gesendet</translation>
 <translation id="6853767770825049629"><ph name="DROPDOWN_NAME" /> – Jahr</translation>
 <translation id="68541483639528434">Andere Tabs schließen</translation>
+<translation id="6855569790346583403"><ph name="MODEL_CATEGORY" /> löschen</translation>
 <translation id="6856348640027512653">Dürfen keine Virtual-Reality-Geräte oder ‑Daten verwenden</translation>
 <translation id="6856607887871564638">Mit einem Arbeitsprofil kannst du Passwörter und andere Daten in deinem Konto speichern und verwenden</translation>
 <translation id="68601584151169673">&amp;Speichern und teilen</translation>
@@ -5347,6 +5403,8 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="6934597021412437058">Du kannst jetzt die geteilte Ansicht verwenden, um Seiteninhalte zu vergleichen, mehrere Aufgaben gleichzeitig zu erledigen und vieles mehr</translation>
 <translation id="6941514251635934269">Frage zu diesem Dokument stellen</translation>
 <translation id="694168622559714949">Dein Administrator hat eine Standardsprache festgelegt, die nicht geändert werden kann.</translation>
+<translation id="6941953303876950920">Neustart erforderlich, um Gemini weiterhin beim Surfen zu verwenden</translation>
+<translation id="6943803108751887058">Zum Schließen die Esc-Taste drücken</translation>
 <translation id="6944854424004126054">Fenster wiederherstellen</translation>
 <translation id="6945221475159498467">Auswählen</translation>
 <translation id="694592694773692225">Weiterleitung auf dieser Seite blockiert.</translation>
@@ -5360,7 +5418,6 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="6959882218873172284">POST-Anfrage</translation>
 <translation id="6961327401577924850">Websites verwenden Bluetooth-Geräte normalerweise für Funktionen wie das Einrichten oder Synchronisieren eines LE-Beacons, eines Gesundheits- oder Fitnesstrackers oder einer intelligenten Lampe</translation>
 <translation id="6964239097707154771">sind Add-ons für Chrome, mit denen du noch mehr erledigen kannst</translation>
-<translation id="6964390816189577014">Held</translation>
 <translation id="6964760285928603117">Aus Gruppe entfernen</translation>
 <translation id="6965382102122355670">OK</translation>
 <translation id="6965607054907047032">Arbeitsspeicher auf Grundlage der Inaktivität von Tabs freigeben</translation>
@@ -5382,6 +5439,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="6979440798594660689">Stummschalten (Standard)</translation>
 <translation id="6979557074007409812">Ja, meine Daten vom Arbeitsprofil getrennt halten</translation>
 <translation id="6979737339423435258">Gesamte Zeit</translation>
+<translation id="6981951388037216929">Sie können Fragen zu Bildschirminhalten stellen, indem Sie den Bildschirm teilen.</translation>
 <translation id="6981982820502123353">Bedienungshilfen</translation>
 <translation id="698428203349952091">Website zur Liste der gesperrten Websites hinzufügen</translation>
 <translation id="6985235333261347343">Microsoft Key Recovery Agent</translation>
@@ -5424,6 +5482,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="7015135594296285641">Erweiterungen zulassen</translation>
 <translation id="7017219178341817193">Neue Seite hinzufügen</translation>
 <translation id="7017354871202642555">Nach Erstellung des Fensters kann der Modus nicht mehr festgelegt werden.</translation>
+<translation id="7020606255631609371">Für den Wechsel muss Chrome neu gestartet werden.</translation>
 <translation id="7020810150082302220">Dein Standardbrowser wurde geändert</translation>
 <translation id="7020961208013161090">Erweiterungen und Skills</translation>
 <translation id="7022562585984256452">Deine Startseite wurde eingerichtet.</translation>
@@ -5547,6 +5606,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="7171000599584840888">Profil hinzufügen…</translation>
 <translation id="7172470549472604877">{NUM_TABS,plural, =1{Tab zu neuer Gruppe hinzufügen}other{Tabs zu neuer Gruppe hinzufügen}}</translation>
 <translation id="7173114856073700355">Einstellungen öffnen</translation>
+<translation id="7174348311127742156">Fluginformationen, Known Traveler Numbers, Redress Numbers und Fahrzeuge</translation>
 <translation id="7175353351958621980">Geladen von:</translation>
 <translation id="7176515069119047423">{NUM_TABS,plural, =1{Drücke noch einmal <ph name="SHORTCUT_TEXT" />, um den angepinnten Tab zu schließen}other{Drücke noch einmal <ph name="SHORTCUT_TEXT" />, um die angepinnten Tabs zu schließen}}</translation>
 <translation id="7177659256878428843">Tabgruppe in Lesezeichenordner umwandeln</translation>
@@ -5646,6 +5706,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="7272674038937250585">Keine Beschreibung vorhanden</translation>
 <translation id="7273894023751806510"><ph name="HOST" /> darf meine MIDI-Geräte nie steuern und neu programmieren</translation>
 <translation id="7275950084263610253">Darf auf andere Geräte in deinem lokalen Netzwerk zugreifen</translation>
+<translation id="7277103236771772124">Neu starten, um mit Gemini Enterprise zu surfen</translation>
 <translation id="727952162645687754">Fehler beim Herunterladen</translation>
 <translation id="7280265656690268844">JavaScript-Optimierung ist deaktiviert</translation>
 <translation id="7280683802406059877">Tastenkombination anpassen</translation>
@@ -5670,6 +5731,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="7293774463163321848">Suchverlauf, Gemini-Verlauf und Passwörter können in den jeweiligen Verwaltungseinstellungen gelöscht werden</translation>
 <translation id="7296503797589217366">Ordner „<ph name="FOLDER_TITLE" />“ auswählen</translation>
 <translation id="7297228218361240128">Informationen von besuchten Seiten in Google Wallet speichern</translation>
+<translation id="7297535265731442945">Gemini Enterprise wurde aktualisiert</translation>
 <translation id="7297726121602187087">Dunkelgrün</translation>
 <translation id="7298195798382681320">Empfohlen</translation>
 <translation id="7299515639584427954">Standard-App für unterstützte Links ändern?</translation>
@@ -5691,6 +5753,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="731827437403763009">KI-Innovationen</translation>
 <translation id="7319983568955948908">Freigabe beenden</translation>
 <translation id="7321545336522791733">Server nicht erreichbar</translation>
+<translation id="7321838786611890851">Für deine Interaktionen mit Gemini gelten möglicherweise nicht die von <ph name="DOMAIN" /> eingerichteten Schutzmaßnahmen und es gelten möglicherweise andere Datenschutzbestimmungen</translation>
 <translation id="7322515217754205362">Websiteberechtigungen</translation>
 <translation id="7324020307732396723">Spracheinstellungen öffnen</translation>
 <translation id="7325209047678309347">Papierstau</translation>
@@ -5713,6 +5776,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="7341834142292923918">Möchte auf diese Website zugreifen</translation>
 <translation id="7343372807593926528">Bitte beschreibe das Problem, bevor du Feedback sendest.</translation>
 <translation id="7344585835349671209">HTTPS-/SSL-Zertifikate auf dem Gerät verwalten</translation>
+<translation id="734576882396032500">Wird einmal für alle Sprachen heruntergeladen, die Sie verwenden</translation>
 <translation id="7346909386216857016">Ok</translation>
 <translation id="7347751611463936647">Um diese Erweiterung zu verwenden, gib "<ph name="EXTENSION_KEYWORD" />" ein, dann TAB, und dann deinen Befehl oder deine Suchanfrage.</translation>
 <translation id="7347943691222276892">Klicken, um <ph name="SUBPAGE_TITLE" /> zu verlassen.</translation>
@@ -5769,6 +5833,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="7396845648024431313"><ph name="APP_NAME" /> wird beim Systemstart gestartet und auch dann weiter im Hintergrund ausgeführt, wenn du alle anderen <ph name="PRODUCT_NAME" />-Fenster geschlossen hast.</translation>
 <translation id="7399045143794278225">Synchronisierung anpassen</translation>
 <translation id="7399616692258236448">Standortanfragen werden automatisch für alle Websites blockiert, außer für diejenigen, die du zulässt</translation>
+<translation id="7399746352569282594">Geteilte Ansicht schließen: <ph name="FIRST_TAB_TITLE" />, <ph name="SECOND_TAB_TITLE" /></translation>
 <translation id="7399802613464275309">Sicherheitscheck</translation>
 <translation id="7400059772197434086">wird daran gehindert, deine Informationen zu nutzen auf</translation>
 <translation id="7400418766976504921">URL</translation>
@@ -5985,6 +6050,7 @@ Du hast # weitere kompromittierte Passwörter. Der Google Passwortmanager empfi
 <translation id="7653354650639364202">{0,plural, =1{Isoliertes Fenster schließen}other{# isolierte Fenster schließen}}</translation>
 <translation id="7654941827281939388">Dieses Konto wird bereits auf dem Computer verwendet.</translation>
 <translation id="7655411746932645568">Websites dürfen nachfragen, wenn sie eine Verbindung mit seriellen Ports herstellen möchten</translation>
+<translation id="7656674791025857763">Melde dich an, um <ph name="ASSISTANT_NAME" /> zu verwenden</translation>
 <translation id="7657090467145778067">Geringe Einsparungen</translation>
 <translation id="7657218410916651670"><ph name="BEGIN_LINK_GOOGLE" />Andere Arten von Aktivitäten<ph name="END_LINK_GOOGLE" /> können in deinem Google-Konto gespeichert werden, wenn du angemeldet bist. Du kannst sie jederzeit löschen.</translation>
 <translation id="7658239707568436148">Abbrechen</translation>
@@ -6110,6 +6176,7 @@ Dazu gehören beispielsweise installierte Software, Dateien, dein Browser, das B
 <translation id="7793098747275782155">Dunkelblau</translation>
 <translation id="7798504574384119986">Webberechtigungen ansehen</translation>
 <translation id="7798559336183476274">Weitere Aktionen für „<ph name="BUTTON_TITLE" />“</translation>
+<translation id="7798702742851934390">Schlägt nur Korrekturen vor, ohne den Text umzuschreiben</translation>
 <translation id="7798844538707273832"><ph name="PERMISSION" /> automatisch blockiert</translation>
 <translation id="7800518121066352902">&amp;Gegen den Uhrzeigersinn drehen</translation>
 <translation id="780254490276923052">Stufe 2: MITTEL</translation>
@@ -6117,7 +6184,6 @@ Dazu gehören beispielsweise installierte Software, Dateien, dein Browser, das B
 <translation id="7804072833593604762">Tab geschlossen</translation>
 <translation id="7805768142964895445">Status</translation>
 <translation id="7805906048382884326">Infofeld schließen</translation>
-<translation id="7806659658565827531">Hauptknoten mit Anmerkungen versehen</translation>
 <translation id="7807711621188256451"><ph name="HOST" /> immer Zugriff auf deine Kamera gestatten</translation>
 <translation id="7810202088502699111">Pop-ups wurden auf dieser Seite blockiert.</translation>
 <translation id="7810951505946824824">Chrome wird durch das Open-Source-Projekt Chromium und andere <ph name="BEGIN_HIGHLIGHT" />Open-Source-Software<ph name="END_HIGHLIGHT" /> ermöglicht.</translation>
@@ -6172,6 +6238,7 @@ Dazu gehören beispielsweise installierte Software, Dateien, dein Browser, das B
 <translation id="7876243839304621966">Alle entfernen</translation>
 <translation id="7877212753140190672">Nach Infos zum Bild fragen</translation>
 <translation id="7877451762676714207">Unbekannter Serverfehler. Bitte versuche es erneut oder wende dich an den Serveradministrator.</translation>
+<translation id="7878848322697986074">Gemini Enterprise ist für Gemini in Chrome nicht verfügbar</translation>
 <translation id="7879631849810108578">Tastenkombination festgelegt: <ph name="IDS_SHORT_SET_COMMAND" /></translation>
 <translation id="788453346724465748">Kontoinformationen werden geladen…</translation>
 <translation id="7887174313503389866">Sieh dir eine Demo der wichtigsten Datenschutz- und Sicherheitseinstellungen an. Weitere Optionen findest du in den jeweiligen Einstellungen.</translation>
@@ -6195,13 +6262,13 @@ Dazu gehören beispielsweise installierte Software, Dateien, dein Browser, das B
 <translation id="7904492297081735975">&amp;Lesezeichenmanager öffnen</translation>
 <translation id="7907312522152480478">Wenn du deine Tabs von deinen anderen Geräten abrufen möchtest, bestätige deine Identität und synchronisiere deinen Verlauf und deine Tabs. Du kannst die Synchronisierung jederzeit in den Einstellungen beenden. Google kann die Google Suche und andere Dienste anhand deines Verlaufs personalisieren.</translation>
 <translation id="7907837847548254634">Fokussiertes Element kurz hervorheben</translation>
+<translation id="7908205867885088429">Weitere Informationen zum Zurücksetzen der Einstellungen auf die Standardwerte</translation>
 <translation id="7908835530772972485">Daten löschen, wenn alle Fenster geschlossen werden</translation>
 <translation id="7909324225945368569">Profil umbenennen</translation>
 <translation id="7909969815743704077">Im Inkognitomodus heruntergeladen</translation>
 <translation id="7910768399700579500">&amp;Neuer Ordner</translation>
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7913805372428124107">Wenn du deine Tabs von <ph name="DEVICE" /> abrufen möchtest, melde dich an und synchronisiere deinen Verlauf. Du kannst dann auch auf allen deinen Geräten auf deine Passwörter und weitere Daten zugreifen. Du kannst die Synchronisierung jederzeit in den Einstellungen beenden. Google kann die Google Suche und andere Dienste auf der Grundlage deines Verlaufs personalisieren.</translation>
-<translation id="7915478442339169507">Websitezugriff zulassen</translation>
 <translation id="7918928051723770926">Aufgabe abgeschlossen</translation>
 <translation id="7919123827536834358">Diese Sprachen automatisch übersetzen</translation>
 <translation id="7920363873148656176"><ph name="ORIGIN" /> darf <ph name="FILENAME" /> aufrufen</translation>
@@ -6247,6 +6314,7 @@ Dazu gehören beispielsweise installierte Software, Dateien, dein Browser, das B
 <translation id="7953236668995583915">Aktualisiere diese Seite, um die neuen Einstellungen auf dieser Website zu übernehmen</translation>
 <translation id="7953955868932471628">Verknüpfungen verwalten</translation>
 <translation id="7955105108888461311">Persönlich fragen</translation>
+<translation id="7955672267519272700">„<ph name="TAB_TITLE" />“ schließen</translation>
 <translation id="7956918070009672177">Auf deinem Gerät sind keine Stimmen für <ph name="LANGUAGE" /> vorhanden. Stell eine Internetverbindung her und versuch es noch einmal.</translation>
 <translation id="7957074856830851026">Geräteinformationen wie Seriennummer oder Asset-ID abrufen</translation>
 <translation id="7958157896921135832">Schrift vergrößern</translation>
@@ -6264,6 +6332,8 @@ Dazu gehören beispielsweise installierte Software, Dateien, dein Browser, das B
 <translation id="7973776233567882054">Welche dieser Aussagen beschreibt dein Netzwerk am besten?</translation>
 <translation id="7974713334845253259">Standardfarbe</translation>
 <translation id="7977029776654598145">Bei Verwendung</translation>
+<translation id="7978100757563451333">Damit du relevantere Antworten erhältst, werden Tabs mit Gemini geteilt. Google verwendet die Inhalte und URLs geteilter Tabs. Dein aktueller Tab wird in neuen Chats geteilt. Du kannst diese Einstellung jederzeit ändern.</translation>
+<translation id="7978324202327430335">Funktioniert auf Websites, die die Live-Audiotranskription unterstützen</translation>
 <translation id="7978412674231730200">Privater Schlüssel</translation>
 <translation id="7978450511781612192">Dadurch wirst du aus deinen Google-Konten abgemeldet. Deine Lesezeichen, der Verlauf, deine Passwörter usw. werden nicht mehr synchronisiert.</translation>
 <translation id="7980066177668669492">Base64-verschlüsselter ASCII-Code, mehrere Zertifikate</translation>
@@ -6335,16 +6405,17 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei, 
 <translation id="8041093619605951337">Glücklich</translation>
 <translation id="8042142357103597104">Texttransparenz</translation>
 <translation id="8042331986490021244">Deine Passwörter werden auf deinem Gerät verschlüsselt, bevor sie im Google Passwortmanager gespeichert werden</translation>
+<translation id="8042441076562098746">heranzoomen, vergrößern, größer, größer machen, Textgröße, Zoom, Seitenzoom, Zoom erhöhen</translation>
 <translation id="8045253504249021590">Die Synchronisierung wurde über das Google Dashboard gestoppt.</translation>
 <translation id="8045752459073395242">Weitere Informationen zur Nutzung von generativer KI am Arbeitsplatz</translation>
 <translation id="8045923671629973368">Anwendungs-ID oder Webstore-URL eingeben</translation>
 <translation id="804786196054284061">Endnutzer-Lizenzvereinbarung</translation>
-<translation id="8048596485169033655">Dateien zur Annotation von Hauptknoten werden heruntergeladen… <ph name="PERCENT" /> %</translation>
 <translation id="8048977114738515028">Erstelle auf deinem Gerät eine Desktopverknüpfung, um direkt auf dieses Profil zuzugreifen</translation>
 <translation id="8049122382261047457">Mit Google Lens nach beliebigen Bildern suchen</translation>
 <translation id="8050038245906040378">Kommerzielle Microsoft-Codesignatur</translation>
 <translation id="8051193500142930381">Funktionen, die eine Kamera benötigen, funktionieren dann nicht</translation>
 <translation id="8052218774860457016">Browsersynchronisierung verwalten</translation>
+<translation id="8052486280100280398"><ph name="DESCRIPTION" /> Es gelten die <ph name="BEGIN_LINK1" />Google-Nutzungsbedingungen<ph name="END_LINK1" /> und die <ph name="BEGIN_LINK2" />Datenschutzhinweise für Gemini-Apps<ph name="END_LINK2" />.</translation>
 <translation id="8052898407431791827">In Zwischenablage kopiert</translation>
 <translation id="8052944601017749068">In <ph name="CERT_GROUP" /> importieren</translation>
 <translation id="8053390638574070785">Diese Seite neu laden</translation>
@@ -6357,7 +6428,6 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei, 
 <translation id="8061244502316511332">Dieser Tab verwendet dein Mikrofon</translation>
 <translation id="8061464966246066292">Hoher Kontrast</translation>
 <translation id="8062844841289846053">{COUNT,plural, =1{1 Blatt Papier}other{{COUNT} Blätter Papier}}</translation>
-<translation id="8063235345342641131">Grüner Standardavatar</translation>
 <translation id="8071432093239591881">Als Bild drucken</translation>
 <translation id="8075044377771022666">Fußzeile</translation>
 <translation id="8076835018653442223">Der Zugriff auf lokale Dateien auf deinem Gerät wurde von deinem Administrator deaktiviert</translation>
@@ -6408,7 +6478,6 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei, 
 <translation id="8118860139461251237">Downloads verwalten</translation>
 <translation id="8121537075864592453">Vollbildmodus deaktiviert</translation>
 <translation id="8123087650856503231">Sichere deine Passwörter, Lesezeichen und andere Daten, damit du sie ganz einfach auf allen deinen Geräten abrufen kannst</translation>
-<translation id="81238879832906896">Gelbe und weiße Blume</translation>
 <translation id="8123975449645947908">Zurückscrollen</translation>
 <translation id="8125651784723647184">Das Teilen von Passwörtern wird von deinem Administrator verwaltet</translation>
 <translation id="8126498026310640675">Wenn du deinen Verlauf von <ph name="DEVICE" /> abrufen möchtest, melde dich an und synchronisiere deinen Verlauf und deine Tabs mit <ph name="EMAIL" />. Du kannst dann auch auf allen deinen Geräten auf deine Lesezeichen und weitere Daten zugreifen. Du kannst die Synchronisierung jederzeit in den Einstellungen beenden. Google kann die Google Suche und andere Dienste auf der Grundlage deines Verlaufs personalisieren.</translation>
@@ -6585,6 +6654,7 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei, 
 <translation id="8323317289166663449">Alle deine Daten auf deinem Computer und allen Websites lesen und ändern</translation>
 <translation id="8323518750352551353">Getrenntes Surfen?</translation>
 <translation id="8323744572398547859">Wenn du deine Tabs von deinen anderen Geräten abrufen möchtest, melde dich an und synchronisiere deinen Verlauf. Du kannst dann auch auf allen deinen Geräten auf deine Passwörter und weitere Daten zugreifen. Du kannst die Synchronisierung jederzeit in den Einstellungen beenden. Google kann die Google Suche und andere Dienste anhand deines Verlaufs personalisieren.</translation>
+<translation id="8324035203198677529">Deine Organisation hat Gemini Enterprise in Chrome deaktiviert. Du kannst Gemini in Chrome weiterhin verwenden, aber Gemini kann Informationen, die von deiner Organisation verwaltet werden, nicht mehr finden oder darauf verweisen. Dein Chatverlauf wird möglicherweise nicht übernommen.</translation>
 <translation id="8325413836429495820">Dürfen nicht auf meine Zwischenablage zugreifen</translation>
 <translation id="8326478304147373412">PKCS #7, Zertifikatkette</translation>
 <translation id="8327386430364625757">Mathematische Schriftart</translation>
@@ -6688,6 +6758,7 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei, 
 <translation id="844059392176531372">Tabgruppe „<ph name="GROUP_NAME" />“ freigeben</translation>
 <translation id="844063558976952706">Immer auf dieser Website</translation>
 <translation id="8442599250002885105">{COUNT,plural, =1{Ein Inkognito- oder isoliertes Fenster ist geöffnet. Es wird nicht wieder geöffnet.}other{# Inkognito- oder isolierte Fenster sind geöffnet. Sie werden nicht wieder geöffnet.}}</translation>
+<translation id="84426883520448311">Design, Farbe, Farben, Hintergrund, Hintergrundbild, hell, dunkel, heller Modus, dunkler Modus, helles Design, dunkles Design, Dark Mode, personalisieren, Aussehen, Darstellung, Farbschema</translation>
 <translation id="8443986842926457191">Die URL ist länger als 2048 Zeichen.</translation>
 <translation id="8445281870900174108">Dieser Tab verwendet deine Kamera</translation>
 <translation id="8446884382197647889">Weitere Informationen</translation>
@@ -6790,6 +6861,7 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei, 
 <translation id="8551388862522347954">Lizenzen</translation>
 <translation id="8552102814346875916">In der Liste „Diese Websites immer aktiv lassen“ speichern</translation>
 <translation id="8552947739661397736">Aufgabe übernehmen, Gemini hat derzeit die Kontrolle</translation>
+<translation id="8555042096950728024">Mit den Pfeiltasten oder durch Ziehen neu anordnen</translation>
 <translation id="8555069853078399592"><ph name="ACTION_TOOLTIP" /> – erweiterte Inhalte werden angezeigt</translation>
 <translation id="8557022314818157177">Berühre mehrmals den Fingerabdrucksensor auf deinem Sicherheitsschlüssel, bis der Fingerabdruck gespeichert ist</translation>
 <translation id="8557100046150195444">Zum Fortfahren Touch ID verwenden</translation>
@@ -6882,6 +6954,7 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei, 
 <translation id="8651806635673244884">Du kannst deine Tabs wieder nach oben verschieben, indem du mit der rechten Maustaste auf einen beliebigen Tab klickst und „Tabs horizontal anzeigen“ auswählst</translation>
 <translation id="8652400352452647993">Erweiterung packen: Fehler</translation>
 <translation id="8654151524613148204">Dein Computer kann diese Datei leider nicht verarbeiten, da sie zu groß ist.</translation>
+<translation id="8654872240409864765">Deine Organisation hat Gemini Enterprise in Chrome eingerichtet. Du kannst Gemini beim Surfen Fragen stellen und Antworten erhalten, die auf Dateien und Diensten in deiner Organisation basieren.</translation>
 <translation id="8657393004602556571">Möchtest du das Feedback verwerfen?</translation>
 <translation id="865857184419171576">Untertitel übersetzen:</translation>
 <translation id="865936634714975126">Füge der URL einen Suchparameter hinzu, um beim Seitenaufbau Typen auszuwählen. Beispiel: chrome://device-log/?types=Bluetooth,USB</translation>
@@ -6891,6 +6964,7 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei, 
        <ph name="BREAK" />
        Über das Kartenmenü kannst du die Einstellungen verwalten und unter „Chrome anpassen“ kannst du weitere Optionen aufrufen.</translation>
 <translation id="8661290697478713397">Link in Inko&amp;gnitofenster öffnen</translation>
+<translation id="8661971538508849701"><ph name="TITLE" />: <ph name="DESCRIPTION" /></translation>
 <translation id="8662474268934425487">Bei <ph name="SITE_ETLD_PLUS_ONE" /> anmelden</translation>
 <translation id="8662911384982557515">Startseite zu <ph name="HOME_PAGE" /> ändern</translation>
 <translation id="8663099077749055505">Mehrere automatische Downloads auf <ph name="HOST" /> immer blockieren</translation>
@@ -6959,6 +7033,7 @@ Speichere deine Schlüsseldatei an einem sicheren Ort. Du benötigst die Datei, 
 <translation id="8725066075913043281">Erneut versuchen</translation>
 <translation id="8725178340343806893">Favoriten/Lesezeichen</translation>
 <translation id="87254326763805752">Passkey bestätigen</translation>
+<translation id="8725492688185786791">Du kannst Gemini beim Surfen Fragen stellen und Antworten erhalten, die auf Dateien und Diensten in deiner Organisation basieren</translation>
 <translation id="8727751378406387165"><ph name="BEGIN_LINK1" />Autofill-Metadaten<ph name="END_LINK1" /> senden
           <ph name="LINE_BREAK" />
           (Deine Autofill-Daten werden nicht freigegeben)</translation>
@@ -7043,6 +7118,7 @@ Dazu gehören beispielsweise installierte Software, Dateien, dein Browser, das B
 <translation id="8813937837706331325">Mittlere Einsparungen</translation>
 <translation id="8815742860876889867">Link in i&amp;soliertem Fenster öffnen</translation>
 <translation id="881799181680267069">Andere ausblenden</translation>
+<translation id="8820301999480837183">Fokus auf Gruppe „<ph name="GROUP_NAME" />“</translation>
 <translation id="8820817407110198400">Lesezeichen</translation>
 <translation id="8821206216942230957">Mit deinem Konto hast du keinen Zugriff auf Gemini in Chrome</translation>
 <translation id="8823514049557262177">Linkte&amp;xt kopieren</translation>
@@ -7059,7 +7135,6 @@ Dazu gehören beispielsweise installierte Software, Dateien, dein Browser, das B
 <translation id="8837072669197607689">Im isolierten Modus zulassen</translation>
 <translation id="8837573527470979311">Mit unterer Ansicht tauschen</translation>
 <translation id="8838601485495657486">Opak</translation>
-<translation id="8838770651474809439">Hamburger</translation>
 <translation id="883924185304953854">Suche anhand von Bildern</translation>
 <translation id="8839975272851327869">{ITEM_COUNT,plural, =1{1 Element ist nur auf diesem Gerät gespeichert. Wenn du es auf deinen anderen Geräten verwenden möchtest, speichere es in deinem Google-Konto. Dadurch werden auch alle Duplikate entfernt.}other{{ITEM_COUNT} Elemente sind nur auf diesem Gerät gespeichert. Wenn du sie auf deinen anderen Geräten verwenden möchtest, speichere sie in deinem Google-Konto. Dadurch werden auch alle Duplikate entfernt.}}</translation>
 <translation id="8841843049738266382">Nutzer auf der Zulassungsliste ansehen und ändern</translation>
@@ -7083,6 +7158,7 @@ Dazu gehören beispielsweise installierte Software, Dateien, dein Browser, das B
 <translation id="8863753581171631212">Link in neuem <ph name="APP" />-Fenster öffnen</translation>
 <translation id="8864055848767439877"><ph name="TAB_NAME" /> wird mit <ph name="APP_NAME" /> geteilt</translation>
 <translation id="8864104359314908853">Dein Passwort wurde gespeichert</translation>
+<translation id="8865924457197342642">Gemini Enterprise ist nicht mehr verfügbar</translation>
 <translation id="8866424952450451412">Verwalte deine benutzerdefinierten Workflows powered by</translation>
 <translation id="8867102760244540173">Auf Tabs suchen…</translation>
 <translation id="8867568208303837180">Wird gesendet...</translation>
@@ -7276,6 +7352,7 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
 <translation id="9076821103818989526">Seitenleiste</translation>
 <translation id="907779190626433918">Verwende unterschiedliche Passwörter für jede Website oder App. Falls jemand Zugriff auf ein mehrfach verwendetes Passwort erlangt, kann er sich damit auch in deinen anderen Konten anmelden.</translation>
 <translation id="9078546160009814724">Nutzername: <ph name="USERNAME" /></translation>
+<translation id="9078700412066082407">{NUM_TABS,plural, =1{Link kopieren}other{Links kopieren}}</translation>
 <translation id="907972398081911688">Gehacktes Passwort automatisch ändern</translation>
 <translation id="9081543426177426948">Besuchte Websites werden im Inkognitomodus nicht gespeichert</translation>
 <translation id="9082750838489080452">App: <ph name="APP_NAME" /></translation>
@@ -7294,6 +7371,7 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
 <translation id="9096776523567481218">nicht lokal installiert</translation>
 <translation id="9099383880226822604">Regenwald</translation>
 <translation id="9100765901046053179">Erweiterte Einstellungen</translation>
+<translation id="9100928301185810363">Fokus auf unbenannter Gruppe – <ph name="GROUP_CONTENTS" /></translation>
 <translation id="9103341231213089378">Gewähre Chrome zum Streamen Zugriff über <ph name="IDS_MEDIA_ROUTER_LOCAL_DISCOVERY_PERMISSION_REJECTED_LINK" /> &gt; „Lokales Netzwerk“ &gt; „Chrome“</translation>
 <translation id="9103868373786083162">Drücken, um zurückzugehen. Kontextmenü, um Verlauf aufzurufen</translation>
 <translation id="9107096627210171112">Übe&amp;rsetzen…</translation>
@@ -7343,6 +7421,7 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
 <translation id="9154194610265714752">Aktualisiert</translation>
 <translation id="9155344700756733162">Farbauswahl aufheben</translation>
 <translation id="9155515662479003830">Du kannst jederzeit wieder zum klassischen Design zurückwechseln</translation>
+<translation id="9157129135366432684">Keine On-Device-KI hinzugefügt</translation>
 <translation id="9157915340203975005">Druckerklappe geöffnet</translation>
 <translation id="9165856803582999927">Scanne diesen QR‑Code mit der Kamera des Geräts, auf dem du deinen Passkey für „<ph name="APP_NAME" />“ erstellen und speichern möchtest</translation>
 <translation id="916607977885256133">Bild im Bild</translation>
@@ -7371,7 +7450,6 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
 <translation id="9207434080086272167">Sonnig</translation>
 <translation id="9207990187617864000">Künstlich, Intelligenz, schreiben, Hilfe, Helfer, Suche, Assistent, Chat, Abfrage, Prompt, Gemini, KI</translation>
 <translation id="9212565256020141627">Das Bild konnte nicht mit Gemini geteilt werden. Versuche es noch einmal oder verwende ein anderes Bild.</translation>
-<translation id="9214695392875603905">Cupcake</translation>
 <translation id="9215293857209265904">"<ph name="EXTENSION_NAME" />" hinzugefügt</translation>
 <translation id="9218430445555521422">Als Standard festlegen</translation>
 <translation id="9218842937876577955"><ph name="APP_NAME" /> (nicht unterstützte App)</translation>
@@ -7447,6 +7525,7 @@ Informationen dazu, welche Daten von Google erhoben werden und warum, findest du
 <translation id="988320949174893488">Gelegentliches Stocken</translation>
 <translation id="988978206646512040">Eine leere Passphrase ist nicht zulässig</translation>
 <translation id="989111665033316622">Aus (Zeilenfokus deaktivieren)</translation>
+<translation id="989803194494387374">Markiere den Text, der übersetzt werden soll</translation>
 <translation id="992032470292211616">Erweiterungen, Apps und Designs können Schäden auf deinem Gerät verursachen. Möchtest du wirklich fortfahren?</translation>
 <translation id="992256792861109788">Rosa</translation>
 <translation id="994289308992179865">Sch&amp;leife</translation>

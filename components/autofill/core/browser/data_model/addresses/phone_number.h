@@ -68,17 +68,18 @@ class PhoneNumber : public FormGroup {
 
   // FormGroup implementation:
   void GetMatchingTypes(std::u16string_view text,
-                        std::string_view app_locale,
+                        const base::i18n::LanguageTag& app_locale,
                         FieldTypeSet* matching_types) const override;
-  std::u16string GetInfo(FieldType type,
-                         std::string_view app_locale) const override;
+  std::u16string GetInfo(
+      FieldType type,
+      const base::i18n::LanguageTag& app_locale) const override;
   std::u16string GetRawInfo(FieldType type) const override;
   void SetRawInfoWithVerificationStatus(FieldType type,
                                         std::u16string_view value,
                                         VerificationStatus status) override;
   bool SetInfoWithVerificationStatus(FieldType type,
                                      std::u16string_view value,
-                                     std::string_view app_locale,
+                                     const base::i18n::LanguageTag& app_locale,
                                      const VerificationStatus status) override;
   VerificationStatus GetVerificationStatus(FieldType type) const override;
 
@@ -134,7 +135,7 @@ class PhoneNumber : public FormGroup {
   FieldTypeSet GetSupportedTypes() const override;
 
   // Updates the cached parsed number if the number has changed substantially.
-  void UpdateCacheIfNeeded(std::string_view app_locale) const;
+  void UpdateCacheIfNeeded(const base::i18n::LanguageTag& app_locale) const;
 
   // The phone number.
   std::u16string number_;

@@ -359,9 +359,9 @@ public class TabUiUtilsUnitTest {
 
     @Test
     public void testReorderTabGroup_PastAnotherTabGroup() {
-        when(mTab2.getTabGroupId()).thenReturn(TAB_GROUP_ID);
-        when(mTab3.getTabGroupId()).thenReturn(TAB_GROUP_ID_2);
-        when(mTab4.getTabGroupId()).thenReturn(TAB_GROUP_ID_2);
+        when(mTab2.getTabGroupId()).thenReturn(TabGroupId.fromRawToken(TAB_GROUP_ID));
+        when(mTab3.getTabGroupId()).thenReturn(TabGroupId.fromRawToken(TAB_GROUP_ID_2));
+        when(mTab4.getTabGroupId()).thenReturn(TabGroupId.fromRawToken(TAB_GROUP_ID_2));
         when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
                 .thenReturn(List.of(mTab, mTab2));
         when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID_2)))
@@ -419,7 +419,10 @@ public class TabUiUtilsUnitTest {
                 CollaborationServiceShareOrManageEntryPoint.DIALOG_TOOLBAR_BUTTON);
         verify(mDataSharingTabManager)
                 .createOrManageFlow(
-                        eq(EitherGroupId.createLocalId(new LocalTabGroupId(TAB_GROUP_ID))),
+                        eq(
+                                EitherGroupId.createLocalId(
+                                        new LocalTabGroupId(
+                                                TabGroupId.fromRawToken(TAB_GROUP_ID)))),
                         eq(CollaborationServiceShareOrManageEntryPoint.DIALOG_TOOLBAR_BUTTON),
                         any());
     }

@@ -147,6 +147,9 @@
     _actuationWorklogCoordinator = nil;
     // Nil if stopped before `-startContainer`. Removing a nil provider crashes.
     if (_inlineWorklogViewProvider) {
+      // On close, the store manager disconnects its store without notifying
+      // its observers, so the running task's view is unbound here.
+      [_inlineWorklogViewProvider stopObservingDataSource];
       [_mediator.gatewayManager.customUIHandler
           removeViewProvider:_inlineWorklogViewProvider];
       _inlineWorklogViewProvider = nil;
@@ -207,11 +210,13 @@
                               (id<ActorTaskActionHandler>)actionHandler {
   [_actuationWorklogCoordinator startObservingDataSource:dataSource
                                            actionHandler:actionHandler];
+  [_inlineWorklogViewProvider startObservingDataSource:dataSource];
 }
 
 - (void)geminiContainerMediatorDidStopActuationTask:
     (GeminiContainerMediator*)mediator {
   [_actuationWorklogCoordinator stopObservingDataSource];
+  [_inlineWorklogViewProvider stopObservingDataSource];
 }
 
 #pragma mark - Private
@@ -257,15 +262,19 @@
 // Starts and presents the Gemini container.
 - (void)startContainer {
   ActuationWorklogViewController* worklogViewController = nil;
+  ActuationInterventionViewController* interventionViewController = nil;
   if (IsGeminiActorEnabled()) {
     _actuationWorklogCoordinator = [[ActuationWorklogCoordinator alloc]
         initWithBaseViewController:self.baseViewController
                            browser:self.browser];
     [_actuationWorklogCoordinator start];
     worklogViewController = _actuationWorklogCoordinator.viewController;
+    interventionViewController =
+        _actuationWorklogCoordinator.interventionViewController;
     // The SDK decides whether Chrome renders a block when the block is first
     // shown, so the provider must be in place before the first response.
-    _inlineWorklogViewProvider = [[GeminiInlineWorklogViewProvider alloc] init];
+    _inlineWorklogViewProvider = [[GeminiInlineWorklogViewProvider alloc]
+        initWithSuggestionsPresenter:_actuationWorklogCoordinator];
     [_mediator.gatewayManager.customUIHandler
         addViewProvider:_inlineWorklogViewProvider];
     _confirmationCardViewProvider =
@@ -275,7 +284,8 @@
   }
 
   _viewController = [[GeminiContainerViewController alloc]
-      initWithWorklogViewController:worklogViewController];
+      initWithWorklogViewController:worklogViewController
+         interventionViewController:interventionViewController];
   _viewController.mutator = _mediator;
   _mediator.consumer = _viewController;
 

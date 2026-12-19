@@ -118,15 +118,12 @@ class PrefRegistrySyncable;
 // `preselectedIdentity`.
 // `viewController` presents the sign-in.
 // `browser` is the browser used to present the sign-in.
-// `contextStyle` is used to customize content on screens.
 // `preselectedIdentity` is the identity preselected in the promo and must not
 // be nil.
 + (SigninCoordinator*)
     accountSwitchingPromoCoordinatorWithBaseViewController:
         (UIViewController*)viewController
                                                    browser:(Browser*)browser
-                                              contextStyle:(SigninContextStyle)
-                                                               contextStyle
                                        preselectedIdentity:
                                            (id<SystemIdentity>)
                                                preselectedIdentity;
@@ -201,6 +198,7 @@ class PrefRegistrySyncable;
 // to sign in with an account available on the device, or to add an account if
 // none are available.
 // `viewController` presents the promo.
+// `prefilledEmail` optionally specifies the email of the account to pre-select.
 // The owner must be aware that the authentication view may have disappeared
 // silently if `viewWillPersist` is NO.
 + (SigninCoordinator*)
@@ -212,6 +210,8 @@ class PrefRegistrySyncable;
                                                 accessPoint:
                                                     (signin_metrics::
                                                          AccessPoint)accessPoint
+                                             prefilledEmail:
+                                                 (NSString*)prefilledEmail
                                        confirmChangeProfile:
                                            (SigninChangeProfileConfirmationBlock)
                                                confirmChangeProfile

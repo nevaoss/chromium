@@ -62,6 +62,9 @@ class AutofillAiSaveUpdateEntityPromptController {
   // wallet server.
   bool IsWalletableEntity() const;
   bool IsUpdatePrompt() const;
+  // Returns `true` if the save/update dialog must show equally weighted
+  // buttons.
+  bool MustShowEquallyWeightedButtons() const;
 
   const LegalMessageLines& GetPublicPassesNotice() const;
   bool IsEligibleForWalletPassDisclosure() const;
@@ -69,6 +72,7 @@ class AutofillAiSaveUpdateEntityPromptController {
   base::android::ScopedJavaLocalRef<jobject> GetJavaObject() const;
   // Called by AutofillAiSaveUpdateEntityPromptController.java
   void OnWalletLinkClicked(JNIEnv* env);
+  void OnPrivacyPolicyLinkClicked(JNIEnv* env);
   void OnUserAccepted(JNIEnv* env);
   void OnUserDeclined(JNIEnv* env);
   // Called whenever the prompt is dismissed (e.g. because the user already

@@ -102,6 +102,7 @@
 #include "chrome/common/pref_names.h"
 #include "chrome/test/base/chrome_test_path_utils.h"
 #include "chrome/test/base/in_process_browser_test.h"
+#include "chrome/test/base/scoped_browser_test_keep_alive.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "components/bidi_mapper/buildflags.h"
 #include "components/infobars/content/content_infobar_manager.h"
@@ -200,6 +201,7 @@ using testing::Return;
 #if BUILDFLAG(IS_MAC)
 #include "chrome/browser/apps/app_shim/app_shim_manager_mac.h"
 #include "chrome/browser/chrome_browser_application_mac.h"
+#include "chrome/browser/lifetime/browser_shutdown.h"
 #include "chrome/browser/web_applications/os_integration/mac/app_shim_registry.h"
 #endif
 
@@ -449,10 +451,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
   SessionStartupPref::SetStartupPref(profile, pref);
 
   // Keep the browser process running while browsers are closed.
-  ScopedKeepAlive keep_alive(KeepAliveOrigin::BROWSER,
-                             KeepAliveRestartOption::DISABLED);
-  ScopedProfileKeepAlive profile_keep_alive(
-      profile, ProfileKeepAliveOrigin::kBrowserWindow);
+  ScopedBrowserTestKeepAlive keep_alive(*profile);
 
   // Close the browser.
   CloseBrowserAsynchronously(browser());
@@ -873,59 +872,9 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
   CloseBrowserSynchronously(new_browser);
 }
 
-namespace {
-
-enum class ChromeAppDeprecationFeatureValue {
-  kDefault,
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-  kEnabledWithNoLaunch,
-  kDisabled,
-#endif
-};
-
-std::string ChromeAppDeprecationFeatureValueToString(
-    const ::testing::TestParamInfo<ChromeAppDeprecationFeatureValue>&
-        param_info) {
-  std::string result;
-  switch (param_info.param) {
-    case ChromeAppDeprecationFeatureValue::kDefault:
-      result = "ChromeAppDeprecationFeatureDefault";
-      break;
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-    case ChromeAppDeprecationFeatureValue::kEnabledWithNoLaunch:
-      result = "ChromeAppDeprecationFeatureEnabledWithNoLaunch";
-      break;
-    case ChromeAppDeprecationFeatureValue::kDisabled:
-      result = "ChromeAppDeprecationFeatureDisabled";
-      break;
-#endif
-  }
-  return result;
-}
-
-}  // namespace
-
 class StartupBrowserCreatorChromeAppShortcutTest
-    : public StartupBrowserCreatorTest,
-      public ::testing::WithParamInterface<ChromeAppDeprecationFeatureValue> {
+    : public StartupBrowserCreatorTest {
  protected:
-  StartupBrowserCreatorChromeAppShortcutTest() {
-    switch (GetParam()) {
-      case ChromeAppDeprecationFeatureValue::kDefault:
-        break;
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-      case ChromeAppDeprecationFeatureValue::kEnabledWithNoLaunch:
-        scoped_feature_list_.InitAndEnableFeature(
-            features::kChromeAppsDeprecation);
-        break;
-      case ChromeAppDeprecationFeatureValue::kDisabled:
-        scoped_feature_list_.InitAndDisableFeature(
-            features::kChromeAppsDeprecation);
-        break;
-#endif
-    }
-  }
-
   void SetUpOnMainThread() override {
     StartupBrowserCreatorTest::SetUpOnMainThread();
   }
@@ -1044,12 +993,9 @@ class StartupBrowserCreatorChromeAppShortcutTest
     return true;
 #endif
   }
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
 };
 
-IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTest,
+IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorChromeAppShortcutTest,
                        OpenAppShortcutNoPref) {
   // Load an app with launch.container = 'tab'.
   const Extension* extension_app = nullptr;
@@ -1094,7 +1040,7 @@ IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTest,
   }
 }
 
-IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTest,
+IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorChromeAppShortcutTest,
                        OpenAppShortcutWindowPref) {
   const Extension* extension_app = nullptr;
   ASSERT_NO_FATAL_FAILURE(LoadApp("app_with_tab_container", &extension_app));
@@ -1131,7 +1077,7 @@ IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTest,
   }
 }
 
-IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTest,
+IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorChromeAppShortcutTest,
                        OpenAppShortcutTabPref) {
   // When we start, the browser should already have an open tab.
   TabStripModel* tab_strip = browser()->GetTabStripModel();
@@ -1180,7 +1126,7 @@ IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTest,
   }
 }
 
-IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTest,
+IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorChromeAppShortcutTest,
                        OpenPolicyForcedAppShortcut) {
   // Load an app with launch.container = 'tab'.
   const Extension* extension_app = nullptr;
@@ -1236,24 +1182,14 @@ IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTest,
   }
 }
 
-INSTANTIATE_TEST_SUITE_P(
-    All,
-    StartupBrowserCreatorChromeAppShortcutTest,
-    ::testing::Values(ChromeAppDeprecationFeatureValue::kDefault
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-                      ,
-                      ChromeAppDeprecationFeatureValue::kEnabledWithNoLaunch,
-                      ChromeAppDeprecationFeatureValue::kDisabled
-#endif
-                      ),
-    ChromeAppDeprecationFeatureValueToString);
-
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
+// These tests are specifically for testing what happens when the "Launch
+// Anyways" button is pressed.
 using StartupBrowserCreatorChromeAppShortcutTestWithLaunch =
     StartupBrowserCreatorChromeAppShortcutTest;
 
-IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
+IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
                        OpenAppShortcutNoPref) {
   // Load an app with launch.container = 'tab'.
   const Extension* extension_app = nullptr;
@@ -1279,7 +1215,7 @@ IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
                     ->GetSize());
 }
 
-IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
+IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
                        OpenAppShortcutWindowPref) {
   const Extension* extension_app = nullptr;
   ASSERT_NO_FATAL_FAILURE(LoadApp("app_with_tab_container", &extension_app));
@@ -1302,7 +1238,7 @@ IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
                     ->GetSize());
 }
 
-IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
+IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
                        OpenAppShortcutTabPref) {
   // When we start, the browser should already have an open tab.
   TabStripModel* tab_strip = browser()->GetTabStripModel();
@@ -1329,7 +1265,7 @@ IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
                     ->GetSize());
 }
 
-IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
+IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
                        OpenPolicyForcedAppShortcut) {
   // Load an app with launch.container = 'tab'.
   const Extension* extension_app = nullptr;
@@ -1361,14 +1297,6 @@ IN_PROC_BROWSER_TEST_P(StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
   ASSERT_EQ(2u, ProfileBrowserCollection::GetForProfile(browser()->GetProfile())
                     ->GetSize());
 }
-
-// These tests are specifically for testing what happens when the "Launch
-// Anyways" button is pressed.
-INSTANTIATE_TEST_SUITE_P(
-    All,
-    StartupBrowserCreatorChromeAppShortcutTestWithLaunch,
-    ::testing::Values(ChromeAppDeprecationFeatureValue::kEnabledWithNoLaunch),
-    ChromeAppDeprecationFeatureValueToString);
 
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 
@@ -1507,6 +1435,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
 IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest, StartupPrefSetAsLastAndURLs) {
   ASSERT_TRUE(embedded_test_server()->Start());
 
+  Profile* default_profile = browser()->GetProfile();
   ProfileManager* profile_manager = g_browser_process->profile_manager();
 
   // Create a new profile.
@@ -1547,6 +1476,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest, StartupPrefSetAsLastAndURLs) {
   CloseBrowserSynchronously(new_browser);
 
   // Close the main browser.
+  ScopedBrowserTestKeepAlive keep_alive(*default_profile);
   CloseBrowserAsynchronously(browser());
 
   // Do a simple non-process-startup browser launch.
@@ -1554,14 +1484,13 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest, StartupPrefSetAsLastAndURLs) {
 
   StartupBrowserCreator browser_creator;
   std::vector<Profile*> last_opened_profiles;
-  last_opened_profiles.push_back(browser()->GetProfile());
+  last_opened_profiles.push_back(default_profile);
   last_opened_profiles.push_back(&profile);
 
   base::RunLoop run_loop;
-  browser_creator.Start(
-      dummy, profile_manager->user_data_dir(),
-      {browser()->GetProfile(), StartupProfileMode::kBrowserWindow},
-      last_opened_profiles);
+  browser_creator.Start(dummy, profile_manager->user_data_dir(),
+                        {default_profile, StartupProfileMode::kBrowserWindow},
+                        last_opened_profiles);
   testing::SessionsRestoredWaiter restore_waiter(run_loop.QuitClosure(), 1);
   run_loop.Run();
 
@@ -1638,6 +1567,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest, StartupURLsForTwoProfiles) {
   DisableWhatsNewPage();
 
   // Close the browser.
+  ScopedBrowserTestKeepAlive keep_alive(*default_profile);
   CloseBrowserAsynchronously(browser());
 
   // Do a simple non-process-startup browser launch.
@@ -1841,6 +1771,8 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest,
   CloseBrowserSynchronously(browser_last);
 
   // Close the main browser.
+  ScopedKeepAlive keep_alive(KeepAliveOrigin::BROWSER_TEST,
+                             KeepAliveRestartOption::DISABLED);
   CloseBrowserAsynchronously(browser());
 
   // Do a simple non-process-startup browser launch.
@@ -1960,6 +1892,8 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorTest, RestoreWithNoStartupWindow) {
   // leaving the app in a half-closed state. Cancel the termination to put the
   // Mac app back into a known state.
   chrome_browser_application_mac::CancelTerminate();
+  // Model the fresh process that a real relaunch would create.
+  browser_shutdown::ResetShutdownGlobalsForTesting();
 #endif
 
   base::CommandLine dummy(base::CommandLine::NO_PROGRAM);
@@ -3957,14 +3891,15 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorFirstRunTest,
   base::RunLoop().RunUntilIdle();
 
   // Close the browser.
+  Profile* profile = browser()->GetProfile();
+  ScopedBrowserTestKeepAlive keep_alive(*profile);
   CloseBrowserAsynchronously(browser());
 
   // Do a process-startup browser launch.
   base::CommandLine dummy(base::CommandLine::NO_PROGRAM);
   StartupBrowserCreatorImpl launch(base::FilePath(), dummy, &browser_creator,
                                    chrome::startup::IsFirstRun::kYes);
-  launch.Launch(browser()->GetProfile(),
-                chrome::startup::IsProcessStartup::kYes,
+  launch.Launch(profile, chrome::startup::IsProcessStartup::kYes,
                 /*restore_tabbed_browser=*/true);
 
   // This should have created a new browser window.
@@ -5044,7 +4979,7 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserCreatorPickerNoParamsTest,
   ASSERT_EQ(0u, GlobalBrowserCollection::GetInstance()->GetSize());
 
   // Close the picker.
-  ScopedKeepAlive keep_alive(KeepAliveOrigin::BROWSER,
+  ScopedKeepAlive keep_alive(KeepAliveOrigin::BROWSER_TEST,
                              KeepAliveRestartOption::DISABLED);
   ProfilePicker::Hide();
   profiles::testing::WaitForPickerClosed();

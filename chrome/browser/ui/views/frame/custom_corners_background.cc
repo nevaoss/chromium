@@ -20,7 +20,6 @@
 #include "chrome/browser/ui/views/frame/custom_floating_corner.h"
 #include "chrome/browser/ui/views/frame/safe_invoke/safe_invoke.h"
 #include "chrome/browser/ui/views/frame/themed_background.h"
-#include "third_party/skia/include/core/SkM44.h"
 #include "third_party/skia/include/core/SkMatrix.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "third_party/skia/include/core/SkPathBuilder.h"
@@ -408,11 +407,12 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
   // fractional scale factor can put the straight edges between pixels, so
   // anti-aliasing them leaves a semi-transparent seam next to adjacent views
   // that snap to integer pixels. In that case, round the rrect bounds to device
-  // pixels and draw it in device space: the straight edges then land on pixel
-  // boundaries while the corners stay anti-aliased, and the draw remains a
-  // single rrect. Pixel canvases already snap view bounds to pixels.
+  // pixels and map them back to view coordinates: the straight edges then land
+  // on pixel boundaries while the corners stay anti-aliased, the draw remains
+  // a single rrect, and theme images keep their view-space tiling. Pixel
+  // canvases already snap view bounds to pixels.
   CornerRadii radii;
-  const SkPath background_path = GetBackgroundPath(rect, &radii);
+  SkPath background_path = GetBackgroundPath(rect, &radii);
   const float scale = canvas->image_scale();
   const SkMatrix recording_matrix =
       canvas->sk_canvas()->getLocalToDevice().asM33();
@@ -428,39 +428,21 @@ void CustomCornersBackground::Paint(gfx::Canvas* canvas,
     views::View::ConvertPointToTarget(view, layer_view, &offset);
 
     // Map `rect` to layer device pixels (recording translation, then the
-    // view's layer offset, then the raster scale) and round it so each straight
-    // edge lands on a pixel boundary.
+    // view's layer offset, then the raster scale), round it so each straight
+    // edge lands on a pixel boundary, and map it back to view coordinates.
     SkMatrix layer_matrix = SkMatrix::Scale(scale, scale);
     layer_matrix.preTranslate(offset.x(), offset.y());
     layer_matrix.preConcat(recording_matrix);
-    const SkRect layer_device_rect =
-        SkRect::Make(layer_matrix.mapRect(gfx::RectToSkRect(rect)).round());
-
-    // Remove the scaled layer offset again, since replay applies it. The
-    // result is in device pixels relative to `view`'s replay origin.
-    const SkRect device_rect =
-        layer_device_rect.makeOffset(-offset.x() * scale, -offset.y() * scale);
-
-    // Scale the corner radii to device pixels to match.
-    CornerRadii device_radii = radii;
-    for (SkVector& radius : device_radii) {
-      radius.scale(scale);
+    if (SkMatrix inverse; layer_matrix.invert(&inverse)) {
+      SkRRect rrect;
+      rrect.setRectRadii(
+          inverse.mapRect(SkRect::Make(
+              layer_matrix.mapRect(gfx::RectToSkRect(rect)).round())),
+          radii.data());
+      background_path = SkPath::RRect(rrect);
     }
-    SkRRect device_rrect;
-    device_rrect.setRectRadii(device_rect, device_radii.data());
-
-    // Draw in device space. SetMatrix is relative to the matrix at replay time
-    // (the raster scale and `view`'s offset), so undoing the raster scale maps
-    // `device_rrect` 1:1 to device pixels.
-    gfx::ScopedCanvas device_scope(canvas);
-    canvas->sk_canvas()->setMatrix(SkM44::Scale(1.0f / scale, 1.0f / scale));
-    PaintPath(canvas, SkPath::RRect(device_rrect), primary_color_,
-              /*anti_alias=*/true);
-  } else {
-    // Pixel canvases (and other non-translate matrices) draw the plain
-    // anti-aliased path.
-    PaintPath(canvas, background_path, primary_color_, /*anti_alias=*/true);
   }
+  PaintPath(canvas, background_path, primary_color_, /*anti_alias=*/true);
 
   // Paint strokes around the outside. Corners get strokes if they are between
   // two sides with strokes and have a radius. Multiple paths may be drawn if

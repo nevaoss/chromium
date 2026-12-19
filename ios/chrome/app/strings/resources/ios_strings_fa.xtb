@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />بیشتر بدانید<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">از زمان تکمیل «ایجاد گروه زبانه‌ها»</translation>
 <translation id="147982357559798527">تغییر کرده است</translation>
-<translation id="1481450969185702334">پیدا کردن و پر کردن</translation>
 <translation id="1483493594462132177">ارسال</translation>
 <translation id="1486096554574027028">جستجوی گذرواژه‌ها</translation>
 <translation id="1491277525950327607">برای جابه‌جایی بین تنظیمات، دو ضربه سریع بزنید</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">هم‌رسانی گذرواژه‌ها</translation>
 <translation id="1554043146674176775">خاموش کردن «حالت هوشواره‌ای»</translation>
 <translation id="1554477036522844996">پنجره جدید</translation>
+<translation id="1555014818414775661">افزودن تصویر</translation>
 <translation id="1557806604681757705">رایانه شما</translation>
 <translation id="1558391695376153246">بستن «برگه‌های ناشناس»</translation>
 <translation id="1560153516220021659">دکمه نوارابزار فرعی جمع‌شده</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">ویژگی‌هایی که به میکروفون نیاز دارند کار نخواهند کرد</translation>
 <translation id="1622717322707146952">‏«افزودن به تقویم Google» یا «افزودن به تقویم Apple» را انتخاب کنید.</translation>
 <translation id="1629162218487290695">درستی‌سنجی کردن هویت…</translation>
+<translation id="1633084385573994059">از این سایت استفاده نشود</translation>
 <translation id="1634520742547161889">ماه/سال</translation>
 <translation id="1636234353664774105">با‌استفاده از ویژگی ناوبری، مسیرهای رسیدن به مقصد را با راهنمایی گام‌به‌گام دریافت کنید</translation>
 <translation id="1641113438599504367">مرور ایمن</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">اجازه ندادن به سایت‌ها برای استفاده از میکروفون شما</translation>
 <translation id="2104436223719117661">جستجوهای پرطرفدار</translation>
 <translation id="21133533946938348">کوچک کردن برگه</translation>
+<translation id="2113761902638026426">‏به Gemini اجازه می‌دهید به <ph name="SITE_DOMAIN" /> برود؟</translation>
 <translation id="2117650889962717098">مرورتان را با رفتن به «حالت ناشناس» خصوصی نگه دارید</translation>
 <translation id="2119636449201577317">باز کردن در…</translation>
 <translation id="2119962645034852864">برخی‌از سرویس‌ها برای حسابتان دردسترس نیستند.</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">فعالیت‌هایم</translation>
 <translation id="2237869114829007407">نمای کلی و اطلاعات آماری کلیدی هر صفحه یا موضوعی را دریافت کنید</translation>
 <translation id="2240256190924001613">پیکربندی نمایه دردسترس است</translation>
-<translation id="2244080985779413662">این وب‌سایت می‌خواهد فایلی را بارگیری کند و آن را در «کیف پول» شما باز کند.</translation>
 <translation id="2245007488813216650">درحال ترجمه کردن…</translation>
 <translation id="2246445006133863463">‏این قابلیت به شما امکان می‌دهد با‌استفاده از صدای خود با Gemini گپ بزنید</translation>
 <translation id="2249119578464404734">در بالای صفحه، روی نماد «جستجو» تک‌ضرب بزنید</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">ویرایش‌ها ذخیره شد</translation>
 <translation id="3353037916374303415">‫<ph name="EMAIL" />. این حساب تحت‌مدیریت است.</translation>
 <translation id="3365529507898144230">‏ذخیره در Photos</translation>
+<translation id="3371168305258344914">‏‫Gemini می‌خواهد در سایتی اقداماتی انجام دهد که ممکن است حاوی اطلاعات حساس شما باشد</translation>
 <translation id="3371831930909698441">‏«ترجمه Google» دردسترس است. گزینه‌ها در نزدیک پایین صفحه نمایش در دسترس هستند.</translation>
 <translation id="3377063233124932127">اکنون نشانک‌ها، گذرواژه‌ها، و دیگر موارد ذخیره‌شده در بالا نمایش داده می‌شوند.</translation>
 <translation id="3378214228000661758">ایجاد گذرکلید برای</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">‏‫<ph name="BEGIN_BOLD" />Safari Settings (تنظیمات Safari)<ph name="END_BOLD" /> را باز کنید</translation>
 <translation id="3858860766373142691">نام</translation>
 <translation id="386224966259596343">دفعه بعد که فرم مربوطی را تکمیل کنید، فرصت خواهید داشت که این اطلاعات را در کیف پول ذخیره کنید.</translation>
-<translation id="3868495844258915202">نمایش نشانی وب کامل</translation>
 <translation id="3870931306085184145">هیچ گذرواژه‌ای برای <ph name="DOMAIN" /> ذخیره نشده است</translation>
 <translation id="3875783148670536197">نشان دادن روش کار</translation>
 <translation id="3878657761594430423">ورق‌گیر</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">محافظت بهبودیافته</translation>
 <translation id="4145507240503767005">‫<ph name="SEARCH_ENGINE_NAME" />، <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google Photos</translation>
-<translation id="4148023517926189160">این وب‌سایت می‌خواهد فایلی را بارگیری کند و به تقویمتان اضافه کند.</translation>
 <translation id="4152011295694446843">نشانک‌ها را اینجا خواهید دید</translation>
 <translation id="4154753961803534698">جستجو با دوربین</translation>
 <translation id="4158491215857439601">مدیر گذرواژه</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">برای ارائه پیشنهادهای مرتبط، از عنوان صفحه‌ها و نشانی‌های وب در زبانه‌های باز شما استفاده می‌شود.</translation>
 <translation id="4439968635693513370">برنامه‌ریزی کردن برای آخر هفته با</translation>
 <translation id="4442550905108052454"><ph name="BEGIN_BOLD" />تنظیمات<ph name="END_BOLD" /> را باز کنید</translation>
-<translation id="4444574452810111637">{count,plural, =1{‫{count} نتیجه دردسترس است.}one{‫{count} نتیجه دردسترس است.}other{‫{count} نتیجه دردسترس است.}}</translation>
 <translation id="4445840280797509738">گزینه‌های بیشتر برای <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">برای رفتن به‌عقب یا جلو، می‌توانید از لبه تند بکشید.</translation>
 <translation id="4460014764210899310">لغو گروه‌بندی</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">نمایش</translation>
 <translation id="5311061401280561833">دسترسی به دوربین و میکروفون مجاز است</translation>
 <translation id="5313967007315987356">افزودن سایت</translation>
-<translation id="5315029634103634221">‏‫Gemini هوشواره است و ممکن است اشتباه کند. <ph name="BEGIN_LINK" />اطلاعات بیشتر درباره داده‌های مربوط که به Google ارسال می‌شود<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">چیزی برای وارد کردن نیست</translation>
 <translation id="5316356981864168850">‫<ph name="INDEX" /> از <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">به سیستم <ph name="SITE_DOMAIN" /> وارد شوید</translation>
@@ -1513,6 +1511,7 @@ Handoff باید در بخش عمومی تنظیمات نیز فعال شود و
 <translation id="567881659373499783">نسخه <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">‏برای استفاده از گذرواژه‌ها و ذخیره آن‌ها در «حساب Google» خود، هویتتان را درستی‌سنجی کنید.</translation>
 <translation id="5684761169742812828">‏این گذرواژه در اثر سرقت اطلاعات شبکه در اینترنت لو رفته است. اگر اکنون فرصت تغییر دادن آن را ندارید، Google توصیه می‌کند این هشدار را حفظ کنید تا بعداً به خودتان یادآوری کنید.</translation>
+<translation id="5691020463738411542">همگام‌سازی اولویت‌های مرور ایمن در همه دستگاه‌ها</translation>
 <translation id="5694848685995373177">‏در Drive حساب <ph name="USER_EMAIL" /> ذخیره شد.</translation>
 <translation id="570209299585559496">با رفتن به تنظیمات و سپس تنظیمات محتوا، می‌توانید نمای پیش‌فرض سایت را به میز کار تغییر دهید</translation>
 <translation id="5702108177581350218">‏وقتی نسخه‌ای از نام کاربری و گذرواژه خود را هم‌رسانی می‌کنید، عضو خانواده شما می‌تواند بااستفاده از «مدیر گذرواژه Google» آن‌ها را تکمیل کند.</translation>
@@ -1591,6 +1590,7 @@ Handoff باید در بخش عمومی تنظیمات نیز فعال شود و
 <translation id="5948605885471592910">هر آنچه را باز است ببینید و مدیریت کنید</translation>
 <translation id="5952641243319721872">مطمئنید می‌خواهید از انتخاب‌ها صرف‌نظر شود؟</translation>
 <translation id="5956112131836209882">زبانه گروه زبانه. ‫<ph name="TAB_INDEX_IN_GROUP" /> از <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">شروع کردن تکلیف</translation>
 <translation id="595769230373966252">جستجو با <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">باز کردن پیوندها دفعه بعد در اینجا</translation>
 <translation id="5963939892571022323">نمی‌توان پیوندی به مورد برجسته ایجاد کرد.</translation>
@@ -1811,6 +1811,7 @@ Handoff باید در بخش عمومی تنظیمات نیز فعال شود و
 <translation id="656065428026159829">بیشتر دیدن</translation>
 <translation id="6565899972286925956">هرچه می‌خواهید خلق کنید</translation>
 <translation id="6571070086367343653">ویرایش کارت اعتباری</translation>
+<translation id="6571502147204686607">از خودتان دربرابر سایت‌های ناامن محافظت کنید</translation>
 <translation id="6574092468346088891">اعلان‌های «بررسی ایمنی» را روشن کنید</translation>
 <translation id="6579867704846662339">می‌توانید انتخاب کنید که نشانی‌های وب ورودی از برنامه‌های دیگر در «حالت ناشناس» باز شود.</translation>
 <translation id="6585618849026997638">با اضافه کردن نشانک، می‌توانید به صفحه‌ای که برایتان مهم است برگردید</translation>
@@ -2251,6 +2252,7 @@ Handoff باید در بخش عمومی تنظیمات نیز فعال شود و
 <translation id="7921559948846049514">زمینه، رنگ، یا موارد دیگر را برای پس‌زمینه‌تان انتخاب کنید</translation>
 <translation id="792357691529995513">مشکلی پیدا نشد</translation>
 <translation id="7925108652071887026">داده‌های تکمیل خودکار</translation>
+<translation id="7926290435065552539">گذرواژه‌هایتان را ایمن نگه دارید</translation>
 <translation id="7926975587469166629">نام مستعار کارت</translation>
 <translation id="792762900715361006">عکس‌برداری یا فیلم‌برداری</translation>
 <translation id="7927711904086083099">انتخاب نشده</translation>
@@ -2669,6 +2671,7 @@ Handoff باید در بخش عمومی تنظیمات نیز فعال شود و
 <translation id="9144230693397287797">برای یادآورهایی که تنظیم کرده‌اید و برگه‌های سایر دستگاه‌ها به‌روزرسانی دریافت کنید</translation>
 <translation id="914781932147356857">علامت‌گذاری همه…</translation>
 <translation id="9148126808321036104">ورود مجدد به سیستم</translation>
+<translation id="914964947703922647">مرور تکلیف</translation>
 <translation id="9149866541089851383">ویرایش...</translation>
 <translation id="9152637745605628097">از بین زمینه‌ها و رنگ‌ها انتخاب کنید یا تصویری بارگذاری کنید.</translation>
 <translation id="9153159728062222866">رد شدن از کپی و جای‌گذاری</translation>

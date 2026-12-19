@@ -779,9 +779,6 @@
       <message name="IDS_IOS_ASSISTANT_SHEET_GRABBER_ACCESSIBILITY_LABEL" desc="Accessibility label for the bottom sheet grabber in Assistant. Read by Text To Speech [iOS only]." meaning="Voice Over will read this to the user followed by 'Button' when the grabber is focused.">
         Sheet grabber
       </message>
-      <message name="IDS_IOS_AT_MEMORY_AI_DISCLOSURE" desc="The text shown at the bottom of the AtMemory bottom sheet to set user expectations regarding potential incorrect suggestions. [iOS only]">
-        Gemini is AI and can make mistakes. <ph name="BEGIN_LINK">BEGIN_LINK</ph>More about relevant data sent to Google<ph name="END_LINK">END_LINK</ph>
-      </message>
       <message name="IDS_IOS_AUTH_REASON" desc="A description that appears when the user needs to authenticate to use a suggestion.">
       Chrome keeps your sensitive data secure with Face ID
       </message>
@@ -825,9 +822,6 @@
       </message>
       <message name="IDS_IOS_AUTOFILL_AI_CONTEXT_MENU_PERSONAL_CONTEXT_DESCRIPTION" desc="Description text displayed at the top of the context menu for Autofill AI suggestions that are from personal context. [iOS only]" translateable="false">
         From Gemini and connected apps. Manage enhanced autofill in settings.
-      </message>
-      <message name="IDS_IOS_AUTOFILL_AI_FIND_AND_FILL_TITLE" desc="Title for the Autofill AI suggestions popup. [iOS only]">
-        Find and fill
       </message>
       <message name="IDS_IOS_AUTOFILL_AI_FOOTER_SAVE_TO_DEVICE" desc="Footer text in the save/update dialog indicating that the entity data will be saved locally on the device. [iOS only]">
       Your info is saved to your device.
@@ -942,11 +936,6 @@
       </message>
       <message name="IDS_IOS_AUTOFILL_AI_WALLET_FETCH_FAILURE_TITLE" desc="Title of the error the user sees if they attempt to autofill information but the request fails due to network connectivity issues.">
         Trouble filling your info
-      </message>
-      <message name="IDS_IOS_AUTOFILL_AT_MEMORY_SEARCH_RESULTS_AVAILABLE_ACCESSIBILITY_ANNOUNCEMENT" is_accessibility_with_no_ui="true" desc="The accessibility announcement read by VoiceOver once the AtMemory search completed and its results are presented to the user. According to the number of available results, the string goes from singular to plural. [iOS only]">
-        {count, plural,
-           =1 {{count} result available.}
-           other {{count} results available.}}
       </message>
       <message name="IDS_IOS_AUTOFILL_AUTOCOMPLETE_OPTIONS_AVAILABLE_ACCESSIBILITY_ANNOUNCEMENT" is_accessibility_with_no_ui="true" desc="The accessibility announcement to indicate the number of options available to the user above the keyboard in relation to autocomplete. This announcement is triggered when the user enters edit mode in an autocomplete-related form field and has options available in the keyboard accessory for autofill purposes. According to the number of available options, the string goes from singular to plural. [iOS only]">
         {count, plural,
@@ -1638,14 +1627,8 @@
       <message name="IDS_IOS_BWG_IPH_TEXT" desc="Text for the BWG In-Product Help bubble.">
           You can open Gemini here
       </message>
-      <message name="IDS_IOS_BWG_LIGHTWEIGHT_PROMO_CONVENIENCE_TITLE" desc="Convenience variant main title text for the Lightweight Gemini First Run Experience.">
+      <message name="IDS_IOS_BWG_LIGHTWEIGHT_PROMO_CONVENIENCE_TITLE" desc="Main title text for the Lightweight Gemini First Run Experience.">
           Ask anything, right where you are, with Gemini in Chrome
-      </message>
-      <message name="IDS_IOS_BWG_LIGHTWEIGHT_PROMO_DIVERSE_TITLE" desc="Diverse variant main title text for the Lightweight Gemini First Run Experience.">
-          Shop, plan and do more with Gemini in Chrome
-      </message>
-      <message name="IDS_IOS_BWG_LIGHTWEIGHT_PROMO_PAGE_SHARING_TITLE" desc="Page sharing variant main title text for the Lightweight Gemini First Run Experience.">
-          Ask about anything on your page with Gemini in Chrome
       </message>
       <message name="IDS_IOS_BWG_LOCATION_BACK_BUTTON_TITLE" desc="The back button text of BWG location settings page.">
         Gemini
@@ -2880,8 +2863,8 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
       <message name="IDS_IOS_DOCKING_PROMO_SECOND_INSTRUCTION" desc="Title of the second step instruction shown in the Docking Promo, which tells users to drag the app icon to their iOS dock.">
         Drag it to the dock at the bottom of your Home Screen
       </message>
-      <message name="IDS_IOS_DOWNLOAD_CALENDAR_FILE_WARNING_MESSAGE" desc="Warning message displayed inside an alert before downloading a calendar file.[iOS only]">
-          This website wants to download a file and add it to your calendar.
+      <message name="IDS_IOS_DOWNLOAD_CALENDAR_FILE_WARNING_MESSAGE" desc="Warning message displayed inside an alert before downloading a calendar file. WEBSITE is the website origin (e.g., example.com) requesting the download. [iOS only]">
+          <ph name="WEBSITE">$1<ex>example.com</ex></ph> wants to download a file and add it to your calendar.
       </message>
       <message name="IDS_IOS_DOWNLOAD_CALENDAR_FILE_WARNING_TITLE" desc="Title of the alert displaying a warning message before downloading a calendar file.[iOS only]">
           Calendar file available
@@ -3087,8 +3070,8 @@ To continue from your computer, switch to <ph name="OTHER_EMAIL">$2<ex>john.doe@
       <message name="IDS_IOS_DOWNLOAD_STATE_PAUSED" desc="Label for the download state when a file is paused. [iOS only]">
         Download Paused
       </message>
-      <message name="IDS_IOS_DOWNLOAD_WALLET_ORDER_FILE_WARNING_MESSAGE" desc="Warning message displayed inside an alert before downloading a .order file. The file represents an order that can be tracked in Apple Wallet. 'Wallet' should be translated according to the 'Wallet' app title on iOS. [iOS only]">
-          This website wants to download a file and open it in your Wallet.
+      <message name="IDS_IOS_DOWNLOAD_WALLET_ORDER_FILE_WARNING_MESSAGE" desc="Warning message displayed inside an alert before downloading a .order file. The file represents an order that can be tracked in Apple Wallet. 'Wallet' should be translated according to the 'Wallet' app title on iOS. WEBSITE is the website origin (e.g., example.com) requesting the download. [iOS only]">
+          <ph name="WEBSITE">$1<ex>example.com</ex></ph> wants to download a file and open it in your Wallet.
       </message>
       <message name="IDS_IOS_DOWNLOAD_WALLET_ORDER_FILE_WARNING_TITLE" desc="Title of the alert displaying a warning message before downloading a .order file. The file represents an order that can be tracked in Apple Wallet. 'Wallet' should be translated according to the 'Wallet' app title on iOS. [iOS only]">
           Open in Wallet?

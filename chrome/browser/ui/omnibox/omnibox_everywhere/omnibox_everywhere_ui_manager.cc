@@ -9,9 +9,11 @@
 #include <vector>
 
 #include "base/auto_reset.h"
+#include "base/check.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/location.h"
 #include "base/memory/ptr_util.h"
 #include "base/no_destructor.h"
 #include "base/task/single_thread_task_runner.h"
@@ -55,6 +57,7 @@
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
 #include "extensions/buildflags/buildflags.h"
+#include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkRect.h"
 #include "third_party/skia/include/core/SkRegion.h"
 #include "ui/base/l10n/l10n_util.h"
@@ -86,6 +89,7 @@
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 #include "extensions/browser/view_type_utils.h"
+#include "extensions/common/mojom/view_type.mojom-shared.h"
 #endif
 
 #if BUILDFLAG(IS_WIN)
@@ -101,7 +105,6 @@
 #endif
 
 #if defined(USE_AURA)
-#include "chrome/browser/ui/omnibox/omnibox_everywhere/omnibox_everywhere_event_handler_aura.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/wm/core/window_animations.h"
@@ -342,9 +345,6 @@ OmniboxEverywhereUIManager::OmniboxEverywhereUIManager(
           base::BindRepeating(&IsOnCurrentVirtualDesktop))
 #endif
 {
-#if defined(USE_AURA)
-  event_handler_ = std::make_unique<OmniboxEverywhereEventHandlerAura>(*this);
-#endif
   if (g_browser_process && g_browser_process->local_state()) {
     local_state_pref_change_registrar_.Init(g_browser_process->local_state());
     local_state_pref_change_registrar_.Add(
@@ -637,9 +637,6 @@ void OmniboxEverywhereUIManager::CreateAndInitWidget(
 #endif  // BUILDFLAG(IS_WIN)
   widget_delegate_ = std::make_unique<OmniboxEverywhereWidgetDelegate>(
       TemplateURLServiceFactory::GetForProfile(profile_));
-  if (draggable_region_) {
-    widget_delegate_->SetDraggableRegion(draggable_region_);
-  }
   params.delegate = widget_delegate_.get();
   params.z_order = is_ephemeral ? ui::ZOrderLevel::kFloatingWindow
                                 : ui::ZOrderLevel::kNormal;
@@ -698,19 +695,10 @@ void OmniboxEverywhereUIManager::CreateAndInitWidget(
       &OmniboxEverywhereUIManager::OnWidgetClosed, weak_factory_.GetWeakPtr()));
   widget_observation_.Observe(widget_.get());
 
-  CHECK(widget_->non_client_view() && widget_->non_client_view()->frame_view());
-  widget_->non_client_view()->frame_view()->set_non_client_hit_test_callback(
-      base::BindRepeating(&OmniboxEverywhereWidgetDelegate::NonClientHitTest,
-                          base::Unretained(widget_delegate_.get())));
-
 #if defined(USE_AURA)
   CHECK(widget_->GetNativeView());
   wm::SetWindowVisibilityAnimationTransition(widget_->GetNativeView(),
                                              wm::ANIMATE_NONE);
-  if (!base::FeatureList::IsEnabled(
-          omnibox::kOmniboxEverywherePreHandleMouseDrag)) {
-    widget_->GetNativeView()->AddPreTargetHandler(event_handler_.get());
-  }
 #endif
   UpdateModalInteractionState();
 }
@@ -875,11 +863,6 @@ void OmniboxEverywhereUIManager::Close() {
     // Hidden widgets stop receiving mouse events, so the release that ends a
     // pending drag hold would never arrive.
     window_drag_controller_.Reset();
-#if defined(USE_AURA)
-    // Aura does not deliver events to hidden windows, so the handler may never
-    // see the release or capture loss that ends a pending drag hold.
-    event_handler_->ResetDragState();
-#endif
     widget_->Hide();
   }
   EndFreSession();
@@ -948,14 +931,6 @@ void OmniboxEverywhereUIManager::DestroyWidgetAndWebContents() {
     static_cast<OmniboxEverywhereWidget*>(widget_.get())->ResetThemeObserver();
     widget_observation_.Reset();
     window_drag_controller_.Reset();
-#if defined(USE_AURA)
-    if (auto* native_view = widget_->GetNativeView()) {
-      native_view->RemovePreTargetHandler(event_handler_.get());
-    }
-    // The handler outlives the widget and, once detached, can no longer see
-    // the release or capture loss that ends a pending drag hold.
-    event_handler_->ResetDragState();
-#endif
     if (auto* contents_view = widget_delegate_->GetContentsView()) {
       if (auto* web_view = views::AsViewClass<views::WebView>(contents_view)) {
         web_view->SetWebContents(nullptr);
@@ -1051,6 +1026,18 @@ void OmniboxEverywhereUIManager::OnWidgetActivationChanged(
     if (!HasOpenModalDialog() && !context_menu_controller_->IsOpen() &&
         web_contents()) {
       web_contents()->Focus();
+#if BUILDFLAG(IS_WIN)
+      // Taskbar and Alt+Tab activation should focus the input like an
+      // invocation, but a click shouldn't expand the window under the cursor.
+      // Views doesn't say which it was, so a cursor outside the window means it
+      // wasn't a click.
+      if (!widget->GetWindowBoundsInScreen().Contains(
+              display::Screen::Get()->GetCursorScreenPoint())) {
+        if (auto* ui = GetOmniboxEverywhereUI()) {
+          ui->FocusInput();
+        }
+      }
+#endif  // BUILDFLAG(IS_WIN)
     }
     if (was_demoted) {
       MaybeShowLensPromo();
@@ -1316,7 +1303,7 @@ void OmniboxEverywhereUIManager::OnHotkeyDropdownClosed() {
 
 void OmniboxEverywhereUIManager::CheckDeactivationAfterHotkeyDropdownClosed() {
   if (widget_ && !widget_->IsActive() && !HasOpenModalDialog() &&
-      !context_menu_controller_->IsOpen() && prefs::IsEphemeralModelEnabled()) {
+      !context_menu_controller_->IsOpen()) {
     HandleWidgetDeactivated();
   }
 }
@@ -1487,10 +1474,8 @@ void OmniboxEverywhereUIManager::ShowRegionSelectOverlay(
     const SkBitmap& screenshot,
     const RegionCaptureSource& source,
     RegionSelectedCallback callback) {
-  if (region_select_overlay_) {
-    auto old_overlay = std::move(region_select_overlay_);
-    old_overlay.reset();
-  }
+  CHECK(callback);
+  region_select_overlay_.reset();
   gfx::NativeWindow context =
       widget_ ? widget_->GetNativeWindow() : gfx::NativeWindow();
   region_select_overlay_ = OmniboxEverywhereRegionSelectOverlay::Create(
@@ -1498,6 +1483,23 @@ void OmniboxEverywhereUIManager::ShowRegionSelectOverlay(
       base::BindOnce(&OmniboxEverywhereUIManager::OnRegionSelectOverlayClosed,
                      weak_factory_.GetWeakPtr(), std::move(callback)),
       context);
+  UpdateModalInteractionState();
+}
+
+void OmniboxEverywhereUIManager::ShowRegionSelectOverlayForDisplays(
+    RegionSelectDisplaysParams params,
+    RegionSelectedCallback callback) {
+  CHECK(callback);
+  region_select_overlay_.reset();
+  gfx::NativeWindow context =
+      widget_ ? widget_->GetNativeWindow() : gfx::NativeWindow();
+  region_select_overlay_ =
+      OmniboxEverywhereRegionSelectOverlay::CreateForDisplays(
+          params.screenshots,
+          base::BindOnce(
+              &OmniboxEverywhereUIManager::OnRegionSelectOverlayClosed,
+              weak_factory_.GetWeakPtr(), std::move(callback)),
+          context);
   UpdateModalInteractionState();
 }
 
@@ -1587,9 +1589,6 @@ void OmniboxEverywhereUIManager::DraggableRegionsChanged(
     const std::vector<blink::mojom::DraggableRegionPtr>& regions,
     content::WebContents* /*contents*/) {
   draggable_region_ = ComputeDraggableRegion(regions);
-  if (widget_delegate_) {
-    widget_delegate_->SetDraggableRegion(draggable_region_);
-  }
 }
 
 // Shows the native right-click context menu for editable controls, selected
@@ -1603,9 +1602,7 @@ bool OmniboxEverywhereUIManager::HandleContextMenu(
 
 bool OmniboxEverywhereUIManager::PreHandleMouseEvent(
     const blink::WebMouseEvent& event) {
-  return base::FeatureList::IsEnabled(
-             omnibox::kOmniboxEverywherePreHandleMouseDrag) &&
-         window_drag_controller_.PreHandleMouseEvent(event);
+  return window_drag_controller_.PreHandleMouseEvent(event);
 }
 
 views::Widget* OmniboxEverywhereUIManager::GetWindowDragWidget() {

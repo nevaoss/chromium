@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Tìm hiểu thêm<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">kể từ khi hoàn tất bước "Tạo một nhóm thẻ"</translation>
 <translation id="147982357559798527">Đã thay đổi</translation>
-<translation id="1481450969185702334">Tìm và điền</translation>
 <translation id="1483493594462132177">Gửi</translation>
 <translation id="1486096554574027028">Tìm mật khẩu</translation>
 <translation id="1491277525950327607">Nhấn đúp để chuyển đổi cài đặt</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Chia sẻ mật khẩu</translation>
 <translation id="1554043146674176775">Tắt Chế độ AI</translation>
 <translation id="1554477036522844996">Cửa sổ mới</translation>
+<translation id="1555014818414775661">Thêm hình ảnh</translation>
 <translation id="1557806604681757705">máy tính của bạn</translation>
 <translation id="1558391695376153246">Đóng các thẻ Ẩn danh</translation>
 <translation id="1560153516220021659">Nút trên thanh công cụ phụ được thu gọn</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Các tính năng cần dùng micrô sẽ không hoạt động</translation>
 <translation id="1622717322707146952">Chọn "Thêm vào Lịch Google" hoặc "Thêm vào Lịch Apple".</translation>
 <translation id="1629162218487290695">Xác minh danh tính của bạn…</translation>
+<translation id="1633084385573994059">Không sử dụng trang web này</translation>
 <translation id="1634520742547161889">MM/YY</translation>
 <translation id="1636234353664774105">Sử dụng tính năng tìm đường để xem đường tới điểm đến theo từng chặng</translation>
 <translation id="1641113438599504367">Duyệt web an toàn</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Không cho phép các trang web sử dụng micrô</translation>
 <translation id="2104436223719117661">Nội dung tìm kiếm thịnh hành</translation>
 <translation id="21133533946938348">Ghim Thẻ</translation>
+<translation id="2113761902638026426">Cho phép Gemini truy cập vào <ph name="SITE_DOMAIN" />?</translation>
 <translation id="2117650889962717098">Duyệt web riêng tư bằng cách chuyển sang chế độ ẩn danh</translation>
 <translation id="2119636449201577317">Mở trong…</translation>
 <translation id="2119962645034852864">Một số dịch vụ không dùng được cho tài khoản của bạn</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Hoạt động của tôi</translation>
 <translation id="2237869114829007407">Xem thông tin tổng quan và thông tin chi tiết quan trọng về trang hoặc chủ đề bất kỳ</translation>
 <translation id="2240256190924001613">Hồ sơ cấu hình có sẵn</translation>
-<translation id="2244080985779413662">Trang web này muốn tải một tệp xuống rồi mở tệp đó trong Wallet của bạn.</translation>
 <translation id="2245007488813216650">Đang dịch…</translation>
 <translation id="2246445006133863463">Tuỳ chọn này cho phép bạn trò chuyện với Gemini bằng giọng nói</translation>
 <translation id="2249119578464404734">Nhấn vào biểu tượng Tìm kiếm ở đầu màn hình</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Đã lưu nội dung chỉnh sửa</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Đây là tài khoản được quản lý.</translation>
 <translation id="3365529507898144230">Lưu vào Photos</translation>
+<translation id="3371168305258344914">Gemini sắp thực hiện thao tác trên một trang web có thể chứa thông tin nhạy cảm của bạn</translation>
 <translation id="3371831930909698441">Có tính năng dịch. Các tùy chọn nằm ở gần cuối màn hình.</translation>
 <translation id="3377063233124932127">Dấu trang, mật khẩu, v.v. mà bạn đã lưu hiện sẽ xuất hiện ở trên cùng.</translation>
 <translation id="3378214228000661758">Tạo một khoá truy cập cho</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">Mở phần <ph name="BEGIN_BOLD" />Cài đặt Safari<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Tên</translation>
 <translation id="386224966259596343">Lần tới khi bạn điền vào biểu mẫu liên quan, bạn sẽ có thể lưu thông tin này vào Wallet.</translation>
-<translation id="3868495844258915202">Hiện URL đầy đủ</translation>
 <translation id="3870931306085184145">Chưa lưu mật khẩu nào cho <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">Xem cách làm</translation>
 <translation id="3878657761594430423">Thanh kéo trang</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Bảo vệ nâng cao</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google Photos</translation>
-<translation id="4148023517926189160">Trang web này muốn tải một tệp rồi thêm tệp đó vào lịch của bạn.</translation>
 <translation id="4152011295694446843">Bạn sẽ thấy các dấu trang ở đây</translation>
 <translation id="4154753961803534698">Tìm bằng camera</translation>
 <translation id="4158491215857439601">Trình quản lý mật khẩu</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Tiêu đề trang và URL của các thẻ đang mở sẽ được dùng để đưa ra những đề xuất phù hợp với bạn.</translation>
 <translation id="4439968635693513370">Lên kế hoạch cuối tuần bằng</translation>
 <translation id="4442550905108052454">Mở phần <ph name="BEGIN_BOLD" />Cài đặt<ph name="END_BOLD" /></translation>
-<translation id="4444574452810111637">{count,plural, =1{Có {count} kết quả.}other{Có {count} kết quả.}}</translation>
 <translation id="4445840280797509738">Lựa chọn khác cho <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">Bạn có thể vuốt từ mép này để quay lại mục trước hoặc chuyển đến mục tiếp theo.</translation>
 <translation id="4460014764210899310">Huỷ nhóm</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Hiển thị</translation>
 <translation id="5311061401280561833">Đã cho phép truy cập vào camera và micrô</translation>
 <translation id="5313967007315987356">Thêm trang web</translation>
-<translation id="5315029634103634221">Gemini là một AI và có thể mắc sai sót. <ph name="BEGIN_LINK" />Tìm hiểu thêm về dữ liệu có liên quan được gửi đến Google<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Không có gì để nhập</translation>
 <translation id="5316356981864168850"><ph name="INDEX" /> trên <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">Đăng nhập vào <ph name="SITE_DOMAIN" /></translation>
@@ -1513,6 +1511,7 @@
 <translation id="567881659373499783">Phiên bản <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">Để sử dụng và lưu mật khẩu trong Tài khoản Google, hãy xác minh danh tính của bạn.</translation>
 <translation id="5684761169742812828">Mật khẩu này đã bị lộ trong một sự cố rò rỉ dữ liệu trên Internet. Nếu không có thời gian đổi mật khẩu ngay bây giờ, bạn nên giữ lại cảnh báo này để tự nhắc mình sau.</translation>
+<translation id="5691020463738411542">Đồng bộ hoá các lựa chọn ưu tiên về tính năng duyệt web an toàn trên mọi thiết bị</translation>
 <translation id="5694848685995373177">Đã lưu vào Drive của <ph name="USER_EMAIL" />.</translation>
 <translation id="570209299585559496">Bạn có thể thay đổi chế độ xem trang web mặc định thành chế độ xem dành cho máy tính bằng cách vào phần cài đặt, rồi vào phần cài đặt nội dung</translation>
 <translation id="5702108177581350218">Khi bạn chia sẻ bản sao tên người dùng và mật khẩu của mình, thành viên gia đình bạn có thể điền các thông tin này bằng Trình quản lý mật khẩu của Google.</translation>
@@ -1591,6 +1590,7 @@
 <translation id="5948605885471592910">Xem và quản lý mọi nội dung bạn đang mở</translation>
 <translation id="5952641243319721872">Bạn có chắc chắn muốn huỷ lựa chọn của mình không?</translation>
 <translation id="5956112131836209882">Thẻ trong nhóm thẻ. <ph name="TAB_INDEX_IN_GROUP" /> trên <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Bắt đầu nhiệm vụ</translation>
 <translation id="595769230373966252">Tìm kiếm bằng <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">Mở đường liên kết ngay tại đây vào lần tới</translation>
 <translation id="5963939892571022323">Không thể tạo một đường liên kết đến văn bản được làm nổi bật.</translation>
@@ -1811,6 +1811,7 @@
 <translation id="656065428026159829">Xem thêm</translation>
 <translation id="6565899972286925956">Tạo bất cứ thứ gì</translation>
 <translation id="6571070086367343653">Chỉnh sửa thẻ tín dụng</translation>
+<translation id="6571502147204686607">Bảo vệ bản thân khỏi các trang web không an toàn</translation>
 <translation id="6574092468346088891">Bật thông báo của tính năng Kiểm tra an toàn</translation>
 <translation id="6579867704846662339">Bạn có thể chọn mở URL nhận được từ các ứng dụng khác ở chế độ Ẩn danh.</translation>
 <translation id="6585618849026997638">Bạn có thể thêm dấu trang để truy cập lại một trang mà bạn thấy quan trọng</translation>
@@ -2251,6 +2252,7 @@ Bạn có thể bắt đầu lại bất cứ lúc nào.</translation>
 <translation id="7921559948846049514">Chọn một giao diện, màu sắc hoặc các yếu tố khác cho nền</translation>
 <translation id="792357691529995513">Không phát hiện thấy vấn đề nào</translation>
 <translation id="7925108652071887026">Dữ liệu tự động điền</translation>
+<translation id="7926290435065552539">Bảo vệ mật khẩu của bạn</translation>
 <translation id="7926975587469166629">Biệt hiệu của thẻ</translation>
 <translation id="792762900715361006">Chụp ảnh hoặc quay video</translation>
 <translation id="7927711904086083099">Chưa chọn</translation>
@@ -2669,6 +2671,7 @@ Bạn có thể bắt đầu lại bất cứ lúc nào.</translation>
 <translation id="9144230693397287797">Nhận thông tin cập nhật về lời nhắc bạn đặt và thẻ từ các thiết bị khác</translation>
 <translation id="914781932147356857">Đánh dấu tất cả…</translation>
 <translation id="9148126808321036104">Đăng nhập lại</translation>
+<translation id="914964947703922647">Xem xét nhiệm vụ</translation>
 <translation id="9149866541089851383">Chỉnh sửa...</translation>
 <translation id="9152637745605628097">Chọn trong số các giao diện màu sắc hoặc tải một hình ảnh lên</translation>
 <translation id="9153159728062222866">Bỏ qua thao tác sao chép và dán</translation>

@@ -63,6 +63,7 @@ android_library("java") {
     "java/src/org/chromium/chrome/browser/download/DownloadStateModel.java",
     "java/src/org/chromium/chrome/browser/download/DownloadStatus.java",
     "java/src/org/chromium/chrome/browser/download/DownloadToolbarButtonController.java",
+    "java/src/org/chromium/chrome/browser/download/DownloadToolbarButtonMetrics.java",
     "java/src/org/chromium/chrome/browser/download/InsecureDownloadDialogBridge.java",
     "java/src/org/chromium/chrome/browser/download/MediaStoreHelper.java",
     "java/src/org/chromium/chrome/browser/download/MimeUtils.java",
@@ -101,6 +102,7 @@ android_library("java") {
     "java/src/org/chromium/chrome/browser/download/tray/DownloadTrayItemView.java",
     "java/src/org/chromium/chrome/browser/download/tray/DownloadTrayItemViewBinder.java",
     "java/src/org/chromium/chrome/browser/download/tray/DownloadTrayMediator.java",
+    "java/src/org/chromium/chrome/browser/download/tray/DownloadTrayMetrics.java",
   ]
 
   deps = [
@@ -183,6 +185,7 @@ generate_jni("jni_headers") {
   sources = [
     "java/src/org/chromium/chrome/browser/download/DangerousDownloadDialogBridge.java",
     "java/src/org/chromium/chrome/browser/download/DownloadDialogBridge.java",
+    "java/src/org/chromium/chrome/browser/download/DownloadIconUtils.java",
     "java/src/org/chromium/chrome/browser/download/DownloadInfo.java",
     "java/src/org/chromium/chrome/browser/download/DownloadManagerBridge.java",
     "java/src/org/chromium/chrome/browser/download/DownloadStartupUtils.java",

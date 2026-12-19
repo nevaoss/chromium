@@ -422,7 +422,7 @@ class CreditCardSuggestionGeneratorTest
     mock_payments_autofill_client_ = mock_payments_autofill_client.get();
     autofill_client().set_payments_autofill_client(
         std::move(mock_payments_autofill_client));
-    CreateAutofillDriver();
+    CreateAndActivateAutofillDriver();
     credit_card_form_event_logger_ =
         std::make_unique<NiceMock<MockCreditCardFormEventLogger>>(
             &autofill_manager());
@@ -514,8 +514,8 @@ class CreditCardSuggestionGeneratorTest
     return autofill_manager().GetAmountExtractionManager();
   }
 
-  std::string_view app_locale() {
-    return payments_data().app_locale().tag_string();
+  const base::i18n::LanguageTag& app_locale() {
+    return payments_data().app_locale();
   }
 
   void SetCreditCardUploadEnabledForTest(bool credit_card_upload_enabled) {

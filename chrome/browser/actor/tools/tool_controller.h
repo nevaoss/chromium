@@ -68,9 +68,17 @@ class ToolController {
   void Pause();
   void Cancel();
 
+  // Cancels and clears the active tool, if any, returning to the ready state.
+  // Unlike `Cancel()`, this preserves any pending deferred observation from a
+  // previously invoked tool.
+  void ResetActiveTool();
+
   // Returns true if a previous deferred `Invoke()` left an unsettled
   // observation delayer.
   bool HasPendingObservation() const;
+  // Returns true if a pending observation carries a page-stabilization wait
+  // that an earlier deferred `Invoke()` skipped.
+  bool HasPendingStabilization() const;
 
   // Returns true if the pending observation must be settled before executing
   // `request` (e.g. a main-frame navigation started, or `request` targets a
@@ -85,7 +93,6 @@ class ToolController {
 
  private:
   void SetState(State state);
-  void ResetActiveTool();
 
   // Called when the tool itself finishes its invocation.
   void DidFinishToolInvoke(ToolResult tool_result);

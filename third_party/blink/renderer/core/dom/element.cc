@@ -309,6 +309,7 @@
 #include "third_party/blink/renderer/platform/bindings/dom_data_store.h"
 #include "third_party/blink/renderer/platform/bindings/dom_wrapper_world.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
+#include "third_party/blink/renderer/platform/bindings/script_forbidden_scope.h"
 #include "third_party/blink/renderer/platform/bindings/script_state.h"
 #include "third_party/blink/renderer/platform/bindings/v8_dom_activity_logger.h"
 #include "third_party/blink/renderer/platform/bindings/v8_dom_wrapper.h"
@@ -6636,6 +6637,11 @@ void Element::RebuildOverscrollAreaLayoutTree(
     return;
   }
 
+  // Iterates DOMSortedElements() directly; callers must forbid slot assignment
+  // recalc and script execution so overscroll_members_ cannot be mutated across
+  // the loop.
+  DCHECK(GetDocument().IsSlotAssignmentRecalcForbidden());
+  DCHECK(ScriptForbiddenScope::IsScriptForbidden());
   for (Element* overscroll_area :
        overscroll_area_tracker->DOMSortedElements()) {
     PseudoElement* pseudo_element =
@@ -6655,6 +6661,8 @@ void Element::AttachOverscrollPseudoElements(AttachContext& context) {
     return;
   }
 
+  DCHECK(GetDocument().IsSlotAssignmentRecalcForbidden());
+  DCHECK(ScriptForbiddenScope::IsScriptForbidden());
   for (Element* overscroll_area :
        overscroll_area_tracker->DOMSortedElements()) {
     PseudoElement* pseudo_element =
@@ -6671,6 +6679,11 @@ void Element::DetachOverscrollPseudoElements(bool performing_reattach) {
     return;
   }
 
+  // DetachLayoutTree() can run outside style/layout or DOM removal (e.g.
+  // display-lock teardown) while slot assignment is dirty; forbid
+  // recalculation and script across DOMSortedElements() iteration.
+  SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(GetDocument());
+  ScriptForbiddenScope forbid_script;
   for (Element* overscroll_area :
        overscroll_area_tracker->DOMSortedElements()) {
     PseudoElement* pseudo_element =
@@ -12346,12 +12359,9 @@ void Element::SetIsInTopLayer(bool in_top_layer) {
   }
 
   if (!GetDocument().InStyleRecalc()) {
-    if (in_top_layer) {
-      // Need to force re-attachment in case the element was removed and re-
-      // added between two lifecycle updates since the overlay computed value
-      // would not change, but the layout object order may have.
-      SetForceReattachLayoutTree();
-    }
+    // Mark the element for re-attachment because its box tree position most
+    // likely changed.
+    SetForceReattachLayoutTree();
 
     // Top layer elements can't be overscroll areas. An element leaving the top
     // layer isn't a valid area yet, but may become one.
@@ -14738,10 +14748,11 @@ void Element::SetElementAttributeEventListenerFromScriptBody(
     AttributeModificationReason reason,
     JSEventHandler::HandlerType type) {
   ExecutionContext* context = GetExecutionContext();
-  EventListener* listener = JSEventHandlerForContentAttribute::Create(
-      context, attribute_name, script_body, type);
+  JSEventHandlerForContentAttribute* listener =
+      JSEventHandlerForContentAttribute::Create(context, attribute_name,
+                                                script_body, type);
   if (!ShouldBlockInlineScriptAttributeSet(this, listener, reason)) {
-    SetAttributeEventListener(event_type_name, listener);
+    SetContentAttributeEventListener(event_type_name, listener);
   }
 }
 
@@ -14752,10 +14763,11 @@ void Element::SetDocumentAttributeEventListenerFromScriptBody(
     AttributeModificationReason reason,
     JSEventHandler::HandlerType type) {
   ExecutionContext* context = GetExecutionContext();
-  EventListener* listener = JSEventHandlerForContentAttribute::Create(
-      context, attribute_name, script_body, type);
+  JSEventHandlerForContentAttribute* listener =
+      JSEventHandlerForContentAttribute::Create(context, attribute_name,
+                                                script_body, type);
   if (!ShouldBlockInlineScriptAttributeSet(this, listener, reason)) {
-    GetDocument().SetAttributeEventListener(event_type_name, listener);
+    GetDocument().SetContentAttributeEventListener(event_type_name, listener);
   }
 }
 
@@ -14766,10 +14778,13 @@ void Element::SetWindowAttributeEventListenerFromScriptBody(
     AttributeModificationReason reason,
     JSEventHandler::HandlerType type) {
   ExecutionContext* context = GetExecutionContext();
-  EventListener* listener = JSEventHandlerForContentAttribute::Create(
-      context, attribute_name, script_body, type);
+  JSEventHandlerForContentAttribute* listener =
+      JSEventHandlerForContentAttribute::Create(context, attribute_name,
+                                                script_body, type);
   if (!ShouldBlockInlineScriptAttributeSet(this, listener, reason)) {
-    GetDocument().SetWindowAttributeEventListener(event_type_name, listener);
+    if (LocalDOMWindow* dom_window = GetDocument().domWindow()) {
+      dom_window->SetContentAttributeEventListener(event_type_name, listener);
+    }
   }
 }
 

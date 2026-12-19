@@ -126,6 +126,7 @@
 <translation id="1276975447697633661">Hautatu fitxategia eta, gero, sakatu <ph name="KEY" /></translation>
 <translation id="1279938420744323401"><ph name="DISPLAY_NAME" /> (<ph name="ANNOTATION" />)</translation>
 <translation id="1281746473742296584">{NUM_OF_FILES,plural, =1{Ezin da ireki fitxategia}other{Ezin dira ireki fitxategiak}}</translation>
+<translation id="1282910319809323663">{NUM_LINKS,plural, =1{eta beste bat}other{eta beste #}}</translation>
 <translation id="1283126956823499975">Arazoren bat izan da gailua konfiguratzean</translation>
 <translation id="1285992161347843613">Aurkitu telefonoa</translation>
 <translation id="1287002645302686982">Badago <ph name="DESK_TEMPLATE_NAME" /> izeneko lan-eremu bat</translation>
@@ -447,6 +448,7 @@ Kontu honen ezarpenak kudeatzeko, instalatu Family Link aplikazioa zure gailuan.
 <translation id="2053312383184521053">Jarduerarik gabeko egoeraren datuak</translation>
 <translation id="2058456167109518507">Hautemandako gailua</translation>
 <translation id="2064048859448024834">Kameraren aurrebista aktibatuta dago</translation>
+<translation id="2065569506469674977">{NUM_LINKS,plural, =1{1 esteka}other{# esteka}}</translation>
 <translation id="2067220651560163985">Erakutsi tenperatura Celsius graduetan</translation>
 <translation id="206960706005837784"><ph name="APP_NAME" /> aplikazioak <ph name="PRINTER_NAME" /> inprimagailuan inprimatzen amaitu du</translation>
 <translation id="2075520525463668108">Aldatu <ph name="CAPTURE_MEDIUM" /> eginbidearen egoera. <ph name="CAPTURE_MEDIUM" /> <ph name="CAPTURE_STATE" />.</translation>
@@ -2189,6 +2191,7 @@ Ez dago gailurik konektatuta.</translation>
 <translation id="6249795363855770621">Ezin izan da markatu osatutako gisa. Saiatu berriro konektatuta zaudenean.</translation>
 <translation id="625369703868467034">Sarearen egoera</translation>
 <translation id="6254629735336163724">Modu horizontalean blokeatuta</translation>
+<translation id="6259567134396197679">{NUM_LINKS,plural, =1{eta beste esteka bat}other{eta beste # esteka}}</translation>
 <translation id="6259776178973198997">Freskatu WiFi Direct-en jabeen informazioa</translation>
 <translation id="6260038345397266744"><ph name="TITLE" />. <ph name="DESCRIPTION" /></translation>
 <translation id="6267036997247669271"><ph name="NAME" />: aktibatzen…</translation>

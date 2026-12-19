@@ -8,13 +8,13 @@
 
 #include <memory>
 #include <utility>
+#include <vector>
 
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/memory/ptr_util.h"
 #include "base/observer_list.h"
-#include "base/strings/string_util.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/values.h"
 #include "build/buildflag.h"
@@ -23,12 +23,6 @@
 #include "components/proxy_config/proxy_config_dictionary.h"
 #include "components/proxy_config/proxy_config_pref_names.h"
 #include "components/proxy_config/proxy_prefs_utils.h"
-#include "net/base/proxy_server.h"
-#include "net/base/proxy_string_util.h"
-#include "net/base/url_util.h"
-#include "net/net_buildflags.h"
-#include "url/gurl.h"
-#include "url/url_constants.h"
 
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || \
     BUILDFLAG(IS_ANDROID)
@@ -67,272 +61,139 @@ constexpr net::NetworkTrafficAnnotationTag
           "proxy settings."
       })");
 
-std::optional<net::ProxyConfig::ProxyOverrideRule::DnsProbeCondition>
-ValueToDnsCondition(const base::Value& value) {
-  if (!value.is_dict()) {
-    return std::nullopt;
-  }
-
-  // Expected schema:
-  // {
-  //   "DnsProbe": {
-  //     "Host": "corp.ads",
-  //     "Result": "resolved", // or "not_found"
-  //   }
-  // }
-  // For now "DnsProbe" is always expected, but eventually other types of
-  // conditions will be possible.
-  const base::DictValue& dict = value.GetDict();
-  auto* dns_probe_value = dict.FindDict(proxy_config::kKeyDnsProbe);
-  if (!dns_probe_value) {
-    return std::nullopt;
-  }
-
-  const std::string* host_value =
-      dns_probe_value->FindString(proxy_config::kKeyHost);
-  const std::string* result_value =
-      dns_probe_value->FindString(proxy_config::kKeyResult);
-  if (!host_value || !result_value ||
-      (*result_value != proxy_config::kResultResolved &&
-       *result_value != proxy_config::kResultNotFound)) {
-    return std::nullopt;
-  }
-
-  net::ProxyConfig::ProxyOverrideRule::DnsProbeCondition dns_probe_condition;
-  dns_probe_condition.host =
-      proxy_config::ProxyOverrideRuleHostFromString(*host_value);
-  if (!dns_probe_condition.host.IsValid()) {
-    return std::nullopt;
-  }
-
-  dns_probe_condition.result =
-      *result_value == proxy_config::kResultResolved
-          ? net::ProxyConfig::ProxyOverrideRule::DnsProbeCondition::kResolved
-          : net::ProxyConfig::ProxyOverrideRule::DnsProbeCondition::kNotFound;
-  return dns_probe_condition;
-}
-
-// Generic parser for a list of URL patterns to populate into the passed
-// `rules`. Returns false if an unexpected value was found in the passed
-// `value`. `optional_field` indicates if the matcher list is required to be
-// present in the rule or not, and will be returned directly if `value` doesn't
-// have an entry for `key`.
-//
-// Implicit rules are not applied to URL pattern listsof the
-// "ProxyOverrideRules" policy, so on a valid `value` there is always an extra
-// rule added to subtract them from the matcher evaluation.
-bool AddUrlMatcher(const base::DictValue& value,
-                   net::ProxyHostMatchingRules& rules,
-                   const std::string& key,
-                   bool optional_field) {
-  // Expected schema:
-  // {
-  //   ...
-  //   "<key>": [ "https://app1.com", "https://app2.com" ],
-  //   ...
-  // }
-  auto* matchers_value = value.FindList(key);
-  if (!matchers_value) {
-    rules.AddRulesToSubtractImplicit();
-    return optional_field;
-  }
-
-  for (const auto& matcher : *matchers_value) {
-    if (matcher.is_string()) {
-      rules.AddRuleFromString(matcher.GetString());
-    } else {
-      return false;
-    }
-  }
-
-  rules.AddRulesToSubtractImplicit();
-  return true;
-}
-
-// Returns false if an unexpected value was found in the passed `value`.
-bool AddDestinationMatchers(const base::DictValue& value,
-                            net::ProxyConfig::ProxyOverrideRule& rule) {
-  return AddUrlMatcher(value, rule.destination_matchers,
-                       proxy_config::kKeyDestinationMatchers,
-                       /*optional_field=*/false);
-}
-
-// Returns false if an unexpected value was found in the passed `value`.
-bool AddExcludeDestinationMatchers(const base::DictValue& value,
-                                   net::ProxyConfig::ProxyOverrideRule& rule) {
-  return AddUrlMatcher(value, rule.exclude_destination_matchers,
-                       proxy_config::kKeyExcludeDestinationMatchers,
-                       /*optional_field=*/true);
-}
-
-// Returns false if an unexpected value was found in the passed `value`, or if
-// the "ProxyList" key is missing.
-bool AddProxyChain(const base::DictValue& value,
-                   net::ProxyConfig::ProxyOverrideRule& rule) {
-  // Expected schema:
-  // {
-  //   ...
-  //   "ProxyList": [ "HTTPS proxy.app:443", "DIRECT" ],
-  //   ...
-  // }
-  //
-  // The entries of the list can have the PAC format as above, or a regular URL
-  // format of "scheme://host:port".
-  auto* proxy_list_value = value.FindList(proxy_config::kKeyProxyList);
-  if (!proxy_list_value) {
-    return false;
-  }
-
-  // Invalid entries don't return false since it's possible the received policy
-  // is meant for a future version of Chrome, so they are just discarded.
-  for (const auto& entry : *proxy_list_value) {
-    if (!entry.is_string()) {
-      return false;
-    }
-
-    net::ProxyChain chain =
-        proxy_config::ProxyOverrideRuleProxyFromString(entry.GetString());
-    if (chain.IsValid()) {
-      rule.proxy_list.AddProxyChain(std::move(chain));
-    }
-  }
-
-  // If none of the entries of `proxy_list_value` were valid, then the overall
-  // rule is not considered valid as it cannot be applied even if other fields
-  // are present.
-  return !rule.proxy_list.IsEmpty();
-}
-
-// Returns false if an unexpected value was found in the passed `value`.
-bool AddConditions(const base::DictValue& value,
-                   net::ProxyConfig::ProxyOverrideRule& rule) {
-  // Expected schema:
-  // {
-  //   ...
-  //   "Conditions": [
-  //        {
-  //            "DnsProbe": {
-  //                "Host": "corp.ads",
-  //                "Result": "resolved"
-  //            }
-  //        }
-  //   ]
-  //   ...
-  // }
-  auto* conditions_value = value.FindList(proxy_config::kKeyConditions);
-  if (!conditions_value) {
-    // This field is optional, so it being missing isn't considered an error.
-    return true;
-  }
-
-  for (const auto& condition_value : *conditions_value) {
-    auto condition = ValueToDnsCondition(condition_value);
-    if (condition) {
-      rule.dns_conditions.push_back(std::move(*condition));
-    } else {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-std::optional<net::ProxyConfig::ProxyOverrideRule> ValueToOverrideRule(
-    const base::Value& value) {
-  if (!value.is_dict()) {
-    return std::nullopt;
-  }
-
-  // Expected schema:
-  // {
-  //   "DestinationMatchers": [ "https://app1.com", "https://app2.com" ],
-  //   "ExcludeDestinationMatchers: ["https://exception.com"],
-  //   "ProxyList": [ "HTTPS proxy.app:443", "DIRECT" ],
-  //   "Conditions": [
-  //        {
-  //            "DnsProbe": {
-  //                "Host": "corp.ads",
-  //                "Result": "resolved"
-  //            }
-  //        }
-  //   ]
-  // }
-  const base::DictValue& dict = value.GetDict();
-  net::ProxyConfig::ProxyOverrideRule rule;
-
-  if (!AddDestinationMatchers(dict, rule) ||
-      !AddExcludeDestinationMatchers(dict, rule) ||
-      !AddProxyChain(dict, rule) || !AddConditions(dict, rule)) {
-    return std::nullopt;
-  }
-
-  return rule;
-}
-
-// Returns true if proxy override rules were written to `config`.
-bool SetProxyOverrideRules(const PrefService* pref_service,
-                           net::ProxyConfigWithAnnotation* config,
-                           policy::PolicyService* policy_service) {
+// Reads and validates `kProxyOverrideRules` from `pref_service`, returning an
+// empty vector if unset, disabled, disallowed by affiliation, or invalid.
+std::vector<net::ProxyConfig::ProxyOverrideRule> ReadPrefProxyOverrideRules(
+    const PrefService* pref_service,
+    policy::PolicyService* policy_service) {
   const PrefService::Preference* pref =
       pref_service->FindPreference(proxy_config::prefs::kProxyOverrideRules);
   DCHECK(pref);
 
   if (!pref->GetValue() || !pref->GetValue()->is_list()) {
-    return false;
+    return {};
   }
 
   const base::ListValue& rules_list =
       pref_service->GetList(proxy_config::prefs::kProxyOverrideRules);
   if (rules_list.empty() ||
-      !base::FeatureList::IsEnabled(kEnableProxyOverrideRules)) {
-    return false;
+      !base::FeatureList::IsEnabled(kEnableProxyOverrideRules) ||
+      !proxy_config::ProxyOverrideRulesAllowed(pref_service, policy_service)) {
+    return {};
   }
 
-  if (!proxy_config::ProxyOverrideRulesAllowed(pref_service, policy_service)) {
-    return false;
+  return proxy_config::ParseProxyOverrideRules(rules_list);
+}
+
+// Reads the baseline `kProxy` preference from `pref_service`, populating
+// `base_config` without any overlay rules.
+ProxyPrefs::ConfigState ReadBasePrefConfig(
+    const PrefService* pref_service,
+    net::ProxyConfigWithAnnotation* base_config) {
+  *base_config = net::ProxyConfigWithAnnotation();
+  const PrefService::Preference* pref =
+      pref_service->FindPreference(proxy_config::prefs::kProxy);
+  DCHECK(pref);
+
+  const base::DictValue& dict =
+      pref_service->GetDict(proxy_config::prefs::kProxy);
+  ProxyConfigDictionary proxy_dict(dict.Clone());
+
+  if (!PrefProxyConfigTrackerImpl::PrefConfigToNetConfig(proxy_dict,
+                                                         base_config)) {
+    return ProxyPrefs::CONFIG_UNSET;
+  }
+  if (pref->IsUserModifiable() && !pref->HasUserSetting()) {
+    return ProxyPrefs::CONFIG_FALLBACK;
+  }
+  if (pref->IsManaged()) {
+    return ProxyPrefs::CONFIG_POLICY;
+  }
+  if (pref->IsExtensionControlled()) {
+    return ProxyPrefs::CONFIG_EXTENSION;
+  }
+  return ProxyPrefs::CONFIG_OTHER_PRECEDE;
+}
+
+bool HasDynamicRoutingOverlay(
+    const net::ProxyConfig::DynamicRoutingConfig& dynamic_config) {
+  return !dynamic_config.routing_rules.empty() ||
+         dynamic_config.is_update_in_progress;
+}
+
+bool HasAnyProxyOverlays(const net::ProxyConfig& config) {
+  return !config.proxy_override_rules().empty() ||
+         HasDynamicRoutingOverlay(config.dynamic_routing_config());
+}
+
+// Returns a copy of `config` containing only baseline proxy settings (with any
+// ProxyOverrideRules or DynamicRoutingConfig overlays cleared).
+net::ProxyConfigWithAnnotation StripProxyOverlays(
+    const net::ProxyConfigWithAnnotation& config) {
+  if (!HasAnyProxyOverlays(config.value())) {
+    return config;
+  }
+  net::ProxyConfig base_config = config.value();
+  base_config.set_proxy_override_rules({});
+  base_config.set_dynamic_routing_config({});
+  return net::ProxyConfigWithAnnotation(base_config,
+                                        config.traffic_annotation());
+}
+
+// Returns a copy of `base_config` with `override_rules` and
+// `dynamic_routing_config` overlays attached.
+net::ProxyConfigWithAnnotation ApplyProxyOverlays(
+    const net::ProxyConfigWithAnnotation& base_config,
+    std::vector<net::ProxyConfig::ProxyOverrideRule> override_rules,
+    net::ProxyConfig::DynamicRoutingConfig dynamic_routing_config) {
+  if (override_rules.empty() &&
+      !HasDynamicRoutingOverlay(dynamic_routing_config)) {
+    return base_config;
+  }
+  net::ProxyConfig merged_config = base_config.value();
+  merged_config.set_proxy_override_rules(std::move(override_rules));
+  merged_config.set_dynamic_routing_config(std::move(dynamic_routing_config));
+  return net::ProxyConfigWithAnnotation(merged_config,
+                                        base_config.traffic_annotation());
+}
+
+// Phase 1 of `GetEffectiveProxyConfig`: Arbitrates strictly between baseline
+// proxy modes (`Policy > Extension > OtherPrecede > System > Fallback >
+// Direct`), independent of declarative overlay rules.
+net::ProxyConfigService::ConfigAvailability SelectBaseProxyConfig(
+    ProxyPrefs::ConfigState pref_state,
+    const net::ProxyConfigWithAnnotation& pref_config,
+    net::ProxyConfigService::ConfigAvailability system_availability,
+    const net::ProxyConfigWithAnnotation& system_config,
+    bool ignore_fallback_config,
+    ProxyPrefs::ConfigState* effective_config_state,
+    net::ProxyConfigWithAnnotation* base_config) {
+  *effective_config_state = pref_state;
+
+  if (PrefProxyConfigTrackerImpl::PrefPrecedes(pref_state)) {
+    *base_config = StripProxyOverlays(pref_config);
+    return net::ProxyConfigService::CONFIG_VALID;
   }
 
-  net::ProxyConfig new_config(config->value());
-  std::vector<net::ProxyConfig::ProxyOverrideRule> proxy_override_rules;
-  for (const auto& value : rules_list) {
-    auto rule = ValueToOverrideRule(value);
-    if (rule) {
-      proxy_override_rules.push_back(std::move(*rule));
+  if (system_availability == net::ProxyConfigService::CONFIG_UNSET) {
+    // Preserve legacy behavior where active overlays on a fallback config
+    // retained the fallback base proxy even when `ignore_fallback_config` is
+    // true; stripping the ignored fallback base is gated separately.
+    if (pref_state == ProxyPrefs::CONFIG_FALLBACK &&
+        (!ignore_fallback_config ||
+         (HasAnyProxyOverlays(pref_config.value()) &&
+          base::FeatureList::IsEnabled(
+              kProxyOverrideRulesFixUnsetSystemProxy)))) {
+      *base_config = StripProxyOverlays(pref_config);
+    } else {
+      *base_config = net::ProxyConfigWithAnnotation::CreateDirect();
     }
+    return net::ProxyConfigService::CONFIG_VALID;
   }
 
-  if (proxy_override_rules.empty()) {
-    return false;
-  }
-
-  new_config.set_proxy_override_rules(std::move(proxy_override_rules));
-  *config =
-      net::ProxyConfigWithAnnotation(new_config, config->traffic_annotation());
-  return true;
-}
-
-// Returns true if the proxy config contains active dynamic routing rules or
-// an in-progress update.
-bool HasDynamicProxyRules(const net::ProxyConfig& config) {
-  return !config.dynamic_routing_config().routing_rules.empty() ||
-         config.dynamic_routing_config().is_update_in_progress;
-}
-
-// Returns true if the proxy config contains explicit proxy rules (Proxy
-// Override Rules or PvD dynamic routing rules) that should overlay baseline
-// configs.
-bool HasExplicitProxyRules(const net::ProxyConfig& config) {
-  return !config.proxy_override_rules().empty() || HasDynamicProxyRules(config);
-}
-
-// Returns true if `active_config` has dynamic routing rules that need to be
-// attached to `config`.
-bool ShouldAttachDynamicRoutingRules(
-    const net::ProxyConfig& config,
-    const net::ProxyConfig::DynamicRoutingConfig& active_config) {
-  return !HasDynamicProxyRules(config) &&
-         (!active_config.routing_rules.empty() ||
-          active_config.is_update_in_progress);
+  *effective_config_state = ProxyPrefs::CONFIG_SYSTEM;
+  *base_config = StripProxyOverlays(system_config);
+  return system_availability;
 }
 
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || \
@@ -522,10 +383,6 @@ PrefProxyConfigTrackerImpl::PrefProxyConfigTrackerImpl(
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || \
     BUILDFLAG(IS_ANDROID)
     proxy_prefs_.Add(
-        proxy_config::prefs::kEnableProxyOverrideRulesForAllUsers,
-        base::BindRepeating(&PrefProxyConfigTrackerImpl::OnProxyPrefChanged,
-                            base::Unretained(this)));
-    proxy_prefs_.Add(
         proxy_config::prefs::kProxyOverrideRulesScope,
         base::BindRepeating(&PrefProxyConfigTrackerImpl::OnProxyPrefChanged,
                             base::Unretained(this)));
@@ -624,44 +481,31 @@ PrefProxyConfigTrackerImpl::GetEffectiveProxyConfig(
     bool ignore_fallback_config,
     ProxyPrefs::ConfigState* effective_config_state,
     net::ProxyConfigWithAnnotation* effective_config) {
-  *effective_config_state = pref_state;
+  // Phase 1: Arbitrate between baseline proxy configurations.
+  net::ProxyConfigWithAnnotation base_config;
+  const net::ProxyConfigService::ConfigAvailability availability =
+      SelectBaseProxyConfig(pref_state, pref_config, system_availability,
+                            system_config, ignore_fallback_config,
+                            effective_config_state, &base_config);
 
-  if (PrefPrecedes(pref_state)) {
-    *effective_config = pref_config;
-    return net::ProxyConfigService::CONFIG_VALID;
-  }
-
-  if (system_availability == net::ProxyConfigService::CONFIG_UNSET) {
-    // If there's no system proxy config, fall back to prefs, explicit rules,
-    // or default.
-    if ((pref_state == ProxyPrefs::CONFIG_FALLBACK &&
-         !ignore_fallback_config) ||
-        (base::FeatureList::IsEnabled(kProxyOverrideRulesFixUnsetSystemProxy) &&
-         HasExplicitProxyRules(pref_config.value()))) {
-      *effective_config = pref_config;
-    } else {
-      *effective_config = net::ProxyConfigWithAnnotation::CreateDirect();
-    }
-    return net::ProxyConfigService::CONFIG_VALID;
-  }
-
-  *effective_config_state = ProxyPrefs::CONFIG_SYSTEM;
-  if (!HasExplicitProxyRules(pref_config.value())) {
-    *effective_config = system_config;
-  } else {
-    // When system proxy settings are active, overlay explicit rules (Proxy
-    // Override Rules and PvD dynamic routing rules) onto the baseline system
-    // configuration.
-    net::ProxyConfig new_config = system_config.value();
-    new_config.set_proxy_override_rules(
-        pref_config.value().proxy_override_rules());
-    new_config.set_dynamic_routing_config(
+  // Phase 2: Overlay declarative rules (`ProxyOverrideRules` and PvD
+  // `DynamicRoutingConfig`) onto the winning baseline configuration.
+  // Note: `pref_config` is only valid when `pref_state != CONFIG_UNSET`.
+  const bool should_apply_overlays =
+      pref_state != ProxyPrefs::CONFIG_UNSET &&
+      (PrefPrecedes(pref_state) ||
+       system_availability != net::ProxyConfigService::CONFIG_UNSET ||
+       (pref_state == ProxyPrefs::CONFIG_FALLBACK && !ignore_fallback_config) ||
+       base::FeatureList::IsEnabled(kProxyOverrideRulesFixUnsetSystemProxy));
+  if (should_apply_overlays) {
+    *effective_config = ApplyProxyOverlays(
+        base_config, pref_config.value().proxy_override_rules(),
         pref_config.value().dynamic_routing_config());
-    *effective_config = net::ProxyConfigWithAnnotation(
-        new_config, system_config.traffic_annotation());
+  } else {
+    *effective_config = std::move(base_config);
   }
 
-  return system_availability;
+  return availability;
 }
 
 // static
@@ -709,35 +553,22 @@ ProxyPrefs::ConfigState PrefProxyConfigTrackerImpl::ReadPrefConfig(
     const PrefService* pref_service,
     net::ProxyConfigWithAnnotation* config,
     policy::PolicyService* policy_service) {
-  // Clear the configuration and source.
-  *config = net::ProxyConfigWithAnnotation();
-  const PrefService::Preference* pref =
-      pref_service->FindPreference(proxy_config::prefs::kProxy);
-  DCHECK(pref);
+  // Phase 1: Read baseline `kProxy` preference.
+  ProxyPrefs::ConfigState state = ReadBasePrefConfig(pref_service, config);
 
-  const base::DictValue& dict =
-      pref_service->GetDict(proxy_config::prefs::kProxy);
-  ProxyConfigDictionary proxy_dict(dict.Clone());
-
-  ProxyPrefs::ConfigState state = ProxyPrefs::CONFIG_OTHER_PRECEDE;
-  if (!PrefConfigToNetConfig(proxy_dict, config)) {
-    state = ProxyPrefs::CONFIG_UNSET;
-  } else if (pref->IsUserModifiable() && !pref->HasUserSetting()) {
-    state = ProxyPrefs::CONFIG_FALLBACK;
-  } else if (pref->IsManaged()) {
-    state = ProxyPrefs::CONFIG_POLICY;
-  } else if (pref->IsExtensionControlled()) {
-    state = ProxyPrefs::CONFIG_EXTENSION;
-  }
-
-  const PrefService::Preference* proxy_override_pref =
-      pref_service->FindPreference(proxy_config::prefs::kProxyOverrideRules);
-  if (SetProxyOverrideRules(pref_service, config, policy_service) &&
-      state == ProxyPrefs::CONFIG_UNSET) {
-    if (proxy_override_pref->IsManaged()) {
-      state = ProxyPrefs::CONFIG_POLICY_OVERRIDE;
-    } else {
-      state = ProxyPrefs::CONFIG_EXTENSION_OVERRIDE;
+  // Phase 2: Overlay `kProxyOverrideRules` onto the baseline preference config.
+  std::vector<net::ProxyConfig::ProxyOverrideRule> override_rules =
+      ReadPrefProxyOverrideRules(pref_service, policy_service);
+  if (!override_rules.empty()) {
+    *config = ApplyProxyOverlays(*config, std::move(override_rules),
+                                 /*dynamic_routing_config=*/{});
+    if (state == ProxyPrefs::CONFIG_UNSET) {
+      const PrefService::Preference* proxy_override_pref =
+          pref_service->FindPreference(
+              proxy_config::prefs::kProxyOverrideRules);
+      state = proxy_override_pref->IsManaged()
+                  ? ProxyPrefs::CONFIG_POLICY_OVERRIDE
+                  : ProxyPrefs::CONFIG_EXTENSION_OVERRIDE;
     }
   }
 
@@ -758,23 +589,22 @@ void PrefProxyConfigTrackerImpl::OnProxyConfigChanged(
     const net::ProxyConfigWithAnnotation& config) {
   net::ProxyConfigWithAnnotation config_with_dynamic_routes = config;
 
-  if (ShouldAttachDynamicRoutingRules(config.value(),
-                                      active_dynamic_routing_config_)) {
-    // When no other proxy rules (e.g. CONFIG_UNSET), create proxy config with
-    // DIRECT and CONFIG_POLICY_DYNAMIC_ROUTING state. This ensures transmission
-    // to the Network Process and fallback to DIRECT connection (or system OS
-    // proxy if configured), in cases such as  the clearing of proxy
-    // preferences.
+  if ((config_state == ProxyPrefs::CONFIG_UNSET ||
+       !HasDynamicRoutingOverlay(config.value().dynamic_routing_config())) &&
+      HasDynamicRoutingOverlay(active_dynamic_routing_config_)) {
+    // When no other proxy rules (e.g. CONFIG_UNSET), start from DIRECT with
+    // CONFIG_POLICY_DYNAMIC_ROUTING so the overlay is transmitted to the
+    // Network Service while unmatched URLs still fall through to the system OS
+    // proxy or DIRECT.
     if (config_state == ProxyPrefs::CONFIG_UNSET) {
       config_with_dynamic_routes =
           net::ProxyConfigWithAnnotation::CreateDirect();
       config_state = ProxyPrefs::CONFIG_POLICY_DYNAMIC_ROUTING;
     }
-
-    net::ProxyConfig pc = config_with_dynamic_routes.value();
-    pc.set_dynamic_routing_config(active_dynamic_routing_config_);
-    config_with_dynamic_routes = net::ProxyConfigWithAnnotation(
-        pc, config_with_dynamic_routes.traffic_annotation());
+    config_with_dynamic_routes = ApplyProxyOverlays(
+        config_with_dynamic_routes,
+        config_with_dynamic_routes.value().proxy_override_rules(),
+        active_dynamic_routing_config_);
   }
 
   // If the configuration hasn't changed, do nothing.
@@ -907,79 +737,8 @@ void PrefProxyConfigTrackerImpl::
 bool PrefProxyConfigTrackerImpl::PrefConfigToNetConfig(
     const ProxyConfigDictionary& proxy_dict,
     net::ProxyConfigWithAnnotation* config) {
-  ProxyPrefs::ProxyMode mode;
-  if (!proxy_dict.GetMode(&mode)) {
-    // Fall back to system settings if the mode preference is invalid.
-    return false;
-  }
-  net::ProxyConfig proxy_config = config->value();
-  switch (mode) {
-    case ProxyPrefs::MODE_SYSTEM:
-      // Use system settings.
-      return false;
-    case ProxyPrefs::MODE_DIRECT:
-      // Ignore all the other proxy config preferences if the use of a proxy
-      // has been explicitly disabled.
-      return true;
-    case ProxyPrefs::MODE_AUTO_DETECT:
-      proxy_config.set_auto_detect(true);
-      *config = net::ProxyConfigWithAnnotation(
-          proxy_config, kSettingsProxyConfigTrafficAnnotation);
-      return true;
-    case ProxyPrefs::MODE_PAC_SCRIPT: {
-      std::string proxy_pac;
-      if (!proxy_dict.GetPacUrl(&proxy_pac)) {
-        LOG(ERROR) << "Proxy settings request PAC script but do not specify "
-                   << "its URL. Falling back to direct connection.";
-        return true;
-      }
-      GURL proxy_pac_url(proxy_pac);
-      if (!proxy_pac_url.is_valid()) {
-        LOG(ERROR) << "Invalid proxy PAC url: " << proxy_pac;
-        return true;
-      }
-      proxy_config.set_pac_url(proxy_pac_url);
-      bool pac_mandatory = false;
-      proxy_dict.GetPacMandatory(&pac_mandatory);
-      proxy_config.set_pac_mandatory(pac_mandatory);
-      *config = net::ProxyConfigWithAnnotation(
-          proxy_config, kSettingsProxyConfigTrafficAnnotation);
-      return true;
-    }
-    case ProxyPrefs::MODE_FIXED_SERVERS: {
-      std::string proxy_server;
-      if (!proxy_dict.GetProxyServer(&proxy_server)) {
-        LOG(ERROR) << "Proxy settings request fixed proxy servers but do not "
-                   << "specify their URLs. Falling back to direct connection.";
-        return true;
-      }
-
-      bool allow_bracketed_proxy_chains = false;
-      bool allow_quic_proxy_support = false;
-
-#if BUILDFLAG(ENABLE_BRACKETED_PROXY_URIS)
-      allow_bracketed_proxy_chains = true;
-#endif  // BUILDFLAG(ENABLE_BRACKETED_PROXY_URIS)
-#if BUILDFLAG(ENABLE_QUIC_PROXY_SUPPORT)
-      allow_quic_proxy_support = true;
-#endif  // BUILDFLAG(ENABLE_QUIC_PROXY_SUPPORT)
-
-      proxy_config.proxy_rules().ParseFromString(
-          proxy_server, allow_bracketed_proxy_chains, allow_quic_proxy_support);
-
-      std::string proxy_bypass;
-      if (proxy_dict.GetBypassList(&proxy_bypass)) {
-        proxy_config.proxy_rules().bypass_rules.ParseFromString(proxy_bypass);
-      }
-      *config = net::ProxyConfigWithAnnotation(
-          proxy_config, kSettingsProxyConfigTrafficAnnotation);
-      return true;
-    }
-    case ProxyPrefs::kModeCount: {
-      // Fall through to NOTREACHED().
-    }
-  }
-  NOTREACHED() << "Unknown proxy mode, falling back to system settings.";
+  return proxy_config::PrefConfigToNetConfig(
+      proxy_dict, kSettingsProxyConfigTrafficAnnotation, config);
 }
 
 void PrefProxyConfigTrackerImpl::OnProxyPrefChanged() {

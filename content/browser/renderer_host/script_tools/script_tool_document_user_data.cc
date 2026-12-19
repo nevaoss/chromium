@@ -358,7 +358,7 @@ void ScriptToolDocumentUserData::ExecuteRemoteScriptTool(
   if (tool_owner_frame_token.Is<blink::LocalFrameToken>()) {
     target_rfh = static_cast<RenderFrameHostImpl*>(
         RenderFrameHost::FromFrameToken(GlobalRenderFrameHostToken(
-            render_frame_host().GetProcess()->GetDeprecatedID(),
+            render_frame_host().GetProcess()->GetID(),
             tool_owner_frame_token.GetAs<blink::LocalFrameToken>())));
   } else {
     target_rfh =
@@ -493,10 +493,8 @@ void ScriptToolDocumentUserData::CancelRemoteScriptTool(
 }
 
 void ScriptToolDocumentUserData::SetScriptToolsReady(bool ready) {
-  if (!IsWebMCPEnabled(render_frame_host()) ||
-      !base::FeatureList::IsEnabled(
-          blink::features::kWebMCPWaitForToolsUntil)) {
-    mojo::ReportBadMessage("WebMCPWaitForToolsUntil is not enabled.");
+  if (!IsWebMCPEnabled(render_frame_host())) {
+    mojo::ReportBadMessage("WebMCP is not enabled.");
     return;
   }
   auto& rfh = static_cast<RenderFrameHostImpl&>(render_frame_host());

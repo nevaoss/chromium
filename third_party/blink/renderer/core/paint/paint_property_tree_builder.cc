@@ -56,7 +56,7 @@
 #include "third_party/blink/renderer/core/layout/table/layout_table_row.h"
 #include "third_party/blink/renderer/core/layout/table/layout_table_section.h"
 #include "third_party/blink/renderer/core/layout/transform_utils.h"
-#include "third_party/blink/renderer/core/overscroll/overscroll_area_tracker.h"
+#include "third_party/blink/renderer/core/overscroll/overscroll_utils.h"
 #include "third_party/blink/renderer/core/page/link_highlight.h"
 #include "third_party/blink/renderer/core/page/page.h"
 #include "third_party/blink/renderer/core/page/scrolling/snap_coordinator.h"
@@ -3610,45 +3610,15 @@ void FragmentPaintPropertyTreeBuilder::UpdateContentTranslation() {
     DCHECK(NeedsScrollAndScrollTranslation(
         object_, full_context_.direct_compositing_reasons));
 
-    Element* overscroll_container = box->IsOverscrollAreaParent()
-                                        ? To<PseudoElement>(box->GetNode())
-                                              ->UltimateOriginatingElement()
-                                              .GetOverscrollContainer()
-                                        : To<Element>(box->GetNode());
-    OverscrollAreaTracker* overscroll_area_tracker =
-        overscroll_container->GetOverscrollAreaTracker();
-    if (!overscroll_area_tracker ||
-        !overscroll_container->GetLayoutBox()
-             ->IsContentMovingOverscrollContainer()) {
+    std::optional<gfx::Point> scroll_origin =
+        OverscrollUtils::FindPrecedingPushScrollOrigin(*box);
+    if (!scroll_origin.has_value()) {
       OnClearTransform(properties_->ClearContentTranslation());
       return;
-    }
-
-    wtf_size_t index =
-        box->IsOverscrollAreaParent()
-            ? overscroll_area_tracker->DOMSortedElements().Find(
-                  To<PseudoElement>(box->GetNode())
-                      ->UltimateOriginatingElement())
-            : overscroll_area_tracker->DOMSortedElements().size();
-    // Offset by nearest non-overlay area parent origin.
-    if (index == 0) {
-      OnClearTransform(properties_->ClearContentTranslation());
-      return;
-    }
-
-    gfx::Point scroll_origin;
-    for (wtf_size_t i = index; i > 0; --i) {
-      PseudoElement* pseudo =
-          overscroll_area_tracker->DOMSortedElements()[i - 1]->GetPseudoElement(
-              kPseudoIdOverscrollAreaParent);
-      if (LayoutBox* layout_box = pseudo ? pseudo->GetLayoutBox() : nullptr) {
-        scroll_origin = layout_box->ScrollOrigin();
-        break;
-      }
     }
 
     TransformPaintPropertyNode::State state{
-        {gfx::Transform::MakeTranslation(scroll_origin.OffsetFromOrigin())}};
+        {gfx::Transform::MakeTranslation(scroll_origin->OffsetFromOrigin())}};
     auto effective_change_type = properties_->UpdateContentTranslation(
         *context_.current.transform, std::move(state));
     OnUpdateContentTranslation(effective_change_type);
@@ -4339,31 +4309,17 @@ void FragmentPaintPropertyTreeBuilder::UpdateForObjectLocation(
   }
 
   if (NeedsStickyTranslation(object_)) {
-    const auto& box_model = To<LayoutBoxModelObject>(object_);
     pixel_snap_offset = context_.current.paint_offset;
-    auto total_offset =
-        context_.current.paint_offset + box_model.StickyPositionOffset();
-    ResetPaintOffset(total_offset -
-                     PhysicalOffset(ToRoundedVector2d(total_offset)));
-    // The remainder tracks the scroll offset, so it moves composited sticky
-    // content within its layer on every scroll frame. As with a directly
-    // composited PaintOffsetTranslation (see crbug.com/833083), ignore the
-    // sub-pixel movement for paint invalidation to avoid re-rastering the
-    // layer on every frame, at the cost of imperfect pixel snapping until
-    // the content repaints for another reason.
-    if (full_context_.direct_compositing_reasons.Has(
-            CompositingReason::kStickyPosition) &&
-        properties_ && properties_->StickyTranslation() &&
-        properties_->PaintOffsetTranslation()) {
-      DCHECK_EQ(gfx::Point(), ToRoundedPoint(fragment_data_.PaintOffset()));
-      context_.current
-          .directly_composited_container_paint_offset_subpixel_delta =
-          context_.current.paint_offset - fragment_data_.PaintOffset();
-    } else {
-      context_.current
-          .directly_composited_container_paint_offset_subpixel_delta =
-          PhysicalOffset();
-    }
+    // The sub-pixel remainder left in the paint offset must not depend on
+    // the scroll offset. StickyPositionOffset() is not whole-pixel, but the
+    // StickyTranslation node's value is: UpdateStickyTranslation rounds
+    // paint_offset + StickyPositionOffset(), and cc recomputes the same
+    // rounded value when the sticky element is composited. Whole-pixel
+    // translation changes reuse the existing raster, while a
+    // scroll-dependent remainder would move sticky content inside its layer
+    // and re-raster it on every frame.
+    ResetPaintOffset(pixel_snap_offset -
+                     PhysicalOffset(ToRoundedVector2d(pixel_snap_offset)));
   }
 
   PhysicalOffset paint_offset_delta =

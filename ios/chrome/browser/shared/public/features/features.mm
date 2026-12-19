@@ -25,6 +25,7 @@
 #import "ios/chrome/browser/ntp/shared/metrics/feed_metrics_constants.h"
 #import "ios/chrome/browser/shared/model/application_context/application_context.h"
 #import "ios/chrome/common/channel_info.h"
+#import "ios/web/common/features.h"
 #import "ui/base/device_form_factor.h"
 
 BASE_FEATURE(kTestFeature, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -784,12 +785,6 @@ bool IsAIMEligibilityRefreshNTPModulesEnabled() {
   return base::FeatureList::IsEnabled(kAIMEligibilityRefreshNTPModules);
 }
 
-BASE_FEATURE(kAtMemoryContextMenuEntryPoint, base::FEATURE_DISABLED_BY_DEFAULT);
-
-bool IsAtMemoryContextMenuEntryPointEnabled() {
-  return base::FeatureList::IsEnabled(kAtMemoryContextMenuEntryPoint);
-}
-
 BASE_FEATURE(kAssistantContainer, base::FEATURE_DISABLED_BY_DEFAULT);
 
 const char kAssistantContainerParam[] = "kAssistantContainerParam";
@@ -1090,7 +1085,8 @@ BASE_FEATURE(kAiSubscriptionAvatarRingFollowupIOS,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 bool IsAiSubscriptionAvatarRingFollowupIOSEnabled() {
-  return base::FeatureList::IsEnabled(kAiSubscriptionAvatarRingFollowupIOS);
+  return IsAiSubscriptionAvatarRingIOSEnabled() &&
+         base::FeatureList::IsEnabled(kAiSubscriptionAvatarRingFollowupIOS);
 }
 
 BASE_FEATURE(kInfobarBannerRevamp, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -1274,4 +1270,42 @@ BASE_FEATURE(kIOSSupportMediaCapturePolicies,
 
 bool IsIOSSupportMediaCapturePoliciesEnabled() {
   return base::FeatureList::IsEnabled(kIOSSupportMediaCapturePolicies);
+}
+
+BASE_FEATURE(kAssistantAimLargeState, base::FEATURE_DISABLED_BY_DEFAULT);
+
+bool IsAssistantAimLargeStateEnabled() {
+  return base::FeatureList::IsEnabled(kAssistantAimLargeState);
+}
+
+BASE_FEATURE(kIOSGeolocationSitePermissions, base::FEATURE_DISABLED_BY_DEFAULT);
+
+bool IsIOSGeolocationSitePermissionsEnabled() {
+  if (@available(iOS 27.0, *)) {
+    return base::FeatureList::IsEnabled(kIOSGeolocationSitePermissions) &&
+           base::FeatureList::IsEnabled(
+               web::features::kNewGeolocationPermissionDelegate);
+  }
+  return false;
+}
+
+BASE_FEATURE(kMagicStackSurfaceAwareRanking, base::FEATURE_DISABLED_BY_DEFAULT);
+
+BASE_FEATURE_PARAM(double,
+                   kMagicStackStartSurfaceResumeBoost,
+                   &kMagicStackSurfaceAwareRanking,
+                   5.0);
+
+BASE_FEATURE_PARAM(double,
+                   kMagicStackStartSurfaceCrossDeviceBoost,
+                   &kMagicStackSurfaceAwareRanking,
+                   0.0);
+
+BASE_FEATURE_PARAM(double,
+                   kMagicStackNTPAccelerateBoost,
+                   &kMagicStackSurfaceAwareRanking,
+                   5.0);
+
+bool IsMagicStackSurfaceAwareRankingEnabled() {
+  return base::FeatureList::IsEnabled(kMagicStackSurfaceAwareRanking);
 }

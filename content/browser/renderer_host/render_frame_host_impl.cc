@@ -221,6 +221,7 @@
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/runtime_feature_state/runtime_feature_state_document_data.h"
 #include "content/public/browser/secure_payment_confirmation_utils.h"
+#include "content/public/browser/security_principal.h"
 #include "content/public/browser/shared_cors_origin_access_list.h"
 #include "content/public/browser/site_isolation_policy.h"
 #include "content/public/browser/sms_fetcher.h"
@@ -463,6 +464,12 @@ class RenderFrameHostOrProxy {
 };
 
 namespace {
+
+// Kill switch for returning true (inactive) from
+// RenderFrameHostImpl::IsInactiveAndDisallowActivation() when called on a
+// speculative or pending commit RenderFrameHost.
+BASE_FEATURE(kDisallowActivationForSpeculativeAndPendingCommitRFH,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Maximum amount of time to wait for beforeunload/unload handlers to be
 // processed by the renderer process.
@@ -2636,8 +2643,7 @@ RenderFrameHostImpl::RenderFrameHostImpl(
 
   GetAgentSchedulingGroup().AddRoute(routing_id_, this);
   g_routing_id_frame_map.Get().emplace(
-      GlobalRenderFrameHostId(GetProcess()->GetDeprecatedID(), routing_id_),
-      this);
+      GlobalRenderFrameHostId(GetProcess()->GetID(), routing_id_), this);
   GetTokenFrameMap().insert(std::make_pair(frame_token_, this));
   site_instance_->group()->AddObserver(this);
   auto* process = GetProcess();
@@ -2836,7 +2842,7 @@ RenderFrameHostImpl::~RenderFrameHostImpl() {
   // calling any delegates/observers, so that any calls to |FromID| no longer
   // return |this|.
   g_routing_id_frame_map.Get().erase(
-      GlobalRenderFrameHostId(GetProcess()->GetDeprecatedID(), routing_id_));
+      GlobalRenderFrameHostId(GetProcess()->GetID(), routing_id_));
 
   // Remove this object from the isolatable sandboxed iframe set as well, if
   // necessary.
@@ -7011,13 +7017,11 @@ RenderWidgetHostViewBase* RenderFrameHostImpl::GetView() {
 }
 
 GlobalRenderFrameHostId RenderFrameHostImpl::GetGlobalId() const {
-  return GlobalRenderFrameHostId(GetProcess()->GetDeprecatedID(),
-                                 GetRoutingID());
+  return GlobalRenderFrameHostId(GetProcess()->GetID(), GetRoutingID());
 }
 
 GlobalRenderFrameHostToken RenderFrameHostImpl::GetGlobalFrameToken() const {
-  return GlobalRenderFrameHostToken(GetProcess()->GetDeprecatedID(),
-                                    GetFrameToken());
+  return GlobalRenderFrameHostToken(GetProcess()->GetID(), GetFrameToken());
 }
 
 bool RenderFrameHostImpl::HasPendingCommitNavigation() const {
@@ -7183,7 +7187,7 @@ void RenderFrameHostImpl::MaybeDispatchDOMContentLoadedOnPrerenderActivation() {
   }
 
   delegate_->DOMContentLoaded(this);
-  if (base::FeatureList::IsEnabled(blink::features::kWebMCPWaitForToolsUntil)) {
+  if (base::FeatureList::IsEnabled(blink::features::kWebMCP)) {
     delegate_->ScriptToolsReadyStateChanged(this);
   }
   if (last_committed_url_.SchemeIsHTTPOrHTTPS() && IsOutermostMainFrame()) {
@@ -9638,18 +9642,23 @@ bool RenderFrameHostImpl::IsInactiveAndDisallowActivation(uint64_t reason) {
       // We do not expect speculative or pending commit RenderFrameHosts to
       // generate events that require an active/inactive check. Don't crash the
       // browser process in case it comes from a compromised renderer, but kill
-      // the renderer to avoid further confusion.
+      // the renderer to avoid further confusion. Return true so that callers
+      // ignore the event instead of continuing to process it (e.g. starting a
+      // navigation) on behalf of a process that is being terminated.
       bad_message::ReceivedBadMessage(
           GetProcess(), bad_message::RFH_INACTIVE_CHECK_FROM_SPECULATIVE_RFH);
-      return false;
+      return base::FeatureList::IsEnabled(
+          kDisallowActivationForSpeculativeAndPendingCommitRFH);
     case LifecycleStateImpl::kPendingCommit:
       // TODO(crbug.com/40174540): Understand the expected behaviour to
       // disallow activation for kPendingCommit RenderFrameHosts and update
-      // accordingly.
+      // accordingly. Like the speculative case above, kill the renderer and
+      // return true so that callers ignore the event.
       bad_message::ReceivedBadMessage(
           GetProcess(),
           bad_message::RFH_INACTIVE_CHECK_FROM_PENDING_COMMIT_RFH);
-      return false;
+      return base::FeatureList::IsEnabled(
+          kDisallowActivationForSpeculativeAndPendingCommitRFH);
     case LifecycleStateImpl::kActive:
       return false;
   }
@@ -13021,8 +13030,8 @@ void RenderFrameHostImpl::SetFocusedFrame() {
 
 void RenderFrameHostImpl::AdvanceFocus(blink::mojom::FocusType type,
                                        RenderFrameProxyHost* source_proxy) {
-  CHECK(!source_proxy || (source_proxy->GetProcess()->GetDeprecatedID() ==
-                          GetProcess()->GetDeprecatedID()));
+  CHECK(!source_proxy ||
+        (source_proxy->GetProcess()->GetID() == GetProcess()->GetID()));
 
   std::optional<blink::RemoteFrameToken> frame_token;
   if (source_proxy) {
@@ -14154,7 +14163,7 @@ void RenderFrameHostImpl::SetWebUI(NavigationRequest& request) {
   // Verify expectation that WebUI should not be created for error pages.
   // TODO(522875554): CHECK-exclusion: Convert to a CHECK once we are confident
   // it won't be triggered.
-  DCHECK(!GetSiteInstance()->GetSiteInfo().is_error_page());
+  DCHECK(!GetSiteInstance()->GetSecurityPrincipal().IsErrorPage());
 
   // Ensure that the RenderFrameHost's process is locked.  Usually this happens
   // as part of creating a speculative RFH for WebUI navigations, but it's also
@@ -15247,8 +15256,7 @@ void RenderFrameHostImpl::GetFeatureObserver(
       return;
     }
     feature_observer_ = std::make_unique<FeatureObserver>(
-        client,
-        GlobalRenderFrameHostId(GetProcess()->GetDeprecatedID(), routing_id_));
+        client, GlobalRenderFrameHostId(GetProcess()->GetID(), routing_id_));
   }
   feature_observer_->GetFeatureObserver(std::move(receiver));
 }
@@ -15382,6 +15390,10 @@ void RenderFrameHostImpl::RendererWillActivateForPrerendering() {
   CHECK(mojo_binder_policy_applier_)
       << "activating prerendering pages should have a policy applier";
   mojo_binder_policy_applier_->PrepareToGrantAll();
+
+  if (audio_service_audio_output_stream_factory_) {
+    audio_service_audio_output_stream_factory_->ReleaseRestriction();
+  }
 }
 
 void RenderFrameHostImpl::BindMediaMetricsProviderReceiver(
@@ -16111,7 +16123,7 @@ bool RenderFrameHostImpl::ShouldBypassSecurityChecksForErrorPage(
   }
 
   if (SiteIsolationPolicy::IsErrorPageIsolationEnabled(is_main_frame())) {
-    if (GetSiteInstance()->GetSiteInfo().is_error_page()) {
+    if (GetSiteInstance()->GetSecurityPrincipal().IsErrorPage()) {
       if (should_commit_error_page) {
         *should_commit_error_page = true;
       }
@@ -17376,7 +17388,7 @@ bool RenderFrameHostImpl::DidCommitNavigationInternal(
 
   if (navigated_to_new_document &&
       lifecycle_state() != LifecycleStateImpl::kPrerendering &&
-      base::FeatureList::IsEnabled(blink::features::kWebMCPWaitForToolsUntil)) {
+      base::FeatureList::IsEnabled(blink::features::kWebMCP)) {
     delegate_->ScriptToolsReadyStateChanged(this);
   }
 
@@ -19513,8 +19525,7 @@ bool RenderFrameHostImpl::IsDOMContentLoaded() {
 
 RenderFrameHost::ScriptToolsReadyState
 RenderFrameHostImpl::GetScriptToolsReadyState() {
-  if (!base::FeatureList::IsEnabled(
-          blink::features::kWebMCPWaitForToolsUntil)) {
+  if (!base::FeatureList::IsEnabled(blink::features::kWebMCP)) {
     return ScriptToolsReadyState::kReady;
   }
   if (!IsRenderFrameLive()) {

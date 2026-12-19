@@ -34,13 +34,16 @@ source_set("client_certificates") {
     "//components/enterprise",
     "//components/enterprise/browser/identifiers",
     "//components/enterprise/client_certificates/core:management_delegate",
+    "//components/policy/core/common",
     "//crypto",
     "//ios/chrome/browser/content_settings/model",
     "//ios/chrome/browser/enterprise/core",
     "//ios/chrome/browser/enterprise/identifiers:profile_id_service_factory",
     "//ios/chrome/browser/policy/model",
     "//ios/chrome/browser/shared/model/application_context",
+    "//net",
     "//services/network/public/cpp",
+    "//url",
   ]
 }
 

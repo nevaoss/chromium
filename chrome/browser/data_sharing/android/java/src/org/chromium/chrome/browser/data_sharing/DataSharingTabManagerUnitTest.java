@@ -66,6 +66,7 @@ import org.chromium.components.data_sharing.GroupToken;
 import org.chromium.components.data_sharing.ParseUrlStatus;
 import org.chromium.components.tab_group_sync.EitherId.EitherGroupId;
 import org.chromium.components.tab_group_sync.LocalTabGroupId;
+import org.chromium.components.tab_group_sync.OpeningSource;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SyncedGroupTestHelper;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
@@ -87,7 +88,8 @@ import java.util.List;
 @RunWith(BaseRobolectricTestRunner.class)
 public class DataSharingTabManagerUnitTest {
     private static final Token GROUP_ID = Token.createRandom();
-    private static final LocalTabGroupId LOCAL_ID = new LocalTabGroupId(GROUP_ID);
+    private static final LocalTabGroupId LOCAL_ID =
+            new LocalTabGroupId(TabGroupId.fromRawToken(GROUP_ID));
     private static final Integer TAB_ID = 456;
     private static final GURL TEST_URL = JUnitTestGURLs.URL_1;
 
@@ -320,15 +322,16 @@ public class DataSharingTabManagerUnitTest {
         doAnswer(
                         invocation -> {
                             mSavedTabGroup.localId = LOCAL_ID;
-                            return null;
+                            return true;
                         })
                 .when(mTabGroupUiActionHandler)
-                .openTabGroup(SYNC_GROUP_ID1);
+                .openTabGroup(SYNC_GROUP_ID1, OpeningSource.OPENED_FROM_REVISIT_UI);
 
         mDataSharingTabManager.displayTabGroupAnywhere(
                 COLLABORATION_ID1, /* isFromInviteFlow= */ true);
 
-        verify(mTabGroupUiActionHandler).openTabGroup(SYNC_GROUP_ID1);
+        verify(mTabGroupUiActionHandler)
+                .openTabGroup(SYNC_GROUP_ID1, OpeningSource.OPENED_FROM_REVISIT_UI);
         verify(mDataSharingTabGroupsDelegate).openTabGroup(GROUP_ID);
     }
 

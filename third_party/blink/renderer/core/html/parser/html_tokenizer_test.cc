@@ -260,7 +260,7 @@ TEST(HTMLTokenizerTest, SimdScanScriptDataAndRawtextMatchesBaseline) {
 
 TEST(HTMLTokenizerTest, SimdScanCrlfAcrossChunkBoundary) {
   test::TaskEnvironment task_environment;
-  std::string pad(80, 'x');
+  std::string pad(160, 'x');
   String chunk1(base::as_byte_span("<script>" + pad + "\r"));
   String chunk2(
       base::as_byte_span("\n" + pad + "</script><style>" + pad + "\r"));
@@ -283,7 +283,7 @@ TEST(HTMLTokenizerTest, SimdScanCrlfAcrossChunkBoundary) {
 
 TEST(HTMLTokenizerTest, SimdScanFeatureParams) {
   test::TaskEnvironment task_environment;
-  std::string pad(80, 'z');
+  std::string pad(160, 'z');
   String input(base::as_byte_span("<script>" + pad + "</script><style>" + pad +
                                   "</style>"));
 
@@ -295,12 +295,19 @@ TEST(HTMLTokenizerTest, SimdScanFeatureParams) {
   }
 
   const std::vector<base::FieldTrialParams> param_sets = {
-      {{"min_length", "0"}},
-      {{"min_length", "1"}},
-      {{"min_length", "15"}},
-      {{"min_length", "16"}},
-      {{"min_length", "17"}},
-      {{"min_length", "64"}},
+      {{"min_remaining_length", "0"}},
+      {{"min_remaining_length", "1"}},
+      {{"min_remaining_length", "15"}},
+      {{"min_remaining_length", "16"}},
+      {{"min_remaining_length", "17"}},
+      {{"min_remaining_length", "64"}},
+      {{"min_buffered_length", "0"}},
+      {{"min_buffered_length", "1"}},
+      {{"min_buffered_length", "63"}},
+      {{"min_buffered_length", "64"}},
+      {{"min_buffered_length", "65"}},
+      {{"min_buffered_length", "160"}},
+      {{"min_buffered_length", "161"}},
       {{"script_data", "true"}, {"rawtext", "false"}},
       {{"script_data", "false"}, {"rawtext", "true"}},
       {{"script_data", "false"}, {"rawtext", "false"}},
@@ -350,7 +357,8 @@ TEST(HTMLTokenizerTest, SimdScanVectorStrideBoundaries) {
         {
           base::test::ScopedFeatureList enabled;
           enabled.InitAndEnableFeatureWithParameters(
-              features::kHTMLTokenizerSimdScan, {{"min_length", "1"}});
+              features::kHTMLTokenizerSimdScan,
+              {{"min_buffered_length", "0"}, {"min_remaining_length", "1"}});
           simd = TokenizeAll({s});
         }
         EXPECT_EQ(baseline, simd);
@@ -386,6 +394,112 @@ TEST(HTMLTokenizerTest, SimdScanNullInRawtextAndScript) {
     ASSERT_GE(simd.size(), 2u);
     EXPECT_EQ(HTMLToken::kCharacter, simd[1].type);
     EXPECT_EQ(kNotFound, simd[1].data.find('\0'));
+  }
+}
+
+TEST(HTMLTokenizerTest, SimdScanQuotedAttributeValuesMatchesBaseline) {
+  test::TaskEnvironment task_environment;
+  std::string long_a(100, 'A');
+  std::string long_b(100, 'B');
+  std::string raw_8bit = "<img src=\"data:image/png;base64," + long_a +
+                         "&amp;" + long_b + "\r\n" + std::string(1, '\0') +
+                         long_a + "\" data-s='" + long_b + "&lt;" + long_a +
+                         "\n" + std::string(1, '\0') + long_b + "'>";
+  String str_8bit(base::as_byte_span(raw_8bit));
+  ASSERT_TRUE(str_8bit.Is8Bit());
+
+  std::string raw_16bit = "<a href=\"https://example.com/?q=" + long_a +
+                          "&amp;x=" + long_b + "😀\" title='" + long_b + "🎉" +
+                          long_a + "'>";
+  String str_16bit = String::FromUtf8(base::as_byte_span(raw_16bit));
+  ASSERT_FALSE(str_16bit.Is8Bit());
+
+  auto tokenize_attrs = [](const std::vector<String>& chunks,
+                           bool track_ranges) {
+    HTMLParserOptions options;
+    options.track_attributes_ranges = track_ranges;
+    HTMLTokenizer tokenizer(options);
+    SegmentedString input;
+    for (const String& chunk : chunks) {
+      input.Append(SegmentedString(chunk));
+    }
+    input.Append(
+        SegmentedString(String(base::span_from_ref(kEndOfFileMarker))));
+    input.Close();
+
+    using AttrRecord = std::tuple<String, String, bool>;
+    using RangeRecord = std::tuple<int, int, int, int>;
+    std::vector<AttrRecord> attrs;
+    std::vector<RangeRecord> ranges;
+    while (HTMLToken* token = tokenizer.NextToken(input)) {
+      const auto type = token->GetType();
+      if (type == HTMLToken::kStartTag) {
+        for (const auto& attr : token->Attributes()) {
+          String val = attr.Value();
+          attrs.emplace_back(attr.GetName().GetString(), val, val.Is8Bit());
+        }
+        if (track_ranges) {
+          for (const auto& range : tokenizer.attributes_ranges().attributes()) {
+            ranges.emplace_back(range.name_range.start, range.name_range.end,
+                                range.value_range.start, range.value_range.end);
+          }
+        }
+      }
+      if (track_ranges) {
+        tokenizer.attributes_ranges().Clear();
+      }
+      tokenizer.ClearToken();
+      if (type == HTMLToken::kEndOfFile) {
+        break;
+      }
+    }
+    return std::make_pair(std::move(attrs), std::move(ranges));
+  };
+
+  std::vector<std::vector<String>> cases = {
+      {str_8bit},
+      {StringView(str_8bit, 0, 120).ToString(),
+       StringView(str_8bit, 120).ToString()},
+      {str_16bit},
+      {StringView(str_16bit, 0, 110).ToString(),
+       StringView(str_16bit, 110).ToString()},
+      // Edge cases: no attributes, empty quoted values, EOF without closing
+      // quote, and CRLF split across chunk boundaries.
+      {String("<div></div>")},
+      {String("<div a=\"\" b=''></div>")},
+      {String(("<div a=\"" + long_a).c_str())},
+      {String(("<div a=\"" + long_a + "\r").c_str()),
+       String(("\n" + long_b + "\">").c_str())},
+  };
+  // SIMD stride boundary lengths (15, 16, 17, 18).
+  for (size_t len : {15u, 16u, 17u, 18u}) {
+    std::string payload(len, 'x');
+    cases.push_back(
+        {String(("<div a=\"" + payload + "\" b='" + payload + "'>").c_str())});
+    std::string payload_16 =
+        "<div a=\"" + payload + "😀\" b='" + payload + "🎉'>";
+    cases.push_back({String::FromUtf8(base::as_byte_span(payload_16))});
+  }
+
+  for (const auto& chunks : cases) {
+    for (bool track_ranges : {false, true}) {
+      auto baseline = [&]() {
+        base::test::ScopedFeatureList disabled;
+        disabled.InitAndDisableFeature(features::kHTMLTokenizerSimdScan);
+        return tokenize_attrs(chunks, track_ranges);
+      }();
+      for (const std::string& attr_param : {"true", "false"}) {
+        for (const std::string& min_buffered : {"0", "64"}) {
+          base::test::ScopedFeatureList enabled;
+          enabled.InitAndEnableFeatureWithParameters(
+              features::kHTMLTokenizerSimdScan,
+              {{"attribute_value", attr_param},
+               {"min_remaining_length", "16"},
+               {"min_buffered_length", min_buffered}});
+          EXPECT_EQ(baseline, tokenize_attrs(chunks, track_ranges));
+        }
+      }
+    }
   }
 }
 

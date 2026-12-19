@@ -7354,6 +7354,58 @@ TEST_F(RenderTextTest, HarfBuzz_MixedEmojiAndVS15RunsInSameBatch) {
 #endif
 }
 
+// Verifies that bare text-default emoji (`Emoji` but not `Emoji_Presentation`,
+// with no variation selector) get text presentation like in Blink, while the
+// same codepoints followed by VS-16 still get emoji presentation. On Windows,
+// DirectWrite fallback returns Segoe UI Emoji for codepoints the primary font
+// lacks, so ShapeRuns tries the platform text-emoji font (Segoe UI Symbol)
+// first. Other platforms still use the OS fallback for bare text-default
+// emoji. See crbug.com/520656242.
+TEST_F(RenderTextTest, HarfBuzz_BareTextDefaultEmojiPrefersTextPresentation) {
+  RenderTextHarfBuzz* render_text = GetRenderText();
+
+  // U+2764 HEAVY BLACK HEART: shown bare in the omnibox for URLs containing
+  //   U+2764 U+FE0F, since URL formatting keeps the VS-16 percent-escaped.
+  // U+2600 BLACK SUN WITH RAYS: BMP, routinely colored by platform font
+  //   fallback.
+  for (const char16_t* sequence : {u"\u2764", u"\u2600"}) {
+    SCOPED_TRACE(sequence);
+    render_text->SetText(sequence);
+    render_text->SetDisplayRect(Rect(1000, 50));
+    const internal::TextRunList* run_list = GetHarfBuzzRunList();
+    ASSERT_EQ(1U, run_list->size());
+    const internal::TextRunHarfBuzz* run = run_list->runs()[0].get();
+    EXPECT_GT(run->shape.glyph_count, 0U);
+#if BUILDFLAG(IS_WIN)
+    EXPECT_EQ(0U, run->CountMissingGlyphs());
+    EXPECT_FALSE(
+        TypefaceMayRenderColorEmojiForTest(run->font_params.skia_face.get()))
+        << "Bare text-default emoji was shaped with a color-emoji typeface";
+
+    // An explicit VS-16 still requests emoji presentation.
+    render_text->SetText(std::u16string(sequence) + u"\uFE0F");
+    run_list = GetHarfBuzzRunList();
+    ASSERT_EQ(1U, run_list->size());
+    run = run_list->runs()[0].get();
+    EXPECT_EQ(0U, run->CountMissingGlyphs());
+    EXPECT_TRUE(
+        TypefaceMayRenderColorEmojiForTest(run->font_params.skia_face.get()))
+        << "VS-16 run was not shaped with a color-emoji typeface";
+#endif
+  }
+
+#if BUILDFLAG(IS_WIN)
+  // A text-default emoji that the primary font covers, U+00A9 COPYRIGHT SIGN,
+  // keeps using the primary font: like in Blink, the text-emoji font is only a
+  // fallback.
+  render_text->SetText(u"\u00A9");
+  const internal::TextRunList* run_list = GetHarfBuzzRunList();
+  ASSERT_EQ(1U, run_list->size());
+  EXPECT_EQ(render_text->font_list().GetPrimaryFont().GetFontName(),
+            run_list->runs()[0]->font_params.font.GetFontName());
+#endif
+}
+
 TEST_F(RenderTextTest, HarfBuzz_OrphanedVariationSelector) {
   RenderTextHarfBuzz* render_text = GetRenderText();
 
@@ -7732,6 +7784,42 @@ TEST_F(RenderTextTest, HarfBuzz_ShapeRunHashIncludesFontParams) {
   face_params.skia_face = CloneTypeface(base_typeface.get());
   EXPECT_NE(base_hash, RenderTextHarfBuzz::ComputeShapeRunHashForTesting(
                            kText, face_params, range));
+}
+
+// One iterator that walks over the whole text splits all the runs into
+// graphemes, but a run must be split as if it were the whole text. The runs
+// below start inside a grapheme of the whole text.
+TEST_F(RenderTextTest, HarfBuzz_RunStartsInsideGrapheme) {
+  RenderText* render_text = GetRenderText();
+  // Only test how the text is itemized, whatever the fonts support.
+  render_text->ignore_missing_glyph_breaks_for_test(true);
+
+  // U+0600 (ARABIC NUMBER SIGN) joins the following "1" into one grapheme, but
+  // they have different scripts, so "1" starts a run.
+  render_text->SetText(u"x\u06001y");
+  EXPECT_EQ("[0][1][2][3]", GetRunListStructureString());
+
+  // ㊗ (U+3297), 🏽 (U+1F3FD, a skin tone), U+200D (ZERO WIDTH JOINER) and
+  // 👧 (U+1F467) are one grapheme. ㊗ has a different script, so 🏽 starts a
+  // run. Without ㊗, the joiner does not join 👧, which is then a grapheme and,
+  // as a pictograph, a run of its own.
+  render_text->SetText(u"\u3297\U0001F3FD\u200D\U0001F467");
+  EXPECT_EQ("[0][1->3][4->5]", GetRunListStructureString());
+
+  // U+0600 (ARABIC NUMBER SIGN, Prepend) joins the following regional indicator
+  // flag pair (🇺🇸) into one grapheme, but has a different script. After
+  // cutting at index 1, the two flag pairs (🇺🇸🇺🇸) must still pair by GB12/13
+  // as [1->4] and [5->8] (a weight break at index 3 must not split the first
+  // flag).
+  render_text->SetText(u"\u0600\U0001F1FA\U0001F1F8\U0001F1FA\U0001F1F8");
+  render_text->ApplyWeight(Font::Weight::BOLD, Range(3, 9));
+  EXPECT_EQ("[0][1->4][5->8]", GetRunListStructureString());
+
+  // The same with 🅰 (U+1F170), which has the same script as the rest, but is
+  // left-to-right in a right-to-left text.
+  render_text->SetDirectionalityMode(DIRECTIONALITY_FORCE_RTL);
+  render_text->SetText(u"\U0001F170\U0001F3FD\u200D\U0001F467");
+  EXPECT_EQ("[6<-5][4<-2][0->1]", GetRunListStructureString());
 }
 
 TEST_F(RenderTextTest, GlyphBounds) {

@@ -724,6 +724,7 @@ if (is_android) {
       "//chrome/browser/password_manager/android:test_support",
       "//chrome/browser/password_manager/factories",
       "//chrome/browser/payments:browser_tests",
+      "//chrome/browser/performance_manager:browser_tests",
       "//chrome/browser/policy:android_browsertests",
       "//chrome/browser/policy:browser_tests",
       "//chrome/browser/policy:test_support",
@@ -1306,7 +1307,6 @@ if (!is_android) {
       "//chrome/browser/lifetime:browser_tests",
       "//chrome/browser/loader:browser_tests",
       "//chrome/browser/local_network_access:browser_tests",
-      "//chrome/browser/login_detection:browser_tests",
       "//chrome/browser/lookalikes:browser_tests",
       "//chrome/browser/media:browser_tests",
       "//chrome/browser/media/webrtc:browser_tests",
@@ -1452,6 +1452,7 @@ if (!is_android) {
       "//chrome/browser/ui/views/tabs/hovercard:browser_tests",
       "//chrome/browser/ui/views/tabs/vertical:browser_tests",
       "//chrome/browser/ui/views/toolbar:browser_tests",
+      "//chrome/browser/ui/views/ttc:browser_tests",
       "//chrome/browser/ui/views/user_education:browser_tests",
       "//chrome/browser/ui/views/web_apps:browser_tests",
       "//chrome/browser/ui/views/webauthn:browser_tests",
@@ -1720,6 +1721,7 @@ if (!is_android) {
     if (is_win || is_mac || is_linux) {
       deps += [
         "../browser/enterprise/connectors/test:test_support",
+        "//chrome/browser/enterprise/isolated_mode:browser_tests",
         "//chrome/browser/enterprise/profile_management:browser_tests",
         "//chrome/browser/enterprise/signin:browser_tests",
         "//chrome/browser/ui/startup/default_browser_prompt:browser_tests",
@@ -2071,10 +2073,6 @@ if (!is_android) {
 
     if (enterprise_data_controls) {
       deps += [ "//chrome/browser/enterprise/data_controls:browser_tests" ]
-    }
-
-    if (enable_webui_generate_code_cache) {
-      deps += [ "//ui/webui/resources:code_cache_resources" ]
     }
 
     # All browser_tests sources have been migrated into per-feature
@@ -2577,7 +2575,6 @@ test("unit_tests") {
     "//chrome/browser/language:unit_tests",
     "//chrome/browser/launchpad:unit_tests",
     "//chrome/browser/loader:unit_tests",
-    "//chrome/browser/login_detection:unit_tests",
     "//chrome/browser/lookalikes:unit_tests",
     "//chrome/browser/media:unittests",
     "//chrome/browser/media/router:unittests",
@@ -2647,6 +2644,7 @@ test("unit_tests") {
     "//chrome/browser/supervised_user:unit_tests",
     "//chrome/browser/sync:unit_tests",
     "//chrome/browser/tab_group_sync:unit_tests",
+    "//chrome/browser/themes:unit_tests",
     "//chrome/browser/tips/core:unit_tests",
     "//chrome/browser/tracing:unit_tests",
     "//chrome/browser/translate:unit_tests",
@@ -2679,6 +2677,9 @@ test("unit_tests") {
     "//chrome/browser/ui/webui/components:unit_tests",
     "//chrome/browser/ui/webui/connectors_internals:unit_tests",
     "//chrome/browser/ui/webui/context_hub:unit_tests",
+    "//chrome/browser/ui/webui/sanitized_image:unit_tests",
+    "//chrome/browser/ui/webui/signin_prefs_internals:unit_tests",
+    "//chrome/browser/ui/webui/top_chrome:unit_tests",
     "//chrome/browser/update_client:unit_tests",
     "//chrome/browser/updater:unit_tests",
     "//chrome/browser/updates/announcement_notification:unit_tests",
@@ -2977,6 +2978,10 @@ test("unit_tests") {
       data += [ "data/extensions/" ]
     }
 
+    if (enable_webui_bookmarks) {
+      deps += [ "//chrome/browser/ui/webui/bookmarks:unit_tests" ]
+    }
+
     if (enable_webui_history) {
       deps += [ "//chrome/browser/ui/webui/history:unit_tests" ]
     }
@@ -3114,10 +3119,8 @@ test("unit_tests") {
       "//chrome/browser/ui/webui/password_manager:unit_tests",
       "//chrome/browser/ui/webui/password_manager/notification_cards:unit_tests",
       "//chrome/browser/ui/webui/profile_internals:unit_tests",
-      "//chrome/browser/ui/webui/sanitized_image:unit_tests",
       "//chrome/browser/ui/webui/settings:unit_tests",
       "//chrome/browser/ui/webui/side_panel/bookmarks:unit_tests",
-      "//chrome/browser/ui/webui/side_panel/customize_chrome:unit_tests",
       "//chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar:unit_tests",
       "//chrome/browser/ui/webui/side_panel/customize_chrome/wallpaper_search:unit_tests",
       "//chrome/browser/ui/webui/side_panel/read_anything:unit_tests",
@@ -3127,10 +3130,10 @@ test("unit_tests") {
       "//chrome/browser/ui/webui/support_tool:unit_tests",
       "//chrome/browser/ui/webui/tab_search:unit_tests",
       "//chrome/browser/ui/webui/user_education:unit_tests",
-      "//chrome/browser/ui/webui/util:unit_tests",
       "//chrome/browser/ui/webui/webui_toolbar:unit_tests",
       "//chrome/browser/ui/window_metadata:unit_tests",
       "//chrome/browser/user_education:unit_tests",
+      "//chrome/browser/voice/hotkeys:unit_tests",
       "//chrome/browser/webapps/installable:unit_tests",
       "//chrome/test/fuzzing:unit_tests",
       "//chrome/test/interaction:unit_tests",
@@ -3178,7 +3181,6 @@ test("unit_tests") {
       "//chrome/browser/support_tool:unit_tests",
       "//chrome/browser/task_manager:unit_tests",
       "//chrome/browser/text_detection:unit_tests",
-      "//chrome/browser/themes:unit_tests",
       "//chrome/browser/ui/actions:unit_tests",
       "//chrome/browser/ui/color:unit_tests",
       "//chrome/browser/ui/commerce:unit_tests",
@@ -3213,7 +3215,6 @@ test("unit_tests") {
       "//chrome/browser/ui/webui/omnibox_popup:unit_tests",
       "//chrome/browser/ui/webui/searchbox:unit_tests",
       "//chrome/browser/ui/webui/segmentation_internals:unit_tests",
-      "//chrome/browser/ui/webui/top_chrome:unit_tests",
       "//chrome/browser/ui/window_feature_controller:unit_tests",
       "//chrome/browser/ui/window_sizer:unit_tests",
       "//chrome/browser/ui/zoom:unit_tests",
@@ -3239,6 +3240,7 @@ test("unit_tests") {
       "//chrome/browser/ui/webui/new_tab_page:unit_tests",
       "//chrome/browser/ui/webui/new_tab_page/action_chips:unit_tests",
       "//chrome/browser/ui/webui/searchbox:unit_tests",
+      "//chrome/browser/ui/webui/side_panel/customize_chrome:unit_tests",
     ]
     if (!is_android) {
       deps += [ "//chrome/browser/ui/webui/ntp_microsoft_auth:unit_tests" ]
@@ -3685,6 +3687,7 @@ if (!is_android && !is_chromeos_device) {
       "//chrome/browser/net:interactive_ui_tests",
       "//chrome/browser/new_tab_page:interactive_ui_tests",
       "//chrome/browser/notifications:interactive_ui_tests",
+      "//chrome/browser/page_content_annotations:interactive_ui_tests",
       "//chrome/browser/password_manager:interactive_ui_tests",
       "//chrome/browser/permissions:interactive_ui_tests",
       "//chrome/browser/picture_in_picture:interactive_ui_tests",
@@ -3704,6 +3707,7 @@ if (!is_android && !is_chromeos_device) {
       "//chrome/browser/ui/exclusive_access:interactive_ui_tests",
       "//chrome/browser/ui/extensions:interactive_ui_tests",
       "//chrome/browser/ui/find_bar:interactive_ui_tests",
+      "//chrome/browser/ui/focus:interactive_ui_tests",
       "//chrome/browser/ui/hung_renderer:interactive_ui_tests",
       "//chrome/browser/ui/lens:interactive_ui_tests",
       "//chrome/browser/ui/omnibox:interactive_ui_tests",
@@ -3720,6 +3724,7 @@ if (!is_android && !is_chromeos_device) {
       "//chrome/browser/ui/views:interactive_ui_tests",
       "//chrome/browser/ui/views/accessibility:interactive_ui_tests",
       "//chrome/browser/ui/views/autofill/payments:interactive_ui_tests",
+      "//chrome/browser/ui/views/autofill/popup:interactive_ui_tests",
       "//chrome/browser/ui/views/contextual_tasks:interactive_ui_tests",
       "//chrome/browser/ui/views/dictation:interactive_ui_tests",
       "//chrome/browser/ui/views/download:interactive_ui_tests",
@@ -3747,6 +3752,7 @@ if (!is_android && !is_chromeos_device) {
       "//chrome/browser/ui/webauthn:interactive_ui_tests",
       "//chrome/browser/ui/webui/access_code_cast:interactive_ui_tests",
       "//chrome/browser/ui/webui/downloads:interactive_ui_tests",
+      "//chrome/browser/ui/webui/organizer_panel:interactive_ui_tests",
       "//chrome/browser/ui/webui/searchbox:interactive_ui_tests",
       "//chrome/browser/ui/webui/settings:interactive_ui_tests",
       "//chrome/browser/ui/webui/side_panel/customize_chrome:interactive_ui_tests",

@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Кеңири маалымат<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">"Өтмөктөр тобун түзүү" аракетин аткаргандан бери</translation>
 <translation id="147982357559798527">Өзгөрдү</translation>
-<translation id="1481450969185702334">Таап, толтуруу</translation>
 <translation id="1483493594462132177">Жөнтүү</translation>
 <translation id="1486096554574027028">Сырсөздөрдү издөө</translation>
 <translation id="1491277525950327607">Жөндөөнү которуштуруу үчүн, эки жолу таптаңыз</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Сырсөздөдү бөлүшүү</translation>
 <translation id="1554043146674176775">ЖИ режимин өчүрүү</translation>
 <translation id="1554477036522844996">Жаңы Терезе</translation>
+<translation id="1555014818414775661">Сүрөттөрдү кошуу</translation>
 <translation id="1557806604681757705">компьютериңизден</translation>
 <translation id="1558391695376153246">Жашыруун өтмөктөрдү жабуу</translation>
 <translation id="1560153516220021659">Экинчи куралдар тилкесин жыйыштыруу баскычы</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Микрофонду колдонгон функциялар иштебейт</translation>
 <translation id="1622717322707146952">"Google Жылнаамага кошуу" же "Apple Жылнаамага кошуу" дегенди тандаңыз.</translation>
 <translation id="1629162218487290695">Сиз экениңизди ырастаңыз…</translation>
+<translation id="1633084385573994059">Бул сайт колдонулбасын</translation>
 <translation id="1634520742547161889">АА/ЖЖ</translation>
 <translation id="1636234353664774105">Багыт алуу функциясын колдонуп, бара турган жерге багыттарды алыңыз</translation>
 <translation id="1641113438599504367">Коопсуз серептөө</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Сайттар микрофонду колдоно албасын</translation>
 <translation id="2104436223719117661">Көп изделген нерселер</translation>
 <translation id="21133533946938348">Өтмөк кадоо</translation>
+<translation id="2113761902638026426">Gemini'га <ph name="SITE_DOMAIN" /> өтүүгө уруксат бересизби?</translation>
 <translation id="2117650889962717098">Жашыруун режимге которулуп, купуя серептеңиз</translation>
 <translation id="2119636449201577317">Төмөнкүдө ачуу…</translation>
 <translation id="2119962645034852864">Айрым кызматтар аккаунтуңузда жеткиликсиз</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Менин аракеттерим</translation>
 <translation id="2237869114829007407">Каалаган бет же тема боюнча жалпы маалымат жана негизги статистиканы алыңыз</translation>
 <translation id="2240256190924001613">Профилдин конфигурациясы жеткиликтүү</translation>
-<translation id="2244080985779413662">Бул вебсайт файлды жүктөп алып, Капчыгыңызда ачканы жатат.</translation>
 <translation id="2245007488813216650">Которулууда…</translation>
 <translation id="2246445006133863463">Бул аркылуу Gemini менен оозеки сүйлөшө аласыз</translation>
 <translation id="2249119578464404734">Экрандын жогору жагындагы Издөө сүрөтчөсүн таптаңыз</translation>
@@ -646,7 +647,7 @@
 <translation id="2941680850471407949">Булактарды көрүү</translation>
 <translation id="2952278131021475699">Lens аркылуу издөө</translation>
 <translation id="2953821385349876107">Башка Google аккаунтун тандаңыз</translation>
-<translation id="2957817184363338604">Сүйлөшүүлөрүңүз Gemini таржымалында сакталат. Таржымалга аудиоңуз, Gemini Live видеолору жана экран бөлүшүүлөрү, Gemini менен бөлүшкөн нерселериңиз (мисалы, сурамдар, <ph name="BEGIN_LINK" />тиркемелер<ph name="END_LINK" /> жана <ph name="BEGIN_LINK" />экрандар<ph name="END_LINK" />), Gemini'дын жооптору, жасалган иштер жана куралдарды колдонуу, пикирлер, Gemini менен кирген вебсайттардагы маалымат, кызматты колдонуу статистикасы, түзмөгүңүздүн болжолдуу жери, IP дареги жана Google аккаунтуңуздагы үйүңүздүн же иштеген жериңиздин даректери кирет. Ага Gemini менен байланыштырган колдонмолордогу маалымат да кириши мүмкүн.</translation>
+<translation id="2957817184363338604">Сүйлөшүүлөрүңүз Gemini таржымалында сакталат. Таржымалда аудиолоруңуз, Gemini Live видеолору жана бөлүшкөн экрандарыңыз, Gemini менен бөлүшкөн нерселериңиз (мисалы, промпттор, <ph name="BEGIN_LINK" />тиркемелер<ph name="END_LINK" /> жана <ph name="BEGIN_LINK" />экрандар<ph name="END_LINK" />), ошондой эле Gemini'дын жооптору, тапшырмалар, пикирлер, куралдарды колдонуу, Gemini менен кирген вебсайттардагы маалымат, кызматты колдонуу статистикасы, түзмөгүңүздүн болжолдуу жери, IP дареги жана Google аккаунтуңуздагы үйүңүздүн же иштеген жериңиздин даректери кирет. Ага Gemini менен байланышкан колдонмолордогу нерселер да кириши мүмкүн.</translation>
 <translation id="2962516096219646456">Автотолтуруунун бардык маалыматын көрүү</translation>
 <translation id="2965594942405840553">Бул аракет артка кайтарылбайт</translation>
 <translation id="2969979262385602596">Кире албай калдңз. Бир аздн кийн аракт кылп көрңз.</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Түзөтүүлөр сакталды</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Бул аккаунт тескелет.</translation>
 <translation id="3365529507898144230">Фотого сактоо</translation>
+<translation id="3371168305258344914">Gemini купуя маалыматыңыз камтылышы мүмкүн болгон сайтка өткөнү жатат</translation>
 <translation id="3371831930909698441">Котормочу жеткиликтүү. Параметрлер экрандын төмөн жагында берилген.</translation>
 <translation id="3377063233124932127">Эми сакталган кыстармаларыңыз, сырсөздөрүңүз жана башка нерселер жогору жакта.</translation>
 <translation id="3378214228000661758">Төмөнкү үчүн киргизүүчү ачкычты түзүү</translation>
@@ -821,7 +823,7 @@
 <translation id="3533436815740441613">Жаңы өтмөк</translation>
 <translation id="3534738261102690620">Gemini'дан суроо</translation>
 <translation id="3540141921715814660">Кыстармаларга кошуу</translation>
-<translation id="3543157674386493176"><ph name="SITE_DOMAIN" /> сайтына кирген сайын ал микрофонуңузду колдоно алат</translation>
+<translation id="3543157674386493176"><ph name="SITE_DOMAIN" /> сайтына кирген сайын микрофонуңуз колдонулат</translation>
 <translation id="3546122170015471515">Google.com сайтындагы Карталардын сынамык версиясы</translation>
 <translation id="3547356470684043247">Кардарлардын товарлар, кызматтар тууралуу сын-пикирлерин же тажрыйбасын окуңуз. Бул салмактуу чечим кабыл алууга жардам берет</translation>
 <translation id="3547933853190131743">ЖИ режиминын жардамы менен издөө</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832"><ph name="BEGIN_BOLD" />Safari параметрлерин<ph name="END_BOLD" /> ачыңыз</translation>
 <translation id="3858860766373142691">Аталышы</translation>
 <translation id="386224966259596343">Кийинки жолу тиешелүү форманы толтурганда бул маалыматты Капчыкка сактай аласыз.</translation>
-<translation id="3868495844258915202">Толук URL дарегин көрсөтүү</translation>
 <translation id="3870931306085184145"><ph name="DOMAIN" /> сайты үчүн сакталган сырсөздөр жок</translation>
 <translation id="3875783148670536197">Кантип?</translation>
 <translation id="3878657761594430423">Барак кармагыч</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Жакшыртылган коргоо</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google Фото</translation>
-<translation id="4148023517926189160">Бул вебсайт файлды жүктөп алып, жылнаамаңызга кошкону жатат.</translation>
 <translation id="4152011295694446843">Кыстармаларыңызды ушул жерден табасыз</translation>
 <translation id="4154753961803534698">Камера менен издөө</translation>
 <translation id="4158491215857439601">Сырсөздөрдү башкаргыч</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Тийиштүү сунуштарды берүү үчүн ачык өтмөктөрүңүздүн беттеринин аталыштары жана URL даректери колдонулат.</translation>
 <translation id="4439968635693513370">Бул курал менен дем алыш күндөрүңүздү пландаңыз:</translation>
 <translation id="4442550905108052454"><ph name="BEGIN_BOLD" />Параметрлерди<ph name="END_BOLD" /> ачыңыз</translation>
-<translation id="4444574452810111637">{count,plural, =1{{count} нерсе табылды.}other{{count} нерсе табылды.}}</translation>
 <translation id="4445840280797509738"><ph name="CELL_ACCESSIBILITY_LABEL" />: башка параметрлери</translation>
 <translation id="4455710003856931944">Артка жана алдыга өтүү үчүн кырын сүрүп коюңуз.</translation>
 <translation id="4460014764210899310">Топтолбосун</translation>
@@ -1255,7 +1254,7 @@
 <translation id="4884937942297374058">Мыктылап коргоо өчүк</translation>
 <translation id="4887391901725877182">Коштомо жазуулар</translation>
 <translation id="488785315393301722">Чоо-жайын көрсөтүү</translation>
-<translation id="488838826386625696">Сүйүктүү серепчиңиз</translation>
+<translation id="488838826386625696">Көп колдонгон серепчиңиз</translation>
 <translation id="4889521386764567563">Учурдагы профиль</translation>
 <translation id="4893713555726946316">"Барактан табуу" дегенди жашыруу</translation>
 <translation id="4894963374040315706">Бул үнүңүз менен издөөгө жол ачат</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Көрсөтүү</translation>
 <translation id="5311061401280561833">Камера менен микрофонду колдонууга уруксат берилди</translation>
 <translation id="5313967007315987356">Сайт кошуу</translation>
-<translation id="5315029634103634221">Gemini – жасалма интеллект жана ката кетириши мүмкүн. <ph name="BEGIN_LINK" />Google'га жөнөтүлгөн тиешелүү нерселер тууралуу кеңири маалымат<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Өткөрүп алууга эч нерсе жок</translation>
 <translation id="5316356981864168850"><ph name="NUM_SUGGESTIONS" /> ичинен <ph name="INDEX" /></translation>
 <translation id="5316823130598991834"><ph name="SITE_DOMAIN" /> сайтына кириңиз</translation>
@@ -1513,6 +1511,7 @@ Handoff Параметрлердин жалпы бөлүмүндө да иште
 <translation id="567881659373499783">Версия <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">Google аккаунтуңузда сырсөздөрдү колдонуп жана сактоо үчүн бул өзүңүз экениңизди ырастаңыз.</translation>
 <translation id="5684761169742812828">Бул сырсөздү кимдир бирөө билип алды. Эгер аны азыр өзгөртүүгө убактыңыз болбосо, кийинчерээк эстөө үчүн Google бул эскертүүнү сактап коюуну сунуштайт.</translation>
+<translation id="5691020463738411542">Коопсуз серептөө параметрлерин түзмөктөрдө шайкештирүү</translation>
 <translation id="5694848685995373177">Drive'га <ph name="USER_EMAIL" /> аккаунтуна сакталды.</translation>
 <translation id="570209299585559496">Жөндөөлөр, андан соң Контент жөндөөлөрү бөлүмүнө өтүп, сайттын демейки көрүнүшүн иш тактага өзгөртсөңүз болот</translation>
 <translation id="5702108177581350218">Колдонуучу атыңыздын жана сырсөзүңүздүн көчүрмөсүн бөлүшкөндө, үй-бүлөлүк тобуңуздун мүчөсү аларды Google Сырсөздөрдү башкаргыч аркылуу толтура алат.</translation>
@@ -1591,6 +1590,7 @@ Handoff Параметрлердин жалпы бөлүмүндө да иште
 <translation id="5948605885471592910">Ачкан нерселериңиздин баарын көрүп, тескеңиз</translation>
 <translation id="5952641243319721872">Чын эле тандоодон чыгарасызбы?</translation>
 <translation id="5956112131836209882">Өтмөктөр тобу өтмөгү. <ph name="NUMBER_OF_TABS_IN_GROUP" /> ичинен <ph name="TAB_INDEX_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Тапшырманы баштоо</translation>
 <translation id="595769230373966252"><ph name="SEARCH_PROVIDER" /> менен издөө</translation>
 <translation id="5963694076845073027">Кийинки жолу шилтемелерди ушул жерде ачыңыз</translation>
 <translation id="5963939892571022323">Бөлүнүп көрсөтүлгөн нерсеге шилтеме түзүлгөн жок.</translation>
@@ -1802,7 +1802,7 @@ Handoff Параметрлердин жалпы бөлүмүндө да иште
 <translation id="6537746030088321027">example.com</translation>
 <translation id="6538776393003671043">Кийинки жолу колдонгонуңузда Chrome аны Google Капчыкка сактоону сунуштайт</translation>
 <translation id="6543899060872618437">Түзмөктөрүңүздө автотолтуруу менен тезирээк төлөңүз</translation>
-<translation id="6545387723662397265">Шилтемелерди бул жерде автоматтык түрдө ачыңыз.</translation>
+<translation id="6545387723662397265">Шилтемелер автоматтык түрдө бул жерде ачылат.</translation>
 <translation id="6550675742724504774">Параметрлер</translation>
 <translation id="6550891580932862748">Кооптуу вебсайттардан, жүктөлүп алынган файлдардан жана кеңейтүүлөрдөн коргобойт. Мунун Google'дагы башка товарлардын Коопсуз серептөө параметрлерине кедергиси тийбейт.</translation>
 <translation id="6556501700899673703">Lexend</translation>
@@ -1811,6 +1811,7 @@ Handoff Параметрлердин жалпы бөлүмүндө да иште
 <translation id="656065428026159829">Дагы көрүү</translation>
 <translation id="6565899972286925956">Каалаган нерсени түзүңүз</translation>
 <translation id="6571070086367343653">Насыя картасын түзөтүү</translation>
+<translation id="6571502147204686607">Өзүңүздү кооптуу сайттардан коргоңуз</translation>
 <translation id="6574092468346088891">Коопсуздукту текшерүү функциясынын билдирмелерин күйгүзүү</translation>
 <translation id="6579867704846662339">Башка колдонмолордун кирүүчү URL даректерин Жашыруун режимде ача аласыз.</translation>
 <translation id="6585618849026997638">Маанилүү барактарга кайра кайтып келүү үчүн кыстармаларды кошуп коюңуз</translation>
@@ -2005,7 +2006,7 @@ Handoff Параметрлердин жалпы бөлүмүндө да иште
 <translation id="715826717368497238">Күч бирдикте</translation>
 <translation id="7161230316646448869">Бардык түзмөктөрдөгү кыстармаларды, таржымалды жана башкаларды шайкештириңиз</translation>
 <translation id="7165323152084385463">VIN код</translation>
-<translation id="7171738306460065883"><ph name="SITE_DOMAIN" /> cайтына кирген сайын ал камераңызды колдоно алат</translation>
+<translation id="7171738306460065883"><ph name="SITE_DOMAIN" /> cайтына кирген сайын камераңызды колдонот</translation>
 <translation id="7173114856073700355">Параметрлерди ачуу</translation>
 <translation id="7173721738069475737">{count,plural, =1{Кыстарма сакталды}other{{count} кыстарма сакталды}}</translation>
 <translation id="7176183551031110427">Алыстатуу</translation>
@@ -2197,7 +2198,7 @@ Handoff Параметрлердин жалпы бөлүмүндө да иште
 <translation id="7758789811447313947">Кызгылт көк тема</translation>
 <translation id="7759809451544302770">Кошумча</translation>
 <translation id="7765158879357617694">Жылуу</translation>
-<translation id="7767218770008406619">Колдонмолордун арасында тезирээк которулуу</translation>
+<translation id="7767218770008406619">Башка колдонмого тез которулуу</translation>
 <translation id="7768507955883790804">Сайттарга киргениңизде, ушул жөндөө автоматтык түрдө колдонулат</translation>
 <translation id="7772032839648071052">Купуя сөз айкашын ырастаңыз</translation>
 <translation id="7772948288262733182">Кайрадан кош келиңиз</translation>
@@ -2251,6 +2252,7 @@ Handoff Параметрлердин жалпы бөлүмүндө да иште
 <translation id="7921559948846049514">Фон үчүн теманы, түстү же башка нерселерди тандаңыз</translation>
 <translation id="792357691529995513">Маселелер жок</translation>
 <translation id="7925108652071887026">Дайындарды автотолтуруу</translation>
+<translation id="7926290435065552539">Сырсөздөрүңүздү коопсуз сактаңыз</translation>
 <translation id="7926975587469166629">Картанын ылакап аты</translation>
 <translation id="792762900715361006">Сүрөт же видео тартуу</translation>
 <translation id="7927711904086083099">Тандалган жок</translation>
@@ -2669,6 +2671,7 @@ Handoff Параметрлердин жалпы бөлүмүндө да иште
 <translation id="9144230693397287797">Сиз тууралаган эстеткичтер жана башка түзмөктөрдөн өтмөктөр үчүн жаңыртууларды алыңыз</translation>
 <translation id="914781932147356857">Баарын белгилөө…</translation>
 <translation id="9148126808321036104">Кайра кириңиз</translation>
+<translation id="914964947703922647">Тапшырманы карап чыгуу</translation>
 <translation id="9149866541089851383">Түзөтүү…</translation>
 <translation id="9152637745605628097">Темаларды, түстөрдү тандаңыз же сүрөт жүктөп бериңиз</translation>
 <translation id="9153159728062222866">Көчүрүү жана чаптоону өткөрүп жиберүү</translation>

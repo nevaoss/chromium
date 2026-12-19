@@ -2124,13 +2124,24 @@ CaretPosition* Document::caretPositionFromPoint(
     return nullptr;
   }
 
-  Node* anchor_node = position_with_affinity.AnchorNode();
+  Position position = position_with_affinity.GetPosition();
+  Node* anchor_node = position.AnchorNode();
   if (TextControlElement* text_control = EnclosingTextControl(anchor_node)) {
+    HTMLElement* inner_editor = text_control->InnerEditorElement();
+    // Convert to parent-anchored form before checking containment so positions
+    // anchored before/after the inner editor (whose container is the UA
+    // ShadowRoot) or inside other UA shadow subtrees (e.g., autofill
+    // suggestions) are not retained.
+    Position parent_anchored = position.ParentAnchoredEquivalent();
+    Node* container_node = parent_anchored.AnchorNode();
+    if (!inner_editor || !container_node ||
+        !inner_editor->contains(container_node)) {
+      position = inner_editor ? Position::FirstPositionInNode(*inner_editor)
+                              : Position::InParentBeforeNode(*text_control);
+    } else {
+      position = parent_anchored;
+    }
     anchor_node = text_control;
-    CHECK(anchor_node == text_control ||
-          text_control->InnerEditorElement()->contains(anchor_node))
-        << "We should not expose positions in content (e.g., autofill "
-           "suggestions) not in the editor";
   }
   bool adjust_position = false;
   while (anchor_node->IsInShadowTree() &&
@@ -2141,7 +2152,7 @@ CaretPosition* Document::caretPositionFromPoint(
   }
   Position adjusted_position = adjust_position
                                    ? Position::InParentBeforeNode(*anchor_node)
-                                   : position_with_affinity.GetPosition();
+                                   : position;
   CHECK(!adjusted_position.IsNull());
 
   return CreateCaretPosition(adjusted_position.ParentAnchoredEquivalent());
@@ -3511,7 +3522,10 @@ void Document::Shutdown() {
     }
   }
 
-  DetachLayoutTree();
+  {
+    SlotAssignmentRecalcForbiddenScope forbid_slot_recalc(*this);
+    DetachLayoutTree();
+  }
   layout_view_ = nullptr;
   DCHECK(!View()->IsAttached());
 
@@ -9929,7 +9943,7 @@ void Document::ExecuteJavaScriptUrls() {
                                 &url_to_execute->async_task_context);
     dom_window_->GetScriptController().ExecuteJavaScriptURL(
         url_to_execute->url, network::mojom::CSPDisposition::CHECK,
-        url_to_execute->world.Get());
+        url_to_execute->world.Get(), url_to_execute->initiator_context.Get());
     if (!GetFrame())
       break;
   }
@@ -9937,13 +9951,14 @@ void Document::ExecuteJavaScriptUrls() {
 }
 
 void Document::ProcessJavaScriptUrl(const KURL& url,
-                                    const DOMWrapperWorld* world) {
+                                    const DOMWrapperWorld* world,
+                                    ExecutionContext* initiator_context) {
   DCHECK(url.ProtocolIsJavaScript());
   if (is_initial_empty_document_)
     load_event_progress_ = kLoadEventNotRun;
   GetFrame()->Loader().Progress().ProgressStarted();
   pending_javascript_urls_.push_back(MakeGarbageCollected<PendingJavascriptUrl>(
-      GetExecutionContext(), url, world));
+      GetExecutionContext(), url, world, initiator_context));
   if (!javascript_url_task_handle_.IsActive()) {
     javascript_url_task_handle_ = PostCancellableTask(
         *GetTaskRunner(TaskType::kNetworking), FROM_HERE,
@@ -10276,8 +10291,9 @@ Document::PaintPreviewScope::~PaintPreviewScope() {
 Document::PendingJavascriptUrl::PendingJavascriptUrl(
     ExecutionContext* context,
     const KURL& input_url,
-    const DOMWrapperWorld* world)
-    : url(input_url), world(world) {
+    const DOMWrapperWorld* world,
+    ExecutionContext* initiator_context)
+    : url(input_url), world(world), initiator_context(initiator_context) {
   async_task_context.Schedule(context, "javascriptURL",
                               probe::AsyncTaskContext::StackOptions::kScan);
 }
@@ -10286,6 +10302,7 @@ Document::PendingJavascriptUrl::~PendingJavascriptUrl() = default;
 
 void Document::PendingJavascriptUrl::Trace(Visitor* visitor) const {
   visitor->Trace(world);
+  visitor->Trace(initiator_context);
 }
 
 void Document::ResetAgent(Agent& agent) {

@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Learn more<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">since completing 'Create a tab group'</translation>
 <translation id="147982357559798527">Changed</translation>
-<translation id="1481450969185702334">Find and fill</translation>
 <translation id="1483493594462132177">Send</translation>
 <translation id="1486096554574027028">Search passwords</translation>
 <translation id="1491277525950327607">Double tap to toggle setting</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Share passwords</translation>
 <translation id="1554043146674176775">Turn off AI Mode</translation>
 <translation id="1554477036522844996">New window</translation>
+<translation id="1555014818414775661">Add images</translation>
 <translation id="1557806604681757705">your computer</translation>
 <translation id="1558391695376153246">Close Incognito tabs</translation>
 <translation id="1560153516220021659">Collapsed secondary toolbar button</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Features that need a microphone won't work</translation>
 <translation id="1622717322707146952">Select “Add to Google Calendar“ or “Add to Apple Calendar.“</translation>
 <translation id="1629162218487290695">Verify that it's you…</translation>
+<translation id="1633084385573994059">Don't use this site</translation>
 <translation id="1634520742547161889">MM/YY</translation>
 <translation id="1636234353664774105">Get directions to your destination with turn-by-turn guidance using the navigation feature.</translation>
 <translation id="1641113438599504367">Safe Browsing</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Don't allow sites to use your microphone</translation>
 <translation id="2104436223719117661">Trending searches</translation>
 <translation id="21133533946938348">Pin Tab</translation>
+<translation id="2113761902638026426">Let Gemini go to <ph name="SITE_DOMAIN" />?</translation>
 <translation id="2117650889962717098">Keep your browsing private by switching to Incognito mode</translation>
 <translation id="2119636449201577317">Open in…</translation>
 <translation id="2119962645034852864">Some services aren't available for your account</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">My Activity</translation>
 <translation id="2237869114829007407">Get an overview and key insights for any page or topic</translation>
 <translation id="2240256190924001613">Configuration profile available</translation>
-<translation id="2244080985779413662">This website wants to download a file and open it in your Wallet.</translation>
 <translation id="2245007488813216650">Translating…</translation>
 <translation id="2246445006133863463">This lets you chat with Gemini using your voice</translation>
 <translation id="2249119578464404734">At the top of the screen, tap the search icon</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Edits saved</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. This account is managed.</translation>
 <translation id="3365529507898144230">Save in Photos</translation>
+<translation id="3371168305258344914">Gemini is about to act on a site that may have your sensitive info</translation>
 <translation id="3371831930909698441">Translate is available. Options available near bottom of the screen.</translation>
 <translation id="3377063233124932127">Now your saved bookmarks, passwords and more are at the top.</translation>
 <translation id="3378214228000661758">Create a passkey for</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">Open <ph name="BEGIN_BOLD" />Safari Settings<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Name</translation>
 <translation id="386224966259596343">You'll have the chance to save this info to Wallet the next time that you fill in a relevant form.</translation>
-<translation id="3868495844258915202">Show full URL</translation>
 <translation id="3870931306085184145">No saved passwords for <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">Show me how</translation>
 <translation id="3878657761594430423">Sheet grabber</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Enhanced protection</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google Photos</translation>
-<translation id="4148023517926189160">This website wants to download a file and add it to your calendar.</translation>
 <translation id="4152011295694446843">You'll find your bookmarks here</translation>
 <translation id="4154753961803534698">Search with camera</translation>
 <translation id="4158491215857439601">Password Manager</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Page titles and URLs of your open tabs are used to give you relevant suggestions.</translation>
 <translation id="4439968635693513370">Plan your weekend with</translation>
 <translation id="4442550905108052454">Open <ph name="BEGIN_BOLD" />Settings<ph name="END_BOLD" /></translation>
-<translation id="4444574452810111637">{count,plural, =1{{count} result available.}other{{count} results available.}}</translation>
 <translation id="4445840280797509738">More options for <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">You can swipe the edge to go back or forward.</translation>
 <translation id="4460014764210899310">Ungroup</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Show</translation>
 <translation id="5311061401280561833">Camera and microphone access allowed</translation>
 <translation id="5313967007315987356">Add site</translation>
-<translation id="5315029634103634221">Gemini is AI and can make mistakes. <ph name="BEGIN_LINK" />More about relevant data sent to Google<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Nothing to import</translation>
 <translation id="5316356981864168850"><ph name="INDEX" /> of <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">Sign in to <ph name="SITE_DOMAIN" /></translation>
@@ -1513,6 +1511,7 @@ Handoff must also be enabled in the General section of Settings, and your device
 <translation id="567881659373499783">Version <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">To use and save passwords in your Google Account, verify that it's you.</translation>
 <translation id="5684761169742812828">This password was exposed in a data breach on the Internet. If you don't have time to change it right now, Google recommends keeping this warning to remind yourself later.</translation>
+<translation id="5691020463738411542">Sync Safe Browsing preferences across devices</translation>
 <translation id="5694848685995373177">Saved in Drive for <ph name="USER_EMAIL" />.</translation>
 <translation id="570209299585559496">You can change the default site view to desktop in Settings, then Content settings</translation>
 <translation id="5702108177581350218">When you share a copy of your username and password, your family member can fill them in using Google Password Manager.</translation>
@@ -1591,6 +1590,7 @@ Handoff must also be enabled in the General section of Settings, and your device
 <translation id="5948605885471592910">See and manage everything that you have open</translation>
 <translation id="5952641243319721872">Are you sure you want to discard your selection?</translation>
 <translation id="5956112131836209882">Tab group tab. <ph name="TAB_INDEX_IN_GROUP" /> of <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Start task</translation>
 <translation id="595769230373966252">Search with <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">Open links here next time</translation>
 <translation id="5963939892571022323">A link to the highlight cannot be created.</translation>
@@ -1811,6 +1811,7 @@ Handoff must also be enabled in the General section of Settings, and your device
 <translation id="656065428026159829">See more</translation>
 <translation id="6565899972286925956">Create anything</translation>
 <translation id="6571070086367343653">Edit credit card</translation>
+<translation id="6571502147204686607">Protect yourself from unsafe sites</translation>
 <translation id="6574092468346088891">Turn on notifications for Safety Check</translation>
 <translation id="6579867704846662339">You can choose to open incoming URLs from other apps in Incognito mode.</translation>
 <translation id="6585618849026997638">You can get back to a page that's important to you by adding a bookmark</translation>
@@ -2251,6 +2252,7 @@ You can restart at any time.</translation>
 <translation id="7921559948846049514">Pick a theme, colour or more for your background</translation>
 <translation id="792357691529995513">No issues found</translation>
 <translation id="7925108652071887026">Auto-fill data</translation>
+<translation id="7926290435065552539">Keep your passwords safe</translation>
 <translation id="7926975587469166629">Card nickname</translation>
 <translation id="792762900715361006">Take photo or video</translation>
 <translation id="7927711904086083099">Not selected</translation>
@@ -2669,6 +2671,7 @@ You can restart at any time.</translation>
 <translation id="9144230693397287797">Receive updates for reminders that you set, and tabs from other devices</translation>
 <translation id="914781932147356857">Mark all…</translation>
 <translation id="9148126808321036104">Sign in again</translation>
+<translation id="914964947703922647">Review task</translation>
 <translation id="9149866541089851383">Edit...</translation>
 <translation id="9152637745605628097">Choose from themes, colours or upload an image</translation>
 <translation id="9153159728062222866">Skip the copy and paste</translation>

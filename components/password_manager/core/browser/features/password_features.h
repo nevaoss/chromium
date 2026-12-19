@@ -126,6 +126,11 @@ BASE_DECLARE_FEATURE(kMarkAllCredentialsAsLeaked);
 // Enables OTP phishing checks.
 BASE_DECLARE_FEATURE(kOtpPhishGuard);
 
+// Blocks filling on pages that ran subresources with certificate errors or
+// user-allowed mixed content. Kill switch. TODO(crbug.com/568445849): Remove in
+// M163.
+BASE_DECLARE_FEATURE(kPasswordBlockInsecureContent);
+
 // PasswordManagerClient::IsFillingEnabled returns `false` for opaque origins.
 // Intended as a kill-switch.
 BASE_DECLARE_FEATURE(kPasswordBlockOpaqueOrigins);
@@ -251,6 +256,13 @@ BASE_DECLARE_FEATURE(kTriggerPasswordResyncWhenUndecryptablePasswordsDetected);
 // construction time.
 // TODO(crbug.com/513276101): Remove flag after rollout completes
 BASE_DECLARE_FEATURE(kUseProcessBoundPasswordString);
+
+// When enabled, CSV password imports are parsed by the memory-safe Rust parser
+// (`//components/password_manager/core/browser/import/rust`) instead of the
+// C++ one. Kill switch.
+// TODO(crbug.com/590020637): Remove the C++ parser and this flag once the Rust
+// parser has launched.
+BASE_DECLARE_FEATURE(kUseRustCsvPasswordParser);
 
 // All features parameters in alphabetical order.
 

@@ -15,6 +15,7 @@
 #include <vector>
 
 #include "base/containers/flat_map.h"
+#include "base/feature_list.h"
 #include "base/files/file_path.h"
 #include "base/functional/callback.h"
 #include "base/gtest_prod_util.h"
@@ -71,6 +72,12 @@ namespace base {
 class CommandLine;
 class ResponsivenessCalculatorDelegate;
 }  // namespace base
+
+#if BUILDFLAG(IS_WIN)
+namespace features {
+BASE_DECLARE_FEATURE(kSeparateRendererAlpfBucket);
+}  // namespace features
+#endif
 
 namespace blink {
 namespace mojom {
@@ -475,8 +482,6 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
       content::BrowserContext* context) override;
   std::string GetWebUIHostnameForCodeCacheMetrics(
       const GURL& webui_url) const override;
-  bool IsWebUIBundledCodeCachingEnabled(const GURL& site_url) const override;
-  base::flat_map<GURL, int> GetWebUIResourceUrlToCodeCacheMap() const override;
   void AllowCertificateError(
       content::WebContents* web_contents,
       int cert_error,
@@ -600,6 +605,8 @@ class ChromeContentBrowserClient : public content::ContentBrowserClient {
   std::optional<content::ContentBrowserClient::RendererSandboxPolicyExtension>
   GetRendererSandboxPolicyExtension(
       content::ChildProcessId render_process_id) override;
+  app_launch_prefetch::SubprocessType GetRendererSubprocessType(
+      const base::CommandLine& command_line) override;
   std::wstring GetAppContainerSidForSandboxType(
       sandbox::mojom::Sandbox sandbox_type,
       AppContainerFlags flags) override;

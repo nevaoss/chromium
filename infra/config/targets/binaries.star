@@ -1872,6 +1872,12 @@ targets.binaries.generated_script(
 )
 
 targets.binaries.generated_script(
+    name = "litert_conversation_e2e_tests",
+    label = "//components/optimization_guide/internal/testing:litert_conversation_e2e_tests",
+    module_scheme = "flat",
+)
+
+targets.binaries.generated_script(
     name = "litert_lm_advanced_main_legacy_tests",
     label = "//components/optimization_guide/internal/testing:litert_lm_advanced_main_legacy_tests",
     module_scheme = "flat",
@@ -2952,6 +2958,14 @@ targets.binaries.console_test_launcher(
     args = [
         "--test-launcher-timeout=400000",
     ],
+    module_scheme = "gtest",
+)
+
+targets.binaries.generated_script(
+    name = "zucchini_dex_integration_test",
+    label = "//components/zucchini:zucchini_dex_integration_test",
+    # All references have been moved to starlark
+    skip_usage_check = True,
     module_scheme = "gtest",
 )
 

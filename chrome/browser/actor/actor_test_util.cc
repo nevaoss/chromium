@@ -14,8 +14,11 @@
 #include "base/check_op.h"
 #include "base/command_line.h"
 #include "base/files/file_util.h"
+#include "base/functional/bind.h"
+#include "base/location.h"
 #include "base/no_destructor.h"
 #include "base/run_loop.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/threading/thread_restrictions.h"
 #include "base/types/expected_macros.h"
@@ -670,20 +673,10 @@ std::unique_ptr<ToolRequest> MakePerformSearchRequest(TabInterface& tab,
 }
 std::unique_ptr<ToolRequest> MakeSiteBasedSearchRequest(
     TabInterface& tab,
-    std::string_view query,
-    std::optional<std::string> document_identifier) {
-  std::string doc_id;
-  if (document_identifier.has_value()) {
-    doc_id = *document_identifier;
-  } else if (tab.GetContents() && tab.GetContents()->GetPrimaryMainFrame()) {
-    doc_id = optimization_guide::DocumentIdentifierUserData::
-                 GetOrCreateForCurrentDocument(
-                     tab.GetContents()->GetPrimaryMainFrame())
-                     ->serialized_token();
-  }
+    const GURL& site_url,
+    std::string_view query) {
   return std::make_unique<SiteBasedSearchToolRequest>(
-      ActorSurfaceHandle::From(tab.GetHandle()), std::string(query),
-      std::move(doc_id));
+      ActorSurfaceHandle::From(tab.GetHandle()), site_url, std::string(query));
 }
 std::unique_ptr<ToolRequest> MakeTypeRequest(content::RenderFrameHost& rfh,
                                              int content_node_id,
@@ -970,7 +963,7 @@ ExecutionEngineStateWaiter::ExecutionEngineStateWaiter(
     ExecutionEngine& execution_engine,
     ExecutionEngine::State target_state)
     : callback_(std::move(callback)),
-      execution_engine_(execution_engine.GetActionSequenceWeakPtr()),
+      execution_engine_(execution_engine.GetActSequenceWeakPtr()),
       target_state_(target_state) {
   execution_engine_->AddObserver(this);
 }
@@ -1022,7 +1015,14 @@ ScopedExecutionEngineFactory::~ScopedExecutionEngineFactory() {
   ExecutionEngine::GetFactoryFunctionForTesting().Reset();
 }
 
-MockActorTaskDelegate::MockActorTaskDelegate() = default;
+MockActorTaskDelegate::MockActorTaskDelegate() {
+  ON_CALL(*this, DidToolValidation)
+      .WillByDefault(
+          [](TaskId, const ToolRequest&, ToolValidationCallback callback) {
+            base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+                FROM_HERE, base::BindOnce(std::move(callback), MakeOkResult()));
+          });
+}
 MockActorTaskDelegate::~MockActorTaskDelegate() = default;
 
 MockPolicyChecker::MockPolicyChecker(

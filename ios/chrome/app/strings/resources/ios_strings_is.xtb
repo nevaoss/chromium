@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Nánar<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">frá því að þú laukst við „Búa til flipahóp“</translation>
 <translation id="147982357559798527">Breytt</translation>
-<translation id="1481450969185702334">Finna og fylla út</translation>
 <translation id="1483493594462132177">Senda</translation>
 <translation id="1486096554574027028">Leita að aðgangsorðum</translation>
 <translation id="1491277525950327607">Ýttu tvisvar til að breyta stillingum</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Deila aðgangsorðum</translation>
 <translation id="1554043146674176775">Slökkva á gervigreindarstillingu</translation>
 <translation id="1554477036522844996">Nýr gluggi</translation>
+<translation id="1555014818414775661">Bæta myndum við</translation>
 <translation id="1557806604681757705">tölvunni þinni</translation>
 <translation id="1558391695376153246">Loka huliðsflipum</translation>
 <translation id="1560153516220021659">Samandreginn hnappur viðbótartækjastiku</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Eiginleikar sem þarfnast hljóðnema virka ekki</translation>
 <translation id="1622717322707146952">Veldu „Bæta við Google-dagatal“ eða „Bæta við Apple Calendar“.</translation>
 <translation id="1629162218487290695">Staðfestu að þetta sért þú…</translation>
+<translation id="1633084385573994059">Ekki nota þetta vefsvæði</translation>
 <translation id="1634520742547161889">MM/ÁÁ</translation>
 <translation id="1636234353664774105">Notaðu leiðsagnareiginleikann til að fá leiðarlýsingu á áfangastað með stöðugri leiðsögn.</translation>
 <translation id="1641113438599504367">Örugg vefnotkun</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Ekki leyfa vefsvæðum að nota hljóðnemann</translation>
 <translation id="2104436223719117661">Vinsælar leitir</translation>
 <translation id="21133533946938348">Festa flipa</translation>
+<translation id="2113761902638026426">Leyfa Gemini að fara á <ph name="SITE_DOMAIN" />?</translation>
 <translation id="2117650889962717098">Skiptu yfir í huliðsstillingu til að halda vafraferlinum þínum leyndum</translation>
 <translation id="2119636449201577317">Opna í…</translation>
 <translation id="2119962645034852864">Sumar þjónustur eru ekki í boði fyrir reikninginn þinn</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Mín virkni</translation>
 <translation id="2237869114829007407">Fáðu yfirlit og innsýn í lykilatriði hvaða síðu eða umfjöllunarefnis sem er</translation>
 <translation id="2240256190924001613">Uppsetningarprófíll í boði</translation>
-<translation id="2244080985779413662">Þetta vefsvæði vill sækja skrá og opna hana í veskinu þínu.</translation>
 <translation id="2245007488813216650">Þýðir…</translation>
 <translation id="2246445006133863463">Þetta gerir þér kleift að spjalla við Gemini með röddinni</translation>
 <translation id="2249119578464404734">Ýttu á leitartáknið efst á skjánum</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Breytingar voru vistaðar</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Þessum reikningi er stýrt.</translation>
 <translation id="3365529507898144230">Vista í Myndum</translation>
+<translation id="3371168305258344914">Gemini er um það bil að framkvæma aðgerð á vefsvæði sem kann að innihalda viðkvæmar upplýsingar þínar</translation>
 <translation id="3371831930909698441">Þýðing er í boði. Valkostir eru neðst á skjánum</translation>
 <translation id="3377063233124932127">Nú eru vistuð bókamerki, aðgangsorð og fleira efst</translation>
 <translation id="3378214228000661758">Búðu til aðgangslykil að:</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">Opnaðu <ph name="BEGIN_BOLD" />Stillingar Safari<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Heiti</translation>
 <translation id="386224966259596343">Þú færð tækifæri til að vista þessar upplýsingar í Veski næst þegar þú fyllir út viðeigandi eyðublað.</translation>
-<translation id="3868495844258915202">Sjá alla vefslóðina</translation>
 <translation id="3870931306085184145">Engin vistuð aðgangsorð fyrir <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">Fá leiðbeiningar</translation>
 <translation id="3878657761594430423">Hald fyrir blað</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Aukin vörn</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google-myndir</translation>
-<translation id="4148023517926189160">Þetta vefsvæði vill sækja skrá og bæta henni við dagatalið hjá þér.</translation>
 <translation id="4152011295694446843">Þú finnur bókamerkin þín hér</translation>
 <translation id="4154753961803534698">Leita með myndavél</translation>
 <translation id="4158491215857439601">Aðgangsorðastjórnun</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Síðutitlar og vefslóðir opinna flipa eru notaðar til að veita þér gagnlegar tillögur.</translation>
 <translation id="4439968635693513370">Skipuleggðu helgina með</translation>
 <translation id="4442550905108052454">Opnaðu <ph name="BEGIN_BOLD" />stillingar<ph name="END_BOLD" /></translation>
-<translation id="4444574452810111637">{count,plural, =1{{count} niðurstaða tiltæk.}one{{count} niðurstaða tiltæk.}other{{count} niðurstöður tiltækar.}}</translation>
 <translation id="4445840280797509738">Fleiri valkostir fyrir <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">Strjúktu brúnina til að fara áfram eða til baka.</translation>
 <translation id="4460014764210899310">Sundra hópi</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Sýna</translation>
 <translation id="5311061401280561833">Aðgangur að myndavél og hljóðnema veittur</translation>
 <translation id="5313967007315987356">Bæta vefsvæði við</translation>
-<translation id="5315029634103634221">Gemini er gervigreind og getur gert mistök. <ph name="BEGIN_LINK" />Meira um viðkomandi gögn sem eru send til Google<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Ekkert til að flytja inn</translation>
 <translation id="5316356981864168850"><ph name="INDEX" /> af <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">Skráðu þig inn á <ph name="SITE_DOMAIN" /></translation>
@@ -1513,6 +1511,7 @@ Einnig þarf að vera kveikt á Handoff í hlutanum General í Settings og tæki
 <translation id="567881659373499783">Útgáfa <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">Staðfestu að þetta sért þú til að nota og vista aðgangsorð á Google-reikningnum þínum.</translation>
 <translation id="5684761169742812828">Þetta aðgangsorð var afhjúpað í öryggisbroti á netinu. Ef þú hefur ekki tíma til að breyta því strax mælir Google með að þú lokir ekki viðvöruninni til að minna þig á að gera það seinna.</translation>
+<translation id="5691020463738411542">Samstilla kjörstillingar öruggrar vefskoðunar á milli tækja</translation>
 <translation id="5694848685995373177">Vistað á Drive fyrir <ph name="USER_EMAIL" />.</translation>
 <translation id="570209299585559496">Þú getur breytt sjálfgefinni birtingu vefsvæðis í skjáborðsútgáfu með því að fara í „Stillingar“ og síðan „Efnisstillingar"</translation>
 <translation id="5702108177581350218">Þegar þú deilir afriti af notandanafninu og aðgangsorðinu þínu getur fjölskyldumeðlimur notað þau með Google-aðgangsorðastjórnun.</translation>
@@ -1591,6 +1590,7 @@ Einnig þarf að vera kveikt á Handoff í hlutanum General í Settings og tæki
 <translation id="5948605885471592910">Skoðaðu og stjórnaðu öllu sem er opið</translation>
 <translation id="5952641243319721872">Ertu viss um að þú viljir hætta við valið?</translation>
 <translation id="5956112131836209882">Flipi flipahóps. <ph name="TAB_INDEX_IN_GROUP" /> af <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Hefja verkefni</translation>
 <translation id="595769230373966252">Leita með <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">Opnaðu tengla hér næst</translation>
 <translation id="5963939892571022323">Ekki er hægt að búa til tengil í merkta textann.</translation>
@@ -1811,6 +1811,7 @@ Einnig þarf að vera kveikt á Handoff í hlutanum General í Settings og tæki
 <translation id="656065428026159829">Sjá meira</translation>
 <translation id="6565899972286925956">Skapaðu hvað sem er</translation>
 <translation id="6571070086367343653">Breyta kortaupplýsingum</translation>
+<translation id="6571502147204686607">Verðu þig gegn óöruggum vefsvæðum</translation>
 <translation id="6574092468346088891">Kveiktu á tilkynningum öryggisathugunar</translation>
 <translation id="6579867704846662339">Þú getur valið að opna mótteknar vefslóðir frá öðrum forritum í huliðsstillingu.</translation>
 <translation id="6585618849026997638">Þú getur komist aftur á mikilvæga síðu á einfaldan hátt með því að setja inn bókamerki</translation>
@@ -2251,6 +2252,7 @@ Til að halda áfram í tölvunni skaltu skipta í <ph name="OTHER_EMAIL" />. Þ
 <translation id="7921559948846049514">Veldu þema, lit eða fleira fyrir bakgrunninn þinn</translation>
 <translation id="792357691529995513">Engin vandamál fundust</translation>
 <translation id="7925108652071887026">Gögn sjálfvirkrar útfyllingar</translation>
+<translation id="7926290435065552539">Haltu aðgangsorðunum þínum öruggum</translation>
 <translation id="7926975587469166629">Gælunafn spjalds</translation>
 <translation id="792762900715361006">Taka mynd eða vídeó</translation>
 <translation id="7927711904086083099">Ekki valið</translation>
@@ -2669,6 +2671,7 @@ Til að halda áfram í tölvunni skaltu skipta í <ph name="OTHER_EMAIL" />. Þ
 <translation id="9144230693397287797">Fáðu uppfærslur fyrir áminningar sem þú stillir, og flipa úr öðrum tækjum</translation>
 <translation id="914781932147356857">Merkja allt…</translation>
 <translation id="9148126808321036104">Skrá inn aftur</translation>
+<translation id="914964947703922647">Fara yfir verkefni</translation>
 <translation id="9149866541089851383">Breyta...</translation>
 <translation id="9152637745605628097">Veldu úr þemum, litum eða hladdu upp mynd</translation>
 <translation id="9153159728062222866">Ekkert að afrita eða líma</translation>

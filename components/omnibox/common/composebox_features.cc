@@ -37,6 +37,8 @@ BASE_FEATURE(kComposeboxPersistentAimButtonWithX,
              base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kDynamicAimFulfillmentRealbox, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kDynamicAimFulfillmentOmnibox, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kDynamicAimFulfillmentAndroidOmnibox,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kDynamicAimFulfillment, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kComposeboxRealboxOutsideClick, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kSuggestRequestSendsMultifileCgiParam,
@@ -97,7 +99,7 @@ const base::FeatureParam<std::string> kDynamicAimFulfillmentSrpInputMode(
 const base::FeatureParam<bool> kDynamicAimFulfillmentUseServerInputRules(
     &kDynamicAimFulfillment,
     "use_server_input_rules",
-    false);
+    true);
 
 bool IsDynamicAimFulfillmentEnabledForRealbox() {
   return base::FeatureList::IsEnabled(kDynamicAimFulfillment) &&
@@ -107,6 +109,11 @@ bool IsDynamicAimFulfillmentEnabledForRealbox() {
 bool IsDynamicAimFulfillmentEnabledForOmnibox() {
   return base::FeatureList::IsEnabled(kDynamicAimFulfillment) &&
          base::FeatureList::IsEnabled(kDynamicAimFulfillmentOmnibox);
+}
+
+bool IsDynamicAimFulfillmentEnabledForAndroidOmnibox() {
+  return base::FeatureList::IsEnabled(kDynamicAimFulfillment) &&
+         base::FeatureList::IsEnabled(kDynamicAimFulfillmentAndroidOmnibox);
 }
 
 bool IsTabDeselectionInComposeboxEnabled() {

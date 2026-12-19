@@ -29,6 +29,7 @@ import org.chromium.google_apis.gaia.GaiaId;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -43,20 +44,6 @@ public class TrustedVaultClient {
     /** Interface to downstream functionality. */
     public interface Backend {
         /**
-         * Reads and returns available encryption keys without involving any user action.
-         *
-         * <p>Deprecated: override {@link #fetchKeysAndVersions(CoreAccountInfo)} instead.
-         *
-         * @param accountInfo Account representing the user.
-         * @return a promise with known keys, if any, where the last one is the most recent.
-         */
-        // TODO(crbug.com/588274186): Remove fetchKeys() and make fetchKeysAndVersions() abstract
-        // once downstream GmsTrustedVaultClientBackend implements fetchKeysAndVersions().
-        default Promise<List<byte[]>> fetchKeys(CoreAccountInfo accountInfo) {
-            throw new UnsupportedOperationException();
-        }
-
-        /**
          * Reads and returns available encryption keys and their versions without involving any user
          * action.
          *
@@ -64,26 +51,7 @@ public class TrustedVaultClient {
          * @return a promise with known keys and versions, if any, where the last one is the most
          *     recent.
          */
-        default Promise<List<TrustedVaultKeyAndVersion>> fetchKeysAndVersions(
-                CoreAccountInfo accountInfo) {
-            Promise<List<TrustedVaultKeyAndVersion>> promise = new Promise<>();
-            fetchKeys(accountInfo)
-                    .then(
-                            keys -> {
-                                List<TrustedVaultKeyAndVersion> result =
-                                        new ArrayList<>(keys.size());
-                                for (byte[] key : keys) {
-                                    // TODO(crbug.com/588274186): Remove this temporary
-                                    // fallback (and fetchKeys()) once downstream
-                                    // GmsTrustedVaultClientBackend implements
-                                    // fetchKeysAndVersions().
-                                    result.add(new TrustedVaultKeyAndVersion(key, 0));
-                                }
-                                promise.fulfill(result);
-                            },
-                            promise::reject);
-            return promise;
-        }
+        Promise<List<TrustedVaultKeyAndVersion>> fetchKeysAndVersions(CoreAccountInfo accountInfo);
 
         /**
          * Stores encryption keys for the given account. Test-only on Android (where keys are
@@ -494,12 +462,27 @@ public class TrustedVaultClient {
                                     nativeTrustedVaultClientAndroid,
                                     requestId,
                                     accountInfo.getGaiaId().toString(),
-                                    keysAndVersions);
+                                    sortByVersion(keysAndVersions));
                 };
         get(securityDomainId)
                 .mBackend
                 .fetchKeysAndVersions(accountInfo)
                 .then(responseCb::accept, exception -> responseCb.accept(Collections.emptyList()));
+    }
+
+    // Key management on Android is delegated to an external library (Google Play Services), so
+    // sort defensively rather than failing native CHECKs if keys are returned out of order.
+    private static List<TrustedVaultKeyAndVersion> sortByVersion(
+            @Nullable List<TrustedVaultKeyAndVersion> keysAndVersions) {
+        if (keysAndVersions == null || keysAndVersions.isEmpty()) {
+            return Collections.emptyList();
+        }
+        if (keysAndVersions.size() == 1) {
+            return keysAndVersions;
+        }
+        List<TrustedVaultKeyAndVersion> sorted = new ArrayList<>(keysAndVersions);
+        sorted.sort(Comparator.comparingInt(keyAndVersion -> keyAndVersion.version));
+        return sorted;
     }
 
     /** Forwards calls to Backend.storeKeys(). */

@@ -179,11 +179,10 @@ public class TabUiUtils {
         if (adjacentTab == null || adjacentTab.getIsPinned() != tabsToMove.get(0).getIsPinned()) {
             return TabModel.INVALID_TAB_INDEX;
         }
-        Token adjacentGroupId = adjacentTab.getTabGroupId();
+        TabGroupId adjacentGroupId = adjacentTab.getTabGroupId();
         if (adjacentGroupId == null) return adjacentIndex;
 
-        List<Tab> adjacentGroup =
-                tabModel.getTabsInGroup(TabGroupId.fromOptionalToken(adjacentGroupId));
+        List<Tab> adjacentGroup = tabModel.getTabsInGroup(adjacentGroupId);
         if (adjacentGroup.isEmpty()) return TabModel.INVALID_TAB_INDEX;
         return toPrevious
                 ? TabGroupUtils.getFirstTabModelIndexForList(tabModel, adjacentGroup)
@@ -243,7 +242,8 @@ public class TabUiUtils {
         if (tabGroupSyncService == null || tabGroupId == null) return false;
 
         @Nullable SavedTabGroup savedTabGroup =
-                tabGroupSyncService.getGroup(new LocalTabGroupId(tabGroupId));
+                tabGroupSyncService.getGroup(
+                        new LocalTabGroupId(TabGroupId.fromRawToken(tabGroupId)));
         // Don't try to show the IPH if the group is:
         // 1) Not in TabGroupSyncService for some reason.
         // 2) A shared tab group.
@@ -304,7 +304,7 @@ public class TabUiUtils {
             return;
         }
 
-        LocalTabGroupId localTabGroupId = new LocalTabGroupId(tabGroupId);
+        LocalTabGroupId localTabGroupId = new LocalTabGroupId(TabGroupId.fromRawToken(tabGroupId));
         dataSharingTabManager.createOrManageFlow(
                 EitherGroupId.createLocalId(localTabGroupId), entry, CallbackUtils.emptyCallback());
     }

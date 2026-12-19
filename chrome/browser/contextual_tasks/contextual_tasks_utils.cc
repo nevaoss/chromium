@@ -24,6 +24,8 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_host.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_interface.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/entry_point_eligibility_manager.h"
 #include "chrome/browser/contextual_tasks/site_exclusion_detail.h"
 #include "chrome/browser/profiles/profile.h"
@@ -104,6 +106,26 @@
 #endif
 
 namespace contextual_tasks {
+
+namespace {
+
+// Returns true if `url` is an AI Mode page. `IsAiUrl()` also covers AI Mode
+// hosts that `IsAimURL()` does not know about (e.g. g.ai and a forced embedded
+// page host).
+bool IsAiModeUrl(const GURL& url, content::BrowserContext* browser_context) {
+  if (IsAimURL(url) || IsAimZeroStateURL(url)) {
+    return true;
+  }
+  if (!browser_context) {
+    return false;
+  }
+  ContextualTasksUiService* ui_service =
+      ContextualTasksUiServiceFactory::GetForBrowserContextIfExists(
+          browser_context);
+  return ui_service && ui_service->IsAiUrl(url);
+}
+
+}  // namespace
 
 std::vector<contextual_search::TabInfo> ToRestoredTabInfos(
     const ContextualTaskContext* context) {
@@ -419,7 +441,8 @@ void RecordTabAddedMetric(
 
 #if !BUILDFLAG(IS_ANDROID)
 void RemoveTabUnderline(int32_t tab_id,
-                        BrowserWindowInterface* browser_window_interface) {
+                        BrowserWindowInterface* browser_window_interface,
+                        content::WebContents* source_web_contents) {
   if (base::FeatureList::IsEnabled(omnibox::kContextManagementInComposebox) ||
       IsContextualTasksSidePanelRearchitectureEnabled()) {
     const tabs::TabHandle handle = tabs::TabHandle(tab_id);
@@ -430,7 +453,7 @@ void RemoveTabUnderline(int32_t tab_id,
             : (tab ? tab->GetBrowserWindowInterface() : nullptr);
     if (browser_window) {
       if (auto* provider = ActiveTaskContextProvider::From(browser_window)) {
-        provider->RemoveLocalTabUnderline(handle);
+        provider->RemoveLocalTabUnderline(handle, source_web_contents);
       }
     }
   }
@@ -484,7 +507,8 @@ CaptureAndUploadTabContext(
                                    ? browser_window_interface
                                    : tab->GetBrowserWindowInterface()) {
       if (auto* provider = ActiveTaskContextProvider::From(browser_window)) {
-        provider->AddLocalTabUnderline(handle);
+        provider->AddLocalTabUnderline(
+            handle, user_data ? &user_data->GetWebContents() : nullptr);
       }
     }
   }
@@ -551,6 +575,14 @@ bool IsValidUrlForSuggestedTab(const GURL& url,
   }
 
   CHECK(profile);
+
+  // AI Mode pages cannot be picked in the tab picker (see
+  // `ContextualSearchboxHandler::GetRecentTabInfos()`), so they are not
+  // auto-suggested either.
+  if (IsAiModeUrl(url, profile)) {
+    return false;
+  }
+
   base::ElapsedTimer timer;
   // Since site exclusions are expected to be rare, it is generally faster
   // and simpler to use list-like key processing instead of allocating with
@@ -700,9 +732,8 @@ bool IsRecentTabSelectable(
     const GURL& url,
     const base::flat_set<SessionID>& always_include_tab_ids,
     bool exclude_page_context_ineligible_tabs) {
-  // Never list blank or invalid URLs, or AI Mode pages.
-  if (!url.is_valid() || url.IsAboutBlank() || IsAimURL(url) ||
-      IsAimZeroStateURL(url)) {
+  // Never list blank or invalid URLs.
+  if (!url.is_valid() || url.IsAboutBlank()) {
     return false;
   }
 
@@ -711,6 +742,13 @@ bool IsRecentTabSelectable(
       always_include_tab_ids.contains(
           sessions::SessionTabHelper::IdForTab(tab.GetContents()))) {
     return true;
+  }
+
+  // AI Mode pages cannot be added as context. One that is already attached to
+  // the session stays listed above so that it can be deselected.
+  content::WebContents* contents = tab.GetContents();
+  if (IsAiModeUrl(url, contents ? contents->GetBrowserContext() : nullptr)) {
+    return false;
   }
 
   // Exclude unattached internal pages and, when requested, tabs whose last

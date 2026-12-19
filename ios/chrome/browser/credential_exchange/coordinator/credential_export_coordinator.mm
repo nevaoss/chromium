@@ -18,6 +18,7 @@
 #import "components/signin/public/identity_manager/account_info.h"
 #import "components/signin/public/identity_manager/identity_manager.h"
 #import "components/strings/grit/components_strings.h"
+#import "components/trusted_vault/trusted_vault_key_and_version.h"
 #import "components/webauthn/ios/passkey_types.h"
 #import "ios/chrome/browser/credential_exchange/coordinator/credential_export_mediator.h"
 #import "ios/chrome/browser/credential_exchange/ui/credential_export_view_controller.h"
@@ -170,7 +171,8 @@
 #pragma mark - CredentialExportMediatorDelegate
 
 - (void)fetchTrustedVaultKeysWithCompletion:
-    (void (^)(webauthn::SharedKeyList))completion {
+    (void (^)(std::vector<trusted_vault::TrustedVaultKeyAndVersion>))
+        completion {
   CHECK(completion);
   bool metricsReportingEnabled =
       metrics::MetricsReportingChoiceService::IsBasicMetricsReportingEnabled(
@@ -188,8 +190,10 @@
   __weak __typeof(self) weakSelf = self;
   auto completion_block = base::CallbackToBlock(base::BindOnce(
       [](__weak __typeof(self) weakSelf,
-         void (^completion)(webauthn::SharedKeyList),
-         webauthn::SharedKeyList trustedVaultKeys, NSError* error) {
+         void (^completion)(
+             std::vector<trusted_vault::TrustedVaultKeyAndVersion>),
+         std::vector<trusted_vault::TrustedVaultKeyAndVersion> trustedVaultKeys,
+         NSError* error) {
         [weakSelf onTrustedVaultKeysFetched:std::move(trustedVaultKeys)
                                       error:error
                                  completion:completion];
@@ -321,10 +325,14 @@
 
 // Called when fetching trusted vault keys for passkeys finishes. If there are
 // no unexpected errors and the keys are present, calls `completion`
-- (void)onTrustedVaultKeysFetched:(webauthn::SharedKeyList)trustedVaultKeys
+- (void)onTrustedVaultKeysFetched:
+            (std::vector<trusted_vault::TrustedVaultKeyAndVersion>)
+                trustedVaultKeys
                             error:(NSError*)error
                        completion:
-                           (void (^)(webauthn::SharedKeyList))completion {
+                           (void (^)(std::vector<
+                                     trusted_vault::TrustedVaultKeyAndVersion>))
+                               completion {
   // First, dismiss welcome screens if there are any presented.
   if (_viewController.presentedViewController) {
     __weak __typeof(self) weakSelf = self;

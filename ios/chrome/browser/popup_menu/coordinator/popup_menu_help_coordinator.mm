@@ -45,6 +45,7 @@
 #import "ios/chrome/browser/shared/ui/util/omnibox_util.h"
 #import "ios/chrome/browser/shared/ui/util/uikit_ui_util.h"
 #import "ios/chrome/browser/shared/ui/util/util_swift.h"
+#import "ios/chrome/browser/shared/ui/util/vertical_bar_util.h"
 #import "ios/chrome/browser/sync/model/sync_service_factory.h"
 #import "ios/chrome/grit/ios_branded_strings.h"
 #import "ios/chrome/grit/ios_strings.h"
@@ -78,6 +79,16 @@ enum class PopupMenuIPHSessionType {
   // Active session when Level Up Payment Methods walkthrough IPH is triggered.
   kLevelUpPaymentMethodsWalkthrough,
 };
+
+// Returns the alignment of a bubble anchored at `anchor_x` in the overflow
+// menu, `parent_view_width` wide, that keeps it in the menu.
+BubbleAlignment OverflowMenuBubbleAlignment(CGFloat anchor_x,
+                                            CGFloat parent_view_width) {
+  return bubble_util::IsInLeadingHalf(anchor_x, parent_view_width)
+             ? BubbleAlignmentTopOrLeading
+             : BubbleAlignmentBottomOrTrailing;
+}
+
 }  // namespace
 
 @interface PopupMenuHelpCoordinator () <SceneStateObserver>
@@ -621,15 +632,9 @@ enum class PopupMenuIPHSessionType {
               dismissalCallback:dismissalCallback];
   bubblePresenter.dismissalTimerDisabled = YES;
 
-  CGFloat anchorPointY =
-      isAtBottom ? CGRectGetMinY(anchorFrame) : CGRectGetMaxY(anchorFrame);
-  CGPoint anchorPoint = CGPointMake(CGRectGetMidX(anchorFrame), anchorPointY);
-
-  CGFloat alignmentOffset = bubble_util::BubbleDefaultAlignmentOffset();
-  CGFloat maxAnchorX = CGRectGetWidth(baseView.bounds) - alignmentOffset - 1.0;
-  if (anchorPoint.x > maxAnchorX) {
-    anchorPoint.x = maxAnchorX;
-  }
+  CGPoint anchorPoint =
+      [self bubbleAnchorPointForToolsMenuFrame:anchorFrame
+                                arrowDirection:arrowDirection];
 
   if (![bubblePresenter canPresentInView:baseView anchorPoint:anchorPoint]) {
     _activeIPHSessionType = PopupMenuIPHSessionType::kNone;
@@ -773,9 +778,8 @@ enum class PopupMenuIPHSessionType {
                                     dismissalCallback:
                                         (CallbackWithIPHDismissalReasonType)
                                             dismissalCallback {
-  BubbleAlignment alignment = anchorXInParent < 0.5 * parentViewWidth
-                                  ? BubbleAlignmentTopOrLeading
-                                  : BubbleAlignmentBottomOrTrailing;
+  BubbleAlignment alignment =
+      OverflowMenuBubbleAlignment(anchorXInParent, parentViewWidth);
   BubbleArrowDirection arrowDirection = BubbleArrowDirectionUp;
   BubbleViewControllerPresenter* bubbleViewControllerPresenter =
       [[BubbleViewControllerPresenter alloc] initWithText:text
@@ -872,9 +876,8 @@ enum class PopupMenuIPHSessionType {
         [weakSelf levelUpPaymentMethodsIPHDismissedWithReason:reason];
       };
 
-  BubbleAlignment alignment = anchorXInParent < 0.5 * parentViewWidth
-                                  ? BubbleAlignmentTopOrLeading
-                                  : BubbleAlignmentBottomOrTrailing;
+  BubbleAlignment alignment =
+      OverflowMenuBubbleAlignment(anchorXInParent, parentViewWidth);
 
   NSString* customNextButtonTitle =
       l10n_util::GetNSString(IDS_IOS_IPH_BUBBLE_NEXT);
@@ -1043,9 +1046,23 @@ enum class PopupMenuIPHSessionType {
   return bubbleViewControllerPresenter;
 }
 
+// Returns whether the system vertical bar column is active (iPhone Duo
+// folded), where the tools menu button can be in the vertical sidebar over it
+// rather than in a toolbar. Tests replace it, since the column only exists on
+// an iPhone Duo with the iOS 27.1 SDK.
+- (BOOL)isVerticalBarColumnActive {
+  return !CGRectIsNull(VerticalBarColumnFrame(self.baseViewController.view));
+}
+
 // Returns whether the tools menu button is displayed at the bottom of the
 // screen.
 - (BOOL)isToolsMenuAtBottom {
+  // The sidebar's tools menu button is at its bottom whatever the omnibox
+  // position, so use where the button is.
+  if ([self isVerticalBarColumnActive]) {
+    return CGRectGetMidY([self toolsMenuFrameInBaseView]) >
+           CGRectGetHeight(self.baseViewController.view.bounds) / 2.0;
+  }
   if (IsChromeNextIaEnabled()) {
     // In split toolbar mode, on the NTP, the tools menu is at the top of the
     // NTP, not in the toolbar.
@@ -1069,11 +1086,29 @@ enum class PopupMenuIPHSessionType {
 // Returns whether the tools menu button is displayed at the leading edge of the
 // screen
 - (BOOL)isToolsMenuAtLeading {
-  if (IsChromeNextIaEnabled()) {
-    return CGRectGetMidX([self toolsMenuFrameInBaseView]) <
-           CGRectGetWidth(self.baseViewController.view.bounds) / 2.0;
+  // While the vertical bar column is active, the sidebar's tools menu button
+  // follows the device's geometry rather than the layout direction, so it can
+  // be on either edge in either direction.
+  if ([self isVerticalBarColumnActive] || IsChromeNextIaEnabled()) {
+    return bubble_util::IsInLeadingHalf(
+        CGRectGetMidX([self toolsMenuFrameInBaseView]),
+        CGRectGetWidth(self.baseViewController.view.bounds));
   }
   return NO;
+}
+
+// Returns the point of `toolsMenuFrame`, the tools menu button's frame in the
+// base view's coordinates, that a bubble with `arrowDirection` pointing at the
+// button is anchored at. It's kept far enough from both edges for the bubble to
+// fit, as the button can be at either edge (e.g. the vertical sidebar's).
+- (CGPoint)bubbleAnchorPointForToolsMenuFrame:(CGRect)toolsMenuFrame
+                               arrowDirection:
+                                   (BubbleArrowDirection)arrowDirection {
+  CGPoint anchorPoint =
+      bubble_util::AnchorPoint(toolsMenuFrame, arrowDirection);
+  anchorPoint.x = bubble_util::AnchorXKeepingBubbleOnScreen(
+      anchorPoint.x, CGRectGetWidth(self.baseViewController.view.bounds));
+  return anchorPoint;
 }
 
 // Displays an IPH bubble anchored to the popup menu button (tools menu button).
@@ -1098,19 +1133,11 @@ enum class PopupMenuIPHSessionType {
     return;
   }
 
-  BOOL isAtBottom = [self isToolsMenuAtBottom];
-  CGFloat anchorPointY =
-      isAtBottom ? CGRectGetMinY(anchorFrame) : CGRectGetMaxY(anchorFrame);
-  CGPoint anchorPoint = CGPointMake(CGRectGetMidX(anchorFrame), anchorPointY);
-
-  // Cap `anchorPoint.x` to prevent the bubble from overflowing the screen.
-  // The `-1.0` accounts for subpixel rounding in
-  // `bubble_util::LeadingDistance`.
-  CGFloat alignmentOffset = bubble_util::BubbleDefaultAlignmentOffset();
-  CGFloat maxAnchorX = CGRectGetWidth(baseView.bounds) - alignmentOffset - 1.0;
-  if (anchorPoint.x > maxAnchorX) {
-    anchorPoint.x = maxAnchorX;
-  }
+  CGPoint anchorPoint =
+      [self bubbleAnchorPointForToolsMenuFrame:anchorFrame
+                                arrowDirection:[self isToolsMenuAtBottom]
+                                                   ? BubbleArrowDirectionDown
+                                                   : BubbleArrowDirectionUp];
 
   // Discard if it doesn't fit in the view as it is currently shown.
   if (![bubblePresenter canPresentInView:baseView anchorPoint:anchorPoint]) {

@@ -77,7 +77,8 @@ public class TabGroupSyncLocalObserverUnitTest {
     private static final int TAB_ID_2 = 2;
     private static final int TAB_ID_3 = 3;
     private static final Token TOKEN_1 = new Token(2, 3);
-    private static final LocalTabGroupId LOCAL_TAB_GROUP_ID_1 = new LocalTabGroupId(TOKEN_1);
+    private static final LocalTabGroupId LOCAL_TAB_GROUP_ID_1 =
+            new LocalTabGroupId(TabGroupId.fromRawToken(TOKEN_1));
     private static final String SYNC_ID = "sync_id";
     private static final String TITLE_1 = "Group Title";
     private static final String TAB_TITLE_1 = "Tab Title";
@@ -104,7 +105,7 @@ public class TabGroupSyncLocalObserverUnitTest {
 
     private UserActionTester mActionTester;
 
-    private static Tab prepareTab(int tabId, @Nullable Token tabGroupId) {
+    private static Tab prepareTab(int tabId, @Nullable TabGroupId tabGroupId) {
         Tab tab = mock(Tab.class);
         when(tab.getId()).thenReturn(tabId);
         when(tab.getUrl()).thenReturn(TAB_URL_1);
@@ -117,8 +118,8 @@ public class TabGroupSyncLocalObserverUnitTest {
     public void setUp() {
         mActionTester = new UserActionTester();
         mTabGroupSyncService = spy(new TestTabGroupSyncService());
-        mTab1 = prepareTab(TAB_ID_1, TOKEN_1);
-        mTab2 = prepareTab(TAB_ID_2, TOKEN_1);
+        mTab1 = prepareTab(TAB_ID_1, LOCAL_TAB_GROUP_ID_1.tabGroupId);
+        mTab2 = prepareTab(TAB_ID_2, LOCAL_TAB_GROUP_ID_1.tabGroupId);
         mTab3 = prepareTab(TAB_ID_3, /* tabGroupId= */ null);
 
         mTabModel = spy(new MockTabModel(mProfile, null));

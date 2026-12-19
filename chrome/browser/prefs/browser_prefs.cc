@@ -42,7 +42,6 @@
 #include "chrome/browser/hid/hid_policy_allowed_devices.h"
 #include "chrome/browser/intranet_redirect_detector.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
-#include "chrome/browser/login_detection/login_detection_prefs.h"
 #include "chrome/browser/media/media_engagement_service.h"
 #include "chrome/browser/media/media_storage_id_salt.h"
 #include "chrome/browser/media/prefs/capture_device_ranking.h"
@@ -143,6 +142,7 @@
 #include "components/language/core/browser/language_prefs.h"
 #include "components/lens/buildflags.h"
 #include "components/lens/lens_overlay_permission_utils.h"
+#include "components/login_detection/login_detection_prefs.h"
 #include "components/lookalikes/core/lookalike_url_util.h"
 #include "components/media_device_salt/media_device_id_salt.h"
 #include "components/metrics/demographics/user_demographics.h"
@@ -361,9 +361,11 @@
 
 #if BUILDFLAG(IS_CHROMEOS)
 #include "ash/constants/ash_constants.h"
+#include "ash/constants/ash_features.h"
 #include "ash/constants/ash_pref_names.h"
 #include "ash/public/cpp/ash_prefs.h"
 #include "base/check_deref.h"
+#include "base/feature_list.h"
 #include "chrome/browser/apps/app_preload_service/app_preload_service.h"
 #include "chrome/browser/apps/app_service/metrics/app_platform_metrics_service.h"
 #include "chrome/browser/ash/account_manager/account_apps_availability.h"
@@ -422,6 +424,7 @@
 #include "chrome/browser/ash/net/ash_proxy_monitor.h"
 #include "chrome/browser/ash/net/network_throttling_observer.h"
 #include "chrome/browser/ash/net/secure_dns_manager.h"
+#include "chrome/browser/ash/net/system_client_cert_network_observer.h"
 #include "chrome/browser/ash/net/system_proxy_manager.h"
 #include "chrome/browser/ash/performance/doze_mode_power_status_scheduler.h"
 #include "chrome/browser/ash/platform_keys/key_permissions/key_permissions_manager_impl.h"
@@ -1234,6 +1237,8 @@ inline constexpr char kPrivacySandboxRelatedWebsiteSetsEnabled[] =
 // Deprecated 11/2026.
 constexpr char kObsoleteAccessibilityAXTreeFixingEnabled[] =
     "settings.a11y.enable_ax_tree_fixing";
+constexpr char kObsoleteAccessibilityMainNodeAnnotationsEnabled[] =
+    "settings.a11y.enable_main_node_annotations";
 #endif  // !BUILDFLAG(IS_ANDROID)
 
 // Deprecated 11/2026.
@@ -1795,6 +1800,8 @@ void RegisterProfilePrefsForMigration(
   // Deprecated 11/2026.
   registry->RegisterBooleanPref(kObsoleteAccessibilityAXTreeFixingEnabled,
                                 false);
+  registry->RegisterBooleanPref(
+      kObsoleteAccessibilityMainNodeAnnotationsEnabled, false);
 #endif  // !BUILDFLAG(IS_ANDROID)
 
   // Deprecated 11/2026.
@@ -2008,6 +2015,7 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
   ash::StartupUtils::RegisterPrefs(registry);
   ash::StatsReportingController::RegisterLocalStatePrefs(registry);
   ash::system::AutomaticRebootManager::RegisterPrefs(registry);
+  ash::SystemClientCertNetworkObserver::RegisterLocalStatePrefs(registry);
   ash::TimeZoneResolver::RegisterPrefs(registry);
   ash::UserImageManagerImpl::RegisterPrefs(registry);
   ash::UserSessionManager::RegisterPrefs(registry);
@@ -2105,11 +2113,6 @@ void RegisterLocalState(PrefRegistrySimple* registry) {
   registry->RegisterBooleanPref(prefs::kOsUpdateHandlerEnabled, false);
   platform_experience::prefs::RegisterPrefs(*registry);
 #endif  // BUILDFLAG(IS_WIN) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
-
-#if BUILDFLAG(ENABLE_PDF)
-  registry->RegisterBooleanPref(prefs::kPdfViewerOutOfProcessIframeEnabled,
-                                true);
-#endif  // BUILDFLAG(ENABLE_PDF)
 
 #if BUILDFLAG(ENABLE_PDF_SAVE_TO_DRIVE)
   registry->RegisterStringPref(
@@ -2638,9 +2641,6 @@ void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry,
   registry->RegisterIntegerPref(prefs::kMemorySaverChipExpandedCount, 0);
   registry->RegisterTimePref(prefs::kLastMemorySaverChipExpandedTimestamp,
                              base::Time());
-  registry->RegisterBooleanPref(
-      prefs::kAccessibilityMainNodeAnnotationsEnabled, false,
-      user_prefs::PrefRegistrySyncable::SYNCABLE_PREF);
 #endif  // !BUILDFLAG(IS_ANDROID)
 
   registry->RegisterBooleanPref(
@@ -2851,6 +2851,18 @@ void MigrateObsoleteLocalStatePrefs(PrefService* local_state) {
 
   // Added 11/2026.
   local_state->ClearPref(kPumaRcClientId);
+
+#if BUILDFLAG(IS_CHROMEOS)
+  // Added 11/2026. User-set secure DNS settings are stored in profile prefs;
+  // Local State holds policy-provided DoH configuration only.
+  if (base::FeatureList::IsEnabled(
+          ash::features::kKeepUserSecureDnsOutOfLocalState)) {
+    local_state->ClearPref(prefs::kDnsOverHttpsMode);
+    local_state->ClearPref(prefs::kDnsOverHttpsTemplates);
+    local_state->ClearPref(ash::prefs::kDnsOverHttpsSalt);
+    local_state->ClearPref(ash::prefs::kDnsOverHttpsTemplatesWithIdentifiers);
+  }
+#endif  // BUILDFLAG(IS_CHROMEOS)
 
   // Please don't delete the following line. It is used by PRESUBMIT.py.
   // END_MIGRATE_OBSOLETE_LOCAL_STATE_PREFS
@@ -3310,6 +3322,7 @@ void MigrateObsoleteProfilePrefs(PrefService* profile_prefs,
 #if !BUILDFLAG(IS_ANDROID)
   // Added 11/2026.
   profile_prefs->ClearPref(kObsoleteAccessibilityAXTreeFixingEnabled);
+  profile_prefs->ClearPref(kObsoleteAccessibilityMainNodeAnnotationsEnabled);
 
   // Added 11/2026.
   if (profile_prefs->HasPrefPath(prefs::kProfileAvatarIndex)) {

@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Saiba mais<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">desde a conclusão da etapa "Criar um grupo de guias"</translation>
 <translation id="147982357559798527">Alterada</translation>
-<translation id="1481450969185702334">Encontrar e preencher</translation>
 <translation id="1483493594462132177">Enviar</translation>
 <translation id="1486096554574027028">Pesquise senhas</translation>
 <translation id="1491277525950327607">Toque duas vezes para alternar a configuração</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Compartilhe senhas</translation>
 <translation id="1554043146674176775">Desativar o Modo IA</translation>
 <translation id="1554477036522844996">Nova janela</translation>
+<translation id="1555014818414775661">Adicionar imagens</translation>
 <translation id="1557806604681757705">seu computador</translation>
 <translation id="1558391695376153246">Fechar guias anônimas</translation>
 <translation id="1560153516220021659">Botão da barra de ferramentas secundária fechado</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Recursos que precisam de microfone não funcionarão</translation>
 <translation id="1622717322707146952">Selecione "Adicionar ao Google Agenda" ou "Adicionar ao Calendário Apple".</translation>
 <translation id="1629162218487290695">Confirme que é você…</translation>
+<translation id="1633084385573994059">Não usar este site</translation>
 <translation id="1634520742547161889">MM/AA</translation>
 <translation id="1636234353664774105">Confira rotas para seu destino usando o recurso de navegação guiada</translation>
 <translation id="1641113438599504367">Navegação Segura</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Não permitir que os sites usem o microfone</translation>
 <translation id="2104436223719117661">Pesquisas em alta</translation>
 <translation id="21133533946938348">Fixar guia</translation>
+<translation id="2113761902638026426">Permitir que o Gemini acesse <ph name="SITE_DOMAIN" />?</translation>
 <translation id="2117650889962717098">Mude para o modo de navegação anônima e proteja sua privacidade</translation>
 <translation id="2119636449201577317">Abrir em…</translation>
 <translation id="2119962645034852864">Alguns serviços não estão disponíveis para sua conta</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Minha atividade</translation>
 <translation id="2237869114829007407">Tenha uma visão geral e insights importantes sobre qualquer página ou tema</translation>
 <translation id="2240256190924001613">Perfil de configuração disponível</translation>
-<translation id="2244080985779413662">Esse site quer baixar e abrir um arquivo na sua Carteira.</translation>
 <translation id="2245007488813216650">Traduzindo…</translation>
 <translation id="2246445006133863463">Isso permite que você converse com o Gemini por comandos de voz</translation>
 <translation id="2249119578464404734">Na parte de cima da tela, toque no ícone de pesquisa</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Edições salvas</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Esta conta é gerenciada.</translation>
 <translation id="3365529507898144230">Salvar nas Fotos</translation>
+<translation id="3371168305258344914">O Gemini está prestes a realizar ações em um site que pode ter suas informações sensíveis</translation>
 <translation id="3371831930909698441">Tradução disponível. Opções disponíveis perto da parte inferior da tela.</translation>
 <translation id="3377063233124932127">Agora seus favoritos, senhas e outros itens salvos estão na parte de cima.</translation>
 <translation id="3378214228000661758">Crie uma chave de acesso para</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">Abra as <ph name="BEGIN_BOLD" />Configurações do Safari<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Nome</translation>
 <translation id="386224966259596343">Você poderá salvar essas informações na Carteira na próxima vez que preencher um formulário relevante.</translation>
-<translation id="3868495844258915202">Mostrar URL completo</translation>
 <translation id="3870931306085184145">Nenhuma senha salva para <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">Me ajude a fazer isso</translation>
 <translation id="3878657761594430423">Barra para ajustar a planilha</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Proteção reforçada</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google Fotos</translation>
-<translation id="4148023517926189160">Esse site quer fazer download e adicionar um arquivo à sua agenda.</translation>
 <translation id="4152011295694446843">Seus favoritos aparecem aqui</translation>
 <translation id="4154753961803534698">Pesquisar com a câmera</translation>
 <translation id="4158491215857439601">Gerenciador de Senhas</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Os títulos e URLs das guias abertas são usados para dar sugestões relevantes.</translation>
 <translation id="4439968635693513370">Planeje seu fim de semana com o</translation>
 <translation id="4442550905108052454">Abra as <ph name="BEGIN_BOLD" />Configurações<ph name="END_BOLD" /></translation>
-<translation id="4444574452810111637">{count,plural, =1{{count} resultado disponível.}one{{count} resultado disponível.}other{{count} resultados disponíveis.}}</translation>
 <translation id="4445840280797509738">Mais opções de <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">Deslize a borda da tela para voltar ou avançar.</translation>
 <translation id="4460014764210899310">Desagrupar</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Mostrar</translation>
 <translation id="5311061401280561833">Acesso à câmera e ao microfone permitido</translation>
 <translation id="5313967007315987356">Adicionar site</translation>
-<translation id="5315029634103634221">O Gemini é uma IA e pode cometer erros. <ph name="BEGIN_LINK" />Mais informações sobre os dados relevantes enviados ao Google<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Nada para importar</translation>
 <translation id="5316356981864168850"><ph name="INDEX" /> de <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">Fazer login no dispositivo <ph name="SITE_DOMAIN" /></translation>
@@ -1513,6 +1511,7 @@ A "Transição" também deve ser ativada na seção "Geral" das configurações.
 <translation id="567881659373499783">Versão <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">Para usar e salvar senhas na sua Conta do Google, confirme sua identidade.</translation>
 <translation id="5684761169742812828">Esta senha foi exposta em um vazamento de dados na Internet. Caso você não possa mudar sua senha agora, o Google recomenda manter este aviso ativo para se lembrar de fazer isso mais tarde.</translation>
+<translation id="5691020463738411542">Sincronize as preferências da Navegação Segura entre dispositivos</translation>
 <translation id="5694848685995373177">Salvo no Google Drive de <ph name="USER_EMAIL" />.</translation>
 <translation id="570209299585559496">Você pode mudar a visualização padrão do site para computador em Configurações &gt; Configurações de conteúdo</translation>
 <translation id="5702108177581350218">Quando você compartilha uma cópia do nome de usuário e da senha, o membro da família pode preencher esses dados usando o Gerenciador de senhas do Google.</translation>
@@ -1591,6 +1590,7 @@ A "Transição" também deve ser ativada na seção "Geral" das configurações.
 <translation id="5948605885471592910">Veja e gerencie tudo o que você tem aberto</translation>
 <translation id="5952641243319721872">Tem certeza de que você quer descartar as mudanças?</translation>
 <translation id="5956112131836209882">Guia do grupo de guias. <ph name="TAB_INDEX_IN_GROUP" /> de <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Iniciar tarefa</translation>
 <translation id="595769230373966252">Pesquisar com o <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">Abrir links aqui na próxima vez</translation>
 <translation id="5963939892571022323">Não é possível criar um link para o conteúdo destacado.</translation>
@@ -1811,6 +1811,7 @@ A "Transição" também deve ser ativada na seção "Geral" das configurações.
 <translation id="656065428026159829">Ver mais</translation>
 <translation id="6565899972286925956">Crie o que quiser</translation>
 <translation id="6571070086367343653">Editar cartão de crédito</translation>
+<translation id="6571502147204686607">Proteja-se contra sites não seguros</translation>
 <translation id="6574092468346088891">Ativar as notificações da Confirmação de segurança</translation>
 <translation id="6579867704846662339">Você pode abrir os URLs recebidos de outros apps no modo de navegação anônima.</translation>
 <translation id="6585618849026997638">Adicione uma página importante aos favoritos para acessá-la com facilidade</translation>
@@ -2251,6 +2252,7 @@ Você pode reiniciar a qualquer momento.</translation>
 <translation id="7921559948846049514">Escolha um tema, uma cor ou mais para o plano de fundo</translation>
 <translation id="792357691529995513">Nenhum problema foi encontrado</translation>
 <translation id="7925108652071887026">Dados do preenchimento automático</translation>
+<translation id="7926290435065552539">Proteja suas senhas</translation>
 <translation id="7926975587469166629">Apelido do cartão</translation>
 <translation id="792762900715361006">Registrar foto ou vídeo</translation>
 <translation id="7927711904086083099">Não selecionado</translation>
@@ -2419,7 +2421,7 @@ Você pode reiniciar a qualquer momento.</translation>
 <translation id="8407831512155324054">Senhas fortes</translation>
 <translation id="8414283596511250978">Nunca mais esqueça suas senhas</translation>
 <translation id="8415120635186642416">Pesquise sobre qualquer assunto</translation>
-<translation id="842523302461531262">Definir como padrão nas configurações…</translation>
+<translation id="842523302461531262">Definir como padrão</translation>
 <translation id="8428045167754449968">Cidade</translation>
 <translation id="8428213095426709021">Configurações</translation>
 <translation id="8428634594422941299">Entendi</translation>
@@ -2669,6 +2671,7 @@ Você pode reiniciar a qualquer momento.</translation>
 <translation id="9144230693397287797">Receba atualizações sobre os lembretes que você definiu e as guias de outros dispositivos</translation>
 <translation id="914781932147356857">Marcar tudo…</translation>
 <translation id="9148126808321036104">Faça login novamente</translation>
+<translation id="914964947703922647">Revisar tarefa</translation>
 <translation id="9149866541089851383">Editar...</translation>
 <translation id="9152637745605628097">Escolha entre temas e cores ou faça upload de uma imagem</translation>
 <translation id="9153159728062222866">Pular a etapa de copiar e colar</translation>

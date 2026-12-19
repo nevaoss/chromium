@@ -195,13 +195,12 @@ class StandaloneTrustedVaultBackend
               SecurityDomainId security_domain,
               EnrollCallback cb);
 
-  void ClearLocalDataForAccount(const CoreAccountInfo& account_info);
+  void ClearLocalDataForAccount(const CoreAccountInfo& account_info,
+                                SecurityDomainId security_domain);
 
   std::optional<CoreAccountInfo> GetPrimaryAccountForTesting() const;
 
   std::vector<uint8_t> GetLastAddedRecoveryMethodPublicKeyForTesting() const;
-  int GetLastKeyVersionForTesting(const GaiaId& gaia_id,
-                                  SecurityDomainId security_domain);
 
   bool HasPendingTrustedRecoveryMethodForTesting() const;
 

@@ -42,6 +42,7 @@ import org.chromium.chrome.browser.tabmodel.TabUngrouper;
 import org.chromium.chrome.browser.tabwindow.TabWindowManager;
 import org.chromium.chrome.browser.tasks.tab_management.TabGroupRowView.TabGroupRowViewTitleData;
 import org.chromium.components.tab_group_sync.LocalTabGroupId;
+import org.chromium.components.tab_group_sync.OpeningSource;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.SavedTabGroupTab;
 import org.chromium.components.tab_group_sync.SyncedGroupTestHelper;
@@ -93,7 +94,7 @@ public class TabGroupListBottomSheetRowMediatorUnitTest {
         List<SavedTabGroupTab> savedTabs = List.of(savedTabGroupTab);
         SyncedGroupTestHelper helper = new SyncedGroupTestHelper(mTabGroupSyncService);
         mSavedTabGroup = helper.newTabGroup(TEST_SYNC_ID);
-        mSavedTabGroup.localId = new LocalTabGroupId(mToken);
+        mSavedTabGroup.localId = new LocalTabGroupId(TabGroupId.fromRawToken(mToken));
         mSavedTabGroup.syncId = TEST_SYNC_ID;
         mSavedTabGroup.color = TEST_COLOR;
         mSavedTabGroup.title = TEST_TITLE;
@@ -164,12 +165,12 @@ public class TabGroupListBottomSheetRowMediatorUnitTest {
     @Test
     public void testClickRow_tabsAlreadyInGroup() {
         PropertyModel model = mMediator.getModel();
-        when(mTab.getTabGroupId()).thenReturn(mToken);
+        when(mTab.getTabGroupId()).thenReturn(TabGroupId.fromOptionalToken(mToken));
 
         Runnable clickRunnable = model.get(TabGroupRowProperties.ROW_CLICK_RUNNABLE);
         clickRunnable.run();
 
-        verify(mTabGroupUiActionHandler, never()).openTabGroup(any());
+        verify(mTabGroupUiActionHandler, never()).openTabGroup(any(), anyInt());
         verify(mTabModel, never()).mergeListOfTabsToExistingGroup(any(), any(), any(), anyInt());
         verify(mTabMovedCallback, never()).onTabMoved();
         verify(mOnClickRunnable).run();
@@ -201,7 +202,7 @@ public class TabGroupListBottomSheetRowMediatorUnitTest {
         Runnable clickRunnable = model.get(TabGroupRowProperties.ROW_CLICK_RUNNABLE);
         clickRunnable.run();
 
-        verify(mTabGroupUiActionHandler, never()).openTabGroup(any());
+        verify(mTabGroupUiActionHandler, never()).openTabGroup(any(), anyInt());
         verify(mTabModel, never()).mergeListOfTabsToExistingGroup(any(), any(), any(), anyInt());
         verify(mTabMovedCallback, never()).onTabMoved();
         verify(mOnClickRunnable).run();
@@ -233,14 +234,15 @@ public class TabGroupListBottomSheetRowMediatorUnitTest {
 
         SavedTabGroup restoredGroup = new SavedTabGroup();
         restoredGroup.syncId = TEST_SYNC_ID;
-        restoredGroup.localId = new LocalTabGroupId(mToken);
+        restoredGroup.localId = new LocalTabGroupId(TabGroupId.fromRawToken(mToken));
         when(mTabGroupSyncService.getGroup(TEST_SYNC_ID)).thenReturn(restoredGroup);
 
         PropertyModel model = mMediator.getModel();
         Runnable clickRunnable = model.get(TabGroupRowProperties.ROW_CLICK_RUNNABLE);
         clickRunnable.run();
 
-        verify(mTabGroupUiActionHandler).openTabGroup(eq(TEST_SYNC_ID));
+        verify(mTabGroupUiActionHandler)
+                .openTabGroup(eq(TEST_SYNC_ID), eq(OpeningSource.OPENED_FROM_REVISIT_UI));
         verify(mTabModel)
                 .mergeListOfTabsToExistingGroup(
                         eq(mTabs),
@@ -259,7 +261,7 @@ public class TabGroupListBottomSheetRowMediatorUnitTest {
         Runnable clickRunnable = model.get(TabGroupRowProperties.ROW_CLICK_RUNNABLE);
         clickRunnable.run();
 
-        verify(mTabGroupUiActionHandler, never()).openTabGroup(any());
+        verify(mTabGroupUiActionHandler, never()).openTabGroup(any(), anyInt());
         verify(mTabModel, never()).mergeListOfTabsToExistingGroup(any(), any(), any(), anyInt());
         verify(mTabMovedCallback, never()).onTabMoved();
         verify(mOnClickRunnable).run();
@@ -271,7 +273,8 @@ public class TabGroupListBottomSheetRowMediatorUnitTest {
         TabWindowManagerSingleton.setTabWindowManagerForTesting(mTabWindowManager);
 
         when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(mToken))).thenReturn(false);
-        when(mTabWindowManager.findWindowIdForTabGroup(mToken)).thenReturn(2);
+        when(mTabWindowManager.findWindowIdForTabGroup(TabGroupId.fromRawToken(mToken)))
+                .thenReturn(2);
         TabModelSelector destSelector = mock(TabModelSelector.class);
         TabModel destTabModel = mock(TabModel.class);
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(destSelector);
@@ -300,7 +303,8 @@ public class TabGroupListBottomSheetRowMediatorUnitTest {
         TabWindowManagerSingleton.setTabWindowManagerForTesting(mTabWindowManager);
 
         when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(mToken))).thenReturn(false);
-        when(mTabWindowManager.findWindowIdForTabGroup(mToken)).thenReturn(2);
+        when(mTabWindowManager.findWindowIdForTabGroup(TabGroupId.fromRawToken(mToken)))
+                .thenReturn(2);
         TabModelSelector destSelector = mock(TabModelSelector.class);
         TabModel destTabModel = mock(TabModel.class);
         when(mTabWindowManager.getTabModelSelectorById(2)).thenReturn(destSelector);

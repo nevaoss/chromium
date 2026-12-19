@@ -60,6 +60,11 @@ source_set("scene_state_header_for_otr_profile_deletion") {
   deps = [ ":scene_state_header" ]
 }
 
+source_set("scene_state_task_management") {
+  sources = [ "scene_state+task_management.h" ]
+  deps = [ ":scene_state_header" ]
+}
+
 source_set("scene_testing") {
   sources = [ "scene_controller_testing.h" ]
   frameworks = [ "UIKit.framework" ]
@@ -94,6 +99,7 @@ source_set("scene") {
 
   deps = [
     ":scene_state_header_for_otr_profile_deletion",
+    ":scene_state_task_management",
     ":scene_testing",
     ":tab_activity_utils",
     ":task_updater_scene_agent",
@@ -137,15 +143,14 @@ source_set("scene") {
     "//ios/chrome/browser/app_store_rating/model",
     "//ios/chrome/browser/app_store_rating/model:features",
     "//ios/chrome/browser/appearance/ui_bundled",
-    "//ios/chrome/browser/authentication/account_switching_promo/model",
     "//ios/chrome/browser/authentication/age_mismatch_signout/coordinator:scene_agent",
     "//ios/chrome/browser/authentication/signin/fullscreen_promo/model",
+    "//ios/chrome/browser/authentication/signin/fullscreen_promo/public:features",
     "//ios/chrome/browser/authentication/ui_bundled",
     "//ios/chrome/browser/authentication/ui_bundled:continuation",
     "//ios/chrome/browser/authentication/ui_bundled/change_profile",
     "//ios/chrome/browser/authentication/ui_bundled/enterprise:enterprise_utils",
     "//ios/chrome/browser/authentication/ui_bundled/signin",
-    "//ios/chrome/browser/authentication/ui_bundled/signin:features",
     "//ios/chrome/browser/authentication/ui_bundled/signin:signin_in_progress",
     "//ios/chrome/browser/authentication/ui_bundled/signin:signin_screen_provider",
     "//ios/chrome/browser/authentication/ui_bundled/signin/deeplink_signin",
@@ -293,6 +298,7 @@ source_set("unit_tests") {
     ":scene_testing",
     ":task_updater_scene_agent",
     "//base/test:test_support",
+    "//components/password_manager/core/browser/remote_actor",
     "//components/signin/public/identity_manager:test_support",
     "//components/supervised_user/test_support",
     "//components/sync:test_support",
@@ -320,6 +326,7 @@ source_set("unit_tests") {
     "//ios/chrome/browser/main/ui_bundled",
     "//ios/chrome/browser/menu/public",
     "//ios/chrome/browser/passwords/model/remote_actor",
+    "//ios/chrome/browser/passwords/model/remote_actor/proto",
     "//ios/chrome/browser/passwords/model/remote_actor/test:test_support",
     "//ios/chrome/browser/policy/model:policy_util",
     "//ios/chrome/browser/prerender/model",

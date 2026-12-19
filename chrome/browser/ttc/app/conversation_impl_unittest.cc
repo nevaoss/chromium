@@ -13,6 +13,7 @@
 #include "base/containers/span.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
+#include "base/notreached.h"
 #include "base/run_loop.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/test/bind.h"
@@ -23,6 +24,7 @@
 #include "chrome/browser/ttc/core/states.h"
 #include "chrome/test/base/testing_profile.h"
 #include "components/ttc/app/public/error_codes.h"
+#include "components/ttc/app/public/page_context_types.h"
 #include "components/ttc/app/public/session_journal.h"
 #include "components/ttc/app/public/test_utils.h"
 #include "components/ttc/app/test_utils.h"
@@ -51,6 +53,11 @@ class FakeSessionJournal : public SessionJournal {
   void HandleServerJournalEvent(const ServerJournalEvent& event) override {}
   void LogAudio(std::string_view mime_type,
                 base::span<const uint8_t> data) override {}
+  std::unique_ptr<PendingAsyncEvent> BeginAsyncEvent(
+      std::string_view event_name,
+      std::vector<actor::mojom::JournalDetailsPtr> details) override {
+    NOTREACHED();
+  }
 };
 
 class FakeSessionController : public SessionController {
@@ -74,15 +81,10 @@ class FakeSessionController : public SessionController {
   void SetSessionId(const std::string& session_id) override {
     session_id_ = session_id;
   }
-  void ProcessToolCall(const ToolRequest& tool_request,
-                       ToolResponseCallback tool_response) override {
-    last_request_.name = tool_request.name;
-    last_request_.arguments = tool_request.arguments.Clone();
-    std::move(tool_response).Run(ToolResponse::Success());
-  }
   void ProcessToolCallBatch(std::vector<PendingToolCall> tool_calls) override {
     for (PendingToolCall& tool_call : tool_calls) {
-      ProcessToolCall(tool_call.request, std::move(tool_call.callback));
+      last_request_ = tool_call.request.Clone();
+      std::move(tool_call.callback).Run(ToolResponse::Success());
     }
   }
   std::vector<ToolDefinition> GetToolDefinitions() override {
@@ -343,10 +345,12 @@ TEST_F(ConversationImplTest, ToolCallForwardedToSessionController) {
   tool_request.arguments.Set("url", "abc");
 
   std::optional<ToolResponse> response;
-  conversation.OnToolCall(std::move(tool_request),
-                          base::BindLambdaForTesting([&](ToolResponse result) {
-                            response = std::move(result);
-                          }));
+  std::vector<PendingToolCall> batch;
+  batch.emplace_back(std::move(tool_request),
+                     base::BindLambdaForTesting([&](ToolResponse result) {
+                       response = std::move(result);
+                     }));
+  conversation.OnToolCallBatch(std::move(batch));
 
   // The request should have reached the SessionController (unchanged).
   EXPECT_EQ(session_controller_.last_request().name, "navigate");
@@ -502,6 +506,27 @@ TEST_F(ConversationImplTest, SendContextUpdateForwardsToBackend) {
       .Times(1);
   conversation.SendContextUpdate(
       RestrictedPageContext{PageRestrictionReason::kEnterprisePolicy});
+}
+
+TEST_F(ConversationImplTest,
+       OnPageContextInvalidatedSendsClearedContextToBackend) {
+  ConversationImpl& conversation = CreateConversation();
+
+  EXPECT_CALL(backend(), SendContextUpdate(ClearedContextIs())).Times(1);
+  conversation.OnPageContextInvalidated();
+}
+
+TEST_F(ConversationImplTest, ContextUpdatesIgnoredAfterSessionFinished) {
+  ConversationImpl& conversation = CreateConversation();
+  conversation.Start();
+  conversation.OnBackendInitialized();
+  conversation.OnBackendClosed();
+  ASSERT_EQ(session_controller_.GetSessionLifecycle(),
+            SessionLifecycle::kFinished);
+
+  EXPECT_CALL(backend(), SendContextUpdate(testing::_)).Times(0);
+  conversation.OnPageContextInvalidated();
+  conversation.SendContextUpdate(SharedPageContext{});
 }
 
 TEST_F(ConversationImplTest, BackendInitializedSendsToolSetUpdate) {

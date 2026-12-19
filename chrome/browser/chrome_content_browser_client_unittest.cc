@@ -58,6 +58,8 @@
 #include "chrome/browser/signin/chrome_signin_client_test_util.h"
 #include "chrome/browser/ui/startup/google_chrome_scheme_util.h"
 #include "chrome/browser/ui/ui_features.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_profile.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
 #include "chrome/browser/web_applications/web_app_helpers.h"
 #include "chrome/browser/webauthn/webauthn_pref_names.h"
 #include "chrome/common/buildflags.h"
@@ -90,12 +92,15 @@
 #include "components/guest_view/buildflags/buildflags.h"
 #include "components/network_session_configurator/common/network_switches.h"
 #include "components/policy/core/common/policy_pref_names.h"
+#include "components/policy/core/common/schema.h"
+#include "components/policy/policy_constants.h"
 #include "components/prefs/pref_service.h"
 #include "components/prefs/testing_pref_service.h"
 #include "components/privacy_sandbox/privacy_sandbox_features.h"
 #include "components/search_engines/search_engines_switches.h"
 #include "components/site_isolation/features.h"
 #include "components/site_isolation/site_isolation_policy.h"
+#include "components/sync_preferences/testing_pref_service_syncable.h"
 #include "components/variations/scoped_variations_ids_provider.h"
 #include "components/variations/variations_associated_data.h"
 #include "components/version_info/version_info.h"
@@ -129,6 +134,7 @@
 #include "content/public/test/mock_navigation_throttle_registry.h"
 #include "content/public/test/mock_render_process_host.h"
 #include "content/public/test/navigation_simulator.h"
+#include "content/public/test/test_web_contents_factory.h"
 #include "content/public/test/test_web_ui.h"
 #include "content/public/test/web_contents_tester.h"
 #include "crypto/crypto_buildflags.h"
@@ -153,6 +159,7 @@
 #include "services/network/test/test_url_loader_factory.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/loader/url_loader_throttle.h"
 #include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
 #include "third_party/blink/public/common/storage_key/storage_key.h"
@@ -165,13 +172,15 @@
 #if BUILDFLAG(IS_WIN)
 #include "chrome/browser/permissions/system/mock_platform_handle.h"
 #include "chrome/browser/permissions/system/system_permission_settings.h"
-#endif
+#include "components/app_launch_prefetch/app_launch_prefetch.h"
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+#include "extensions/common/switches.h"
+#endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+#endif  // BUILDFLAG(IS_WIN)
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/picture_in_picture/auto_picture_in_picture_tab_helper.h"
 #include "chrome/browser/ui/chrome_pages.h"
-#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_profile.h"
-#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
 #include "chrome/browser/web_applications/test/web_app_install_test_utils.h"
 #include "chrome/browser/web_applications/test/web_app_test_utils.h"
 #include "chrome/browser/web_applications/web_app_provider.h"
@@ -180,7 +189,6 @@
 #include "components/password_manager/core/common/password_manager_features.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
-#include "content/public/test/test_web_contents_factory.h"
 #include "media/base/picture_in_picture_events_info.h"
 #include "third_party/blink/public/mojom/installedapp/related_application.mojom.h"
 #include "ui/base/page_transition_types.h"
@@ -204,9 +212,16 @@
 #endif
 
 #if BUILDFLAG(IS_ANDROID)
+#include "base/location.h"
+#include "base/task/sequenced_task_runner.h"
+#include "chrome/browser/android/chrome_window_color_provider_delegate.h"
 #include "chrome/browser/android/tab_android.h"
 #include "chrome/browser/android/tab_web_contents_delegate_android.h"
 #include "chrome/browser/android/web_contents_theme_client.h"
+#include "chrome/browser/themes/theme_service.h"
+#include "chrome/browser/themes/theme_service_factory.h"
+#include "ui/android/window_android.h"
+#include "ui/color/color_provider_key.h"
 
 #if BUILDFLAG(ENABLE_GUEST_VIEW) && !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 #include "chrome/browser/android/guest_view/chrome_guest_view_manager_delegate.h"
@@ -254,7 +269,6 @@
 #include "extensions/browser/mime_handler/mime_handler_stream_manager.h"
 #include "extensions/browser/mime_handler/mime_handler_test_helpers.h"
 #include "extensions/browser/mime_handler/stream_container.h"
-#include "third_party/blink/public/common/features.h"
 #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
@@ -2005,6 +2019,48 @@ TEST_F(ChromeContentBrowserClientSwitchTest,
       blink::switches::kDisableBackForwardCacheForWebSockets));
 }
 
+TEST_F(ChromeContentBrowserClientSwitchTest,
+       EnterprisePolicyRuntimeFeaturesFollowManagedState) {
+  const policy::Schema chrome_schema =
+      policy::Schema::Wrap(policy::GetChromeSchemaData());
+  ASSERT_TRUE(chrome_schema.valid());
+
+  for (const auto& entry :
+       blink::features::GetEnterprisePolicyFeatureEntries()) {
+    const policy::Schema policy_schema =
+        chrome_schema.GetKnownProperty(entry.policy_name);
+    if (policy_schema.valid()) {
+      EXPECT_EQ(base::Value::Type::BOOLEAN, policy_schema.type())
+          << entry.policy_name;
+    }
+
+    base::CommandLine default_result =
+        FetchCommandLineSwitchesForRendererProcess();
+    EXPECT_FALSE(default_result.HasSwitch(entry.switch_name));
+
+    profile()->GetPrefs()->SetBoolean(entry.pref_name, true);
+    base::CommandLine unmanaged_result =
+        FetchCommandLineSwitchesForRendererProcess();
+    EXPECT_FALSE(unmanaged_result.HasSwitch(entry.switch_name));
+
+    profile()->GetTestingPrefService()->SetManagedPref(entry.pref_name,
+                                                       base::Value(true));
+    base::CommandLine managed_true_result =
+        FetchCommandLineSwitchesForRendererProcess();
+    EXPECT_EQ("true",
+              managed_true_result.GetSwitchValueASCII(entry.switch_name));
+
+    profile()->GetTestingPrefService()->SetManagedPref(entry.pref_name,
+                                                       base::Value(false));
+    base::CommandLine managed_false_result =
+        FetchCommandLineSwitchesForRendererProcess();
+    EXPECT_EQ("false",
+              managed_false_result.GetSwitchValueASCII(entry.switch_name));
+
+    profile()->GetTestingPrefService()->RemoveManagedPref(entry.pref_name);
+  }
+}
+
 #if BUILDFLAG(IS_CHROMEOS)
 TEST_F(ChromeContentBrowserClientSwitchTest,
        ShouldSetForceAppModeSwitchInRendererProcessIfItIsSetInCurrentProcess) {
@@ -2310,7 +2366,6 @@ TEST_F(ChromeContentBrowserClientTest, ShouldUseSpareRenderProcessHost) {
       nullptr, GURL("https://www.example.com"), refused_reason));
   EXPECT_EQ(SpareProcessRefusedByEmbedderReason::NoProfile, refused_reason);
 
-#if !BUILDFLAG(IS_ANDROID)
   {
     webui::ScopedTopChromeWebUIProfileForTesting scoped_profile;
     Profile* top_chrome_webui_profile = webui::GetTopChromeWebUIProfile();
@@ -2322,7 +2377,6 @@ TEST_F(ChromeContentBrowserClientTest, ShouldUseSpareRenderProcessHost) {
     EXPECT_EQ(SpareProcessRefusedByEmbedderReason::TopFrameChromeWebUI,
               refused_reason);
   }
-#endif  // !BUILDFLAG(IS_ANDROID)
 
 #if !BUILDFLAG(IS_ANDROID)
   {
@@ -2365,16 +2419,13 @@ TEST_F(ChromeContentBrowserClientTest,
   EXPECT_TRUE(
       browser_client.CanBrowserContextUseSpareRenderProcessHost(&profile_));
 
-#if !BUILDFLAG(IS_ANDROID)
   webui::ScopedTopChromeWebUIProfileForTesting scoped_profile;
   Profile* top_chrome_webui_profile = webui::GetTopChromeWebUIProfile();
   ASSERT_TRUE(top_chrome_webui_profile);
   EXPECT_FALSE(browser_client.CanBrowserContextUseSpareRenderProcessHost(
       top_chrome_webui_profile));
-#endif  // !BUILDFLAG(IS_ANDROID)
 }
 
-#if !BUILDFLAG(IS_ANDROID)
 // Tests that WebPreferences of a WebContents in the Top Chrome WebUI profile
 // are computed from the user profile set for it.
 TEST_F(ChromeContentBrowserClientTest,
@@ -2387,15 +2438,20 @@ TEST_F(ChromeContentBrowserClientTest,
   content::WebContents* web_contents =
       web_contents_factory.CreateWebContents(top_chrome_webui_profile);
   webui::SetUserProfile(web_contents, profile());
-  profile()->GetPrefs()->SetInteger(prefs::kWebKitDefaultFontSize, 22);
+  profile()->GetPrefs()->SetBoolean(prefs::kWebKitDomPasteEnabled, true);
 
   ChromeContentBrowserClient client;
   blink::web_pref::WebPreferences web_prefs;
   client.OverrideWebPreferences(web_contents, *web_contents->GetSiteInstance(),
                                 &web_prefs);
-  EXPECT_EQ(22, web_prefs.default_font_size);
+  EXPECT_TRUE(web_prefs.dom_paste_enabled);
 }
 
+// ChromeContentBrowserClientWebUiPart, which recomputes font preferences after
+// navigation, is not used on Android.
+// TODO(crbug.com/588487865): Enable on desktop Android once the part is used
+// there.
+#if !BUILDFLAG(IS_ANDROID)
 // Tests that WebPreferences of a WebContents in the Top Chrome WebUI profile
 // are computed from the user profile set for it after a navigation to a non
 // WebUI URL.
@@ -2419,6 +2475,7 @@ TEST_F(ChromeContentBrowserClientTest,
       web_contents, *web_contents->GetSiteInstance(), &web_prefs);
   EXPECT_EQ(22, web_prefs.default_font_size);
 }
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 // Tests that the autoplay policy of a WebContents in the Top Chrome WebUI
 // profile is computed from the user profile set for it.
@@ -2580,7 +2637,6 @@ TEST_F(ChromeContentBrowserClientTest,
   client.UpdateRendererPreferencesForWorker(profile(), &user_prefs);
   EXPECT_TRUE(user_prefs.enable_do_not_track);
 }
-#endif  // !BUILDFLAG(IS_ANDROID)
 
 class WillComputeSiteForNavigationTest : public ChromeContentBrowserClientTest {
  public:
@@ -2804,7 +2860,59 @@ class ChromeContentBrowserClientPreferredColorSchemeAndroidTest
   bool IsDarkMode() const { return GetParam(); }
 
  protected:
-  void SetUp() override { ChromeRenderViewHostTestHarness::SetUp(); }
+  void SetUp() override {
+    ChromeRenderViewHostTestHarness::SetUp();
+    ResetBrowserColorScheme();
+  }
+
+  void TearDown() override {
+    ResetBrowserColorScheme();
+    ChromeRenderViewHostTestHarness::TearDown();
+  }
+
+  void ResetBrowserColorScheme() {
+    if (Profile* current_profile = profile()) {
+      if (ThemeService* theme_service =
+              ThemeServiceFactory::GetForProfile(current_profile)) {
+        theme_service->SetBrowserColorScheme(
+            ThemeService::BrowserColorScheme::kSystem);
+        FlushPostedTasks();
+      }
+    }
+  }
+
+  void FlushPostedTasks() {
+    base::RunLoop run_loop;
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, run_loop.QuitClosure());
+    run_loop.Run();
+  }
+
+  std::unique_ptr<content::WebContents> CreateThemedWebContents(
+      Profile* tab_profile,
+      ui::WindowAndroid* window,
+      bool is_dark_mode) {
+    std::unique_ptr<content::WebContents> contents =
+        content::WebContentsTester::CreateTestWebContents(tab_profile, nullptr);
+    night_mode::WebContentsThemeClient::CreateForWebContents(contents.get());
+    night_mode::WebContentsThemeClient::SetIsNightModeEnabledForTesting(
+        contents.get(), is_dark_mode);
+    ChromeWindowColorProviderDelegate::UpdateWebContentsColorProviderSource(
+        contents.get(), window);
+    return contents;
+  }
+
+  void ExpectPreferredColorScheme(
+      content::WebContents* contents,
+      content::SiteInstance& site_instance,
+      blink::mojom::PreferredColorScheme expected,
+      const base::Location& location = base::Location::Current()) {
+    SCOPED_TRACE(location.ToString());
+    blink::web_pref::WebPreferences prefs;
+    client_.OverrideWebPreferences(contents, site_instance, &prefs);
+    EXPECT_EQ(expected, prefs.preferred_color_scheme);
+    EXPECT_EQ(expected, prefs.preferred_root_scrollbar_color_scheme);
+  }
 
   ChromeContentBrowserClient client_;
 };
@@ -2881,6 +2989,119 @@ TEST_P(ChromeContentBrowserClientPreferredColorSchemeAndroidTest,
             web_preferences.preferred_root_scrollbar_color_scheme);
 }
 #endif  // BUILDFLAG(ENABLE_GUEST_VIEW) && !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+
+TEST_P(ChromeContentBrowserClientPreferredColorSchemeAndroidTest,
+       WebUIFollowsWebContentsColorMode) {
+  bool is_dark_mode = IsDarkMode();
+  auto expected_night_mode_scheme =
+      is_dark_mode ? blink::mojom::PreferredColorScheme::kDark
+                   : blink::mojom::PreferredColorScheme::kLight;
+
+  std::unique_ptr<ui::WindowAndroid::ScopedWindowAndroidForTesting> window =
+      ui::WindowAndroid::CreateForTesting();
+  ChromeWindowColorProviderDelegate::AttachToWindow(
+      window->get(), profile(), /*is_incognito_window=*/false, is_dark_mode);
+
+  // 1. Incognito (both primary OTR and Incognito CCT) always uses kDark for
+  // WebUI to match its dark ColorProvider, while non-WebUI web pages continue
+  // following Android night mode.
+  for (Profile* otr_profile : {
+           profile()->GetPrimaryOTRProfile(/*create_if_needed=*/true),
+           profile()->GetOffTheRecordProfile(
+               Profile::OTRProfileID::CreateUniqueForIncognitoCct(),
+               /*create_if_needed=*/true),
+       }) {
+    SCOPED_TRACE(otr_profile->GetOTRProfileID());
+    std::unique_ptr<content::WebContents> otr_contents =
+        CreateThemedWebContents(otr_profile, window->get(), is_dark_mode);
+    EXPECT_EQ(ui::ColorProviderKey::ColorMode::kDark,
+              otr_contents->GetColorMode());
+
+    scoped_refptr<content::SiteInstance> webui_site_instance =
+        content::SiteInstance::CreateForURL(otr_profile,
+                                            GURL(chrome::kChromeUIVersionURL));
+    ASSERT_TRUE(webui_site_instance->GetSecurityPrincipal().IsWebUI());
+    scoped_refptr<content::SiteInstance> web_site_instance =
+        content::SiteInstance::CreateForURL(otr_profile,
+                                            GURL("https://example.com"));
+    ASSERT_FALSE(web_site_instance->GetSecurityPrincipal().IsWebUI());
+
+    ExpectPreferredColorScheme(otr_contents.get(), *webui_site_instance,
+                               blink::mojom::PreferredColorScheme::kDark);
+    ExpectPreferredColorScheme(otr_contents.get(), *web_site_instance,
+                               expected_night_mode_scheme);
+  }
+
+  // 2. Regular profile WebUI follows BrowserColorScheme overrides on the host
+  // WindowAndroid, while non-WebUI web pages continue following
+  // IsNightModeEnabled().
+  std::unique_ptr<content::WebContents> web_contents =
+      CreateThemedWebContents(profile(), window->get(), is_dark_mode);
+
+  scoped_refptr<content::SiteInstance> webui_site_instance =
+      content::SiteInstance::CreateForURL(profile(),
+                                          GURL(chrome::kChromeUIVersionURL));
+  ASSERT_TRUE(webui_site_instance->GetSecurityPrincipal().IsWebUI());
+  scoped_refptr<content::SiteInstance> web_site_instance =
+      content::SiteInstance::CreateForURL(profile(),
+                                          GURL("https://example.com"));
+  ASSERT_FALSE(web_site_instance->GetSecurityPrincipal().IsWebUI());
+
+  ThemeService* theme_service = ThemeServiceFactory::GetForProfile(profile());
+  ASSERT_NE(nullptr, theme_service);
+
+  theme_service->SetBrowserColorScheme(
+      ThemeService::BrowserColorScheme::kSystem);
+  FlushPostedTasks();
+  ExpectPreferredColorScheme(web_contents.get(), *webui_site_instance,
+                             expected_night_mode_scheme);
+
+  theme_service->SetBrowserColorScheme(ThemeService::BrowserColorScheme::kDark);
+  FlushPostedTasks();
+  ExpectPreferredColorScheme(web_contents.get(), *webui_site_instance,
+                             blink::mojom::PreferredColorScheme::kDark);
+  ExpectPreferredColorScheme(web_contents.get(), *web_site_instance,
+                             expected_night_mode_scheme);
+
+  theme_service->SetBrowserColorScheme(
+      ThemeService::BrowserColorScheme::kLight);
+  FlushPostedTasks();
+  ExpectPreferredColorScheme(web_contents.get(), *webui_site_instance,
+                             blink::mojom::PreferredColorScheme::kLight);
+  ExpectPreferredColorScheme(web_contents.get(), *web_site_instance,
+                             expected_night_mode_scheme);
+
+  // 3. Live-update gating: WebPreferencesNeedUpdateForColorRelatedStateChanges
+  // detects WebUI scheme changes when ColorProvider switches between light and
+  // dark, while ignoring Chrome's BrowserColorScheme for non-WebUI pages.
+  blink::web_pref::WebPreferences synced_prefs =
+      web_contents->GetOrCreateWebPreferences();
+  client_.OverrideWebPreferences(web_contents.get(), *webui_site_instance,
+                                 &synced_prefs);
+  web_contents->SetWebPreferences(synced_prefs);
+  EXPECT_FALSE(client_.WebPreferencesNeedUpdateForColorRelatedStateChanges(
+      *web_contents, *webui_site_instance));
+
+  theme_service->SetBrowserColorScheme(ThemeService::BrowserColorScheme::kDark);
+  FlushPostedTasks();
+  // Re-apply the pre-switch light prefs to verify the gating predicate sees
+  // the mismatch against the now-dark ColorProvider.
+  web_contents->SetWebPreferences(synced_prefs);
+  EXPECT_TRUE(client_.WebPreferencesNeedUpdateForColorRelatedStateChanges(
+      *web_contents, *webui_site_instance));
+
+  client_.OverrideWebPreferences(web_contents.get(), *web_site_instance,
+                                 &synced_prefs);
+  web_contents->SetWebPreferences(synced_prefs);
+  EXPECT_FALSE(client_.WebPreferencesNeedUpdateForColorRelatedStateChanges(
+      *web_contents, *web_site_instance));
+  theme_service->SetBrowserColorScheme(
+      ThemeService::BrowserColorScheme::kLight);
+  FlushPostedTasks();
+  web_contents->SetWebPreferences(synced_prefs);
+  EXPECT_FALSE(client_.WebPreferencesNeedUpdateForColorRelatedStateChanges(
+      *web_contents, *web_site_instance));
+}
 
 INSTANTIATE_TEST_SUITE_P(
     ,
@@ -3550,6 +3771,22 @@ class ChromeContentBrowserClientDynamicPatchTest : public testing::Test {
     client.AppendExtraCommandLineSwitches(&cmd, host.GetDeprecatedID());
     return cmd;
   }
+
+  void ExpectRendererAndExtensionPrefetchTypes(
+      ChromeContentBrowserClient& client,
+      const base::CommandLine& renderer_cmd,
+      app_launch_prefetch::SubprocessType expected_renderer_type,
+      [[maybe_unused]] app_launch_prefetch::SubprocessType
+          expected_extension_type) {
+    EXPECT_EQ(client.GetRendererSubprocessType(renderer_cmd),
+              expected_renderer_type);
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+    base::CommandLine extension_cmd = renderer_cmd;
+    extension_cmd.AppendSwitch(extensions::switches::kExtensionProcess);
+    EXPECT_EQ(client.GetRendererSubprocessType(extension_cmd),
+              expected_extension_type);
+#endif
+  }
 #endif  // BUILDFLAG(IS_WIN)
 
  protected:
@@ -3717,6 +3954,85 @@ TEST_F(ChromeContentBrowserClientDynamicPatchTest,
   EXPECT_EQ(client.GetRendererSandboxPolicyExtension(process_host.GetID()),
             std::nullopt);
 }
+
+TEST_F(ChromeContentBrowserClientDynamicPatchTest,
+       GetRendererSubprocessTypeStagedDynamicPatch) {
+  StagePatch(base::Version("9999.0.0.1"));
+  ChromeContentBrowserClient client;
+
+  content::MockRenderProcessHost host(&profile_);
+  base::CommandLine renderer_cmd = BuildChildCommandLineWithExtraSwitches(
+      client, host, switches::kRendererProcess);
+  ASSERT_TRUE(renderer_cmd.HasSwitch(switches::kChildModuleVersion));
+  ExpectRendererAndExtensionPrefetchTypes(
+      client, renderer_cmd,
+      app_launch_prefetch::SubprocessType::kRendererChildModule,
+      app_launch_prefetch::SubprocessType::kExtensionChildModule);
+}
+
+TEST_F(ChromeContentBrowserClientDynamicPatchTest,
+       GetRendererSubprocessTypeDynamicPatchAlpfBucketDisabled) {
+  base::test::ScopedFeatureList disable_alpf_bucket;
+  disable_alpf_bucket.InitAndDisableFeature(
+      features::kSeparateRendererAlpfBucket);
+  StagePatch(base::Version("9999.0.0.1"));
+  ChromeContentBrowserClient client;
+
+  content::MockRenderProcessHost patched_host(&profile_);
+  base::CommandLine patched_cmd = BuildChildCommandLineWithExtraSwitches(
+      client, patched_host, switches::kRendererProcess);
+  ASSERT_TRUE(patched_cmd.HasSwitch(switches::kChildModuleVersion));
+  ExpectRendererAndExtensionPrefetchTypes(
+      client, patched_cmd, app_launch_prefetch::SubprocessType::kRenderer,
+      app_launch_prefetch::SubprocessType::kExtension);
+}
+
+TEST_F(ChromeContentBrowserClientDynamicPatchTest,
+       GetRendererSubprocessTypeUnpatchedDoesNotActivateTrial) {
+  OverrideChromeExePath();
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeaturesAndParameters(
+      {{features::kSeparateRendererAlpfBucket, {}}},
+      {
+#if BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY)
+          features::kSeparateRendererBinary,
+#endif
+      });
+  base::FieldTrial* trial =
+      base::FeatureList::GetFieldTrial(features::kSeparateRendererAlpfBucket);
+  ASSERT_NE(trial, nullptr);
+  ASSERT_FALSE(base::FieldTrialList::IsTrialActive(trial->trial_name()));
+
+  ChromeContentBrowserClient client;
+  content::MockRenderProcessHost unpatched_host(&profile_);
+  base::CommandLine unpatched_cmd = BuildChildCommandLineWithExtraSwitches(
+      client, unpatched_host, switches::kRendererProcess);
+  ASSERT_FALSE(unpatched_cmd.HasSwitch(switches::kChildModuleVersion));
+#if BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY)
+  ASSERT_FALSE(unpatched_cmd.HasSwitch(switches::kSeparateRendererBinary));
+#endif
+  ExpectRendererAndExtensionPrefetchTypes(
+      client, unpatched_cmd, app_launch_prefetch::SubprocessType::kRenderer,
+      app_launch_prefetch::SubprocessType::kExtension);
+  EXPECT_FALSE(base::FieldTrialList::IsTrialActive(trial->trial_name()));
+}
+
+#if BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY)
+TEST_F(ChromeContentBrowserClientDynamicPatchTest,
+       GetRendererSubprocessTypeSeparateBinaryEnabled) {
+  OverrideChromeExePath();
+  ChromeContentBrowserClient client;
+
+  content::MockRenderProcessHost host(&profile_);
+  base::CommandLine renderer_cmd = BuildChildCommandLineWithExtraSwitches(
+      client, host, switches::kRendererProcess);
+  ASSERT_TRUE(renderer_cmd.HasSwitch(switches::kSeparateRendererBinary));
+  ExpectRendererAndExtensionPrefetchTypes(
+      client, renderer_cmd,
+      app_launch_prefetch::SubprocessType::kRendererChildModule,
+      app_launch_prefetch::SubprocessType::kExtensionChildModule);
+}
+#endif  // BUILDFLAG(ENABLE_SEPARATE_RENDERER_BINARY)
 #endif  // BUILDFLAG(IS_WIN)
 
 TEST_F(ChromeContentBrowserClientDynamicPatchTest,

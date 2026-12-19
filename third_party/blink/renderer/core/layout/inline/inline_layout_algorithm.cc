@@ -540,6 +540,13 @@ void InlineLayoutAlgorithm::CreateLine(const LineLayoutOpportunity& opportunity,
     PlaceFloatingObjects(line_box_metrics, opportunity,
                          line_info->ComputeBlockStartAdjustment(), line_info,
                          line_box);
+    if (RuntimeEnabledFeatures::RubyDeferFloatsEnabled()) {
+      for (const auto& annotation_line : line_container->AnnotationLineList()) {
+        PlaceFloatingObjects(line_box_metrics, opportunity,
+                             line_info->ComputeBlockStartAdjustment(),
+                             line_info, annotation_line.line_items);
+      }
+    }
   }
 
   // Apply any relative positioned offsets to *items* which have relative
@@ -1757,7 +1764,7 @@ void InlineLayoutAlgorithm::PositionLeadingFloats(
 
   const InlineItems& items = Node().ItemsData(/* is_first_line */ false).items;
 
-  unsigned index = GetBreakToken() ? GetBreakToken()->StartItemIndex() : 0;
+  wtf_size_t index = GetBreakToken() ? GetBreakToken()->StartItemIndex() : 0;
   for (; index < items.size(); ++index) {
     const InlineItem& item = *items[index];
 

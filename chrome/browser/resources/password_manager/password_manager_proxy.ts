@@ -8,7 +8,7 @@
  * testing. The chrome.passwordsPrivate API is being migrated to use Mojo.
  */
 
-import {assertNotReached} from 'chrome://resources/js/assert.js';
+import {assertNotReachedCase} from 'chrome://resources/js/assert.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 
 import {ImportEntryStatus, ImportResultsStatus, PageCallbackRouter, PageHandlerFactory, PageHandlerRemote, PasswordManagerActionableError, PasswordStoreSet as MojoPasswordStoreSet} from './password_manager.mojom-webui.js';
@@ -472,7 +472,7 @@ export function toMojoActionableError(
     case PrivateError.NEEDS_PASSPHRASE:
       return PasswordManagerActionableError.kNeedsPassphrase;
     default:
-      return PasswordManagerActionableError.kNoError;
+      assertNotReachedCase(error);
   }
 }
 
@@ -480,7 +480,7 @@ export function toMojoActionableError(
  * Maps chrome.passwordsPrivate.ImportResultsStatus to
  * password_manager.mojom.ImportResultsStatus.
  */
-export function toMojoImportResultsStatus(
+function toMojoImportResultsStatus(
     status: chrome.passwordsPrivate.ImportResultsStatus): ImportResultsStatus {
   const PrivateStatus = chrome.passwordsPrivate.ImportResultsStatus;
   switch (status) {
@@ -501,8 +501,9 @@ export function toMojoImportResultsStatus(
     case PrivateStatus.CONFLICTS:
       return ImportResultsStatus.kConflicts;
     case PrivateStatus.UNKNOWN_ERROR:
-    default:
       return ImportResultsStatus.kUnknownError;
+    default:
+      assertNotReachedCase(status);
   }
 }
 
@@ -510,7 +511,7 @@ export function toMojoImportResultsStatus(
  * Maps chrome.passwordsPrivate.ImportEntryStatus to
  * password_manager.mojom.ImportEntryStatus.
  */
-export function toMojoImportEntryStatus(
+function toMojoImportEntryStatus(
     status: chrome.passwordsPrivate.ImportEntryStatus): ImportEntryStatus {
   const PrivateStatus = chrome.passwordsPrivate.ImportEntryStatus;
   switch (status) {
@@ -539,8 +540,9 @@ export function toMojoImportEntryStatus(
     case PrivateStatus.VALID:
       return ImportEntryStatus.kValid;
     case PrivateStatus.UNKNOWN_ERROR:
-    default:
       return ImportEntryStatus.kUnknownError;
+    default:
+      assertNotReachedCase(status);
   }
 }
 
@@ -548,8 +550,8 @@ export function toMojoImportEntryStatus(
  * Maps chrome.passwordsPrivate.ImportResults to
  * password_manager.mojom.ImportResults.
  */
-export function toMojoImportResults(
-    results: chrome.passwordsPrivate.ImportResults): ImportResults {
+function toMojoImportResults(results: chrome.passwordsPrivate.ImportResults):
+    ImportResults {
   return {
     status: toMojoImportResultsStatus(results.status),
     numberImported: results.numberImported,
@@ -569,7 +571,7 @@ export function toMojoImportResults(
  * Maps chrome.passwordsPrivate.PasswordStoreSet to
  * password_manager.mojom.PasswordStoreSet.
  */
-export function toMojoPasswordStoreSet(
+function toMojoPasswordStoreSet(
     store: chrome.passwordsPrivate.PasswordStoreSet): MojoPasswordStoreSet {
   switch (store) {
     case chrome.passwordsPrivate.PasswordStoreSet.DEVICE:
@@ -579,7 +581,7 @@ export function toMojoPasswordStoreSet(
     case chrome.passwordsPrivate.PasswordStoreSet.DEVICE_AND_ACCOUNT:
       return MojoPasswordStoreSet.kDeviceAndAccount;
     default:
-      assertNotReached();
+      assertNotReachedCase(store);
   }
 }
 
@@ -587,8 +589,8 @@ export function toMojoPasswordStoreSet(
  * Maps `chrome.passwordsPrivate.UrlCollection` to
  * `password_manager.mojom.DomainInfo`.
  */
-export function toMojoDomainInfo(
-    urlCollection: chrome.passwordsPrivate.UrlCollection): DomainInfo {
+function toMojoDomainInfo(urlCollection: chrome.passwordsPrivate.UrlCollection):
+    DomainInfo {
   return {
     humanReadableName: urlCollection.shown,
     url: urlCollection.link,

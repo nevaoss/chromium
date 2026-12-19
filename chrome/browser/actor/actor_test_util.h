@@ -240,10 +240,9 @@ std::unique_ptr<ToolRequest> MakeNavigateRequest(tabs::TabInterface& tab,
                                                  std::string_view target_url);
 std::unique_ptr<ToolRequest> MakePerformSearchRequest(tabs::TabInterface& tab,
                                                       std::string_view query);
-std::unique_ptr<ToolRequest> MakeSiteBasedSearchRequest(
-    tabs::TabInterface& tab,
-    std::string_view query,
-    std::optional<std::string> document_identifier = std::nullopt);
+std::unique_ptr<ToolRequest> MakeSiteBasedSearchRequest(tabs::TabInterface& tab,
+                                                        const GURL& site_url,
+                                                        std::string_view query);
 std::unique_ptr<ToolRequest> MakeTypeRequest(content::RenderFrameHost& rfh,
                                              int content_node_id,
                                              std::string_view text,
@@ -469,7 +468,16 @@ class MockActorTaskDelegate : public ActorTaskDelegate {
               RequestToShowGmailOtpConfirmationDialog,
               (TaskId task_id,
                const std::string& verification_code,
+               const std::string& sender_address,
                GmailOtpConfirmationCallback callback),
+              (override));
+
+  // Approves by default.
+  MOCK_METHOD(void,
+              DidToolValidation,
+              (TaskId task_id,
+               const ToolRequest& request,
+               ToolValidationCallback callback),
               (override));
 
   base::WeakPtr<MockActorTaskDelegate> GetWeakPtr() {

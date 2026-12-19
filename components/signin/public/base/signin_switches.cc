@@ -215,6 +215,10 @@ BASE_FEATURE(kCrossDeviceSigninFromDesktopFollowup,
              base::FEATURE_DISABLED_BY_DEFAULT);
 const base::FeatureParam<bool> kCrossDeviceSigninFromDesktopWhatsNew{
     &kCrossDeviceSigninFromDesktopFollowup, "whats_new", true};
+const base::FeatureParam<bool> kCrossDeviceSigninFromDesktopBookmarkSave{
+    &kCrossDeviceSigninFromDesktopFollowup, "bookmark_save", true};
+const base::FeatureParam<bool> kCrossDeviceSigninFromDesktopPasswordSave{
+    &kCrossDeviceSigninFromDesktopFollowup, "password_save", true};
 
 BASE_FEATURE(kCrossDeviceSigninPromoEligibilityLogging,
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -950,11 +954,6 @@ BASE_FEATURE(kUseAccountInfoFetcherIos, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kUserPolicyFetchRequiresAcceptance,
              base::FEATURE_ENABLED_BY_DEFAULT);
 #endif  // BUILDFLAG(IS_ANDROID)
-
-#if BUILDFLAG(IS_IOS)
-BASE_FEATURE(kVerifyRequestInitiatorForMirrorHeaders,
-             base::FEATURE_ENABLED_BY_DEFAULT);
-#endif  // BUILDFLAG(IS_IOS)
 
 // keep-sorted end
 

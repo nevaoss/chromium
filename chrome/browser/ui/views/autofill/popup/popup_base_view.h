@@ -6,6 +6,8 @@
 #define CHROME_BROWSER_UI_VIEWS_AUTOFILL_POPUP_POPUP_BASE_VIEW_H_
 
 #include <array>
+#include <memory>
+#include <optional>
 #include <vector>
 
 #include "base/containers/span.h"
@@ -17,6 +19,7 @@
 #include "chrome/browser/ui/autofill/autofill_popup_view_delegate.h"
 #include "chrome/browser/ui/views/autofill/popup/custom_cursor_suppressor.h"
 #include "chrome/browser/ui/views/autofill/popup/popup_row_view.h"
+#include "components/autofill/core/browser/suggestions/suggestion_hiding_reason.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/gfx/geometry/rect.h"
@@ -34,6 +37,10 @@ class DeleteHelper;
 class BrowserWindowInterface;
 
 namespace autofill {
+
+#if defined(USE_AURA)
+class HtmlFormPopupObserver;
+#endif
 
 // Class that deals with the event handling for Autofill-style popups. This
 // class should only be instantiated by sub-classes.
@@ -84,6 +91,10 @@ class PopupBaseView : public PopupRowView::AccessibilitySelectionDelegate,
   // Hide the widget and delete |this|.
   void DoHide();
 
+  // Hide the controller of this view. This assumes that doing so will
+  // eventually hide this view in the process.
+  void HideController(SuggestionHidingReason reason);
+
   // Ensure the child views are not rendered beyond the popup border
   // boundaries.
   void UpdateClipPath();
@@ -107,9 +118,11 @@ class PopupBaseView : public PopupRowView::AccessibilitySelectionDelegate,
   // testing).
   [[nodiscard]] virtual bool DoUpdateBoundsAndRedrawPopup();
 
-  // Checks whether the popup at `popup_bounds` overlaps with any open prompts,
-  // permission bubbles, or HTML form popups.
-  bool OverlapsWithAnotherPrompt(const gfx::Rect& popup_bounds) const;
+  // Checks whether showing the popup at `popup_bounds` would overlap with any
+  // open prompts, permission bubbles, HTML form popups, or picture-in-picture
+  // windows, and returns the corresponding `SuggestionHidingReason` if so.
+  std::optional<SuggestionHidingReason> GetOverlappingPromptHidingReason(
+      const gfx::Rect& popup_bounds) const;
 
   // Returns the optimal bounds to place the popup with `preferred_size` and
   // places an arrow on the popup border to point towards `element_bounds`
@@ -135,12 +148,14 @@ class PopupBaseView : public PopupRowView::AccessibilitySelectionDelegate,
                              const gfx::Rect& new_bounds) override;
   void OnWidgetDestroying(views::Widget* widget) override;
 
+#if defined(USE_AURA)
+  // Called when a renderer-owned HTML form popup is attached inside the same
+  // outermost `WebContents` tree.
+  void OnHtmlFormPopupShown();
+#endif
+
   // Stop observing the widget.
   void RemoveWidgetObservers();
-
-  // Hide the controller of this view. This assumes that doing so will
-  // eventually hide this view in the process.
-  void HideController(SuggestionHidingReason reason);
 
   // Return the web contents related to this.
   content::WebContents* GetWebContents() const;
@@ -170,6 +185,13 @@ class PopupBaseView : public PopupRowView::AccessibilitySelectionDelegate,
   // Responsible for blocking (and re-enabling) custom cursors across all
   // browser windows.
   CustomCursorSuppressor custom_cursor_suppressor_;
+
+#if defined(USE_AURA)
+  // Observes Aura transient window additions to hide this popup if a
+  // renderer-owned HTML form popup is opened in the same outermost
+  // `WebContents` tree.
+  std::unique_ptr<HtmlFormPopupObserver> html_form_popup_observer_;
+#endif
 };
 
 }  // namespace autofill

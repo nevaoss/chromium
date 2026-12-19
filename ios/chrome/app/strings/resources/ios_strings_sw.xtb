@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Pata maelezo zaidi<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">tangu ukamilishe "Kuanzisha kikundi cha vichupo"</translation>
 <translation id="147982357559798527">Kimebadilishwa</translation>
-<translation id="1481450969185702334">Tafuta na ujaze</translation>
 <translation id="1483493594462132177">Tuma</translation>
 <translation id="1486096554574027028">Tafuta manenosiri</translation>
 <translation id="1491277525950327607">Gusa mara mbili ili ugeuze mipangilio</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Kutuma manenosiri</translation>
 <translation id="1554043146674176775">Zima Modi ya AI</translation>
 <translation id="1554477036522844996">Dirisha Jipya</translation>
+<translation id="1555014818414775661">Weka picha</translation>
 <translation id="1557806604681757705">kompyuta yako</translation>
 <translation id="1558391695376153246">Funga vichupo fiche</translation>
 <translation id="1560153516220021659">Kitufe cha upau wa ziada wa vidhibiti uliokunjwa</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Vipengele vinavyohitaji maikrofoni havitafanya kazi</translation>
 <translation id="1622717322707146952">Chagua “Weka kwenye Kalenda ya Google“ au “Weka kwenye Kalenda ya Apple.“</translation>
 <translation id="1629162218487290695">Thibitisha kuwa ni wewe…</translation>
+<translation id="1633084385573994059">Usitumie tovuti hii</translation>
 <translation id="1634520742547161889">MM/YY</translation>
 <translation id="1636234353664774105">Pata maelekezo ya unakoenda kwa mwongozo wa hatua kwa hatua ukitumia kipengele cha usogezaji</translation>
 <translation id="1641113438599504367">Kuvinjari Salama</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Usiruhusu tovuti zitumie maikrofoni yako</translation>
 <translation id="2104436223719117661">Hoja za utafutaji zinazovuma</translation>
 <translation id="21133533946938348">Bandikiza Kichupo</translation>
+<translation id="2113761902638026426">Ungependa Gemini iende kwenye <ph name="SITE_DOMAIN" />?</translation>
 <translation id="2117650889962717098">Weka hali yako ya kuvinjari iwe ya faragha kwa kubadilsha utumie hali ya Faraghani</translation>
 <translation id="2119636449201577317">Fungua katika…</translation>
 <translation id="2119962645034852864">Baadhi ya huduma hazipatikani kwenye akaunti yako</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Shughuli Zangu</translation>
 <translation id="2237869114829007407">Pata muhtasari na maarifa muhimu kuhusu ukurasa au mada yoyote</translation>
 <translation id="2240256190924001613">Wasifu wa mipangilio unapatikana</translation>
-<translation id="2244080985779413662">Tovuti hii ingependa kupakua faili na kuifungua katika Pochi yako.</translation>
 <translation id="2245007488813216650">Inatafsiri…</translation>
 <translation id="2246445006133863463">Hali hii hukuwezesha upige gumzo na Gemini ukitumia sauti yako</translation>
 <translation id="2249119578464404734">Katika sehemu ya juu ya skrini, gusa aikoni ya Tafuta</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Mabadiliko yamehifadhiwa</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Akaunti hii inadhibitiwa.</translation>
 <translation id="3365529507898144230">Hifadhi kwenye Picha</translation>
+<translation id="3371168305258344914">Gemini inakaribia kuchukua hatua kwenye tovuti ambayo huenda ina taarifa zako nyeti</translation>
 <translation id="3371831930909698441">Huduma ya Tafsiri inapatikana. Chaguo zinapatikana karibu na sehemu ya chini ya skrini.</translation>
 <translation id="3377063233124932127">Sasa alamisho, manenosiri yako yaliyohifadhiwa na zaidi huonekana juu ya ukurasa.</translation>
 <translation id="3378214228000661758">Unda ufunguo wa siri wa</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">Fungua <ph name="BEGIN_BOLD" />Mipangilio ya Safari<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Jina</translation>
 <translation id="386224966259596343">Utapata nafasi ya kuhifadhi maelezo haya kwenye Pochi wakati mwingine utakapojaza fomu husika.</translation>
-<translation id="3868495844258915202">Onyesha URL kamili</translation>
 <translation id="3870931306085184145">Hamna manenosiri yaliyohifadhiwa ya <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">Nionyeshe Jinsi ya Kufanya</translation>
 <translation id="3878657761594430423">Kiteuzi cha laha</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Ulinzi Ulioboreshwa</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Picha kwenye Google</translation>
-<translation id="4148023517926189160">Tovuti hii inataka ipakue faili na iiweke kwenye kalenda yako.</translation>
 <translation id="4152011295694446843">Utapata alamisho zako hapa</translation>
 <translation id="4154753961803534698">Tafuta ukitumia kamera</translation>
 <translation id="4158491215857439601">Kidhibiti cha Manenosiri</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Majina ya kurasa na URL za vichupo ulivyofungua hutumiwa kukupa mapendekezo yanayofaa.</translation>
 <translation id="4439968635693513370">Panga wikendi yako ukitumia</translation>
 <translation id="4442550905108052454">Fungua <ph name="BEGIN_BOLD" />Mipangilio<ph name="END_BOLD" /></translation>
-<translation id="4444574452810111637">{count,plural, =1{Tokeo {count} linapatikana.}other{Matokeo {count} yanapatikana.}}</translation>
 <translation id="4445840280797509738">Chaguo zaidi za <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">Unaweza kutelezesha kidole kwenye ukingo ili urudi nyuma au uende mbele.</translation>
 <translation id="4460014764210899310">Ondoa kwenye kundi</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Onyesha</translation>
 <translation id="5311061401280561833">Umeruhusu ufikiaji wa kamera na maikrofoni</translation>
 <translation id="5313967007315987356">Ongeza tovuti</translation>
-<translation id="5315029634103634221">Gemini ni AI na inaweza kukosea. <ph name="BEGIN_LINK" />Maelezo zaidi kuhusu data husika inayotumwa kwa Google<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Hakuna kipengee cha kupakia</translation>
 <translation id="5316356981864168850"><ph name="INDEX" /> kati ya <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">Ingia katika akaunti ya <ph name="SITE_DOMAIN" /></translation>
@@ -1513,6 +1511,7 @@ Lazima Handoff iwashwe pia katika sehemu ya Jumla ya Mipangilio, na lazima vifaa
 <translation id="567881659373499783">Toleo <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">Ili utumie na uhifadhi manenosiri katika Akaunti yako ya Google, thibitisha kuwa ni wewe.</translation>
 <translation id="5684761169742812828">Nenosiri hili limefichuliwa katika ufichuzi haramu wa data kwenye intaneti. Ikiwa huna muda wa kulibadilisha sasa hivi, Google inapendekeza utunze onyo hili ili ujikumbushe baadaye.</translation>
+<translation id="5691020463738411542">Sawazisha mapendeleo ya kuvinjari salama kwenye vifaa mbalimbali</translation>
 <translation id="5694848685995373177">Imehifadhiwa kwenye Hifadhi ya <ph name="USER_EMAIL" />.</translation>
 <translation id="570209299585559496">Unaweza kubadilisha mwonekano chaguomsingi wa tovuti kuwa wa kompyuta ya mezani katika mipangilio kisha mipangilio ya maudhui</translation>
 <translation id="5702108177581350218">Unaposhiriki nakala ya jina la mtumiaji na nenosiri lako, mwanafamilia wako anaweza kujaza maelezo hayo kwa kutumia Kidhibiti cha Manenosiri cha Google.</translation>
@@ -1591,6 +1590,7 @@ Lazima Handoff iwashwe pia katika sehemu ya Jumla ya Mipangilio, na lazima vifaa
 <translation id="5948605885471592910">Angalia na udhibiti vichupo vyote ulivyofungua</translation>
 <translation id="5952641243319721872">Una uhakika ungependa kuondoa chaguo lako?</translation>
 <translation id="5956112131836209882">Kichupo cha kikundi cha vichupo. <ph name="TAB_INDEX_IN_GROUP" /> kati ya <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Anzisha jukumu</translation>
 <translation id="595769230373966252">Tafuta ukitumia <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">Fungua viungo hapa wakati mwingine</translation>
 <translation id="5963939892571022323">Imeshindwa kuweka kiungo cha maandishi yaliyoangaziwa.</translation>
@@ -1811,6 +1811,7 @@ Lazima Handoff iwashwe pia katika sehemu ya Jumla ya Mipangilio, na lazima vifaa
 <translation id="656065428026159829">Angalia zaidi</translation>
 <translation id="6565899972286925956">Tayarisha chochote</translation>
 <translation id="6571070086367343653">Hariri kadi ya mkopo</translation>
+<translation id="6571502147204686607">Jilinde dhidi ya tovuti zisizo salama</translation>
 <translation id="6574092468346088891">Washa arifa za kipengele cha Ukaguzi wa Usalama</translation>
 <translation id="6579867704846662339">Unaweza kuchagua kufungua URL zinazoingia kutoka kwenye programu zingine katika Hali Fiche.</translation>
 <translation id="6585618849026997638">Unaweza kurudi kwenye ukurasa ambao ni muhimu kwako kwa kuuweka alamisho.</translation>
@@ -2251,6 +2252,7 @@ Unaweza kuanzisha upya wakati wowote.</translation>
 <translation id="7921559948846049514">Chagua mandhari, rangi au zaidi ya mandharinyuma yako</translation>
 <translation id="792357691529995513">Hakuna hitilafu iliyopatikana</translation>
 <translation id="7925108652071887026">Data ya kujaza otomatiki</translation>
+<translation id="7926290435065552539">Linda manenosiri yako</translation>
 <translation id="7926975587469166629">Jina la kuwakilisha kadi</translation>
 <translation id="792762900715361006">Piga Picha au Urekodi Video</translation>
 <translation id="7927711904086083099">Haijachaguliwa</translation>
@@ -2669,6 +2671,7 @@ Unaweza kuanzisha upya wakati wowote.</translation>
 <translation id="9144230693397287797">Pokea taarifa kuhusu vikumbusho unavyoweka na vichupo kutoka vifaa vingine</translation>
 <translation id="914781932147356857">Wekea zote alama…</translation>
 <translation id="9148126808321036104">Ingia tena</translation>
+<translation id="914964947703922647">Kagua jukumu</translation>
 <translation id="9149866541089851383">Badilisha...</translation>
 <translation id="9152637745605628097">Chagua mandhari, rangi au upakie picha</translation>
 <translation id="9153159728062222866">Ruka hatua ya Kunakili na Kubandika</translation>

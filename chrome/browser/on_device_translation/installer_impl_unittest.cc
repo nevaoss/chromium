@@ -14,6 +14,7 @@
 #include "base/functional/callback_forward.h"
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
+#include "base/metrics/field_trial_params.h"
 #include "base/native_library.h"
 #include "base/no_destructor.h"
 #include "base/path_service.h"
@@ -25,8 +26,10 @@
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/mock_callback.h"
 #include "base/test/scoped_command_line.h"
+#include "base/test/scoped_feature_list.h"
 #include "base/test/scoped_path_override.h"
 #include "base/test/task_environment.h"
+#include "base/test/test_future.h"
 #include "base/threading/thread_restrictions.h"
 #include "chrome/browser/component_updater/translate_kit_language_pack_component_installer.h"
 #include "chrome/browser/data_saver/data_saver.h"
@@ -46,10 +49,12 @@
 #include "components/update_client/crx_update_item.h"
 #include "components/update_client/update_client_errors.h"
 #include "content/public/test/browser_task_environment.h"
+#include "net/base/mock_network_change_notifier.h"
 #include "net/base/network_change_notifier.h"
 #include "services/network/test/test_network_connection_tracker.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/common/features_generated.h"
 #include "url/gurl.h"
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -81,7 +86,8 @@ class MockOnDemandUpdater : public component_updater::OnDemandUpdater {
 // Tests for OnDeviceTranslationInstallerImpl.
 class OnDeviceTranslationInstallerTest : public ::testing::Test {
  public:
-  OnDeviceTranslationInstallerTest() = default;
+  explicit OnDeviceTranslationInstallerTest(base::FieldTrialParams params = {})
+      : default_feature_list_(std::move(params)) {}
   ~OnDeviceTranslationInstallerTest() override = default;
 
   // Disallow copy and assign.
@@ -208,9 +214,21 @@ class OnDeviceTranslationInstallerTest : public ::testing::Test {
   std::unique_ptr<base::ScopedPathOverride> scoped_path_override_;
   std::unique_ptr<base::ScopedPathOverride>
       component_user_scoped_path_override_;
+  // Initialized before `task_environment_` so worker threads see the feature
+  // state from startup.
+  struct ScopedTranslationFeatureList {
+    explicit ScopedTranslationFeatureList(base::FieldTrialParams params) {
+      params.emplace("TranslationAPILanguagePackMinFreeDiskSpaceMB", "0");
+      feature_list.InitAndEnableFeatureWithParameters(
+          blink::features::kTranslationAPI, params);
+    }
+    base::test::ScopedFeatureList feature_list;
+  };
+
   // This installer is captured so its lifetime is extended and we do not end up
   // with a dangling pointer to the policy installer.
   scoped_refptr<update_client::CrxInstaller> captured_installer_;
+  ScopedTranslationFeatureList default_feature_list_;
   content::BrowserTaskEnvironment task_environment_;
 };
 
@@ -475,6 +493,7 @@ TEST_F(OnDeviceTranslationInstallerTest,
 // doesn't start progress tracking, because nothing would stop it.
 TEST_F(OnDeviceTranslationInstallerTest,
        InstallLanguagePackDoesNotTrackInstalledComponent) {
+  base::HistogramTester histogram_tester;
   CreateFakeInstallation(install_dir_.GetPath());
   EXPECT_CALL(mock_ondemand_updater_, OnDemandUpdate(_, _, _))
       .WillOnce(base::test::RunOnceCallback<2>(update_client::Error::NONE));
@@ -507,6 +526,8 @@ TEST_F(OnDeviceTranslationInstallerTest,
   OnDeviceTranslationInstaller::GetInstance()->InstallLanguagePack(
       LanguagePackKey::kEn_Ja);
   task_environment_.RunUntilIdle();
+  histogram_tester.ExpectTotalCount(
+      "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 0);
 }
 
 // Tests that the library install fails right away when the device is offline,
@@ -550,6 +571,8 @@ TEST_F(OnDeviceTranslationInstallerTest, InstallLanguagePackFailsWhenOffline) {
                   .empty());
   histogram_tester.ExpectTotalCount(
       "Translate.OnDeviceTranslation.Download.LanguagePair", 0);
+  histogram_tester.ExpectTotalCount(
+      "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 0);
   OnDeviceTranslationInstaller::GetInstance()->RemoveObserver(&observer);
 }
 
@@ -659,6 +682,7 @@ TEST_F(OnDeviceTranslationInstallerTest,
 // an on-demand update.
 TEST_F(OnDeviceTranslationInstallerTest,
        InstallLanguagePackFailsWhenDataSaverEnabled) {
+  base::HistogramTester histogram_tester;
   data_saver::OverrideIsDataSaverEnabledForTesting(true);
   EXPECT_CALL(mock_ondemand_updater_, OnDemandUpdate).Times(0);
   testing::NiceMock<MockObserver> observer;
@@ -668,6 +692,168 @@ TEST_F(OnDeviceTranslationInstallerTest,
   EXPECT_CALL(observer,
               OnLanguagePackInstallFailed(LanguagePackKey::kEn_Ja,
                                           InstallError::kDataSaverEnabled))
+      .WillOnce([&run_loop]() { run_loop.Quit(); });
+  OnDeviceTranslationInstaller::GetInstance()->InstallLanguagePack(
+      LanguagePackKey::kEn_Ja);
+  run_loop.Run();
+  histogram_tester.ExpectTotalCount(
+      "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 0);
+  OnDeviceTranslationInstaller::GetInstance()->RemoveObserver(&observer);
+}
+
+// Tests that the metered-network killswitch blocks library installs on metered
+// connections without blocking metered connections by default.
+TEST_F(OnDeviceTranslationInstallerTest, InitFailsWhenMeteredDownloadsBlocked) {
+  net::test::ScopedMockNetworkChangeNotifier mock_network_change_notifier;
+  mock_network_change_notifier.mock_network_change_notifier()
+      ->SetConnectionCost(net::NetworkChangeNotifier::CONNECTION_COST_METERED);
+
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(
+      kTranslationAPIBlockDownloadsOnMeteredNetwork);
+
+  EXPECT_CALL(mock_ondemand_updater_, OnDemandUpdate).Times(0);
+  testing::NiceMock<MockObserver> observer;
+  OnDeviceTranslationInstaller::GetInstance()->AddObserver(&observer);
+
+  base::RunLoop run_loop;
+  EXPECT_CALL(observer,
+              OnLibraryInstallFailed(InstallError::kMeteredConnectionBlocked))
+      .WillOnce([&run_loop]() { run_loop.Quit(); });
+  OnDeviceTranslationInstaller::GetInstance()->Init(base::DoNothing());
+  run_loop.Run();
+  OnDeviceTranslationInstaller::GetInstance()->RemoveObserver(&observer);
+}
+
+// Tests that the metered-network killswitch blocks language pack downloads on
+// metered connections and allows them when the feature is disabled.
+TEST_F(OnDeviceTranslationInstallerTest,
+       InstallLanguagePackRespectsMeteredKillswitch) {
+  net::test::ScopedMockNetworkChangeNotifier mock_network_change_notifier;
+  mock_network_change_notifier.mock_network_change_notifier()
+      ->SetConnectionCost(net::NetworkChangeNotifier::CONNECTION_COST_METERED);
+
+  {
+    base::HistogramTester histogram_tester;
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndEnableFeature(
+        kTranslationAPIBlockDownloadsOnMeteredNetwork);
+
+    EXPECT_CALL(mock_ondemand_updater_, OnDemandUpdate).Times(0);
+    testing::NiceMock<MockObserver> observer;
+    OnDeviceTranslationInstaller::GetInstance()->AddObserver(&observer);
+
+    base::RunLoop run_loop;
+    EXPECT_CALL(observer, OnLanguagePackInstallFailed(
+                              LanguagePackKey::kEn_Ja,
+                              InstallError::kMeteredConnectionBlocked))
+        .WillOnce([&run_loop]() { run_loop.Quit(); });
+    OnDeviceTranslationInstaller::GetInstance()->InstallLanguagePack(
+        LanguagePackKey::kEn_Ja);
+    run_loop.Run();
+    EXPECT_TRUE(OnDeviceTranslationInstaller::GetInstance()
+                    ->RegisteredLanguagePacks()
+                    .empty());
+    histogram_tester.ExpectTotalCount(
+        "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 0);
+    OnDeviceTranslationInstaller::GetInstance()->RemoveObserver(&observer);
+  }
+
+  // When disabled by default, metered downloads proceed.
+  CreateFakeLanguagePackInstallation(install_dir_.GetPath(),
+                                     {LanguagePackKey::kEn_Ja});
+  EXPECT_CALL(mock_ondemand_updater_, OnDemandUpdate(_, _, _))
+      .WillOnce(base::test::RunOnceCallback<2>(update_client::Error::NONE));
+  FakeObserver observer;
+  OnDeviceTranslationInstaller::GetInstance()->AddObserver(&observer);
+  OnDeviceTranslationInstaller::GetInstance()->InstallLanguagePack(
+      LanguagePackKey::kEn_Ja);
+  observer.WaitForNotification();
+  OnDeviceTranslationInstaller::GetInstance()->RemoveObserver(&observer);
+}
+
+// Tests that cancelling an in-flight download after switching to a metered
+// connection maps CANCELLED and UPDATE_DISABLED to kMeteredConnectionBlocked
+// when the killswitch is enabled, and to kFailed when unmetered.
+TEST_F(OnDeviceTranslationInstallerTest,
+       MidDownloadMeteredCancelMapsToMeteredError) {
+  CreateFakeInstallation(install_dir_.GetPath());
+  net::test::ScopedMockNetworkChangeNotifier mock_network_change_notifier;
+  auto* mock_cus = static_cast<
+      testing::NiceMock<component_updater::MockComponentUpdateService>*>(
+      TestingBrowserProcess::GetGlobal()->component_updater());
+  const std::string pack_id = crx_file::id_util::GenerateIdFromHash(
+      GetLanguagePackComponentConfig(LanguagePackKey::kEn_Ja).public_key_sha);
+  update_client::ServiceError current_error =
+      update_client::ServiceError::CANCELLED;
+  net::NetworkChangeNotifier::ConnectionCost cost_during_update =
+      net::NetworkChangeNotifier::CONNECTION_COST_METERED;
+
+  EXPECT_CALL(*mock_cus, GetComponentDetails)
+      .WillRepeatedly(testing::Return(false));
+  EXPECT_CALL(*mock_cus, GetComponentDetails(pack_id, _))
+      .WillRepeatedly([&current_error](const std::string& id,
+                                       component_updater::CrxUpdateItem* item) {
+        item->id = id;
+        item->state = update_client::ComponentState::kUpdateError;
+        item->error_category = update_client::ErrorCategory::kService;
+        item->error_code = static_cast<int>(current_error);
+        return true;
+      });
+  EXPECT_CALL(mock_ondemand_updater_, OnDemandUpdate(_, _, _))
+      .WillOnce(base::test::RunOnceCallback<2>(update_client::Error::NONE));
+  EXPECT_CALL(mock_ondemand_updater_, OnDemandUpdate(pack_id, _, _))
+      .WillRepeatedly([&mock_network_change_notifier, &cost_during_update](
+                          const std::string&,
+                          component_updater::OnDemandUpdater::Priority,
+                          component_updater::Callback callback) {
+        mock_network_change_notifier.mock_network_change_notifier()
+            ->SetConnectionCost(cost_during_update);
+        std::move(callback).Run(update_client::Error::NONE);
+      });
+  {
+    base::RunLoop run_loop;
+    OnDeviceTranslationInstaller::GetInstance()->Init(run_loop.QuitClosure());
+    run_loop.Run();
+  }
+
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(
+      kTranslationAPIBlockDownloadsOnMeteredNetwork);
+
+  for (const auto service_error : {
+           update_client::ServiceError::CANCELLED,
+           update_client::ServiceError::UPDATE_DISABLED,
+       }) {
+    current_error = service_error;
+    cost_during_update = net::NetworkChangeNotifier::CONNECTION_COST_METERED;
+    mock_network_change_notifier.mock_network_change_notifier()
+        ->SetConnectionCost(
+            net::NetworkChangeNotifier::CONNECTION_COST_UNMETERED);
+    testing::NiceMock<MockObserver> observer;
+    OnDeviceTranslationInstaller::GetInstance()->AddObserver(&observer);
+    base::RunLoop run_loop;
+    EXPECT_CALL(observer, OnLanguagePackInstallFailed(
+                              LanguagePackKey::kEn_Ja,
+                              InstallError::kMeteredConnectionBlocked))
+        .WillOnce([&run_loop]() { run_loop.Quit(); });
+    OnDeviceTranslationInstaller::GetInstance()->InstallLanguagePack(
+        LanguagePackKey::kEn_Ja);
+    run_loop.Run();
+    OnDeviceTranslationInstaller::GetInstance()->RemoveObserver(&observer);
+  }
+
+  // On an unmetered connection, ServiceError::CANCELLED still maps to kFailed.
+  current_error = update_client::ServiceError::CANCELLED;
+  cost_during_update = net::NetworkChangeNotifier::CONNECTION_COST_UNMETERED;
+  mock_network_change_notifier.mock_network_change_notifier()
+      ->SetConnectionCost(
+          net::NetworkChangeNotifier::CONNECTION_COST_UNMETERED);
+  testing::NiceMock<MockObserver> observer;
+  OnDeviceTranslationInstaller::GetInstance()->AddObserver(&observer);
+  base::RunLoop run_loop;
+  EXPECT_CALL(observer, OnLanguagePackInstallFailed(LanguagePackKey::kEn_Ja,
+                                                    InstallError::kFailed))
       .WillOnce([&run_loop]() { run_loop.Quit(); });
   OnDeviceTranslationInstaller::GetInstance()->InstallLanguagePack(
       LanguagePackKey::kEn_Ja);
@@ -748,6 +934,7 @@ TEST_F(OnDeviceTranslationInstallerTest, InstalledLanguagesWithCli) {
 }
 
 TEST_F(OnDeviceTranslationInstallerTest, InstallLanguagesWithCli) {
+  base::HistogramTester histogram_tester;
   base::test::ScopedCommandLine scoped_command_line;
   // Format: language, language, path
   // Testing En-Es and Fr-De packs however fr_de is not a supported language
@@ -772,9 +959,12 @@ TEST_F(OnDeviceTranslationInstallerTest, InstallLanguagesWithCli) {
                   ->GetLanguagePackPath(LanguagePackKey::kEn_Es)
                   .MaybeAsASCII(),
               "/path/to/en_es");
+  histogram_tester.ExpectTotalCount(
+      "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 0);
 }
 
 TEST_F(OnDeviceTranslationInstallerTest, InstallLanguagePack) {
+  base::HistogramTester histogram_tester;
   CreateFakeInstallation(install_dir_.GetPath());
   CreateFakeLanguagePackInstallation(install_dir_.GetPath(),
                                      {LanguagePackKey::kEn_Ja});
@@ -794,6 +984,8 @@ TEST_F(OnDeviceTranslationInstallerTest, InstallLanguagePack) {
   OnDeviceTranslationInstaller::GetInstance()->InstallLanguagePack(
       LanguagePackKey::kEn_Ja);
   observer.WaitForNotification();
+  histogram_tester.ExpectTotalCount(
+      "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 1);
 
   EXPECT_THAT(
       OnDeviceTranslationInstaller::GetInstance()->RegisteredLanguagePacks(),
@@ -1051,6 +1243,138 @@ TEST_F(OnDeviceTranslationInstallerTest, ProgressReporting) {
   run_loop_100.Run();
 
   OnDeviceTranslationInstaller::GetInstance()->RemoveObserver(&observer);
+}
+
+// Tests that a language pack download doesn't start when the disk is almost
+// full, and still records FreeDiskSpaceAtInstall.
+TEST_F(OnDeviceTranslationInstallerTest,
+       InstallLanguagePackFailsWithoutFreeDiskSpace) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  // More free space than any test machine has.
+  feature_list.InitAndEnableFeatureWithParameters(
+      blink::features::kTranslationAPI,
+      {{"TranslationAPILanguagePackMinFreeDiskSpaceMB", "2000000000"}});
+  EXPECT_CALL(mock_ondemand_updater_, OnDemandUpdate).Times(0);
+  testing::NiceMock<MockObserver> observer;
+  OnDeviceTranslationInstaller::GetInstance()->AddObserver(&observer);
+
+  base::RunLoop run_loop;
+  EXPECT_CALL(observer,
+              OnLanguagePackInstallFailed(LanguagePackKey::kEn_Ja,
+                                          InstallError::kNotEnoughDiskSpace))
+      .WillOnce([&run_loop]() { run_loop.Quit(); });
+  OnDeviceTranslationInstaller::GetInstance()->InstallLanguagePack(
+      LanguagePackKey::kEn_Ja);
+  run_loop.Run();
+  histogram_tester.ExpectTotalCount(
+      "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 1);
+  OnDeviceTranslationInstaller::GetInstance()->RemoveObserver(&observer);
+}
+
+// Tests that setting the minimum free-space threshold to 0 starts the download
+// without waiting on the disk-space query and still records the histogram.
+TEST_F(OnDeviceTranslationInstallerTest,
+       InstallLanguagePackRecordsFreeDiskSpaceWhenFloorDisabled) {
+  base::HistogramTester histogram_tester;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeatureWithParameters(
+      blink::features::kTranslationAPI,
+      {{"TranslationAPILanguagePackMinFreeDiskSpaceMB", "0"}});
+  CreateFakeInstallation(install_dir_.GetPath());
+  CreateFakeLanguagePackInstallation(install_dir_.GetPath(),
+                                     {LanguagePackKey::kEn_Ja});
+  EXPECT_CALL(mock_ondemand_updater_, OnDemandUpdate(_, _, _))
+      .WillOnce(base::test::RunOnceCallback<2>(update_client::Error::NONE))
+      .WillOnce(base::test::RunOnceCallback<2>(update_client::Error::NONE));
+  {
+    base::RunLoop run_loop;
+    OnDeviceTranslationInstaller::GetInstance()->Init(run_loop.QuitClosure());
+    run_loop.Run();
+  }
+  FakeObserver observer;
+  OnDeviceTranslationInstaller::GetInstance()->AddObserver(&observer);
+  auto* mock_cus = static_cast<
+      testing::NiceMock<component_updater::MockComponentUpdateService>*>(
+      TestingBrowserProcess::GetGlobal()->component_updater());
+  bool checked_during_download_start = false;
+  EXPECT_CALL(*mock_cus, GetComponentIDs())
+      .WillOnce([&histogram_tester, &checked_during_download_start]() {
+        // `DownloadLanguagePack()` runs synchronously in
+        // `OnLanguagePackOnlineChecked()` while the async disk-space reply
+        // cannot execute on this sequence yet.
+        histogram_tester.ExpectTotalCount(
+            "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 0);
+        checked_during_download_start = true;
+        return std::vector<std::string>{};
+      })
+      .WillRepeatedly(Return(std::vector<std::string>{}));
+  OnDeviceTranslationInstaller::GetInstance()->InstallLanguagePack(
+      LanguagePackKey::kEn_Ja);
+  observer.WaitForNotification();
+  task_environment_.RunUntilIdle();
+  EXPECT_TRUE(checked_during_download_start);
+  histogram_tester.ExpectTotalCount(
+      "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 1);
+  OnDeviceTranslationInstaller::GetInstance()->RemoveObserver(&observer);
+}
+
+// Tests that `CheckDownloadEligibility` reports Data Saver, metered-connection,
+// and low-disk blockers without emitting `FreeDiskSpaceAtInstall`.
+TEST_F(OnDeviceTranslationInstallerTest,
+       CheckDownloadEligibilityReportsBlockersWithoutRecordingUma) {
+  base::HistogramTester histogram_tester;
+  auto check = [](bool needs_library, bool needs_language_packs) {
+    base::test::TestFuture<std::optional<InstallError>> future;
+    OnDeviceTranslationInstaller::GetInstance()->CheckDownloadEligibility(
+        needs_library, needs_language_packs, future.GetCallback());
+    return future.Get();
+  };
+
+  // Data Saver blocks language pack downloads, not library-only downloads.
+  data_saver::OverrideIsDataSaverEnabledForTesting(true);
+  EXPECT_EQ(check(/*needs_library=*/false, /*needs_language_packs=*/true),
+            InstallError::kDataSaverEnabled);
+  EXPECT_EQ(check(/*needs_library=*/true, /*needs_language_packs=*/false),
+            std::nullopt);
+  data_saver::ResetIsDataSaverEnabledForTesting();
+
+  // Metered killswitch blocks both library and language pack downloads.
+  {
+    net::test::ScopedMockNetworkChangeNotifier mock_network_change_notifier;
+    mock_network_change_notifier.mock_network_change_notifier()
+        ->SetConnectionCost(
+            net::NetworkChangeNotifier::CONNECTION_COST_METERED);
+    base::test::ScopedFeatureList feature_list(
+        kTranslationAPIBlockDownloadsOnMeteredNetwork);
+    EXPECT_EQ(check(/*needs_library=*/true, /*needs_language_packs=*/false),
+              InstallError::kMeteredConnectionBlocked);
+    EXPECT_EQ(check(/*needs_library=*/false, /*needs_language_packs=*/true),
+              InstallError::kMeteredConnectionBlocked);
+  }
+
+  // Low disk space blocks language pack downloads without emitting install UMA.
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndEnableFeatureWithParameters(
+        blink::features::kTranslationAPI,
+        {{"TranslationAPILanguagePackMinFreeDiskSpaceMB", "2000000000"}});
+    EXPECT_EQ(check(/*needs_library=*/false, /*needs_language_packs=*/true),
+              InstallError::kNotEnoughDiskSpace);
+  }
+
+  // Adequate disk space succeeds without emitting install UMA.
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndEnableFeatureWithParameters(
+        blink::features::kTranslationAPI,
+        {{"TranslationAPILanguagePackMinFreeDiskSpaceMB", "1"}});
+    EXPECT_EQ(check(/*needs_library=*/false, /*needs_language_packs=*/true),
+              std::nullopt);
+  }
+
+  histogram_tester.ExpectTotalCount(
+      "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall", 0);
 }
 
 }  // namespace

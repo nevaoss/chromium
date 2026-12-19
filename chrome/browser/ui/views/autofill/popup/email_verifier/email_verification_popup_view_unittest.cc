@@ -12,10 +12,12 @@
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/weak_ptr.h"
+#include "base/test/test_future.h"
 #include "chrome/browser/ui/autofill/email_verifier/email_verification_popup_controller.h"
 #include "chrome/browser/ui/views/autofill/popup/email_verifier/email_verification_popup_view_impl.h"
 #include "chrome/test/base/testing_profile.h"
 #include "chrome/test/views/chrome_views_test_base.h"
+#include "components/autofill/core/browser/foundations/autofill_client.h"
 #include "components/strings/grit/components_strings.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/test/test_renderer_host.h"
@@ -25,6 +27,9 @@
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/models/image_model.h"
 #include "ui/color/color_id.h"
+#include "ui/events/event_constants.h"
+#include "ui/events/keycodes/keyboard_codes.h"
+#include "ui/events/test/event_generator.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
 #include "ui/gfx/geometry/size.h"
@@ -35,15 +40,21 @@
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/controls/button/md_text_button.h"
 #include "ui/views/controls/image_view.h"
+#include "ui/views/controls/styled_label.h"
 #include "ui/views/controls/throbber.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/test/widget_test.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
+#include "ui/views/widget/widget_utils.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
 namespace autofill {
 namespace {
+
+using EmailVerificationPermissionUiStatus =
+    AutofillClient::EmailVerificationPermissionUiStatus;
 
 class EmailVerificationPopupViewTest : public ChromeViewsTestBase {
  public:
@@ -87,7 +98,7 @@ TEST_F(EmailVerificationPopupViewTest, NoInitialButtonFocus) {
   auto view = std::make_unique<EmailVerificationPopupViewImpl>(
       controller->GetWeakPtr(), widget_.get(),
       url::Origin::Create(GURL("https://issuer.com")), gfx::Image(),
-      u"user@example.com", base::DoNothing());
+      u"user@example.com", base::DoNothing(), base::DoNothing());
 
   views::MdTextButton* cancel_button = views::AsViewClass<views::MdTextButton>(
       view->GetViewByID(static_cast<int>(
@@ -112,7 +123,7 @@ TEST_F(EmailVerificationPopupViewTest, ShowLoadingStateRealView) {
       EmailVerificationPopupViewImpl::Show(
           controller->GetWeakPtr(), widget_.get(),
           url::Origin::Create(GURL("https://example.com")), gfx::Image(),
-          u"user@example.com", base::DoNothing());
+          u"user@example.com", base::DoNothing(), base::DoNothing());
 
   ASSERT_TRUE(view);
   ASSERT_TRUE(view->confirm_button_for_testing());
@@ -147,9 +158,10 @@ TEST_F(EmailVerificationPopupViewTest, ShowLoadingStateRealView) {
 }
 
 // An `EmailVerificationPopupController::ViewFactoryForTesting` that shows a
-// real popup view in `parent_widget` and stores it in `view_out`. The
-// controller's decision callback is stored in `decision_callback_out` instead
-// of being passed to the view, so that tests can confirm the popup directly.
+// real popup view in `parent_widget` and stores it in `view_out`. If
+// `decision_callback_out` is non-null, the controller's decision callback is
+// stored there instead of being passed to the view, so that tests can confirm
+// the popup directly.
 base::WeakPtr<EmailVerificationPopupView> ShowPopupViewForTesting(
     views::Widget* parent_widget,
     base::WeakPtr<EmailVerificationPopupViewImpl>* view_out,
@@ -159,11 +171,15 @@ base::WeakPtr<EmailVerificationPopupView> ShowPopupViewForTesting(
     const url::Origin& issuer_origin,
     const gfx::Image& issuer_logo,
     const std::u16string& email,
-    base::OnceCallback<void(bool)> decision_callback) {
-  *decision_callback_out = std::move(decision_callback);
-  *view_out = EmailVerificationPopupViewImpl::Show(controller, parent_widget,
-                                                   issuer_origin, issuer_logo,
-                                                   email, base::DoNothing());
+    base::OnceCallback<void(bool)> decision_callback,
+    base::RepeatingClosure on_settings_link_clicked) {
+  if (decision_callback_out) {
+    *decision_callback_out = std::move(decision_callback);
+    decision_callback = base::DoNothing();
+  }
+  *view_out = EmailVerificationPopupViewImpl::Show(
+      controller, parent_widget, issuer_origin, issuer_logo, email,
+      std::move(decision_callback), std::move(on_settings_link_clicked));
   return *view_out;
 }
 
@@ -181,7 +197,8 @@ TEST_F(EmailVerificationPopupViewTest, IsActiveReflectsWidgetActivation) {
   controller.Show(gfx::RectF(10, 10, 100, 20) +
                       web_contents()->GetContainerBounds().OffsetFromOrigin(),
                   url::Origin::Create(GURL("https://issuer.com")), gfx::Image(),
-                  u"user@example.com", base::DoNothing());
+                  u"user@example.com", base::DoNothing(), base::DoNothing(),
+                  base::DoNothing());
   ASSERT_TRUE(view);
   EXPECT_TRUE(view->IsActive());
 
@@ -197,6 +214,60 @@ TEST_F(EmailVerificationPopupViewTest, IsActiveReflectsWidgetActivation) {
   view->GetWidget()->CloseNow();
 }
 
+// Tests that Esc dismisses the popup without declining it. The popup takes
+// focus when it's shown, so it handles Esc itself rather than relying on the
+// platform to forward the key to the browser window, which Mac doesn't do.
+TEST_F(EmailVerificationPopupViewTest, EscapeDismissesPopup) {
+  EmailVerificationPopupController controller(web_contents());
+  base::WeakPtr<EmailVerificationPopupViewImpl> view;
+  controller.set_view_factory_for_testing(
+      base::BindRepeating(&ShowPopupViewForTesting, widget_.get(), &view,
+                          /*decision_callback_out=*/nullptr));
+  base::test::TestFuture<EmailVerificationPermissionUiStatus> status;
+  controller.Show(gfx::RectF(10, 10, 100, 20) +
+                      web_contents()->GetContainerBounds().OffsetFromOrigin(),
+                  url::Origin::Create(GURL("https://issuer.com")), gfx::Image(),
+                  u"user@example.com", status.GetCallback(), base::DoNothing(),
+                  base::DoNothing());
+  ASSERT_TRUE(view);
+  views::test::WidgetDestroyedWaiter popup_destroyed(view->GetWidget());
+
+  ui::test::EventGenerator generator(GetRootWindow(view->GetWidget()));
+  generator.PressKey(ui::VKEY_ESCAPE, ui::EF_NONE);
+
+  EXPECT_EQ(status.Get(), EmailVerificationPermissionUiStatus::kUserAborted);
+  // The popup's widget closes asynchronously. Wait for it, so that it doesn't
+  // outlive its parent widget.
+  popup_destroyed.Wait();
+}
+
+// Tests that Esc doesn't dismiss the popup while it's loading, like the other
+// dismissals, so that the verification in progress keeps its spinner.
+TEST_F(EmailVerificationPopupViewTest, EscapeIgnoredWhileLoading) {
+  EmailVerificationPopupController controller(web_contents());
+  base::WeakPtr<EmailVerificationPopupViewImpl> view;
+  base::OnceCallback<void(bool)> decision_callback;
+  controller.set_view_factory_for_testing(base::BindRepeating(
+      &ShowPopupViewForTesting, widget_.get(), &view, &decision_callback));
+  controller.Show(gfx::RectF(10, 10, 100, 20) +
+                      web_contents()->GetContainerBounds().OffsetFromOrigin(),
+                  url::Origin::Create(GURL("https://issuer.com")), gfx::Image(),
+                  u"user@example.com", base::DoNothing(), base::DoNothing(),
+                  base::DoNothing());
+  ASSERT_TRUE(view);
+  std::move(decision_callback).Run(/*confirmed=*/true);
+  ASSERT_TRUE(controller.is_loading());
+  ASSERT_TRUE(view->IsActive());
+
+  ui::test::EventGenerator generator(GetRootWindow(view->GetWidget()));
+  generator.PressKey(ui::VKEY_ESCAPE, ui::EF_NONE);
+
+  ASSERT_TRUE(view);
+  EXPECT_TRUE(controller.is_loading());
+
+  view->GetWidget()->CloseNow();
+}
+
 // Tests that the issuer logo is shown in the 20 DIP headline icon, and that a
 // 40px logo provides a full-resolution 2x representation instead of being
 // upscaled from 1x.
@@ -206,7 +277,8 @@ TEST_F(EmailVerificationPopupViewTest, ShowsIssuerLogo) {
   auto view = std::make_unique<EmailVerificationPopupViewImpl>(
       controller->GetWeakPtr(), widget_.get(),
       url::Origin::Create(GURL("https://accounts.issuer.com")),
-      gfx::test::CreateImage(40, 40), u"user@example.com", base::DoNothing());
+      gfx::test::CreateImage(40, 40), u"user@example.com", base::DoNothing(),
+      base::DoNothing());
 
   ASSERT_TRUE(view->icon_view_for_testing());
   const ui::ImageModel& image_model =
@@ -225,7 +297,7 @@ TEST_F(EmailVerificationPopupViewTest, ShowsGenericIconWithoutLogo) {
   auto view = std::make_unique<EmailVerificationPopupViewImpl>(
       controller->GetWeakPtr(), widget_.get(),
       url::Origin::Create(GURL("https://accounts.issuer.com")), gfx::Image(),
-      u"user@example.com", base::DoNothing());
+      u"user@example.com", base::DoNothing(), base::DoNothing());
 
   ASSERT_TRUE(view->icon_view_for_testing());
   EXPECT_TRUE(view->icon_view_for_testing()->GetImageModel().IsVectorIcon());
@@ -238,7 +310,8 @@ TEST_F(EmailVerificationPopupViewTest, ShowsGenericIconForNonSquareLogo) {
   auto view = std::make_unique<EmailVerificationPopupViewImpl>(
       controller->GetWeakPtr(), widget_.get(),
       url::Origin::Create(GURL("https://accounts.issuer.com")),
-      gfx::test::CreateImage(40, 20), u"user@example.com", base::DoNothing());
+      gfx::test::CreateImage(40, 20), u"user@example.com", base::DoNothing(),
+      base::DoNothing());
 
   ASSERT_TRUE(view->icon_view_for_testing());
   EXPECT_TRUE(view->icon_view_for_testing()->GetImageModel().IsVectorIcon());
@@ -252,7 +325,8 @@ TEST_F(EmailVerificationPopupViewTest, ShowsGenericIconForUndersizedLogo) {
   auto view = std::make_unique<EmailVerificationPopupViewImpl>(
       controller->GetWeakPtr(), widget_.get(),
       url::Origin::Create(GURL("https://accounts.issuer.com")),
-      gfx::test::CreateImage(16, 16), u"user@example.com", base::DoNothing());
+      gfx::test::CreateImage(16, 16), u"user@example.com", base::DoNothing(),
+      base::DoNothing());
 
   ASSERT_TRUE(view->icon_view_for_testing());
   EXPECT_TRUE(view->icon_view_for_testing()->GetImageModel().IsVectorIcon());
@@ -267,7 +341,7 @@ TEST_F(EmailVerificationPopupViewTest, ShowsGenericIconForOversizedLogo) {
       controller->GetWeakPtr(), widget_.get(),
       url::Origin::Create(GURL("https://accounts.issuer.com")),
       gfx::test::CreateImage(1025, 1025), u"user@example.com",
-      base::DoNothing());
+      base::DoNothing(), base::DoNothing());
 
   ASSERT_TRUE(view->icon_view_for_testing());
   EXPECT_TRUE(view->icon_view_for_testing()->GetImageModel().IsVectorIcon());
@@ -282,7 +356,8 @@ TEST_F(EmailVerificationPopupViewTest, IconSizedIssuerLogoIsNotUnscaled) {
   auto view = std::make_unique<EmailVerificationPopupViewImpl>(
       controller->GetWeakPtr(), widget_.get(),
       url::Origin::Create(GURL("https://accounts.issuer.com")),
-      gfx::test::CreateImage(20, 20), u"user@example.com", base::DoNothing());
+      gfx::test::CreateImage(20, 20), u"user@example.com", base::DoNothing(),
+      base::DoNothing());
 
   ASSERT_TRUE(view->icon_view_for_testing());
   const ui::ImageModel& image_model =
@@ -290,6 +365,28 @@ TEST_F(EmailVerificationPopupViewTest, IconSizedIssuerLogoIsNotUnscaled) {
   ASSERT_TRUE(image_model.IsImage());
   EXPECT_FALSE(
       image_model.GetImage().AsImageSkia().GetRepresentation(2.0f).unscaled());
+}
+
+// Tests that the description renders the formatted prompt body in a
+// `StyledLabel`.
+TEST_F(EmailVerificationPopupViewTest, FormatsDescriptionWithStyledLabel) {
+  auto controller =
+      std::make_unique<EmailVerificationPopupController>(web_contents());
+  base::WeakPtr<EmailVerificationPopupViewImpl> view =
+      EmailVerificationPopupViewImpl::Show(
+          controller->GetWeakPtr(), widget_.get(),
+          url::Origin::Create(GURL("https://accounts.issuer.com")),
+          gfx::Image(), u"user@example.com", base::DoNothing(),
+          base::DoNothing());
+  ASSERT_TRUE(view);
+
+  views::StyledLabel* description_label = view->description_label_for_testing();
+  ASSERT_NE(description_label, nullptr);
+  EXPECT_EQ(description_label->GetText(),
+            l10n_util::GetStringFUTF16(IDS_AUTOFILL_EMAIL_VERIFIER_PROMPT_BODY,
+                                       u"issuer.com", u"user@example.com"));
+
+  view->GetWidget()->CloseNow();
 }
 
 }  // namespace

@@ -221,7 +221,6 @@ void InstallUpdaterAndApp(UpdaterScope scope,
                           const std::string& child_window_text_to_find,
                           bool always_launch_cmd,
                           bool verify_app_logo_loaded,
-                          bool expect_success,
                           bool wait_for_the_installer,
                           int expected_exit_code,
                           const base::ListValue& additional_switches,
@@ -601,6 +600,13 @@ void InstallApp(UpdaterScope scope,
 
 void UninstallApp(UpdaterScope scope, const std::string& app_id);
 
+// Windows only. Runs an offline install of a test app whose installer reports
+// `installer_result` and `installer_error`. Expects the install to exit with
+// `kErrorOk` if `installer_result` is `InstallerApiResult::kSuccess`, else with
+// `installer_error` if it isn't 0, else with
+// `kErrorApplicationInstallerFailed`. `installer_result` must be an
+// `InstallerApiResult` other than `kExitCode`, and must be `kSuccess` unless
+// `is_silent_install`. `installer_error` must not be a reboot code.
 void RunOfflineInstall(UpdaterScope scope,
                        bool is_legacy_install,
                        bool is_silent_install,
@@ -622,9 +628,8 @@ void RunMockOfflineMetaInstall(UpdaterScope scope,
                                bool is_silent_install,
                                const std::string& platform,
                                const std::string& installer_text,
-                               const bool always_launch_cmd,
-                               const int expected_exit_code,
-                               bool expect_success);
+                               bool always_launch_cmd,
+                               int expected_exit_code);
 
 base::CommandLine MakeElevated(base::CommandLine command_line);
 

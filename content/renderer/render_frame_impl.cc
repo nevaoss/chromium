@@ -65,7 +65,6 @@
 #include "content/common/frame.mojom.h"
 #include "content/common/frame_messages.mojom.h"
 #include "content/common/lazy_shared_url_loader_factory.h"
-#include "content/common/main_frame_counter.h"
 #include "content/common/navigation_client.mojom.h"
 #include "content/common/navigation_params_utils.h"
 #include "content/common/renderer_host.mojom.h"
@@ -2007,10 +2006,6 @@ RenderFrameImpl::~RenderFrameImpl() {
 
   web_media_stream_device_observer_.reset();
 
-  if (initialized_ && is_main_frame_) {
-    MainFrameCounter::DecrementCount();
-  }
-
   tracing::TrackNameRecorder::GetInstance()->RemoveProcessLabel(
       process_label_id_);
   agent_scheduling_group_->RemoveFrameRoute(frame_token_);
@@ -2019,9 +2014,6 @@ RenderFrameImpl::~RenderFrameImpl() {
 void RenderFrameImpl::Initialize(blink::WebFrame* parent) {
   initialized_ = true;
   is_main_frame_ = !parent;
-  if (is_main_frame_) {
-    MainFrameCounter::IncrementCount();
-  }
 
   TRACE_EVENT1("navigation,rail", "RenderFrameImpl::Initialize", "frame_token",
                frame_token_);
@@ -3948,6 +3940,13 @@ void RenderFrameImpl::DidCommitNavigation(
 
     render_accessibility_manager_->CloseConnection();
   }
+
+  // Drop the old document's `KeySystemSupport` connection. This is needed even
+  // when `BrowserInterfaceBroker` is reused (e.g. navigating from the initial
+  // empty document to a same-origin document), since browser-side
+  // `KeySystemSupportImpl` (`DocumentUserData`) is destroyed on every
+  // cross-document commit.
+  media_factory_.ResetKeySystemSupport();
 
   // Notify the MediaPermissionDispatcher that its connection will be closed
   // due to a navigation to a different document.
@@ -6626,6 +6625,10 @@ url::Origin RenderFrameImpl::GetSecurityOriginOfTopFrame() {
 
 base::WeakPtr<media::DecoderFactory> RenderFrameImpl::GetMediaDecoderFactory() {
   return media_factory_.GetDecoderFactory();
+}
+
+media::mojom::KeySystemSupport* RenderFrameImpl::BindKeySystemSupport() {
+  return media_factory_.BindKeySystemSupport();
 }
 
 gfx::Rect RenderFrameImpl::ConvertViewportToWindow(const gfx::Rect& rect) {

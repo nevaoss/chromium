@@ -26,10 +26,9 @@ import static com.google.common.truth.Truth.assertThat;
 
 import static org.hamcrest.Matchers.allOf;
 import static org.hamcrest.Matchers.anyOf;
-import static org.hamcrest.Matchers.greaterThan;
-import static org.hamcrest.Matchers.is;
 import static org.hamcrest.Matchers.not;
 import static org.junit.Assert.assertTrue;
+import static org.junit.Assume.assumeTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -60,10 +59,6 @@ import androidx.annotation.IdRes;
 import androidx.annotation.Nullable;
 import androidx.browser.customtabs.CustomTabsIntent;
 import androidx.test.espresso.Espresso;
-import androidx.test.espresso.ViewAction;
-import androidx.test.espresso.action.GeneralSwipeAction;
-import androidx.test.espresso.action.Press;
-import androidx.test.espresso.action.Swipe;
 import androidx.test.espresso.intent.rule.IntentsRule;
 import androidx.test.filters.LargeTest;
 import androidx.test.filters.MediumTest;
@@ -93,7 +88,6 @@ import org.chromium.base.test.params.ParameterSet;
 import org.chromium.base.test.params.ParameterizedRunner;
 import org.chromium.base.test.transit.ViewPresence;
 import org.chromium.base.test.util.Batch;
-import org.chromium.base.test.util.Criteria;
 import org.chromium.base.test.util.CriteriaHelper;
 import org.chromium.base.test.util.DisabledTest;
 import org.chromium.base.test.util.Features.DisableFeatures;
@@ -103,6 +97,8 @@ import org.chromium.base.test.util.Restriction;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
 import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
+import org.chromium.chrome.browser.profiles.FakeProfileAttributesStorage;
+import org.chromium.chrome.browser.profiles.ProfileAttributesStorage;
 import org.chromium.chrome.browser.signin.services.AccountPreviewDataService;
 import org.chromium.chrome.browser.signin.services.AccountPreviewPreference;
 import org.chromium.chrome.browser.signin.services.SigninFlowTimestampsLogger.FlowVariant;
@@ -132,6 +128,7 @@ import org.chromium.components.signin.test.util.SigninMatchers;
 import org.chromium.components.signin.test.util.TestAccounts;
 import org.chromium.components.sync.DataType;
 import org.chromium.components.sync.protocol.SyncEnums;
+import org.chromium.content_public.browser.test.util.TouchCommon;
 import org.chromium.google_apis.gaia.CoreAccountId;
 import org.chromium.ui.base.DeviceFormFactor;
 
@@ -139,6 +136,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.stream.Collectors;
 
 /**
  * Tests account picker bottom sheet of the web signin flow.
@@ -211,6 +209,7 @@ public class AccountPickerBottomSheetTest {
     private final boolean mIsIdentityManagerSourceOfAccounts;
     private final AtomicReference<Boolean> mIsNextSigninSuccessful = new AtomicReference<>(true);
     private WebPageStation mPage;
+    private FakeProfileAttributesStorage mProfileAttributesStorage;
     private AccountPickerBottomSheetCoordinator mCoordinator;
     private SigninTestUtil.CustomDeviceLockActivityLauncher mDeviceLockActivityLauncher;
     private boolean mIsAccountManaged;
@@ -226,6 +225,9 @@ public class AccountPickerBottomSheetTest {
                 SigninFeatures.MAKE_IDENTITY_MANAGER_SOURCE_OF_ACCOUNTS_PART2,
                 mIsIdentityManagerSourceOfAccounts);
         mPage = mActivityTestRule.startOnBlankPage();
+        mProfileAttributesStorage =
+                ThreadUtils.runOnUiThreadBlocking(FakeProfileAttributesStorage::new);
+        ProfileAttributesStorage.setInstanceForTesting(mProfileAttributesStorage);
         mAutoTestRule.setIsAutomotive(false);
         mSigninAccessPoint = SigninAccessPoint.WEB_SIGNIN;
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
@@ -1018,6 +1020,56 @@ public class AccountPickerBottomSheetTest {
         buildAndShowBottomSheet(AccountPickerLaunchMode.DEFAULT);
 
         mAccountManagerTestRule.removeAccount(TestAccounts.ACCOUNT1.getId());
+
+        checkCollapsedAccountListForWebSignin(TestAccounts.TEST_ACCOUNT_NO_NAME);
+    }
+
+    @Test
+    @MediumTest
+    @EnableFeatures(ChromeFeatureList.ANDROID_MULTIPROFILE)
+    public void testAccountOfOtherProfileIsNotSelectedByDefault() {
+        assumeTrue(mIsIdentityManagerSourceOfAccounts);
+        setPrimaryAccountsOfProfiles(TestAccounts.ACCOUNT1);
+
+        buildAndShowBottomSheet(AccountPickerLaunchMode.DEFAULT);
+
+        checkCollapsedAccountListForWebSignin(TestAccounts.TEST_ACCOUNT_NO_NAME);
+    }
+
+    @Test
+    @MediumTest
+    @EnableFeatures(ChromeFeatureList.ANDROID_MULTIPROFILE)
+    public void testSelectedAccountSignedInToOtherProfileOnCollapsedSheet() {
+        assumeTrue(mIsIdentityManagerSourceOfAccounts);
+        buildAndShowBottomSheet(AccountPickerLaunchMode.DEFAULT);
+        checkCollapsedAccountListForWebSignin(TestAccounts.ACCOUNT1);
+
+        setPrimaryAccountsOfProfiles(TestAccounts.ACCOUNT1);
+
+        checkCollapsedAccountListForWebSignin(TestAccounts.TEST_ACCOUNT_NO_NAME);
+    }
+
+    @Test
+    @MediumTest
+    @EnableFeatures(ChromeFeatureList.ANDROID_MULTIPROFILE)
+    public void testZeroAccountWhenAllAccountsAreSignedInToOtherProfiles() {
+        assumeTrue(mIsIdentityManagerSourceOfAccounts);
+        buildAndShowBottomSheet(AccountPickerLaunchMode.DEFAULT);
+
+        setPrimaryAccountsOfProfiles(TestAccounts.ACCOUNT1, TestAccounts.TEST_ACCOUNT_NO_NAME);
+
+        checkZeroAccountBottomSheet();
+    }
+
+    @Test
+    @MediumTest
+    @EnableFeatures(ChromeFeatureList.ANDROID_MULTIPROFILE)
+    public void testRequestedAccountSignedInToOtherProfileIsIgnored() {
+        assumeTrue(mIsIdentityManagerSourceOfAccounts);
+        setPrimaryAccountsOfProfiles(TestAccounts.ACCOUNT1);
+
+        buildAndShowBottomSheetForAccount(
+                AccountPickerLaunchMode.DEFAULT, TestAccounts.ACCOUNT1.getId());
 
         checkCollapsedAccountListForWebSignin(TestAccounts.TEST_ACCOUNT_NO_NAME);
     }
@@ -2076,7 +2128,6 @@ public class AccountPickerBottomSheetTest {
 
     @Test
     @MediumTest
-    @DisabledTest(message = "https://crbug.com/580876710")
     public void testExpandedSheet_scrollsAccountListInsteadOfSheet() {
         // Add enough accounts so that the expanded account list doesn't fit in the bottom sheet.
         for (int i = 0; i < 20; i++) {
@@ -2089,14 +2140,17 @@ public class AccountPickerBottomSheetTest {
         }
         buildAndShowCollapsedThenExpandedBottomSheet();
         BottomSheetController controller = getBottomSheetController();
-        View scrollView =
-                mCoordinator
-                        .getBottomSheetViewForTesting()
-                        .findViewById(R.id.account_picker_expanded_scroll_view);
-        // Wait for the sheet to settle at its max position after expanding the account list.
+        View bottomSheetView = mCoordinator.getBottomSheetViewForTesting();
+        View scrollView = bottomSheetView.findViewById(R.id.account_picker_expanded_scroll_view);
+        View accountList = scrollView.findViewById(R.id.account_picker_account_list);
+        // Wait for the expanded account list to lay out as scrollable and for the sheet to settle
+        // at its max position.
         CriteriaHelper.pollUiThread(
                 () ->
                         scrollView.isShown()
+                                && !bottomSheetView.isLayoutRequested()
+                                && (scrollView.canScrollVertically(1)
+                                        || accountList.canScrollVertically(1))
                                 && controller.getSheetState() == SheetState.FULL
                                 && controller.getCurrentOffset() == controller.getMaxOffset());
         BottomSheetContent content =
@@ -2106,31 +2160,21 @@ public class AccountPickerBottomSheetTest {
         int maxOffset = ThreadUtils.runOnUiThreadBlocking(controller::getMaxOffset);
 
         // Scroll the account list down.
-        onView(withId(R.id.account_picker_expanded_scroll_view))
-                .perform(swipeOnAccountList(/* scrollDown= */ true));
-        // Wait for the fling to finish.
-        AtomicInteger offsetAfterScrollingDown = new AtomicInteger();
-        CriteriaHelper.pollUiThread(
-                () -> {
-                    int offset = content.getVerticalScrollOffset();
-                    int previousOffset = offsetAfterScrollingDown.getAndSet(offset);
-                    Criteria.checkThat(
-                            "The content should have scrolled down.", offset, greaterThan(0));
-                    Criteria.checkThat(
-                            "The content is still scrolling.", offset, is(previousOffset));
-                });
+        scrollAccountList(/* scrollDown= */ true);
+        int offsetAfterScrollingDown =
+                ThreadUtils.runOnUiThreadBlocking(content::getVerticalScrollOffset);
+        assertThat(offsetAfterScrollingDown).isGreaterThan(0);
         @SheetState int sheetState = ThreadUtils.runOnUiThreadBlocking(controller::getSheetState);
-        Assert.assertEquals(sheetState, SheetState.FULL);
+        Assert.assertEquals(SheetState.FULL, sheetState);
 
         // Scroll the account list back up. The gesture should be consumed by the account list
         // instead of dragging the bottom sheet down.
-        onView(withId(R.id.account_picker_expanded_scroll_view))
-                .perform(swipeOnAccountList(/* scrollDown= */ false));
+        scrollAccountList(/* scrollDown= */ false);
 
-        CriteriaHelper.pollUiThread(
-                () -> content.getVerticalScrollOffset() < offsetAfterScrollingDown.get());
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
+                    assertThat(content.getVerticalScrollOffset())
+                            .isLessThan(offsetAfterScrollingDown);
                     assertTrue(controller.isSheetOpen());
                     Assert.assertEquals(SheetState.FULL, controller.getSheetState());
                     Assert.assertEquals(maxOffset, controller.getCurrentOffset());
@@ -2138,28 +2182,29 @@ public class AccountPickerBottomSheetTest {
         verify(mAccountPickerDelegateMock, never()).onSignInCancel();
     }
 
-    private static ViewAction swipeOnAccountList(boolean scrollDown) {
-        return new GeneralSwipeAction(
-                Swipe.FAST,
-                view -> getAccountListSwipeCoordinates(view, /* isStart= */ true, scrollDown),
-                view -> getAccountListSwipeCoordinates(view, /* isStart= */ false, scrollDown),
-                Press.FINGER);
-    }
-
-    private static float[] getAccountListSwipeCoordinates(
-            View scrollView, boolean isStart, boolean scrollDown) {
-        View accountList = scrollView.findViewById(R.id.account_picker_account_list);
+    private void scrollAccountList(boolean scrollDown) {
         Rect visibleRect = new Rect();
-        accountList.getLocalVisibleRect(visibleRect);
-        int[] location = new int[2];
-        accountList.getLocationOnScreen(location);
-        float x = location[0] + visibleRect.exactCenterX();
-        float centerY = location[1] + visibleRect.exactCenterY();
-        if (isStart) {
-            return new float[] {x, centerY};
-        }
+        int[] rootLocation = new int[2];
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    View bottomSheetView = mCoordinator.getBottomSheetViewForTesting();
+                    View accountList =
+                            bottomSheetView.findViewById(R.id.account_picker_account_list);
+                    assertTrue(accountList.getGlobalVisibleRect(visibleRect));
+                    bottomSheetView.getRootView().getLocationOnScreen(rootLocation);
+                });
+        float x = rootLocation[0] + visibleRect.exactCenterX();
+        float centerY = rootLocation[1] + visibleRect.exactCenterY();
         float distance = visibleRect.height() / 3f;
-        return new float[] {x, scrollDown ? centerY - distance : centerY + distance};
+        float endY = scrollDown ? centerY - distance : centerY + distance;
+        TouchCommon.performDragNoFling(
+                mActivityTestRule.getActivity(),
+                /* fromX= */ x,
+                /* toX= */ x,
+                /* fromY= */ centerY,
+                /* toY= */ endY,
+                /* stepCount= */ 10,
+                /* duration= */ 250);
     }
 
     private void clickContinueButton(View bottomSheetView) {
@@ -2242,6 +2287,13 @@ public class AccountPickerBottomSheetTest {
         onView(withId(R.id.account_picker_account_list)).check(matches(not(isDisplayed())));
         onView(withId(R.id.account_picker_selected_account)).check(matches(not(isDisplayed())));
         onView(withId(R.id.account_picker_dismiss_button)).check(matches(not(isDisplayed())));
+    }
+
+    private void setPrimaryAccountsOfProfiles(AccountInfo... accounts) {
+        List<CoreAccountId> accountIds =
+                Arrays.stream(accounts).map(AccountInfo::getId).collect(Collectors.toList());
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> mProfileAttributesStorage.setPrimaryAccountIds(accountIds));
     }
 
     private static void checkZeroAccountBottomSheet() {

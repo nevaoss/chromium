@@ -22,9 +22,7 @@ class StatusViewBinder implements ViewBinder<PropertyModel, StatusView, Property
 
     @Override
     public void bind(PropertyModel model, StatusView view, PropertyKey propertyKey) {
-        if (propertyKey == StatusProperties.ALPHA) {
-            view.setAlpha(model.get(StatusProperties.ALPHA));
-        } else if (propertyKey == StatusProperties.ANIMATIONS_ENABLED) {
+        if (propertyKey == StatusProperties.ANIMATIONS_ENABLED) {
             view.setAnimationsEnabled(model.get(StatusProperties.ANIMATIONS_ENABLED));
         } else if (propertyKey == StatusProperties.RESOURCE_PROVIDER) {
             view.setResourceProvider(model.get(StatusProperties.RESOURCE_PROVIDER));
@@ -54,7 +52,8 @@ class StatusViewBinder implements ViewBinder<PropertyModel, StatusView, Property
                 return;
             }
             view.setStatusIconResources(
-                    res.getDrawable(view.getContext()),
+                    res.getDrawable(
+                            view.getContext(), model.get(StatusProperties.RESOURCE_PROVIDER)),
                     res.getTransitionType(),
                     res.getAnimationFinishedCallback());
         } else if (propertyKey == StatusProperties.STATUS_VIEW_BACKGROUND) {

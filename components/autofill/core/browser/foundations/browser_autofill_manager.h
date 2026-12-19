@@ -402,7 +402,9 @@ class BrowserAutofillManager : public AutofillManager {
       const FormData& form,
       const FieldGlobalId& field_id,
       const std::u16string& old_value) override;
-  void OnLoadedServerPredictionsImpl(
+  void OnFieldTypesDeterminedImpl(base::span<const FormGlobalId> forms,
+                                  FieldTypeSource source) override;
+  void HandleLoadedServerPredictionsForAutofillAi(
       base::span<const raw_ref<FormStructure>> forms) override;
   void OnDidDetectJavaScriptAutofillImpl(
       const FormData& form,
@@ -445,6 +447,12 @@ class BrowserAutofillManager : public AutofillManager {
   // Updates event loggers with information about data stored for Autofill. Some
   // loggers require a form of interest, and `form` specifies that.
   void UpdateLoggersReadinessData(const FormStructure* form);
+
+  // Clones the cached `FormStructure` matching `form.global_id()` and updates
+  // it with `form`'s latest field data, preserving query-time form signatures.
+  // Returns `nullptr` if `form` is not in the cache.
+  std::unique_ptr<FormStructure> CloneAndUpdateCachedForm(
+      const FormData& form) const;
 
   // Creates a FormStructure using the FormData received from the renderer. Will
   // return an empty scoped_ptr if the data should not be processed for upload
@@ -676,15 +684,6 @@ class BrowserAutofillManager : public AutofillManager {
                                const AutofillProfile& filled_profile,
                                AutofillTriggerSource trigger_source,
                                bool is_refill);
-
-  // Updates Autofill Ai's model cache after server predictions were loaded.
-  void HandleLoadedServerPredictionsForAutofillAi(
-      base::span<const raw_ref<FormStructure>> forms);
-
-  // Retrieves the Autofill AI predictions for `form` in `cache` and adds them
-  // to `form`'s fields, then runs rationalization and sectioning.
-  void AddCachedAutofillAiPredictions(const AutofillAiModelCache& cache,
-                                      FormStructure& form);
 
   // Calls `OnDidIdentifyForms()` on all appropriate form event loggers,
   // depending on the form types of the `form_structure`.

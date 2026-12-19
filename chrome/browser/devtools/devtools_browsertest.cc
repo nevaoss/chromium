@@ -78,6 +78,8 @@
 #include "chrome/browser/ui/browser_commands.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_profile.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_paths.h"
 #include "chrome/common/chrome_paths_internal.h"
@@ -182,8 +184,6 @@
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/contents_container_view.h"
-#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_profile.h"
-#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "ui/views/controls/webview/webview.h"
 #include "ui/views/widget/any_widget_observer.h"
@@ -5525,6 +5525,32 @@ class DevToolsFetchTest : public DevToolsTest {
     WebContents* wc = DevToolsWindowTesting::Get(window_)->main_web_contents();
     return Fetch(wc, url);
   }
+
+  void ExpectThemeColorsCssAccess(WebContents* wc) {
+    // Theme colors should be accessible by devtools.
+    EXPECT_EQ(true, content::EvalJs(wc, R"(
+      new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'devtools://theme/colors.css?sets=ui,chrome';
+        link.onload = () => resolve(true);
+        link.onerror = () => resolve(false);
+        document.body.appendChild(link);
+      });
+    )"));
+
+    // By contrast, other resources should not be.
+    EXPECT_EQ(false, content::EvalJs(wc, R"(
+      new Promise((resolve) => {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'devtools://theme/IDR_SETTINGS_FAVICON';
+        link.onload = () => resolve(true);
+        link.onerror = () => resolve(false);
+        document.body.appendChild(link);
+      });
+    )"));
+  }
 };
 
 }  // namespace
@@ -5592,40 +5618,36 @@ IN_PROC_BROWSER_TEST_F(DevToolsFetchTest,
   CloseDevToolsWindow();
 }
 
-// These tests exercise that the devtools windows can access theme colors, but
-// the ThemeSource is not yet included on android builds. As such, exclude
-// these tests on android builds.
-#if !BUILDFLAG(IS_ANDROID)
 // Tests that devtools *is* allowed to fetch theme colors.
 IN_PROC_BROWSER_TEST_F(DevToolsFetchTest, DevToolsThemeColorsCssAllowed) {
   OpenDevToolsWindow("about:blank", true);
-  WebContents* wc = DevToolsWindowTesting::Get(window_)->main_web_contents();
-
-  // Theme colors should be accessible by devtools.
-  EXPECT_EQ(true, content::EvalJs(wc, R"(
-    new Promise((resolve) => {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = 'devtools://theme/colors.css?sets=ui,chrome';
-      link.onload = () => resolve(true);
-      link.onerror = () => resolve(false);
-      document.body.appendChild(link);
-    });
-  )"));
-
-  // By contrast, other resources should not be.
-  EXPECT_EQ(false, content::EvalJs(wc, R"(
-    new Promise((resolve) => {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = 'devtools://theme/IDR_SETTINGS_FAVICON';
-      link.onload = () => resolve(true);
-      link.onerror = () => resolve(false);
-      document.body.appendChild(link);
-    });
-  )"));
-
+  ExpectThemeColorsCssAccess(
+      DevToolsWindowTesting::Get(window_)->main_web_contents());
   CloseDevToolsWindow();
+}
+
+// Tests that devtools can fetch theme colors on a fresh primary OTR profile.
+IN_PROC_BROWSER_TEST_F(DevToolsFetchTest,
+                       DevToolsThemeColorsCssAllowedOffTheRecord) {
+  Profile* otr_profile =
+      chrome_test_utils::GetProfile(this)->GetPrimaryOTRProfile(
+          /*create_if_needed=*/true);
+  std::unique_ptr<content::WebContents> otr_contents =
+      content::WebContents::Create(
+          content::WebContents::CreateParams(otr_profile));
+  ASSERT_TRUE(content::NavigateToURL(otr_contents.get(), GURL("about:blank")));
+
+  DevToolsWindow::OpenDevToolsWindow(otr_contents.get(),
+                                     DevToolsOpenedByAction::kUnknown);
+  DevToolsWindow* window =
+      DevToolsWindow::GetInstanceForInspectedWebContents(otr_contents.get());
+  ASSERT_TRUE(window);
+  WebContents* frontend =
+      DevToolsWindowTesting::Get(window)->main_web_contents();
+  EXPECT_EQ(otr_profile, frontend->GetBrowserContext());
+  ASSERT_TRUE(content::WaitForLoadStop(frontend));
+  ExpectThemeColorsCssAccess(frontend);
+  DevToolsWindowTesting::CloseDevToolsWindowSync(window);
 }
 
 namespace {
@@ -5674,7 +5696,6 @@ IN_PROC_BROWSER_TEST_F(DevToolsTest, NoFailedResourceLoadsOnStartup) {
 
   CloseDevToolsWindow();
 }
-#endif  // !BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_F(DevToolsTest, HostBindingsSyncIntegration) {
   // Smoke test to make sure that `registerPreference` works from JavaScript.
@@ -6990,8 +7011,7 @@ IN_PROC_BROWSER_TEST_F(DevToolsTest,
   )"));
 }
 
-#if !BUILDFLAG(IS_ANDROID)
-class DevToolsTopChromeWebUITest : public InProcessBrowserTest {
+class DevToolsTopChromeWebUITest : public PlatformBrowserTest {
  public:
   DevToolsTopChromeWebUITest() {
     feature_list_.InitWithFeatures({features::kTopChromeWebUISharedRenderer,
@@ -7009,7 +7029,8 @@ class DevToolsTopChromeWebUITest : public InProcessBrowserTest {
 IN_PROC_BROWSER_TEST_F(DevToolsTopChromeWebUITest, OpensDevToolsInUserProfile) {
   std::unique_ptr<content::WebContents> contents = content::WebContents::Create(
       content::WebContents::CreateParams(webui::GetTopChromeWebUIProfile()));
-  webui::SetUserProfile(contents.get(), browser()->GetProfile());
+  Profile* user_profile = chrome_test_utils::GetProfile(this);
+  webui::SetUserProfile(contents.get(), user_profile);
   DevToolsWindow::OpenDevToolsWindow(contents.get(),
                                      DevToolsOpenedByAction::kUnknown);
   DevToolsWindow* window =
@@ -7017,11 +7038,12 @@ IN_PROC_BROWSER_TEST_F(DevToolsTopChromeWebUITest, OpensDevToolsInUserProfile) {
   ASSERT_TRUE(window);
   content::WebContents* frontend =
       DevToolsWindowTesting::Get(window)->main_web_contents();
-  EXPECT_EQ(browser()->GetProfile(), frontend->GetBrowserContext());
+  EXPECT_EQ(user_profile, frontend->GetBrowserContext());
   EXPECT_TRUE(content::WaitForLoadStop(frontend));
   DevToolsWindowTesting::CloseDevToolsWindowSync(window);
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 // When debugging Top Chrome WebUIs, chrome://inspect lists a WebContents in
 // TopChromeWebUIProfile only in the user profile of the WebContents.
 IN_PROC_BROWSER_TEST_F(DevToolsTopChromeWebUITest, ListsTargetInUserProfile) {
