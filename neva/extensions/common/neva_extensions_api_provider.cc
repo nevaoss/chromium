@@ -30,23 +30,24 @@ namespace neva {
 NevaExtensionsAPIProvider::NevaExtensionsAPIProvider() {}
 NevaExtensionsAPIProvider::~NevaExtensionsAPIProvider() = default;
 
-void NevaExtensionsAPIProvider::AddAPIFeatures(
-    extensions::FeatureProvider* provider) {
-  AddNevaAPIFeatures(provider);
+extensions::StaticFeatureTable NevaExtensionsAPIProvider::GetAPIFeatures() const {
+  return extensions::GetNevaAPIFeatures();
 }
 
-void NevaExtensionsAPIProvider::AddManifestFeatures(
-    extensions::FeatureProvider* provider) {
-  AddNevaManifestFeatures(provider);
+extensions::StaticFeatureTable
+NevaExtensionsAPIProvider::GetManifestFeatures() const {
+  return extensions::GetNevaManifestFeatures();
 }
 
-void NevaExtensionsAPIProvider::AddPermissionFeatures(
-    extensions::FeatureProvider* provider) {
-  AddNevaPermissionFeatures(provider);
+extensions::StaticFeatureTable
+NevaExtensionsAPIProvider::GetPermissionFeatures() const {
+  return extensions::GetNevaPermissionFeatures();
 }
 
-void NevaExtensionsAPIProvider::AddBehaviorFeatures(
-    extensions::FeatureProvider* provider) {}
+extensions::StaticFeatureTable
+NevaExtensionsAPIProvider::GetBehaviorFeatures() const {
+  return extensions::StaticFeatureTable();
+}
 
 void NevaExtensionsAPIProvider::AddAPIJSONSources(
     extensions::JSONFeatureProviderSource* json_source) {}
