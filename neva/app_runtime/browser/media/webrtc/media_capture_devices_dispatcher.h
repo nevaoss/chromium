@@ -88,7 +88,7 @@ class MediaCaptureDevicesDispatcher
                                  int page_request_id,
                                  blink::mojom::MediaStreamType stream_type,
                                  bool is_secure) override;
-  void OnCreatingAudioStream(int render_process_id,
+  void OnCreatingAudioStream(content::ChildProcessId render_process_id,
                              int render_frame_id) override {}
   void OnAudioCaptureDevicesChanged() override {}
   void OnVideoCaptureDevicesChanged() override {}
