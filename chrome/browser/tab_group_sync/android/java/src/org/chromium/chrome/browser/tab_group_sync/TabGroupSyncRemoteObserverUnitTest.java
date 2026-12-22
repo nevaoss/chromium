@@ -22,7 +22,6 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 
-import org.chromium.base.Token;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.chrome.browser.preferences.Pref;
@@ -49,11 +48,11 @@ import java.util.function.Supplier;
 /** Unit tests for the {@link TabGroupSyncRemoteObserver}. */
 @RunWith(BaseRobolectricTestRunner.class)
 public class TabGroupSyncRemoteObserverUnitTest {
-    private static final Token TOKEN_1 = new Token(2, 3);
-    private static final Token TOKEN_2 = new Token(4, 4);
+    private static final TabGroupId TAB_GROUP_ID_1 = TabGroupId.generateNew();
+    private static final TabGroupId TAB_GROUP_ID_2 = TabGroupId.generateNew();
     private static final int TAB_ID_1 = 1;
-    private static final LocalTabGroupId LOCAL_TAB_GROUP_ID_1 = new LocalTabGroupId(TOKEN_1);
-    private static final LocalTabGroupId LOCAL_TAB_GROUP_ID_2 = new LocalTabGroupId(TOKEN_2);
+    private static final LocalTabGroupId LOCAL_TAB_GROUP_ID_1 = new LocalTabGroupId(TAB_GROUP_ID_1);
+    private static final LocalTabGroupId LOCAL_TAB_GROUP_ID_2 = new LocalTabGroupId(TAB_GROUP_ID_2);
 
     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
     @Mock private Profile mProfile;
@@ -86,7 +85,7 @@ public class TabGroupSyncRemoteObserverUnitTest {
                         mIsActiveWindowSupplier);
         mEnabledLocalObservers = true;
 
-        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(TOKEN_1))).thenReturn(true);
+        when(mTabModel.containsTabGroup(TAB_GROUP_ID_1)).thenReturn(true);
         when(mPrefService.getBoolean(eq(Pref.AUTO_OPEN_SYNCED_TAB_GROUPS))).thenReturn(true);
         when(mIsActiveWindowSupplier.get()).thenReturn(true);
     }
@@ -100,9 +99,8 @@ public class TabGroupSyncRemoteObserverUnitTest {
     private void addOneTab() {
         mTabModel.addTab(TAB_ID_1);
         Tab tab = mTabModel.getTabAt(0);
-        tab.setTabGroupId(TOKEN_1);
-        when(mTabModel.getTabsInGroup(eq(TabGroupId.fromOptionalToken(TOKEN_1))))
-                .thenReturn(List.of(tab));
+        tab.setTabGroupId(TAB_GROUP_ID_1);
+        when(mTabModel.getTabsInGroup(eq(TAB_GROUP_ID_1))).thenReturn(List.of(tab));
     }
 
     @Test

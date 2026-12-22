@@ -86,6 +86,9 @@ class ProfilePickerHandler : public content::WebUIMessageHandler,
   void TryLaunchLockedProfileWhenInitialized(
       const base::FilePath& profile_path);
 
+  // Re-enables picker WebUI buttons when returning to the picker screen.
+  void ResetPickerButtons();
+
   // content::WebUIMessageHandler:
   void RegisterMessages() override;
   void OnJavascriptAllowed() override;
@@ -106,8 +109,6 @@ class ProfilePickerHandler : public content::WebUIMessageHandler,
   FRIEND_TEST_ALL_PREFIXES(ProfilePickerCreationFlowBrowserTest, DeleteProfile);
   FRIEND_TEST_ALL_PREFIXES(ProfilePickerCreationFlowBrowserTest,
                            DeleteUnloadedProfile);
-  FRIEND_TEST_ALL_PREFIXES(ProfilePickerCreationFlowBrowserTest,
-                           DeleteProfileFromOwnTab);
   FRIEND_TEST_ALL_PREFIXES(ProfilePickerWithGlicParamBrowserTest,
                            GlicLearnMoreClicked);
   FRIEND_TEST_ALL_PREFIXES(

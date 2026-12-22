@@ -150,7 +150,6 @@
 <translation id="1543035591122163372">برای گرفتن گذرواژه‌ها و موارد دیگر از <ph name="DEVICE_TYPE" />، به سیستم وارد شوید</translation>
 <translation id="1544084554881119930">‏روش‌های پرداخت و نشانی‌ها رمزگذاری نخواهند شد. سابقه مرور Chrome همگام‌سازی نخواهد شد.
 فقط شخصی که گذرعبارت شما را دراختیار داشته باشد می‌تواند داده‌های رمزگذاری‌شده‌تان را بخواند. گذرعبارت به Google‌ ارسال نمی‌شود یا توسط آن ذخیره نمی‌شود. اگر گذرعبارت را فراموش کردید یا می‌خواهید این تنظیم را تغییر دهید، <ph name="BEGIN_LINK" /> داده‌های Chrome ذخیره‌شده در حسابتان را پاک کنید<ph name="END_LINK" />.</translation>
-<translation id="1544826120773021464">‏برای مدیریت تنظیمات حساب Google، روی دکمه «مدیریت حساب» تک‌ضرب بزنید</translation>
 <translation id="1549000191223877751">انتقال به پنجره دیگر</translation>
 <translation id="1553358976309200471">‏به‌روزرسانی Chrome</translation>
 <translation id="1554352084785952638">‫<ph name="SEARCH_ENGINE" /> برای «<ph name="SEARCH_TERMS" />»</translation>
@@ -167,7 +166,6 @@
 <translation id="1600756129506222718">‫<ph name="TAB_TITLE" />، زبانه هم‌رسانی</translation>
 <translation id="1601378265092360672">داده‌های مرور شامل سابقه مرور، کوکی‌ها و سایر داده‌های سایت، تصاویر و فایل‌های ذخیره‌شده در حافظه نهان، و زبانه‌های باز است</translation>
 <translation id="160275202205869636">‏وقتی روشن باشد، از داده‌های «حساب Google» شما استفاده می‌شود و داده‌ها در آن ذخیره می‌شود. وقتی خاموش باشد، داده‌ها فقط در این دستگاه ذخیره می‌شود.</translation>
-<translation id="160403827062749147">‏به Google Chrome، امن‌ترین مرورگر جهان، خوش آمدید</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{حذف ۱ مورد انتخاب‌شده}one{حذف # مورد انتخاب‌شده}other{حذف # مورد انتخاب‌شده}}</translation>
 <translation id="1639239467298939599">در حال بارگیری</translation>
 <translation id="1641113438599504367">مرور ایمن</translation>
@@ -212,6 +210,7 @@
 <translation id="1820408774134375111">برگ زیرین ورود به سیستم</translation>
 <translation id="1824902652744048041">روی «حذف داده‌های مرور» تک‌ضرب بزنید</translation>
 <translation id="1829244130665387512">یافتن در صفحه</translation>
+<translation id="1831587114257679402">ساخته‌شده برای ایمنی تا بتوانید با اطمینان مرور کنید</translation>
 <translation id="1832459821645506983">بله، موافقم</translation>
 <translation id="1845958458910716240">‏برای محافظت از داده‌هایتان، به Chrome اجازه داده می‌شود اجازه‌های سایت‌هایی را که اخیراً از آن‌ها بازدید نکرده‌اید بردارد</translation>
 <translation id="1851551847729706116">درحال هم‌رسانی <ph name="TAB_NAME" /> در این زبانه</translation>
@@ -283,6 +282,7 @@
 <translation id="2122601567107267586">باز کردن برنامه امکان‌پذیر نیست</translation>
 <translation id="2128579426409352593">‫<ph name="TAB_TITLE" />، زبانه هم‌رسانی سنجاق‌شده چندانتخابی</translation>
 <translation id="213279576345780926"><ph name="TAB_TITLE" /> بسته شد</translation>
+<translation id="2133857665503360653">امتحان مجدد <ph name="FILE_NAME" /></translation>
 <translation id="2138283760993967204">نماد مدیریت</translation>
 <translation id="2138632817776076519">‫<ph name="TAB_TITLE" />، زبانه ضبط انتخابی</translation>
 <translation id="2141396931810938595">براساس میزان استفاده شما</translation>
@@ -450,6 +450,7 @@
 <translation id="2762000892062317888">هم‌اکنون</translation>
 <translation id="276378135349383280">‏نشان دادن Gemini در نوارابزار پایین</translation>
 <translation id="276969039800130567">با <ph name="USER_EMAIL_ADDRESS" /> وارد سیستم شد.</translation>
+<translation id="2770082596325051055">توقف موقت <ph name="FILE_NAME" /></translation>
 <translation id="2777555524387840389"><ph name="SECONDS" /> ثانیه باقی‌مانده است</translation>
 <translation id="2779651927720337254">ناموفق</translation>
 <translation id="2781151931089541271">۱ ثانیه باقی‌مانده است</translation>
@@ -791,6 +792,7 @@
 <translation id="4121654769234887259">‏لازم نیست این گذرواژه را به‌خاطر بسپارید. این گذرواژه در «مدیر گذرواژه Google» برای <ph name="USERNAME" /> ذخیره خواهد شد.</translation>
 <translation id="4128312955780560730">قفل کردن زبانه‌های «ناشناس»</translation>
 <translation id="4132137475637520539">هر کسی پیوند را داشته باشد بتواند بپیوندد</translation>
+<translation id="4132969033912447558">ازسرگیری <ph name="FILE_NAME" /></translation>
 <translation id="4136632885151622181">‫<ph name="TAB_TITLE" />، زبانه ضبط سنجاق‌شده چندانتخابی</translation>
 <translation id="4137746084635924146">زبان کنونی دستگاه</translation>
 <translation id="414128724510021958">به‌طور پیش‌فرض سایت‌های ویژه رایانه درخواست می‌شود</translation>
@@ -866,7 +868,6 @@
 <translation id="4374192654218566997">‏\n\nهمچنین می‌توانید این داده‌ها را از این دستگاه بردارید:</translation>
 <translation id="4378154925671717803">تلفن</translation>
 <translation id="4380055775103003110">اگر این مشکل باز هم اتفاق افتاد، می‌توانید روش‌های دیگر را برای ادامه دادن در <ph name="SITE_ETLD_PLUS_ONE" /> امتحان کنید.</translation>
-<translation id="4381351546374507910">به سیستم وارد شوید تا نشانک‌ها، گذرواژه‌ها، و اطلاعات «تکمیل خودکار» را در همه دستگاه‌هایتان دریافت کنید.</translation>
 <translation id="4384468725000734951">‏استفاده از Sogou برای جستجو</translation>
 <translation id="4387647248986092471">ایجاد قفل نمایه خودرو</translation>
 <translation id="4387817230000841154">باز کردن بارگیری‌ها</translation>
@@ -981,7 +982,6 @@
 <translation id="4777866634702576038">گروه زبانه حذف شود؟</translation>
 <translation id="4778653490315793244">هنوز موردی برای نشان‌دادن وجود ندارد</translation>
 <translation id="4782929588435725897">موتور جستجوی پیش‌فرض شما <ph name="SEARCH_ENGINE" /> است</translation>
-<translation id="4784349455504343791">‫<ph name="WEBSITE_ORIGIN" /> می‌خواهد از اطلاعات شخصی موجود در کیف پول دیجیتال شما استفاده کند.</translation>
 <translation id="4787736314074622408">می‌خواهید <ph name="ITEM_TITLE" /> را حذف کنید؟</translation>
 <translation id="4793679854893018356">‏ببینید Chrome چگونه ایمنی شما را حفظ می‌کند</translation>
 <translation id="4794291718671962615">(<ph name="MEGABYTES" />) <ph name="URL" /></translation>
@@ -1311,7 +1311,7 @@
 <translation id="6127860394906721547">گروه زبانه‌های «<ph name="TITLE_OF_GROUP" />»، به‌رنگ <ph name="COLOR_NAME" />، متشکل از سایت‌های <ph name="URL_LIST" /> باز می‌شود.</translation>
 <translation id="6130303040046284160">کوچک کردن زبانه</translation>
 <translation id="6132075343662013154">‏‫Chrome پیشنهاد می‌دهد که گذرواژه‌تان را ذخیره کند</translation>
-<translation id="6134168885321518274">باز کردن نوار جستجو</translation>
+<translation id="6134168885321518274">باز کردن نوار یافتن</translation>
 <translation id="6135608400322377268">{TAB_COUNT,plural, =1{‫<ph name="TAB_COUNT_ONE" /> زبانه}one{‫<ph name="TAB_COUNT_MANY" /> زبانه}other{‫<ph name="TAB_COUNT_MANY" /> زبانه}}</translation>
 <translation id="6137022273846704445">زبان <ph name="APP_NAME" /></translation>
 <translation id="6138832295072039549">تنظیمات سایتتان را اینجا تغییر دهید</translation>
@@ -1893,6 +1893,7 @@
 <translation id="8152331954420209374">رفتن به «لنز»</translation>
 <translation id="8153206878708357851">روشن/خاموش کردن «مرور با هشتک»</translation>
 <translation id="8154784523622173959">پس‌زمینه این صفحه را شخصی‌سازی کنید</translation>
+<translation id="8161480780962562636">از ایمن بودن گذرواژه‌هایتان مطمئن شوید، ببینید گذرواژه‌هایتان لو رفته‌اند یا نه، و توصیه‌هایی برای کمک به محافظت از خودتان در فضای آنلاین دریافت کنید</translation>
 <translation id="8163820386638255770">‏برای ذخیره کردن گذرواژه‌ها در «حساب Google» خود و استفاده از آن‌ها، هویتتان را درستی‌سنجی کنید</translation>
 <translation id="8174047975335711832">اطلاعات دستگاه</translation>
 <translation id="8175940240143658258">{ARCHIVED_TAB_COUNT,plural, =1{‫(۱) مورد غیرفعال}one{‫(#) مورد غیرفعال}other{‫(#) مورد غیرفعال}}</translation>
@@ -1907,7 +1908,6 @@
 <translation id="8210770465353466621">زبانه‌ها را اینجا خواهید دید</translation>
 <translation id="8212799748012101103">باز کردن «جستجوی زبانه‌ها»</translation>
 <translation id="8215740705341534369">برگ کناری</translation>
-<translation id="8218622182176210845">مدیریت حساب</translation>
 <translation id="8221985041778490865">درحال حذف کردن داده‌های مرور</translation>
 <translation id="8223642481677794647">منوی کارت فید</translation>
 <translation id="82296173028782770">ویرایش پرسمان جستجو: <ph name="SEARCH_QUERY" /></translation>
@@ -2038,6 +2038,7 @@
 <translation id="8676789164135894283">درستی‌سنجی‌های ورود به سیستم</translation>
 <translation id="867914734596684889">نشان دادن یا پنهان کردن نوار نشانک‌ها</translation>
 <translation id="8683039184091909753">تصویر</translation>
+<translation id="8687103160920393343">لغو <ph name="FILE_NAME" /></translation>
 <translation id="8688183792442786085">‫<ph name="TAB_TITLE" />، زبانه انتخاب‌شده</translation>
 <translation id="8694622119922491927">‏‫<ph name="APP_NAME" /> برای دست‌یابی به دستگاه‌های میانای انسانی (HID) برای این سایت به اجازه نیاز دارد. می‌توانید این تنظیم را بعداً در «تنظیمات &gt; برنامه‌ها &gt; دسترسی ویژه برنامه» تغییر دهید.</translation>
 <translation id="8696297579102085705">ارسال کردن به دستگاه شما</translation>
@@ -2086,6 +2087,7 @@
 <translation id="8865415417596392024">‏داده‌های Chrome در حساب شما</translation>
 <translation id="886968456388055613">فیلتر کردن براساس مرورکننده</translation>
 <translation id="8872506776304248286">باز کردن در برنامه</translation>
+<translation id="8876112961028111440">به سیستم وارد شوید تا نشانک‌ها، گذرواژه‌ها، اطلاعات «تکمیل خودکار»، و سایر موارد را در همه دستگاه‌هایتان دریافت کنید.</translation>
 <translation id="8880275451109933094">نمای دوصفحه‌ای</translation>
 <translation id="8890668505403261809">جستجوی زبانه‌های ناشناس</translation>
 <translation id="8892234476517513962">قبلاً به سیستم وارد شده‌اید</translation>
@@ -2166,7 +2168,6 @@
 <translation id="9153056436992761257">جایی را که دوست دارید انتخاب کنید</translation>
 <translation id="9157212632995922070">برای ادامه کار در <ph name="SITE_ETLD_PLUS_ONE" />، حسابی انتخاب کنید</translation>
 <translation id="9158770349521403363">فقط هم‌رسانی محتوا</translation>
-<translation id="9161172953291434881">آیا درخصوص داده‌هایتان به این سایت اعتماد دارید؟</translation>
 <translation id="916607977885256133">تصویر در تصویر</translation>
 <translation id="9168847423516963845">انتقال نوار نشانی به پایین</translation>
 <translation id="9169507124922466868">سابقه «پیمایش» نیمه‌باز است</translation>

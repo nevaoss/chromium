@@ -14,6 +14,7 @@
 #include "base/barrier_closure.h"
 #include "base/bit_cast.h"
 #include "base/compiler_specific.h"
+#include "base/containers/heap_array.h"
 #include "base/functional/bind.h"
 #include "base/strings/stringprintf.h"
 #include "base/synchronization/waitable_event.h"
@@ -686,14 +687,12 @@ void ReadYUV(const char* file_name,
   size_t planes_data_size = row_bytes[0] * y_size.height() +
                             row_bytes[1] * u_size.height() +
                             row_bytes[2] * v_size.height();
-  auto planes_data = std::make_unique<char[]>(planes_data_size);
+  auto planes_data = base::HeapArray<char>::WithSize(planes_data_size);
 
   void* planes[3];
-  planes[0] = planes_data.get();
-  planes[1] = UNSAFE_TODO(static_cast<char*>(planes[0]) +
-                          row_bytes[0] * y_size.height());
-  planes[2] = UNSAFE_TODO(static_cast<char*>(planes[1]) +
-                          row_bytes[1] * u_size.height());
+  planes[0] = planes_data.data();
+  planes[1] = planes_data.subspan(row_bytes[0] * y_size.height()).data();
+  planes[2] = planes_data.last(row_bytes[2] * v_size.height()).data();
 
   decoder->SetImagePlanes(
       std::make_unique<ImagePlanes>(planes, row_bytes, color_type));
@@ -727,18 +726,18 @@ void ReadYUV(const char* file_name,
     rgb_pixel->fB = reinterpret_cast<uint8_t*>(planes[2])[0];
   }
 
-  if (color_type == kGray_8_SkColorType) {
+  if (color_type == kR8_unorm_SkColorType) {
     const float max_channel = (1 << bit_depth) - 1;
     rgb_pixel->fR /= max_channel;
     rgb_pixel->fG /= max_channel;
     rgb_pixel->fB /= max_channel;
-  } else if (color_type == kA16_unorm_SkColorType) {
+  } else if (color_type == kR16_unorm_SkColorType) {
     constexpr float kR16MaxChannel = 65535.0f;
     rgb_pixel->fR /= kR16MaxChannel;
     rgb_pixel->fG /= kR16MaxChannel;
     rgb_pixel->fB /= kR16MaxChannel;
   } else {
-    DCHECK_EQ(color_type, kA16_float_SkColorType);
+    DCHECK_EQ(color_type, kR16_float_SkColorType);
     rgb_pixel->fR = HalfFloatToUnorm(rgb_pixel->fR);
     rgb_pixel->fG = HalfFloatToUnorm(rgb_pixel->fG);
     rgb_pixel->fB = HalfFloatToUnorm(rgb_pixel->fB);
@@ -766,7 +765,7 @@ void ReadYUV(const char* file_name,
 
 void TestYUVRed(const char* file_name,
                 const gfx::Size& expected_uv_size,
-                SkColorType color_type = kGray_8_SkColorType,
+                SkColorType color_type = kR8_unorm_SkColorType,
                 int bit_depth = 8) {
   SCOPED_TRACE(base::StringPrintf("file_name=%s, color_type=%d", file_name,
                                   int{color_type}));
@@ -786,7 +785,7 @@ void TestYUVRed(const char* file_name,
   //
   // https://en.wikipedia.org/wiki/Half-precision_floating-point_format#Precision_limitations_on_decimal_values_in_[0,_1]
   const double kMinError = 1.0 / ((1 << bit_depth) - 1);
-  const double kError = color_type == kA16_float_SkColorType
+  const double kError = color_type == kR16_float_SkColorType
                             ? kMinError + std::pow(2, -11)
                             : kMinError;
   // TODO(https://crbug.com/40746890): The test images for this suite were
@@ -1277,7 +1276,7 @@ TEST(StaticAVIFTests, YUV) {
   // Full range BT709 color space is uncommon, but should be supported.
   TestYUVRed("red-full-range-bt709-444-8bpc.avif", kUVSize444);
 
-  for (const auto ct : {kA16_unorm_SkColorType, kA16_float_SkColorType}) {
+  for (const auto ct : {kR16_unorm_SkColorType, kR16_float_SkColorType}) {
     // 3x3, YUV 4:2:0, 10bpc
     TestYUVRed("red-limited-range-420-10bpc.avif", kUVSize420, ct, 10);
 

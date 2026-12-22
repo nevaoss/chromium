@@ -52,6 +52,8 @@
 #include "third_party/blink/renderer/core/css/properties/longhands.h"
 #include "third_party/blink/renderer/core/css/resolver/style_resolver.h"
 #include "third_party/blink/renderer/core/dom/document.h"
+#include "third_party/blink/renderer/core/dom/dom_node_ids.h"
+#include "third_party/blink/renderer/core/dom/element.h"
 #include "third_party/blink/renderer/core/dom/pseudo_element.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/settings.h"
@@ -1204,6 +1206,11 @@ bool ComputedStyle::DiffNeedsRecomputeVisualOverflow(
     return true;
   }
 
+  if ((field_diff & kBorderWidth) &&
+      (HasBorderShape() || other.HasBorderShape())) {
+    return true;
+  }
+
   if ((field_diff & kOutline) && !OutlineVisuallyEqual(other)) {
     return true;
   }
@@ -2217,9 +2224,22 @@ namespace {
 
 // Returns the decoration of the text-decoration properties of `style`.
 AppliedTextDecoration TextDecorationOf(const ComputedStyle& style) {
+  const Longhand& color_property = GetCSSPropertyTextDecorationColor();
+  Color unvisited_color = color_property.ColorIncludingFallback(false, style);
+  Color visited_color = unvisited_color;
+  if (style.InsideLink() != EInsideLink::kNotInsideLink) {
+    const CSSProperty* visited_property = color_property.GetVisitedProperty();
+    DCHECK(visited_property);
+    Color raw_visited =
+        To<Longhand>(*visited_property).ColorIncludingFallback(true, style);
+    visited_color = Color::FromColorSpace(
+        raw_visited.GetColorSpace(), raw_visited.Param0(), raw_visited.Param1(),
+        raw_visited.Param2(), unvisited_color.Alpha());
+  }
   return AppliedTextDecoration(
       style.GetTextDecorationLine(), style.TextDecorationStyle(),
-      style.VisitedDependentColor(GetCSSPropertyTextDecorationColor()),
+      unvisited_color, visited_color,
+      style.InsideLink() == EInsideLink::kInsideVisitedLink,
       style.GetTextDecorationThickness(), style.TextUnderlineOffset(),
       style.GetTextDecorationInset(), style.BoxDecorationBreak());
 }
@@ -2246,8 +2266,49 @@ bool ComputedStyle::PrecomputedHoverChangesTextDecoration(
     return true;
   }
   const Longhand& color = GetCSSPropertyTextDecorationColor();
-  return VisitedDependentColor(color) !=
-         hover_style.VisitedDependentColor(color);
+  if (color.ColorIncludingFallback(false, *this) !=
+      color.ColorIncludingFallback(false, hover_style)) {
+    return true;
+  }
+  if (InsideLink() != EInsideLink::kNotInsideLink) {
+    const Longhand& visited_color =
+        To<Longhand>(*color.GetVisitedProperty());
+    if (visited_color.ColorIncludingFallback(true, *this) !=
+        visited_color.ColorIncludingFallback(true, hover_style)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+void ComputedStyle::CachePrecomputedHoverTextDecoration(
+    Element& element) const {
+  const ComputedStyle* hover_style =
+      GetCachedPseudoElementStyle(kPseudoIdPrecomputedHover);
+  CHECK(hover_style);
+  if (!PrecomputedHoverChangesTextDecoration(*hover_style)) {
+    return;
+  }
+  const bool is_current_visible =
+      IsVisibleTextDecoration(GetTextDecorationLine(), TextDecorationColor());
+  // If only the precomputed style shows the decoration (see
+  // `StyleResolver::ValidPrecomputedHoverDiff()`), the decoration is that of
+  // the precomputed style, transparent until it applies.
+  const bool use_precomputed_decoration =
+      !is_current_visible &&
+      IsVisibleTextDecoration(hover_style->GetTextDecorationLine(),
+                              hover_style->TextDecorationColor());
+  AppliedTextDecoration decoration =
+      TextDecorationOf(use_precomputed_decoration ? *hover_style : *this);
+  if (use_precomputed_decoration) {
+    decoration.SetColor(Color::kTransparent);
+  }
+  decoration.SetPrecomputedHoverState(
+      {.is_current_visible = is_current_visible,
+       .source_id = DOMNodeIds::IdForNode(&element)});
+  EnsureCachedData().precomputed_hover_text_decoration_ =
+      std::make_unique<StyleCachedData::PrecomputedHoverTextDecoration>(
+          decoration);
 }
 
 AppliedTextDecorationVector* ComputedStyle::EnsureAppliedTextDecorationsCache()
@@ -2263,28 +2324,17 @@ AppliedTextDecorationVector* ComputedStyle::EnsureAppliedTextDecorationsCache()
       decorations->ReserveInitialCapacity(base_decorations->size() + 1u);
       *decorations = *base_decorations;
     }
-    const ComputedStyle* hover_style =
-        GetCachedPseudoElementStyle(kPseudoIdPrecomputedHover);
-    const bool is_current_visible =
-        IsVisibleTextDecoration(GetTextDecorationLine(), TextDecorationColor());
-    // If only the precomputed style shows the decoration (see
-    // `StyleResolver::ValidPrecomputedHoverDiff()`), the decoration is that of
-    // the precomputed style, transparent until it applies.
-    const bool use_precomputed_decoration =
-        !is_current_visible && hover_style &&
-        IsVisibleTextDecoration(hover_style->GetTextDecorationLine(),
-                                hover_style->TextDecorationColor());
-    AppliedTextDecoration decoration =
-        TextDecorationOf(use_precomputed_decoration ? *hover_style : *this);
-    if (use_precomputed_decoration) {
-      decoration.SetColor(Color::kTransparent);
-    }
-    if (hover_style && PrecomputedHoverChangesTextDecoration(*hover_style)) {
-      decoration.SetPrecomputedHoverState(
-          {.is_current_visible = is_current_visible});
-    }
-    decorations->push_back(decoration);
+    // A decoration that the precomputed :hover style changes is built when the
+    // style is resolved, as only then is its source known (see
+    // CachePrecomputedHoverTextDecoration()).
+    const StyleCachedData::PrecomputedHoverTextDecoration* hover_decoration =
+        cached_data_ ? cached_data_->precomputed_hover_text_decoration_.get()
+                     : nullptr;
+    decorations->push_back(hover_decoration ? hover_decoration->decoration
+                                            : TextDecorationOf(*this));
     EnsureCachedData().applied_text_decorations_ = decorations;
+    // The list is only built once, so the decoration is no longer needed.
+    cached_data_->precomputed_hover_text_decoration_.reset();
   }
 
   return cached_data_->applied_text_decorations_.Get();
@@ -2705,14 +2755,6 @@ blink::Color ComputedStyle::VisitedDependentContextPaint(
                                visited_color.Param0(), visited_color.Param1(),
                                visited_color.Param2(),
                                unvisited_color.Alpha());
-}
-
-blink::Color ComputedStyle::ResolvedColor(const StyleColor& color,
-                                          bool* is_current_color) const {
-  bool visited_link = (InsideLink() == EInsideLink::kInsideVisitedLink);
-  blink::Color current_color =
-      visited_link ? GetInternalVisitedCurrentColor() : GetCurrentColor();
-  return color.Resolve(current_color, UsedColorScheme(), is_current_color);
 }
 
 TextEmphasisMark ComputedStyle::GetTextEmphasisMark() const {

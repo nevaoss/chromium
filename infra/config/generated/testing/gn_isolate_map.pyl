@@ -1503,6 +1503,11 @@
     "label": "//chrome:linux_symbols",
     "type": "additional_compile_target",
   },
+  "litert_conversation_e2e_tests": {
+    "label": "//components/optimization_guide/internal/testing:litert_conversation_e2e_tests",
+    "type": "generated_script",
+    "module_scheme": "flat",
+  },
   "litert_e2e_tests": {
     "label": "//components/optimization_guide/internal/testing:litert_e2e_tests",
     "type": "generated_script",
@@ -2595,6 +2600,12 @@
     "args": [
       "--test-launcher-timeout=400000",
     ],
+  },
+  "zucchini_dex_integration_test": {
+    "label": "//components/zucchini:zucchini_dex_integration_test",
+    "type": "generated_script",
+    "module_scheme": "gtest",
+    "skip_usage_check": True,
   },
   "zucchini_unittests": {
     "label": "//components/zucchini:zucchini_unittests",

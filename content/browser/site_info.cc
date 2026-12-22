@@ -69,14 +69,6 @@ std::optional<GURL> GetWebUIProcessLockURL(const GURL& url) {
     return std::nullopt;
   }
 
-  if (features::kInitialWebUIUseSeparateProcess.Get() &&
-      GetContentClient()->browser()->IsInitialWebUIURL(url)) {
-    // If initial WebUIs need to use a different process separate from other
-    // WebUIs, use their own site URL for the process lock instead of the
-    // shared host.
-    return std::nullopt;
-  }
-
   std::optional<std::string_view> lock_host =
       WebUIConfigMap::GetInstance().GetProcessLockHost(url);
   if (!lock_host.has_value()) {
@@ -609,6 +601,10 @@ bool SiteInfo::IsGuest() const {
   return is_guest_;
 }
 
+bool SiteInfo::IsErrorPage() const {
+  return site_url_ == GetErrorPageSiteAndLockURL();
+}
+
 bool SiteInfo::IsWebUI() const {
   return std::ranges::contains(URLDataManagerBackend::GetWebUISchemes(),
                                site_url_.scheme());
@@ -868,7 +864,7 @@ bool SiteInfo::ShouldUseProcessPerSite(BrowserContext* browser_context) const {
   // Error pages should use process-per-site model, as it is useful to
   // consolidate them to minimize resource usage and there is no security
   // drawback to combining them all in the same process.
-  if (is_error_page()) {
+  if (IsErrorPage()) {
     return true;
   }
 
@@ -912,10 +908,6 @@ void SiteInfo::WriteIntoTrace(perfetto::TracedValue context) const {
   dict.Add("is_guest", is_guest_);
   dict.Add("is_fenced", is_fenced_);
   dict.Add("shard", SiteShardToString(shard_));
-}
-
-bool SiteInfo::is_error_page() const {
-  return site_url_ == GetErrorPageSiteAndLockURL();
 }
 
 // static

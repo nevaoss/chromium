@@ -1,6 +1,7 @@
 <?xml version="1.0" ?>
 <!DOCTYPE translationbundle>
 <translationbundle lang="af">
+<translation id="1006344083777662909">Jy deel tans hierdie oortjie met Search</translation>
 <translation id="1026101648481255140">Hervat installering</translation>
 <translation id="1029669172902658969">Herbegin om &amp;Chromium-bedryfstelsel op te dateer</translation>
 <translation id="1040916596585577953">Chromium beveel aan dat jy hierdie uitbreiding nagaan</translation>
@@ -54,6 +55,7 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="1572572333538561328">Maak Search-KI-modus weer oop</translation>
 <translation id="1574377791422810894">Chromium se veiligheidnutsgoed</translation>
 <translation id="1594928384848033697">Chromium wil jou Wagwoordbestuurder-data uitvee. Tik jou Windows-wagwoord in om dit toe te laat.</translation>
+<translation id="1599690375407103815">Wanneer dit af is, verwyder Chromium op-toestel-KI-modelle en sal dit nie weer aflaai nie. Sommige werwe en Chromium-kenmerke sal dalk nie werk nie.</translation>
 <translation id="1607715478322902680">{COUNT,plural, =0{Jou administrateur vereis dat jy Chromium herbegin om 'n opdatering toe te pas}=1{Jou administrateur vereis dat jy Chromium herbegin om 'n opdatering toe te pas. Jou incognitovenster sal nie weer oopgemaak word nie.}other{Jou administrateur vereis dat jy Chromium herbegin om 'n opdatering toe te pas. Jou # incognitovensters sal nie weer oopgemaak word nie.}}</translation>
 <translation id="1625909126243026060">Gaan belangrike privaatheid- en sekuriteitkontroles in Chromium na</translation>
 <translation id="1640672724030957280">Laai tans af …</translation>
@@ -68,8 +70,10 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="1745121272106313518">Chromium sal oor <ph name="REMAINING_TIME" /> herbegin</translation>
 <translation id="1749104137266986751">Chromium sal ’n onveilige verbinding gebruik sonder om jou te waarsku wanneer HTTPS nie beskikbaar is nie</translation>
 <translation id="1774152462503052664">Laat Chromium in die agtergrond loop</translation>
+<translation id="1792680680989393197">Jy kan hulle enige tyd verwyder. Chromium kan hulle outomaties weer aflaai wanneer ’n werf of ’n kenmerk hulle nodig het.</translation>
 <translation id="1793486931176048546">Klik <ph name="BEGIN_BOLD" />Ja<ph name="END_BOLD" /> in die Windows-kennisgewing om Chromium vir kitstoegang op jou taakbalk vas te speld.</translation>
 <translation id="1808667845054772817">Herinstalleer Chromium</translation>
+<translation id="1814482312667514397">Kry Chromium se beste veiligheidskenmerke terwyl jy aan die beweeg is met die Chromium-app op jou foon</translation>
 <translation id="1820835682567584003">Chromium probeer tans om <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809"><ph name="EXISTING_USER" /> is reeds aangemeld. Meld in jou eie profiel as <ph name="USER_EMAIL_ADDRESS" /> by Chromium aan om jou blaai-aktiwiteit apart te hou. Jy sal ook jou uitbreidings en meer van <ph name="DEVICE" /> af kry.</translation>
 <translation id="183031085822326697">Jy sal ’n porboodskap sien om Google Wagwoordbestuurder te gebruik wanneer jy volgende keer Chromium op jou <ph name="DEVICE_TYPE" /> oopmaak.</translation>
@@ -83,6 +87,7 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="1880495786739455486">Jy kan Search in die kantpaneel weer oopmaak om vrae te vra terwyl jy blaai</translation>
 <translation id="1880677175115548835">Kies teks</translation>
 <translation id="188102464690227119">Die “Search in kantpaneel”-knoppie op die nutsbalk het ’n nuwe ikoon. Klik dit om vrae te vra terwyl jy met Search in die kantpaneel blaai.</translation>
+<translation id="1888946382735994145"><ph name="WINDOW_TITLE" /> – Jy deel tans hierdie oortjie met Search</translation>
 <translation id="1896836275755235458">Chromium bespaar batterykrag deur agtergrondaktiwiteit en visuele effekte, soos gladde rollees en videoraamtempo’s, te beperk. <ph name="BEGIN_LINK" />Kry meer inligting oor Energiebespaarder<ph name="END_LINK" /></translation>
 <translation id="1900969832270057921">Chromium-opdateerderdiens</translation>
 <translation id="1929939181775079593">Chromium reageer nie. Herbegin nou?</translation>
@@ -102,6 +107,7 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="2086476982681781442">Chromium het hierdie aflaai geblokkeer omdat die lêer misleidend is en onverwagte veranderinge aan jou toestel kan maak</translation>
 <translation id="208726765006323911">Jy sal ’n porboodskap sien om <ph name="FEATURE_NAME" /> te probeer wanneer jy volgende keer Chromium iOS oopmaak.</translation>
 <translation id="2099452623287920103">Jou wagwoorde en ander Chromium-data wat jy in jou Google-rekening gestoor het, sal van hierdie toestel verwyder word. Meld weer aan as jy hulle weer in Chromium wil gebruik.</translation>
+<translation id="2104346008417283366">Jy kan oorskakel na Gemini wat oorspronklik met jou Google-rekening geassosieer is en nie deur <ph name="DOMAIN" /> bestuur word nie. Chromium moet herbegin word om oor te skakel.</translation>
 <translation id="2120965832000301375">{COUNT,plural, =1{Jou organisasie vee blaaierdata outomaties uit nadat Chromium 1 minuut lank nie gebruik is nie. Dit kan geskiedenis, outovul en aflaaie insluit. Jou oortjies sal oopbly.}other{Jou organisasie vee blaaierdata outomaties uit nadat Chromium # minute lank nie gebruik is nie. Dit kan geskiedenis, outovul en aflaaie insluit. Jou oortjies sal oopbly.}}</translation>
 <translation id="2126108037660393668">Die afgelaaide lêer kon nie geverifieer word nie.</translation>
 <translation id="2135919691573380097">Gee hierdie werf aan</translation>
@@ -125,7 +131,6 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="2287771843518581140">{NUM_TABS,plural, =1{Chromium beveel aan dat jy die oortjie wat jou blaaier stadig maak, onderbreek}other{Chromium beveel aan dat jy die oortjies wat jou blaaier stadig maak, onderbreek}}</translation>
 <translation id="2307973900865360088">Hou gedok</translation>
 <translation id="2313870531055795960">Vergelyk URL'e met 'n lys onveilige werwe wat in Chromium geberg is. As 'n werf probeer om jou wagwoord te steel, of wanneer jy 'n skadelike lêer aflaai, sal Chromium dalk ook URL'e, insluitend stukkies bladsyinhoud, na Veiligblaai toe stuur.</translation>
-<translation id="2350411688004301551">Skakel oor na Gemini Enterprise</translation>
 <translation id="2356070529366658676">Vra</translation>
 <translation id="2359808026110333948">Gaan voort</translation>
 <translation id="2361918034042471035">Die uitbreiding “<ph name="EXTENSION_NAME" />” wil hê dat jy by Chromium moet aanmeld</translation>
@@ -134,6 +139,7 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="2398377054246527950">{NUM_DEVICES,plural, =0{Een of meer Chromium-uitbreidings het toegang tot 1 MKT-toestel gehad}=1{Een of meer Chromium-uitbreidings het tans toegang tot 1 MKT-toestel}other{Een of meer Chromium-uitbreidings het tans toegang tot # MKT-toestelle}}</translation>
 <translation id="2401032172288869980">Chromium het kamera- en mikrofoontoestemming vir hierdie werf nodig</translation>
 <translation id="2403703063067034158">Aanskakelingsfout: ’n ander geval of opstelling word tans gebruik; probeer weer later.</translation>
+<translation id="241044568699443215">Gebruik die Chromium-app op jou <ph name="DEVICE_TYPE" /> om die veiligheid van Chromium saam te neem terwyl jy aan die beweeg is</translation>
 <translation id="2418322681019544463">Maak skakels in Chromium vanaf enige app oop en hou die blaaier toeganklik op jou taakbalk</translation>
 <translation id="2425157128016763890">Klik die Som Op-knoppie om hierdie dokument met Gemini in Chromium te deel om ’n vinnige oorsig te kry en opvolgvrae te vra</translation>
 <translation id="2440750600860946460">Met <ph name="BEGIN_LINK" />nutsgoed van Chromium<ph name="END_LINK" /> kan jy veilig blaai en in beheer bly</translation>
@@ -175,7 +181,6 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="2846251086934905009">Installeerfout: Die installeerder is nie voltooi nie. Die installasie is gestaak.</translation>
 <translation id="2850691299438350830">Hou jou veilig op Chromium en kan gebruik word om jou sekuriteit in ander Google-programme te verbeter wanneer jy aangemeld is</translation>
 <translation id="2885378588091291677">Taakbestuurder</translation>
-<translation id="2898830646167954300">Skakel terug na jou onbestuurde Gemini-assistent</translation>
 <translation id="2910007522516064972">Meer oor Chromium</translation>
 <translation id="2915996080311180594">Herbegin later</translation>
 <translation id="2933336679234709858">Jou data is met jou wagfrase geënkripteer. Voer dit in om Chromium-data in jou Google-rekening te gebruik en te stoor.</translation>
@@ -254,6 +259,7 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="3751920144677881410">Jy kan die Search-kantpaneel vanaf die “Search-kantpaneel”-knoppie op die nutsbalk weer oopmaak om vrae te vra terwyl jy blaai</translation>
 <translation id="3788675262216168505">Bestuur Chromium-profiele</translation>
 <translation id="3790262771324122253">Vind uit hoekom Chromium sommige aflaaie blokkeer</translation>
+<translation id="3793196697433239004">Gebruik toestelberging. Chromium verwyder ongebruikte KI-modelle ná 45 dae of wanneer berging min is</translation>
 <translation id="379589255253486813">Chromium sal jou laat weet as jy enigiets moet hersien</translation>
 <translation id="3802055581630249637">Chromium laai bladsye wat jy moontlik sal besoek vooraf, sodat hulle vinniger laai wanneer jy hulle wel besoek</translation>
 <translation id="3810973564298564668">Bestuur</translation>
@@ -269,6 +275,7 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="3941890832296813527">Installeerfout: Die installeerderlêernaam is ongeldig of word nie ondersteun nie.</translation>
 <translation id="3945058413678539331">Chromium probeer tans om wagwoorde te kopieer. Tik jou Windows-wagwoord in om dit toe te laat.</translation>
 <translation id="3950481960271781644">Meld aan by Chromium om jou gestoorde inligting en meer op al jou toestelle te kry</translation>
+<translation id="3956384805063254165">Hierdie bestuurde blaaier kan Gemini wat vir werk deur <ph name="DOMAIN" /> opgestel is, gebruik. Dit kan inligting soek en antwoorde verskaf wat op die organisasie se lêers en dienste gegrond is. Chromium moet herbegin word om oor te skakel.</translation>
 <translation id="395904275706073188">Beskermde bladsye kan nie gelees word nie. Probeer ’n ander bladsy.</translation>
 <translation id="3962647064319009959">Vind uit hoe Chromium jou veilig hou</translation>
 <translation id="3967822245660637423">Aflaai is voltooi</translation>
@@ -335,6 +342,7 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="4621240073146040695">Amper op datum! Herbegin Chromium om opdatering te voltooi.</translation>
 <translation id="4625064703209785397">Maak werwe met Chromium se V8-enjin vinniger, maar maak Chromium effens minder bestand teen aanvalle</translation>
 <translation id="4626321472657185181">Maak Search met Chromium oop</translation>
+<translation id="4639628733881319833">Deel ’n skermskoot van inhoud buite Chromium, soos ander apps of lêers</translation>
 <translation id="4654639495249754755">Chromium-profiel</translation>
 <translation id="4665829708273112819">Waarskuwing: Chromium kan nie keer dat uitbreidings rekord hou van jou blaaigeskiedenis nie. Ontkies hierdie opsie om hierdie uitbreiding in Incognito-modus te deaktiveer.</translation>
 <translation id="4673151026126227699">As jy ook Chromium-gebruiksverslae deel, sluit daardie verslae die URL'e in wat jy besoek</translation>
@@ -360,8 +368,8 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="494490797786467921">Klik om die Chromium-aanmeldingdialoog toe te maak</translation>
 <translation id="4950660488495335294">Met Chromium-profiele kan jy al jou Chromium-goed skei. Skep profiele vir vriende en familielede, of verdeel tussen werk en pret.</translation>
 <translation id="4992938037305302429">Jou rekening in Chromium</translation>
+<translation id="5088350632679445418">Begin nuwe gespreksdraad met Search</translation>
 <translation id="5123973130450702873">Chromium benodig toestemming om jou hande na te spoor</translation>
-<translation id="5139546603444206048">Jy kan oorskakel na die Gemini-assistent wat oorspronklik met jou Google-rekening geassosieer is en nie deur <ph name="DOMAIN" /> bestuur word nie. Antwoorde sal nie meer gegrond wees op lêers of dienste wat deur <ph name="DOMAIN" /> bestuur word nie en jou kletsgeskiedenis sal nie oorgedra word nie. Dit is dalk nie geskik om vir werk te gebruik nie. Chromium moet herbegin word om oor te skakel.</translation>
 <translation id="5141988424377517949">Jy het nie onlangs die webwerf besoek nie. Chromium het <ph name="PERMISSION_1" />, <ph name="PERMISSION_2" />, <ph name="PERMISSION_3" /> verwyder.</translation>
 <translation id="5171868502429358653">Meld by Chromium aan</translation>
 <translation id="5174969993834422967">Jy blokkeer gewoonlik kennisgewings. Klik die kennisgewing-ikoon in die regter hoek van jou liggingbalk sodat dié werf jou in kennis kan stel.</translation>
@@ -393,11 +401,13 @@ Sommige kenmerke kan dalk nie beskikbaar wees nie en veranderings aan voorkeure 
 <translation id="5405650547142096840">Verwyder van Chromium af</translation>
 <translation id="5424544524441439284">Verminder werkverrigting, maar maak Chromium meer bestand teen aanvalle</translation>
 <translation id="5427571867875391349">Stel Chromium as jou verstekblaaier</translation>
+<translation id="5435079900593041559">Wys Soek met Chromium in die Windows-taakbalk en skakel kortpadsleutel aan</translation>
 <translation id="5438241569118040789"><ph name="PAGE_TITLE" /> – Chromium Beta</translation>
 <translation id="5460618461609401056">{NUM_TABS,plural, =1{Chromium beveel aan dat jy die oortjie wat jou blaaier stadig maak, onderbreek}other{Chromium beveel aan dat jy die oortjies wat jou blaaier stadig maak, onderbreek}}</translation>
 <translation id="5473971139929175403">Chromium sal dalk nie reg werk nie omdat dit nie meer in hierdie Linux-uitreiking gesteun word nie</translation>
 <translation id="5475924890392386523">Chromium het hierdie aflaai geblokkeer omdat die lêer jou persoonlike en sosialenetwerkrekeninge kan beskadig</translation>
 <translation id="5496810170689441661">Chromium probeer tans om wagwoorde te wysig. Tik jou Windows-wagwoord in om dit toe te laat.</translation>
+<translation id="550687958592841318">{NUM_TABS,plural, =1{Ontdeel oortjie met Search}other{Ontdeel # oortjies met Search}}</translation>
 <translation id="5524890928877629608">boonste linkerhoek van soekgebied: links <ph name="LEFT" />%, bo <ph name="TOP" />%</translation>
 <translation id="5527463683072221100">Maak PDF's in Chromium oop</translation>
 <translation id="5557035028197464376">Search in Chrome is op nutsbalk vasgespeld!</translation>
@@ -408,8 +418,10 @@ Probeer om optimering toe te laat as hierdie bladsy nie werk soos verwag nie.</t
 <translation id="5576587363991567745"><ph name="EXISTING_USER" /> is reeds aangemeld. Meld in jou eie profiel as <ph name="USER_EMAIL_ADDRESS" /> by Chromium aan om jou blaai-aktiwiteit apart te hou. Jy sal ook jou gestoorde inligting en meer van <ph name="DEVICE" /> af kry.</translation>
 <translation id="5579324208890605088">Aanskakelingfout: laat loop die installeerder as ’n gereelde gebruiker, nie as administrateur nie.</translation>
 <translation id="5580770360767802657">Gebruik Chromium by verstek en speld dit vas</translation>
+<translation id="5595526984151073167">{NUM_TABS,plural, =1{Deel oortjie met Search}other{Deel # oortjies met Search}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{Jou admin vereis dat jy Chromium herbegin om ’n opdatering toe te pas. Jou geïsoleerde venster sal nie weer oopmaak nie.}other{Jou admin vereis dat jy Chromium herbegin om ’n opdatering toe te pas. Jou # geïsoleerde vensters sal nie weer oopmaak nie.}}</translation>
 <translation id="5596627076506792578">Meer opsies</translation>
+<translation id="5608863008645990586">Skakel oor na Gemini Enterprise wat deur <ph name="DOMAIN" /> bestuur word</translation>
 <translation id="5614149501995591823">’n <ph name="IMPORTANT_UPDATE" /> is gereed. Jy kan nou herbegin, of Chromium stel om op te dateer die volgende keer wanneer jou skerm aan en ongebruik bly vir <ph name="IDLE_DURATION" />.</translation>
 <translation id="5623402015214259806">{0,plural, =0{'n Chromium-opdatering is beskikbaar}=1{'n Chromium-opdatering is beskikbaar}other{'n Chromium-opdatering is al # dae lank beskikbaar}}</translation>
 <translation id="5643865575100044307">Vee altyd werfdata op jou toestel uit wanneer jy Chromium toemaak</translation>
@@ -419,6 +431,7 @@ Probeer om optimering toe te laat as hierdie bladsy nie werk soos verwag nie.</t
 <translation id="5690427481109656848">Google LLC</translation>
 <translation id="5698481217667032250">Wys Chromium in hierdie taal</translation>
 <translation id="569897634095159764">Kon nie aan die internet koppel nie. Instaanbediener vereis stawing.</translation>
+<translation id="5755377560105094542">Werwe en Chromium kan KI wat direk op jou toestel loop, gebruik vir kenmerke soos opsommings, proeflees, onderskrifte en meer. Dit is apart van Gemini in Chromium. <ph name="BEGIN_LINK" />Kry meer inligting oor KI op jou toestel<ph name="END_LINK" /></translation>
 <translation id="5762954990778294910">Jy kan die Search-paneel weer vanaf die “Search-paneel”-knoppie op die nutsbalk oopmaak om vrae te vra terwyl jy blaai</translation>
 <translation id="5768371961535086509">Chromium maak geheue uit onaktiewe oortjies beskikbaar. Dit gee aktiewe oortjies en ander apps meer rekenaarhulpbronne en hou Chromium vinnig. Jou onaktiewe oortjies word outomaties weer aktief wanneer jy na hulle toe teruggaan. <ph name="BEGIN_LINK" />Kry meer inligting oor Geheuebespaarder<ph name="END_LINK" /></translation>
 <translation id="5775198138441669627"><ph name="SETTINGS_LINK" /> die Chromium-data in jou rekening indien jy jou wagfrase vergeet het of hierdie instelling wil verander</translation>
@@ -439,7 +452,6 @@ Probeer om optimering toe te laat as hierdie bladsy nie werk soos verwag nie.</t
 <translation id="5906655207909574370">Amper op datum! Herbegin jou toestel om opdatering te voltooi.</translation>
 <translation id="5924017743176219022">Koppel tans aan die internet …</translation>
 <translation id="5941711191222866238">Maak kleiner</translation>
-<translation id="5949225980829865667">Meld aan by Chromium om hierdie boekmerk en meer op al jou toestelle te kry</translation>
 <translation id="5953657885167112863">Maak Chromium joune</translation>
 <translation id="5960071705175224773">Jou instellings is deur ’n onbekende app verander</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{Jou organisasie maak Chromium outomaties toe nadat dit 1 minuut lank nie gebruik is nie.}other{Jou organisasie maak Chromium outomaties toe nadat dit # minute lank nie gebruik is nie.}}</translation>
@@ -475,6 +487,7 @@ Probeer om optimering toe te laat as hierdie bladsy nie werk soos verwag nie.</t
 <translation id="6245734527075554892">Vergelyk URL'e met 'n lys onveilige werwe wat in Chromium geberg word</translation>
 <translation id="6248213926982192922">Maak Chromium die verstekblaaier</translation>
 <translation id="6248988683584659830">Soekinstellings</translation>
+<translation id="6251986571402453005">Chromium laai hierdie KI-modelle outomaties af en dateer hulle op</translation>
 <translation id="6268381023930128611">Meld by Chromium af?</translation>
 <translation id="6270547683008298381">Hierdie oortjies gebruik ekstra hulpbronne. Om jou prestasie te verbeter, laat Chromium hulle onaktief maak.</translation>
 <translation id="6281746429495226318">Pasmaak jou Chromium-profiel</translation>
@@ -502,6 +515,7 @@ Probeer om optimering toe te laat as hierdie bladsy nie werk soos verwag nie.</t
 <translation id="6455857529632101747">Welkom by Chromium-profiele</translation>
 <translation id="6460614424172581323">Jy sal ’n porboodskap sien om oortjiegroepe te gebruik wanneer jy volgende keer Chromium op jou <ph name="DEVICE_TYPE" /> oopmaak.</translation>
 <translation id="6466344609055215035">Verwyder rekening uit Chromium</translation>
+<translation id="6475125381371849386">Begin nuwe gespreksdraad met Search</translation>
 <translation id="6475912303565314141">Dit beheer ook watter bladsy gewys word wanneer jy Chromium begin.</translation>
 <translation id="6510925080656968729">Deïnstalleer Chromium</translation>
 <translation id="651535675648445253">Kortpaaie maak in Chromium oop</translation>
@@ -516,6 +530,8 @@ Probeer om optimering toe te laat as hierdie bladsy nie werk soos verwag nie.</t
 <translation id="6598877126913850652">Gaan na Chromium se kennisgewinginstellings</translation>
 <translation id="6600016381025017075">Soek na enigiets op hierdie bladsy</translation>
 <translation id="6613594504749178791">Jou veranderinge sal in werking tree wanneer jy Chromium weer herbegin.</translation>
+<translation id="6614182654067789793">{NUM_TABS,plural, =1{Deel oortjie met Search}other{Deel # oortjies met Search}}</translation>
+<translation id="6637855549677695722">Jy sal ’n porboodskap sien om Chromium se beste veiligheidkenmerke te kry wanneer jy volgende keer Chromium op jou <ph name="DEVICE_TYPE" /> oopmaak.</translation>
 <translation id="6637908313088374648">Chromium begin nou wanneer Windows begin sodat jy dadelik kan begin blaai. Jy kan dit in instellings afskakel.</translation>
 <translation id="6644846457769259194">Dateer tans jou toestel op (<ph name="PROGRESS_PERCENT" />)</translation>
 <translation id="665732753414869868">Chromium het kameratoestemming nodig om 'n 3D-kaart van jou omgewing te skep</translation>
@@ -529,6 +545,7 @@ Probeer om optimering toe te laat as hierdie bladsy nie werk soos verwag nie.</t
 Sommige kenmerke sal dalk nie beskikbaar wees nie. Spesifiseer 'n ander profielgids of gebruik 'n nuwer weergawe van Chromium.</translation>
 <translation id="6729124504294600478">Sluit Chromium by Web- en Appaktiwiteit en gekoppelde Google-dienste in om personalisering en ander kenmerke te kry</translation>
 <translation id="6734291798041940871">Chromium is reeds vir alle gebruikers op jou rekenaar geïnstalleer.</translation>
+<translation id="6737759643107005803">Skakel terug na Gemini wat nie deur <ph name="DOMAIN" /> bestuur word nie</translation>
 <translation id="6742093177587589736">Meld aan by Chromium om jou boekmerke en meer op al jou toestelle te kry. Hierdie boekmerk sal in jou Google-rekening gestoor word nadat jy aangemeld het.</translation>
 <translation id="674891594898436429">Maak aktiewe soektog in hierdie oortjie toe</translation>
 <translation id="6751374565094704799">Maak werwe vinniger met Chromium se V8-enjin, maar maak Chromium effens minder bestand teen aanvalle. Hierdie instelling is aan.</translation>
@@ -715,7 +732,6 @@ Chromium kan nie jou instellings herwin nie.</translation>
 <translation id="8447525028100794994">Kry meer inligting oor hoe om met Prentsoektog in Chromium te soek</translation>
 <translation id="8453117565092476964">Die installeerderargief is korrup of ongeldig. Laai Chromium asseblief weer af.</translation>
 <translation id="8471947159125090285">Verifieer dis jy om Chromium-data in jou Google-rekening te gebruik en te stoor</translation>
-<translation id="8473541503127475913">Herbegin Chromium om oor te skakel</translation>
 <translation id="8482493977473846331">Wys porboodskappe om by Chromium aan te meld</translation>
 <translation id="8493179195440786826">Chromium is verouderd</translation>
 <translation id="850264194101621529">Dankie dat jy Chromium as jou verstekblaaier gekies het!</translation>
@@ -725,6 +741,7 @@ Chromium kan nie jou instellings herwin nie.</translation>
 <translation id="8556055872671007529">Sommige Chromium-kenmerke en -uitbreidings kom met kortpaaie. Jy kan kies om hulle weer aan te skakel.</translation>
 <translation id="8556420416730706394">Jy kan Prentsoektog vir vinnige toegang vasspeld; klik die Speld Vas-knoppie boaan die kantpaneel</translation>
 <translation id="856656450041460113">Deursoek lys tale</translation>
+<translation id="8570178520132427425">{NUM_TABS,plural, =1{Ontdeel oortjie met Search}other{Ontdeel # oortjies met Search}}</translation>
 <translation id="8576826849825683917">Veelvuldige organisasies bestuur Chromium</translation>
 <translation id="8586442755830160949">Kopiereg <ph name="YEAR" /> Die Chromium-outeurs. Alle regte voorbehou.</translation>
 <translation id="8619360774459241877">Begin tans Chromium …</translation>
@@ -749,8 +766,8 @@ Chromium kan nie jou instellings herwin nie.</translation>
 <translation id="8906384069222226849">Chromium vereis Windows 10-weergawe 1809 of nuwer.</translation>
 <translation id="8907580949721785412">Chromium probeer tans om wagwoorde te wys. Tik jou Windows-wagwoord in om dit toe te laat.</translation>
 <translation id="8910309838319708610">Sukses! Jy kan nou maklik vrae vra terwyl jy met Search-KI-modus blaai</translation>
-<translation id="8915682436012075700">Hierdie bestuurde blaaier kan ’n Gemini-assistent gebruik wat deur <ph name="DOMAIN" /> vir werk opgestel is. Dit kan inligting soek en antwoorde verskaf wat op die organisasie se lêers en goedgekeurde dienste gegrond is. Dit word dalk nie aanbeveel om dit met ’n persoonlike profiel te gebruik nie. Kletsgeskiedenis sal nie oorgedra word nie. Chromium moet herbegin word om oor te skakel.</translation>
 <translation id="8932992523185907506">Chromium is nie meer jou verstekblaaier nie. Maak Chromium die verstekblaaier?</translation>
+<translation id="8940844567350264767">Kry Chromium se beste veiligheidkenmerke met Chromium terwyl jy aan die beweeg is</translation>
 <translation id="8941642502866065432">Kan nie Chromium opdateer nie</translation>
 <translation id="8944232836376404813">Hierdie handeling sal:
           <ph name="LINE_BREAKS" />
@@ -767,6 +784,7 @@ Chromium kan nie jou instellings herwin nie.</translation>
 <translation id="8981886272598860786">om met Chromium te soek of in <ph name="BEGIN_LINK" />Instellings<ph name="END_LINK" /> te pasmaak</translation>
 <translation id="8988036198400390003">Bestuur Chromium-profiele</translation>
 <translation id="8993855408334954620">Gebruik jou sleutelbord om tussen Gemini in Chromium en jou oop oortjie te navigeer.</translation>
+<translation id="9002987346523307190">Chromium sal KI-modelle van hierdie toestel verwyder. Sommige werwe en Chromium-kenmerke sal dalk nie werk nie.</translation>
 <translation id="9018218886431812662">Installering is voltooi</translation>
 <translation id="9022552996538154597">Meld by Chromium aan</translation>
 <translation id="9035791714111278917">Wys Soek met Chromium in Mac-kieslysbalk en skakel kortpadsleutel aan</translation>

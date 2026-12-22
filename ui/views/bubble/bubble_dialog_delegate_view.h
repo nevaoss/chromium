@@ -403,12 +403,6 @@ class VIEWS_EXPORT BubbleDialogDelegate
   void set_shadow_config(const ShadowConfiguration& shadow_config) {
     shadow_config_ = shadow_config;
   }
-  // DEPRECATED: Use set_shadow_config() instead. Existing callers will be
-  // migrated and this method removed. Only updates the shadow type; other
-  // ShadowConfiguration fields are left unchanged.
-  void set_shadow(BubbleBorder::Shadow shadow) {
-    shadow_config_.shadow_type = shadow;
-  }
 
   //////////////////////////////////////////////////////////////////////////////
   // Border style:
@@ -560,7 +554,7 @@ class VIEWS_EXPORT BubbleDialogDelegate
   // look and feel does not work for your use case, BubbleDialogDelegate may not
   // be a good fit for the UI you are building.
 
-  ui::ColorVariant background_color() const { return color_; }
+  ui::ColorVariant background_color() const { return background_color_; }
   void SetBackgroundColor(ui::ColorVariant color);
 
   // TODO(crbug.com/431219296): Deprecate after API migration.
@@ -764,7 +758,7 @@ class VIEWS_EXPORT BubbleDialogDelegate
   BubbleBorder::Arrow arrow_ = BubbleBorder::NONE;
   ShadowConfiguration shadow_config_;
   BorderStyle border_style_;
-  ui::ColorVariant color_ = ui::kColorBubbleBackground;
+  ui::ColorVariant background_color_ = ui::kColorBubbleBackground;
   raw_ptr<Widget> anchor_widget_ = nullptr;
   ui::SafeElementReference anchor_tracked_element_;
   // Subscription for bounds updates on `anchor_tracked_element_`.

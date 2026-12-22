@@ -2313,45 +2313,13 @@ TEST_F(SiteInstanceTest, WebUIConfigProcessLockHost) {
   EXPECT_EQ(webui_standalone_url,
             webui_standalone_site_info.GetProcessLockURL());
   EXPECT_EQ(untrusted_url, untrusted_site_info.GetProcessLockURL());
-
-#if !BUILDFLAG(IS_ANDROID)
-  // When `kInitialWebUIUseSeparateProcess` is enabled and `IsInitialWebUIURL()`
-  // returns true, the initial WebUI should lock to its own site URL instead of
-  // the shared `process_lock_host()`.
-  class InitialWebUIBrowserClient : public TestContentBrowserClient {
-   public:
-    explicit InitialWebUIBrowserClient(const GURL& initial_webui_url)
-        : initial_webui_url_(initial_webui_url) {}
-    bool IsInitialWebUIURL(const GURL& url) override {
-      return url == initial_webui_url_;
-    }
-
-   private:
-    GURL initial_webui_url_;
-  };
-
-  base::test::ScopedFeatureList scoped_feature_list;
-  scoped_feature_list.InitAndEnableFeatureWithParameters(
-      features::kInitialWebUI,
-      {{features::kInitialWebUIUseSeparateProcess.name, "true"}});
-  InitialWebUIBrowserClient initial_webui_client(webui_host_bar_url);
-  ScopedContentBrowserClientSetting browser_client_setting(
-      &initial_webui_client);
-
-  const SiteInfo initial_webui_site_info =
-      GetSiteInfoForURL(webui_host_bar_url);
-  EXPECT_EQ(webui_host_bar_url, initial_webui_site_info.site_url());
-  EXPECT_EQ(webui_host_bar_url, initial_webui_site_info.GetProcessLockURL());
-  EXPECT_EQ(webui_shared_lock_url,
-            GetSiteInfoForURL(webui_host_baz_url).GetProcessLockURL());
-#endif
 }
 
 TEST_F(SiteInstanceTest, ErrorPage) {
   const GURL non_error_page_url("http://foo.com");
   const GURL error_page_url(kUnreachableWebDataURL);
 
-  // Verify that error SiteInfos are marked by is_error_page() set to true and
+  // Verify that error SiteInfos return true from IsErrorPage() and
   // are not cross origin isolated.
   const auto error_site_info = SiteInfo::CreateForErrorPage(
       CreateStoragePartitionConfigForTesting(),
@@ -2359,7 +2327,7 @@ TEST_F(SiteInstanceTest, ErrorPage) {
       WebExposedIsolationInfo::CreateNonIsolated(),
       WebExposedIsolationLevel::kNotIsolated,
       /*cross_origin_isolation_key=*/std::nullopt, context()->UniqueToken());
-  EXPECT_TRUE(error_site_info.is_error_page());
+  EXPECT_TRUE(error_site_info.IsErrorPage());
   EXPECT_FALSE(error_site_info.web_exposed_isolation_info().is_isolated());
   EXPECT_FALSE(error_site_info.IsGuest());
 
@@ -2489,12 +2457,9 @@ TEST_F(SiteInstanceTest, SiteInfoDetermineProcessLock_OriginAgentCluster) {
       OriginAgentClusterIsolationState::CreateForOriginAgentCluster(
           /*had_oac_request=*/true,
           /*requires_origin_keyed_process=*/false);
+  auto site_instance = SiteInstanceImpl::Create(context());
   SiteInfo site_info_for_a_foo = SiteInfo::Create(
-      IsolationContext(
-          BrowsingInstanceId::FromUnsafeValue(42), context(),
-          /*is_guest=*/false, /*is_fenced=*/false,
-          OriginAgentClusterIsolationState::CreateForDefaultIsolation(
-              context())),
+      site_instance->GetIsolationContext(),
       UrlInfo(UrlInfoInit(a_foo_url).WithOACHeaderRequest(oac_header_request)));
   EXPECT_TRUE(
       SiteIsolationPolicy::IsProcessIsolationForOriginAgentClusterEnabled());
@@ -2590,13 +2555,6 @@ class JitPolicyScopeTest : public SiteInstanceTest {
     return GURL(base::StrCat({"https://", kJitBlockedHost, "/"}));
   }
 
-  IsolationContext CreateIsolationContext() {
-    return IsolationContext(
-        BrowsingInstanceId::FromUnsafeValue(42), context(),
-        /*is_guest=*/false, /*is_fenced=*/false,
-        OriginAgentClusterIsolationState::CreateForDefaultIsolation(context()));
-  }
-
   JitPolicyScopeContentBrowserClient jit_policy_client_;
 
  private:
@@ -2631,8 +2589,9 @@ TEST_F(JitPolicyScopeTest, PolicyScopeUrlFollowsOriginAgentClusterHeader) {
                  << static_cast<int>(test_case.oac_header_state));
 
     jit_policy_client_.last_jit_url_ = GURL("https://unset.test/");
+    auto site_instance = SiteInstanceImpl::Create(context());
     SiteInfo site_info =
-        SiteInfo::Create(CreateIsolationContext(),
+        SiteInfo::Create(site_instance->GetIsolationContext(),
                          CreateUrlInfoWithOacHeader(
                              jit_blocked_url(), test_case.oac_header_state));
 
@@ -2651,16 +2610,7 @@ TEST_F(JitPolicyScopeTest, PolicyScopeUrlFollowsOriginAgentClusterHeader) {
 // ChromeContentBrowserClient::WillComputeSiteForNavigation()), the JITless
 // policy applies no matter what the Origin-Agent-Cluster header says, including
 // an explicit opt-out.
-// TODO(crbug.com/585637934): Fails on Android when run in a batch after
-// other tests; passes when retried alone.
-#if BUILDFLAG(IS_ANDROID)
-#define MAYBE_JitlessExceptionAppliesRegardlessOfOacHeader \
-  DISABLED_JitlessExceptionAppliesRegardlessOfOacHeader
-#else
-#define MAYBE_JitlessExceptionAppliesRegardlessOfOacHeader \
-  JitlessExceptionAppliesRegardlessOfOacHeader
-#endif
-TEST_F(JitPolicyScopeTest, MAYBE_JitlessExceptionAppliesRegardlessOfOacHeader) {
+TEST_F(JitPolicyScopeTest, JitlessExceptionAppliesRegardlessOfOacHeader) {
   // Mirror what the embedder does for a site with a JITless exception.
   ChildProcessSecurityPolicyImpl::GetInstance()->AddFutureIsolatedOrigins(
       {url::Origin::Create(jit_blocked_url())},
@@ -2673,8 +2623,9 @@ TEST_F(JitPolicyScopeTest, MAYBE_JitlessExceptionAppliesRegardlessOfOacHeader) {
                  << "OacHeaderState: " << static_cast<int>(oac_header_state));
 
     jit_policy_client_.last_jit_url_ = GURL("https://unset.test/");
+    auto site_instance = SiteInstanceImpl::Create(context());
     SiteInfo site_info = SiteInfo::Create(
-        CreateIsolationContext(),
+        site_instance->GetIsolationContext(),
         CreateUrlInfoWithOacHeader(jit_blocked_url(), oac_header_state));
 
     EXPECT_EQ(jit_blocked_url(), jit_policy_client_.last_jit_url_);

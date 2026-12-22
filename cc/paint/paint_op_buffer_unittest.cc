@@ -3395,9 +3395,8 @@ class MockImageProvider : public ImageProvider {
 
   ImageProvider::ScopedResult GetRasterContent(
       const DrawImage& draw_image) override {
+    DCHECK(!draw_image.paint_image().IsPaintWorklet());
     decoded_images_.push_back(draw_image);
-    if (draw_image.paint_image().IsPaintWorklet())
-      return ScopedResult(record_);
 
     if (fail_all_decodes_)
       return ImageProvider::ScopedResult();
@@ -3409,6 +3408,12 @@ class MockImageProvider : public ImageProvider {
     size_t i = index_++;
     return ScopedResult(DecodedDrawImage(image, nullptr, src_rect_offset_[i],
                                          scale_[i], quality_[i], true));
+  }
+
+  std::optional<PaintRecord> GetPaintRecord(
+      const PaintImage& paint_image) override {
+    DCHECK(paint_image.IsPaintWorklet());
+    return record_;
   }
 
   void SetRecord(PaintRecord record) { record_ = std::move(record); }
@@ -3423,7 +3428,7 @@ class MockImageProvider : public ImageProvider {
   std::vector<PaintFlags::FilterQuality> quality_;
   size_t index_ = 0;
   bool fail_all_decodes_ = false;
-  PaintRecord record_;
+  std::optional<PaintRecord> record_;
   std::vector<DrawImage> decoded_images_;
 };
 
@@ -6004,6 +6009,43 @@ TEST(PaintOpBufferTest, SaveLayerShaderAndUnclosedLayerRetainDecodes) {
     buffer.Playback(&canvas, PlaybackParams(&provider), local_ctm);
     EXPECT_EQ(provider.ref_count(), 0);
   }
+}
+
+TEST(PaintOpBufferTest, HasDeferredPropertyKeys) {
+  constexpr DeferredPropertyKey kKey{ElementId(1),
+                                     DeferredPropertyType::kBackgroundColor};
+  // Empty buffers and plain ops have no deferred property keys.
+  PaintOpBuffer buffer;
+  EXPECT_FALSE(buffer.has_deferred_property_keys());
+  buffer.push<DrawRectOp>(SkRect::MakeWH(10, 10), PaintFlags());
+  EXPECT_FALSE(buffer.has_deferred_property_keys());
+
+  // A deferred color sets the bit, DeepCopyAsRecord() preserves it, and Reset()
+  // clears it.
+  PaintFlags flags;
+  flags.setPaintColor({SkColors::kGreen, kKey});
+  buffer.push<DrawRectOp>(SkRect::MakeWH(10, 10), flags);
+  EXPECT_TRUE(buffer.has_deferred_property_keys());
+  PaintRecord copy = buffer.DeepCopyAsRecord();
+  EXPECT_TRUE(copy.has_deferred_property_keys());
+  EXPECT_TRUE(buffer.EqualsForTesting(copy.buffer()));
+  buffer.Reset();
+  EXPECT_FALSE(buffer.has_deferred_property_keys());
+}
+
+TEST(PaintOpBufferTest, HasDeferredPropertyKeysFromNestedRecord) {
+  constexpr DeferredPropertyKey kKey{ElementId(1),
+                                     DeferredPropertyType::kBackgroundColor};
+  PaintFlags flags;
+  flags.setPaintColor({SkColors::kGreen, kKey});
+  PaintOpBuffer nested;
+  nested.push<DrawRectOp>(SkRect::MakeWH(10, 10), flags);
+
+  // Releasing clears `nested`, and DrawRecordOp marks `outer`.
+  PaintOpBuffer outer;
+  outer.push<DrawRecordOp>(nested.ReleaseAsRecord());
+  EXPECT_FALSE(nested.has_deferred_property_keys());
+  EXPECT_TRUE(outer.has_deferred_property_keys());
 }
 
 }  // namespace cc

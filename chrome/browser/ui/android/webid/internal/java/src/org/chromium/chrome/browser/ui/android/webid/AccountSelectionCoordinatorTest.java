@@ -7,6 +7,7 @@ package org.chromium.chrome.browser.ui.android.webid;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotSame;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
@@ -39,6 +40,7 @@ import org.robolectric.Robolectric;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
+import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.blink.mojom.RpContext;
 import org.chromium.blink.mojom.RpMode;
 import org.chromium.chrome.browser.IntentHandler;
@@ -55,12 +57,15 @@ import org.chromium.chrome.browser.ui.android.webid.data.IdentityProviderMetadat
 import org.chromium.chrome.browser.ui.android.webid.data.RelyingPartyData;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetContent;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
+import org.chromium.content.webid.IdentityRequestDialogDismissReason;
+import org.chromium.content.webid.IdentityRequestDialogLinkType;
 import org.chromium.content_public.browser.WebContents;
 import org.chromium.content_public.common.ContentFeatures;
 import org.chromium.ui.base.TestActivity;
 import org.chromium.ui.base.WindowAndroid;
 import org.chromium.ui.modaldialog.ModalDialogManager;
 import org.chromium.url.GURL;
+import org.chromium.url.JUnitTestGURLs;
 
 import java.lang.ref.WeakReference;
 import java.util.Arrays;
@@ -262,6 +267,26 @@ public class AccountSelectionCoordinatorTest {
         verify(mBottomSheetController).hideContent(activeSheet, /* animate= */ true);
     }
 
+    /**
+     * Tests that showing the failure dialog after a switched active-mode sheet was dismissed
+     * notifies the delegate and returns false instead of replacing the sheet with a fresh mediator.
+     */
+    @Test
+    public void testFailureDialogAfterSwitchAndDismissalDoesNotReplaceSheet() {
+        switchToActiveSheet();
+        AccountSelectionMediator activeMediator = mCoordinator.getMediator();
+        activeMediator.onDismissed(IdentityRequestDialogDismissReason.OTHER);
+        clearInvocations(mBottomSheetController, mMockDelegate);
+
+        assertFalse(
+                mCoordinator.showFailureDialog(
+                        mRpData, IDP_FOR_DISPLAY, mIdpMetadata, RpContext.SIGN_IN));
+
+        assertSame(activeMediator, mCoordinator.getMediator());
+        verify(mMockDelegate).onDismissed(IdentityRequestDialogDismissReason.OTHER);
+        verify(mBottomSheetController, never()).requestShowContent(any(), anyBoolean());
+    }
+
     @Test
     @EnableFeatures(ChromeFeatureList.CCT_DONT_OVERRIDE_INTENT_MIME_TYPE)
     @DisableFeatures(ContentFeatures.FED_CM_NATIVE_ID_PS)
@@ -280,6 +305,38 @@ public class AccountSelectionCoordinatorTest {
         verify(mMockDelegate, never()).onDismissed(anyInt());
         assertEquals(HeaderType.SIGN_IN, mCoordinator.getMediator().getHeaderType());
         verify(mBottomSheetController).requestShowContent(any(), eq(true));
+    }
+
+    /**
+     * Tests that `showUrl()`, which the RP's and the identity provider's links and DevTools'
+     * `FedCm.openUrl` use, doesn't open empty, invalid or non-HTTP(S) URLs nor record their
+     * histograms. Content only passes valid HTTP(S) URLs, so this is a preventative check.
+     */
+    @Test
+    public void testShowUrlIgnoresUrlsThatAreNotValidHttpOrHttps() {
+        assertTrue(
+                mCoordinator.showAccounts(
+                        mRpData,
+                        Arrays.asList(mNewAccount),
+                        Arrays.asList(mIdpData),
+                        /* newAccounts= */ Collections.emptyList()));
+        HistogramWatcher histogramWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords("Blink.FedCm.SignUp.TermsOfServiceClicked")
+                        .expectNoRecords("Blink.FedCm.SignUp.PrivacyPolicyClicked")
+                        .expectNoRecords("Blink.FedCm.SignUp.IdpAccountManagementClicked")
+                        .expectNoRecords("Blink.FedCm.SignUp.IdpPrivacyPolicyClicked")
+                        .expectNoRecords("Blink.FedCm.SignUp.IdpTermsOfServiceClicked")
+                        .build();
+
+        mCoordinator.showUrl(IdentityRequestDialogLinkType.TERMS_OF_SERVICE, GURL.emptyGURL());
+        mCoordinator.showUrl(
+                IdentityRequestDialogLinkType.PRIVACY_POLICY, JUnitTestGURLs.INVALID_URL);
+        mCoordinator.showUrl(
+                IdentityRequestDialogLinkType.IDP_PRIVACY_POLICY, JUnitTestGURLs.CHROME_ABOUT);
+
+        assertNull(shadowOf(mActivity).getNextStartedActivity());
+        histogramWatcher.assertExpected();
     }
 
     @Test

@@ -7904,15 +7904,31 @@ TEST_P(WaylandWindowTest, WaylandBubbleUnfocusedToplevelAndTeardown) {
   nested_bubble->Activate();
   ASSERT_TRUE(nested_bubble->IsActive());
 
-  // OS deactivation of the toplevel clears `active_bubble_` and deactivates
-  // `nested_bubble`.
+  // OS deactivation of the toplevel deactivates `nested_bubble` but keeps it
+  // as `active_bubble_`.
   EXPECT_CALL(nested_delegate, OnActivationChanged(false)).Times(1);
   SendConfigureEvent(surface_id_, {0, 0}, MakeStateArray({}));
   AdvanceFrameToCurrent(window_.get(), delegate_);
   EXPECT_FALSE(window_->IsActive());
-  EXPECT_EQ(window_->AsWaylandToplevelWindow()->active_bubble(), nullptr);
+  EXPECT_EQ(window_->AsWaylandToplevelWindow()->active_bubble(),
+            nested_bubble->AsWaylandBubble());
   EXPECT_FALSE(nested_bubble->IsActive());
   testing::Mock::VerifyAndClearExpectations(&nested_delegate);
+
+  // OS reactivation reactivates `nested_bubble` instead of `window_`.
+  EXPECT_CALL(nested_delegate, OnActivationChanged(true)).Times(1);
+  EXPECT_CALL(delegate_, OnActivationChanged(_)).Times(0);
+  SendConfigureEvent(surface_id_, {0, 0},
+                     MakeStateArray({XDG_TOPLEVEL_STATE_ACTIVATED}));
+  AdvanceFrameToCurrent(window_.get(), delegate_);
+  EXPECT_TRUE(window_->IsActive());
+  EXPECT_TRUE(nested_bubble->IsActive());
+  testing::Mock::VerifyAndClearExpectations(&nested_delegate);
+  VerifyAndClearExpectations();
+
+  SendConfigureEvent(surface_id_, {0, 0}, MakeStateArray({}));
+  AdvanceFrameToCurrent(window_.get(), delegate_);
+  ASSERT_FALSE(window_->IsActive());
 
   // Like Aura activation, a bubble can be activated while the toplevel is
   // unfocused.
@@ -7996,6 +8012,34 @@ TEST_P(WaylandWindowTest, WaylandBubbleHideUaf) {
   // This should not crash if the bubble is destroyed during Hide().
   wayland_bubble->Hide();
   EXPECT_FALSE(wayland_bubble);
+}
+
+// Hiding a toplevel must not activate bubbles or the toplevel while its child
+// bubbles are hidden.
+TEST_P(WaylandWindowTest, HidingToplevelRejectsBubbleActivation) {
+  MockWaylandPlatformWindowDelegate bubble_delegate(connection_.get());
+  auto wayland_bubble = CreateWaylandWindowWithParams(
+      PlatformWindowType::kBubble, gfx::Rect(10, 10, 50, 50), &bubble_delegate,
+      window_->GetWidget());
+  ASSERT_TRUE(wayland_bubble);
+  MockWaylandPlatformWindowDelegate other_bubble_delegate(connection_.get());
+  auto other_bubble = CreateWaylandWindowWithParams(
+      PlatformWindowType::kBubble, gfx::Rect(30, 30, 50, 50),
+      &other_bubble_delegate, window_->GetWidget());
+  ASSERT_TRUE(other_bubble);
+  wayland_bubble->Activate();
+  ASSERT_TRUE(wayland_bubble->IsActive());
+
+  EXPECT_CALL(bubble_delegate, OnActivationChanged(false)).WillOnce([&]() {
+    other_bubble->Activate();
+  });
+  EXPECT_CALL(other_bubble_delegate, OnActivationChanged(_)).Times(0);
+  EXPECT_CALL(delegate_, OnActivationChanged(true)).Times(0);
+
+  window_->Hide();
+  EXPECT_FALSE(other_bubble->IsActive());
+  EXPECT_FALSE(wayland_bubble->IsVisible());
+  EXPECT_FALSE(other_bubble->IsVisible());
 }
 
 // Verifies that when a WaylandBubble is hidden and destroyed during a
@@ -8847,6 +8891,73 @@ TEST_P(WaylandWindowTest, NestedSecuritySurfaceBubbleKeepsTooltipPopup) {
       &tooltip_delegate, window_->GetWidget());
   ASSERT_TRUE(tooltip);
   EXPECT_TRUE(tooltip->AsWaylandPopup());
+}
+
+TEST_P(WaylandWindowTest, SuspendedReportsOccluded) {
+  base::test::ScopedFeatureList scoped_feature_list{kWaylandWindowOcclusion};
+  VerifyAndClearExpectations();
+
+  WaylandWindow::WindowStates states;
+  states.is_suspended = true;
+  EXPECT_CALL(delegate_,
+              OnOcclusionStateChanged(PlatformWindowOcclusionState::kOccluded))
+      .Times(1);
+  window_->HandleToplevelConfigure(800, 600, states);
+  window_->HandleSurfaceConfigure(2);
+  AdvanceFrameToCurrent(window_.get(), delegate_);
+  VerifyAndClearExpectations();
+
+  states.is_suspended = false;
+  EXPECT_CALL(delegate_,
+              OnOcclusionStateChanged(PlatformWindowOcclusionState::kVisible))
+      .Times(1);
+  window_->HandleToplevelConfigure(800, 600, states);
+  window_->HandleSurfaceConfigure(3);
+  AdvanceFrameToCurrent(window_.get(), delegate_);
+  VerifyAndClearExpectations();
+}
+
+// The compositor never reports minimized, so a client-side minimize must not
+// mark the window hidden: it may be restored without being activated.
+TEST_P(WaylandWindowTest, MinimizeDoesNotChangeOcclusionState) {
+  base::test::ScopedFeatureList scoped_feature_list{kWaylandWindowOcclusion};
+  VerifyAndClearExpectations();
+
+  EXPECT_CALL(delegate_, OnOcclusionStateChanged(_)).Times(0);
+  window_->Minimize();
+  WaylandWindow::WindowStates states;
+  window_->HandleToplevelConfigure(800, 600, states);
+  window_->HandleSurfaceConfigure(2);
+  AdvanceFrameToCurrent(window_.get(), delegate_);
+  VerifyAndClearExpectations();
+
+  // Compositors that suspend minimized windows report them as occluded.
+  EXPECT_CALL(delegate_,
+              OnOcclusionStateChanged(PlatformWindowOcclusionState::kOccluded))
+      .Times(1);
+  states.is_suspended = true;
+  window_->HandleToplevelConfigure(800, 600, states);
+  window_->HandleSurfaceConfigure(3);
+  AdvanceFrameToCurrent(window_.get(), delegate_);
+  VerifyAndClearExpectations();
+}
+
+TEST_P(WaylandWindowTest, HideAndShowReportOcclusionState) {
+  base::test::ScopedFeatureList scoped_feature_list{kWaylandWindowOcclusion};
+  VerifyAndClearExpectations();
+
+  EXPECT_CALL(delegate_,
+              OnOcclusionStateChanged(PlatformWindowOcclusionState::kHidden))
+      .Times(1);
+  window_->Hide();
+  Mock::VerifyAndClearExpectations(&delegate_);
+
+  EXPECT_CALL(delegate_,
+              OnOcclusionStateChanged(PlatformWindowOcclusionState::kVisible))
+      .Times(1);
+  window_->Show(/*inactive=*/false);
+  WaylandTestBase::SyncDisplay();
+  VerifyAndClearExpectations();
 }
 
 INSTANTIATE_TEST_SUITE_P(XdgVersionStableTest,

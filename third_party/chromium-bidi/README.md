@@ -75,8 +75,9 @@ The event `goog:cdp.<CDP Event Name>` contains a CDP event.
 per the proposal
 [WICG/agentic-webdriver-bidi](https://github.com/WICG/agentic-webdriver-bidi).
 
-- A restricted session starts with an empty ACL. Only `goog:session.setAcl`
-  changes the ACL.
+- A restricted session starts with an empty ACL (unless updated by the embedder
+  via `aclHandler.setOnAclChanged`). Only `goog:session.setAcl` and
+  browser-initiated updates via `aclHandler.setOnAclChanged` change the ACL.
 - A restricted session cannot use `acceptInsecureCerts: true`,
   `unhandledPromptBehavior`, `'goog:prerenderingDisabled': true`, or
   `'goog:disableNetworkDurableMessages': true`. Requesting them in
@@ -114,10 +115,36 @@ command fails with `unsupported operation`. The command implements the proposal
   subscribe to any event, but get only the events the ACL allows when the event
   is sent. Events are not buffered in restricted sessions (buffer size is 0).
 - If the browser refuses part of the request, the result lists the refused
-  entries in `denied`, with an optional `reason`. Until the browser can decide
-  on requests, every request is allowed as is.
+  entries in `denied`, with an optional `reason`. The embedder can provide an
+  `aclHandler` (`{setAcl, setOnAclChanged?}`) to `runMapperInstance` to decide
+  on requests and push browser-initiated updates; if omitted, every request is
+  allowed as is.
 - `goog:session.setAcl` commands are processed one at a time, in order. Other
   commands don't wait for them and are checked against the ACL in effect.
+- If the embedder invokes the `aclHandler.setOnAclChanged` listener while a
+  `goog:session.setAcl` call is pending, the pending `aclHandler.setAcl` call
+  must resolve with the latest effective ACL (accounting for those updates) or
+  reject; do not invoke the listener in the same turn (synchronously or in a
+  microtask) after resolving `aclHandler.setAcl`.
+
+### Event `goog:session.changed`
+
+Emitted to a restricted session whenever the embedder invokes the listener
+registered via `aclHandler.setOnAclChanged` (for example when the user revokes
+permissions). The event implements the proposal
+[WICG/agentic-webdriver-bidi](https://github.com/WICG/agentic-webdriver-bidi).
+
+- `aclHandler.setOnAclChanged` is called when ACL enforcement is enabled (at
+  startup in `restrictedMode`, or during `session.new` for a restricted
+  session). Because browsing contexts are populated during `session.new`, any
+  `perNavigable` entries pushed during `setOnAclChanged` or before
+  `session.new` completes are dropped by normalization.
+- Parameters contain the normalized effective `acl` and an optional `reason`
+  string from the browser (omitted when not provided).
+- Always delivered to restricted sessions without `session.subscribe` and
+  regardless of the ACL. Subscribing to `goog:session.changed` via
+  `session.subscribe` fails with `invalid argument`.
+- Applied immediately without waiting on pending `goog:session.setAcl` calls.
 
 ### Field `goog:channel`
 
@@ -250,11 +277,11 @@ Run the server:
 ./tools/run_bidi_server.py --gen-dir ../../out/Default/gen/third_party/chromium-bidi
 ```
 
-By default, the server runs on port `8080`. Use the `PORT=` environment variable or `--port=` argument to run it on another port:
+By default, the server runs on port `8290`. Blink web tests do not use this port. Use the `PORT=` environment variable or `--port=` argument to run it on another port:
 
 ```sh
-PORT=8081 ./tools/run_bidi_server.py --gen-dir ../../out/Default/gen/third_party/chromium-bidi
-./tools/run_bidi_server.py --gen-dir ../../out/Default/gen/third_party/chromium-bidi --port=8081
+PORT=8291 ./tools/run_bidi_server.py --gen-dir ../../out/Default/gen/third_party/chromium-bidi
+./tools/run_bidi_server.py --gen-dir ../../out/Default/gen/third_party/chromium-bidi --port=8291
 ```
 
 ## Running
@@ -386,10 +413,10 @@ Run a specific test using the `-k` filter:
 ../../out/Default/bin/run_webdriver_bidi_e2e_tests -- -k <TestName>
 ```
 
-Use the `PORT` environment variable to connect to another port:
+By default, the tests start the server on port `8290`. Use the `PORT` environment variable to use another port:
 
 ```sh
-PORT=8081 ../../out/Default/bin/run_webdriver_bidi_e2e_tests
+PORT=8291 ../../out/Default/bin/run_webdriver_bidi_e2e_tests
 ```
 
 Use `HEADLESS` to run the tests in headless (new or old) or headful modes.
@@ -458,6 +485,10 @@ There are 2 main components:
 
 1. ChromeDriver (C++ server), which hosts the WebDriver BiDi WebSocket and HTTP endpoints and manages browser instances.
 2. Front-end BiDi Mapper in `src/bidiMapper` (bundled into `mapperTab.js`). It runs inside the browser, receives BiDi commands from ChromeDriver, and translates them to CDP commands.
+
+### Embedding Mapper
+
+Mapper can also be embedded directly in JavaScript/TypeScript hosts (such as Puppeteer or Playwright) via `BidiMapper.BidiServer`. See [docs/embedding.md](docs/embedding.md) for the required transports and setup details.
 
 ## Contributing
 

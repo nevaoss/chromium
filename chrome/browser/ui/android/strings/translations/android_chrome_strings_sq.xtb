@@ -150,7 +150,6 @@ Për më shumë cilësime që përdorin të dhënat për të përmirësuar përv
 <translation id="1543035591122163372">Identifikohu për të marrë fjalëkalimet e tua etj. nga <ph name="DEVICE_TYPE" /></translation>
 <translation id="1544084554881119930">Mënyrat e pagesës dhe adresat nuk do të enkriptohen. Historiku i shfletimit nga Chrome nuk do të sinkronizohet.
 Vetëm dikush me frazën tënde të kalimit mund të lexojë të dhënat e tua të enkriptuara. Fraza e kalimit nuk dërgohet apo ruhet nga Google. Nëse e harron frazën tënde të kalimit apo dëshiron të ndryshosh këtë cilësim, <ph name="BEGIN_LINK" />pastro të dhënat e Chrome në llogarinë tënde<ph name="END_LINK" />.</translation>
-<translation id="1544826120773021464">Për të menaxhuar "Llogarinë tënde të Google", prek butonin "Menaxho llogarinë"</translation>
 <translation id="1549000191223877751">Zhvendose te dritarja tjetër</translation>
 <translation id="1553358976309200471">Përditëso Chrome</translation>
 <translation id="1554352084785952638"><ph name="SEARCH_ENGINE" /> për "<ph name="SEARCH_TERMS" />"</translation>
@@ -167,7 +166,6 @@ Vetëm dikush me frazën tënde të kalimit mund të lexojë të dhënat e tua t
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, skeda duke ndarë përmbajtjen</translation>
 <translation id="1601378265092360672">Të dhënat e shfletimit përfshijnë historikun e shfletimit, kukit dhe të dhënat e tjera të sajteve, imazhet dhe skedarët e ruajtur në memorien specifike dhe skedat e hapura</translation>
 <translation id="160275202205869636">Kur është aktivizuar, të dhënat përdoren dhe ruhen në "Llogarinë tënde të Google". Kur është çaktivizuar, të dhënat ruhen vetëm në këtë pajisje.</translation>
-<translation id="160403827062749147">Mirë se vjen në Google Chrome, shfletuesi më i sigurt në botë</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Hiq 1 artikull të zgjedhur}other{Hiq # artikuj të zgjedhur}}</translation>
 <translation id="1639239467298939599">Po ngarkohet...</translation>
 <translation id="1641113438599504367">Shfletimi i sigurt</translation>
@@ -212,6 +210,7 @@ Vetëm dikush me frazën tënde të kalimit mund të lexojë të dhënat e tua t
 <translation id="1820408774134375111">Fleta e poshtme e identifikimit</translation>
 <translation id="1824902652744048041">Trokit te "Fshi të dhënat e shfletimit"</translation>
 <translation id="1829244130665387512">Gjej në faqe</translation>
+<translation id="1831587114257679402">Krijuar për siguri që të mund të shfletosh me besim</translation>
 <translation id="1832459821645506983">Po, jam dakord</translation>
 <translation id="1845958458910716240">Për të mbrojtur të dhënat e tua, lejo që Chrome të heqë lejet nga sajtet që nuk i ke vizituar së fundi</translation>
 <translation id="1851551847729706116">Po ndahet <ph name="TAB_NAME" /> në këtë skedë</translation>
@@ -283,6 +282,7 @@ Vetëm dikush me frazën tënde të kalimit mund të lexojë të dhënat e tua t
 <translation id="2122601567107267586">Aplikacioni nuk mund të hapej</translation>
 <translation id="2128579426409352593"><ph name="TAB_TITLE" />, skeda e gozhduar duke ndarë përmbajtjen dhe e zgjedhur me shumë të tjera</translation>
 <translation id="213279576345780926"><ph name="TAB_TITLE" /> është mbyllur</translation>
+<translation id="2133857665503360653">Riprovo <ph name="FILE_NAME" /></translation>
 <translation id="2138283760993967204">Ikona "Menaxho"</translation>
 <translation id="2138632817776076519"><ph name="TAB_TITLE" />, skeda e zgjedhur në regjistrim</translation>
 <translation id="2141396931810938595">Bazuar në përdorimin tënd</translation>
@@ -450,6 +450,7 @@ Vetëm dikush me frazën tënde të kalimit mund të lexojë të dhënat e tua t
 <translation id="2762000892062317888">pikërisht tani</translation>
 <translation id="276378135349383280">Shfaq Gemini në shiritin e poshtëm të veglave</translation>
 <translation id="276969039800130567">I identifikuar si <ph name="USER_EMAIL_ADDRESS" />.</translation>
+<translation id="2770082596325051055">Vendose në pauzë <ph name="FILE_NAME" /></translation>
 <translation id="2777555524387840389"><ph name="SECONDS" /> sekonda të mbetura</translation>
 <translation id="2779651927720337254">dështoi</translation>
 <translation id="2781151931089541271">1 sekondë e mbetur</translation>
@@ -791,6 +792,7 @@ Vetëm dikush me frazën tënde të kalimit mund të lexojë të dhënat e tua t
 <translation id="4121654769234887259">Nuk është nevoja ta kujtosh këtë fjalëkalim. Ai do të ruhet te "Menaxheri i fjalëkalimeve i Google" për <ph name="USERNAME" />.</translation>
 <translation id="4128312955780560730">Kyç skedat "e fshehta"</translation>
 <translation id="4132137475637520539">Lejo këdo që ka lidhjen të bashkohet</translation>
+<translation id="4132969033912447558">Vazhdo shkarkimin e <ph name="FILE_NAME" /></translation>
 <translation id="4136632885151622181"><ph name="TAB_TITLE" />, skeda e gozhduar e zgjedhur me shumë të tjera dhe në regjistrim</translation>
 <translation id="4137746084635924146">Gjuha aktuale e pajisjes</translation>
 <translation id="414128724510021958">Sajtet për desktop kërkohen si parazgjedhje</translation>
@@ -866,7 +868,6 @@ Vetëm dikush me frazën tënde të kalimit mund të lexojë të dhënat e tua t
 <translation id="4374192654218566997">\n\nGjithashtu mund t'i heqësh këto të dhëna nga kjo pajisje:</translation>
 <translation id="4378154925671717803">Telefoni</translation>
 <translation id="4380055775103003110">Nëse ky problem vazhdon të ndodhë, mund të provosh mënyra të tjera për të vazhduar në <ph name="SITE_ETLD_PLUS_ONE" />.</translation>
-<translation id="4381351546374507910">Identifikohu për të marrë faqeshënuesit, fjalëkalimet dhe informacionet e "Plotësimit automatik" në të gjitha pajisjet e tua.</translation>
 <translation id="4384468725000734951">Po përdor Sogou për kërkimin</translation>
 <translation id="4387647248986092471">Krijo një kyçje të profilit të makinës</translation>
 <translation id="4387817230000841154">Hap "Shkarkimet"</translation>
@@ -981,7 +982,6 @@ Llogaria jote e Google mund të ketë forma të tjera të historikut të shfleti
 <translation id="4777866634702576038">Të fshihet grupi i skedave?</translation>
 <translation id="4778653490315793244">Nuk shfaqet ende asgjë</translation>
 <translation id="4782929588435725897"><ph name="SEARCH_ENGINE" /> është motori yt i parazgjedhur i kërkimit</translation>
-<translation id="4784349455504343791"><ph name="WEBSITE_ORIGIN" /> kërkon të përdorë informacionet e tua personale nga portofoli yt dixhital.</translation>
 <translation id="4787736314074622408">Dëshiron të fshish <ph name="ITEM_TITLE" />?</translation>
 <translation id="4793679854893018356">Mëso se si të mban të sigurt Chrome</translation>
 <translation id="4794291718671962615">(<ph name="MEGABYTES" />) <ph name="URL" /></translation>
@@ -1893,6 +1893,7 @@ Për ta ndryshuar këtë cilësim, <ph name="BEGIN_LINK" />fshi të dhënat e Ch
 <translation id="8152331954420209374">Shko te "Lentja"</translation>
 <translation id="8153206878708357851">Aktivizo/çaktivizo shfletimin me kursorin e tekstit</translation>
 <translation id="8154784523622173959">Personalizo sfondin e kësaj faqeje</translation>
+<translation id="8161480780962562636">Sigurohu që fjalëkalimet e tua të jetë të sigurta, zbulo nëse janë komprometuar dhe merr këshilla për të të ndihmuar për mbrojtjen tënde online</translation>
 <translation id="8163820386638255770">Për të përdorur dhe për të ruajtur fjalëkalimet në "Llogarinë tënde të Google", verifiko që je ti</translation>
 <translation id="8174047975335711832">Informacioni i pajisjes</translation>
 <translation id="8175940240143658258">{ARCHIVED_TAB_COUNT,plural, =1{(1) artikull joaktiv}other{(#) artikuj joaktivë}}</translation>
@@ -1907,7 +1908,6 @@ Për ta ndryshuar këtë cilësim, <ph name="BEGIN_LINK" />fshi të dhënat e Ch
 <translation id="8210770465353466621">Këtu do të gjesh skedat e tua</translation>
 <translation id="8212799748012101103">Hap "Kërkimin e skedës"</translation>
 <translation id="8215740705341534369">Fleta anësore</translation>
-<translation id="8218622182176210845">Menaxho llogarinë tënde</translation>
 <translation id="8221985041778490865">Të dhënat e shfletimit po fshihen</translation>
 <translation id="8223642481677794647">Menyja e kartave të furnizimit</translation>
 <translation id="82296173028782770">Modifiko përmbajtjen e kërkimit: <ph name="SEARCH_QUERY" /></translation>
@@ -2038,6 +2038,7 @@ Për ta ndryshuar këtë cilësim, <ph name="BEGIN_LINK" />fshi të dhënat e Ch
 <translation id="8676789164135894283">Verifikimet e identifikimit</translation>
 <translation id="867914734596684889">Shfaq ose fshih shiritin e faqeshënuesve</translation>
 <translation id="8683039184091909753">imazhi</translation>
+<translation id="8687103160920393343">Anulo <ph name="FILE_NAME" /></translation>
 <translation id="8688183792442786085"><ph name="TAB_TITLE" />, skeda e zgjedhur</translation>
 <translation id="8694622119922491927"><ph name="APP_NAME" /> ka nevojë për leje për t'u qasur te pajisjet për ndërveprim me përdoruesin (HID) për këtë sajt. Mund ta ndryshosh këtë cilësim më vonë te Cilësimet &gt; Aplikacionet &gt; Qasja e veçantë e aplikacioneve.</translation>
 <translation id="8696297579102085705">Dërgo te pajisja jote</translation>
@@ -2086,6 +2087,7 @@ Për ta ndryshuar këtë cilësim, <ph name="BEGIN_LINK" />fshi të dhënat e Ch
 <translation id="8865415417596392024">Të dhënat e Chrome në llogarinë tënde</translation>
 <translation id="886968456388055613">Filtro sipas personit që ka shfletuar</translation>
 <translation id="8872506776304248286">Hape në aplikacion</translation>
+<translation id="8876112961028111440">Identifikohu për të marrë faqeshënuesit, fjalëkalimet, informacionet e "Plotësimit automatik" dhe më shumë në të gjitha pajisjet e tua.</translation>
 <translation id="8880275451109933094">Pamja me dy faqe</translation>
 <translation id="8890668505403261809">Kërko për skedat "e fshehta"</translation>
 <translation id="8892234476517513962">Je identifikuar tashmë</translation>
@@ -2166,7 +2168,6 @@ Për ta ndryshuar këtë cilësim, <ph name="BEGIN_LINK" />fshi të dhënat e Ch
 <translation id="9153056436992761257">Zgjidh pozicionin tënd të preferuar</translation>
 <translation id="9157212632995922070">Zgjidh një llogari për të vazhduar në <ph name="SITE_ETLD_PLUS_ONE" /></translation>
 <translation id="9158770349521403363">Ndaj vetëm përmbajtjen</translation>
-<translation id="9161172953291434881">A ke besim te ky sajt me të dhënat e tua?</translation>
 <translation id="916607977885256133">Figura brenda figurës</translation>
 <translation id="9168847423516963845">Zhvendose shiritin e adresave në fund</translation>
 <translation id="9169507124922466868">Historiku i navigimit është gjysmë i hapur</translation>

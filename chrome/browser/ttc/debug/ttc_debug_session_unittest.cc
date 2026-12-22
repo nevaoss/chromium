@@ -5,11 +5,13 @@
 #include "chrome/browser/ttc/debug/ttc_debug_session.h"
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
@@ -50,6 +52,11 @@ class RecordingJournal : public SessionJournal {
   void HandleServerJournalEvent(const ServerJournalEvent& event) override {}
   void LogAudio(std::string_view mime_type,
                 base::span<const uint8_t> data) override {}
+  std::unique_ptr<PendingAsyncEvent> BeginAsyncEvent(
+      std::string_view event_name,
+      std::vector<actor::mojom::JournalDetailsPtr> details) override {
+    NOTREACHED();
+  }
 
   std::vector<std::string> names;
 };
@@ -379,6 +386,27 @@ TEST_F(TtcDebugSessionTest, StageDetailsDescribeTheCapture) {
   session_->OnClientFrame(DebugSink::PlaybackStatus{
       .playback_progress = base::Milliseconds(200), .generation_id = 1});
   EXPECT_EQ(StageHealth(Stage::kSpeaker), Health::kOk);
+}
+
+TEST_F(TtcDebugSessionTest, SpeakerStageWarnsWhenMuted) {
+  ReceiveAudio(1);
+  session_->OnClientFrame(DebugSink::PlaybackStatus{
+      .playback_progress = base::Milliseconds(200), .generation_id = 1});
+  EXPECT_EQ(StageHealth(Stage::kSpeaker), Health::kOk);
+
+  session_->OnOutputVolume(/*muted=*/true, /*level=*/0.5f);
+  EXPECT_EQ(StageHealth(Stage::kSpeaker), Health::kWarning);
+  EXPECT_THAT(session_->GetSnapshot()
+                  .stages[static_cast<size_t>(Stage::kSpeaker)]
+                  .detail,
+              HasSubstr("muted"));
+
+  session_->OnOutputVolume(/*muted=*/false, /*level=*/0.5f);
+  EXPECT_EQ(StageHealth(Stage::kSpeaker), Health::kOk);
+  EXPECT_THAT(session_->GetSnapshot()
+                  .stages[static_cast<size_t>(Stage::kSpeaker)]
+                  .detail,
+              testing::Not(HasSubstr("muted")));
 }
 
 TEST_F(TtcDebugSessionTest, RecordsExactAudio) {
@@ -738,6 +766,45 @@ TEST_F(TtcDebugSessionTest, MutedMicRaisedAndResolved) {
   EXPECT_FALSE(OpenIssue("mic_muted"));
 }
 
+TEST_F(TtcDebugSessionTest, MutedSpeakerRaisedAndResolved) {
+  session_->OnOutputVolume(/*muted=*/true, /*level=*/0.15f);
+  task_environment_.FastForwardBy(TtcDebugSession::kDetectorInterval);
+  const TtcDebugSession::Issue* issue = OpenIssue("speaker_muted");
+  ASSERT_TRUE(issue);
+  EXPECT_EQ(issue->severity, IssueSeverity::kWarning);
+  EXPECT_EQ(session_->GetSnapshot().open_warnings, 1);
+  // Muting has its own issue, whatever the level.
+  EXPECT_FALSE(OpenIssue("speaker_low"));
+  session_->OnOutputVolume(/*muted=*/false, /*level=*/0.5f);
+  task_environment_.FastForwardBy(TtcDebugSession::kDetectorInterval);
+  EXPECT_FALSE(OpenIssue("speaker_muted"));
+  EXPECT_EQ(session_->GetSnapshot().open_warnings, 0);
+}
+
+TEST_F(TtcDebugSessionTest, LowSpeakerRaisedAndResolved) {
+  session_->OnOutputVolume(/*muted=*/false, /*level=*/0.15f);
+  task_environment_.FastForwardBy(TtcDebugSession::kDetectorInterval);
+  const TtcDebugSession::Issue* issue = OpenIssue("speaker_low");
+  ASSERT_TRUE(issue);
+  EXPECT_EQ(issue->severity, IssueSeverity::kInfo);
+  EXPECT_EQ(session_->GetSnapshot().open_warnings, 0);
+  EXPECT_THAT(issue->evidence,
+              testing::Contains(testing::Pair("output_level", "15%")));
+  EXPECT_FALSE(OpenIssue("speaker_muted"));
+
+  session_->OnOutputVolume(/*muted=*/false, /*level=*/0.2f);
+  task_environment_.FastForwardBy(TtcDebugSession::kDetectorInterval);
+  EXPECT_FALSE(OpenIssue("speaker_low"));
+
+  // A device without volume control is never low.
+  session_->OnOutputVolume(/*muted=*/false, /*level=*/0.15f);
+  task_environment_.FastForwardBy(TtcDebugSession::kDetectorInterval);
+  ASSERT_TRUE(OpenIssue("speaker_low"));
+  session_->OnOutputVolume(/*muted=*/false, /*level=*/std::nullopt);
+  task_environment_.FastForwardBy(TtcDebugSession::kDetectorInterval);
+  EXPECT_FALSE(OpenIssue("speaker_low"));
+}
+
 TEST_F(TtcDebugSessionTest, UnplayedAudioIsFlagged) {
   session_->OnTransportStateChanged(true);
   ReceiveAudio(2);
@@ -910,6 +977,8 @@ TEST_F(TtcDebugSessionTest, EventsAreCapped) {
   EXPECT_EQ(session_->events().size(), TtcDebugSession::kMaxOtherEvents);
   EXPECT_THAT(session_->ToValue().FindBool("events_truncated"),
               testing::Optional(true));
+  EXPECT_TRUE(session_->GetSnapshot().events_truncated);
+  EXPECT_FALSE(session_->GetSnapshot().frequent_events_truncated);
 
   // The end of the session is still recorded.
   session_->End();
@@ -932,6 +1001,18 @@ TEST_F(TtcDebugSessionTest, FrequentEventsDontCrowdOutOthers) {
   EXPECT_THAT(value.FindBool("frequent_events_truncated"),
               testing::Optional(true));
   EXPECT_THAT(value.FindBool("events_truncated"), testing::Optional(false));
+  EXPECT_TRUE(session_->GetSnapshot().frequent_events_truncated);
+  EXPECT_FALSE(session_->GetSnapshot().events_truncated);
+}
+
+// The record is kept after the session ends, and keeps showing how long it
+// lasted.
+TEST_F(TtcDebugSessionTest, TimeStopsAtTheEnd) {
+  task_environment_.FastForwardBy(base::Seconds(5));
+  EXPECT_DOUBLE_EQ(session_->GetSnapshot().now_ms, 5000);
+  session_->End();
+  task_environment_.FastForwardBy(base::Minutes(10));
+  EXPECT_DOUBLE_EQ(session_->GetSnapshot().now_ms, 5000);
 }
 
 TEST_F(TtcDebugSessionTest, LateObserverOnlyGetsNewChanges) {

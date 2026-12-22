@@ -24,7 +24,16 @@ namespace ttc {
 
 class Conversation;
 class DebugSink;
+struct HotlConfirmationArgs;
 class SessionJournal;
+
+// Why the user might not hear the model's replies.
+enum class SpeakerVolumeWarning {
+  // The system muted the output.
+  kMuted,
+  // The output volume is below `kTtcSpeakerVolumeMinPercent`.
+  kLow,
+};
 
 // High-level lifecycle coordinator for a TTC session. Manages the lifetime
 // of the session UI (SessionView) and the model interaction (Conversation).
@@ -58,11 +67,23 @@ class SessionController {
     // running, so audio levels continue at zero while muted. See
     // `SessionController::OnSystemMicMuteChanged()`.
     virtual void OnSystemMicMuteChanged(bool muted, bool at_stream_start) {}
+    // The user might not hear the model because of the system's output
+    // volume. Only reported while the session is live. Muting is reported when
+    // the session goes live muted and each time the system mutes the output
+    // after that. Low volume is reported at most once per session, when the
+    // model speaks.
+    virtual void OnSpeakerVolumeWarning(SpeakerVolumeWarning warning) {}
     // The get_pointer tool told the model that the user is pointing at
     // `points`, in DIPs relative to the top left of the voice-focused
     // contents.
     virtual void OnPointerLocationsReported(
         base::span<const gfx::Point> points) {}
+    // The session asked the user to confirm `args`, or ended that
+    // confirmation. Observers must not synchronously cancel or answer the
+    // confirmation (post changes via `AnswerHotlConfirmationAsync()` instead).
+    virtual void OnHotlConfirmationRequested(const HotlConfirmationArgs& args) {
+    }
+    virtual void OnHotlConfirmationEnded() {}
   };
 
   virtual ~SessionController() = default;
@@ -100,15 +121,10 @@ class SessionController {
   // Sets the server-assigned session ID for this session.
   virtual void SetSessionId(const std::string& session_id) = 0;
 
-  // Runs a tool (using parameters provided in `tool_request`) and calls
-  // `tool_response_callback` with the result (or an error).
-  virtual void ProcessToolCall(const ToolRequest& tool_request,
-                               ToolResponseCallback tool_response_callback) = 0;
-
   // Runs the tools in `tool_calls` in order, calling each call's callback with
   // its result (or an error). Once a call fails, the later ones aren't run and
-  // are answered with errors. The whole batch is rejected with errors if any
-  // earlier tool call hasn't finished yet. `tool_calls` must not be empty.
+  // are answered with errors. The whole batch is rejected with errors if an
+  // earlier batch hasn't finished yet. `tool_calls` must not be empty.
   virtual void ProcessToolCallBatch(
       std::vector<PendingToolCall> tool_calls) = 0;
 

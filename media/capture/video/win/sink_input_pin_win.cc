@@ -4,7 +4,9 @@
 
 #include "media/capture/video/win/sink_input_pin_win.h"
 
+#include <cstdlib>
 #include <cstring>
+#include <limits>
 #include <optional>
 
 // Avoid including strsafe.h via dshow as it will cause build warnings.
@@ -57,16 +59,24 @@ std::optional<ParsedMediaType> ParseMediaType(const AM_MEDIA_TYPE* media_type) {
     return std::nullopt;
   }
 
+  if (media_type->cbFormat < sizeof(VIDEOINFOHEADER) || !media_type->pbFormat) {
+    return std::nullopt;
+  }
+
   // Check for the sub types we support.
   const GUID sub_type = media_type->subtype;
   VIDEOINFOHEADER* pvi =
       reinterpret_cast<VIDEOINFOHEADER*>(media_type->pbFormat);
-  if (!pvi) {
+  if (pvi->bmiHeader.biWidth <= 0 || pvi->bmiHeader.biHeight == 0 ||
+      pvi->bmiHeader.biHeight == std::numeric_limits<LONG>::min()) {
     return std::nullopt;
   }
 
   const gfx::Size frame_size(pvi->bmiHeader.biWidth,
-                             abs(pvi->bmiHeader.biHeight));
+                             std::abs(pvi->bmiHeader.biHeight));
+  if (!VideoFrame::IsValidCodedSize(frame_size)) {
+    return std::nullopt;
+  }
 
   VideoPixelFormat pixel_format = PIXEL_FORMAT_UNKNOWN;
   bool flip_y = false;
@@ -105,6 +115,19 @@ std::optional<ParsedMediaType> ParseMediaType(const AM_MEDIA_TYPE* media_type) {
     return std::nullopt;
   }
 
+  // VideoCaptureDeviceClient::OnIncomingCapturedData() CHECKs that frames other
+  // than Y16 are at least 2x2, and that chroma-subsampled ones have an even
+  // size.
+  if (pixel_format != PIXEL_FORMAT_Y16 &&
+      (frame_size.width() < 2 || frame_size.height() < 2)) {
+    return std::nullopt;
+  }
+  if ((pixel_format == PIXEL_FORMAT_I420 || pixel_format == PIXEL_FORMAT_YUY2 ||
+       pixel_format == PIXEL_FORMAT_UYVY) &&
+      (frame_size.width() % 2 || frame_size.height() % 2)) {
+    return std::nullopt;
+  }
+
   ParsedMediaType parsed;
   parsed.frame_size = frame_size;
   if (pvi->AvgTimePerFrame > 0) {
@@ -120,7 +143,9 @@ std::optional<ParsedMediaType> ParseMediaType(const AM_MEDIA_TYPE* media_type) {
 
 SinkInputPin::SinkInputPin(IBaseFilter* filter, SinkFilterObserver* observer)
     : PinBase(filter),
+      requested_pixel_format_(PIXEL_FORMAT_UNKNOWN),
       requested_frame_rate_(0),
+      requested_info_header_{},
       flip_y_(false),
       observer_(observer) {}
 
@@ -167,8 +192,10 @@ HRESULT SinkInputPin::ReceiveConnection(IPin* connector,
 }
 
 bool SinkInputPin::GetValidMediaType(int index, AM_MEDIA_TYPE* media_type) {
-  if (media_type->cbFormat < sizeof(VIDEOINFOHEADER))
+  if (!media_type || media_type->cbFormat < sizeof(VIDEOINFOHEADER) ||
+      !media_type->pbFormat) {
     return false;
+  }
 
   base::AutoLock lock(sink_lock_);
   VIDEOINFOHEADER* const pvi =
@@ -264,6 +291,10 @@ HRESULT SinkInputPin::Disconnect() {
 }
 
 HRESULT SinkInputPin::Receive(IMediaSample* sample) {
+  if (!sample) {
+    return E_POINTER;
+  }
+
   // Hold |sink_lock_| for the whole call, including the calls into |sample|,
   // so that Shutdown() and Disconnect() wait for a streaming thread that is
   // anywhere inside this method. The upstream filter's Stop() doesn't
@@ -285,17 +316,19 @@ HRESULT SinkInputPin::Receive(IMediaSample* sample) {
   }
 
   uint8_t* buffer = nullptr;
-  if (FAILED(sample->GetPointer(&buffer))) {
+  if (FAILED(sample->GetPointer(&buffer)) || !buffer) {
     observer_->FrameDropped(
         VideoCaptureFrameDropReason::
             kWinDirectShowFailedToGetMemoryPointerFromMediaSample);
     return S_FALSE;
   }
 
-  REFERENCE_TIME start_time, end_time;
+  REFERENCE_TIME start_time = 0;
+  REFERENCE_TIME end_time = 0;
   base::TimeDelta timestamp = kNoTimestamp;
-  if (SUCCEEDED(sample->GetTime(&start_time, &end_time))) {
-    DCHECK(start_time <= end_time);
+  const HRESULT time_hr = sample->GetTime(&start_time, &end_time);
+  if (SUCCEEDED(time_hr)) {
+    DCHECK(time_hr != S_OK || start_time <= end_time);
     timestamp = base::Microseconds(start_time / 10);
   }
 

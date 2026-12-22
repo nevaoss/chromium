@@ -39,6 +39,7 @@
 #include "android_webview/browser/permission/permission_callback.h"
 #include "android_webview/browser/permission/permission_request_handler.h"
 #include "android_webview/browser/permission/simple_permission_request.h"
+#include "android_webview/browser/popup_touch_handle_drawable.h"
 #include "android_webview/browser/prefetch/aw_preloading_utils.h"
 #include "android_webview/browser/signin/aw_google_accounts_delegate.h"
 #include "android_webview/browser/state_serializer.h"
@@ -416,6 +417,17 @@ void AwContents::SetJavaPeers(
 
   navigation_client_ =
       std::make_unique<AwNavigationClient>(env, navigation_client);
+}
+
+void AwContents::MoveHeaderInterceptorsToNewAwContents(
+    JNIEnv* env,
+    AwContents* new_aw_contents) {
+  CHECK_CURRENTLY_ON(BrowserThread::UI);
+  CHECK(new_aw_contents);
+  // Note: `new_aw_contents` has not yet had its Java peers set up via
+  // SetJavaPeers(), so only self-contained native state should be touched here.
+  new_aw_contents->header_interceptor_store_ =
+      std::move(header_interceptor_store_);
 }
 
 void AwContents::InitializeAndroidAutofill(JNIEnv* env) {
@@ -1373,8 +1385,12 @@ ui::TouchHandleDrawable* AwContents::CreateDrawable() {
   if (!obj) {
     return nullptr;
   }
-  return reinterpret_cast<ui::TouchHandleDrawable*>(
-      Java_AwContents_onCreateTouchHandle(env, obj));
+  ScopedJavaLocalRef<jobject> java_drawable =
+      Java_AwContents_onCreateTouchHandle(env, obj);
+  if (!java_drawable) {
+    return nullptr;
+  }
+  return new PopupTouchHandleDrawable(env, java_drawable);
 }
 
 void AwContents::SetDipScale(JNIEnv* env, float dip_scale) {
@@ -1776,7 +1792,10 @@ void AwContents::OnDownloadRequested(std::unique_ptr<AwWebDownload> download,
                                      const GURL& url,
                                      const std::string& mime_type,
                                      int64_t content_length,
-                                     const std::string& suggested_filename) {
+                                     const std::string& suggested_filename,
+                                     bool is_explicit_download,
+                                     bool is_for_main_frame,
+                                     bool has_gesture) {
   DCHECK_CURRENTLY_ON(BrowserThread::UI);
   JNIEnv* env = AttachCurrentThread();
   ScopedJavaLocalRef<jobject> obj = java_ref_.get(env);
@@ -1788,7 +1807,8 @@ void AwContents::OnDownloadRequested(std::unique_ptr<AwWebDownload> download,
   // cancels the download if the handler was cleared in the meantime.
   Java_AwContents_onDownloadRequested(
       env, obj, jni_zero::MakeUnique(std::move(download)), url.spec(),
-      mime_type, content_length, suggested_filename);
+      mime_type, content_length, suggested_filename, is_explicit_download,
+      is_for_main_frame, has_gesture);
 }
 
 void AwContents::TrimMemory(JNIEnv* env, int32_t level, bool visible) {

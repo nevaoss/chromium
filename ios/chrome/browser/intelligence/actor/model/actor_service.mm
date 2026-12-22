@@ -426,10 +426,17 @@ void ActorService::StartTabObservation(ActorTaskId task_id,
           last_committed_url, task_id, MakeBrowserTrackUUID(task_id),
           "RequestTabObservation", /*details=*/{});
 
+  // Includes Autofill annotations and paid content markers, like desktop.
+  // Cross-site frames stay excluded: they are redacted in the APC and
+  // recorded in `ScreenshotInfo.iframe_info` for server-side blackout.
+  // TODO(crbug.com/590593880): Include cross-site frames, like desktop, once
+  // `ScreenshotInfo.iframe_info` covers all grafted iframes, so the server can
+  // still black out cross-site frames in the screenshot.
   PageContextWrapperConfigBuilder builder;
-  builder.SetUseRichExtraction(true);
+  builder.SetDefaultRichExtraction(true);
   builder.SetUseRichExtractionWithActionable(true);
   builder.SetIncludeSameSiteOnly(true);
+  builder.SetExtractAutofill(true);
   builder.SetSnapshotCachePolicy(
       PageContextWrapperConfig::SnapshotCachePolicy::kBypassCache);
   PageContextWrapperConfig config = builder.Build();
@@ -473,7 +480,7 @@ void ActorService::DoInterruptTask(
 void ActorService::OnInterruptCompleted(
     ActorTaskId task_id,
     InterventionResultCallback<InterruptTaskResult> callback,
-    InterventionResult<InterruptResponse> result) {
+    InterventionResult<InterruptReply> result) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   // `ActorTask` already posted `result`, so reply without `PostReply()`.
   // Check the task first so a stop beats a posted answer or delegate error.
@@ -488,21 +495,21 @@ void ActorService::OnInterruptCompleted(
   }
   web::WebState* web_state = GetFirstLiveControlledWebState(*task);
   if (!web_state) {
-    std::move(callback).Run(
-        InterruptTaskResult(result.value(), /*observation=*/nullptr));
+    std::move(callback).Run(InterruptTaskResult(std::move(result).value(),
+                                                /*observation=*/nullptr));
     return;
   }
   StartTabObservation(
       task_id, web_state,
       base::BindOnce(&ActorService::OnInterruptObservationComplete, weak_this_,
-                     task_id, web_state->GetUniqueIdentifier(), result.value(),
-                     std::move(callback)));
+                     task_id, web_state->GetUniqueIdentifier(),
+                     std::move(result).value(), std::move(callback)));
 }
 
 void ActorService::OnInterruptObservationComplete(
     ActorTaskId task_id,
     web::WebStateID web_state_id,
-    InterruptResponse response,
+    InterruptReply reply,
     InterventionResultCallback<InterruptTaskResult> callback,
     PageContextWrapperCallbackResponse page_context_response) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -511,9 +518,9 @@ void ActorService::OnInterruptObservationComplete(
     return;
   }
   std::move(callback).Run(InterruptTaskResult(
-      response, std::make_unique<TabObservationResponse>(
-                    web_state_id, std::move(page_context_response),
-                    /*web_state_exists=*/true)));
+      std::move(reply), std::make_unique<TabObservationResponse>(
+                            web_state_id, std::move(page_context_response),
+                            /*web_state_exists=*/true)));
 }
 
 void ActorService::DoPauseTask(ActorTaskId task_id) {

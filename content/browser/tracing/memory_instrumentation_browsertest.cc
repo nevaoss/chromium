@@ -2,9 +2,12 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include "services/resource_coordinator/public/cpp/memory_instrumentation/memory_instrumentation.h"
+
 #include <stdint.h>
 
 #include <algorithm>
+#include <memory>
 
 #include "base/functional/bind.h"
 #include "base/process/process_handle.h"
@@ -18,21 +21,26 @@
 #include "content/public/test/content_browser_test.h"
 #include "content/public/test/content_browser_test_utils.h"
 #include "content/shell/browser/shell.h"
-#include "services/resource_coordinator/public/cpp/memory_instrumentation/memory_instrumentation.h"
 #include "testing/gmock/include/gmock/gmock.h"
 
-#if BUILDFLAG(IS_ANDROID)
-#include "base/android/android_info.h"
-// TODO: Remove this definition by targeting version 22+ NDK at build time.
-// This was copied from <malloc.h> in Bionic master.
-extern "C" int mallopt(int __option, int __value) __attribute__((weak));
+#if BUILDFLAG(IS_POSIX)
+#include <sys/mman.h>
+
+#include "base/compiler_specific.h"
+#include "base/containers/span.h"
+
+#ifndef MAP_ANONYMOUS
+#define MAP_ANONYMOUS MAP_ANON
+#endif
+#else
+#include <vector>
 #endif
 
-using testing::Le;
-using testing::Ge;
-using testing::AllOf;
 using memory_instrumentation::GlobalMemoryDump;
 using memory_instrumentation::mojom::ProcessType;
+using testing::AllOf;
+using testing::Ge;
+using testing::Le;
 
 namespace content {
 
@@ -82,37 +90,52 @@ uint64_t GetPrivateFootprintKb() {
 #define MAYBE_PrivateFootprintComputation PrivateFootprintComputation
 #endif
 
+#if BUILDFLAG(IS_POSIX)
+struct MunmapDeleter {
+  size_t size;
+  void operator()(char* ptr) const { EXPECT_EQ(munmap(ptr, size), 0); }
+};
+#endif
+
 // Despite the location, this test is not tracing related.
 // TODO(hjd): Move this once we have a resource_coordinator folder in browser.
 IN_PROC_BROWSER_TEST_F(MemoryInstrumentationTest,
                        MAYBE_PrivateFootprintComputation) {
-#if BUILDFLAG(IS_ANDROID)
-  // The allocator in Android N and above will defer madvising large allocations
-  // until the purge interval, which is set at 1 second. If we are on N or
-  // above, check whether we can use mallopt(M_PURGE) to trigger an immediate
-  // purge. If we can't, skip the test.
-  if (base::android::android_info::sdk_int() >=
-      base::android::android_info::SDK_VERSION_NOUGAT) {
-    // M_PURGE is supported on most devices running P, but not all of them. So
-    // we can't check the API level but must instead attempt to trigger a purge
-    // and check whether or not it succeeded.
-    if (!mallopt || mallopt(M_PURGE, 0) == 0) {
-      DVLOG(0) << "Skipping test - unable to trigger a purge.";
-      return;
-    }
-  }
-#endif
-
   Navigate(shell());
 
-  // We have to pick a big size (>=64mb) to avoid an implementation detail of
-  // malloc on MacOS which doesn't free or mark as reusable small allocations
-  // after a free.
-  const int64_t kAllocSize = 65 * 1024 * 1024;
-  const int64_t kAllocSizeKb = kAllocSize / 1024;
+  // Use a large allocation (65 MiB) so the footprint delta is well above
+  // background memory fluctuations in the browser process.
+  constexpr size_t kAllocSize = 65 * 1024 * 1024;
+  constexpr int64_t kAllocSizeKb = kAllocSize / 1024;
 
   int64_t before_kb = GetPrivateFootprintKb();
 
+#if BUILDFLAG(IS_POSIX)
+  // Allocate anonymous private memory directly via mmap/munmap rather than
+  // through malloc/std::vector. System allocators (such as macOS 26's
+  // xzone_malloc huge cache using mach_vm_reclaim, or Android's Bionic
+  // allocator) may defer returning freed large allocations to the OS, keeping
+  // them counted in the process's private memory footprint.
+  void* raw_mapping = mmap(nullptr, kAllocSize, PROT_READ | PROT_WRITE,
+                           MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+  ASSERT_NE(raw_mapping, MAP_FAILED);
+  std::unique_ptr<char, MunmapDeleter> mapping(static_cast<char*>(raw_mapping),
+                                               MunmapDeleter{kAllocSize});
+  {
+    // SAFETY: `mmap` succeeded above and mapped `kAllocSize` writable bytes.
+    base::span<char> buffer =
+        UNSAFE_BUFFERS(base::span(mapping.get(), kAllocSize));
+    std::ranges::fill(buffer, 1);
+    // Read from the buffer to ensure it's committed.
+    volatile char first = buffer.front();
+    volatile char last = buffer.back();
+    EXPECT_EQ(first + last, 2);
+  }
+
+  int64_t during_kb = GetPrivateFootprintKb();
+
+  mapping.reset();
+#else
   std::vector<char> buffer(kAllocSize, 1);
   // Read from the buffer to ensure it's committed.
   volatile char first = buffer.front();
@@ -123,11 +146,7 @@ IN_PROC_BROWSER_TEST_F(MemoryInstrumentationTest,
 
   buffer.clear();
   buffer.shrink_to_fit();
-
-#if BUILDFLAG(IS_ANDROID)
-  if (mallopt)
-    mallopt(M_PURGE, 0);
-#endif
+#endif  // BUILDFLAG(IS_POSIX)
 
   int64_t after_kb = GetPrivateFootprintKb();
 

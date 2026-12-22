@@ -62,12 +62,15 @@ import org.chromium.chrome.browser.customtabs.features.minimizedcustomtab.Custom
 import org.chromium.chrome.browser.flags.ActivityType;
 import org.chromium.chrome.browser.init.ChromeBrowserInitializer;
 import org.chromium.chrome.browser.lifecycle.ActivityLifecycleDispatcher;
+import org.chromium.chrome.browser.media.MediaCaptureDevicesDispatcherAndroid;
+import org.chromium.chrome.browser.media.MediaCaptureDevicesDispatcherAndroidJni;
 import org.chromium.chrome.browser.preloading.PreloadingDataBridge;
 import org.chromium.chrome.browser.preloading.PreloadingDataBridgeJni;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.profiles.ProfileProvider;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tabmodel.AsyncTabCreationParams;
+import org.chromium.chrome.browser.tabmodel.AsyncTabParams;
 import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.chrome.browser.tabmodel.TabModelInitializer;
 import org.chromium.chrome.browser.tabmodel.TabModelSelectorImpl;
@@ -128,6 +131,7 @@ public class CustomTabActivityContentTestEnvironment extends TestWatcher {
     @Mock public CurrentPageVerifier currentPageVerifier;
     @Mock PreloadingDataBridge.Natives mPreloadingDataBridgeMock;
     @Mock WebAppLaunchHandler.Natives mWebAppLaunchHandlerJniMock;
+    @Mock MediaCaptureDevicesDispatcherAndroid.Natives mMediaCaptureJniMock;
 
     private final ActivityTabProvider mActivityTabProvider = new ActivityTabProvider();
 
@@ -166,6 +170,7 @@ public class CustomTabActivityContentTestEnvironment extends TestWatcher {
         WebContentsFactoryJni.setInstanceForTesting(mWebContentsFactoryJni);
         PreloadingDataBridgeJni.setInstanceForTesting(mPreloadingDataBridgeMock);
         WebAppLaunchHandlerJni.setInstanceForTesting(mWebAppLaunchHandlerJniMock);
+        MediaCaptureDevicesDispatcherAndroidJni.setInstanceForTesting(mMediaCaptureJniMock);
 
         tabFromFactory = prepareTab();
 
@@ -303,7 +308,8 @@ public class CustomTabActivityContentTestEnvironment extends TestWatcher {
                                 tab,
                                 /* sourceSelector= */ null,
                                 /* shouldReload= */ false,
-                                /* finalizeCallback= */ null));
+                                /* finalizeCallback= */ null,
+                                /* recreationToken= */ AsyncTabParams.NO_RECREATION_TOKEN));
         IntentHandler.setTabId(mIntent, tabId);
         IntentUtils.setForceIsTrustedIntentForTesting(true);
         return tab;
@@ -322,7 +328,8 @@ public class CustomTabActivityContentTestEnvironment extends TestWatcher {
                                 tab,
                                 /* sourceSelector= */ null,
                                 /* shouldReload= */ false,
-                                /* finalizeCallback= */ null));
+                                /* finalizeCallback= */ null,
+                                /* recreationToken= */ AsyncTabParams.NO_RECREATION_TOKEN));
     }
 
     /** Makes {@code getOffTheRecordProfile(false)} return the off-the-record profile. */

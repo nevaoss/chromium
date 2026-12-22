@@ -1819,6 +1819,8 @@ public class AwContents implements SmartClipProvider {
         // Move the TextClassifier to the new WebContents.
         TextClassifier textClassifier = mWebContents != null ? getTextClassifier() : null;
         if (mNativeAwContents != null) {
+            AwContentsJni.get()
+                    .moveHeaderInterceptorsToNewAwContents(mNativeAwContents, newAwContentsPtr);
             destroyNatives();
             mWebContents = null;
             mWebContentsInternalsHolder = null;
@@ -4483,11 +4485,8 @@ public class AwContents implements SmartClipProvider {
     }
 
     @CalledByNative
-    private long onCreateTouchHandle() {
-        PopupTouchHandleDrawable drawable =
-                PopupTouchHandleDrawable.create(
-                        mTouchHandleDrawables, mWebContents, mContainerView);
-        return drawable.getNativeDrawable();
+    private PopupTouchHandleDrawable onCreateTouchHandle() {
+        return PopupTouchHandleDrawable.create(mTouchHandleDrawables, mWebContents, mContainerView);
     }
 
     /** Callback for generateMHTML. */
@@ -4504,10 +4503,20 @@ public class AwContents implements SmartClipProvider {
             @JniType("std::string") String url,
             @JniType("std::string") String mimeType,
             long contentLength,
-            @JniType("std::string") String suggestedFilename) {
+            @JniType("std::string") String suggestedFilename,
+            boolean isExplicitDownload,
+            boolean isForMainFrame,
+            boolean hasGesture) {
         AwWebDownload download =
                 new AwWebDownload(
-                        nativeAwWebDownload, url, mimeType, contentLength, suggestedFilename);
+                        nativeAwWebDownload,
+                        url,
+                        mimeType,
+                        contentLength,
+                        suggestedFilename,
+                        isExplicitDownload,
+                        isForMainFrame,
+                        hasGesture);
         AwDownloadHandler handler = mDownloadHandler;
         if (handler == null) {
             download.cancel();
@@ -5513,6 +5522,9 @@ public class AwContents implements SmartClipProvider {
                 AwContentsIoThreadClient ioThreadClient,
                 InterceptNavigationDelegate navigationInterceptionDelegate,
                 AwNavigationClient navigationClient);
+
+        void moveHeaderInterceptorsToNewAwContents(
+                JniPtr<NativeAwContents> self, JniPtr<NativeAwContents> newAwContents);
 
         void initializeAndroidAutofill(JniPtr<NativeAwContents> self);
 

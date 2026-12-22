@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ui/fuzzy_search/fuzzy_finder.h"
 
+#include <algorithm>
 #include <limits>
 #include <memory>
 #include <string>
@@ -264,19 +265,16 @@ TEST_F(FuzzyFinderTest, UnicodeAndNonLatinStrings) {
   FuzzyFinder finder(items);
 
   auto results = finder.FuzzyFind(u"新しい", /*max_results=*/3);
-  EXPECT_THAT(ExtractResultTitles(results),
-              ElementsAre(u"新しいタブ"));
+  EXPECT_THAT(ExtractResultTitles(results), ElementsAre(u"新しいタブ"));
   EXPECT_LE(results.size(), 3u);
 
   results = finder.FuzzyFind(u"настройки", /*max_results=*/4);
-  EXPECT_THAT(ExtractResultTitles(results),
-              ElementsAre(u"Настройки"));
+  EXPECT_THAT(ExtractResultTitles(results), ElementsAre(u"Настройки"));
   EXPECT_LE(results.size(), 4u);
 }
 
 TEST_F(FuzzyFinderTest, MaxResultsBoundsReturnedCount) {
-  auto items =
-      CreateItems({{u"Tab 1"}, {u"Tab 2"}, {u"Tab 3"}, {u"Tab 4"}});
+  auto items = CreateItems({{u"Tab 1"}, {u"Tab 2"}, {u"Tab 3"}, {u"Tab 4"}});
   FuzzyFinder finder(items);
 
   EXPECT_THAT(finder.FuzzyFind(u"Tab", /*max_results=*/0), IsEmpty());
@@ -318,13 +316,11 @@ TEST_F(FuzzyFinderTest, SpecialCharactersAndPunctuation) {
   EXPECT_LE(results.size(), 3u);
 
   results = finder.FuzzyFind(u"(Grouped)", /*max_results=*/1);
-  EXPECT_THAT(ExtractResultTitles(results),
-              ElementsAre(u"Tab (Grouped)"));
+  EXPECT_THAT(ExtractResultTitles(results), ElementsAre(u"Tab (Grouped)"));
   EXPECT_EQ(results.size(), 1u);
 
   results = finder.FuzzyFind(u"100%", /*max_results=*/3);
-  EXPECT_THAT(ExtractResultTitles(results),
-              ElementsAre(u"Zoom: 100%"));
+  EXPECT_THAT(ExtractResultTitles(results), ElementsAre(u"Zoom: 100%"));
   EXPECT_LE(results.size(), 3u);
 }
 
@@ -337,7 +333,7 @@ TEST_F(FuzzyFinderTest, LegacyFindSubstringMatching) {
   ASSERT_EQ(results.size(), 1u);
   EXPECT_EQ(results[0].item, items[0]);
   EXPECT_THAT(results[0].match_ranges, ElementsAre(gfx::Range(0, 7)));
-  EXPECT_EQ(results[0].exact_match_range, gfx::Range(0, 7));
+  EXPECT_THAT(results[0].highlight_ranges, ElementsAre(gfx::Range(0, 7)));
 }
 
 TEST_F(FuzzyFinderTest, FuzzyFindExactAndWordBoundaryRanking) {
@@ -543,7 +539,8 @@ TEST_F(FuzzyFinderTest, MatchRangesComputation) {
   auto prefix_results = prefix_finder.FuzzyFind(u"New", /*max_results=*/1);
   ASSERT_EQ(prefix_results.size(), 1u);
   EXPECT_THAT(prefix_results[0].match_ranges, ElementsAre(gfx::Range(0, 3)));
-  EXPECT_EQ(prefix_results[0].exact_match_range, gfx::Range(0, 3));
+  EXPECT_THAT(prefix_results[0].highlight_ranges,
+              ElementsAre(gfx::Range(0, 3)));
 
   // 2. Infix and inner-word matches: "Open New Tab" with query "New" -> [5, 8),
   // and "New Incognito Window" with query "cognito" -> [6, 13).
@@ -552,34 +549,36 @@ TEST_F(FuzzyFinderTest, MatchRangesComputation) {
   auto infix_results = infix_finder.FuzzyFind(u"New", /*max_results=*/1);
   ASSERT_EQ(infix_results.size(), 1u);
   EXPECT_THAT(infix_results[0].match_ranges, ElementsAre(gfx::Range(5, 8)));
-  EXPECT_EQ(infix_results[0].exact_match_range, gfx::Range(5, 8));
+  EXPECT_THAT(infix_results[0].highlight_ranges, ElementsAre(gfx::Range(5, 8)));
 
   auto inner_items = CreateItems({{u"New Incognito Window"}});
   FuzzyFinder inner_finder(inner_items);
   auto inner_results = inner_finder.FuzzyFind(u"cognito", /*max_results=*/1);
   ASSERT_EQ(inner_results.size(), 1u);
   EXPECT_THAT(inner_results[0].match_ranges, ElementsAre(gfx::Range(6, 13)));
-  EXPECT_EQ(inner_results[0].exact_match_range, gfx::Range(6, 13));
+  EXPECT_THAT(inner_results[0].highlight_ranges,
+              ElementsAre(gfx::Range(6, 13)));
 
-  // 3. Accent-insensitive exact match: "Café Mode" with query "cafe" populates
-  // `exact_match_range` for the contiguous word while `match_ranges` reflects
-  // the unaccented fuzzy character alignment.
+  // 3. Accent-insensitive exact match: "Café Mode" with query "cafe" highlights
+  // the contiguous word while `match_ranges` reflects the unaccented fuzzy
+  // character alignment.
   auto accent_items = CreateItems({{u"Café Mode"}});
   FuzzyFinder accent_finder(accent_items);
   auto accent_results = accent_finder.FuzzyFind(u"cafe", /*max_results=*/1);
   ASSERT_EQ(accent_results.size(), 1u);
   EXPECT_THAT(accent_results[0].match_ranges,
               ElementsAre(gfx::Range(0, 3), gfx::Range(8, 9)));
-  EXPECT_EQ(accent_results[0].exact_match_range, gfx::Range(0, 4));
+  EXPECT_THAT(accent_results[0].highlight_ranges,
+              ElementsAre(gfx::Range(0, 4)));
 
   // 4. Transposition match: "Tab" with query "atb" merges into a single fuzzy
-  // range [0, 3) but is not an exact match, so `exact_match_range` is invalid.
+  // range [0, 3) but is not an exact match, so nothing is highlighted.
   auto swap_items = CreateItems({{u"Tab"}});
   FuzzyFinder swap_finder(swap_items);
   auto swap_results = swap_finder.FuzzyFind(u"atb", /*max_results=*/1);
   ASSERT_EQ(swap_results.size(), 1u);
   EXPECT_THAT(swap_results[0].match_ranges, ElementsAre(gfx::Range(0, 3)));
-  EXPECT_EQ(swap_results[0].exact_match_range, gfx::Range::InvalidRange());
+  EXPECT_THAT(swap_results[0].highlight_ranges, IsEmpty());
 
   // 5. Multi-word acronym match: "Google Chrome Browser" with query "gcb"
   auto multi_items = CreateItems({{u"Google Chrome Browser"}});
@@ -589,24 +588,23 @@ TEST_F(FuzzyFinderTest, MatchRangesComputation) {
   EXPECT_THAT(
       multi_results[0].match_ranges,
       ElementsAre(gfx::Range(0, 1), gfx::Range(7, 8), gfx::Range(14, 15)));
-  EXPECT_EQ(multi_results[0].exact_match_range, gfx::Range::InvalidRange());
+  EXPECT_THAT(multi_results[0].highlight_ranges, IsEmpty());
 
-  // 6. Synonym match leaves match_ranges empty and exact_match_range invalid.
+  // 6. Synonym match leaves match_ranges and highlight_ranges empty.
   auto syn_items = CreateItems({{u"Settings", u"", {u"Preferences"}}});
   FuzzyFinder syn_finder(syn_items);
   auto syn_results = syn_finder.FuzzyFind(u"Preferences", /*max_results=*/1);
   ASSERT_EQ(syn_results.size(), 1u);
   EXPECT_TRUE(syn_results[0].match_ranges.empty());
-  EXPECT_EQ(syn_results[0].exact_match_range, gfx::Range::InvalidRange());
+  EXPECT_TRUE(syn_results[0].highlight_ranges.empty());
 
-  // 7. Secondary text match leaves match_ranges empty and exact_match_range
-  // invalid.
+  // 7. Secondary text match leaves match_ranges and highlight_ranges empty.
   auto sec_items = CreateItems({{u"Settings", u"Preferences"}});
   FuzzyFinder sec_finder(sec_items);
   auto sec_results = sec_finder.FuzzyFind(u"Preferences", /*max_results=*/1);
   ASSERT_EQ(sec_results.size(), 1u);
   EXPECT_TRUE(sec_results[0].match_ranges.empty());
-  EXPECT_EQ(sec_results[0].exact_match_range, gfx::Range::InvalidRange());
+  EXPECT_TRUE(sec_results[0].highlight_ranges.empty());
 }
 
 TEST_F(FuzzyFinderTest, DefaultWeightsMatchSingleArgConstructor) {
@@ -786,7 +784,7 @@ TEST_F(FuzzyFinderTest, BonusWeightRanksWeakerMatchFirst) {
   // "passkey" matches the title of one item and a synonym of the other
   // equally well, so the synonym match scores lower by the synonym weight
   // (0.85). The bonus lifts it above the title match, while each result still
-  // reports its unboosted match score.
+  // reports its unboosted match score and original match source.
   auto items = CreateItems({
       {u"Passkey Settings"},
       {.title = u"Google Password Manager",
@@ -800,6 +798,9 @@ TEST_F(FuzzyFinderTest, BonusWeightRanksWeakerMatchFirst) {
               ElementsAre(u"Google Password Manager", u"Passkey Settings"));
   ASSERT_EQ(results.size(), 2u);
   EXPECT_LT(results[0].score, results[1].score);
+  EXPECT_EQ(results[0].match_source, FuzzySearchResult::MatchSource::kSynonym);
+  EXPECT_EQ(results[1].match_source,
+            FuzzySearchResult::MatchSource::kExactTitle);
 }
 
 TEST_F(FuzzyFinderTest, BonusWeightSurvivesMaxResultsTruncation) {
@@ -862,12 +863,13 @@ TEST_F(FuzzyFinderTest, FuzzyFindMultiWordAcrossFieldsAndOrder) {
   });
   FuzzyFinder finder(items);
 
-  // Cross-field (title + synonym) and live-typing partial second word.
+  // Cross-field (title + synonym) and live-typing partial second word. Only
+  // the title word is highlighted.
   auto results = finder.FuzzyFind(u"delete cache", /*max_results=*/5);
   ASSERT_EQ(results.size(), 1u);
   EXPECT_EQ(results[0].item->GetTitle(), u"Delete browsing data");
   EXPECT_THAT(results[0].match_ranges, ElementsAre(gfx::Range(0, 6)));
-  EXPECT_EQ(results[0].exact_match_range, gfx::Range::InvalidRange());
+  EXPECT_THAT(results[0].highlight_ranges, ElementsAre(gfx::Range(0, 6)));
 
   EXPECT_THAT(ExtractResultTitles(finder.FuzzyFind(u"delete c", 5)),
               ElementsAre(u"Delete browsing data"));
@@ -877,6 +879,7 @@ TEST_F(FuzzyFinderTest, FuzzyFindMultiWordAcrossFieldsAndOrder) {
   ASSERT_EQ(results.size(), 1u);
   EXPECT_EQ(results[0].item->GetTitle(), u"Customize Chrome");
   EXPECT_THAT(results[0].match_ranges, IsEmpty());
+  EXPECT_THAT(results[0].highlight_ranges, IsEmpty());
 
   // Reordered title words sort ranges; overlapping words coalesce.
   results = finder.FuzzyFind(u"window incognito", /*max_results=*/5);
@@ -884,19 +887,74 @@ TEST_F(FuzzyFinderTest, FuzzyFindMultiWordAcrossFieldsAndOrder) {
   EXPECT_EQ(results[0].item->GetTitle(), u"New Incognito window");
   EXPECT_THAT(results[0].match_ranges,
               ElementsAre(gfx::Range(4, 13), gfx::Range(14, 20)));
+  EXPECT_THAT(results[0].highlight_ranges,
+              ElementsAre(gfx::Range(4, 13), gfx::Range(14, 20)));
 
   results = finder.FuzzyFind(u"delete del", /*max_results=*/5);
   ASSERT_EQ(results.size(), 1u);
   EXPECT_THAT(results[0].match_ranges, ElementsAre(gfx::Range(0, 6)));
+  EXPECT_THAT(results[0].highlight_ranges, ElementsAre(gfx::Range(0, 6)));
 
-  // Exact whole-phrase match outranks a cross-field split match.
+  // Exact whole-phrase match outranks a cross-field split match, and the
+  // split match only highlights its title word.
   results = finder.FuzzyFind(u"always show", /*max_results=*/5);
   EXPECT_THAT(ExtractResultTitles(results),
               ElementsAre(u"Always show", u"Always hide"));
   ASSERT_EQ(results.size(), 2u);
   EXPECT_GT(results[0].score, results[1].score);
-  EXPECT_EQ(results[0].exact_match_range, gfx::Range(0, 11));
-  EXPECT_EQ(results[1].exact_match_range, gfx::Range::InvalidRange());
+  EXPECT_THAT(results[0].highlight_ranges, ElementsAre(gfx::Range(0, 11)));
+  EXPECT_THAT(results[1].highlight_ranges, ElementsAre(gfx::Range(0, 6)));
+
+  // Non-adjacent title words are highlighted in any order, with any amount of
+  // whitespace between the query words.
+  results = finder.FuzzyFind(u"window new", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_THAT(results[0].highlight_ranges,
+              ElementsAre(gfx::Range(0, 3), gfx::Range(14, 20)));
+  results = finder.FuzzyFind(u"new   window", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_THAT(results[0].highlight_ranges,
+              ElementsAre(gfx::Range(0, 3), gfx::Range(14, 20)));
+
+  // A word without an exact match in the title (e.g. a typo) is not
+  // highlighted, while the other words still are.
+  results = finder.FuzzyFind(u"new incgonito", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_THAT(results[0].highlight_ranges, ElementsAre(gfx::Range(0, 3)));
+
+  // A contiguous match of the whole query, including a trailing single
+  // character, is highlighted as one range.
+  results = finder.FuzzyFind(u"new i", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_THAT(results[0].highlight_ranges, ElementsAre(gfx::Range(0, 5)));
+
+  // A single-character word highlights only at a word start, skipping the
+  // 'w' inside "New" for the one starting "window", and nothing when no word
+  // starts with it.
+  results = finder.FuzzyFind(u"w new", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_THAT(results[0].highlight_ranges,
+              ElementsAre(gfx::Range(0, 3), gfx::Range(14, 15)));
+  results = finder.FuzzyFind(u"new o", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_THAT(results[0].highlight_ranges, ElementsAre(gfx::Range(0, 3)));
+
+  // Single characters are counted in code points, so a two-code-unit character
+  // is still a single-character word that only highlights at a word start.
+  auto emoji_items = CreateItems({{u"New🚀 🚀 tab"}});
+  FuzzyFinder emoji_finder(emoji_items);
+  results = emoji_finder.FuzzyFind(u"tab 🚀", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_THAT(results[0].highlight_ranges,
+              ElementsAre(gfx::Range(6, 8), gfx::Range(9, 12)));
+
+  // An item matched only through its synonyms may have no title to highlight,
+  // including for a single-character word.
+  auto untitled_items = CreateItems({{u"", u"", {u"delete", u"cache"}}});
+  FuzzyFinder untitled_finder(untitled_items);
+  results = untitled_finder.FuzzyFind(u"delete c", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_THAT(results[0].highlight_ranges, IsEmpty());
 }
 
 TEST_F(FuzzyFinderTest, FuzzyFindMultiWordRejectsUnmatchedTokens) {
@@ -913,6 +971,234 @@ TEST_F(FuzzyFinderTest, FuzzyFindMultiWordRejectsUnmatchedTokens) {
   FuzzyFinder lenient_finder(items, {.min_score = 0.0});
   EXPECT_THAT(lenient_finder.FuzzyFind(u"delete zzz", /*max_results=*/5),
               IsEmpty());
+}
+
+TEST_F(FuzzyFinderTest, MatchSourceExactTitle) {
+  auto items = CreateItems({
+      {u"New Tab"},
+      {u"New Incognito Window"},
+      {u"Café Mode"},
+      {u"Always show"},
+  });
+  FuzzyFinder finder(items);
+
+  // Full exact title match.
+  auto results = finder.FuzzyFind(u"New Tab", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kExactTitle);
+
+  // Case-insensitive substring match inside the title.
+  results = finder.FuzzyFind(u"cognito", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kExactTitle);
+
+  // Accent-insensitive contiguous title match.
+  results = finder.FuzzyFind(u"cafe", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kExactTitle);
+
+  // Multi-word query matching the title as a contiguous phrase stays
+  // kExactTitle rather than kMultiToken.
+  results = finder.FuzzyFind(u"always show", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kExactTitle);
+
+  // Legacy Find() only performs exact substring matching against titles.
+  results = finder.Find(u"New Tab", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kExactTitle);
+}
+
+TEST_F(FuzzyFinderTest, MatchSourceFuzzyTitle) {
+  auto items = CreateItems({
+      {u"Google Chrome Browser"},
+      {u"Tab"},
+      {u"Close this profile"},
+      {u"New Tab"},
+  });
+  FuzzyFinder finder(items);
+
+  // Non-contiguous acronym match.
+  auto results = finder.FuzzyFind(u"gcb", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].item->GetTitle(), u"Google Chrome Browser");
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kFuzzyTitle);
+
+  // Character transposition match.
+  results = finder.FuzzyFind(u"atb", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].item->GetTitle(), u"Tab");
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kFuzzyTitle);
+
+  // Character substitution (typo) match.
+  results = finder.FuzzyFind(u"progile", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].item->GetTitle(), u"Close this profile");
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kFuzzyTitle);
+
+  // Multi-word query where whole-query fuzzy alignment beats split tokens.
+  results = finder.FuzzyFind(u"New Tba", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].item->GetTitle(), u"New Tab");
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kFuzzyTitle);
+}
+
+TEST_F(FuzzyFinderTest, MatchSourceSecondaryText) {
+  auto items = CreateItems({
+      {u"Google Password Manager", u"Passwords and autofill", {u"credentials"}},
+      {u"Passkey Settings", u"passkey"},
+  });
+  FuzzyFinder finder(items);
+
+  // Single-word secondary text match.
+  auto results = finder.FuzzyFind(u"autofill", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].item->GetTitle(), u"Google Password Manager");
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kSecondaryText);
+
+  // Multi-word query matching secondary text as a contiguous phrase stays
+  // kSecondaryText.
+  results = finder.FuzzyFind(u"and autofill", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].item->GetTitle(), u"Google Password Manager");
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kSecondaryText);
+
+  // When secondary text outscores a title that also contains an exact substring
+  // match, `highlight_ranges` still highlights the title match while the
+  // winning source remains kSecondaryText.
+  FuzzyFinder secondary_heavy_finder(items,
+                                     {.title = 0.50, .secondary_text = 1.00});
+  results = secondary_heavy_finder.FuzzyFind(u"passkey", /*max_results=*/2);
+  auto it = std::ranges::find_if(results, [](const FuzzySearchResult& r) {
+    return r.item->GetTitle() == u"Passkey Settings";
+  });
+  ASSERT_NE(it, results.end());
+  EXPECT_THAT(it->highlight_ranges, ElementsAre(gfx::Range(0, 7)));
+  EXPECT_EQ(it->match_source, FuzzySearchResult::MatchSource::kSecondaryText);
+}
+
+TEST_F(FuzzyFinderTest, MatchSourceSynonym) {
+  auto items = CreateItems({
+      {u"Google Password Manager", u"", {u"credentials", u"passkey"}},
+      {u"Payment methods", u"", {u"credit cards"}},
+      {u"Passkey Settings", u"", {u"passkey"}},
+  });
+  FuzzyFinder finder(items);
+
+  // Single-word synonym match.
+  auto results = finder.FuzzyFind(u"credentials", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].item->GetTitle(), u"Google Password Manager");
+  EXPECT_EQ(results[0].match_source, FuzzySearchResult::MatchSource::kSynonym);
+
+  // Multi-word query matching a synonym as a whole phrase stays kSynonym.
+  results = finder.FuzzyFind(u"credit cards", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].item->GetTitle(), u"Payment methods");
+  EXPECT_EQ(results[0].match_source, FuzzySearchResult::MatchSource::kSynonym);
+
+  // When a synonym outscores a title that also contains an exact substring
+  // match, the winning source remains kSynonym.
+  FuzzyFinder synonym_heavy_finder(items, {.title = 0.50, .synonym = 1.00});
+  results = synonym_heavy_finder.FuzzyFind(u"passkey", /*max_results=*/3);
+  auto it = std::ranges::find_if(results, [](const FuzzySearchResult& r) {
+    return r.item->GetTitle() == u"Passkey Settings";
+  });
+  ASSERT_NE(it, results.end());
+  EXPECT_THAT(it->highlight_ranges, ElementsAre(gfx::Range(0, 7)));
+  EXPECT_EQ(it->match_source, FuzzySearchResult::MatchSource::kSynonym);
+}
+
+TEST_F(FuzzyFinderTest, MatchSourceMultiToken) {
+  auto items = CreateItems({
+      {u"Delete browsing data", u"", {u"cache", u"cookies"}},
+      {u"Customize Chrome", u"", {u"dark", u"mode"}},
+      {u"New Incognito window"},
+      {u"Always hide", u"", {u"show"}},
+      {u"Always show"},
+  });
+  FuzzyFinder finder(items);
+
+  // Cross-field match (title + synonym).
+  auto results = finder.FuzzyFind(u"delete cache", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kMultiToken);
+
+  // Split across separate synonyms.
+  results = finder.FuzzyFind(u"dark mode", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kMultiToken);
+
+  // Reordered words within the title.
+  results = finder.FuzzyFind(u"window incognito", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kMultiToken);
+
+  // Exact whole-phrase title match ranks first as kExactTitle while the
+  // cross-field split match reports kMultiToken.
+  results = finder.FuzzyFind(u"always show", /*max_results=*/5);
+  ASSERT_EQ(results.size(), 2u);
+  EXPECT_EQ(results[0].item->GetTitle(), u"Always show");
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kExactTitle);
+  EXPECT_EQ(results[1].item->GetTitle(), u"Always hide");
+  EXPECT_EQ(results[1].match_source,
+            FuzzySearchResult::MatchSource::kMultiToken);
+}
+
+TEST_F(FuzzyFinderTest, MatchSourceTieBreakingPrecedence) {
+  const FuzzyFinder::ScoringParams equal_weights{
+      .title = 1.0,
+      .secondary_text = 1.0,
+      .synonym = 1.0,
+  };
+
+  // Equal weighted scores across all fields prefer title (exact or fuzzy).
+  auto title_tie_items = CreateItems({
+      {u"Passkey", u"Passkey", {u"Passkey"}},
+      {u"Tab", u"Tab", {u"Tab"}},
+  });
+  FuzzyFinder title_tie_finder(title_tie_items, equal_weights);
+
+  auto results = title_tie_finder.FuzzyFind(u"passkey", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kExactTitle);
+
+  results = title_tie_finder.FuzzyFind(u"atb", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kFuzzyTitle);
+
+  // Equal weighted scores between secondary text and synonym prefer secondary
+  // text; default weights (synonym 0.85 > secondary 0.80) pick synonym.
+  auto sec_syn_items = CreateItems({
+      {u"Google Password Manager", u"passkey", {u"passkey"}},
+  });
+  FuzzyFinder equal_sec_syn_finder(sec_syn_items, equal_weights);
+  results = equal_sec_syn_finder.FuzzyFind(u"passkey", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source,
+            FuzzySearchResult::MatchSource::kSecondaryText);
+
+  FuzzyFinder default_sec_syn_finder(sec_syn_items);
+  results = default_sec_syn_finder.FuzzyFind(u"passkey", /*max_results=*/1);
+  ASSERT_EQ(results.size(), 1u);
+  EXPECT_EQ(results[0].match_source, FuzzySearchResult::MatchSource::kSynonym);
 }
 
 }  // namespace

@@ -297,8 +297,6 @@ should be able to be added at any place in this file.
       summary="For AutofillAiValuables feature."/>
   <variant name="_AutofillAmbientAutofillSpiiDisclaimer"
       summary="For AutofillAmbientAutofillSpiiDisclaimer feature."/>
-  <variant name="_AutofillAtMemory"
-      summary="For AutofillAtMemory IPH feature."/>
   <variant name="_AutofillBnplAffirmOrZipSuggestion"
       summary="For AutofillBnplAffirmOrZipSuggestion IPH feature."/>
   <variant name="_AutofillBnplAffirmZipOrKlarnaSuggestion"
@@ -420,6 +418,8 @@ should be able to be added at any place in this file.
   <variant name="_DefaultBrowserPromoSettingCard"
       summary="For Default browser promo in Chrome settings."/>
   <variant name="_DefaultSiteView" summary="For DefaultSiteView feature."/>
+  <variant name="_DelightDinoBookmark"
+      summary="For offline Chrome Dino game-over bookmark IPH feature."/>
   <variant name="_DesktopCustomizeChromeAutoOpen"
       summary="For Customize Chrome Auto Open feature."/>
   <variant name="_DesktopCustomizeChromeExperiment"
@@ -561,7 +561,6 @@ should be able to be added at any place in this file.
       summary="For HomeCustomizationMenu feature."/>
   <variant name="_HomePageButton" summary="For HomePageButton feature."/>
   <variant name="_HomepageTile" summary="For HomepageTile feature."/>
-  <variant name="_IdentityDisc" summary="For IdentityDisc feature."/>
   <variant name="_IncognitoIndicatorCloseAllWindows"
       summary="For the Incognito indicator close all windows IPH."/>
   <variant name="_IncognitoWindow" summary="For IncognitoWindow feature."/>
@@ -1154,6 +1153,7 @@ should be able to be added at any place in this file.
   <variant name=".TtcMicrophoneMuted" summary="TTC microphone muted"/>
   <variant name=".TtcNoMicrophoneError" summary="TTC no microphone error"/>
   <variant name=".TtcPermissionDenied" summary="TTC permission denied"/>
+  <variant name=".TtcSafetyBlockedError" summary="TTC safety blocked error"/>
   <variant name=".TtcSpeakerMuted" summary="TTC speaker muted"/>
   <variant name=".TtcSpeakerVolumeLow" summary="TTC speaker volume low"/>
 </variants>
@@ -6115,7 +6115,7 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Autofill.Settings.AccessibilityAnnotatorSettingsLinkRowClick">
-  <owner>rainhard@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     (Obsolete) Renamed to Autofill.Settings.PersonalContextSettingsLinkRowClick.
@@ -6125,7 +6125,7 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Autofill.Settings.PersonalContextSettingsLinkRowClick">
-  <owner>rainhard@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     (Obsolete) This link row did not launch.
@@ -7785,6 +7785,16 @@ should be able to be added at any place in this file.
     The user tapped on the &quot;Continue&quot; button from the Payment
     Suggestion Bottom Sheet to fill the current form with the selected payment
     method suggestion. iOS only.
+  </description>
+</action>
+
+<action name="BottomSheet_Passkey_SuggestionAccepted">
+  <owner>noemies@google.com</owner>
+  <owner>sugoi@google.com</owner>
+  <description>
+    The user tapped on the &quot;Continue&quot; button from the Credential
+    Suggestion Bottom Sheet to sign in with the selected conditional passkey
+    suggestion. iOS only.
   </description>
 </action>
 
@@ -15380,8 +15390,15 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="HistoryPage_EntryMenuShowMoreFromSite">
-  <owner>Please list the metric's owners. Add more owner tags as needed.</owner>
-  <description>Please enter the description of this user action.</description>
+  <owner>aisulu@google.com</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
+  <description>
+    User clicked 'More from this site' in the three-dot menu of an entry in the
+    chrome://history list. If the `BrowsingHistoryFilterByDomain` feature is
+    enabled, this sets the domain filter to the domain of that entry. Otherwise,
+    it searches history for 'host:[domain]' through the search box, which also
+    records HistoryPage_Search.
+  </description>
 </action>
 
 <action name="HistoryPage_InitClearBrowsingData">
@@ -18527,16 +18544,6 @@ should be able to be added at any place in this file.
   <description>
     The user opened the Payment Method Manual Fallback view through the keyboard
     accessory's expand icon. iOS only.
-  </description>
-</action>
-
-<action name="ManualFallback_OpenAtMemory">
-  <owner>leozhao@google.com</owner>
-  <owner>novakovica@google.com</owner>
-  <owner>sugoi@google.com</owner>
-  <owner>tmartino@chromium.org</owner>
-  <description>
-    The user opened the AtMemory manual fallback view. iOS only.
   </description>
 </action>
 
@@ -27344,7 +27351,9 @@ should be able to be added at any place in this file.
 
 <action name="NewTabPage_Promos_PrivacyGuide">
   <owner>msramek@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Recorded when the user clicks a Privacy Guide promotion on the New Tab Page.
   </description>
@@ -33431,7 +33440,8 @@ should be able to be added at any place in this file.
 
 <action name="Settings.AiPage.AutofillAIEntryPointClick">
   <owner>brunobraga@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when user clicks on the Auofill AI row in the chrome://settings/ai
@@ -33449,8 +33459,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.Compare.FeatureLinkClicked">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when the user clicks on the feature linkout in the
@@ -33459,8 +33469,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.Compare.LearnMoreClicked">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when the user clicks on the learn more link in the
@@ -33469,8 +33479,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.CompareEntryPointClick">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when user clicks on the Compare row in the chrome://settings/ai
@@ -33479,8 +33489,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.Compose.LearnMoreClicked">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when the user clicks on the learn more link in the
@@ -33489,8 +33499,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.Compose.ProactiveNudgeDisabled">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when the user disables Compose proactive nudge through the toggle
@@ -33499,8 +33509,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.Compose.ProactiveNudgeEnabled">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when the user enables Compose proactive nudge through the toggle in
@@ -33509,8 +33519,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.ComposeEntryPointClick">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when user clicks on the Compose row in the chrome://settings/ai
@@ -33574,7 +33584,8 @@ should be able to be added at any place in this file.
 
 <action name="Settings.AiPage.GoogleSearchAiModeWorkspaceEntryPointClick">
   <owner>adamyao@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when user clicks on the Google Search AI Mode Workspace row in the
@@ -33583,8 +33594,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.HistorySearch.Disabled">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when the user disables History Search through the toggle in the
@@ -33593,8 +33604,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.HistorySearch.Enabled">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when the user enables History Search through the toggle in the
@@ -33603,8 +33614,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.HistorySearch.FeatureLinkClicked">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when the user clicks on the feature linkout in the
@@ -33613,8 +33624,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.HistorySearch.LearnMoreClicked">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when the user clicks on the learn more link in the
@@ -33623,8 +33634,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.AiPage.HistorySearchEntryPointClick">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when user clicks on the History Search row in the
@@ -33670,7 +33681,8 @@ should be able to be added at any place in this file.
 
 <action name="Settings.AiPage.PasswordChangeEntryPointClick">
   <owner>vsemeniuk@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Reported when user clicks on the Password Change row in the
@@ -33775,8 +33787,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.DeleteBrowsingData.GeminiAppsActivityLinkClick">
-  <owner>rainhard@chromium.com</owner>
-  <owner>zalmashni@chromium.org</owner>
+  <owner>dullweber@chromium.org</owner>
+  <owner>msramek@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks on the &quot;Gemini Apps Activity&quot; link in the &quot;Other
@@ -34005,141 +34017,144 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.PrivacyGuide.BackClickCompletion">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the back button on the completion card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.BackClickCookies">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the back button on the cookies card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.BackClickHistorySync">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the back button on the history sync card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.BackClickMSBB">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the back button on the MSBB card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.BackClickSafeBrowsing">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the back button on the Safe Browsing card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.BackClickSearchSuggestions">
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the back button on the search suggestions card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeCookiesBlock3P">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User changes cookies to block 3rd party in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeCookiesBlock3PIncognito">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User changes cookies to block 3rd party in Incognito in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeHistorySyncOff">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>User changes history sync to off in Privacy guide.</description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeHistorySyncOn">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>User changes history sync to on in Privacy guide.</description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeMSBBOff">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>User changes MSBB to off in Privacy guide.</description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeMSBBOn">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>User changes MSBB to on in Privacy guide.</description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeSafeBrowsingEnhanced">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User changes Safe Browsing to enhanced in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeSafeBrowsingStandard">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User changes Safe Browsing to standard in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeSearchSuggestionsOff">
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User changes Search Suggestions to off in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.ChangeSearchSuggestionsOn">
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User changes Search Suggestions to on in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.CompletionAiSettingsClick">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks on the AI settings link on the completion step of Privacy guide.
@@ -34147,89 +34162,90 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.PrivacyGuide.CompletionSWAAClick">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks on the sWAA link on the completion step of Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.NextClickCompletion">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the next button on the completion card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.NextClickCookies">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the next button on the cookies card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.NextClickHistorySync">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the next button on the history sync card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.NextClickMSBB">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the next button on the msbb card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.NextClickSafeBrowsing">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the next button on the Safe Browsing card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.NextClickSearchSuggestions">
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the next button on the search suggestions card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.NextClickWelcome">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the next button on the welcome card in Privacy guide.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.StartPrivacySettings">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User starts the Privacy guide via the link row in settings privacy section.
   </description>
 </action>
 
 <action name="Settings.PrivacyGuide.StartPromo">
-  <owner>harrisonsean@chromium.org</owner>
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>User starts the Privacy guide via the promo.</description>
 </action>
 
@@ -34265,7 +34281,6 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.PrivacySandbox.ApisDisabled">
-  <owner>rainhard@chromium.org</owner>
   <owner>sauski@google.com</owner>
   <owner>msramek@chromium.org</owner>
   <owner>kartoffel-core@google.com</owner>
@@ -34275,7 +34290,6 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.PrivacySandbox.ApisEnabled">
-  <owner>rainhard@chromium.org</owner>
   <owner>sauski@google.com</owner>
   <owner>msramek@chromium.org</owner>
   <owner>kartoffel-core@google.com</owner>
@@ -34285,7 +34299,6 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.PrivacySandbox.Block3PCookies">
-  <owner>rainhard@chromium.org</owner>
   <owner>sauski@google.com</owner>
   <owner>msramek@chromium.org</owner>
   <owner>kartoffel-core@google.com</owner>
@@ -34309,7 +34322,6 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.PrivacySandbox.OpenedFromSettingsParent">
-  <owner>rainhard@chromium.org</owner>
   <owner>sauski@google.com</owner>
   <owner>msramek@chromium.org</owner>
   <owner>kartoffel-core@google.com</owner>
@@ -34320,7 +34332,6 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.PrivacySandbox.OpenExplainer">
-  <owner>rainhard@chromium.org</owner>
   <owner>sauski@google.com</owner>
   <owner>msramek@chromium.org</owner>
   <owner>kartoffel-core@google.com</owner>
@@ -34384,8 +34395,10 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.SafetyCheck.ChromeCleanerCaretNavigation">
-  <owner>rainhard@chromium.org</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the safety check Chrome cleaner row to navigate to the Chrome
     cleaner UI.
@@ -34393,25 +34406,30 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.SafetyCheck.ChromeCleanerReboot">
-  <owner>rainhard@chromium.org</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the safety check Chrome cleaner reboot button.
   </description>
 </action>
 
 <action name="Settings.SafetyCheck.ChromeCleanerReviewInfectedState">
-  <owner>rainhard@chromium.org</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the review button in an CCT infected state.
   </description>
 </action>
 
 <action name="Settings.SafetyCheck.ManagePasswords">
-  <owner>rainhard@chromium.org</owner>
-  <owner>andzaytsev@google.com</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the manage passwords button in safety check when compromised
     passwords have been found.
@@ -34419,31 +34437,36 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.SafetyCheck.ManagePasswordsThroughCaretNavigation">
-  <owner>rainhard@chromium.org</owner>
-  <owner>andzaytsev@google.com</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>User clicks the passwords row in safety check.</description>
 </action>
 
 <action name="Settings.SafetyCheck.ManageSafeBrowsing">
-  <owner>rainhard@chromium.org</owner>
-  <owner>andzaytsev@google.com</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the manage safe browsing button in safety check.
   </description>
 </action>
 
 <action name="Settings.SafetyCheck.ManageSafeBrowsingThroughCaretNavigation">
-  <owner>rainhard@chromium.org</owner>
-  <owner>andzaytsev@google.com</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>User clicks the safe browsing row in safety check.</description>
 </action>
 
 <action name="Settings.SafetyCheck.ManageWeakPasswords">
-  <owner>rainhard@chromium.org</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the manage passwords button in safety check when weak passwords
     have been found.
@@ -34451,27 +34474,30 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.SafetyCheck.RelaunchAfterUpdates">
-  <owner>rainhard@chromium.org</owner>
-  <owner>andzaytsev@google.com</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the relaunch browser button in safety check after an update.
   </description>
 </action>
 
 <action name="Settings.SafetyCheck.ReviewExtensions">
-  <owner>rainhard@chromium.org</owner>
-  <owner>andzaytsev@google.com</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     User clicks the review extensions button in safety check.
   </description>
 </action>
 
 <action name="Settings.SafetyCheck.ReviewExtensionsThroughCaretNavigation">
-  <owner>rainhard@chromium.org</owner>
-  <owner>andzaytsev@google.com</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>User clicks the extensions row in safety check.</description>
 </action>
 
@@ -34502,9 +34528,10 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Settings.SafetyCheck.Start">
-  <owner>rainhard@chromium.org</owner>
-  <owner>andzaytsev@google.com</owner>
+  <owner>fsenra@google.com</owner>
+  <owner>sideyilmaz@chromium.org</owner>
   <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>User started a browser safety check in settings.</description>
 </action>
 
@@ -34726,6 +34753,14 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="Settings.YourSavedInfo.ChipClick.OFFERS">
+  <owner>andrewlj@google.com</owner>
+  <owner>payments-autofill-team@google.com</owner>
+  <description>
+    User clicks on the Offers data chip in the Your saved info page.
+  </description>
+</action>
+
 <action name="Settings.YourSavedInfo.ChipClick.PASSKEYS">
   <owner>jsobiech@google.com</owner>
   <description>
@@ -34877,8 +34912,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="SettingsMenu_AiPageEntryPointClicked">
-  <owner>zalmashni@google.com</owner>
-  <owner>rainhard@chromium.org</owner>
+  <owner>sideyilmaz@chromium.org</owner>
+  <owner>tommasin@chromium.org</owner>
   <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     The user clicked the &quot;AI Innovations&quot; external link in the
@@ -37070,8 +37105,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Signin_MyGoogleUI_LinkedServicesControls">
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     Recorded when the user opens MyGoogleUI linked services Controls.
   </description>
@@ -39656,8 +39691,8 @@ should be able to be added at any place in this file.
 </action>
 
 <action name="Sync_OpenLinkedServicesPage">
-  <owner>rainhard@chromium.org</owner>
-  <owner>chrome-privacy-controls@google.com</owner>
+  <owner>msramek@chromium.org</owner>
+  <owner>chrome-browser-privacy-team@google.com</owner>
   <description>
     The user has clicked on the linked services row in
     chrome://settings/syncSetup to open the Linked Services page.

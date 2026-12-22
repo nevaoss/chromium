@@ -18,10 +18,12 @@
 #include "base/stl_util.h"
 #include "base/version_info/version_info.h"
 #include "build/chromeos_buildflags.h"
+#include "components/sync/model/string_ordinal.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "extensions/browser/blocklist_extension_prefs.h"
+#include "extensions/browser/blocklist_state.h"
 #include "extensions/browser/delayed_install_manager.h"
 #include "extensions/browser/disable_reason.h"
 #include "extensions/browser/extension_host.h"
@@ -40,6 +42,8 @@
 #include "extensions/browser/renderer_startup_helper.h"
 #include "extensions/browser/service_worker/service_worker_task_queue.h"
 #include "extensions/browser/task_queue_util.h"
+#include "extensions/browser/unloaded_extension_reason.h"
+#include "extensions/common/extension.h"
 #include "extensions/common/manifest.h"
 #include "extensions/common/manifest_handlers/background_info.h"
 #include "extensions/common/manifest_handlers/shared_module_info.h"
@@ -1394,9 +1398,9 @@ void ExtensionRegistrar::MaybeSpinUpLazyContext(const Extension* extension,
   // It's possible that the worker has been registered but hasn't fully run yet,
   // as in the case where a service worker may have been interrupted during it's
   // startup flow. In that case, start it to ensure that it runs at least once.
-  // `RuntimeAPI::OnExtensionEnabled()` relies on this startup. Its enable
-  // events wait for the worker when `kPrefHasStartedServiceWorker` is unset,
-  // and this startup means that waiting doesn't wake a dormant worker.
+  // `RuntimeAPI` relies on this startup. Its lifecycle events wait for the
+  // worker when `kPrefHasStartedServiceWorker` is unset. This startup means
+  // that waiting doesn't wake a dormant worker.
   bool needs_spinup_because_hasnt_started = false;
   if (BackgroundInfo::IsServiceWorkerBased(extension)) {
     bool has_started = false;

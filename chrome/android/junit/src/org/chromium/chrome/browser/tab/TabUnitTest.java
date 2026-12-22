@@ -108,6 +108,7 @@ import org.chromium.components.prefs.PrefService;
 import org.chromium.components.security_state.ConnectionSecurityLevel;
 import org.chromium.components.security_state.SecurityStateModel;
 import org.chromium.components.security_state.SecurityStateModelJni;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.tabs.DetachReason;
 import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.components.user_prefs.UserPrefsJni;
@@ -283,25 +284,25 @@ public class TabUnitTest {
 
         long tokenHigh = 0x1234567890L;
         long tokenLow = 0xABCDEF;
-        Token token = new Token(tokenHigh, tokenLow);
-        checkTabGroupIdChange(token);
+        TabGroupId tabGroupId = TabGroupId.fromRawToken(new Token(tokenHigh, tokenLow));
+        checkTabGroupIdChange(tabGroupId);
 
         // Reverse field order so the token is unequal.
-        token = new Token(tokenLow, tokenHigh);
-        checkTabGroupIdChange(token);
+        tabGroupId = TabGroupId.fromRawToken(new Token(tokenLow, tokenHigh));
+        checkTabGroupIdChange(tabGroupId);
 
         checkTabGroupIdChange(null);
     }
 
-    private void checkTabGroupIdChange(@Nullable Token token) {
-        mTab.setTabGroupId(token);
+    private void checkTabGroupIdChange(@Nullable TabGroupId tabGroupId) {
+        mTab.setTabGroupId(tabGroupId);
 
-        verify(mObserver).onTabGroupIdChanged(mTab, token);
+        verify(mObserver).onTabGroupIdChanged(mTab, TabGroupId.toOptionalToken(tabGroupId));
 
         TabStateAttributes attributes =
                 TabStateAttributesRegistry.getAttributesFor(
                         mTab, TabStateAttributes.StoreKey.class);
-        assertThat(mTab.getTabGroupId(), equalTo(token));
+        assertThat(mTab.getTabGroupId(), equalTo(tabGroupId));
         assertThat(
                 attributes.getDirtinessState(), equalTo(TabStateAttributes.DirtinessState.DIRTY));
 
@@ -1408,10 +1409,11 @@ public class TabUnitTest {
 
         when(mWindowAndroid.isDestroyed()).thenReturn(true);
 
-        clearInvocations(mWebContents);
+        clearInvocations(mWebContents, mNativeMock);
         tab.stopOffscreenRendering();
         assertFalse(tab.isOffscreenRendering());
         verify(mWebContents).setTopLevelNativeWindow(null);
+        verify(mNativeMock).updateColorProviderSource(1);
     }
 
     @Test
@@ -1434,10 +1436,11 @@ public class TabUnitTest {
 
         when(mWindowAndroid.isDestroyed()).thenReturn(false);
 
-        clearInvocations(mWebContents);
+        clearInvocations(mWebContents, mNativeMock);
         tab.stopOffscreenRendering();
         assertFalse(tab.isOffscreenRendering());
         verify(mWebContents).setTopLevelNativeWindow(mWindowAndroid);
+        verify(mNativeMock).updateColorProviderSource(1);
     }
 
     @Test
@@ -2346,17 +2349,21 @@ public class TabUnitTest {
         clearInvocations(mObserver);
 
         // Detach (as ReparentingTask#detach() does).
+        clearInvocations(mNativeMock);
         when(mWebContents.getTopLevelNativeWindow()).thenReturn(null);
         mTab.updateAttachment(/* window= */ null, /* tabDelegateFactory= */ null);
         assertTrue(mTab.isDetachedFromActivity());
         verify(mObserver).onActivityAttachmentChanged(mTab, /* window= */ null);
+        verify(mNativeMock).updateColorProviderSource(1);
 
         // Re-attach to the same window with a null TabDelegateFactory (as
         // ReparentingTask#finishAsNoOp() does when starting the new activity fails).
+        clearInvocations(mNativeMock);
         when(mWebContents.getTopLevelNativeWindow()).thenReturn(mWindowAndroid);
         mTab.updateAttachment(mWindowAndroid, /* tabDelegateFactory= */ null);
         assertFalse(mTab.isDetachedFromActivity());
         verify(mObserver).onActivityAttachmentChanged(mTab, mWindowAndroid);
+        verify(mNativeMock).updateColorProviderSource(1);
     }
 
     @Test

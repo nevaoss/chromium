@@ -126,6 +126,7 @@
 <translation id="1276975447697633661">Seleziona il file, quindi premi <ph name="KEY" /></translation>
 <translation id="1279938420744323401"><ph name="DISPLAY_NAME" /> (<ph name="ANNOTATION" />)</translation>
 <translation id="1281746473742296584">{NUM_OF_FILES,plural, =1{Impossibile aprire il file}other{Impossibile aprire i file}}</translation>
+<translation id="1282910319809323663">{NUM_LINKS,plural, =1{+ 1 altro}other{+ # altri}}</translation>
 <translation id="1283126956823499975">Si è verificato un problema durante la configurazione del dispositivo</translation>
 <translation id="1285992161347843613">Localizza smartphone</translation>
 <translation id="1287002645302686982">Esiste già una scrivania salvata denominata <ph name="DESK_TEMPLATE_NAME" /></translation>
@@ -447,6 +448,7 @@ Puoi gestire le impostazioni dell'account installando l'app Family Link su quest
 <translation id="2053312383184521053">Dati sullo stato di inattività</translation>
 <translation id="2058456167109518507">Dispositivo rilevato</translation>
 <translation id="2064048859448024834">Anteprima della videocamera attiva</translation>
+<translation id="2065569506469674977">{NUM_LINKS,plural, =1{1 link}other{# link}}</translation>
 <translation id="2067220651560163985">Mostra la temperatura in gradi Celsius</translation>
 <translation id="206960706005837784"><ph name="APP_NAME" /> ha terminato la stampa su <ph name="PRINTER_NAME" /></translation>
 <translation id="2075520525463668108">Attiva/disattiva <ph name="CAPTURE_MEDIUM" />. La funzionalità <ph name="CAPTURE_MEDIUM" /> è <ph name="CAPTURE_STATE" /></translation>
@@ -2185,6 +2187,7 @@ Nessun dispositivo connesso.</translation>
 <translation id="6249795363855770621">Impossibile contrassegnare come completata. Riprova quando sei online.</translation>
 <translation id="625369703868467034">Integrità rete</translation>
 <translation id="6254629735336163724">Bloccata in orizzontale</translation>
+<translation id="6259567134396197679">{NUM_LINKS,plural, =1{+ 1 altro link}other{+ # altri link}}</translation>
 <translation id="6259776178973198997">Aggiorna informazioni proprietari WiFi Direct</translation>
 <translation id="6260038345397266744"><ph name="TITLE" />. <ph name="DESCRIPTION" /></translation>
 <translation id="6267036997247669271"><ph name="NAME" />: attivazione in corso...</translation>

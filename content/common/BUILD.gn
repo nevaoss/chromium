@@ -143,6 +143,8 @@ source_set("common") {
     "lazy_shared_url_loader_factory.cc",
     "lazy_shared_url_loader_factory.h",
     "media/cdm_info.cc",
+    "memory_coordinator/background_policy.cc",
+    "memory_coordinator/background_policy.h",
     "memory_coordinator/constants.h",
     "memory_coordinator/memory_consumer_group_controller.h",
     "memory_coordinator/memory_consumer_group_host.h",
@@ -423,17 +425,6 @@ source_set("common") {
   if (use_clang_profiling_inside_sandbox) {
     sources += [ "profiling_utils.cc" ]
   }
-}
-
-# This is used by content/shell as well, which we don't want to depend on the
-# entire content/common.
-component("main_frame_counter") {
-  defines = [ "IS_MAIN_FRAME_COUNTER_IMPL" ]
-  sources = [
-    "main_frame_counter.cc",
-    "main_frame_counter.h",
-  ]
-  deps = [ "//base" ]
 }
 
 # See comment at the top of //content/BUILD.gn for how this works.

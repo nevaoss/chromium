@@ -19,6 +19,8 @@
 #include "third_party/blink/renderer/core/css/properties/css_property.h"
 #include "third_party/blink/renderer/core/css/resolver/style_resolver.h"
 #include "third_party/blink/renderer/core/display_lock/display_lock_utilities.h"
+#include "third_party/blink/renderer/core/dom/dom_node_ids.h"
+#include "third_party/blink/renderer/core/dom/node-inl.h"
 #include "third_party/blink/renderer/core/dom/pseudo_element.h"
 #include "third_party/blink/renderer/core/fullscreen/fullscreen.h"
 #include "third_party/blink/renderer/core/html/custom/element_internals.h"
@@ -33,6 +35,7 @@
 #include "third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.h"
 #include "third_party/blink/renderer/modules/accessibility/testing/accessibility_selection_test.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
+#include "third_party/blink/renderer/platform/testing/runtime_enabled_features_test_helpers.h"
 #include "third_party/blink/renderer/platform/weborigin/kurl.h"
 #include "ui/accessibility/ax_action_data.h"
 #include "ui/accessibility/ax_mode.h"
@@ -936,6 +939,111 @@ TEST_F(AccessibilityTest, AxNodeObjectContainsImageUrl) {
 
   EXPECT_FALSE(anchor->Url().IsEmpty());
   EXPECT_EQ(anchor->Url(), KURL("http://test.png"));
+}
+
+// An <img> whose alt contains only whitespace has no text alternative and is
+// ignored, like alt="".
+TEST_F(AccessibilityTest, ImageWithWhitespaceOnlyAltIsIgnored) {
+  ScopedAccessibilityWhitespaceOnlyAltIsEmptyForTest scoped_feature(true);
+  SetBodyInnerHTML(R"HTML(
+      <img id="empty" alt="">
+      <img id="space" alt=" ">
+      <img id="tab" alt="&#9;">
+      <img id="newline" alt="&#10;">
+      <img id="space_src" alt=" " src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==">
+      <img id="tab_src" alt="&#9;" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==">
+      <img id="newline_src" alt="&#10;" src="data:image/gif;base64,R0lGODlhAQABAIAAAP///wAAACH5BAEAAAAALAAAAAABAAEAAAICRAEAOw==">
+      )HTML");
+  ASSERT_NE(nullptr, GetAXRootObject());
+
+  for (const char* id : {"empty", "space", "tab", "newline", "space_src",
+                         "tab_src", "newline_src"}) {
+    const AXObject* image = GetAXObjectByElementId(id);
+    ASSERT_NE(nullptr, image) << id;
+    EXPECT_TRUE(image->IsIgnored()) << id;
+    AXObject::IgnoredReasons reasons;
+    EXPECT_TRUE(image->ComputeIsIgnored(&reasons)) << id;
+    ASSERT_EQ(1u, reasons.size()) << id;
+    EXPECT_EQ(kAXEmptyAlt, reasons[0].reason) << id;
+  }
+}
+
+// Images that have a text alternative, an ARIA attribute or are focusable are
+// not affected by whitespace in the alt attribute. Only ASCII whitespace makes
+// an alt empty, so a non-breaking space still counts as a text alternative.
+TEST_F(AccessibilityTest, ImageWithWhitespaceOnlyAltIsNotIgnoredWhenNeeded) {
+  ScopedAccessibilityWhitespaceOnlyAltIsEmptyForTest scoped_feature(true);
+  SetBodyInnerHTML(R"HTML(
+      <img id="missing">
+      <img id="padded" alt=" a ">
+      <img id="nbsp" alt="&nbsp;">
+      <img id="aria_label" alt=" " aria-label="x">
+      <img id="focusable" alt=" " tabindex="0">
+      )HTML");
+  ASSERT_NE(nullptr, GetAXRootObject());
+
+  for (const char* id :
+       {"missing", "padded", "nbsp", "aria_label", "focusable"}) {
+    const AXObject* image = GetAXObjectByElementId(id);
+    ASSERT_NE(nullptr, image) << id;
+    EXPECT_FALSE(image->IsIgnored()) << id;
+    EXPECT_EQ(ax::mojom::blink::Role::kImage, image->RoleValue()) << id;
+  }
+  EXPECT_EQ(" a ", GetAXObjectByElementId("padded")->ComputedName());
+  EXPECT_EQ("x", GetAXObjectByElementId("aria_label")->ComputedName());
+}
+
+// Whitespace-only alt is treated as before (an unlabeled image that is
+// exposed) when the feature is disabled.
+TEST_F(AccessibilityTest, ImageWithWhitespaceOnlyAltIsNotIgnoredWhenDisabled) {
+  ScopedAccessibilityWhitespaceOnlyAltIsEmptyForTest scoped_feature(false);
+  SetBodyInnerHTML(R"HTML(
+      <img id="empty" alt="">
+      <img id="space" alt=" ">
+      )HTML");
+  ASSERT_NE(nullptr, GetAXRootObject());
+
+  EXPECT_TRUE(GetAXObjectByElementId("empty")->IsIgnored());
+  EXPECT_FALSE(GetAXObjectByElementId("space")->IsIgnored());
+}
+
+// A link containing a whitespace-only alt image gets the same name as a link
+// containing an alt="" image ("foobar"), since an ignored image inside a
+// visible link is excluded from the AX tree (ComputeIsIgnoredButIncludedInTree
+// is false) and therefore skipped during TextFromDescendants.
+TEST_F(AccessibilityTest, LinkNameWithWhitespaceOnlyAltImageMatchesEmptyAlt) {
+  ScopedAccessibilityWhitespaceOnlyAltIsEmptyForTest scoped_feature(true);
+  SetBodyInnerHTML(R"HTML(
+      <a id="link_empty" href="#">foo<img alt="">bar</a>
+      <a id="link_space" href="#">foo<img alt=" ">bar</a>
+      )HTML");
+  ASSERT_NE(nullptr, GetAXRootObject());
+  EXPECT_EQ("foobar", GetAXObjectByElementId("link_empty")->ComputedName());
+  EXPECT_EQ("foobar", GetAXObjectByElementId("link_space")->ComputedName());
+}
+
+// Changing alt between a real text alternative and whitespace flips the
+// ignored state.
+TEST_F(AccessibilityTest, ImageAltChangedToWhitespaceOnlyBecomesIgnored) {
+  ScopedAccessibilityWhitespaceOnlyAltIsEmptyForTest scoped_feature(true);
+  SetBodyInnerHTML(R"HTML(<img id="image" alt="x">)HTML");
+  ASSERT_NE(nullptr, GetAXRootObject());
+
+  AXObject* image = GetAXObjectByElementId("image");
+  ASSERT_NE(nullptr, image);
+  EXPECT_FALSE(image->IsIgnored());
+
+  image->GetElement()->setAttribute(html_names::kAltAttr, AtomicString(" "));
+  GetAXObjectCache().UpdateAXForAllDocuments();
+  image = GetAXObjectByElementId("image");
+  ASSERT_NE(nullptr, image);
+  EXPECT_TRUE(image->IsIgnored());
+
+  image->GetElement()->setAttribute(html_names::kAltAttr, AtomicString("x"));
+  GetAXObjectCache().UpdateAXForAllDocuments();
+  image = GetAXObjectByElementId("image");
+  ASSERT_NE(nullptr, image);
+  EXPECT_FALSE(image->IsIgnored());
 }
 
 TEST_F(AccessibilityTest, AxNodeObjectContainsInPageLinkTarget) {
@@ -4451,6 +4559,96 @@ TEST_F(AccessibilityTest, AriaAttributeLookupsAndElementInternals) {
   AXObject* ax_with_before = GetAXObjectCache().Get(with_before);
   ASSERT_NE(nullptr, ax_with_before);
   EXPECT_TRUE(ax_with_before->IsIncludedInTree());
+}
+
+TEST_F(AccessibilityTest, TextLocalBoundingBoxAndLineBreakingAndDOMNodeIds) {
+  SetBodyInnerHTML(R"HTML(
+    <div id="block">
+      <div id="spacer" style="display: inline-block; width: 20px; height: 10px;"></div><span id="inline">Hello</span>
+      <br id="br">
+      <pre id="pre">Line 1
+Line 2</pre>
+    </div>
+  )HTML");
+
+  // Verify `DOMNodeIds::ExistingIdForNode` fast-path on null and nodes without
+  // an assigned `DOMNodeId`.
+  EXPECT_EQ(kInvalidDOMNodeId,
+            DOMNodeIds::ExistingIdForNode(static_cast<Node*>(nullptr)));
+  Element* fresh_element = GetDocument().CreateRawElement(html_names::kDivTag);
+  EXPECT_EQ(kInvalidDOMNodeId, fresh_element->ExistingDomNodeId());
+  EXPECT_EQ(kInvalidDOMNodeId, DOMNodeIds::ExistingIdForNode(fresh_element));
+  const Node* const_fresh = fresh_element;
+  EXPECT_EQ(kInvalidDOMNodeId, const_fresh->ExistingDomNodeId());
+  EXPECT_EQ(kInvalidDOMNodeId, DOMNodeIds::ExistingIdForNode(const_fresh));
+  DOMNodeId assigned_id = DOMNodeIds::IdForNode(fresh_element);
+  EXPECT_NE(kInvalidDOMNodeId, assigned_id);
+  EXPECT_EQ(assigned_id, fresh_element->ExistingDomNodeId());
+  EXPECT_EQ(assigned_id, DOMNodeIds::ExistingIdForNode(fresh_element));
+  EXPECT_EQ(assigned_id, const_fresh->ExistingDomNodeId());
+  EXPECT_EQ(assigned_id, DOMNodeIds::ExistingIdForNode(const_fresh));
+
+  // Verify `IsLineBreakingObject` for block, inline, `<br>`, and `<pre>` text.
+  AXObject* ax_block = GetAXObjectByElementId("block");
+  AXObject* ax_inline = GetAXObjectByElementId("inline");
+  AXObject* ax_br = GetAXObjectByElementId("br");
+  AXObject* ax_pre = GetAXObjectByElementId("pre");
+  ASSERT_NE(nullptr, ax_block);
+  ASSERT_NE(nullptr, ax_inline);
+  ASSERT_NE(nullptr, ax_br);
+  ASSERT_NE(nullptr, ax_pre);
+  EXPECT_TRUE(ax_block->IsLineBreakingObject());
+  EXPECT_FALSE(ax_inline->IsLineBreakingObject());
+  EXPECT_TRUE(ax_br->IsLineBreakingObject());
+
+  AXObject* ax_inline_text = ax_inline->FirstChildIncludingIgnored();
+  ASSERT_NE(nullptr, ax_inline_text);
+  EXPECT_EQ(ax::mojom::blink::Role::kStaticText, ax_inline_text->RoleValue());
+  EXPECT_FALSE(ax_inline_text->IsLineBreakingObject());
+
+  AXObject* ax_pre_text = ax_pre->FirstChildIncludingIgnored();
+  ASSERT_NE(nullptr, ax_pre_text);
+  EXPECT_EQ(ax::mojom::blink::Role::kStaticText, ax_pre_text->RoleValue());
+  EXPECT_TRUE(ax_pre_text->IsLineBreakingObject());
+
+  // Verify `LocalBoundingBoxRectForAccessibility` caches text bounds and
+  // invalidates them when a sibling layout change shifts the text horizontally.
+  gfx::RectF initial_text_bounds =
+      ax_inline_text->LocalBoundingBoxRectForAccessibility();
+  PhysicalRect initial_frame_bounds =
+      ax_inline_text->GetBoundsInFrameCoordinates();
+
+  Element* spacer = GetElementById("spacer");
+  ASSERT_NE(nullptr, spacer);
+  spacer->setAttribute(
+      html_names::kStyleAttr,
+      AtomicString("display: inline-block; width: 120px; height: 10px;"));
+  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
+  GetAXObjectCache().UpdateAXForAllDocuments();
+
+  gfx::RectF updated_text_bounds =
+      ax_inline_text->LocalBoundingBoxRectForAccessibility();
+  PhysicalRect updated_frame_bounds =
+      ax_inline_text->GetBoundsInFrameCoordinates();
+  EXPECT_NEAR(initial_text_bounds.x() + 100.0f, updated_text_bounds.x(), 1.0f);
+  EXPECT_NEAR(initial_frame_bounds.X().ToFloat() + 100.0f,
+              updated_frame_bounds.X().ToFloat(), 1.0f);
+
+  // Querying bounds on a dirty `LayoutText`/`LayoutBR` while tree updates are
+  // deferred (or while the cache is frozen) must read layout bounds directly
+  // without calling `UpdateCachedAttributeValuesIfNeeded()`.
+  PhysicalRect br_frame_bounds = ax_br->GetBoundsInFrameCoordinates();
+  GetElementById("br")->setAttribute(html_names::kTitleAttr,
+                                     AtomicString("dirty"));
+  ax_inline_text->InvalidateCachedValues(
+      TreeUpdateReason::kTextChangedOnLayoutObject);
+  GetDocument().View()->UpdateLifecycleToLayoutClean(
+      DocumentUpdateReason::kTest);
+  ASSERT_TRUE(ax_br->NeedsToUpdateCachedValues());
+  ASSERT_TRUE(ax_inline_text->NeedsToUpdateCachedValues());
+  EXPECT_EQ(updated_frame_bounds,
+            ax_inline_text->GetBoundsInFrameCoordinates());
+  EXPECT_EQ(br_frame_bounds, ax_br->GetBoundsInFrameCoordinates());
 }
 
 }  // namespace test

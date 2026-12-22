@@ -1485,6 +1485,7 @@ TEST(AnnotatorTest, ProcessorDies) {
               UnorderedElementsAre(
                   Bucket(static_cast<int32_t>(ClientResult::kCanceled), 1),
                   Bucket(static_cast<int32_t>(ClientResult::kSucceeded), 2)));
+  histogram_tester.ExpectTotalCount(metrics_internal::kMantaImageResult, 0);
 }
 
 // Test that multiple concurrent requests are handled in the same batch.
@@ -2780,8 +2781,9 @@ void RunAnchovyAnnotatorTest(
     std::unique_ptr<FakeAnchovyProvider> fake_provider,
     std::vector<mojom::Annotation>* annotations,
     std::optional<mojom::AnnotateImageError>* out_error = nullptr,
-    int32_t image_dim = kDescDim,
-    int* out_request_count = nullptr) {
+    int32_t image_width = kDescDim,
+    int* out_request_count = nullptr,
+    std::optional<int32_t> image_height = std::nullopt) {
   base::test::ScopedFeatureList enabled_features;
   enabled_features.InitAndEnableFeature(
       features::kImageDescriptionsAlternateRouting);
@@ -2817,7 +2819,8 @@ void RunAnchovyAnnotatorTest(
   ASSERT_THAT(processor.callbacks(), SizeIs(1));
 
   // Send back image data.
-  std::move(processor.callbacks()[0]).Run({1, 2, 3}, image_dim, image_dim);
+  std::move(processor.callbacks()[0])
+      .Run({1, 2, 3}, image_width, image_height.value_or(image_width));
   processor.callbacks().pop_back();
 
   test_task_env.FastForwardBy(base::Seconds(1));
@@ -3303,26 +3306,658 @@ TEST(AnnotatorTest, AnchovyOrphanSecondaryCaptionRejected) {
   }
 }
 
-// Verifies that images smaller than kDescMinDimension (150x150) are filtered by
-// IsWithinDescPolicy and not sent to AnchovyProvider.
-TEST(AnnotatorTest, AnchovySkipsImagesOutsideDescPolicy) {
+// Verifies that a standalone ICON annotation is emitted as `kIcon`, cached for
+// repeat requests, and does not log to `DescType` or description confidence
+// histograms.
+TEST(AnnotatorTest, AnchovyIconStandaloneAndCached) {
+  base::test::ScopedFeatureList enabled_features;
+  enabled_features.InitAndEnableFeature(
+      features::kImageDescriptionsAlternateRouting);
+
+  base::test::TaskEnvironment test_task_env(
+      base::test::TaskEnvironment::TimeSource::MOCK_TIME);
+  TestServerURLLoaderFactory test_url_factory(
+      "https://ia-pa.googleapis.com/v1/");
+  base::HistogramTester histogram_tester;
+
+  base::ListValue results;
+  results.Append(base::DictValue()
+                     .Set("type", manta::anchovy::kTypeIcon)
+                     .Set("score", 0.85)
+                     .Set("text", "ICON_PLUS"));
+
+  auto fake_provider = std::make_unique<FakeAnchovyProvider>(
+      base::DictValue().Set("results", std::move(results)));
+  FakeAnchovyProvider* provider_ptr = fake_provider.get();
+
+  Annotator annotator(
+      GURL(kTestServerUrl), GURL(""), std::string() /* api_key */, kThrottle,
+      1 /* batch_size */, 0.7 /* min_ocr_confidence */,
+      test_url_factory.AsSharedURLLoaderFactory(), std::move(fake_provider),
+      std::make_unique<TestAnnotatorClient>());
+  mojo::Remote<mojom::Annotator> remote_annotator;
+  annotator.BindReceiverForTesting(
+      remote_annotator.BindNewPipeAndPassReceiver());
+
+  // First request hits the provider and returns `kIcon`.
+  TestImageProcessor processor1;
+  std::optional<mojom::AnnotateImageError> error1;
+  std::vector<mojom::Annotation> annotations1;
+  base::RunLoop run_loop1;
+  remote_annotator->AnnotateImage(
+      kImage1Url, kDescLang, processor1.GetPendingRemote(),
+      base::BindOnce(&ReportResult, &error1, &annotations1)
+          .Then(run_loop1.QuitClosure()));
+  processor1.WaitForGetJpgImageData();
+  ASSERT_THAT(processor1.callbacks(), SizeIs(1));
+  std::move(processor1.callbacks()[0]).Run({1, 2, 3}, kDescDim, kDescDim);
+  processor1.callbacks().pop_back();
+  test_task_env.FastForwardBy(base::Seconds(1));
+  run_loop1.Run();
+
+  EXPECT_EQ(provider_ptr->request_count(), 1);
+  EXPECT_EQ(error1, std::nullopt);
+  ASSERT_EQ(annotations1.size(), 1u);
+  EXPECT_EQ(annotations1[0].type, mojom::AnnotationType::kIcon);
+  EXPECT_EQ(annotations1[0].text, "ICON_PLUS");
+  EXPECT_NEAR(annotations1[0].score, 0.85, 1e-5);
+
+  // Repeat request for the same image is served from cache.
+  TestImageProcessor processor2;
+  std::optional<mojom::AnnotateImageError> error2;
+  std::vector<mojom::Annotation> annotations2;
+  base::RunLoop run_loop2;
+  remote_annotator->AnnotateImage(
+      kImage1Url, kDescLang, processor2.GetPendingRemote(),
+      base::BindOnce(&ReportResult, &error2, &annotations2)
+          .Then(run_loop2.QuitClosure()));
+  run_loop2.Run();
+
+  EXPECT_EQ(provider_ptr->request_count(), 1);
+  EXPECT_THAT(processor2.callbacks(), IsEmpty());
+  EXPECT_EQ(error2, std::nullopt);
+  ASSERT_EQ(annotations2.size(), 1u);
+  EXPECT_EQ(annotations2[0].type, mojom::AnnotationType::kIcon);
+  EXPECT_EQ(annotations2[0].text, "ICON_PLUS");
+
+  histogram_tester.ExpectTotalCount(metrics_internal::kDescType, 0);
+  histogram_tester.ExpectTotalCount(
+      base::StringPrintf(metrics_internal::kAnnotationConfidence,
+                         "DescCaption"),
+      0);
+  histogram_tester.ExpectTotalCount(
+      base::StringPrintf(metrics_internal::kAnnotationConfidence, "DescLabel"),
+      0);
+  histogram_tester.ExpectBucketCount(metrics_internal::kCacheHit, false, 1);
+  histogram_tester.ExpectBucketCount(metrics_internal::kCacheHit, true, 1);
+}
+
+// Verifies that an ICON annotation suppresses captions and labels (even when
+// they carry higher scores) and skips description UMA histograms.
+TEST(AnnotatorTest, AnchovyIconOverridesCaptionsAndLabel) {
+  base::HistogramTester histogram_tester;
   base::ListValue results;
   results.Append(base::DictValue()
                      .Set("type", manta::anchovy::kTypePrimaryCaption)
-                     .Set("score", 0.9)
-                     .Set("text", "Should not be requested"));
-  int request_count = -1;
-  auto fake_provider = std::make_unique<FakeAnchovyProvider>(
-      base::DictValue().Set("results", std::move(results)));
+                     .Set("score", 0.95)
+                     .Set("text", "A house symbol"));
+  results.Append(base::DictValue()
+                     .Set("type", manta::anchovy::kTypeSecondaryCaption)
+                     .Set("score", 0.90)
+                     .Set("text", "Minimalist icon"));
+  results.Append(base::DictValue()
+                     .Set("type", manta::anchovy::kTypeLabel)
+                     .Set("score", 0.98)
+                     .Set("text", "house"));
+  results.Append(base::DictValue()
+                     .Set("type", manta::anchovy::kTypeIcon)
+                     .Set("score", 0.70)
+                     .Set("text", "ICON_HOME"));
 
   std::vector<mojom::Annotation> annotations;
-  std::optional<mojom::AnnotateImageError> error;
-  RunAnchovyAnnotatorTest(std::move(fake_provider), &annotations, &error,
-                          /*image_dim=*/50, &request_count);
+  RunAnchovyAnnotatorTest(
+      std::make_unique<FakeAnchovyProvider>(
+          base::DictValue().Set("results", std::move(results))),
+      &annotations);
 
-  EXPECT_EQ(request_count, 0);
-  EXPECT_TRUE(annotations.empty());
-  EXPECT_EQ(error, mojom::AnnotateImageError::kFailure);
+  ASSERT_EQ(annotations.size(), 1u);
+  EXPECT_EQ(annotations[0].type, mojom::AnnotationType::kIcon);
+  EXPECT_EQ(annotations[0].text, "ICON_HOME");
+  EXPECT_NEAR(annotations[0].score, 0.70, 1e-5);
+
+  histogram_tester.ExpectTotalCount(metrics_internal::kDescType, 0);
+  histogram_tester.ExpectTotalCount(
+      base::StringPrintf(metrics_internal::kAnnotationConfidence,
+                         "DescCaption"),
+      0);
+  histogram_tester.ExpectTotalCount(
+      base::StringPrintf(metrics_internal::kAnnotationConfidence, "DescLabel"),
+      0);
+}
+
+// Verifies that ICON and OCR are co-emitted with `kIcon` before `kOcr`,
+// captions/labels are suppressed, OCR metrics are logged, and `DescType` is
+// not logged.
+TEST(AnnotatorTest, AnchovyIconEmittedBeforeOcrAndSuppressesCaption) {
+  base::HistogramTester histogram_tester;
+  base::ListValue results;
+  // Place OCR before ICON in the raw response to verify deterministic output
+  // ordering (icon before OCR).
+  results.Append(base::DictValue()
+                     .Set("type", manta::anchovy::kTypeOcr)
+                     .Set("score", 0.85)
+                     .Set("text", "Search"));
+  results.Append(base::DictValue()
+                     .Set("type", manta::anchovy::kTypePrimaryCaption)
+                     .Set("score", 0.95)
+                     .Set("text", "A magnifying glass"));
+  results.Append(base::DictValue()
+                     .Set("type", manta::anchovy::kTypeLabel)
+                     .Set("score", 0.92)
+                     .Set("text", "search"));
+  results.Append(base::DictValue()
+                     .Set("type", manta::anchovy::kTypeIcon)
+                     .Set("score", 0.90)
+                     .Set("text", "ICON_MAGNIFYING_GLASS"));
+
+  std::vector<mojom::Annotation> annotations;
+  RunAnchovyAnnotatorTest(
+      std::make_unique<FakeAnchovyProvider>(
+          base::DictValue().Set("results", std::move(results))),
+      &annotations);
+
+  ASSERT_EQ(annotations.size(), 2u);
+  EXPECT_EQ(annotations[0].type, mojom::AnnotationType::kIcon);
+  EXPECT_EQ(annotations[0].text, "ICON_MAGNIFYING_GLASS");
+  EXPECT_NEAR(annotations[0].score, 0.90, 1e-5);
+  EXPECT_EQ(annotations[1].type, mojom::AnnotationType::kOcr);
+  EXPECT_EQ(annotations[1].text, "Search");
+  EXPECT_NEAR(annotations[1].score, 0.85, 1e-5);
+
+  histogram_tester.ExpectUniqueSample(
+      base::StringPrintf(metrics_internal::kAnnotationConfidence, "Ocr"), 85,
+      1);
+  histogram_tester.ExpectUniqueSample(
+      base::StringPrintf(metrics_internal::kAnnotationEmpty, "Ocr"), false, 1);
+  histogram_tester.ExpectTotalCount(metrics_internal::kDescType, 0);
+  histogram_tester.ExpectTotalCount(
+      base::StringPrintf(metrics_internal::kAnnotationConfidence,
+                         "DescCaption"),
+      0);
+  histogram_tester.ExpectTotalCount(
+      base::StringPrintf(metrics_internal::kAnnotationConfidence, "DescLabel"),
+      0);
+}
+
+// Verifies multiple ICON selection (highest score wins, first wins ties),
+// score clamping above 1.0, fallback to label when all ICON entries are
+// invalid, and uncached failure when only invalid ICON entries are returned.
+TEST(AnnotatorTest, AnchovyIconSelectionClampingAndInvalidFallback) {
+  // Case 1: Highest score wins; first entry wins ties.
+  {
+    base::ListValue results;
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeIcon)
+                       .Set("score", 0.70)
+                       .Set("text", "ICON_HOME"));
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeIcon)
+                       .Set("score", 0.85)
+                       .Set("text", "ICON_PLUS"));
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeIcon)
+                       .Set("score", 0.85)
+                       .Set("text", "ICON_STAR"));
+
+    std::vector<mojom::Annotation> annotations;
+    RunAnchovyAnnotatorTest(
+        std::make_unique<FakeAnchovyProvider>(
+            base::DictValue().Set("results", std::move(results))),
+        &annotations);
+
+    ASSERT_EQ(annotations.size(), 1u);
+    EXPECT_EQ(annotations[0].type, mojom::AnnotationType::kIcon);
+    EXPECT_EQ(annotations[0].text, "ICON_PLUS");
+    EXPECT_NEAR(annotations[0].score, 0.85, 1e-5);
+  }
+
+  // Case 2: Scores above 1.0 are clamped to 1.0.
+  {
+    base::ListValue results;
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeIcon)
+                       .Set("score", 1.50)
+                       .Set("text", "ICON_SHARE"));
+
+    std::vector<mojom::Annotation> annotations;
+    RunAnchovyAnnotatorTest(
+        std::make_unique<FakeAnchovyProvider>(
+            base::DictValue().Set("results", std::move(results))),
+        &annotations);
+
+    ASSERT_EQ(annotations.size(), 1u);
+    EXPECT_EQ(annotations[0].type, mojom::AnnotationType::kIcon);
+    EXPECT_EQ(annotations[0].text, "ICON_SHARE");
+    EXPECT_DOUBLE_EQ(annotations[0].score, 1.0);
+  }
+
+  // Case 3: Negative-score and empty-text icons are ignored and fall back to
+  // label.
+  {
+    base::HistogramTester histogram_tester;
+    base::ListValue results;
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeIcon)
+                       .Set("score", -0.20)
+                       .Set("text", "ICON_HOME"));
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeIcon)
+                       .Set("score", 0.95)
+                       .Set("text", ""));
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeLabel)
+                       .Set("score", 0.80)
+                       .Set("text", "button"));
+
+    std::vector<mojom::Annotation> annotations;
+    RunAnchovyAnnotatorTest(
+        std::make_unique<FakeAnchovyProvider>(
+            base::DictValue().Set("results", std::move(results))),
+        &annotations);
+
+    ASSERT_EQ(annotations.size(), 1u);
+    EXPECT_EQ(annotations[0].type, mojom::AnnotationType::kLabel);
+    EXPECT_EQ(annotations[0].text, "button");
+    histogram_tester.ExpectUniqueSample(metrics_internal::kDescType,
+                                        mojom::AnnotationType::kLabel, 1);
+  }
+
+  // Case 4: Only invalid icon candidates -> uncached kFailure; retrying hits
+  // the provider again and succeeds.
+  {
+    base::test::ScopedFeatureList enabled_features;
+    enabled_features.InitAndEnableFeature(
+        features::kImageDescriptionsAlternateRouting);
+
+    base::test::TaskEnvironment test_task_env(
+        base::test::TaskEnvironment::TimeSource::MOCK_TIME);
+    TestServerURLLoaderFactory test_url_factory(
+        "https://ia-pa.googleapis.com/v1/");
+    base::HistogramTester histogram_tester;
+
+    base::ListValue invalid_results;
+    invalid_results.Append(base::DictValue()
+                               .Set("type", manta::anchovy::kTypeIcon)
+                               .Set("score", -0.10)
+                               .Set("text", "ICON_HOME"));
+    invalid_results.Append(base::DictValue()
+                               .Set("type", manta::anchovy::kTypeIcon)
+                               .Set("score", 0.90)
+                               .Set("text", ""));
+
+    auto fake_provider = std::make_unique<FakeAnchovyProvider>(
+        base::DictValue().Set("results", std::move(invalid_results)));
+    FakeAnchovyProvider* provider_ptr = fake_provider.get();
+
+    Annotator annotator(
+        GURL(kTestServerUrl), GURL(""), std::string() /* api_key */, kThrottle,
+        1 /* batch_size */, 0.7 /* min_ocr_confidence */,
+        test_url_factory.AsSharedURLLoaderFactory(), std::move(fake_provider),
+        std::make_unique<TestAnnotatorClient>());
+    mojo::Remote<mojom::Annotator> remote_annotator;
+    annotator.BindReceiverForTesting(
+        remote_annotator.BindNewPipeAndPassReceiver());
+
+    TestImageProcessor processor1;
+    std::optional<mojom::AnnotateImageError> error1;
+    std::vector<mojom::Annotation> annotations1;
+    base::RunLoop run_loop1;
+    remote_annotator->AnnotateImage(
+        kImage1Url, kDescLang, processor1.GetPendingRemote(),
+        base::BindOnce(&ReportResult, &error1, &annotations1)
+            .Then(run_loop1.QuitClosure()));
+    processor1.WaitForGetJpgImageData();
+    ASSERT_THAT(processor1.callbacks(), SizeIs(1));
+    std::move(processor1.callbacks()[0]).Run({1, 2, 3}, kDescDim, kDescDim);
+    processor1.callbacks().pop_back();
+    test_task_env.FastForwardBy(base::Seconds(1));
+    run_loop1.Run();
+
+    EXPECT_EQ(provider_ptr->request_count(), 1);
+    EXPECT_EQ(error1, mojom::AnnotateImageError::kFailure);
+    EXPECT_TRUE(annotations1.empty());
+    histogram_tester.ExpectTotalCount(metrics_internal::kDescType, 0);
+
+    base::ListValue valid_results;
+    valid_results.Append(base::DictValue()
+                             .Set("type", manta::anchovy::kTypeIcon)
+                             .Set("score", 0.80)
+                             .Set("text", "ICON_PLUS"));
+    provider_ptr->SetFakeResult(
+        base::DictValue().Set("results", std::move(valid_results)),
+        manta::MantaStatusCode::kOk);
+
+    TestImageProcessor processor2;
+    std::optional<mojom::AnnotateImageError> error2;
+    std::vector<mojom::Annotation> annotations2;
+    base::RunLoop run_loop2;
+    remote_annotator->AnnotateImage(
+        kImage1Url, kDescLang, processor2.GetPendingRemote(),
+        base::BindOnce(&ReportResult, &error2, &annotations2)
+            .Then(run_loop2.QuitClosure()));
+    processor2.WaitForGetJpgImageData();
+    ASSERT_THAT(processor2.callbacks(), SizeIs(1));
+    std::move(processor2.callbacks()[0]).Run({1, 2, 3}, kDescDim, kDescDim);
+    processor2.callbacks().pop_back();
+    test_task_env.FastForwardBy(base::Seconds(1));
+    run_loop2.Run();
+
+    EXPECT_EQ(provider_ptr->request_count(), 2);
+    EXPECT_EQ(error2, std::nullopt);
+    ASSERT_EQ(annotations2.size(), 1u);
+    EXPECT_EQ(annotations2[0].type, mojom::AnnotationType::kIcon);
+    EXPECT_EQ(annotations2[0].text, "ICON_PLUS");
+  }
+}
+
+// Verifies Manta size/aspect-ratio policy gating (`< 16x16` px or `> 200:1`
+// aspect ratio skipped locally; icon-sized, wide OCR-only, and
+// description-sized images sent to AnchovyProvider) and
+// `ImageRequestIncludes*` histograms.
+TEST(AnnotatorTest, AnchovyImageSizePolicyRoutingAndHistograms) {
+  // Case 1: Images below `kOcrMinDimension` (0x0, 10x10, 15x16, 16x15) or
+  // exceeding `kOcrMaxAspectRatio` (4000x16 and 16x4000, both sides >= 16) are
+  // skipped locally without calling AnchovyProvider.
+  const std::array<std::pair<int32_t, int32_t>, 6> kSkippedSizes = {
+      {{0, 0}, {10, 10}, {15, 16}, {16, 15}, {4000, 16}, {16, 4000}}};
+  for (const auto& [width, height] : kSkippedSizes) {
+    base::HistogramTester histogram_tester;
+    base::ListValue results;
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeOcr)
+                       .Set("score", 0.9)
+                       .Set("text", "Should not be requested"));
+    int request_count = -1;
+    std::vector<mojom::Annotation> annotations;
+    std::optional<mojom::AnnotateImageError> error;
+    RunAnchovyAnnotatorTest(
+        std::make_unique<FakeAnchovyProvider>(
+            base::DictValue().Set("results", std::move(results))),
+        &annotations, &error, width, &request_count, height);
+
+    EXPECT_EQ(request_count, 0);
+    EXPECT_TRUE(annotations.empty());
+    EXPECT_EQ(error, mojom::AnnotateImageError::kFailure);
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesDesc, false, 1);
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesIcon, false, 1);
+  }
+
+  // Case 2: Exact OCR aspect ratio boundary (3200x16 = 200:1) is sent.
+  {
+    base::HistogramTester histogram_tester;
+    base::ListValue results;
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeOcr)
+                       .Set("score", 0.85)
+                       .Set("text", "Banner text"));
+    int request_count = -1;
+    std::vector<mojom::Annotation> annotations;
+    std::optional<mojom::AnnotateImageError> error;
+    RunAnchovyAnnotatorTest(
+        std::make_unique<FakeAnchovyProvider>(
+            base::DictValue().Set("results", std::move(results))),
+        &annotations, &error, /*image_width=*/3200, &request_count,
+        /*image_height=*/16);
+
+    EXPECT_EQ(request_count, 1);
+    EXPECT_EQ(error, std::nullopt);
+    ASSERT_EQ(annotations.size(), 1u);
+    EXPECT_EQ(annotations[0].type, mojom::AnnotationType::kOcr);
+    EXPECT_EQ(annotations[0].text, "Banner text");
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesDesc, false, 1);
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesIcon, false, 1);
+  }
+
+  // Case 3: Icon-sized images smaller than `kDescMinDimension` (20x20, 50x50)
+  // are sent with `IncludesDesc=false` and `IncludesIcon=true`.
+  for (const int32_t dim : {20, 50}) {
+    base::HistogramTester histogram_tester;
+    base::ListValue results;
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypeIcon)
+                       .Set("score", 0.88)
+                       .Set("text", "ICON_PLUS"));
+    int request_count = -1;
+    std::vector<mojom::Annotation> annotations;
+    std::optional<mojom::AnnotateImageError> error;
+    RunAnchovyAnnotatorTest(
+        std::make_unique<FakeAnchovyProvider>(
+            base::DictValue().Set("results", std::move(results))),
+        &annotations, &error, dim, &request_count);
+
+    EXPECT_EQ(request_count, 1);
+    EXPECT_EQ(error, std::nullopt);
+    ASSERT_EQ(annotations.size(), 1u);
+    EXPECT_EQ(annotations[0].type, mojom::AnnotationType::kIcon);
+    EXPECT_EQ(annotations[0].text, "ICON_PLUS");
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesDesc, false, 1);
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesIcon, true, 1);
+  }
+
+  // Case 4: Wide OCR-only image (400x60: outside desc and icon policies, inside
+  // OCR policy) emits `kOcr` when >= 0.7 and filters it out when < 0.7.
+  {
+    base::HistogramTester histogram_tester;
+    base::ListValue high_conf_results;
+    high_conf_results.Append(base::DictValue()
+                                 .Set("type", manta::anchovy::kTypeOcr)
+                                 .Set("score", 0.85)
+                                 .Set("text", "Breaking News"));
+    int request_count = -1;
+    std::vector<mojom::Annotation> annotations;
+    std::optional<mojom::AnnotateImageError> error;
+    RunAnchovyAnnotatorTest(
+        std::make_unique<FakeAnchovyProvider>(
+            base::DictValue().Set("results", std::move(high_conf_results))),
+        &annotations, &error, /*image_width=*/400, &request_count,
+        /*image_height=*/60);
+
+    EXPECT_EQ(request_count, 1);
+    EXPECT_EQ(error, std::nullopt);
+    ASSERT_EQ(annotations.size(), 1u);
+    EXPECT_EQ(annotations[0].type, mojom::AnnotationType::kOcr);
+    EXPECT_EQ(annotations[0].text, "Breaking News");
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesDesc, false, 1);
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesIcon, false, 1);
+  }
+  {
+    base::ListValue low_conf_results;
+    low_conf_results.Append(base::DictValue()
+                                .Set("type", manta::anchovy::kTypeOcr)
+                                .Set("score", 0.50)
+                                .Set("text", "Noisy text"));
+    int request_count = -1;
+    std::vector<mojom::Annotation> annotations;
+    std::optional<mojom::AnnotateImageError> error;
+    RunAnchovyAnnotatorTest(
+        std::make_unique<FakeAnchovyProvider>(
+            base::DictValue().Set("results", std::move(low_conf_results))),
+        &annotations, &error, /*image_width=*/400, &request_count,
+        /*image_height=*/60);
+
+    EXPECT_EQ(request_count, 1);
+    EXPECT_TRUE(annotations.empty());
+    EXPECT_EQ(error, mojom::AnnotateImageError::kFailure);
+  }
+
+  // Case 5: Description-only image larger than `kIconMaxDimension` (300x300)
+  // logs `IncludesDesc=true` and `IncludesIcon=false`.
+  {
+    base::HistogramTester histogram_tester;
+    base::ListValue results;
+    results.Append(base::DictValue()
+                       .Set("type", manta::anchovy::kTypePrimaryCaption)
+                       .Set("score", 0.90)
+                       .Set("text", "A mountain lake"));
+    int request_count = -1;
+    std::vector<mojom::Annotation> annotations;
+    std::optional<mojom::AnnotateImageError> error;
+    RunAnchovyAnnotatorTest(
+        std::make_unique<FakeAnchovyProvider>(
+            base::DictValue().Set("results", std::move(results))),
+        &annotations, &error, /*image_width=*/300, &request_count);
+
+    EXPECT_EQ(request_count, 1);
+    EXPECT_EQ(error, std::nullopt);
+    ASSERT_EQ(annotations.size(), 1u);
+    EXPECT_EQ(annotations[0].type, mojom::AnnotationType::kCaption);
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesDesc, true, 1);
+    histogram_tester.ExpectUniqueSample(
+        metrics_internal::kImageRequestIncludesIcon, false, 1);
+  }
+}
+
+// Verifies that caption-sized (200x200), icon-sized (32x32), and wide OCR-only
+// (400x60) images share a single batched Manta request and demux cleanly while
+// an out-of-policy image (10x10) is skipped locally before batching.
+TEST(AnnotatorTest, AnchovyBatchesMixedSizeCaptionIconAndOcrImages) {
+  base::test::ScopedFeatureList enabled_features;
+  enabled_features.InitAndEnableFeature(
+      features::kImageDescriptionsAlternateRouting);
+
+  base::test::TaskEnvironment test_task_env(
+      base::test::TaskEnvironment::TimeSource::MOCK_TIME);
+  TestServerURLLoaderFactory test_url_factory(
+      "https://ia-pa.googleapis.com/v1/");
+  base::HistogramTester histogram_tester;
+
+  auto fake_provider =
+      std::make_unique<FakeAnchovyProvider>(base::BindRepeating(
+          [](const manta::anchovy::ImageDescriptionBatchRequest& request) {
+            base::DictValue results_by_tag;
+            for (const auto& entry : request.images) {
+              base::ListValue entries;
+              if (entry.tag == "0") {
+                entries.Append(
+                    base::DictValue()
+                        .Set("type", manta::anchovy::kTypePrimaryCaption)
+                        .Set("score", 0.90)
+                        .Set("text", "A sunny park"));
+              } else if (entry.tag == "1") {
+                entries.Append(base::DictValue()
+                                   .Set("type", manta::anchovy::kTypeIcon)
+                                   .Set("score", 0.88)
+                                   .Set("text", "ICON_MAGNIFYING_GLASS"));
+              } else if (entry.tag == "2") {
+                entries.Append(base::DictValue()
+                                   .Set("type", manta::anchovy::kTypeOcr)
+                                   .Set("score", 0.85)
+                                   .Set("text", "SALE 50%"));
+              }
+              results_by_tag.Set(entry.tag, std::move(entries));
+            }
+            return std::make_pair(
+                base::DictValue().Set(manta::anchovy::kResultsByTagKey,
+                                      std::move(results_by_tag)),
+                manta::MantaStatusCode::kOk);
+          }));
+  FakeAnchovyProvider* provider_ptr = fake_provider.get();
+
+  constexpr base::TimeDelta kBatchThrottle = base::Milliseconds(300);
+  Annotator annotator(
+      GURL(kTestServerUrl), GURL(""), std::string() /* api_key */,
+      kBatchThrottle, /*batch_size=*/10, /*min_ocr_confidence=*/0.7,
+      test_url_factory.AsSharedURLLoaderFactory(), std::move(fake_provider),
+      std::make_unique<TestAnnotatorClient>());
+  mojo::Remote<mojom::Annotator> remote_annotator;
+  annotator.BindReceiverForTesting(
+      remote_annotator.BindNewPipeAndPassReceiver());
+
+  TestImageProcessor proc_caption;
+  TestImageProcessor proc_icon;
+  TestImageProcessor proc_ocr;
+  TestImageProcessor proc_skipped;
+  std::optional<mojom::AnnotateImageError> err_caption, err_icon, err_ocr,
+      err_skipped;
+  std::vector<mojom::Annotation> ann_caption, ann_icon, ann_ocr, ann_skipped;
+
+  base::RunLoop loop;
+  base::RepeatingClosure barrier = base::BarrierClosure(4, loop.QuitClosure());
+
+  remote_annotator->AnnotateImage(
+      kImage1Url, "en", proc_caption.GetPendingRemote(),
+      base::BindOnce(&ReportResult, &err_caption, &ann_caption).Then(barrier));
+  remote_annotator->AnnotateImage(
+      kImage2Url, "en", proc_icon.GetPendingRemote(),
+      base::BindOnce(&ReportResult, &err_icon, &ann_icon).Then(barrier));
+  remote_annotator->AnnotateImage(
+      kImage3Url, "en", proc_ocr.GetPendingRemote(),
+      base::BindOnce(&ReportResult, &err_ocr, &ann_ocr).Then(barrier));
+  remote_annotator->AnnotateImage(
+      "https://www.example.com/image4.jpg", "en",
+      proc_skipped.GetPendingRemote(),
+      base::BindOnce(&ReportResult, &err_skipped, &ann_skipped).Then(barrier));
+
+  proc_caption.WaitForGetJpgImageData();
+  proc_icon.WaitForGetJpgImageData();
+  proc_ocr.WaitForGetJpgImageData();
+  proc_skipped.WaitForGetJpgImageData();
+
+  std::move(proc_caption.callbacks()[0]).Run({1}, 200, 200);
+  proc_caption.callbacks().pop_back();
+  test_task_env.FastForwardBy(base::Milliseconds(1));
+  std::move(proc_icon.callbacks()[0]).Run({2}, 32, 32);
+  proc_icon.callbacks().pop_back();
+  test_task_env.FastForwardBy(base::Milliseconds(1));
+  std::move(proc_ocr.callbacks()[0]).Run({3}, 400, 60);
+  proc_ocr.callbacks().pop_back();
+  test_task_env.FastForwardBy(base::Milliseconds(1));
+  std::move(proc_skipped.callbacks()[0]).Run({4}, 10, 10);
+  proc_skipped.callbacks().pop_back();
+
+  test_task_env.FastForwardBy(kBatchThrottle);
+  loop.Run();
+
+  ASSERT_EQ(provider_ptr->request_count(), 1);
+  ASSERT_EQ(provider_ptr->captured_batches().size(), 1u);
+  EXPECT_THAT(provider_ptr->captured_batches()[0].tags,
+              ElementsAre("0", "1", "2"));
+
+  EXPECT_EQ(err_caption, std::nullopt);
+  ASSERT_EQ(ann_caption.size(), 1u);
+  EXPECT_EQ(ann_caption[0].type, mojom::AnnotationType::kCaption);
+  EXPECT_EQ(ann_caption[0].text, "A sunny park");
+
+  EXPECT_EQ(err_icon, std::nullopt);
+  ASSERT_EQ(ann_icon.size(), 1u);
+  EXPECT_EQ(ann_icon[0].type, mojom::AnnotationType::kIcon);
+  EXPECT_EQ(ann_icon[0].text, "ICON_MAGNIFYING_GLASS");
+
+  EXPECT_EQ(err_ocr, std::nullopt);
+  ASSERT_EQ(ann_ocr.size(), 1u);
+  EXPECT_EQ(ann_ocr[0].type, mojom::AnnotationType::kOcr);
+  EXPECT_EQ(ann_ocr[0].text, "SALE 50%");
+
+  EXPECT_EQ(err_skipped, mojom::AnnotateImageError::kFailure);
+  EXPECT_TRUE(ann_skipped.empty());
+
+  histogram_tester.ExpectBucketCount(
+      metrics_internal::kImageRequestIncludesDesc, true, 1);
+  histogram_tester.ExpectBucketCount(
+      metrics_internal::kImageRequestIncludesDesc, false, 3);
+  histogram_tester.ExpectBucketCount(
+      metrics_internal::kImageRequestIncludesIcon, true, 2);
+  histogram_tester.ExpectBucketCount(
+      metrics_internal::kImageRequestIncludesIcon, false, 2);
 }
 
 // Verifies that FetchServerLanguages() is not called when
@@ -4518,6 +5153,13 @@ TEST(AnnotatorTest,
                                      ClientResult::kSucceeded, 2);
   histogram_tester.ExpectBucketCount(metrics_internal::kClientResult,
                                      ClientResult::kFailed, 2);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kSucceeded, 2);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kEmptyResponse, 1);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kAllCandidatesFiltered,
+                                     1);
   // Extraneous tags "99" and "" must not emit description metrics.
   histogram_tester.ExpectTotalCount(metrics_internal::kDescType, 2);
 
@@ -4915,6 +5557,171 @@ TEST(AnnotatorTest, AnchovyAsyncInFlightDuplicateAndTeardown) {
            std::move(pending_calls[0].status));
   histogram_tester.ExpectBucketCount(metrics_internal::kClientResult,
                                      ClientResult::kShutdown, 2);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kSucceeded, 1);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kShutdown, 2);
+  histogram_tester.ExpectTotalCount(metrics_internal::kMantaImageResult, 3);
+}
+
+// Verifies that MantaImageResult separates out-of-policy size skips, backend
+// RPC failures, empty server responses, client-filtered candidates, local
+// pixel-fetch failures, and client cancellations while matching ClientResult
+// total counts 1:1.
+TEST(AnnotatorTest, AnchovyMantaImageResultDistinguishesAllOutcomes) {
+  base::test::ScopedFeatureList enabled_features;
+  enabled_features.InitAndEnableFeature(
+      features::kImageDescriptionsAlternateRouting);
+
+  base::test::TaskEnvironment test_task_env(
+      base::test::TaskEnvironment::TimeSource::MOCK_TIME);
+  TestServerURLLoaderFactory test_url_factory(
+      "https://ia-pa.googleapis.com/v1/");
+  base::HistogramTester histogram_tester;
+
+  auto fake_provider = std::make_unique<FakeAnchovyProvider>(
+      base::DictValue(), manta::MantaStatusCode::kBackendFailure);
+  FakeAnchovyProvider* provider_ptr = fake_provider.get();
+
+  constexpr base::TimeDelta kBatchThrottle = base::Milliseconds(300);
+  Annotator annotator(
+      GURL(kTestServerUrl), GURL(""), std::string() /* api_key */,
+      kBatchThrottle, /*batch_size=*/10, /*min_ocr_confidence=*/0.7,
+      test_url_factory.AsSharedURLLoaderFactory(), std::move(fake_provider),
+      std::make_unique<TestAnnotatorClient>());
+  mojo::Remote<mojom::Annotator> remote_annotator;
+  annotator.BindReceiverForTesting(
+      remote_annotator.BindNewPipeAndPassReceiver());
+
+  // 1. Out-of-policy small image (< 16x16) -> kSkippedByPolicy.
+  {
+    TestImageProcessor proc;
+    std::optional<mojom::AnnotateImageError> err;
+    std::vector<mojom::Annotation> ann;
+    base::RunLoop loop;
+    remote_annotator->AnnotateImage(
+        "https://example.com/small.jpg", "en", proc.GetPendingRemote(),
+        base::BindOnce(&ReportResult, &err, &ann).Then(loop.QuitClosure()));
+    proc.WaitForGetJpgImageData();
+    std::move(proc.callbacks()[0]).Run({1, 2}, /*width=*/10, /*height=*/10);
+    proc.callbacks().pop_back();
+    loop.Run();
+    EXPECT_EQ(err, mojom::AnnotateImageError::kFailure);
+  }
+
+  // 2. Empty pixel bytes from ImageProcessor -> kLocalProcessingFailed.
+  {
+    TestImageProcessor proc;
+    std::optional<mojom::AnnotateImageError> err;
+    std::vector<mojom::Annotation> ann;
+    base::RunLoop loop;
+    remote_annotator->AnnotateImage(
+        "https://example.com/unreadable.jpg", "en", proc.GetPendingRemote(),
+        base::BindOnce(&ReportResult, &err, &ann).Then(loop.QuitClosure()));
+    proc.WaitForGetJpgImageData();
+    std::move(proc.callbacks()[0]).Run({}, kDescDim, kDescDim);
+    proc.callbacks().pop_back();
+    loop.Run();
+    EXPECT_EQ(err, mojom::AnnotateImageError::kFailure);
+  }
+
+  // 3. Client disconnects ImageProcessor mid-fetch -> kCanceled.
+  {
+    TestImageProcessor proc;
+    std::optional<mojom::AnnotateImageError> err;
+    std::vector<mojom::Annotation> ann;
+    base::RunLoop loop;
+    remote_annotator->AnnotateImage(
+        "https://example.com/canceled.jpg", "en", proc.GetPendingRemote(),
+        base::BindOnce(&ReportResult, &err, &ann).Then(loop.QuitClosure()));
+    proc.WaitForGetJpgImageData();
+    proc.Reset();
+    loop.Run();
+    EXPECT_EQ(err, mojom::AnnotateImageError::kCanceled);
+  }
+
+  // 4. Non-OK Manta status (`kBackendFailure`) -> kRequestFailed.
+  {
+    TestImageProcessor proc;
+    std::optional<mojom::AnnotateImageError> err;
+    std::vector<mojom::Annotation> ann;
+    base::RunLoop loop;
+    remote_annotator->AnnotateImage(
+        "https://example.com/rpc_fail.jpg", "en", proc.GetPendingRemote(),
+        base::BindOnce(&ReportResult, &err, &ann).Then(loop.QuitClosure()));
+    proc.WaitForGetJpgImageData();
+    std::move(proc.callbacks()[0]).Run({3, 4}, kDescDim, kDescDim);
+    proc.callbacks().pop_back();
+    test_task_env.FastForwardBy(kBatchThrottle);
+    loop.Run();
+    EXPECT_EQ(err, mojom::AnnotateImageError::kFailure);
+  }
+
+  // 5. Healthy `kOk` Manta response with empty dictionary -> kEmptyResponse.
+  provider_ptr->SetFakeResult(
+      base::DictValue().Set(manta::anchovy::kResultsByTagKey,
+                            base::DictValue()),
+      manta::MantaStatusCode::kOk);
+  {
+    TestImageProcessor proc;
+    std::optional<mojom::AnnotateImageError> err;
+    std::vector<mojom::Annotation> ann;
+    base::RunLoop loop;
+    remote_annotator->AnnotateImage(
+        "https://example.com/empty_ok.jpg", "en", proc.GetPendingRemote(),
+        base::BindOnce(&ReportResult, &err, &ann).Then(loop.QuitClosure()));
+    proc.WaitForGetJpgImageData();
+    std::move(proc.callbacks()[0]).Run({5, 6}, kDescDim, kDescDim);
+    proc.callbacks().pop_back();
+    test_task_env.FastForwardBy(kBatchThrottle);
+    loop.Run();
+    EXPECT_EQ(err, mojom::AnnotateImageError::kFailure);
+  }
+
+  // 6. Non-empty candidate list filtered out by client confidence threshold ->
+  // kAllCandidatesFiltered.
+  {
+    base::ListValue tag0;
+    tag0.Append(base::DictValue()
+                    .Set("type", manta::anchovy::kTypeOcr)
+                    .Set("text", "blurry")
+                    .Set("score", 0.2));
+    provider_ptr->SetFakeResult(
+        base::DictValue().Set(manta::anchovy::kResultsByTagKey,
+                              base::DictValue().Set("0", std::move(tag0))),
+        manta::MantaStatusCode::kOk);
+
+    TestImageProcessor proc;
+    std::optional<mojom::AnnotateImageError> err;
+    std::vector<mojom::Annotation> ann;
+    base::RunLoop loop;
+    remote_annotator->AnnotateImage(
+        "https://example.com/filtered.jpg", "en", proc.GetPendingRemote(),
+        base::BindOnce(&ReportResult, &err, &ann).Then(loop.QuitClosure()));
+    proc.WaitForGetJpgImageData();
+    std::move(proc.callbacks()[0]).Run({7, 8}, kDescDim, kDescDim);
+    proc.callbacks().pop_back();
+    test_task_env.FastForwardBy(kBatchThrottle);
+    loop.Run();
+    EXPECT_EQ(err, mojom::AnnotateImageError::kFailure);
+  }
+
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kSkippedByPolicy, 1);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kLocalProcessingFailed,
+                                     1);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kCanceled, 1);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kRequestFailed, 1);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kEmptyResponse, 1);
+  histogram_tester.ExpectBucketCount(metrics_internal::kMantaImageResult,
+                                     MantaImageResult::kAllCandidatesFiltered,
+                                     1);
+  histogram_tester.ExpectTotalCount(metrics_internal::kMantaImageResult, 6);
+  histogram_tester.ExpectTotalCount(metrics_internal::kClientResult, 6);
 }
 
 }  // namespace image_annotation

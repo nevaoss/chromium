@@ -125,7 +125,7 @@ class ActorService : public KeyedService {
 
   // Enqueues a resume of a task paused by `PauseTask()`. The held request, if
   // any, is answered with a fresh observation and `kTaskPaused` for
-  // `PerformActions()` or `kUserPaused` for `InterruptTask()`.
+  // `PerformActions()` or `kPausedAndResumed` for `InterruptTask()`.
   void ResumeTask(ActorTaskId task_id);
 
   // Sets the intervention delegate for UI interaction on the given task.
@@ -143,9 +143,10 @@ class ActorService : public KeyedService {
   // once, asynchronously and never after `Shutdown()`: with the user's answer
   // and an observation of the task's tab, `kTaskRejected` if the task cannot
   // take the interrupt, `kTaskWentAway` if the task does not exist or stops
-  // first, or the intervention delegate's error. The answer is `kUserPaused` if
-  // the user paused the task since the last reply, once the task resumes. When
-  // `callback` runs with an answer or a delegate error, the task has resumed.
+  // first, or the intervention delegate's error. The answer is
+  // `kPausedAndResumed` if the user paused the task since the last reply, once
+  // the task resumes. When `callback` runs with an answer or a delegate error,
+  // the task has resumed.
   void InterruptTask(ActorTaskId task_id,
                      InterruptRequest request,
                      InterventionResultCallback<InterruptTaskResult> callback);
@@ -286,9 +287,9 @@ class ActorService : public KeyedService {
   void OnInterruptCompleted(
       ActorTaskId task_id,
       InterventionResultCallback<InterruptTaskResult> callback,
-      InterventionResult<InterruptResponse> result);
+      InterventionResult<InterruptReply> result);
 
-  // Runs `callback` with `response` and the observation of the tab
+  // Runs `callback` with `reply` and the observation of the tab
   // `web_state_id`, or with `kTaskWentAway` if the task stopped meanwhile.
   // TODO(crbug.com/568338837): Move the interrupt observation into `ActorTask`.
   // Until then, a pause during the observation is answered on the next request
@@ -296,7 +297,7 @@ class ActorService : public KeyedService {
   void OnInterruptObservationComplete(
       ActorTaskId task_id,
       web::WebStateID web_state_id,
-      InterruptResponse response,
+      InterruptReply reply,
       InterventionResultCallback<InterruptTaskResult> callback,
       PageContextWrapperCallbackResponse page_context_response);
 

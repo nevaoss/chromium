@@ -605,29 +605,27 @@ std::string ExtractDanglingPtrSignature(std::string_view stacktrace) {
   return "invalid_format";
 }
 
-std::string ExtractDanglingPtrSignature(debug::TaskTrace task_trace) {
+std::string ExtractDanglingPtrTaskSignature(std::string_view task_trace) {
   if (task_trace.empty()) {
     return "No active task";
   }
-  return ExtractDanglingPtrSignature(task_trace.ToString());
+  return ExtractDanglingPtrSignature(task_trace);
 }
 
 std::string ExtractDanglingPtrSignature(
-    std::optional<DanglingPointerFreeInfo> free_info,
-    debug::StackTrace release_stack_trace,
-    debug::TaskTrace release_task_trace) {
-  if (free_info) {
-    return StringPrintf(
-        "[DanglingSignature]\t%s\t%s\t%s\t%s",
-        ExtractDanglingPtrSignature(free_info->stack_trace.ToString()).c_str(),
-        ExtractDanglingPtrSignature(free_info->task_trace).c_str(),
-        ExtractDanglingPtrSignature(release_stack_trace.ToString()).c_str(),
-        ExtractDanglingPtrSignature(release_task_trace).c_str());
-  }
+    std::optional<std::string_view> free_stack_trace,
+    std::optional<std::string_view> free_task_trace,
+    std::string_view release_stack_trace,
+    std::string_view release_task_trace) {
   return StringPrintf(
-      "[DanglingSignature]\t%s\t%s\t%s\t%s", "missing", "missing",
-      ExtractDanglingPtrSignature(release_stack_trace.ToString()).c_str(),
-      ExtractDanglingPtrSignature(release_task_trace).c_str());
+      "[DanglingSignature]\t%s\t%s\t%s\t%s",
+      free_stack_trace ? ExtractDanglingPtrSignature(*free_stack_trace).c_str()
+                       : "missing",
+      free_task_trace
+          ? ExtractDanglingPtrTaskSignature(*free_task_trace).c_str()
+          : "missing",
+      ExtractDanglingPtrSignature(release_stack_trace).c_str(),
+      ExtractDanglingPtrTaskSignature(release_task_trace).c_str());
 }
 
 bool operator==(const debug::TaskTrace& lhs, const debug::TaskTrace& rhs) {
@@ -678,6 +676,20 @@ void DanglingRawPtrReleased(uintptr_t id) {
     }
   }
 
+  // Symbolize each trace only once, because this is costly.
+  std::optional<std::string> free_stack_str;
+  std::optional<std::string> free_task_str;
+  if (free_info) {
+    free_stack_str = free_info->stack_trace.ToString();
+    free_task_str = free_info->task_trace.empty()
+                        ? std::string()
+                        : free_info->task_trace.ToString();
+  }
+  const std::string release_stack_str = stack_trace_release.ToString();
+  const std::string release_task_str = task_trace_release.empty()
+                                           ? std::string()
+                                           : task_trace_release.ToString();
+
   {
     // Log the full error in a single LogMessage. Printing StackTrace is
     // expensive, so we want to avoid interleaving the output with other logs.
@@ -687,17 +699,15 @@ void DanglingRawPtrReleased(uintptr_t id) {
     // The dangling signature can be used by script to locate the origin of
     // every dangling pointers.
     error << "\n\n"
-          << ExtractDanglingPtrSignature(free_info, stack_trace_release,
-                                         task_trace_release)
+          << ExtractDanglingPtrSignature(free_stack_str, free_task_str,
+                                         release_stack_str, release_task_str)
           << "\n\n";
 
     error << "[DanglingPtr](1/3) A raw_ptr/raw_ref is dangling.\n\n";
 
-    auto print_traces = [](debug::StackTrace stack_trace,
-                           debug::TaskTrace task_trace, std::ostream& error) {
-      error << "Stack trace:\n";
-      error << stack_trace << "\n";
-
+    auto print_traces = [](std::string_view stack_trace,
+                           std::string_view task_trace, std::ostream& error) {
+      error << "Stack trace:\n" << stack_trace << "\n";
       // Printing "Task trace:" is implied by the TaskTrace itself.
       if (!task_trace.empty()) {
         error << task_trace << "\n";
@@ -707,14 +717,14 @@ void DanglingRawPtrReleased(uintptr_t id) {
     error << "[DanglingPtr](2/3) ";
     if (free_info) {
       error << "First, the memory was freed at:\n\n";
-      print_traces(free_info->stack_trace, free_info->task_trace, error);
+      print_traces(*free_stack_str, *free_task_str, error);
     } else {
       error << "It was not recorded where the memory was freed.\n";
     }
 
     error << "[DanglingPtr](3/3) Later, the dangling raw_ptr was released "
              "at:\n\n";
-    print_traces(stack_trace_release, task_trace_release, error);
+    print_traces(release_stack_str, release_task_str, error);
 
     error << "Please check for more information on:\n";
     error << "https://chromium.googlesource.com/chromium/src/+/main/docs/";
@@ -730,14 +740,19 @@ void DanglingRawPtrReleased(uintptr_t id) {
 }
 
 void CheckDanglingRawPtrBufferEmpty() {
-  internal::PartitionAutoLock guard(g_stack_trace_buffer_lock);
+  // Move entries out under the lock so we don't hold g_stack_trace_buffer_lock
+  // while allocating/symbolizing/logging (which could re-enter the allocator
+  // and deadlock).
+  DanglingRawPtrBuffer leaked_entries;
+  {
+    internal::PartitionAutoLock guard(g_stack_trace_buffer_lock);
+    leaked_entries = std::exchange(g_stack_trace_buffer, {});
+  }
 
   // TODO(crbug.com/40260713): Check for leaked refcount on Android.
-#if BUILDFLAG(IS_ANDROID)
-  g_stack_trace_buffer = DanglingRawPtrBuffer();
-#else
+#if !BUILDFLAG(IS_ANDROID)
   bool errors = false;
-  for (const auto& entry : g_stack_trace_buffer) {
+  for (const auto& entry : leaked_entries) {
     if (!entry) {
       continue;
     }
@@ -1544,20 +1559,12 @@ void PartitionAllocSupport::ReconfigureAfterTaskRunnerInit(
 #endif
 #endif
 
-  partition_alloc::PartitionRoot::SetStraightenLargerSlotSpanFreeListsMode(
-      base::FeatureList::IsEnabled(
-          base::features::kPartitionAllocStraightenLargerSlotSpanFreeLists)
-          ? features::kPartitionAllocStraightenLargerSlotSpanFreeListsMode.Get()
-          : partition_alloc::StraightenLargerSlotSpanFreeListsMode::kNever);
-  partition_alloc::PartitionRoot::SetSortSmallerSlotSpanFreeListsEnabled(
-      base::FeatureList::IsEnabled(
-          base::features::kPartitionAllocSortSmallerSlotSpanFreeLists));
   partition_alloc::PartitionRoot::SetSortActiveSlotSpansEnabled(
       base::FeatureList::IsEnabled(
           base::features::kPartitionAllocSortActiveSlotSpans));
 }
 
-void PartitionAllocSupport::OnForegrounded(bool has_main_frame) {
+void PartitionAllocSupport::OnForegrounded() {
 #if PA_BUILDFLAG(USE_PARTITION_ALLOC_AS_MALLOC)
   // Other changes are renderer-only, not this one.
   MemoryReclaimerSupport::Instance().SetForegrounded(true);
@@ -1569,11 +1576,7 @@ void PartitionAllocSupport::OnForegrounded(bool has_main_frame) {
     }
   }
 #if PA_CONFIG(THREAD_CACHE_SUPPORTED)
-  if (!base::FeatureList::IsEnabled(
-          features::kLowerPAMemoryLimitForNonMainRenderers) ||
-      has_main_frame) {
-    ::partition_alloc::ThreadCache::SetLargestCachedSize(largest_cached_size_);
-  }
+  ::partition_alloc::ThreadCache::SetLargestCachedSize(largest_cached_size_);
 #endif  // PA_CONFIG(THREAD_CACHE_SUPPORTED)
   if (base::FeatureList::IsEnabled(
           features::kPartitionAllocAdjustSizeWhenInForeground)) {

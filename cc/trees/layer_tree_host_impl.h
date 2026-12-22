@@ -562,6 +562,7 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
                                const viz::LocalSurfaceId& local_surface_id);
   void DismissUnboundedFrameSink();
   void SetUnboundedLocalSurfaceId(const viz::LocalSurfaceId& local_surface_id);
+  void ReclaimUnboundedResources(std::vector<viz::ReturnedResource> resources);
 
   // Called from LayerTreeImpl.
   void OnCanDrawStateChangedForTree();
@@ -1336,6 +1337,10 @@ class CC_EXPORT LayerTreeHostImpl : public TileManagerClient,
   AverageLagTrackingManager lag_tracking_manager_;
 
   EventsMetricsManager events_metrics_manager_;
+
+  // See `SubmitInfo::animated_scroll_element_ids`. Collected for the frame
+  // being produced and handed to it in `DrawLayers()`.
+  std::vector<ElementId> animated_scroll_element_ids_;
 
   bool has_input_for_frame_interval_ = false;
   DelayedUniqueNotifier has_input_resetter_;

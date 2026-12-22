@@ -37,12 +37,10 @@
 #include "chrome/browser/ui/toasts/api/toast_id.h"
 #include "chrome/browser/ui/toasts/api/toast_registry.h"
 #include "chrome/browser/ui/toasts/api/toast_specification.h"
-#include "chrome/browser/ui/toasts/toast_features.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/grit/branded_strings.h"
 #include "chrome/grit/generated_resources.h"
-#include "components/autofill/core/browser/at_memory/at_memory_enablement_util.h"
 #include "components/autofill/core/browser/data_manager/autofill_ai/personal_context_entity_metadata_manager.h"
 #include "components/autofill/core/browser/data_model/autofill_ai/entity_instance.h"
 #include "components/autofill/core/common/autofill_features.h"
@@ -492,17 +490,6 @@ void ToastService::RegisterToasts() {
             .AddGlobalScoped()
             .Build());
   }
-  if (autofill::IsAtMemoryFeatureEnabled(/*google_groups_manager=*/nullptr)) {
-    toast_registry_->RegisterToast(
-        ToastId::kAtMemorySpiiFetchErrorMessage,
-        ToastSpecification::Builder(
-            features::IsRoundedIconsEnabled()
-                ? vector_icons::kInfoIcon
-                : vector_icons::kInfoRefreshOldIcon,
-            IDS_AUTOFILL_AT_MEMORY_FETCH_ERROR_NOTIFICATION)
-            .AddGlobalScoped()
-            .Build());
-  }
   if (base::FeatureList::IsEnabled(
           autofill::features::kAutofillAiWalletPrivatePasses)) {
     toast_registry_->RegisterToast(
@@ -520,28 +507,26 @@ void ToastService::RegisterToasts() {
             .Build());
   }
 
-  if (base::FeatureList::IsEnabled(toast_features::kTranslateToast)) {
-    toast_registry_->RegisterToast(
-        ToastId::kTranslate,
-        ToastSpecification::Builder(vector_icons::kGTranslateIcon,
-                                    IDS_TRANSLATE_TOAST_BODY)
-            .AddActionButton(
-                IDS_TRANSLATE_TOAST_UNDO_BUTTON,
-                base::BindRepeating([](BrowserWindowInterface* window) {
-                  content::WebContents* web_contents =
-                      window->GetActiveTabInterface()->GetContents();
-                  if (!web_contents) {
-                    return;
-                  }
-                  ChromeTranslateClient* chrome_translate_client =
-                      ChromeTranslateClient::FromWebContents(web_contents);
-                  if (chrome_translate_client) {
-                    chrome_translate_client->UndoTranslate();
-                  }
-                }))
-            .AddCloseButton()
-            .Build());
-  }
+  toast_registry_->RegisterToast(
+      ToastId::kTranslate,
+      ToastSpecification::Builder(vector_icons::kGTranslateIcon,
+                                  IDS_TRANSLATE_TOAST_BODY)
+          .AddActionButton(
+              IDS_TRANSLATE_TOAST_UNDO_BUTTON,
+              base::BindRepeating([](BrowserWindowInterface* window) {
+                content::WebContents* web_contents =
+                    window->GetActiveTabInterface()->GetContents();
+                if (!web_contents) {
+                  return;
+                }
+                ChromeTranslateClient* chrome_translate_client =
+                    ChromeTranslateClient::FromWebContents(web_contents);
+                if (chrome_translate_client) {
+                  chrome_translate_client->UndoTranslate();
+                }
+              }))
+          .AddCloseButton()
+          .Build());
 
   toast_registry_->RegisterToast(
       ToastId::kSendTabToSelfTabOpened,
@@ -850,6 +835,15 @@ void ToastService::RegisterToasts() {
                                         ? vector_icons::kErrorIcon
                                         : vector_icons::kErrorOldIcon,
                                     IDS_TTC_PERMISSION_DENIED_TOAST)
+            .AddCloseButton()
+            .AddGlobalScoped()
+            .Build());
+    toast_registry_->RegisterToast(
+        ToastId::kTtcSafetyBlockedError,
+        ToastSpecification::Builder(features::IsRoundedIconsEnabled()
+                                        ? vector_icons::kErrorIcon
+                                        : vector_icons::kErrorOldIcon,
+                                    IDS_TTC_SAFETY_BLOCKED_ERROR_TOAST)
             .AddCloseButton()
             .AddGlobalScoped()
             .Build());

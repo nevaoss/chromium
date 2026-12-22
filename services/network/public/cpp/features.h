@@ -42,11 +42,6 @@ COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
 BASE_DECLARE_FEATURE_PARAM(std::string, kMaskedDomainListExperimentalVersion);
 COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
 BASE_DECLARE_FEATURE_PARAM(bool, kSplitMaskedDomainList);
-COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
-BASE_DECLARE_FEATURE(kMdnsResponderGeneratedNameListing);
-
-COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
-BASE_DECLARE_FEATURE(kOpaqueResponseBlockingErrorsForAllFetches);
 
 COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
 BASE_DECLARE_FEATURE(kOrbSniffersInRust);
@@ -66,9 +61,6 @@ BASE_DECLARE_FEATURE_PARAM(bool, kAcceptCHOffloadForSubframe);
 
 COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
 BASE_DECLARE_FEATURE(kCorsNonWildcardRequestHeadersSupport);
-
-COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
-BASE_DECLARE_FEATURE(kCorsPreflightCacheKeyTaintedOrigin);
 
 // When enabled, disallows treating 'Intervention' as a CORS-safelisted header
 // in network/CORS checks (aligning with WHATWG Fetch) and stops attaching the
@@ -381,9 +373,6 @@ BASE_DECLARE_FEATURE(kDirectSocketsUdpSendRequireMulticastPermissionPolicy);
 COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
 BASE_DECLARE_FEATURE(kBrowserInitiatedFileUploadValidation);
 
-COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
-BASE_DECLARE_FEATURE(kSafeRevalidation);
-
 // When enabled, binds URLLoaderFactory Mojo receiver to a high priority task
 // runner.
 COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
@@ -456,6 +445,11 @@ BASE_DECLARE_FEATURE(kClearPartitionedCookiesOnExitByTopLevelSite);
 // `storage-access` Permissions Policy on navigations).
 COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
 BASE_DECLARE_FEATURE(kEnforceStorageAccessApiRestrictions);
+
+// Stages `NetToMojoPendingBuffer` writes in a heap buffer before copying
+// committed bytes into the Mojo data pipe buffer on completion.
+COMPONENT_EXPORT(NETWORK_CPP_FLAGS_AND_SWITCHES)
+BASE_DECLARE_FEATURE(kStageNetToMojoBuffer);
 
 }  // namespace network::features
 

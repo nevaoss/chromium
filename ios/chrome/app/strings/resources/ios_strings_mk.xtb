@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Дознајте повеќе<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">откако ја завршивте задачата „Создајте група картички“</translation>
 <translation id="147982357559798527">Променето</translation>
-<translation id="1481450969185702334">Наоѓајте и пополнувајте</translation>
 <translation id="1483493594462132177">Испрати</translation>
 <translation id="1486096554574027028">Пребарај лозинки</translation>
 <translation id="1491277525950327607">Допрете двапати за да ја измените поставката</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Споделувајте лозинки</translation>
 <translation id="1554043146674176775">Исклучи AI Mode</translation>
 <translation id="1554477036522844996">Нов прозорец</translation>
+<translation id="1555014818414775661">Додајте слики</translation>
 <translation id="1557806604681757705">вашиот компјутер</translation>
 <translation id="1558391695376153246">Затвори картички „Инкогнито“</translation>
 <translation id="1560153516220021659">Копче за собран секундарен алатник</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Функциите на коишто им треба микрофонот нема да работат</translation>
 <translation id="1622717322707146952">Изберете „Додај во „Календар“ на Google“ или „Додај во „Календар“ на Apple“.</translation>
 <translation id="1629162218487290695">Потврдете дека сте вие…</translation>
+<translation id="1633084385573994059">Не користи го сајтов</translation>
 <translation id="1634520742547161889">ММ/ГГ</translation>
 <translation id="1636234353664774105">Добијте насоки до вашата дестинација со упатства чекор по чекор со функцијата за навигација</translation>
 <translation id="1641113438599504367">Безбедно прелистување</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Не им дозволувај на сајтовите да го користат микрофонот</translation>
 <translation id="2104436223719117661">Пребарувања во тренд</translation>
 <translation id="21133533946938348">Прикачи картичка</translation>
+<translation id="2113761902638026426">Да му се дозволи на Gemini да оди на <ph name="SITE_DOMAIN" />?</translation>
 <translation id="2117650889962717098">Заштитете ја приватноста на прелистувањето така што ќе се префрлите на режим „Инкогнито“</translation>
 <translation id="2119636449201577317">Отворете во…</translation>
 <translation id="2119962645034852864">Некои услуги не се достапни за вашата сметка</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Моја активност</translation>
 <translation id="2237869114829007407">Добијте преглед и клучни согледувања за која било страница или тема</translation>
 <translation id="2240256190924001613">Достапен е профил за конфигурација</translation>
-<translation id="2244080985779413662">Веб-сајтов сака да преземе датотека и да ја отвори во вашата Wallet.</translation>
 <translation id="2245007488813216650">Се преведува…</translation>
 <translation id="2246445006133863463">Ова ви овозможува да разговарате со Gemini со гласот</translation>
 <translation id="2249119578464404734">Најгоре на екранот, допрете ја иконата „Пребарување“</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Измените се зачувани</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Сметкава е управувана.</translation>
 <translation id="3365529507898144230">Зачувај во „Фотографии“</translation>
+<translation id="3371168305258344914">Gemini ќе преземе дејство на сајт што може да ги има вашите чувствителни податоци</translation>
 <translation id="3371831930909698441">„Преведи“ е достапна. Достапни се опции на дното на екранот.</translation>
 <translation id="3377063233124932127">Отсега вашите зачувани обележувачи, лозинки и друго се најгоре.</translation>
 <translation id="3378214228000661758">Создајте криптографски клуч за</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">Отворете <ph name="BEGIN_BOLD" />Safari Settings<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Име</translation>
 <translation id="386224966259596343">Ќе имате можност да ги зачувате податоциве во Wallet следниот пат кога ќе пополнувате соодветен формулар.</translation>
-<translation id="3868495844258915202">Прикажи ја целосната URL-адреса</translation>
 <translation id="3870931306085184145">Нема зачувани лозинки за <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">Покажи ми како</translation>
 <translation id="3878657761594430423">Фаќач на листови</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Подобрена заштита</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Фотографии на Google</translation>
-<translation id="4148023517926189160">Веб-сајтов сака да преземе датотека и да ја додаде во вашиот календар.</translation>
 <translation id="4152011295694446843">Вашите обележувачи ќе ги најдете тука</translation>
 <translation id="4154753961803534698">Пребарувајте со камерата</translation>
 <translation id="4158491215857439601">Password Manager</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">URL-адресите и насловите на страниците на вашите отворени картички се користат за да ви се даваат релевантни предлози.</translation>
 <translation id="4439968635693513370">Испланирајте си го викендот со</translation>
 <translation id="4442550905108052454">Отворете <ph name="BEGIN_BOLD" />Поставки<ph name="END_BOLD" /></translation>
-<translation id="4444574452810111637">{count,plural, =1{Достапен е {count} резултат.}one{Достапни се {count} резултат.}other{Достапни се {count} резултати.}}</translation>
 <translation id="4445840280797509738">Повеќе опции за <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">Може да го повлечете работ за да одите напред или назад.</translation>
 <translation id="4460014764210899310">Одгрупирајте</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Прикажи</translation>
 <translation id="5311061401280561833">Дозволен е пристап до камерата и микрофонот</translation>
 <translation id="5313967007315987356">Додај локација</translation>
-<translation id="5315029634103634221">Gemini е AI и може да прави грешки. <ph name="BEGIN_LINK" />Повеќе за релевантните податоци што се испраќаат до Google<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Нема ништо за увезување</translation>
 <translation id="5316356981864168850"><ph name="INDEX" /> од <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">Најавете се на <ph name="SITE_DOMAIN" /></translation>
@@ -1513,6 +1511,7 @@ Handoff мора да биде овозможен и во Општиот дел 
 <translation id="567881659373499783">Верзија <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">За да користите и зачувувате лозинки во вашата сметка на Google, потврдете го вашиот идентитет.</translation>
 <translation id="5684761169742812828">Лозинкава се изложи во упад во податоци на интернет. Ако немате време да ја промените сега, Google препорачува да го чувате предупредувањево за да се потсетите подоцна.</translation>
+<translation id="5691020463738411542">Синхронизирајте ги претпочитањата за „Безбедно прелистување“ на уредите</translation>
 <translation id="5694848685995373177">Зачувано на Drive за <ph name="USER_EMAIL" />.</translation>
 <translation id="570209299585559496">Може да го промените стандардниот приказ на сајтот во приказ на компјутер така што ќе појдете во „Поставки“, па во „Поставки за содржини“</translation>
 <translation id="5702108177581350218">Кога ќе споделите копија од вашите корисничко име и лозинка, членот на вашето семејство може да ги пополни со Google Password Manager.</translation>
@@ -1591,6 +1590,7 @@ Handoff мора да биде овозможен и во Општиот дел 
 <translation id="5948605885471592910">Гледајте и управувате со сѐ што сте отвориле</translation>
 <translation id="5952641243319721872">Дали сигурно сакате да го отфрлите изборот?</translation>
 <translation id="5956112131836209882">Картичка од група картички. <ph name="TAB_INDEX_IN_GROUP" /> од <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Започни ја задачата</translation>
 <translation id="595769230373966252">Пребарување со <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">Отворајте ги линковите овде следниот пат</translation>
 <translation id="5963939892571022323">Не може да се создаде линк до нагласената ставка.</translation>
@@ -1811,6 +1811,7 @@ Handoff мора да биде овозможен и во Општиот дел 
 <translation id="656065428026159829">Прикажи повеќе</translation>
 <translation id="6565899972286925956">Создавајте што било</translation>
 <translation id="6571070086367343653">Измени кредитна картичка</translation>
+<translation id="6571502147204686607">Заштитете се од небезбедни сајтови</translation>
 <translation id="6574092468346088891">Вклучете ги известувањата за „Безбедносна проверка“</translation>
 <translation id="6579867704846662339">Може да изберете да се отвораат дојдовните URL-адреси од други апликации во „Инкогнито“.</translation>
 <translation id="6585618849026997638">Може да се навратите на страница што ви е важна со додавање обележувач</translation>
@@ -2251,6 +2252,7 @@ Handoff мора да биде овозможен и во Општиот дел 
 <translation id="7921559948846049514">Изберете тема, боја или друго за заднината</translation>
 <translation id="792357691529995513">Не се најдени проблеми</translation>
 <translation id="7925108652071887026">Автоматски пополни податоци</translation>
+<translation id="7926290435065552539">Чувајте ги лозинките на безбедно</translation>
 <translation id="7926975587469166629">Прекар на картичката</translation>
 <translation id="792762900715361006">Снимете фотографија или видео</translation>
 <translation id="7927711904086083099">Не е избран</translation>
@@ -2669,6 +2671,7 @@ Handoff мора да биде овозможен и во Општиот дел 
 <translation id="9144230693397287797">Добивајте известувања за потсетниците што ги поставувате и за картичките од другите уреди</translation>
 <translation id="914781932147356857">Означи ги сите…</translation>
 <translation id="9148126808321036104">Најави се повторно</translation>
+<translation id="914964947703922647">Прегледајте ја задачата</translation>
 <translation id="9149866541089851383">Изменете...</translation>
 <translation id="9152637745605628097">Изберете некоја од темите, боите или прикачете слика</translation>
 <translation id="9153159728062222866">Прескокнете го копирањето и лепењето</translation>

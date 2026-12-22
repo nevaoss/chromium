@@ -8,7 +8,6 @@
 
 #include <cinttypes>
 #include <cmath>
-#include <cstdlib>
 #include <limits>
 #include <memory>
 #include <optional>
@@ -55,6 +54,7 @@
 #include "gpu/command_buffer/common/capabilities.h"
 #include "gpu/command_buffer/common/shared_image_capabilities.h"
 #include "gpu/command_buffer/common/shared_image_usage.h"
+#include "gpu/command_buffer/common/sync_token.h"
 #include "gpu/config/gpu_feature_info.h"
 #include "gpu/config/gpu_feature_type.h"
 #include "skia/ext/legacy_display_globals.h"
@@ -153,6 +153,7 @@
 #include "third_party/skia/include/core/SkPixmap.h"
 #include "third_party/skia/include/core/SkSurface.h"
 #include "third_party/skia/include/gpu/ganesh/GrTypes.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/geometry/transform.h"
 #include "ui/gfx/geometry/vector2d_f.h"
@@ -167,6 +168,8 @@ class MemoryManagedPaintCanvas;
 
 namespace {
 
+BASE_FEATURE(kSkipSyncTokenVerificationForSoftwareCanvas2D,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsContextProviderValid() {
   base::WeakPtr<WebGraphicsContext3DProviderWrapper> context_provider_wrapper =
@@ -179,6 +182,52 @@ bool IsContextProviderValid() {
 
 constexpr char kDefaultFont[] = "10px sans-serif";
 const char BaseRenderingContext2D::kInheritString[] = "inherit";
+
+// Private `gpu::ClientImage` subclass for 2D canvas resources, tracking the
+// acquire sync token and lost state per resource.
+class BaseRenderingContext2D::Resource final : public gpu::ClientImage {
+ public:
+  explicit Resource(scoped_refptr<gpu::ClientSharedImage> shared_image)
+      : gpu::ClientImage(std::move(shared_image)) {
+    subclass_manages_destruction_sync_token_ = true;
+    if (!GetSharedImage()->is_software()) {
+      // Wait for the mailbox to be ready to be used.
+      WaitSyncToken(GetSharedImage()->creation_sync_token());
+    }
+  }
+
+  ~Resource() override = default;
+
+  // Save (and wait on) this sync token on the context used by this resource for
+  // rendering.
+  // TODO(crbug.com/40286368): completely defer the waiting to the
+  // zero-parameter variant of WaitSyncToken().
+  void WaitSyncToken(const gpu::SyncToken& sync_token) {
+    if (sync_token.HasData()) {
+      acquire_sync_token_ = sync_token;
+      GetSharedImage()->UpdateDestructionSyncToken(acquire_sync_token_);
+    }
+  }
+
+  const gpu::SyncToken& acquire_sync_token() const {
+    return acquire_sync_token_;
+  }
+
+  // Called when the resource is marked lost. Losing a resource does not mean
+  // that the backing memory has been destroyed, since the resource itself keeps
+  // a ref on that memory.
+  // It means that the consumer (commonly the compositor) can not provide a sync
+  // token for the resource to be safely recycled and its GL state may be
+  // inconsistent with when the resource was given to the compositor. So it
+  // should not be recycled for writing again but can be safely read from.
+  void NotifyResourceLost() { resource_is_lost_ = true; }
+
+  bool IsLost() const { return resource_is_lost_; }
+
+ private:
+  bool resource_is_lost_ = false;
+  gpu::SyncToken acquire_sync_token_;
+};
 
 BaseRenderingContext2D::BaseRenderingContext2D(
     CanvasRenderingContextHost* canvas,
@@ -200,11 +249,8 @@ BaseRenderingContext2D::BaseRenderingContext2D(
       color_params_(attrs.color_space,
                     attrs.hdr_metadata,
                     attrs.pixel_format,
-                    attrs.alpha),
-      max_pinned_image_bytes_(
-          static_cast<size_t>(features::kMaxPinnedImageKB.Get()) * 1024) {
+                    attrs.alpha) {
   FlushForImageListener::Get()->AddObserver(this);
-  UpdateRecordingLimits(/*is_graphite=*/false);
 }
 
 BaseRenderingContext2D::~BaseRenderingContext2D() {
@@ -306,7 +352,8 @@ void BaseRenderingContext2D::ClearUnusedResources() {
   }
 }
 
-scoped_refptr<CanvasResource> BaseRenderingContext2D::NewOrRecycledResource() {
+scoped_refptr<BaseRenderingContext2D::Resource>
+BaseRenderingContext2D::NewOrRecycledResource() {
   if (!image_pool_) {
     return nullptr;
   }
@@ -317,7 +364,9 @@ scoped_refptr<CanvasResource> BaseRenderingContext2D::NewOrRecycledResource() {
   }
 
   if (image_pool_->GetImageInfo().is_software &&
-      !resource->GetSyncToken().verified_flush()) {
+      !resource->GetSyncToken().verified_flush() &&
+      !base::FeatureList::IsEnabled(
+          kSkipSyncTokenVerificationForSoftwareCanvas2D)) {
     // Ensure the creation sync token for software SharedImages is verified
     // before the resource is exported.
     DCHECK(shared_image_interface_provider_);
@@ -364,6 +413,9 @@ bool BaseRenderingContext2D::IsPaintable() const {
 }
 
 bool BaseRenderingContext2D::Is2DCanvasAccelerated() const {
+  if (IsHibernating()) {
+    return false;
+  }
   if (image_pool_) {
     return is_accelerated_;
   }
@@ -406,7 +458,6 @@ void BaseRenderingContext2D::CreateSharedImagePool(
   // If the context is lost we don't want to re-create it here, the resulting
   // SharedImage pool would be invalid anyway.
   if (!context_provider_wrapper ||
-      !context_provider_wrapper->ContextProvider().RasterInterface() ||
       context_provider_wrapper->ContextProvider().IsContextLost()) {
     return;
   }
@@ -473,18 +524,18 @@ void BaseRenderingContext2D::CreateSharedImagePool(
   }
 
 #if BUILDFLAG(IS_MAC)
-  // Under kWebRtcMacSharedImageEncode, MACOS_VIDEO_TOOLBOX implies an IOSurface
-  // backing just like SCANOUT does. It is intentionally not subject to the
-  // !is_overlay_supported stripping above, since it implies an IOSurface on
-  // Mac regardless of overlay support.
-  const bool is_video_toolbox_io_surface =
+  // Under kWebRtcMacSharedImageEncode, VIDEO_ENCODE_ACCELERATOR implies an
+  // IOSurface backing just like SCANOUT does. It is intentionally not subject
+  // to the !is_overlay_supported stripping above, since it implies an
+  // IOSurface on Mac regardless of overlay support.
+  const bool is_video_encode_io_surface =
       shared_image_usage_flags.Has(
-          gpu::SHARED_IMAGE_USAGE_MACOS_VIDEO_TOOLBOX) &&
+          gpu::SHARED_IMAGE_USAGE_VIDEO_ENCODE_ACCELERATOR) &&
       base::FeatureList::IsEnabled(features::kWebRtcMacSharedImageEncode);
   if ((shared_image_usage_flags.Has(gpu::SHARED_IMAGE_USAGE_SCANOUT) ||
-       is_video_toolbox_io_surface) &&
+       is_video_encode_io_surface) &&
       is_accelerated && format == viz::SinglePlaneFormat::kRGBA_8888) {
-    // GPU-accelerated SCANOUT or MACOS_VIDEO_TOOLBOX usage on Mac uses
+    // GPU-accelerated SCANOUT or VIDEO_ENCODE_ACCELERATOR usage on Mac uses
     // IOSurface. Must switch from RGBA_8888 to BGRA_8888 in that case:
     // RGBA_8888 IOSurfaces cannot be imported by ANGLE's Vulkan backend and
     // are not accepted by the VideoToolbox encoder.
@@ -530,7 +581,7 @@ void BaseRenderingContext2D::CreateSharedImagePool(
   bool is_single_buffered = shared_image_usage_flags.Has(
       gpu::SHARED_IMAGE_USAGE_CONCURRENT_READ_WRITE);
 
-  image_pool_ = gpu::SharedImagePool<CanvasResource>::Create(
+  image_pool_ = gpu::SharedImagePool<Resource>::Create(
       image_info, sii,
       is_accelerated_ ? "CanvasResourceRaster" : "CanvasResourceRasterGmb",
       is_single_buffered ? 0 : kMaxRecycledCanvasResources);
@@ -605,7 +656,7 @@ void BaseRenderingContext2D::CreateSharedImagePoolForSoftwareCompositor() {
       color_params_.GetGfxColorSpace(), kTopLeft_GrSurfaceOrigin,
       color_params_.GetAlphaType(), /*buffer_usage=*/std::nullopt,
       /*is_software=*/true);
-  image_pool_ = gpu::SharedImagePool<CanvasResource>::Create(
+  image_pool_ = gpu::SharedImagePool<Resource>::Create(
       image_info, sii, "CanvasResourceSharedImage",
       kMaxRecycledCanvasResources);
   resource_recycling_enabled_ =
@@ -884,7 +935,7 @@ void BaseRenderingContext2D::EndWriteAccess() {
 }
 
 void BaseRenderingContext2D::UploadSoftwareRenderingResults(
-    CanvasResource& resource) {
+    Resource& resource) {
   DCHECK(surface_);
   const scoped_refptr<gpu::ClientSharedImage>& shared_image =
       resource.GetSharedImage();
@@ -1023,16 +1074,14 @@ scoped_refptr<StaticBitmapImage> BaseRenderingContext2D::Snapshot() {
       // proxy for a read lock to allow recycling the resource once all refs
       // have been released.
       auto release_callback = base::BindOnce(
-          [](base::WeakPtr<gpu::SharedImagePool<CanvasResource>> image_pool,
+          [](base::WeakPtr<gpu::SharedImagePool<Resource>> image_pool,
              scoped_refptr<const base::RefCountedData<bool>> recycling_enabled,
-             scoped_refptr<CanvasResource> resource,
-             const gpu::SyncToken& sync_token, bool lost_resource) {
+             scoped_refptr<Resource> resource, const gpu::SyncToken& sync_token,
+             bool lost_resource) {
             CHECK(resource);
+            CHECK(!lost_resource);
 
             resource->WaitSyncToken(sync_token);
-            if (lost_resource) {
-              resource->NotifyResourceLost();
-            }
 
             if (image_pool && recycling_enabled->data && !resource->IsLost() &&
                 resource->HasOneRef()) {
@@ -1152,22 +1201,21 @@ BaseRenderingContext2D::PaintRenderingResultsToSnapshot(
 
 scoped_refptr<ExportedCanvasResource>
 BaseRenderingContext2D::CreateExportedResource(
-    scoped_refptr<CanvasResource> resource) {
+    scoped_refptr<Resource> resource) {
   // Callbacks below never run on the different thread, but could be destroyed
   // on different thread if current thread is gone (and so PostTask will fail) .
   auto wait_sync_token =
       ConvertToBaseRepeatingCallback(CrossThreadBindRepeating(
-          [](scoped_refptr<CanvasResource> resource,
-             gpu::SyncToken sync_token) {
+          [](scoped_refptr<Resource> resource, gpu::SyncToken sync_token) {
             resource->WaitSyncToken(sync_token);
           },
           resource));
 
   auto release_callback = base::BindOnce(
-      [](base::WeakPtr<gpu::SharedImagePool<CanvasResource>> image_pool,
+      [](base::WeakPtr<gpu::SharedImagePool<Resource>> image_pool,
          scoped_refptr<const base::RefCountedData<bool>> recycling_enabled,
-         scoped_refptr<CanvasResource> resource,
-         const gpu::SyncToken& sync_token, bool is_lost) {
+         scoped_refptr<Resource> resource, const gpu::SyncToken& sync_token,
+         bool is_lost) {
         CHECK(resource);
         if (is_lost) {
           resource->NotifyResourceLost();
@@ -1199,7 +1247,7 @@ BaseRenderingContext2D::PaintRenderingResultsToResource(
   FlushCanvas(reason);
   if (image_pool_->GetImageInfo().is_software) {
     DCHECK(surface_);
-    scoped_refptr<CanvasResource> output_resource = NewOrRecycledResource();
+    scoped_refptr<Resource> output_resource = NewOrRecycledResource();
     if (!output_resource) {
       return nullptr;
     }
@@ -1242,7 +1290,8 @@ void BaseRenderingContext2D::ConfigureRecorder(const gfx::Size& size,
   if (is_graphite) {
     recorder_->DisableLineDrawingAsPaths();
   }
-  UpdateRecordingLimits(is_graphite);
+  max_recorded_op_bytes_ =
+      is_graphite ? kMaxRecordedOpGraphiteBytes : kMaxRecordedOpBytes;
 }
 
 void BaseRenderingContext2D::ResetRecorder() {
@@ -1255,13 +1304,6 @@ bool BaseRenderingContext2D::IsGraphite() const {
                  .GetGpuFeatureInfo()
                  .status_values[gpu::GPU_FEATURE_TYPE_SKIA_GRAPHITE] ==
              gpu::kGpuFeatureStatusEnabled;
-}
-
-void BaseRenderingContext2D::UpdateRecordingLimits(bool is_graphite) {
-  max_recorded_op_bytes_ =
-      static_cast<size_t>(is_graphite ? features::kMaxRecordedOpGraphiteKB.Get()
-                                      : features::kMaxRecordedOpKB.Get()) *
-      1024;
 }
 
 void BaseRenderingContext2D::ResetInternal() {
@@ -1277,6 +1319,21 @@ void BaseRenderingContext2D::ResetInternal() {
 CanvasRenderingContext2DSettings* BaseRenderingContext2D::getContextAttributes()
     const {
   return ToCanvasRenderingContext2DSettings(CreationAttributes());
+}
+
+void BaseRenderingContext2D::LoseContext(LostContextMode lost_mode) {
+  if (context_lost_mode_ != kNotLostContext) {
+    return;
+  }
+  context_lost_mode_ = lost_mode;
+  ResetInternal();
+  ResetRecorder();
+  if (CanvasRenderingContextHost* host = Host()) [[likely]] {
+    ResetBacking();
+    host->DiscardResources();
+    host->DiscardResourceDispatcher();
+  }
+  ScheduleContextLostEvent();
 }
 
 void BaseRenderingContext2D::DispatchContextLostEvent(TimerBase*) {
@@ -1431,9 +1488,9 @@ ImageData* BaseRenderingContext2D::createImageData(
   ImageData::ValidateAndCreateParams params;
   params.context_2d_error_mode = true;
   params.default_color_space = GetDefaultImageDataColorSpace();
-  return ImageData::ValidateAndCreate(std::abs(sw), std::abs(sh), std::nullopt,
-                                      /*settings=*/nullptr, params,
-                                      exception_state);
+  return ImageData::ValidateAndCreate(
+      base::SafeUnsignedAbs(sw), base::SafeUnsignedAbs(sh), std::nullopt,
+      /*settings=*/nullptr, params, exception_state);
 }
 
 ImageData* BaseRenderingContext2D::createImageData(
@@ -1444,9 +1501,9 @@ ImageData* BaseRenderingContext2D::createImageData(
   ImageData::ValidateAndCreateParams params;
   params.context_2d_error_mode = true;
   params.default_color_space = GetDefaultImageDataColorSpace();
-  return ImageData::ValidateAndCreate(std::abs(sw), std::abs(sh), std::nullopt,
-                                      image_data_settings, params,
-                                      exception_state);
+  return ImageData::ValidateAndCreate(
+      base::SafeUnsignedAbs(sw), base::SafeUnsignedAbs(sh), std::nullopt,
+      image_data_settings, params, exception_state);
 }
 
 ImageData* BaseRenderingContext2D::getImageData(
@@ -1865,7 +1922,7 @@ void BaseRenderingContext2D::OnFlushForImage(
   }
 }
 
-std::optional<cc::PaintRecord> BaseRenderingContext2D::FlushCanvasInternal(
+std::optional<cc::PaintRecord> BaseRenderingContext2D::FlushCanvas(
     FlushReason reason) {
   MemoryManagedPaintRecorder* recorder = Recorder();
   if (!recorder || !recorder->HasReleasableDrawOps()) {
@@ -1884,6 +1941,21 @@ std::optional<cc::PaintRecord> BaseRenderingContext2D::FlushCanvasInternal(
   }
   animated_image_frame_index_maps_.clear();
   return recording;
+}
+
+void BaseRenderingContext2D::WillDraw(
+    const gfx::Rect& dirty_rect,
+    CanvasPerformanceMonitor::DrawType draw_type) {
+  CHECK(HasBacking());
+  gfx::Rect adjusted_dirty_rect = dirty_rect;
+  adjusted_dirty_rect.Outset(1);
+
+  CanvasRenderingContext::DidDraw(adjusted_dirty_rect, draw_type);
+
+  if (layer_count_ == 0) [[likely]] {
+    // TODO(crbug.com/40196561): Make auto-flushing layer friendly.
+    FlushIfRecordingLimitExceeded();
+  }
 }
 
 void BaseRenderingContext2D::FlushIfRecordingLimitExceeded() {

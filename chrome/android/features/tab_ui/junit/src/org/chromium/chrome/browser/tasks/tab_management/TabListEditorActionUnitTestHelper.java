@@ -60,8 +60,8 @@ public class TabListEditorActionUnitTestHelper {
         }
 
         @Nullable
-        Token getTabGroupId() {
-            return mIsGroup ? new Token(1L, mTabIds[0]) : null;
+        TabGroupId getTabGroupId() {
+            return mIsGroup ? TabGroupId.fromRawToken(new Token(1L, mTabIds[0])) : null;
         }
 
         int[] getTabIds() {
@@ -149,8 +149,7 @@ public class TabListEditorActionUnitTestHelper {
                 selectedAndRelatedTabs.addAll(groupTabs);
             }
             when(tabModel.getRelatedTabList(group.getTabIdAt(0))).thenReturn(groupTabs);
-            when(tabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(group.getTabGroupId())))
-                    .thenReturn(groupTabs.size());
+            when(tabModel.getTabCountForGroup(group.getTabGroupId())).thenReturn(groupTabs.size());
 
             if (!group.isGroup() || tabGroupSyncService == null) continue;
 

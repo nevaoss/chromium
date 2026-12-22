@@ -4,8 +4,9 @@
 
 import("//build/config/android/rules.gni")
 
+# Prebuilt GraalVM binary + fat jar in cipd/ (built by 3pp/) are used by the
+# build. This target stays buildable for local compilation / Error Prone checks.
 java_library("bytecode_rewriter_java") {
-  visibility = [ ":*" ]
   jacoco_never_instrument = true
   sources = [
     "java/org/chromium/build/location_rewriter/LocationClass.java",
@@ -19,18 +20,14 @@ java_library("bytecode_rewriter_java") {
     "java/org/chromium/bytecode/EmptyOverrideGeneratorClassAdapter.java",
     "java/org/chromium/bytecode/MethodCheckerClassAdapter.java",
     "java/org/chromium/bytecode/MethodDescription.java",
-    "java/org/chromium/bytecode/ParentMethodCheckerClassAdapter.java",
     "java/org/chromium/bytecode/SystemLoadLibraryRemover.java",
     "java/org/chromium/bytecode/TraceEventAdder.java",
     "java/org/chromium/bytecode/TraceEventAdderClassAdapter.java",
     "java/org/chromium/bytecode/TraceEventAdderMethodAdapter.java",
     "java/org/chromium/bytecode/TypeUtils.java",
   ]
-  deps = [ "//third_party/android_deps:org_ow2_asm_asm_java" ]
-}
-
-dist_jar("bytecode_rewriter") {
-  output = "$target_out_dir/bytecode_rewriter.jar"
-  supports_android = false
-  deps = [ ":bytecode_rewriter_java" ]
+  deps = [
+    "//build/android:stored_zip_writer_java",
+    "//third_party/android_deps:org_ow2_asm_asm_java",
+  ]
 }

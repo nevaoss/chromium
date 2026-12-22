@@ -100,7 +100,6 @@
 <translation id="1100040363679327583">කාර්යය සමාලෝචනය කරන්න. Gemini වෙතින් අසන්න</translation>
 <translation id="1100504063505580045">වත්මන් නිරූපකය</translation>
 <translation id="1101267749138963680">ආරක්ෂාව සඳහා පරීක්ෂා කරමින්...</translation>
-<translation id="1102759278139578486">ප්‍රධාන නෝඩ් අනුසටහන් ගොනු බාගත නොහැක. පසුව නැවත උත්සාහ කරන්න.</translation>
 <translation id="1103523840287552314">සැමවිටම <ph name="LANGUAGE" /> පරිවර්තනය කරන්න</translation>
 <translation id="1104098698795583187">ඔබට වහාම මෙම පටිති සමූහයට ප්‍රවේශය අහිමි වනු ඇති අතර, එය ඔබේ සියලු උපාංගවලින් මකනු ඇත</translation>
 <translation id="1106270460549661906">Gemini සමග බෙදා නොගන්න</translation>
@@ -210,7 +209,6 @@
 <translation id="1202116106683864634">මෙම මුරයතුර මැකීම අවශ්‍ය බව ඔබට සහතික ද?</translation>
 <translation id="1202892408424955784">හඹා ගිය නිෂ්පාදන</translation>
 <translation id="1203247227716551969">ඔබේ ගිණුම සත්‍යාපනය කරන්න</translation>
-<translation id="120368089816228251">සංගීත සටහන</translation>
 <translation id="1203942045716040624">බෙදාගත් සේවකයා: <ph name="SCRIPT_URL" /></translation>
 <translation id="1206832039833782423">ඔබේ ආරක්ෂක කේතය ඔබේ කාඩ්පතෙහි පිටුපස ඇත</translation>
 <translation id="1208339823324516598">{GROUP_COUNT,plural, =1{සමූහය මකන්න}one{සමූහ මකන්න}other{සමූහ මකන්න}}</translation>
@@ -367,7 +365,6 @@
 <translation id="1386966479075994683">පටිති දිග හරින්න</translation>
 <translation id="1388253969141979417">ඔබගේ මයික්‍රෆෝනය භාවිත කිරීමට ඉඩ දේ</translation>
 <translation id="139013308650923562">ඔබගේ උපාංගයේ ස්ථාපනය කර ඇති ෆොන්ට භාවිත කිරීමට ඉඩ දේ</translation>
-<translation id="1393283411312835250">හිරු හා වළාකුළු</translation>
 <translation id="1396120028054416908"><ph name="FOLDER_TITLE" /> වෙත ආපසු</translation>
 <translation id="1396139853388185343">මුද්‍රණ යන්ත්‍රය පිහිටුවීමේ දෝෂය</translation>
 <translation id="1398853756734560583">විශාල කරන්න</translation>
@@ -426,7 +423,6 @@
 <translation id="1464047267926346987">ඔබේ මුරපද, පිටුසන්, සහ තවත් දේ ගබඩා කරන්න</translation>
 <translation id="1465176863081977902">ශ්‍රව්‍ය ලිපිනය පිටපත් කරන්න</translation>
 <translation id="146522654774760805">මුරපද සහ ස්වයං පිරවීම</translation>
-<translation id="1465827627707997754">පීසා පෙත්ත</translation>
 <translation id="1467005863208369884">ආරක්‍ෂිත බ්‍රවුස් කිරීම අක්‍රිය බැවින් මෙම ගොනුව සත්‍යාපන කළ නොහැක</translation>
 <translation id="1467432559032391204">වම</translation>
 <translation id="1468571364034902819">මෙම පැතිකඩ භාවිතා කළ නොහැක</translation>
@@ -522,12 +518,12 @@
 <translation id="1570990174567554976">'<ph name="BOOKMARK_TITLE" />' පිටුසන් ෆෝල්ඩරය සාදන ලදී.</translation>
 <translation id="1571041387761170095">දුර්වල හෝ නැවත භාවිත කළ මුරපද නැත</translation>
 <translation id="1571304935088121812">පරිශීලක නාමය පිටපත් කරන්න</translation>
+<translation id="1571371559291327711">&amp;සොයා ගන්න, සංස්කරණය කරන්න, සහ තවත් මෙවලම්</translation>
 <translation id="1571738973904005196">ටැබය බලන්න: <ph name="TAB_ORIGIN" /></translation>
 <translation id="1572139610531470719"><ph name="WINDOW_TITLE" /> (අමුත්තා)</translation>
 <translation id="1573127087832371028">ගැටලුව විස්තර කරන්න</translation>
 <translation id="1573415331092567032">Chrome වෙතින් පිටත මෙම කෙටිමඟ භාවිතා කරන්න</translation>
 <translation id="1574335334663388774"><ph name="APP_NAME" /> අනුවාදය <ph name="APP_VERSION" /> දැනටමත් මෙම උපාංගයෙහි ස්ථාපනය කර ඇත</translation>
-<translation id="1576594961618857597">පෙරනිමි සුදු නියුරුව</translation>
 <translation id="1578488449637163638">අඳුර</translation>
 <translation id="157931050206866263">අනිෂ්ට මෘදුකාංග ස්කෑන් කිරීම් පිළිබඳව තව දැන ගන්න</translation>
 <translation id="1581962803218266616">ෆෝල්ඩරයේ පෙන්වන්න</translation>
@@ -657,7 +653,6 @@
 <translation id="1709916727352927457">මුරයතුර මකන්න</translation>
 <translation id="1712143791363119140">ප්‍රගතියේ පවතියි</translation>
 <translation id="1714265454085143857">ඇමිණූ පටිති</translation>
-<translation id="1714326320203665217">ප්‍රධාන නෝඩ් අනුසටහන් ගොනු බාගත කර ඇත</translation>
 <translation id="1716034099915639464"><ph name="SITE_NAME" /> සහ එහි ස්ථාපිත යෙදුම සඳහා යව අඩවි දත්ත සහ අවසර මකන්නද?</translation>
 <translation id="1718835860248848330">පසුගිය පැය</translation>
 <translation id="1720244237656138008">හැඟීම්වාදය</translation>
@@ -815,6 +810,7 @@
 <translation id="188537499764410817">Gemini හට ඔබව පුරනය කළ හැකි අඩවි මෙහි දිස් වනු ඇත</translation>
 <translation id="1886996562706621347">නාමාවලි සඳහා වන පෙරනිමි හසුරවන වීමට විමසීම සඳහා අඩවි වලට ඉඩ දෙන්න (නිර්දේශිතයි)</translation>
 <translation id="1887210448491286312">පටිත්ත <ph name="DEVICE_NAME" /> වෙත විකාශය කිරීම නවත්වන්න</translation>
+<translation id="1888096615505794228">ඔබේ ක්‍රියාකාරකම් පරීක්ෂා කරන්න</translation>
 <translation id="1888692623866312036">සුරැකි කුසලතාව</translation>
 <translation id="1890026367080681123">කාවද්දන ලද අන්තර්ගත සැකසීම් වෙත යන්න</translation>
 <translation id="1892453608039100484">1. පහත <ph name="BUTTON_LABEL" /> ක්ලික් කරන්න ඔබේ Windows සැකසීම් තුළ <ph name="BUTTON_2" /> ක්ලික් කරන්න</translation>
@@ -839,7 +835,6 @@
 <translation id="1913749768968678106">විකාශය කරන්න, සුරකින්න, සහ බෙදා ගන්න</translation>
 <translation id="19147273405311768">මෙවලම් තීරුව පෙරනිමි සැකසීම්වලට නැවත සකසන්න</translation>
 <translation id="1915307458270490472">විසන්ධි කරන්න</translation>
-<translation id="1916502483199172559">පෙරනිමි රතු නියුරුව</translation>
 <translation id="1916770123977586577">මෙම අඩවියට ඔබේ යාවත්කාලීන සැකසීම් යෙදීමට, මෙම පිටුව නැවත පූරණය කරන්න</translation>
 <translation id="1917766536967060661">ඔබට වහාම “<ph name="GROUP_NAME" />” පටිති සමූහයට ප්‍රවේශය අහිමි වනු ඇති අතර, <ph name="BLOCKED_MEMBER_FULL_NAME" /> (<ph name="BLOCKED_MEMBER_EMAIL" />) හට තවදුරටත් Google සේවා හරහා ඔබ සමග අන්තර් ක්‍රියා කිරීමට නොහැකි වනු ඇත.</translation>
 <translation id="1918141783557917887">වඩා කුඩා (&amp;S)</translation>
@@ -847,6 +842,7 @@
 <translation id="1921544956190977703">අනතුරුදායක වෙබ් අඩවිවලට, බාගැනීම්වලට සහ දිගුවලට එරෙහිව ඔබට Chrome හි ශක්තිමත් ම ආරක්ෂාව ඇත</translation>
 <translation id="1921584744613111023"><ph name="DPI" /> dpi</translation>
 <translation id="1921600948984918136">"<ph name="NAME" />" මෙම උපාංගයට පමණක් සුරැකෙයි. එය ඔබේ අනෙකුත් උපාංගවල භාවිතා කිරීම සඳහා, එය ඔබේ ගිණුමේ සුරකින්න.</translation>
+<translation id="1924725605995508501"><ph name="PORT_NAME" /> (<ph name="SERVICE_NAME" />)</translation>
 <translation id="192494336144674234">විවෘත කරන්න</translation>
 <translation id="1925017091976104802">ඇලවීමට <ph name="MODIFIER_KEY_DESCRIPTION" /> ඔබන්න</translation>
 <translation id="1925021887439448749">අභිරුචි වෙබ් ලිපිනය ඇතුළු කරන්න</translation>
@@ -961,6 +957,7 @@
 <translation id="204914487372604757">කෙටිමඟ තනන්න</translation>
 <translation id="2050339315714019657">සිරස්</translation>
 <translation id="2051669996101374349">හැකි සෑම විට ම HTTPS භාවිතා කර එයට සහය නොදක්වන අඩවි පූරණය කිරීමට පෙර අනතුරු අඟවන්න. ඔබ උසස් ආරක්ෂණය සබල කර ඇති නිසා ඔබට මෙම සැකසීම වෙනස් කළ නොහැක.</translation>
+<translation id="2052353138844549871">කළමනාකරණය නොකළ පැතිකඩක් සමග Gemini Enterprise භාවිතා කිරීම නිර්දේශ නොකළ හැක</translation>
 <translation id="2052723746739622752">Gemini ගලවන්න</translation>
 <translation id="2061366302742593739">පෙන්වීමට කිසිවක් නැත</translation>
 <translation id="2061589908388230480">Chromium ඔබේ මුරපදයක් පොදු දත්ත කඩ කිරීමක දී සොයා ගන්නේ නම්, ඔබ පුරනය වී ඇත්නම් Google මුරපද කළමනාකරුට ඔබේ මුරපදය වෙනස් කිරීමට ඉදිරිපත් විය හැක. <ph name="BEGIN_LINK" />ස්වයංක්‍රීය මුරපද වෙනස් කිරීම පිළිබඳ වැඩිදුර<ph name="END_LINK" /></translation>
@@ -1164,7 +1161,6 @@
 <translation id="2270668657177045040">අඩවියකට සහ එහි උප වසම්වලට ඔබේ උපාංගයෙහි ස්ථාපනය කර ඇති අදාළ වෙබ් යෙදුම් මොනවා දැයි බැලිය හැක.</translation>
 <translation id="2271452184061378400">ඔබේ පටිති සමූහය මෙහි සුරකිනු ලැබේ</translation>
 <translation id="2271986192355138465">වෙබ් යෙදුම් ස්ථාපනය කරන ආකාරය දැන ගන්න</translation>
-<translation id="2272570998639520080">මාටිනි වීදුරුව</translation>
 <translation id="2275352532065325930">පටිති සෙවීම් ස්ථානය</translation>
 <translation id="227763434929139750">චලන හෝ ආලෝක සංවේදක භාවිත කිරීමට අඩවිවලට ඉඩ නොදෙන්න</translation>
 <translation id="2278193750452754829">මෙම අඩවියෙහි දිගුවලට ඉඩ දී ඇත. මෙනුව විවෘත කිරීමට තෝරන්න</translation>
@@ -1192,6 +1188,7 @@
 <translation id="2300332192655962933">ගොනුව අඩවියේ ලබා ගත නොහැකි විය</translation>
 <translation id="2300383962156589922"><ph name="APP_NAME" /> අභිරුචිකරණය සහ පාලනය</translation>
 <translation id="2301382460326681002">දිගු මූල නාමාවලිය අවලංගුය.</translation>
+<translation id="2301564937934269788">ලිවීමේ උදවු සහ තවත් දේ වැනි විශේෂාංග සඳහා භාවිතා කරන AI කළමනාකරණය කරන්න</translation>
 <translation id="2304820083631266885">ග්‍රහලෝකය</translation>
 <translation id="2306794767168143227">මෙම උපාංගයෙන් <ph name="BRAND" /> වෙත සුරකින්න</translation>
 <translation id="2309620859903500144">මෙම අඩවිය ඔබේ චලන හෝ ආලෝක සංවේදක වෙත පිවිසීමෙන් මෙම පිටුව අවහිර කර තිබේ.</translation>
@@ -1229,6 +1226,7 @@
 <translation id="2348729153658512593"><ph name="WINDOW_TITLE" /> - අවසරය ඉල්ලන ලදි, ප්‍රතිචාර දැක්වීමට Ctrl + ඉදිරියට ඔබන්න</translation>
 <translation id="2349610121459545414">ඔබේ ස්ථානයට පිවිසීමට මෙම අඩවියට ඉඩ දීම දිගටම කරගෙන යන්න</translation>
 <translation id="2350133097354918058">යළි පූරණ කළා</translation>
+<translation id="2351165193188463938">ඔබ දැන් Gemini Enterprise සමග බ්‍රවුස් කරමින් සිටී</translation>
 <translation id="2352662711729498748">&lt; 1 MB</translation>
 <translation id="2353297238722298836">කැමරාව සහ මයික්‍රෆෝනයට ඉඩ දෙන ලදී</translation>
 <translation id="2353682139907904963">නව දිගු මෙවලම් තීරුවට අමුණන්න</translation>
@@ -1276,6 +1274,7 @@
 <translation id="2408955596600435184">ඔබගේ PIN එක ඇතුළු කරන්න</translation>
 <translation id="2409709393952490731">දුරකථනයක් හෝ ටැබ්ලටයක් භාවිතා කරන්න</translation>
 <translation id="2410940059315936967">ඔබ පිවිසෙන අඩවියකට වෙනත් අඩවිවලින් අන්තර්ගතය කාවැද්දීමට හැක, උදාහරණයක් ලෙස, රූප, දැන්වීම්, සහ පෙළ. මෙම අනෙකුත් අඩවි මගින් සකසා ඇති කුකීස් තුන්වන පාර්ශ්ව කුකීස් ලෙස හැඳින්වේ.</translation>
+<translation id="2412885537108786454">{NUM_TABS,plural, =1{1 පටිත්තක් කෙරෙහි අවධානය යොමු කර ඇත}one{පටිති # ක් කෙරෙහි අවධානය යොමු කර ඇත}other{පටිති # ක් කෙරෙහි අවධානය යොමු කර ඇත}}</translation>
 <translation id="2413009156320833859"><ph name="BEGIN_LINK1" />Chrome Web Store<ph name="END_LINK1" /> වෙතින් වන දිගු සමග ඔබේ බ්‍රව්සරය වඩාත් අභිරුචි කරන්න</translation>
 <translation id="2414159296888870200"><ph name="MODULE_TITLE" /> සඳහා බ්‍රවුස් කිරීම නැවත පටන් ගන්න</translation>
 <translation id="2414886740292270097">අඳුරු</translation>
@@ -1303,6 +1302,7 @@
 <translation id="244071666433939959">යෙදුම් කවුළුවක් තුළ විවෘත වේ</translation>
 <translation id="2442916515643169563">පාඨ ඡායාව</translation>
 <translation id="2443487764245141020">හැඳුනුම්කාරකයක් භාවිත කරමින් අඩවිවලට ඔබගේ උපාංගය හඳුනා ගැනීමට අවශ්‍ය විය හැකිය</translation>
+<translation id="2444282212665587861">යාවත්කාලීන කිරීම, යාවත්කාලීන කිරීම්, උත්ශ්‍රේණි කිරීම, අනුවාදය, ගොඩනැගුම, තොරතුරු, යාවත්කාලීන කිරීම් සඳහා පරීක්ෂා කරන්න</translation>
 <translation id="244475495405467108">වමට ඇති ටැබ වසන්න</translation>
 <translation id="2444874983932528148">ඔබ නතර කළ තැනින් පහසුවෙන් ගන්න</translation>
 <translation id="2445081178310039857">දිගු මූල නාමාවලියක් අවශ්‍යයි</translation>
@@ -1397,6 +1397,7 @@
 <translation id="2528487766183344810">සේවාලාභී සහතිකය නිර්යාත කිරීමට <ph name="TOKEN_NAME" /> අගුළු හරින්න.</translation>
 <translation id="2532198298278778531">ChromeOS Flex සැකසීම් තුළ සුරක්ෂිත DNS කළමනාකරණය කරන්න</translation>
 <translation id="253434972992662860">විරාමය (&amp;P)</translation>
+<translation id="2534439599863644240">අනුක්‍රමික තොට</translation>
 <translation id="253498598929009420">අඩවියට ඔබේ තිරයෙහි අන්තර්ගතය බැලීමට හැකි වනු ඇත</translation>
 <translation id="253557089021624350">Keepalive ගණන</translation>
 <translation id="2537395079978992874"><ph name="ORIGIN" /> හට පහත ගොනු සහ ෆෝල්ඩර බැලීමටත් සංස්කරණ කිරීමටත් හැකි ය</translation>
@@ -1430,6 +1431,7 @@
 <translation id="2575502321843437554">ප්‍රමාණවත් ලෙස සම්බන්ධ නොවීම</translation>
 <translation id="2575713839157415345">{YEARS,plural, =1{මෙම උපාංගය වසර 1ක් සඳහා සුරකිනු ඇති අතර ඔබට ඊළඟ වතාවේ කේතයක් නොමැතිව සම්බන්ධ විය හැකිය. මෙය ඔබගේ පරිපාලක විසින් සකසා ඇත.}one{මෙම උපාංගය වසර {YEARS}ක් සඳහා සුරකිනු ඇති අතර ඔබට ඊළඟ වතාවේ කේතයක් නොමැතිව සම්බන්ධ විය හැකිය. මෙය ඔබගේ පරිපාලක විසින් සකසා ඇත.}other{මෙම උපාංගය වසර {YEARS}ක් සඳහා සුරකිනු ඇති අතර ඔබට ඊළඟ වතාවේ කේතයක් නොමැතිව සම්බන්ධ විය හැකිය. මෙය ඔබගේ පරිපාලක විසින් සකසා ඇත.}}</translation>
 <translation id="2577981599306533385"><ph name="MEMBER_FULL_NAME" /> (<ph name="EMAIL" />) හට “<ph name="GROUP_NAME" />” පටිති සමූහයට වහාම ප්‍රවේශය අහිමි වනු ඇති අතර, තවදුරටත් Google සේවා හරහා ඔබ සමග අන්තර් ක්‍රියා කිරීමට නොහැකි වනු ඇත.</translation>
+<translation id="2579341115189727508">වෙබ් අඩවි සාරාංශ කිරීමට, සෝදුපත් කියවීමට, සිරස්තල කිරීමට සහ තවත් බොහෝ දේ සඳහා උදවු කරයි</translation>
 <translation id="2580889980133367162">ගොනු කිහිපයක් බාගැනීම සඳහා  <ph name="HOST" /> වෙත සැමවිටම ඉඩදෙන්න</translation>
 <translation id="2583877283803564049">මෙවලම් තීරුව මත අමුණන්න</translation>
 <translation id="2583905535229480958">ඕනෑම ස්මාර්ට් කාඩ්පත් කියවනයක්</translation>
@@ -1487,7 +1489,6 @@
 <translation id="2637852492915204064">ටැබ සෙවීම වසන්න</translation>
 <translation id="263796568413910992"><ph name="SEARCH_ENGINE_NAME" /> අසන්න හෝ URL එකක් ටයිප් කරන්න</translation>
 <translation id="2640299212685523844">GTK භාවිතා කරන්න</translation>
-<translation id="2642111877055905627">පාපන්දුව</translation>
 <translation id="2642206811783203764">සැම විට ක්‍රියාත්මකයි <ph name="SITE_NAME" /></translation>
 <translation id="2643379881528582459">Chromium ඔබේ මුරපදයක් පොදු දත්ත කඩ කිරීමක දී සොයා ගන්නේ නම්, ඔබ පුරනය වී ඇත්නම් එය ඔබ වෙනුවෙන් ඔබේ මුරපදය වෙනස් කිරීමට ඉදිරිපත් විය හැක</translation>
 <translation id="2643698698624765890">කවුළු මෙනුවේ දිගු මත ක්ලික් කර ඔබේ දිගු කළමනාකරණය කරන්න.</translation>
@@ -1683,6 +1684,7 @@
 <translation id="2849926636739429924"><ph name="TAB_GROUP_NAME" /> සඳහා තව විකල්ප</translation>
 <translation id="285033512555869047">වසා ඇත</translation>
 <translation id="2851291081585704741">ඔබ නොබැඳි වේ</translation>
+<translation id="2851527955600412545">ඔබේ සංවිධානය Chrome හි Gemini Enterprise සඳහා එහි ප්‍රතිපත්ති යාවත්කාලීන කර ඇත. ඔබේ කතාබස් ඉතිහාසය ගෙන නොයනු ඇත.</translation>
 <translation id="285237063405807022">(පූරණ කෙරේ)</translation>
 <translation id="2853121255651601031">මුරපදය සුරැකිණි</translation>
 <translation id="2855243985454069333">සියලුම සමමුහූර්ත උපාංගවලින් ඉතිහාසය මකයි</translation>
@@ -1802,6 +1804,7 @@
 <translation id="2985476671756533899">{NUM_SUB_APPS,plural, =1{<ph name="APP_NAME" /> යෙදුමක් අස්ථාපන කළා}one{<ph name="APP_NAME" /> යෙදුම් # ක් අස්ථාපන කළා}other{<ph name="APP_NAME" /> යෙදුම් # ක් අස්ථාපන කළා}}</translation>
 <translation id="2988018669686457659">අමරත විදැහීම</translation>
 <translation id="2988328607561082373">ඔබ මුරපද කිසිවක් යළි භාවිතා නොකරයි</translation>
+<translation id="298928587890404307">ඔබට ප්‍රධාන කරුණු, කෙටි සාරාංශයක් හෝ සිරස්තලයක් ලබා දෙයි</translation>
 <translation id="2989523299700148168">මෑතදී පිවිසි</translation>
 <translation id="2989786307324390836">DER-සංකේතිත ද්වීමය, තනි සහතිකය</translation>
 <translation id="2990583317361835189">චලන සංවේදක භාවිත කිරීමට අඩවිවලට ඉඩ නොදෙන්න</translation>
@@ -1880,6 +1883,7 @@
 <translation id="3057938290530993634">මීළඟ වතාවේ පහසු ප්‍රවේශය සඳහා ඔබ නිතරම පිවිසෙන වෙබ් අඩවි ඇමිණීමට තට්ටු කර අල්ලාගෙන සිටින්න</translation>
 <translation id="3058498974290601450">ඔබට ඕනෑම වේලාවක සැකසීම් තුළ සමමුහූර්තය සක්‍රීය කළ හැක</translation>
 <translation id="3060694926634506594">නිපුණතා</translation>
+<translation id="3061501546390656547">සාරාංශ කරමින්</translation>
 <translation id="306166624240243643">නම සහ URL යාවත්කාලීන කිරීම් සමාලෝචනය කරන්න</translation>
 <translation id="3062037978804523418"><ph name="TASK_TITLE" />: ඔබ ඉක්මනින් ප්‍රතිචාර නොදක්වන්නේ නම්, බැටරිය සංරක්ෂණය කිරීම සඳහා Gemini මෙම කාර්යය මත වැඩ කිරීම නවත්වනු ඇත</translation>
 <translation id="3062655045399308513">බ්‍රවුස් කිරීමේ දත්ත මකන්න…</translation>
@@ -1945,7 +1949,6 @@
 <translation id="3134312457920437826">එය සහාය නොදක්වන මැනිෆෙස්ට් අනුවාදයක් භාවිතා කරන නිසා දිගුව ස්ථාපනය කළ නොහැක.</translation>
 <translation id="3134393957315651797"><ph name="EXPERIMENT_NAME" /> අත්හදා බැලීම සඳහා අත්හදා බැලීමේ තත්ත්වය තෝරන්න. අත්හදා බැලීමේ විස්තරය: <ph name="EXPERIMENT_DESCRIPTION" /></translation>
 <translation id="3134822828309700120">වෙනත් Gemini යෙදුම්වලට ඕනෑම උපාංගයකින් දුරස්ථව බ්‍රවුස් කිරීමට ඉඩ දෙන්න</translation>
-<translation id="3139925690611372679">පෙරනිමි කහ නියුරුව</translation>
 <translation id="314095642664111744">අවධානය ක්‍රියාවිරහිත කරන්න</translation>
 <translation id="3141093262818886744">කෙසේ වුවත් විවෘත කරන්න</translation>
 <translation id="3141318088920353606">සවන් දෙමින්...</translation>
@@ -2028,7 +2031,6 @@
 <translation id="3222066309010235055">පූර්ව සමර්පණය: <ph name="PRERENDER_CONTENTS_NAME" /></translation>
 <translation id="3223109931751684474">මෙම උපාංගය මත ඔබේ මුරයතුරු භාවිත කිරීමේ ප්‍රවේශය ඉවත් කරන්න</translation>
 <translation id="3224803532980286809">Google ඔබට දෘශ්‍යමාන දේ පමණක් දකිනු ඇත</translation>
-<translation id="3225084153129302039">පෙරනිමි දම් නියුරුව</translation>
 <translation id="3225741048815287955"><ph name="BEGIN_BOLD_1" />වඩාත් අදාළ පිළිතුරු සඳහා පටිති බෙදා ගනු ලැබේ.<ph name="END_BOLD_1" /> Google බෙදා ගත් පටිතිවල අන්තර්ගතය සහ URL භාවිතා කරයි. ඔබේ වත්මන් පටිත්ත නව කතාබස්වල බෙදා ගනු ලැබේ. ඔබට මෙම සැකසීම ඕනෑම වේලාවක වෙනස් කළ හැක. <ph name="BEGIN_BOLD_2" />ඔබේ සංවිධානයේ දත්ත පෞද්ගලිකයි සහ සුරක්ෂිතයි.<ph name="END_BOLD_2" /> එය උත්පාදක AI ආකෘති වැඩි දියුණු කිරීමට භාවිතා නොකරනු ඇත.</translation>
 <translation id="3226249862705569834">සංවේදක භාවිතයේ ඇත</translation>
 <translation id="3227137524299004712">මයික්‍රෆෝනය:</translation>
@@ -2137,6 +2139,7 @@
 <translation id="3321512411079201586">&amp;හුදකලා</translation>
 <translation id="3323288183237359315">Edge සඳහා ස්ථාපනය කරන්න</translation>
 <translation id="332376831173229695">{NUM_SITES,plural, =1{ඔබේ පෞද්ගලිකත්වය ආරක්‍ෂා කිරීමට, අඩවියකින් අවසර ඉවත් කරන ලදි}one{ඔබේ පෞද්ගලිකත්වය ආරක්ෂා කිරීමට, අඩවිවලින් අවසර ඉවත් කරන ලදි}other{ඔබේ පෞද්ගලිකත්වය ආරක්ෂා කිරීමට, අඩවිවලින් අවසර ඉවත් කරන ලදි}}</translation>
+<translation id="3325561120400598624">කතාබස් සමාලෝචනය කර ජනන AI ආකෘතිය පුහුණු කිරීමට භාවිතා කරයි. Gemini යනු AI තාක්ෂණයක් වන බැවින් වැරදි සිදු වීමට ඉඩ ඇත. ඇතැම් අන්තර්ගතයන් සැමටම සුදුසු නොවිය හැක. ඔබට <ph name="BEGIN_LINK_LOCATION_INFO" />ඔබේ ස්ථානය පිළිබඳ තතු<ph name="END_LINK_LOCATION_INFO" /> ඇතුළුව <ph name="BEGIN_LINK_MANAGE_HISTORY" />ඔබේ ඉතිහාසය කළමනාකරණය කළ<ph name="END_LINK_MANAGE_HISTORY" /> හැක. <ph name="BEGIN_LINK_LEARN_MORE" />ඔබේ තේරීම් පිළිබඳව තව දැන ගන්න<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="3325995804968971809">විලාසය</translation>
 <translation id="3331974543021145906">යෙදුම් තතු</translation>
 <translation id="3334632933872291866"><ph name="WINDOW_TITLE" /> - පින්තූරය-තුළ-පින්තූරය ආකාරයෙහි ඇති වීඩියෝව</translation>
@@ -2242,7 +2245,6 @@
 <translation id="3436118221454753036">AI මාදිලියෙන් අසන්න</translation>
 <translation id="3437397693214267762">ඔබේ Outlook දින දර්ශනය සහ SharePoint සහ OneDrive ගොනු බලන්න</translation>
 <translation id="3437494162908353428">මෙම URL සඳහා DevTools වලට ඉඩ දී නැත.</translation>
-<translation id="3438633801274389918">නින්ජා</translation>
 <translation id="3439153939049640737">ඔබේ මයික්‍රෆෝනය වෙත පිවිසීමට<ph name="HOST" /> හට ඉඩ දෙන්න</translation>
 <translation id="3439970425423980614">PDF පෙරදසුන විවෘත කරමින්</translation>
 <translation id="3440478087746699229">අභ්‍යන්තර</translation>
@@ -2263,6 +2265,7 @@
 <translation id="3454276058453724464">{FILE_LIMIT,plural, =1{ඔබේ ප්‍රශ්නය සමග භාවිත කිරීමට 1 .pdf ගොනුවක් උඩුගත කරන්න}one{ඔබේ ප්‍රශ්නය සමග භාවිත කිරීමට .pdf ගොනු #ක් දක්වා උඩුගත කරන්න}other{ඔබේ ප්‍රශ්නය සමග භාවිත කිරීමට .pdf ගොනු #ක් දක්වා උඩුගත කරන්න}}</translation>
 <translation id="3456750372063895499">හුදකලා කවුළුවක සබැඳිය විවෘත කරන්න</translation>
 <translation id="345693547134384690">නව ටැබ් එකක විවෘත කර රූපය පෙන්වන්න</translation>
+<translation id="3456949031754827166">නැවත පිළිවෙල කරන්න</translation>
 <translation id="3459071708136098445">{NUM_GROUPS,plural, =1{සමූහය තබා ගන්න}one{සමූහ තබා ගන්න}other{සමූහ තබා ගන්න}}</translation>
 <translation id="3460458947710119567">{NUM_BOOKMARKS,plural, =1{පිටුසන් 1ක් මකන ලදි}one{පිටුසන් #ක් මකන ලදි}other{පිටුසන් #ක් මකන ලදි}}</translation>
 <translation id="3471687177769494956">සංචාලන කෙටිමඟ සංස්කරණය කරන්න</translation>
@@ -2430,6 +2433,7 @@
 <translation id="3630132874740063857">ඔබේ දුරකථනය</translation>
 <translation id="3633492436029262388">ඔබේ සියලු උපාංගවල මුරපද, පිටුසන්, සහ තවත් දේ ලබා ගැනීමට, ඒවා ඔබේ Google ගිණුමේ සුරකින්න</translation>
 <translation id="3633759325857031264">HDMI උපාංගය</translation>
+<translation id="3634271025780115616">උපාංගයේ AI ක්‍රියාවිරහිත කරන්න ද?</translation>
 <translation id="3634652306074934350">අවසර ඉල්ලීම කල් ඉකුත් විය</translation>
 <translation id="3635353578505343390">Google වෙත ප්‍රතිපෝෂණය යවන්න</translation>
 <translation id="3636538438330991674">Gemini සම්බන්ධ වන යෙදුම් කළමනාකරණය කරන්න</translation>
@@ -2581,6 +2585,7 @@
 <translation id="3771721161825963003">පටිති සිරස් අතට පෙන්වන්න</translation>
 <translation id="3771851622616482156">ඔබ විවෘත ටැබ ඇතුළුව, මෙම අඩවියෙන් වරනු ඇත</translation>
 <translation id="3772951945682043324">මෑතක දී වසා දැමූ පටිති නැත</translation>
+<translation id="3775389358290351377">සපයන්නා මාරු කරන්න (පටිත්ත)</translation>
 <translation id="3775432569830822555">SSL සේවාදායක සහතිකය</translation>
 <translation id="3776508619697147021">අඩවි ස්වයංක්‍රියව ගොනු කිහිපයක් බාගැනීමට ඉල්ලිය හැකිය</translation>
 <translation id="3776796446459804932">දිගුව විසින් Chrome Web Store ප්‍රතිපත්තිය උල්ලංගනය කරයි.</translation>
@@ -2628,6 +2633,7 @@
 <translation id="3810593934879994994"><ph name="ORIGIN" /> හට පහත ෆෝල්ඩර තුළ ඇති ගොනු බැලිය හැක</translation>
 <translation id="3810770279996899697">මුරපද කළමනාකරුට MacOS Keychain වෙත ප්‍රවේශය අවශ්‍යයි</translation>
 <translation id="3810973564298564668">කළමනාකරණය</translation>
+<translation id="3811424142236602772">වැඩ සඳහා <ph name="DOMAIN" /> විසින් පිහිටුවන ලද Gemini සමග බ්‍රවුස් කරන්න. සන්දර්භය ලෙස පටිති බෙදා ගැනීමෙන් ඔබ බ්‍රවුස් කරන විට ප්‍රශ්න අසන්න සහ ඔබේ සංවිධානයේ ගොනු සහ සේවාවන් තුළ පදනම් වූ පිළිතුරු ලබා ගන්න.</translation>
 <translation id="3812525830114410218">නරක සහතිකය</translation>
 <translation id="3813296892522778813">ඔබ සොයමින් සිටින දේ සොයාගත නොහැකි නම් <ph name="BEGIN_LINK_CHROMIUM" />Google Chrome උදවු<ph name="END_LINK_CHROMIUM" /> වෙත යන්න</translation>
 <translation id="3815509884387832993">කියවීමේ ප්‍රකාර මෙවලම් තීරුවේ ඇති AI පසුධාවනය ක්‍රියාත්මක කරන්න බොත්තම භාවිතයෙන් AI පසුධාවනය සහිත පොඩ්කාස්ට් එකකට මෙන් මෙම පිටුවට සවන් දෙන්න.</translation>
@@ -2704,6 +2710,7 @@
 <translation id="3893268973182382220">මෙම පැනලය දැන් පූරණය කළ නොහැක</translation>
 <translation id="3893536212201235195">ඔබගේ ප්‍රවේශ්‍යතා සැකසුම් කියවා වෙනස් කරන්න</translation>
 <translation id="3893858854379998374">ඔබේ ගිණුමේ පිටුසන් සුරැකීමට, ඔබේ භාවිත නොකළ පිටුසන් මකන්න</translation>
+<translation id="3893902465710154528">මෙම උපාංගයේ AI ආකෘති</translation>
 <translation id="3894427358181296146">ෆෝල්ඩරය එක් කරන්න</translation>
 <translation id="389521680295183045">ඔබ ඔබගේ උපාංගය සක්‍රියව භාවිත කරන විට දැන ගැනීමට අඩවි ඉල්ලිය හැකිය</translation>
 <translation id="3898327728850887246"><ph name="SITE_NAME" /> හට අවශ්‍යයි: <ph name="FIRST_PERMISSION" /> සහ <ph name="SECOND_PERMISSION" /></translation>
@@ -2737,6 +2744,7 @@
 <translation id="3928570707778085600"><ph name="FILE_OR_FOLDER_NAME" /> වෙත වෙනස්කම් සුරකින්නද?</translation>
 <translation id="3928659086758780856">තීන්ත අඩුය</translation>
 <translation id="3929426037718431833">මෙම දිගුවලට මෙම වෙබ් අඩවිය මත තොරතුරු බැලීමටත් වෙනස් කිරීමටත් හැකි ය.</translation>
+<translation id="3930298488600685734">එය භාවිතා කරන වෙබ් අඩවිවල පෙළ කෙටුම්පත් කිරීමට, නැවත ලිවීමට සහ සංවිධානය කිරීමට උදවු කරයි</translation>
 <translation id="3930737994424905957">උපාංග සඳහා සොයමින්</translation>
 <translation id="3930968231047618417">පසුබිම් වර්ණය</translation>
 <translation id="3932356525934356570"><ph name="EXTENSION_NAME" /> අමුණන්න</translation>
@@ -2828,7 +2836,6 @@
 <translation id="4034824040120875894">මුද්‍රකය</translation>
 <translation id="4035758313003622889">&amp;කාර්ය කළමනාකරු</translation>
 <translation id="4035877632587724847">ඉඩ නොදෙන්න</translation>
-<translation id="4037084878352560732">අශ්වයා</translation>
 <translation id="4040041015953651705">පරිවර්තනය කිරීමට භාෂාව</translation>
 <translation id="4040854068229263729">&amp;ශබ්දකෝෂයෙන් ඉවත් කරන්න</translation>
 <translation id="4042863763121826131">{NUM_PAGES,plural, =1{පිටවීමේ පිටුව}one{පිටවීමේ පිටු}other{පිටවීමේ පිටු}}</translation>
@@ -2918,6 +2925,7 @@
 <translation id="4156297721709710037"><ph name="WINDOW_TITLE" /> - වම් දසුන</translation>
 <translation id="4156532396656021084">සෙවීම් යන්ත්‍ර සහ කෙටිමං කළමනාකරණය කරන්න</translation>
 <translation id="4157869833395312646">Microsoft සේවාදායක ද්වාර ගුප්තලේඛන කියවීම</translation>
+<translation id="4165077084524712774">තවත් මෙවලම්</translation>
 <translation id="4165986682804962316">අඩවි සැකසුම්</translation>
 <translation id="4167924027691268367"><ph name="SHORTCUT_TITLE" /> කෙටිමඟ සඳහා තව ක්‍රියා</translation>
 <translation id="4168651806173792090"><ph name="LAST_FOUR_DIGITS" />වලින් නිමා වන <ph name="NETWORK_NAME" /></translation>
@@ -2949,8 +2957,8 @@
 <translation id="4202536110335087135">දැන් උත්සාහ කරන්න</translation>
 <translation id="4203065553461038553">ගොනු නම හෝ ස්ථානය දිග වැඩිය</translation>
 <translation id="4203769790323223880">කැමරාවට ඉඩ නොදෙයි</translation>
+<translation id="4203999225629028925">උපාංගය මත AI භාවිතා කරන්න</translation>
 <translation id="4204415812590935863">දැන් තේමාවක් තැනීමට නොහැක.</translation>
-<translation id="4206144641569145248">පිටසක්වලයා</translation>
 <translation id="4206323443866416204">ප්‍රතිපෝෂණ වාර්තාව</translation>
 <translation id="4206585797409671301">ඉල්ලීම් පෙන්වීමට ඉඩ ඇත</translation>
 <translation id="4207638506590582629"><ph name="DEVICE_NAME" /> (<ph name="LAST_ACTIVE_TIME" />)</translation>
@@ -2960,7 +2968,6 @@
 <translation id="4209251085232852247">අක්‍රියයි</translation>
 <translation id="4210380525132844778">හේතුව: <ph name="RULE" /> "<ph name="LIST_NAME" />" ලැයිස්තුවේ හමු විය.</translation>
 <translation id="4210428686880035809">වම් දසුන තුළ සබැඳිය විවෘත කරන්න</translation>
-<translation id="4211362364312260125">සහායක තාක්ෂණය සඳහා වෙබ් පිටුවල ප්‍රධාන සන්ධිස්ථානය හඳුනා ගන්න</translation>
 <translation id="42126664696688958">නිර්යාත කරන්න</translation>
 <translation id="4213540068152645535">ඔබේ මුරපදය වෙනස් කිරීමේ ගැටලුවකි</translation>
 <translation id="42137655013211669">මෙම සම්පත වෙත ප්‍රවේශය සේවාදායකය විසින් තහනම් කර ඇත.</translation>
@@ -2970,6 +2977,7 @@
 <translation id="4216511743389425832">මෙම පිටුවට සවන් දෙන්න</translation>
 <translation id="4218081191298393750">මෙම ටැබය නිහඬ කිරීමට ස්පීකර නිරූපකය ක්ලික් කරන්න</translation>
 <translation id="4220157655212610908">බාහිර ආරක්ෂක යතුරක් භාවිතා කරන්න</translation>
+<translation id="4222217401873406622">සාමාන්‍ය කාර්ය ලිවීමට වඩා වේගවත් සහ සංයුක්ත</translation>
 <translation id="4222917615373664617">මිල ලුහුබැඳීම සබල කර ඇත. මිල <ph name="CURRENT_PRICE" />යි.</translation>
 <translation id="4223404254440398437">මයික්‍රෆෝනයට ඉඩ නොදෙයි</translation>
 <translation id="4224541845943007092">ලිපින තීරුවෙන් යතුරු පුවරු ආදානය කියවා සුරකින්න</translation>
@@ -3043,6 +3051,7 @@
 <translation id="429530814437327574">අට්ටි ගැසීම් පෙන්වන්න</translation>
 <translation id="4296632172536745000">මෙම අඩවිය සඳහා ඔබේ මුල් මුරපදය පොදු දත්ත කඩ කිරීමක දී හමු විය. <ph name="DATE" /> හි ඔබ <ph name="BRAND" /> වෙතින් ඔබේ මුරපදය ස්වයංක්‍රීයව වෙනස් කරන ලෙස විමසා සිටියේ ය.</translation>
 <translation id="42981349822642051">දිගහරින්න</translation>
+<translation id="4298381759837744019">සැකසීම් තුළ “<ph name="QUERY" />” සොයන්න</translation>
 <translation id="4298660926525614540">ඉවත් කළ හැකි ආචයන නම්</translation>
 <translation id="4299022904780065004">නව &amp;අප්‍රසිද්ධ කවුළුව</translation>
 <translation id="4301231341924904092">මා වෙනුවෙන් එය වෙනස් කරන්න</translation>
@@ -3063,6 +3072,7 @@
 <translation id="4312866146174492540">අවහිර කරන්න (පෙරනිමි)</translation>
 <translation id="4316850752623536204">සංවර</translation>
 <translation id="4319441675152393296"><ph name="HOST" /> කියවීමට සහ වෙනස් කිරීමට මෙම දිගුවේ නිරූපකය ක්ලික් කරන්න</translation>
+<translation id="4320177379694898372">අන්තර්ජාල සබැඳුම නැත</translation>
 <translation id="432160826079505197">ෆෝල්ඩරයේ <ph name="FILE_NAME" /> පෙන්වන්න</translation>
 <translation id="4322394346347055525">වෙනත් ටැබ් වසන්න</translation>
 <translation id="4322400254469690320"><ph name="FEATURE_NAME" /> ෆෝල්ඩරය තුළ ඔබේ <ph name="FILENAME" /> සොයා ගන්න</translation>
@@ -3205,7 +3215,6 @@
 <translation id="4472533928615930332"><ph name="STYLE" /> විලාසය තුළ <ph name="SUBJECT" /> න් <ph name="INDEX" /> රූපය ජනිතයි</translation>
 <translation id="4472575034687746823">අරඹන්න</translation>
 <translation id="4474155171896946103">සියලු ටැබ් පිටු සලකුණු කරන්න...</translation>
-<translation id="4476590490540813026">මලල ක්‍රීඩක</translation>
 <translation id="4476659815936224889">මෙම කේතය ස්කෑන් කිරීමට, ඔබට ඔබේ දුරකථනය මත QR ස්කෑනර් යෙදුමක්, හෝ යම් කැමරා යෙදුම් භාවිත කළ හැක.</translation>
 <translation id="4477015793815781985">Ctrl, Alt, හෝ ⌘ ඇතුළත් කරන්න</translation>
 <translation id="4478161224666880173">ඔබට මෙම අඩවියෙහි ඔබේ <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> ගිණුම භාවිතා කළ හැක. ඉදිරියට යාම සඳහා, <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> වෙත පුරනය වන්න.</translation>
@@ -3223,6 +3232,7 @@
 <translation id="4500055235123625757">Gemini හට ඔබ <ph name="LINK_BEGIN" />සමහර වෙබ් අඩවි<ph name="LINK_END" /> තුළ වාදනය කර ඇති වීඩියෝව හෝ ශ්‍රව්‍ය පිළිබඳ ප්‍රශ්නවලට පිළිතුරු දිය හැක.</translation>
 <translation id="4500647907053779331">&amp;තේරීම <ph name="LANGUAGE" /> වෙත පරිවර්තනය කරන්න</translation>
 <translation id="4502477450742595012">ටැබයක් මත දකුණු-ක්ලික් කර "නව සමූහයට ටැබය එක් කරන්න" තෝරන්න</translation>
+<translation id="450300557121092531">උපාංගය අනුව පටිති</translation>
 <translation id="4503362512377701151">ඔබ නතර කළ තැනින් පහසුවෙන් පටන් ගැනීමට උදවු කිරීම සඳහා ඔබ මෑතක දී භාවිතා කළ පටිති සමූහ දකිමින් සිටී.
         <ph name="BREAK" />
         <ph name="BREAK" />
@@ -3258,7 +3268,6 @@
 <translation id="4540780316273593836">යම් දෙයක් වැරදිණි</translation>
 <translation id="4541396589393395475">මෙම විශේෂාංගය ඔබේ සංවිධානය විසින් අබල කර ඇත</translation>
 <translation id="4542520061254486227"><ph name="WEBSITE_1" /> සහ <ph name="WEBSITE_2" /> හි ඔබගේ දත්ත කියවන්න</translation>
-<translation id="4544174279960331769">පෙරනිමි නිල් නියුරුව</translation>
 <translation id="4545028762441890696">එය නැවත සබල කිරීම සඳහා, නව අවසර පිළිගන්න:</translation>
 <translation id="4545759655004063573">අප්‍රමාණවත් අවසර හේතුවෙන් සුරැකීමට නොහැකිය. කරුණාකර වෙනත් පිහිටීමක් වෙත සුරකින්න.</translation>
 <translation id="4549791035683739768">ඔබේ ආරක්‍ෂක යතුරට ගබඩ කළ ඇඟිලි සලකුණු නැත</translation>
@@ -3276,6 +3285,7 @@
 <translation id="4562155266774382038">යෝජනාව ඉවත ලන්න</translation>
 <translation id="4563883094055457792">දසුන බෙදීම ප්‍රතිසාධනය කරන්න</translation>
 <translation id="456449593072900590">පිටවීමේදී මකන්න</translation>
+<translation id="4564636746145660922">ඔබේ සම්බන්ධතාවය පරීක්ෂා කර, පසුව නැවත උත්සාහ කරන්න.</translation>
 <translation id="4565377596337484307">මුරපදය සඟවන්න</translation>
 <translation id="4565465014351935093">නව පටිති පිටුවෙහි පමණක් පෙන්වන්න</translation>
 <translation id="4566417217121906555">මයික්‍රෆෝනය නිහඬ කරන්න</translation>
@@ -3314,6 +3324,7 @@
 <translation id="4602776638371779614">මෙම පටිත්ත බ්ලූටූත් උපාංග සඳහා සක්‍රියව ස්කෑන් කරයි</translation>
 <translation id="4605026046465576953">ඔබට හුදකලා වෙබ් යෙදුම් ධාවනය කිරීමට අවසර නොමැති නිසා මෙම යෙදුම විවෘත කළ නොහැක</translation>
 <translation id="4606551464649945562">වෙබ් අඩවිවලට ඔබේ වටපිටාවේ ත්‍රිමාන සිතියමක් සෑදීමට හෝ කැමරා ස්ථානය හඹා යෑමට ඉඩ නොදෙන්න</translation>
+<translation id="4606965546067937011">වේගය, RAM, ප්‍රමාදය, නිශ්චල වීම, බිඳ වැටීම, සම්පත්, භාවිතය, බැටරිය, ප්‍රශස්තකරණය, මන්දගාමී වීම, මතකය, මතක සුරැකුම</translation>
 <translation id="4607297000182742106">{GROUP_COUNT,plural, =1{පටිති සමූහය මකන්න ද?}one{පටිති සමූහ මකන්න ද?}other{පටිති සමූහ මකන්න ද?}}</translation>
 <translation id="4607763915939540711">{FILE_LIMIT,plural, =1{ඔබේ ප්‍රශ්නය සමග භාවිත කිරීමට 1 ගොනුවක් උඩුගත කරන්න}one{ඔබේ ප්‍රශ්නය සමග භාවිත කිරීමට ගොනු #ක් දක්වා උඩුගත කරන්න}other{ඔබේ ප්‍රශ්නය සමග භාවිත කිරීමට ගොනු #ක් දක්වා උඩුගත කරන්න}}</translation>
 <translation id="4608500690299898628">සොයන්න... (&amp;F)</translation>
@@ -3414,6 +3425,7 @@
 <translation id="4712404868219726379">Windows Hello</translation>
 <translation id="4713409221649555176">ඔබ සියලු කවුළු වසා දැමූ විට මකන්න</translation>
 <translation id="4714414859110184926">මුරයතුරු ලබා ගන්න</translation>
+<translation id="4715398813921022332">බොහෝ කාර්යයන් හසුරුවයි, එබැවින් එක් බාගැනීමක් බහු විශේෂාංග ආවරණය කරයි</translation>
 <translation id="4715631922189108923">පරිශීලක නම සංස්කරණය කරන්න</translation>
 <translation id="47158868804223727">එය දිග හැරීමට හෝ හැකිළීමට සමූහ නම ක්ලික් කරන්න</translation>
 <translation id="471759229191973607">තේමාව වෙනස් කරන්න</translation>
@@ -3447,6 +3459,7 @@
 <translation id="475088594373173692">පළමු පරිශීලක</translation>
 <translation id="4751925628341802838">ඔබේ අනෙකුත් උපාංග වලින් ඔබේ ඉතිහාසය ලබා ගැනීමට, පුරනය වී ඔබේ ඉතිහාසය සහ පටිති <ph name="EMAIL" /> වෙත සමමුහුර්ත කරන්න. ඔබේ සියලු උපාංගවල ඔබේ දිගු සහ තවත් දේ ඔබට ලැබෙනු ඇත. ඔබට සැකසීම් තුළ ඕනෑම වේලාවකට සමමුහුර්ත කිරීම නැවැත්විය හැක. Google ඔබේ ඉතිහාසය මත පදනම්ව සෙවීම් සහ අනෙකුත් සේවාවන් පෞද්ගලීකරණය කිරීමට ඉඩ ඇත.</translation>
 <translation id="4754590344707355551">දිගු සමග ඔබේ බ්‍රව්සරය ඉහළ නංවන්න</translation>
+<translation id="4754903312643763797">විවිධ දත්ත පෞද්ගලිකත්ව නියමයන් අදාළ විය හැක</translation>
 <translation id="4756130875344525429"><ph name="DEVICE" /> වෙතින් ඔබේ ඉතිහාසය ලබා ගැනීමට, පුරනය වී ඔබේ ඉතිහාසය සහ පටිති <ph name="EMAIL" /> වෙත සමමුහුර්ත කරන්න. ඔබේ සියලු උපාංගවල ඔබේ සුරකින ලද තතු සහ තවත් දේ ඔබට ලැබෙනු ඇත. ඔබට සැකසීම් තුළ ඕනෑම වේලාවකට සමමුහුර්ත කිරීම නැවැත්විය හැක. Google ඔබේ ඉතිහාසය මත පදනම්ව සෙවීම් සහ අනෙකුත් සේවාවන් පෞද්ගලීකරණය කිරීමට ඉඩ ඇත.</translation>
 <translation id="4756378406049221019">නවතන්න/නැවත පූරණය කරන්න</translation>
 <translation id="4756388243121344051">&amp;ඉතිහාසය</translation>
@@ -3571,6 +3584,7 @@
 <translation id="4876273079589074638">අපේ ඉංජිනේරුවන්ට මෙම බිඳ වැටීම විමර්ශනය කර හදන්න උදවු කරන්න. ඔබට හැකි නම් හරියටම පියවර ලැයිස්තුගත කරන්න. කිසිදු විස්තරයක් කුඩා නොවේ!</translation>
 <translation id="4876305945144899064">පරිශීලක නමක් නැත</translation>
 <translation id="4876327226315760474">මෙයින් අදහස් කරන්නේ අඩවි විශේෂාංග බලාපොරොත්තු වූ පරිදි ක්‍රියා කළ යුතු නමුත් ඔබට අඩු බ්‍රවුස් කිරීමේ ආරක්ෂාවක් තිබිය හැකි බවයි.</translation>
+<translation id="4876867869589423092">අක්ෂර වින්‍යාසය සහ ව්‍යාකරණ පරීක්ෂා කරයි</translation>
 <translation id="4877276003880815204">මූලද්‍රව්‍ය පරීක්‍ෂා කරන්න</translation>
 <translation id="4878634973244289103">ප්‍රතිපෝෂණය යැවීමට නොහැකිය. පසුව නැවත උත්සාහ කරන්න.</translation>
 <translation id="4878718769565915065">මෙම ආරක්‍ෂක යතුරට ඇඟිලි සලකුණක් එක් කිරීම අසමත් විය</translation>
@@ -3615,6 +3629,7 @@
 <translation id="4922104989726031751">ඔබේ මෙහෙයුම් පද්ධතිය සමග මුරපද කළමනාකරු භාවිතය සඳහා, Chromium නැවත දියත් කර ඔබේ පරිගණකයේ මුරපද කළමනාකරු වෙත ප්‍රවේශ වීමට ඉඩ දෙන්න. ඔබේ පටිත්ත යළි දියත් කිරීමෙන් පසු නැවත විවෘත වනු ඇත.</translation>
 <translation id="4923561999941435531">{0,plural, =1{ගිණුමේ 1 අයිතමයක් සුරකින්න}one{ගිණුමේ # අයිතමයක් සුරකින්න}other{ගිණුමේ අයිතම #ක් සුරකින්න}}</translation>
 <translation id="4923977675318667854">පටිති සමූහ පෙන්වන්න</translation>
+<translation id="4924283156756356309">ඔබේ උපාංගයෙ හි</translation>
 <translation id="49265687513387605">තිරය විකාශය කිරීමට නොහැකිය.  ඔබ ඔබගේ තිරය බෙදා ගැනීම ආරම්භ කිරීමට ප්‍රේරකය තහවුරු කර තිබේද යන්න බැලීමට පරීක්ෂා කරන්න.</translation>
 <translation id="4927753642311223124">මෙහි දැක්මට කිසිවක් නොමැත, ඉදිරියට යන්න.</translation>
 <translation id="4928488083257788101">මෙම විශේෂාංගය වැඩිදියුණු කිරීම සඳහා Google වෙත යවන ලද දත්ත මානව සමාලෝචකයින් විසින් දැකිය හැක</translation>
@@ -3641,7 +3656,6 @@
 <translation id="495170559598752135">ක්‍රියාමාර්ග</translation>
 <translation id="4951966678293618079">මෙම අඩවිය සඳහා කිසිවිටක මුරපද නොසුරකින්න</translation>
 <translation id="4952628481830269193">පිටුසන් තීරුව පෙන්වන්න</translation>
-<translation id="4953808748584563296">පෙරනිමි තැඹිලි නියුරුව</translation>
 <translation id="4954652437333037880">ගොනුව</translation>
 <translation id="4954831709600868883"><ph name="TEXT" /> ගැන අසන්න</translation>
 <translation id="4956593309300508411">බෙදා ගැනීම නවත්වන්න ද?</translation>
@@ -3691,7 +3705,6 @@
 <translation id="5012016139642806466">ඔබේ සියලු උපාංග මත ඔබේ මුරපද සහ තවත් දේ ලබා ගන්න</translation>
 <translation id="5012523644916800014">මුරපද සහ මුරයතුරු කළමනාකරණය කරන්න</translation>
 <translation id="5015344424288992913">ප්‍රොක්සිය විසඳමින්...</translation>
-<translation id="5017250179386090956">ප්‍රධාන නෝඩ් අනුසටහන් ගොනු බාගැනීම</translation>
 <translation id="5017529052065664584">පසුගිය මිනිත්තු 15</translation>
 <translation id="5018207570537526145">දිගු වෙබ් අඩවිය විවෘත කරන්න</translation>
 <translation id="5020008942039547742">වෙනස් කවුළුවක් තෝරා ගන්න</translation>
@@ -3702,6 +3715,7 @@
 <translation id="5026572062076949786">පාලන, අභිරුචිකරණය, භාෂාව, පෞද්ගලිකත්වය, පෙරනිමි, උසස්</translation>
 <translation id="5026874946691314267">නැවත මෙය පෙන්වන්න එපා</translation>
 <translation id="5027550639139316293">ඊමේල් සහතිකය</translation>
+<translation id="5027821222544962995">කථනය සිරස්තල වැනි පෙළ බවට පත් කරයි</translation>
 <translation id="502811790397568978"><ph name="HOST_NAME" /> වෙතින් සේවාදායක සහතිකය ආයාත කිරීමට <ph name="TOKEN_NAME" /> අගුළු හරින්න.</translation>
 <translation id="5031769842769721381">{SELECTED_ITEMS,plural, =0{ලිපින}=1{ලිපින ({SELECTED_ITEMS})}one{ලිපින ({SELECTED_ITEMS})}other{ලිපින ({SELECTED_ITEMS})}}</translation>
 <translation id="5032430150487044192">QR කේතය තැනිය නොහැකිය</translation>
@@ -3877,7 +3891,6 @@
 <translation id="5225463052809312700">කැමරාව ක්‍රියාත්මක කරන්න</translation>
 <translation id="5226253862147382094">ලාංඡනය සහ URL යාවත්කාලීන සමාලෝචනය කරන්න</translation>
 <translation id="5226514125747186">අඩවි නිරූපක වටේ තිත් කවයක් දිස් වෙයි. <ph name="BEGIN_LINK" />අක්‍රිය පටිති ගැන තව දැන ගන්න<ph name="END_LINK" /></translation>
-<translation id="5227679487546032910">පෙරනිමි සේරා නියුරුව</translation>
 <translation id="5228704301508740018">{GROUP_COUNT,plural, =1{පටිති සමූහය සමූහ නොකරන්න ද?}one{පටිති සමූහ සමූහ නොකරන්න ද?}other{පටිති සමූහ සමූහ නොකරන්න ද?}}</translation>
 <translation id="5230516054153933099">කවුළුව</translation>
 <translation id="5231255476752743708">ඔබේ මුරපදය වෙනස් කිරීමට Chrome හට උදවු අවශ්‍යයි</translation>
@@ -3889,6 +3902,7 @@
 <translation id="5234764350956374838">ඉවත් කරන්න</translation>
 <translation id="5235050375939235066">යෙදුම අස්ථාපනය කරන්නද?</translation>
 <translation id="5235750401727657667">නව ටැබයක් විවෘත කිරීමේදී ඔබ දකින පිටුව ප්‍රතිස්ථාපනය කරන්න</translation>
+<translation id="5235961530490811036">ඔබ ටයිප් කරන විට අක්ෂර වින්‍යාසය, ව්‍යාකරණ සහ විරාම ලකුණු සඳහා නිවැරදි කිරීම් යෝජනා කරයි</translation>
 <translation id="5238301240406177137">ගිණුමේ සුරකින්න</translation>
 <translation id="523862956770478816">අඩවි අවසර</translation>
 <translation id="5240247138804326767">බෙදීම් දසුන සකසන්න</translation>
@@ -3920,7 +3934,6 @@
 <translation id="527335345740023523">ඔබට දැනට <ph name="NUMBERED_ITEM_1" />, <ph name="NUMBERED_ITEM_2" />, <ph name="NUMBERED_ITEM_3" />, සහ තවත් දේ තිබේ. ඔබේ සංවිධානයට, <ph name="ACCOUNT_MANAGER" />, මෙම දත්ත දැක බලා කළමනාකරණය කිරීමට හැකි වනු ඇත</translation>
 <translation id="5273806377963980154">අඩවි URL සංස්කරණ කරන්න</translation>
 <translation id="5275338516105640560">සුරැකි ටැබ සමූහය බොත්තම</translation>
-<translation id="5275352920323889391">බල්ලා</translation>
 <translation id="5275946508817197540">ඔබේ ආරක්ෂක මනාපයන් හුදකලා වෙබ් යෙදුම් ස්ථාපනය කිරීමට ඉඩ නොදෙයි. <ph name="CHANGE_PREFERENCE" />.</translation>
 <translation id="527605719918376753">ටැබය නිහඬ කරන්න</translation>
 <translation id="527605982717517565"><ph name="HOST" /> මත සැමවිට JavaScript ඉඩ දෙන්න</translation>
@@ -4011,6 +4024,7 @@
 <translation id="5395353843367783642">ඔබේ ගිණුමේ සුරකිමින්...</translation>
 <translation id="5397656531674854099">ඔබේ දුරකථනයෙහි ඔබේ පටිති සමූහ භාවිතා කරන්න</translation>
 <translation id="5397794290049113714">ඔබ</translation>
+<translation id="5397922003973770546"><ph name="MODEL_NAME" /> · <ph name="SIZE" /> පමණ</translation>
 <translation id="5398497406011404839">සඟවන ලද පිටුසන්</translation>
 <translation id="5398572795982417028">පිටු සීමාවෙන් පිටත යොමුව, සීමාව වන්නේ <ph name="MAXIMUM_PAGE" /></translation>
 <translation id="539882584649709174">ඔබට වෙබය මත සමාලෝචන වැනි දේවල් සඳහා කෙටි ආකාරයේ පෙළ ලිවීමට උදවු කරයි.</translation>
@@ -4127,6 +4141,7 @@
 <translation id="5509914365760201064">නිකුත් කරන්නා: <ph name="CERTIFICATE_AUTHORITY" /></translation>
 <translation id="5510775624736435856">Google වෙතින් රූප විස්තර ලබා ගන්න</translation>
 <translation id="5512739112435045339">ඔබගේ උපාංගයෙහි ඉඩ නිදහස් කර ගන්න. ඉන්පසු, නැවත බාගැනීමට උත්සාහ කරන්න</translation>
+<translation id="5513121759801003159">ඔබේ කතාබස් ඉතිහාසය මාරු නොවනු ඇත</translation>
 <translation id="5514315914873062345">ටැබය</translation>
 <translation id="5515048886012998157"><ph name="EXTENSION_NAME" /> සඳහා තව විකල්ප බලන්න</translation>
 <translation id="5521078259930077036">මෙය ඔබ බලාපොරොත්තු වූ නිවෙස් පිටුවද?</translation>
@@ -4143,6 +4158,7 @@
 <translation id="5535769176698670170">ඉහළ දසුන සමඟ හුවමාරු කරන්න</translation>
 <translation id="5536642445914063887">පැතිකඩ මාරු කරන්න</translation>
 <translation id="5537725057119320332">විකාශය</translation>
+<translation id="553876896781261711">මකන්න, ඉවත් කරන්න, ආරක්ෂාව, පෞද්ගලිකත්වය, පිරිසිදු කිරීම, ගබඩාව, යළි සැකසීම, හැඹිලිය, කුකීස්, මන්දගාමී, වේගය, ඉතිහාසය</translation>
 <translation id="5541091577812545428">මුරපදය වෙනස් කර නැත</translation>
 <translation id="5542132724887566711">පැතිකඩ</translation>
 <translation id="5543983818738093899">තත්වය සඳහා පරීක්ෂා කරමින්...</translation>
@@ -4246,7 +4262,6 @@
 <translation id="5643191124441701136">ඔබේ ආරක්ෂක කේතය ඔබේ කාඩ්පතෙහි ඉදිරිපස ඇත</translation>
 <translation id="5645369002069651355">ඉ-තැපෑල සත්‍යාපනය කරමින්</translation>
 <translation id="5646376287012673985">පිහිටීම</translation>
-<translation id="5646558797914161501">ව්‍යාපාරිකයා</translation>
 <translation id="5647989922796038257">සියලුම ශ්‍රව්‍ය ප්‍රතිදාන ද බෙදා ගන්න</translation>
 <translation id="5648166631817621825">පසුගිය දින 7</translation>
 <translation id="5654226590297731684">{NUM_SITES,plural, =1{1 අඩවියක් සඳහා අවසර ඉවත් කරන ලදි}one{අඩවි {NUM_SITES}ක් සඳහා අවසර ඉවත් කරන ලදි}other{අඩවි {NUM_SITES}ක් සඳහා අවසර ඉවත් කරන ලදි}}</translation>
@@ -4271,9 +4286,11 @@
 <translation id="5683916195767086779">පටිති සමූහය</translation>
 <translation id="5684110242705861346">"<ph name="NAME" />" දිගුව ඔබේ සංවිධානයේ ප්‍රතිපත්තිය මගින් එක් කර ඇති අතර මෙම සැකසීම පාලනය කරයි. <ph name="BEGIN_LINK" />විස්තර බලන්න<ph name="END_LINK" /></translation>
 <translation id="5687340364605915800">මෙම ඉල්ලීමට ප්‍රතිචාර දැක්වීමේ දී අඩවි ඒවායේ අභිමතය භාවිතා කරයි</translation>
+<translation id="5688905504429733599">පෙළ ලිවීමට, නැවත ලිවීමට සහ සාරාංශ කිරීමට උපකාරී වේ</translation>
 <translation id="5689516760719285838">ස්ථානය</translation>
 <translation id="568984110402742489">ප්‍රතිපෝෂණ යැවීමට නොහැක</translation>
 <translation id="5691772641933328258">ඇඟිලි සලකුණ හඳුනා නොගැනිණි</translation>
+<translation id="5693100627879528952">සෙවීම් යන්ත්‍රය සහ අඩවි සෙවීම් සැකසීම් පිළිබඳව තව දැන ගන්න</translation>
 <translation id="5693255400847650006">මයික්‍රෆෝනය භාවිතා වේ</translation>
 <translation id="5693806089748511108">ඔබේ කුසලතා</translation>
 <translation id="5694689722959820210">ටැබ් සමූහය තනන්න</translation>
@@ -4532,6 +4549,7 @@
 <translation id="5992652489368666106">බෝඩරය නැත</translation>
 <translation id="5996490984199062729">ඔබේ පැතිකඩ පිහිටුවා නොමැත</translation>
 <translation id="5997337190805127100">වෙබ් අඩවි ප්‍රවේශය ගැන තවත් දැන ගන්න</translation>
+<translation id="5997562608469198702"><ph name="MODEL_CATEGORY" /> සඳහා විස්තර පෙන්වන්න</translation>
 <translation id="5997802678829218272">ඔබ එකම ගිණුමකින් Chrome වෙත පුරනය වී ඇති විට, ඔබට ඕනෑම උපාංගයක් අතර ඉක්මනින් සබැඳි යැවිය හැක</translation>
 <translation id="5998458948782718639">ස්වයං පිරවුම වැඩි දියුණු කිරීමට උදවු වන්න</translation>
 <translation id="6000758707621254961">'<ph name="SEARCH_TEXT" />' සඳහා ප්‍රතිඵල <ph name="RESULT_COUNT" />ක්</translation>
@@ -4602,7 +4620,6 @@
 <translation id="6086418630711763366">ඔබට පෙළ කර්සරයක් සමගින් පිටුවල සංචාලනය කළ හැකිය. ක්‍රියාවිරහිත කිරීමට Ctrl + <ph name="KEY" /> ඔබන්න.</translation>
 <translation id="6086846494333236931">ඔබේ පරිපාලක විසින් ස්ථාපනය කරන ලදී</translation>
 <translation id="6087286598828478206">සමූහය අවහිර කර හැර යන්න ද?</translation>
-<translation id="6087960857463881712">නියම මුහුණ</translation>
 <translation id="608819668983150122">මෙම උපාංගයෙහි ඔබේ මුරයතුරු සුරැකීමට සහ භාවිත කිරීමට ඒ ඔබ බව සත්‍යාපනය කරන්න</translation>
 <translation id="6088475950266477163">සැකසුම්</translation>
 <translation id="608912389580139775">මෙම පිටුව ඔබගේ කියවීම් ලැයිස්තුවට එක් කිරීමට, පිටුසන් නිරූපකය ක්ලික් කරන්න</translation>
@@ -4735,6 +4752,7 @@
 <translation id="6214157047210274853">Google Wallet හි සංස්කරණය කරන්න</translation>
 <translation id="621470880408090483">බ්ලූටූත් උපාංගවලට සම්බන්ධ වීමට අඩවිවලට ඉඩ නොදෙන්න</translation>
 <translation id="6215039389782910006">{1,plural, =1{ඔබේ මුරපද ආරක්ෂිතව තබා ගැනීමට, <ph name="BRAND" /> 1 මිනිත්තුවක නිෂ්ක්‍රිය වීමකින් පසු අගුලු දැමෙයි}one{ඔබේ මුරපද ආරක්ෂිතව තබා ගැනීමට, <ph name="BRAND" /> මිනිත්තු #ක නිෂ්ක්‍රිය වීමකින් පසු අගුලු දැමෙයි}other{ඔබේ මුරපද ආරක්ෂිතව තබා ගැනීමට, <ph name="BRAND" /> මිනිත්තු #ක නිෂ්ක්‍රිය වීමකින් පසු අගුලු දැමෙයි}}</translation>
+<translation id="6215427500141060726">කතාබස් සමාලෝචනය කර ජනන AI ආකෘතිය පුහුණු කිරීමට භාවිතා කරයි. Gemini යනු AI තාක්ෂණයක් වන බැවින් වැරදි සිදු වීමට ඉඩ ඇත. ඔබට <ph name="BEGIN_LINK_LOCATION_INFO" />ඔබේ ස්ථානය පිළිබඳ තතු<ph name="END_LINK_LOCATION_INFO" /> ඇතුළුව <ph name="BEGIN_LINK_MANAGE_HISTORY" />ඔබේ ඉතිහාසය කළමනාකරණය කළ<ph name="END_LINK_MANAGE_HISTORY" /> හැක. <ph name="BEGIN_LINK_LEARN_MORE" />ඔබේ තේරීම් පිළිබඳව තව දැන ගන්න<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="6216239400972191926">ප්‍රතික්ෂේප කරන ලද අඩවි සහ යෙදුම්</translation>
 <translation id="6216696360484424239">ස්වයංක්‍රීයව පුරනන්න</translation>
 <translation id="6218961554829577610">කටහඬට කැමති වුණේ නැහැ</translation>
@@ -4778,6 +4796,7 @@
 <translation id="6264376385120300461">කෙසේ වුවත් බාගන්න</translation>
 <translation id="6264636978858465832">මුරපද කළමනාකරුට තවත් ප්‍රවේශයක් අවශ්‍යයි</translation>
 <translation id="626495329434552273">ඔබේ යතුරු පුවරු ආදානය අභිබවා යාමට ඉඩ දී ඇත</translation>
+<translation id="6265472496386910894">Google Lens සමඟ ඔබේ තිරයෙ හි ඇති දේ ගැන විමසන්න</translation>
 <translation id="6266984048393265562">පැතිකඩ අභිරුචි කරන්න</translation>
 <translation id="6267166720438879315"><ph name="HOST_NAME" /> වෙත ඔබව සත්‍යාපනය කිරීමට සහතිකයක් තෝරන්න</translation>
 <translation id="6269392226729599142">දසුන බෙදීම ප්‍රතිසාධනය කරන්න</translation>
@@ -4851,7 +4870,6 @@
 <translation id="6356893102071098867">ඔබ නිවැරදි ගිණුම තෝරා ගෙන තිබේ දැයි පරීක්ෂා කරන්න</translation>
 <translation id="6357305427698525450">සමහර සහාය දක්වන සබැඳි තවම <ph name="APP_NAME" /> හෝ  <ph name="APP_NAME_2" /> තුළ විවෘතව තිබෙනු ඇත.</translation>
 <translation id="6357750620525943720">වෙනත් ස්ථායී හැඳුනුම්කාරක (උදා. හෑෂ් හෝ UUIDs)</translation>
-<translation id="6357830294871526418">වෙනත් උපාංගවල පටිති</translation>
 <translation id="6358884629796491903">මකරා</translation>
 <translation id="6362853299801475928">ගැටළුවක් වාර්තා කරන්න...</translation>
 <translation id="6365069501305898914">Facebook</translation>
@@ -4884,9 +4902,9 @@
 <translation id="6395423953133416962"><ph name="BEGIN_LINK1" />පද්ධති තොරතුරු<ph name="END_LINK1" /> සහ <ph name="BEGIN_LINK2" />මෙට්‍රික්<ph name="END_LINK2" /> යවන්න</translation>
 <translation id="6398765197997659313">සම්පුර්ණ තිරයෙන් ඉවත් වන්න</translation>
 <translation id="639880411171387127">ඔබේ Google Lens තේරීම. ඔබේ Google Lens තේරීම මැකීමට ඇතුළත් කරන්න හෝ බැක්ස්පේස් ඔබන්න</translation>
-<translation id="6399774419735315745">ඔත්තු බැලීම</translation>
 <translation id="6400360390396538896">සැම විට ක්‍රියාත්මකයි <ph name="ORIGIN" /></translation>
 <translation id="6400714103322134861">පටිති සමූහය නාභිගත නොකරන්න</translation>
+<translation id="6401522392962817913">ඉදිරියට යාමෙන්, ඔබ Google Payments සේවා නියමවලට එකඟ වේ. රහස්‍යතා නිවේදනය ඔබේ දත්ත හසුරුවන ආකාරය විස්තර කරයි. ඔබේ කාඩ්පත ඔබේ Google ගිණුමට, <ph name="ACCOUNT" /> සුරැකෙයි.</translation>
 <translation id="6402042774506839496">ඇයි දැයි දැන ගැනීමට, යෙදුම් සංවර්ධකයා සම්බන්ධ කර ගන්න</translation>
 <translation id="6402921224457714577">ඔබේ MIDI උපාංග පාලන කිරීමට සහ නැවත ක්‍රමලේඛන කිරීමට වෙබ් අඩවිවලට ඉල්ලා සිටිය හැක</translation>
 <translation id="6404511346730675251">පිටු සලකුණ සංස්කරණය කරන්න</translation>
@@ -4934,6 +4952,7 @@
 <translation id="6451861213630784801">ඔබ වරනය වී ඇත</translation>
 <translation id="6453191633103419909">ටැබ/තිර ප්‍රක්ෂේපණ ගුණත්වය</translation>
 <translation id="6453306703004115497"><ph name="LANGUAGE" /> වෙත පරිවර්තිතයි</translation>
+<translation id="6454212815056355439">උපාංගය මත AI සොයන්න</translation>
 <translation id="645433497989692531">මෙය මෙම උපාංගය වෙතින් ඔබේ බ්‍රවුස් කිරීමේ දත්ත ස්ථිරව මකනු ඇත. දත්ත ප්‍රතිසාධනය කිරීමට, මෙලෙස පුරන්න</translation>
 <translation id="6455264371803474013">විශේෂිත අඩවි මත</translation>
 <translation id="6455521402703088376">ක්‍රියාවිරහිතයි • මෙම දිගුව එහි සංවර්ධකයා විසින් ප්‍රකාශනය නොකරන ලදි</translation>
@@ -4975,6 +4994,7 @@
 <translation id="6499143127267478107">ප්‍රොක්සි ස්ක්‍රිප්ට තුළ සත්කාරක විසඳමින්...</translation>
 <translation id="6503077044568424649">වැඩියෙන්ම පිවිසි</translation>
 <translation id="6504601948739128893">ඔබගේ උපාංගයේ ස්ථාපනය කර ඇති ෆොන්ට භාවිත කිරීමට ඉඩ නොදේ</translation>
+<translation id="6505525633061207363">අක්තපත්‍ර, පුරනය වීම, මුරයතුර, අගුල, සුරක්ෂිතාගාරය, යතුරු, පුරනය වීම, පුරනය වීම, පුරන්න</translation>
 <translation id="6507194767856842483">{NUM_SUB_APP_INSTALLS,plural, =1{"<ph name="APP_NAME" />" මෙම උපාංගයෙහි පහත යෙදුම ස්ථාපනය කිරීමට කැමතියි:}one{"<ph name="APP_NAME" />" මෙම උපාංගයෙහි පහත යෙදුම් ස්ථාපනය කිරීමට කැමතියි:}other{"<ph name="APP_NAME" />" මෙම උපාංගයෙහි පහත යෙදුම් ස්ථාපනය කිරීමට කැමතියි:}}</translation>
 <translation id="6508248480704296122"><ph name="NAME_PH" /> වෙත අදාළ</translation>
 <translation id="6508261954199872201">යෙදුම්: <ph name="APP_NAME" /></translation>
@@ -5031,6 +5051,7 @@
 <translation id="6571178651832779742">ඕනෑම අනුපිටපත් පිටු සලකුණු පිරිසිදු කිරීමට, ඒවා ඔබගේ Google ගිණුමේ සුරකින්න</translation>
 <translation id="6571533309669248172">පෙළ හැඩ ගැන්වීම</translation>
 <translation id="6571772921213691236">පුරනය-වීමේ දත්ත සංස්කරණය කරන්න</translation>
+<translation id="657215700875716805">දිගු පෙළ පිටු ප්‍රධාන කරුණු බවට පත් කරයි</translation>
 <translation id="657229725818377235">භයානක වෙබ් අඩවි සහ බාගැනීම්වලට එරෙහිව වැඩිපුර ආරක්ෂණයක් ලබා ගන්න</translation>
 <translation id="6573096386450695060">සැමවිටම ඉඩ දෙන්න</translation>
 <translation id="657402800789773160">මෙම පිටුව නැවත පුරවන්න (&amp;R)</translation>
@@ -5102,6 +5123,7 @@
 <translation id="663569763553406962">අඩවියක් කියවිය හැකි හෝ වෙනස් කළ හැකි දිගු මොනවා දැයි බලන්න</translation>
 <translation id="6636258750460740634">ඉතිහාසය</translation>
 <translation id="6636623428211296678">පහත තවත් සැකසීම් ගවේෂණය කරන්න හෝ දැන් අවසන් කරන්න</translation>
+<translation id="6638255874883623697">Gemini Enterprise</translation>
 <translation id="6639405694338292402">නිපුණතා විශේෂාංගය දැනට අබල කර ඇත. ආරම්භ කිරීමට ඔබේ Chrome සැකසීම් යාවත්කාලීන කරන්න.</translation>
 <translation id="6639554308659482635">SQLite මතකය</translation>
 <translation id="6640268266988685324">ටැබය විවෘත කරන්න</translation>
@@ -5205,6 +5227,7 @@
 <translation id="6746834324024491643">ඔබේ සියලු ම උපාංගවල මුරපද සහ තවත් දේ ලබා ගැනීමට, <ph name="EMAIL" /> ලෙස පුරනය වන්න</translation>
 <translation id="6749077623962119521">අවසර යළි සකසන්නද?</translation>
 <translation id="6751344591405861699"><ph name="WINDOW_TITLE" /> (Incognito)</translation>
+<translation id="6754302065638000088">සෝදුපත් කියවීම</translation>
 <translation id="6754359471209693699">නව සෙවීම ආරම්භ කරන්න</translation>
 <translation id="6756882635793733911">ඔබේ තිරයේ ඇති ඕනෑම දෙයක් ගැන විමසන්න</translation>
 <translation id="6757615605516049275">කරුණාකර <ph name="TOKEN_NAME" /> අගුළු හරින්න.</translation>
@@ -5234,6 +5257,7 @@
 <translation id="6785779729084003225">Chrome හි Gemini විවෘත කිරීමට <ph name="FOCUS_TOGGLE_HOTKEY" /> භාවිතා කරන්න</translation>
 <translation id="67862343314499040">ජම්බූල</translation>
 <translation id="6786480815699355166">පරිවර්තනය කළ හැක්කේ සහාය දක්වන සජීවී සිරස්තල භාෂා පමණි</translation>
+<translation id="6786498102134843646">ප්‍රතිචාර <ph name="DOMAIN" /> විසින් කළමනාකරණය කරන ගොනු හෝ සේවාවන්හි පදනම් නොවනු ඇත</translation>
 <translation id="6786747875388722282">දිගු</translation>
 <translation id="6786804673213172567">ස්ථරය 3: ඉහළ</translation>
 <translation id="6787531944787756058"><ph name="USER_EMAIL" /> පරිශීලක නාමය සුරැකෙන්නේ මෙම උපාංගයට පමණි. විස්තර බලන්න</translation>
@@ -5309,6 +5333,7 @@
 <translation id="6853118789186721762">ඔබේ <ph name="DEVICE_TYPE" /> වෙත සිහිකැඳවීම යවන ලදි</translation>
 <translation id="6853767770825049629"><ph name="DROPDOWN_NAME" /> වසර</translation>
 <translation id="68541483639528434">වෙනත් ටැබ වසන්න</translation>
+<translation id="6855569790346583403"><ph name="MODEL_CATEGORY" /> මකන්න</translation>
 <translation id="6856348640027512653">අතථ්‍ය යථාර්ථ උපාංග හෝ දත්ත භාවිත කිරීමට ඉඩ නොදේ</translation>
 <translation id="6856607887871564638">ඔබේ ගිණුමේ ඔබේ මුරපද සහ තවත් දේ සුරැකීමට සහ භාවිතා කිරීමට කාර්යාල පැතිකඩක් පිහිටුවන්න</translation>
 <translation id="68601584151169673">&amp;සුරකින්න සහ බෙදා ගන්න</translation>
@@ -5395,6 +5420,7 @@
 <translation id="6941514251635934269">මෙම ලේඛනය ගැන විමසන්න</translation>
 <translation id="694168622559714949">ඔබගේ පරිපාලක වෙනස් කළ නොහැකි පෙරනිමි භාෂාවක් සකසා ඇත.</translation>
 <translation id="6941953303876950920">Gemini සමග බ්‍රවුස් කිරීම දිගටම කරගෙන යාමට නැවත දියත් කිරීම අවශ්‍ය වේ</translation>
+<translation id="6943803108751887058">වැසීමට Escape ඔබන්න</translation>
 <translation id="6944854424004126054">කවුළුව ප්‍රතිසාධනය කරන්න</translation>
 <translation id="6945221475159498467">තෝරන්න</translation>
 <translation id="694592694773692225">හරවා යැවීම මෙම පිටුවෙහි අවහිරයි.</translation>
@@ -5408,7 +5434,6 @@
 <translation id="6959882218873172284">POST ඉල්ලීම</translation>
 <translation id="6961327401577924850">අඩවි සාමාන්‍යයෙන් අඩු ශක්ති බීකනයක්, සෞඛ්‍ය හෝ යෝග්‍යතා හඹා යන්නෙක් හෝ ස්මාර්ට් ආලෝක බුබුලක් පිහිටුවීම හෝ සමමුහුර්ත කිරීම වැනි විශේෂාංග සඳහා බ්ලූටූත් උපාංග සඳහා සොයයි</translation>
 <translation id="6964239097707154771">ඔබට තවත් බොහෝ දේ කිරීමට උදවු වන Chrome සඳහා ඈඳුම් වේ</translation>
-<translation id="6964390816189577014">වීරයා</translation>
 <translation id="6964760285928603117">කණ්ඩායමෙන් ඉවත් කරන්න</translation>
 <translation id="6965382102122355670">හරි</translation>
 <translation id="6965607054907047032">පටිති අක්‍රියතාවය මත පදනම්ව මතකය නිදහස් කරන්න</translation>
@@ -5430,6 +5455,7 @@
 <translation id="6979440798594660689">නිහඬ කරන්න (පෙරනිමි)</translation>
 <translation id="6979557074007409812">ඔව්, මගේ දත්ත කාර්යාලයෙන් වෙන්ව තබා ගන්න</translation>
 <translation id="6979737339423435258">සියලු කාලය තුළ</translation>
+<translation id="6981951388037216929">ඔබේ තිරය බෙදා ගැනීමෙන් ඔබේ තිරයේ ඇති දේ ගැන ඕනෑම දෙයක් අසන්න.</translation>
 <translation id="6981982820502123353">ප්‍රවේශ්‍යතාව</translation>
 <translation id="698428203349952091">ඉඩ නොදෙන ලැයිස්තුවට වෙබ් අඩවිය එක් කරන්න</translation>
 <translation id="6985235333261347343">Microsoft Key Recovery Agent</translation>
@@ -5720,6 +5746,7 @@
 <translation id="7293774463163321848">සෙවීම් ඉතිහාසය, Gemini ඉතිහාසය, සහ මුරපද ඒවායේ කළමනාකරණ සැකසීම් තුළ මකා දැමිය හැක</translation>
 <translation id="7296503797589217366"><ph name="FOLDER_TITLE" /> ෆෝල්ඩරය තෝරන්න</translation>
 <translation id="7297228218361240128">ඔබ බලන පිටුවලින් Google Wallet වෙත තතු සුරකින්න</translation>
+<translation id="7297535265731442945">Gemini Enterprise යාවත්කාලීන කරන ලදි</translation>
 <translation id="7297726121602187087">තද කොළ</translation>
 <translation id="7298195798382681320">නිර්දේශිතයි</translation>
 <translation id="7299515639584427954">සහාය දක්වන සබැඳි සඳහා පෙරනිමි යෙදුම වෙනස් කරන්නද?</translation>
@@ -5741,6 +5768,7 @@
 <translation id="731827437403763009">AI නවෝත්පාදන</translation>
 <translation id="7319983568955948908">බෙදාගැනීම නවතන්න</translation>
 <translation id="7321545336522791733">සේවාදායකයට ළඟාවිය නොහැකිය</translation>
+<translation id="7321838786611890851">Gemini සමග ඔබේ අන්තර්ක්‍රියාවලට <ph name="DOMAIN" /> විසින් පිහිටුවන ලද ආරක්ෂාවන් නොතිබිය හැකි අතර, විවිධ දත්ත පෞද්ගලිකත්ව නියමයන් අදාළ විය හැක</translation>
 <translation id="7322515217754205362">අඩවි අවසර</translation>
 <translation id="7324020307732396723">භාෂා සැකසීම් විවෘත කරන්න</translation>
 <translation id="7325209047678309347">කඩදාසිය සිර විය</translation>
@@ -5763,6 +5791,7 @@
 <translation id="7341834142292923918">මෙම අඩවියට පිවිසීමට අවශ්‍යයි</translation>
 <translation id="7343372807593926528">ප්‍රතිපෝෂණ යැවීමට පෙර කරුණාකර ගැටලුව විස්තර කරන්න.</translation>
 <translation id="7344585835349671209">ඔබේ උපාංගයෙහි HTTPS/SSL සහතික කළමනාකරණය කරන්න</translation>
+<translation id="734576882396032500">ඔබ භාවිතා කරන සියලු භාෂා සඳහා එක් වරක් බාගැනීම්</translation>
 <translation id="7346909386216857016">හරි, තේරුම් ගත්තා!</translation>
 <translation id="7347751611463936647">මෙම දිගුව භාවිතයට, "<ph name="EXTENSION_KEYWORD" />" යොදා, ඊලඟට TAB, ඉන්පසු ඔබේ විධායන හෝ සෙවුම ලියන්න.</translation>
 <translation id="7347943691222276892"><ph name="SUBPAGE_TITLE" /> වෙතින් ඉවතට සංචලන වීමට ක්ලික් කරන්න.</translation>
@@ -6036,6 +6065,7 @@
 <translation id="7653354650639364202">{0,plural, =1{හුදකලා කවුළුව වසන්න}one{හුදකලා කවුළු වසන්න (කවුළු #)}other{හුදකලා කවුළු වසන්න (කවුළු #)}}</translation>
 <translation id="7654941827281939388">මෙම ගිණුම මෙම පරිගණකයේ දැනටමත් භාවිතා වෙමින් පවතී.</translation>
 <translation id="7655411746932645568">අඩවි අනුක්‍රමික තොටවල් වෙත සම්බන්ධ වීමට ඉල්ලිය හැකිය</translation>
+<translation id="7656674791025857763"><ph name="ASSISTANT_NAME" /> භාවිතා කිරීමට පුරන්න</translation>
 <translation id="7657090467145778067">කුඩා ඉතුරුම්</translation>
 <translation id="7657218410916651670"><ph name="BEGIN_LINK_GOOGLE" />ක්‍රියාකාරකම්වල වෙනත් ආකාර<ph name="END_LINK_GOOGLE" /> ඔබ පුරන විට ඔබගේ Google ගිණුමේ සුරැකිය හැකිය. ඔබට ඕනෑම වේලාවක ඒවා මැකිය හැකිය.</translation>
 <translation id="7658239707568436148">අවලංගු කරන්න</translation>
@@ -6161,6 +6191,7 @@
 <translation id="7793098747275782155">තද නිල්</translation>
 <translation id="7798504574384119986">වෙබ් අවසර බලන්න</translation>
 <translation id="7798559336183476274"><ph name="BUTTON_TITLE" /> සඳහා තවත් ක්‍රියා</translation>
+<translation id="7798702742851934390">ඔබේ පෙළ නැවත ලිවීමෙන් තොරව නිවැරදි කිරීම් පමණක් යෝජනා කරයි</translation>
 <translation id="7798844538707273832"><ph name="PERMISSION" /> ස්වයංක්‍රියව අවහිර කර ඇත</translation>
 <translation id="7800518121066352902">වාමාවර්ථව කරකරවන්න (&amp;o)</translation>
 <translation id="780254490276923052">ස්ථරය 2: MID</translation>
@@ -6168,7 +6199,6 @@
 <translation id="7804072833593604762">ටැබය වසන ලදි</translation>
 <translation id="7805768142964895445">තත්වය</translation>
 <translation id="7805906048382884326">ඉඟිය වසන්න</translation>
-<translation id="7806659658565827531">ප්‍රධාන නෝඩය අනුසටහන් කරන්න</translation>
 <translation id="7807711621188256451">ඔබේ කැමරාව වෙත පිවිසීමට <ph name="HOST" /> හට ඉඩ දෙන්න</translation>
 <translation id="7810202088502699111">මෙම පිටුව මත පොප්-අප් බාධාවිය.</translation>
 <translation id="7810951505946824824">Chrome සෑදීමට හැකි වූයේ Chromium විවෘත මූලාශ්‍ර ව්‍යාපෘතිය සහ වෙනත් <ph name="BEGIN_HIGHLIGHT" />විවෘත මූලාශ්‍ර<ph name="END_HIGHLIGHT" /> මෘදුකාංග මගිනි.</translation>
@@ -6247,13 +6277,13 @@
 <translation id="7904492297081735975">&amp;පිටුසන් පාලකය විවෘත කරන්න</translation>
 <translation id="7907312522152480478">ඔබේ අනෙකුත් උපාංගවලින් ඔබේ පටිති ලබා ගැනීමට, ඒ ඔබ බව සත්‍යාපනය කර ඔබේ ඉතිහාසය සහ පටිති සමමුහුර්ත කරන්න. ඔබට සැකසීම් තුළ ඕනෑම වේලාවකට සමමුහූර්ත කිරීම නැවැත්විය හැක. Google ඔබේ ඉතිහාසය මත පදනම්ව සෙවීම් සහ අනෙකුත් සේවාවන් පෞද්ගලීකරණය කිරීමට ඉඩ ඇත.</translation>
 <translation id="7907837847548254634">නාභිගත වස්තුවට ඉක්මන් උද්දීපනයක් පෙන්වන්න</translation>
+<translation id="7908205867885088429">සැකසීම් පෙරනිමියට ප්‍රතිසාධනය කිරීම ගැන තව දැන ගන්න</translation>
 <translation id="7908835530772972485">ඔබ සියලු කවුළු වසා දැමූ විට දත්ත මකන්න</translation>
 <translation id="7909324225945368569">ඔබගේ පැතිකඩ යළි නම් කරන්න</translation>
 <translation id="7909969815743704077">අප්‍රකටව බාගන්නා ලදී</translation>
 <translation id="7910768399700579500">&amp;නව ෆෝල්ඩරය</translation>
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7913805372428124107"><ph name="DEVICE" /> වෙතින් ඔබේ පටිති ලබා ගැනීමට, පුරනය වී ඉතිහාසය සමමුහුර්ත කරන්න. ඔබේ සියලු උපාංගවල ඔබේ මුරපද සහ තවත් දේ ඔබට ලැබෙනු ඇත. ඔබට සැකසීම් තුළ ඕනෑම වේලාවකට සමමුහුර්ත කිරීම නැවැත්විය හැක. Google ඔබේ ඉතිහාසය මත පදනම්ව සෙවීම් සහ අනෙකුත් සේවාවන් පෞද්ගලීකරණය කිරීමට ඉඩ ඇත.</translation>
-<translation id="7915478442339169507">වෙබ් අඩවි ප්‍රවේශයට ඉඩ දෙන්න</translation>
 <translation id="7918928051723770926">කාර්යය සම්පූර්ණයි</translation>
 <translation id="7919123827536834358">මෙම භාෂා ස්වයංක්‍රියව පරිවර්තනය කරන්න</translation>
 <translation id="7920363873148656176"><ph name="ORIGIN" /> හට <ph name="FILENAME" /> බැලිය හැක</translation>
@@ -6318,6 +6348,7 @@
 <translation id="7974713334845253259">පෙරනිමි වර්ණය</translation>
 <translation id="7977029776654598145">භාවිතා කරන විට</translation>
 <translation id="7978100757563451333">වඩාත් අදාළ පිළිතුරු සඳහා පටිති බෙදා ගනු ලැබේ. Google බෙදා ගත් පටිතිවල අන්තර්ගතය සහ URL භාවිතා කරයි. ඔබේ වත්මන් පටිත්ත නව කතාබස්වල බෙදා ගනු ලැබේ. ඔබට මෙම සැකසීම ඕනෑම වේලාවක වෙනස් කළ හැක.</translation>
+<translation id="7978324202327430335">සජීවී ශ්‍රව්‍ය පිටපත් කිරීමට සහාය දක්වන වෙබ් අඩවිවල ක්‍රියා කරයි</translation>
 <translation id="7978412674231730200">පුද්ගලික යතුර</translation>
 <translation id="7978450511781612192">මෙය ඔබව ඔබේ Google ගිණුම්වලින් වරනු ඇත. ඔබගේ පිටුසන්, ඉතිහාසය, මුරපද සහ තවත් දේ තව දුරටත් සමමුහුර්ත නොවනු ඇත.</translation>
 <translation id="7980066177668669492">Base64 සංකේතිත ASCII, බහු සහතික</translation>
@@ -6394,7 +6425,6 @@
 <translation id="8045752459073395242">රැකියා ස්ථානයේ උත්පාදක AI භාවිතා කිරීම ගැන තව දැන ගන්න</translation>
 <translation id="8045923671629973368">යෙදුම් ID හෝ වෙබ් අලෙවිසැල් URL ඇතුළු කරන්න</translation>
 <translation id="804786196054284061">අවසන් පරිශීලක වරපත් ගිවිසුම</translation>
-<translation id="8048596485169033655">ප්‍රධාන නෝඩ් අනුසටහන් ගොනු බාගනිමින්… <ph name="PERCENT" />%</translation>
 <translation id="8048977114738515028">මෙම පැතිකඩ වෙත කෙලින්ම පිවිසීමට ඔබගේ උපාංගයේ ඩෙස්ක්ටොප් කෙටි මඟක් තනන්න</translation>
 <translation id="8049122382261047457">Google Lens සමගින් ඕනෑම රූපයක් සොයන්න</translation>
 <translation id="8050038245906040378">Microsoft වානිජ්‍ය කේත සන්කිරීම</translation>
@@ -6413,7 +6443,6 @@
 <translation id="8061244502316511332">මෙම පටිත්ත ඔබේ මයික්‍රෆෝනය භාවිතා කරයි</translation>
 <translation id="8061464966246066292">අධිවිභේදනය</translation>
 <translation id="8062844841289846053">{COUNT,plural, =1{1 කඩදාසි කොළයක්}one{කඩදාසි කොළ {COUNT} ක්}other{කඩදාසි කොළ {COUNT} ක්}}</translation>
-<translation id="8063235345342641131">පෙරනිමි කොළ නියුරුව</translation>
 <translation id="8071432093239591881">රූපයක් ලෙස මුද්‍රණය කරන්න</translation>
 <translation id="8075044377771022666">පාදකය</translation>
 <translation id="8076835018653442223">ඔබේ උපාංගයේ ස්ථානීය ගොනුවලට ප්‍රවේශය ඔබේ පරිපාලක අබල කර ඇත</translation>
@@ -6464,7 +6493,6 @@
 <translation id="8118860139461251237">‍ඔබේ බාගැනීම් කළමණාකරණය කරන්න</translation>
 <translation id="8121537075864592453">පූර්ණ තිරය අබල කර ඇත</translation>
 <translation id="8123087650856503231">ඔබේ මුරපද, පිටුසන් සහ තවත් දේ උපස්ථ කරන්න, එවිට ඔබට ඒවා ඔබේ සියලු උපාංගවලින් පහසුවෙන් ලබා ගත හැක</translation>
-<translation id="81238879832906896">කහ සහ සුදු මල</translation>
 <translation id="8123975449645947908">පසුපසට අනුචලන කරන්න</translation>
 <translation id="8125651784723647184">මුරපද බෙදා ගැනීම ඔබේ පරිපාලක විසින් කළමනාකරණය කරනු ලැබේ</translation>
 <translation id="8126498026310640675"><ph name="DEVICE" /> වෙතින් ඔබේ ඉතිහාසය ලබා ගැනීමට, පුරනය වී ඔබේ ඉතිහාසය සහ පටිති <ph name="EMAIL" /> වෙත සමමුහුර්ත කරන්න. ඔබේ සියලු උපාංගවල ඔබේ පිටුසන් සහ තවත් දේ ඔබට ලැබෙනු ඇත. ඔබට සැකසීම් තුළ ඕනෑම වේලාවකට සමමුහුර්ත කිරීම නැවැත්විය හැක. Google ඔබේ ඉතිහාසය මත පදනම්ව සෙවීම් සහ අනෙකුත් සේවාවන් පෞද්ගලීකරණය කිරීමට ඉඩ ඇත.</translation>
@@ -6641,6 +6669,7 @@
 <translation id="8323317289166663449">ඔබගේ පරිගණකයේ සහ සියලු වෙබ් අඩවිවල ඔබගේ සියලු දත්ත කියවන්න සහ වෙනස් කරන්න</translation>
 <translation id="8323518750352551353">වෙනම බ්‍රවුස් කරන්න ද?</translation>
 <translation id="8323744572398547859">ඔබේ අනෙකුත් උපාංගවලින් ඔබේ පටිගත කිරීම ලබා ගැනීමට, පුරනය වී ඉතිහාසය සමමුහුර්ත කරන්න. ඔබේ සියලු උපාංගවල ඔබේ මුරපද සහ තවත් දේ ඔබට ලැබෙනු ඇත. ඔබට සැකසීම් තුළ ඕනෑම වේලාවකට සමමුහූර්ත කිරීම නැවැත්විය හැක. Google ඔබේ ඉතිහාසය මත පදනම්ව සෙවීම් සහ අනෙකුත් සේවාවන් පෞද්ගලීකරණය කිරීමට ඉඩ ඇත.</translation>
+<translation id="8324035203198677529">ඔබේ සංවිධානය Chrome හි Gemini Enterprise ක්‍රියාවිරහිත කර ඇත. ඔබට Chrome හි Gemini භාවිතා කිරීම දිගටම කරගෙන යා හැක, නමුත් එය තවදුරටත් ඔබේ සංවිධානය විසින් කළමනාකරණය කරන තොරතුරු සොයා නොගනී හෝ යොමු නොකරයි. ඔබේ කතාබස් ඉතිහාසය ගෙන නොයනු ඇත.</translation>
 <translation id="8325413836429495820">ඔබගේ පසුරු පුවරුව බැලීමට ඉඩ නොදේ</translation>
 <translation id="8326478304147373412">PKCS #7, සහතික දාමය</translation>
 <translation id="8327386430364625757">ගණිතමය ෆොන්ට</translation>
@@ -6847,6 +6876,7 @@
 <translation id="8551388862522347954">වරපත්</translation>
 <translation id="8552102814346875916">"මෙම අඩවි සැම විටම සක්‍රියව තබා ගන්න" ලැයිස්තුවට සුරකින්න</translation>
 <translation id="8552947739661397736">කාර්යය භාර ගන්න, Gemini දැනට පාලනය කර ඇත</translation>
+<translation id="8555042096950728024">නැවත සකස් කිරීමට ඇදගෙන යන්න හෝ ඊතල යතුරු භාවිතා කරන්න</translation>
 <translation id="8555069853078399592"><ph name="ACTION_TOOLTIP" /> - දිගහරිනලද අන්තර්ගතය පෙන්වා ඇත</translation>
 <translation id="8557022314818157177">ඔබේ ඇඟිලි සලකුණ ග්‍රහණ කරන තෙක් ඔබේ ආරක්‍ෂක යතුර ස්පර්ශ කරමින් සිටින්න</translation>
 <translation id="8557100046150195444">ඉදිරියට යාමට ස්පර්ශ හැඳුනුම</translation>
@@ -6939,6 +6969,7 @@
 <translation id="8651806635673244884">ඕනෑම පටිත්තක් දකුණු-ක්ලික් කර “පටිති තිරස් අතට පෙන්වන්න” තේරීමෙන් ඔබට ඔබේ පටිති නැවත ඉහළට ගෙන යා හැක</translation>
 <translation id="8652400352452647993">ඇසුරුම් දිගු දෝෂය</translation>
 <translation id="8654151524613148204">කණගාටුයි. මෙම ගොනුව ඔබේ පරිගණකයෙන් පාලනය කිරීම සඳහා විශාල වැඩිය.</translation>
+<translation id="8654872240409864765">ඔබේ සංවිධානය Chrome හි Gemini Enterprise පිහිටුවා ඇත. ඔබ බ්‍රවුස් කරන විට ඕනෑම දෙයක් ගැන Gemini වෙතින් අසන්න, සහ ඔබේ සංවිධානය පුරා ඇති ගොනු සහ සේවාවන්හි පදනම් වූ පිළිතුරු ලබා ගන්න.</translation>
 <translation id="8657393004602556571">ඔබට ප්‍රතිපෝෂණය ඉවත ලෑමට අවශ්‍යද?</translation>
 <translation id="865857184419171576">සිරස්තල පරිවර්තනය කරන්නේ</translation>
 <translation id="865936634714975126">පිටු පැටවීම මත වර්ග තේරීමට URL තුළ විමසුම් පරාමිතියක් එක් කරන්න. උදාහරණය: chrome://device-log/?types=Bluetooth,USB</translation>
@@ -7102,6 +7133,7 @@
 <translation id="8813937837706331325">මධ්‍යම ඉතුරුම්</translation>
 <translation id="8815742860876889867">හුදකලා කවුළුවක සබැඳිය විවෘත කරන්න</translation>
 <translation id="881799181680267069">අනෙක් ඒවා සඟවන්න</translation>
+<translation id="8820301999480837183"><ph name="GROUP_NAME" /> සමූහය කෙරෙහි අවධානය යොමු කර ඇත</translation>
 <translation id="8820817407110198400">පිටුසන්</translation>
 <translation id="8821206216942230957">ඔබේ ගිණුමට Chrome තුළ Gemini වෙත ප්‍රවේශය නැත</translation>
 <translation id="8823514049557262177">සබැඳි පෙළ පිටපත් කරන්න</translation>
@@ -7118,7 +7150,6 @@
 <translation id="8837072669197607689">හුදකලා ප්‍රකාරයේ ඉඩ දෙන්න</translation>
 <translation id="8837573527470979311">පහළ දසුන සමඟ හුවමාරු කරන්න</translation>
 <translation id="8838601485495657486">පාරාන්ධ</translation>
-<translation id="8838770651474809439">හැම්බර්ගර්</translation>
 <translation id="883924185304953854">රූපය අනුව සොයන්න</translation>
 <translation id="8839975272851327869">{ITEM_COUNT,plural, =1{1 අයිතමයක් මෙම උපාංගයට පමණක් සුරකින ලදි. එය ඔබේ අනෙකුත් උපාංගවල භාවිතා කිරීම සඳහා, එය ඔබේ Google ගිණුමේ සුරකින්න. මෙමගින් ඕනෑම අනුපතක් ද පිරිසිදු කරනු ඇත.}one{අයිතම {ITEM_COUNT}ක් සුරැකෙන්නේ මෙම උපාංගයට පමණි. ඒවා ඔබේ අනෙකුත් උපාංගවල භාවිතා කිරීම සඳහා, ඒවා ඔබේ Google ගිණුමේ සුරකින්න. මෙමගින් ඕනෑම අනුපතක් ද පිරිසිදු කරනු ඇත.}other{අයිතම {ITEM_COUNT}ක් සුරැකෙන්නේ මෙම උපාංගයට පමණි. ඒවා ඔබේ අනෙකුත් උපාංගවල භාවිතා කිරීම සඳහා, ඒවා ඔබේ Google ගිණුමේ සුරකින්න. මෙමගින් ඕනෑම අනුපතක් ද පිරිසිදු කරනු ඇත.}}</translation>
 <translation id="8841843049738266382">සුදු ලැයිස්තුගත පරිශීලකයන් කියවන්න සහ වෙනස් කරන්න</translation>
@@ -7142,6 +7173,7 @@
 <translation id="8863753581171631212">සබැඳිය නව <ph name="APP" /> තුළ විවෘත කරන්න</translation>
 <translation id="8864055848767439877"><ph name="APP_NAME" /> වෙත <ph name="TAB_NAME" /> බෙදා ගැනේ</translation>
 <translation id="8864104359314908853">ඔබේ මුරපදය සුරකින ලදි</translation>
+<translation id="8865924457197342642">Gemini Enterprise තවදුරටත් ලබා ගත නොහැක</translation>
 <translation id="8866424952450451412">මේ මගින් බලගැන්වෙන ඔබේ අභිරුචි කාර්ය ප්‍රවාහ කළමනාකරණය කරන්න</translation>
 <translation id="8867102760244540173">ටැබ සොයන්න...</translation>
 <translation id="8867568208303837180">යැවේ...</translation>
@@ -7354,6 +7386,7 @@
 <translation id="9096776523567481218">ස්ථානීයව ස්ථාපනය කර නැත</translation>
 <translation id="9099383880226822604">වැසි වනාන්තරය</translation>
 <translation id="9100765901046053179">උසස් සැකසුම්</translation>
+<translation id="9100928301185810363">නම් නොකළ සමූහය කෙරෙහි අවධානය යොමු කර ඇත - <ph name="GROUP_CONTENTS" /></translation>
 <translation id="9103341231213089378">විකාශය කිරීමට, Chrome වෙත මෙහි ප්‍රවේශය දෙන්න: <ph name="IDS_MEDIA_ROUTER_LOCAL_DISCOVERY_PERMISSION_REJECTED_LINK" /> &gt; ස්ථානික ජාලය &gt; Chrome</translation>
 <translation id="9103868373786083162">ආපසු යාමට ඔබන්න, ඉතිහාසය බැලීමට සන්දර්භ මෙනුව</translation>
 <translation id="9107096627210171112">ප&amp;රිවර්තනය කරන්න...</translation>
@@ -7403,6 +7436,7 @@
 <translation id="9154194610265714752">යාවත්කාලීන කෙරිණි</translation>
 <translation id="9155344700756733162">වර්ණය නොතෝරන්න</translation>
 <translation id="9155515662479003830">ඔබට සැම විට ම සැකසීම් තුළ සම්භාව්‍ය විලාසයට ආපසු යා හැක</translation>
+<translation id="9157129135366432684">උපාංගයේ AI එක් කර නැත</translation>
 <translation id="9157915340203975005">මුද්‍රණ යන්ත්‍ර දොර විවෘතයි</translation>
 <translation id="9165856803582999927">ඔබට තැනීමට අවශ්‍ය උපාංගයේ ඇති කැමරාව සමග මෙම QR කේතය ස්කෑන් කර <ph name="APP_NAME" /> සඳහා ඔබේ මුරයතුර සුරැකීම</translation>
 <translation id="916607977885256133">පින්තූරය තුළ පින්තූරය</translation>
@@ -7431,7 +7465,6 @@
 <translation id="9207434080086272167">සූර්යාලෝකය සහිත</translation>
 <translation id="9207990187617864000">කෘත්‍රිම, බුද්ධිය, ලිවීම, ආධාර, සහයක, සෙවීම, සහායක, කතාබස්, විමසුම, ප්‍රේරකය, Gemini, AI</translation>
 <translation id="9212565256020141627">Gemini සමග රූපය බෙදා ගැනීමට නොහැකි විය. නැවත උත්සාහ කරන්න හෝ වෙනත් රූපයක් උත්සාහ කරන්න.</translation>
-<translation id="9214695392875603905">කප් කේක්</translation>
 <translation id="9215293857209265904">"<ph name="EXTENSION_NAME" />" එක්කරන ලදී</translation>
 <translation id="9218430445555521422">පෙරනිමි ලෙස සකසන්න</translation>
 <translation id="9218842937876577955"><ph name="APP_NAME" /> (සහාය නොදක්වන යෙදුම)</translation>

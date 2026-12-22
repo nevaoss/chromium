@@ -2733,6 +2733,44 @@ _BANNED_CPP_FUNCTIONS: Sequence[BanRule] = (
         treat_as_error=True,
         excluded_paths=(r'^ui/views/view\.(h|cc)$',),
     ),
+    # The old `base::Value` string getters. `Value::GetString()` is not listed:
+    # `base::Version::GetString()` and many other classes match the same
+    # pattern.
+    BanRule(
+        pattern=r'/(\.|->)FindString(ByDottedPath)?\(',
+        explanation=(
+            'base::DictValue::FindString() and FindStringByDottedPath() are',
+            'being replaced by FindStr() and FindStrByDottedPath(), which',
+            'return std::optional<std::string_view> (crbug.com/590146036).',
+        ),
+        treat_as_error=False,
+        excluded_paths=(
+            _THIRD_PARTY_EXCEPT_BLINK,
+            # `web::ScriptMessageDictValue` has a `FindString()` too.
+            r'^ios/web/js_messaging/',
+            r'^ios/.*java_script.*_feature\.mm$',
+        ),
+    ),
+    BanRule(
+        pattern=r'/(\.|->)GetIfString\(',
+        explanation=(
+            'base::Value::GetIfString() is being replaced by GetIfStr(), which',
+            'returns std::optional<std::string_view> (crbug.com/590146036).',
+        ),
+        treat_as_error=False,
+        excluded_paths=(
+            _THIRD_PARTY_EXCEPT_BLINK,
+            # `net::structured_headers::Item` has a `GetIfString()` too.
+            r'^chrome/browser/signin/bound_session_credentials/',
+            r'^content/browser/web_package/',
+            r'^content/browser/webid/',
+            r'^net/device_bound_sessions/.*_param\.cc$',
+            r'^net/http/',
+            r'^net/reporting/reporting_header_parser\.cc$',
+            r'^services/network/',
+            r'^third_party/blink/',
+        ),
+    ),
 )
 
 _DEPRECATED_SYNC_CONSENT_FUNCTION_WARNING = (
@@ -2900,7 +2938,6 @@ _GENERIC_PYDEPS_FILES = [
     'build/android/gyp/aidl.pydeps',
     'build/android/gyp/apkbuilder.pydeps',
     'build/android/gyp/assert_static_initializers.pydeps',
-    'build/android/gyp/binary_baseline_profile.pydeps',
     'build/android/gyp/bytecode_rewriter.pydeps',
     'build/android/gyp/check_flag_expectations.pydeps',
     'build/android/gyp/check_for_missing_direct_deps.pydeps',
@@ -8851,8 +8888,7 @@ def CheckStrings(input_api, output_api):
     if icu_syntax_errors:
         results.append(
             output_api.PresubmitPromptWarning(
-                'ICU syntax errors were found in the following strings (problems or '
-                'feedback? Contact rainhard@chromium.org):',
+                'ICU syntax errors were found in the following strings:',
                 items=icu_syntax_errors,
             )
         )

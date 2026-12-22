@@ -271,7 +271,6 @@ chromium_luci.configure_targets(
             "legacy_gpu_webgl_conformance_shards": True,
             "legacy_gpu_webgl2_conformance_shards": True,
             "linux_gpu_high_tier_ai_wpt_dimensions": True,
-            "linux_gpu_high_tier_gemma4_ai_wpt_dimensions": targets.IGNORE_UNUSED,
             "long_skylab_timeout": True,
             "mac_default_arm64": True,
             "mac_15_x64": True,
@@ -552,10 +551,10 @@ exec("@chromium-targets//declarations.star")
 
 exec("//notifiers.star")
 
-exec("//subprojects/build/subproject.star")
 exec("//subprojects/chrome/subproject.star")
 exec("//subprojects/chromium/subproject.star")
 exec("//subprojects/infra/subproject.star")
+branches.exec("//subprojects/build/subproject.star")
 branches.exec("//subprojects/codesearch/subproject.star")
 branches.exec("//subprojects/findit/subproject.star")
 branches.exec("//subprojects/flakiness/subproject.star")

@@ -103,10 +103,6 @@ chromium-metrics-reviews@google.com.
   <variant name="IPH_AutofillAmbientAutofillSpiiDisclaimer"
       summary="educating users about verifying sensitive personal context
                suggestions filled via Ambient Autofill"/>
-  <variant name="IPH_AutofillAtMemory"
-      summary="message shown when users copy/paste a value from another tab
-               educating them that they can use the Autofill AtMemory feature
-               instead"/>
   <variant name="IPH_AutofillBnplAffirmOrZipSuggestion"
       summary="message shown when users see the Autofill BNPL chip to educate
                users that they can now pay over time using Affirm or Zip."/>
@@ -236,6 +232,9 @@ chromium-metrics-reviews@google.com.
   <variant name="IPH_DefaultBrowserPromoSettingCard"
       summary="Default browser promo in Chrome settings"/>
   <variant name="IPH_DefaultSiteView" summary="default site view info on iOS"/>
+  <variant name="IPH_DelightDinoBookmark"
+      summary="prompting users to bookmark chrome://dino after offline game
+               over"/>
   <variant name="IPH_DesktopCustomizeChromeAutoOpen"
       summary="Customize Chrome Auto Open"/>
   <variant name="IPH_DesktopCustomizeChromeExperiment"
@@ -367,7 +366,6 @@ chromium-metrics-reviews@google.com.
       summary="encourages users to turn on high efficiency mode"/>
   <variant name="IPH_HomeCustomizationMenu"
       summary="Home customization menu entrypoint on the NTP"/>
-  <variant name="IPH_IdentityDisc" summary="Identity Disc"/>
   <variant name="IPH_IncognitoIndicatorCloseAllWindows"
       summary="educate users that they can close all Incognito windows by
                tapping the Incognito indicator"/>

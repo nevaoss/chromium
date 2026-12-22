@@ -11,6 +11,7 @@ import static org.chromium.base.ui.KeyboardUtils.SHIFT;
 
 import android.content.Context;
 import android.content.res.Resources;
+import android.util.SparseArray;
 import android.view.KeyEvent;
 import android.view.KeyboardShortcutGroup;
 import android.view.KeyboardShortcutInfo;
@@ -120,7 +121,7 @@ public class KeyboardShortcuts {
         KeyboardShortcutsSemanticMeaning.BOOKMARK_PAGE,
         KeyboardShortcutsSemanticMeaning.BOOKMARK_ALL_TABS,
         KeyboardShortcutsSemanticMeaning.TOGGLE_BOOKMARK_BAR,
-        KeyboardShortcutsSemanticMeaning.NOT_IMPLEMENTED_TOGGLE_IMMERSIVE,
+        KeyboardShortcutsSemanticMeaning.TOGGLE_IMMERSIVE,
         KeyboardShortcutsSemanticMeaning.NOT_IMPLEMENTED_EXIT_IMMERSIVE,
         KeyboardShortcutsSemanticMeaning.DEV_TOOLS,
         KeyboardShortcutsSemanticMeaning.DEV_TOOLS_CONSOLE,
@@ -151,8 +152,7 @@ public class KeyboardShortcuts {
         // KeyboardShortcutsSemanticMeaning.ZOOM_OUT_LEGACY,
         KeyboardShortcutsSemanticMeaning.FOCUS_APP_MENU_BUTTON,
         KeyboardShortcutsSemanticMeaning.OPEN_FILE,
-        KeyboardShortcutsSemanticMeaning.TOGGLE_VERTICAL_TABS_COLLAPSE,
-        KeyboardShortcutsSemanticMeaning.MAX_VALUE
+        KeyboardShortcutsSemanticMeaning.TOGGLE_VERTICAL_TABS_COLLAPSE
     })
     @Retention(RetentionPolicy.SOURCE)
     public @interface KeyboardShortcutsSemanticMeaning {
@@ -211,7 +211,7 @@ public class KeyboardShortcuts {
         int TOGGLE_BOOKMARK_BAR = 35;
 
         // Fullscreen.
-        int NOT_IMPLEMENTED_TOGGLE_IMMERSIVE = 36;
+        int TOGGLE_IMMERSIVE = 36;
         int NOT_IMPLEMENTED_EXIT_IMMERSIVE = 37;
 
         // Developer tools.
@@ -275,8 +275,8 @@ public class KeyboardShortcuts {
         // Toggle vertical tabs collapse state.
         int TOGGLE_VERTICAL_TABS_COLLAPSE = 69;
 
-        // Max value.
-        int MAX_VALUE = 69;
+        // Number of entries.
+        int NUM_ENTRIES = 70;
     }
 
     // LINT.ThenChange(//tools/metrics/histograms/metadata/accessibility/enums.xml:KeyboardShortcutsSemanticMeaning, //tools/metrics/histograms/metadata/accessibility/histograms.xml:KeyboardShortcutsSemanticMeaning)
@@ -289,6 +289,16 @@ public class KeyboardShortcuts {
         }
 
         return KeyboardShortcutsSemanticMeaning.UNKNOWN;
+    }
+
+    private static void recordKeyboardShortcutUma(
+            @KeyboardShortcutsSemanticMeaning int semanticMeaning) {
+        RecordHistogram.recordEnumeratedHistogram(
+                AccessibilityState.isKnownScreenReaderEnabled()
+                        ? "Accessibility.Android.KeyboardShortcut.ScreenReaderRunning8"
+                        : "Accessibility.Android.KeyboardShortcut.NoScreenReader8",
+                semanticMeaning,
+                KeyboardShortcutsSemanticMeaning.NUM_ENTRIES);
     }
 
     /**
@@ -425,6 +435,7 @@ public class KeyboardShortcuts {
 
     // Adds all shortcuts to KEYBOARD_SHORTCUT_DEFINITION_MAP to be referenced by
     // createShortcutGroup() and KEYBOARD_SHORTCUT_SEMANTIC_MAP to be referenced by onKeyDown().
+    // LINT.IfChange(KeyboardShortcutsHelperDefinitions)
     static {
         // Tab control shortcuts (keyboard_shortcut_tab_group_header).
         new KeyboardShortcutDefinition(
@@ -642,6 +653,12 @@ public class KeyboardShortcuts {
                 new KeyCombo(KeyEvent.KEYCODE_F7, NO_MODIFIER),
                 R.string.keyboard_shortcut_toggle_caret_browsing,
                 R.string.keyboard_shortcut_chrome_feature_group_header);
+        // TODO(crbug.com/552592933): Register F11 in createShortcutGroup() and
+        // createUnifiedShortcutGroup() behind sAndroidZoomImmersive so it appears in the Android
+        // keyboard shortcuts helper sheet.
+        new KeyboardShortcutDefinition(
+                KeyboardShortcutsSemanticMeaning.TOGGLE_IMMERSIVE,
+                new KeyCombo(KeyEvent.KEYCODE_F11, NO_MODIFIER));
 
         // History shortcuts
         new KeyboardShortcutDefinition(
@@ -822,10 +839,6 @@ public class KeyboardShortcuts {
         new KeyboardShortcutDefinition(
                 KeyboardShortcutsSemanticMeaning.BOOKMARK_ALL_TABS,
                 new KeyCombo(KeyEvent.KEYCODE_D, KeyEvent.META_CTRL_ON | KeyEvent.META_SHIFT_ON));
-        // TODO(crbug.com/402775002): Allow long press on Esc.
-        new KeyboardShortcutDefinition(
-                KeyboardShortcutsSemanticMeaning.NOT_IMPLEMENTED_TOGGLE_IMMERSIVE,
-                new KeyCombo(KeyEvent.KEYCODE_F11, NO_MODIFIER));
         new KeyboardShortcutDefinition(
                 KeyboardShortcutsSemanticMeaning.NOT_IMPLEMENTED_DEV_TOOLS_TOGGLE,
                 new KeyCombo(KeyEvent.KEYCODE_F12, NO_MODIFIER));
@@ -842,6 +855,8 @@ public class KeyboardShortcuts {
                 KeyboardShortcutsSemanticMeaning.OPEN_FILE,
                 new KeyCombo(KeyEvent.KEYCODE_O, KeyEvent.META_CTRL_ON));
     }
+
+    // LINT.ThenChange(:KeyboardShortcutsHelperUnified)
 
     /**
      * This should be called from the Activity's dispatchKeyEvent() to handle keyboard shortcuts.
@@ -960,6 +975,27 @@ public class KeyboardShortcuts {
                     return false;
                 }
                 break;
+            case KeyEvent.KEYCODE_F11:
+                // Instead of immediately consuming F11, let it fall through to the webpage for
+                // these cases.
+                if (UiAndroidFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()
+                        || !ChromeFeatureList.sAndroidZoomImmersive.isEnabled()
+                        || fullscreenManager == null
+                        || !fullscreenManager.getPersistentFullscreenMode()
+                        || KeyboardUtils.getMetaState(event) != NO_MODIFIER) {
+                    break;
+                }
+
+                // Safeguard: Only fire the toggle on first key-down.
+                if (event.getAction() != KeyEvent.ACTION_DOWN || event.getRepeatCount() != 0) {
+                    return true;
+                }
+                if (menuOrKeyboardActionController.onMenuOrKeyboardAction(
+                        R.id.fullscreen_button, /* fromMenu= */ false)) {
+                    recordKeyboardShortcutUma(KeyboardShortcutsSemanticMeaning.TOGGLE_IMMERSIVE);
+                    return true;
+                }
+                break;
         }
 
         return null;
@@ -979,6 +1015,11 @@ public class KeyboardShortcuts {
      * @return a list of shortcuts organized into groups.
      */
     public static List<KeyboardShortcutGroup> createShortcutGroup(Context context) {
+        if (UiAndroidFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()) {
+            return createUnifiedShortcutGroup(context);
+        }
+
+        // LINT.IfChange(KeyboardShortcutsHelperLegacy)
         LinkedHashMap<Integer, KeyboardShortcutGroup> shortcutGroupsById = new LinkedHashMap<>();
         for (KeyboardShortcutDefinition shortcutDefinition :
                 KEYBOARD_SHORTCUT_DEFINITION_MAP.values()) {
@@ -1078,8 +1119,141 @@ public class KeyboardShortcuts {
                     KeyEvent.KEYCODE_ESCAPE,
                     KeyEvent.META_CTRL_ON);
         }
+        // LINT.ThenChange(:KeyboardShortcutsHelperUnified)
         return new ArrayList<>(shortcutGroupsById.values());
     }
+
+    // LINT.IfChange(KeyboardShortcutsHelperUnified)
+    private static List<KeyboardShortcutGroup> createUnifiedShortcutGroup(Context context) {
+        ShortcutGroupBuilder builder = new ShortcutGroupBuilder(context);
+        KeyboardShortcutGroup tabs =
+                builder.startGroup(R.string.keyboard_shortcut_tab_group_header);
+        builder.add(tabs, R.string.keyboard_shortcut_open_new_window, ChromeCommandIds.NEW_WINDOW);
+        builder.add(tabs, R.string.keyboard_shortcut_close_window, ChromeCommandIds.CLOSE_WINDOW);
+        builder.add(tabs, R.string.keyboard_shortcut_quit_chrome, ChromeCommandIds.EXIT);
+        builder.add(tabs, R.string.keyboard_shortcut_open_new_tab, ChromeCommandIds.NEW_TAB);
+        builder.add(tabs, R.string.keyboard_shortcut_reopen_new_tab, ChromeCommandIds.RESTORE_TAB);
+        builder.add(
+                tabs,
+                IncognitoUtils.shouldOpenIncognitoAsWindow()
+                        ? R.string.keyboard_shortcut_new_incognito_window
+                        : R.string.keyboard_shortcut_new_incognito_tab,
+                ChromeCommandIds.NEW_INCOGNITO_WINDOW);
+        builder.add(tabs, R.string.keyboard_shortcut_reload_page, ChromeCommandIds.RELOAD);
+        builder.add(
+                tabs,
+                R.string.keyboard_shortcut_reload_no_cache,
+                ChromeCommandIds.RELOAD_BYPASSING_CACHE);
+        builder.add(tabs, R.string.keyboard_shortcut_close_tab, ChromeCommandIds.CLOSE_TAB);
+        builder.add(tabs, R.string.keyboard_shortcut_tab_search, ChromeCommandIds.TAB_SEARCH);
+        if (VerticalTabUtils.isVerticalTabsEnabled(context)) {
+            builder.add(
+                    tabs,
+                    R.string.keyboard_shortcut_toggle_vertical_tabs_collapse,
+                    ChromeCommandIds.TOGGLE_VERTICAL_TABS_COLLAPSE);
+        }
+        KeyboardShortcutGroup nav =
+                builder.startGroup(R.string.keyboard_shortcut_tab_navigation_group_header);
+        builder.add(nav, R.string.keyboard_shortcut_next_tab, ChromeCommandIds.CYCLE_TO_NEXT_TAB);
+        builder.add(nav, R.string.keyboard_shortcut_prev_tab, ChromeCommandIds.CYCLE_TO_PREV_TAB);
+        builder.add(nav, R.string.keyboard_shortcut_specific_tab, ChromeCommandIds.SELECT_TAB_0);
+        builder.add(nav, R.string.keyboard_shortcut_last_tab, ChromeCommandIds.SELECT_LAST_TAB);
+        builder.add(
+                nav,
+                R.string.keyboard_shortcut_toggle_multiselect,
+                ChromeCommandIds.TOGGLE_MULTISELECT);
+        KeyboardShortcutGroup features =
+                builder.startGroup(R.string.keyboard_shortcut_chrome_feature_group_header);
+        builder.add(
+                features, R.string.keyboard_shortcut_address_bar, ChromeCommandIds.FOCUS_LOCATION);
+        builder.add(features, R.string.keyboard_shortcut_search, ChromeCommandIds.FOCUS_SEARCH);
+        builder.add(features, R.string.keyboard_shortcut_find_bar, ChromeCommandIds.FIND);
+        builder.add(features, R.string.keyboard_shortcut_open_menu, ChromeCommandIds.SHOW_APP_MENU);
+        builder.add(
+                features,
+                R.string.keyboard_shortcut_show_downloads,
+                ChromeCommandIds.SHOW_DOWNLOADS);
+        builder.add(
+                features,
+                R.string.keyboard_shortcut_toggle_caret_browsing,
+                ChromeCommandIds.CARET_BROWSING_TOGGLE);
+        builder.add(
+                features,
+                R.string.keyboard_shortcut_history_manager,
+                ChromeCommandIds.SHOW_HISTORY);
+        builder.add(features, R.string.keyboard_shortcut_history_go_back, ChromeCommandIds.BACK);
+        builder.add(
+                features, R.string.keyboard_shortcut_history_go_forward, ChromeCommandIds.FORWARD);
+        builder.add(
+                features,
+                R.string.keyboard_shortcut_clear_browsing_data,
+                ChromeCommandIds.CLEAR_BROWSING_DATA);
+        builder.add(
+                features,
+                R.string.keyboard_shortcut_bookmark_page,
+                ChromeCommandIds.BOOKMARK_THIS_TAB);
+        builder.add(
+                features,
+                R.string.keyboard_shortcut_bookmark_manager,
+                ChromeCommandIds.SHOW_BOOKMARK_MANAGER);
+        // Scroll to top and scroll to bottom are handled in Blink
+        // (third_party/blink/renderer/core/input/keyboard_event_manager.cc).
+        builder.addKeyCombo(
+                features,
+                R.string.keyboard_shortcut_scroll_to_top,
+                KeyEvent.KEYCODE_DPAD_UP,
+                KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON);
+        builder.addKeyCombo(
+                features,
+                R.string.keyboard_shortcut_scroll_to_bottom,
+                KeyEvent.KEYCODE_DPAD_DOWN,
+                KeyEvent.META_CTRL_ON | KeyEvent.META_ALT_ON);
+        if (BookmarkBarUtils.isDeviceBookmarkBarCompatible(context)) {
+            builder.add(
+                    features,
+                    R.string.keyboard_shortcut_toggle_bookmark_bar,
+                    ChromeCommandIds.SHOW_BOOKMARK_BAR);
+        }
+        if (FeedbackPolicyManager.getInstance().isUserFeedbackAllowed()) {
+            builder.add(
+                    features, R.string.keyboard_shortcut_send_feedback, ChromeCommandIds.FEEDBACK);
+        }
+        KeyboardShortcutGroup page =
+                builder.startGroup(R.string.keyboard_shortcut_webpage_group_header);
+        builder.add(page, R.string.keyboard_shortcut_print_page, ChromeCommandIds.PRINT);
+        builder.add(page, R.string.keyboard_shortcut_save_page, ChromeCommandIds.SAVE_PAGE);
+        builder.add(page, R.string.keyboard_shortcut_zoom_in, ChromeCommandIds.ZOOM_PLUS);
+        builder.add(page, R.string.keyboard_shortcut_zoom_out, ChromeCommandIds.ZOOM_MINUS);
+        builder.add(page, R.string.keyboard_shortcut_reset_zoom, ChromeCommandIds.ZOOM_NORMAL);
+        builder.add(
+                page,
+                R.string.keyboard_shortcut_help_center,
+                ChromeCommandIds.HELP_PAGE_VIA_KEYBOARD);
+        KeyboardShortcutGroup dev =
+                builder.startGroup(R.string.keyboard_shortcut_developer_group_header);
+        if (DevToolsWindowAndroid.isDevToolsAvailable(context)) {
+            builder.add(dev, R.string.keyboard_shortcut_view_source, ChromeCommandIds.VIEW_SOURCE);
+            builder.add(
+                    dev, R.string.keyboard_shortcut_developer_tools, ChromeCommandIds.DEV_TOOLS);
+            builder.add(
+                    dev,
+                    R.string.keyboard_shortcut_developer_tools_console,
+                    ChromeCommandIds.DEV_TOOLS_CONSOLE);
+            builder.add(
+                    dev,
+                    R.string.keyboard_shortcut_developer_tools_inspect,
+                    ChromeCommandIds.DEV_TOOLS_INSPECT);
+        }
+        if (TaskManager.isEnabled()) {
+            builder.add(
+                    dev,
+                    R.string.keyboard_shortcut_task_manager,
+                    ChromeCommandIds.TASK_MANAGER_SHORTCUT);
+        }
+        return builder.build();
+    }
+
+    // LINT.ThenChange(:KeyboardShortcutsHelperDefinitions, :KeyboardShortcutsHelperLegacy)
 
     private static void addShortcut(
             Context context,
@@ -1094,6 +1268,50 @@ public class KeyboardShortcuts {
         KeyboardShortcutGroup shortcutGroup = shortcutGroupsById.get(groupId);
         shortcutGroup.addItem(
                 new KeyboardShortcutInfo(context.getString(resId), keyCode, keyModifier));
+    }
+
+    @NullMarked
+    private static class ShortcutGroupBuilder {
+        private final Context mContext;
+        private final SparseArray<KeyCombo> mAccelerators;
+        private final List<KeyboardShortcutGroup> mGroups = new ArrayList<>();
+
+        ShortcutGroupBuilder(Context context) {
+            mContext = context;
+            int[] data = KeyboardShortcutsJni.get().getAccelerators();
+            assert data.length % 3 == 0;
+            mAccelerators = new SparseArray<>(data.length / 3);
+            for (int i = 0; i < data.length; i += 3) {
+                mAccelerators.put(data[i], new KeyCombo(data[i + 1], data[i + 2]));
+            }
+        }
+
+        KeyboardShortcutGroup startGroup(@StringRes int groupResId) {
+            KeyboardShortcutGroup group = new KeyboardShortcutGroup(mContext.getString(groupResId));
+            mGroups.add(group);
+            return group;
+        }
+
+        void add(KeyboardShortcutGroup group, @StringRes int labelResId, int commandId) {
+            KeyCombo combo = mAccelerators.get(commandId);
+            assert combo != null;
+            addKeyCombo(group, labelResId, combo.mKeyCode, combo.mModifier);
+        }
+
+        void addKeyCombo(
+                KeyboardShortcutGroup group,
+                @StringRes int labelResId,
+                int keyCode,
+                int modifiers) {
+            assert mGroups.contains(group);
+            group.addItem(
+                    new KeyboardShortcutInfo(mContext.getString(labelResId), keyCode, modifiers));
+        }
+
+        List<KeyboardShortcutGroup> build() {
+            mGroups.removeIf(group -> group.getItems().isEmpty());
+            return mGroups;
+        }
     }
 
     /**
@@ -1147,6 +1365,7 @@ public class KeyboardShortcuts {
                 && keyCode != KeyEvent.KEYCODE_F6
                 && keyCode != KeyEvent.KEYCODE_F7
                 && keyCode != KeyEvent.KEYCODE_F10
+                && keyCode != KeyEvent.KEYCODE_F11
                 && keyCode != KeyEvent.KEYCODE_FORWARD
                 && keyCode != KeyEvent.KEYCODE_REFRESH) {
             return false;
@@ -1154,12 +1373,7 @@ public class KeyboardShortcuts {
 
         @KeyboardShortcutsSemanticMeaning int semanticMeaning = getKeyboardSemanticMeaning(event);
 
-        RecordHistogram.recordEnumeratedHistogram(
-                AccessibilityState.isKnownScreenReaderEnabled()
-                        ? "Accessibility.Android.KeyboardShortcut.ScreenReaderRunning8"
-                        : "Accessibility.Android.KeyboardShortcut.NoScreenReader8",
-                semanticMeaning,
-                KeyboardShortcuts.KeyboardShortcutsSemanticMeaning.MAX_VALUE + 1);
+        recordKeyboardShortcutUma(semanticMeaning);
 
         if (UiAndroidFeatureList.sAndroidUnifiedKeyboardShortcuts.isEnabled()
                 && !KeyEvent.isGamepadButton(keyCode)) {
@@ -1354,6 +1568,13 @@ public class KeyboardShortcuts {
                     menuOrKeyboardActionController.onMenuOrKeyboardAction(
                             R.id.toggle_caret_browsing, false);
                     return true;
+                case KeyboardShortcutsSemanticMeaning.TOGGLE_IMMERSIVE:
+                    if (tabSwitchingEnabled
+                            && ChromeFeatureList.sAndroidZoomImmersive.isEnabled()) {
+                        return menuOrKeyboardActionController.onMenuOrKeyboardAction(
+                                R.id.fullscreen_button, /* fromMenu= */ false);
+                    }
+                    return false;
                 case KeyboardShortcutsSemanticMeaning.OPEN_HELP:
                     menuOrKeyboardActionController.onMenuOrKeyboardAction(R.id.help_id, false);
                     return true;
@@ -1512,5 +1733,8 @@ public class KeyboardShortcuts {
     public interface Natives {
         @JniType("std::u16string")
         String getShortcutTextForCommandId(int commandId);
+
+        @JniType("std::vector<int32_t>")
+        int[] getAccelerators();
     }
 }

@@ -46,6 +46,7 @@
 #include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/render_widget_host_view.h"
 #include "content/public/browser/web_contents.h"
+#include "extensions/common/mojom/view_type.mojom-shared.h"
 #include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
@@ -619,9 +620,7 @@ void OmniboxPopupWebUIBaseContent::BindContentsToWindow() {
   permissions::PermissionRequestManager::CreateForWebContents(GetWebContents());
 
   OnLocationBarBoundsChanged();
-  if (base::FeatureList::IsEnabled(omnibox::kOmniboxWebUIPopupMarkAsHidden)) {
-    GetWebContents()->WasHidden();
-  }
+  GetWebContents()->WasHidden();
 }
 
 #if BUILDFLAG(IS_MAC)
@@ -690,10 +689,8 @@ content::WebContents* OmniboxPopupWebUIBaseContent::GetWrappedWebContents() {
 }
 
 void OmniboxPopupWebUIBaseContent::HideUI() {
-  if (base::FeatureList::IsEnabled(omnibox::kOmniboxWebUIPopupMarkAsHidden)) {
-    if (content::WebContents* web_contents = GetWrappedWebContents()) {
-      web_contents->WasHidden();
-    }
+  if (content::WebContents* web_contents = GetWrappedWebContents()) {
+    web_contents->WasHidden();
   }
   Clear();
 }

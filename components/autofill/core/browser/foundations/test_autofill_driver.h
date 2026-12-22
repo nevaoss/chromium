@@ -17,11 +17,13 @@
 #include "base/functional/callback_forward.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "base/types/pass_key.h"
 #include "build/build_config.h"
 #include "components/autofill/core/browser/foundations/autofill_driver.h"
 #include "components/autofill/core/browser/foundations/autofill_manager.h"
 #include "components/autofill/core/browser/foundations/test_autofill_client.h"
 #include "components/autofill/core/common/mojom/autofill_types.mojom-shared.h"
+#include "components/autofill/core/common/unique_ids.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 #include "ui/accessibility/ax_tree_id.h"
@@ -32,6 +34,8 @@ class AutofillVisibilityObserver;
 }  // namespace autofill::mojom
 
 namespace autofill {
+
+class TestAutofillDriverFactory;
 
 // This class is only for easier writing of tests. There are two instances of
 // the template:
@@ -122,7 +126,11 @@ class TestAutofillDriverTemplate : public T {
 // Consider using TestAutofillDriverInjector in browser tests.
 class TestAutofillDriver : public TestAutofillDriverTemplate<AutofillDriver> {
  public:
-  explicit TestAutofillDriver(TestAutofillClient* client);
+  // Only TestAutofillDriverFactory::Create() can construct TestAutofillDrivers.
+  // This guarantees that every TestAutofillDriver is owned by the
+  // TestAutofillDriverFactory of its `client`.
+  TestAutofillDriver(TestAutofillClient* client,
+                     base::PassKey<TestAutofillDriverFactory> pass_key);
   ~TestAutofillDriver() override;
 
   // AutofillDriver:
@@ -148,24 +156,27 @@ class TestAutofillDriver : public TestAutofillDriverTemplate<AutofillDriver> {
                     const url::Origin& main_origin,
                     const url::Origin& trigger_origin) const override;
 
-  void set_autofill_manager(std::unique_ptr<AutofillManager> autofill_manager) {
+  void set_autofill_manager(std::unique_ptr<AutofillManager> autofill_manager,
+                            base::PassKey<TestAutofillDriverFactory>) {
     autofill_manager_ = std::move(autofill_manager);
   }
 
-  void set_frame_token(LocalFrameToken frame_token) {
-    frame_token_ = frame_token;
-  }
+  void set_frame_token(LocalFrameToken frame_token);
 
   void SetRemoteFrameToken(RemoteFrameToken remote_frame_token,
                            LocalFrameToken local_frame_token) {
     remote_frame_tokens_[remote_frame_token] = local_frame_token;
   }
 
-  void SetParent(TestAutofillDriver* parent) { parent_ = parent; }
+  void SetParent(TestAutofillDriver* parent);
 
-  void SetIsActive(bool is_active) { is_active_ = is_active; }
+  // Called by TestAutofillDriverFactory::Activate() and Deactivate() so that
+  // IsActive() is consistent with GetLifecycleState(), like in production.
+  void SetIsActive(bool is_active, base::PassKey<TestAutofillDriverFactory>) {
+    is_active_ = is_active;
+  }
 
-  void SetIsEmbedded(bool is_embedded) { is_embedded_ = is_embedded; }
+  void SetIsEmbedded(bool is_embedded);
 
   void SetPolicyControlledFeatureAutofillEnabled(bool enabled) {
     policy_controlled_feature_autofill_enabled_ = enabled;
@@ -191,7 +202,7 @@ class TestAutofillDriver : public TestAutofillDriverTemplate<AutofillDriver> {
   LocalFrameToken frame_token_;
   std::map<RemoteFrameToken, LocalFrameToken> remote_frame_tokens_;
   raw_ptr<TestAutofillDriver> parent_ = nullptr;
-  bool is_active_ = true;
+  bool is_active_ = false;
   bool is_embedded_ = false;
   bool policy_controlled_feature_autofill_enabled_ = false;
   bool policy_controlled_feature_manual_text_enabled_ = false;

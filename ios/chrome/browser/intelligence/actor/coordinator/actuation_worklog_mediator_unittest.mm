@@ -8,6 +8,7 @@
 #import "ios/chrome/browser/intelligence/actor/coordinator/actor_task_data_source.h"
 #import "ios/chrome/browser/intelligence/actor/coordinator/actuation_suggestions_consumer.h"
 #import "ios/chrome/browser/intelligence/actor/tools/model/actor_form_suggestion.h"
+#import "ios/chrome/browser/intelligence/actor/ui/actuation_intervention_consumer.h"
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_worklog_consumer.h"
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_worklog_view_data.h"
 #import "testing/gtest/include/gtest/gtest.h"
@@ -41,11 +42,12 @@ ActuationInterventionData* CreateIntervention() {
 
 }  // namespace
 
-// Records what the worklog and its suggestions display.
+// Records what the worklog, its intervention and its suggestions display.
 @interface FakeActuationWorklogConsumer
-    : NSObject <ActuationSuggestionsConsumer, ActuationWorklogConsumer>
+    : NSObject <ActuationInterventionConsumer,
+                ActuationSuggestionsConsumer,
+                ActuationWorklogConsumer>
 @property(nonatomic, assign) BOOL actuationActive;
-@property(nonatomic, assign) ActuationHeaderPrimaryAction headerPrimaryAction;
 @property(nonatomic, strong)
     ActuationHeaderContentVariants* headerContentVariants;
 @property(nonatomic, strong) NSMutableArray<ActuationWorklogItem*>* items;
@@ -65,7 +67,6 @@ ActuationInterventionData* CreateIntervention() {
   if ((self = [super init])) {
     _items = [NSMutableArray array];
     _animated = [NSMutableArray array];
-    _headerPrimaryAction = ActuationHeaderPrimaryAction::kStop;
     _selectedSuggestionIndex = NSNotFound;
   }
   return self;
@@ -91,8 +92,6 @@ ActuationInterventionData* CreateIntervention() {
   [_animated removeAllObjects];
   _chip = nil;
   _headerContentVariants = nil;
-  _headerPrimaryAction = ActuationHeaderPrimaryAction::kStop;
-  _intervention = nil;
 }
 
 - (void)setSuggestions:(NSArray<ActorFormSuggestion*>*)suggestions
@@ -113,6 +112,11 @@ ActuationInterventionData* CreateIntervention() {
 @property(nonatomic, weak, readonly) id<ActorTaskDataSourceObserver> observer;
 @property(nonatomic, strong, readonly)
     ActuationInterventionAction* resolvedAction;
+// Latest answer to an input intervention, if any.
+@property(nonatomic, copy, readonly) NSString* answer;
+// Intervention `answer` was typed for, if any.
+@property(nonatomic, strong, readonly)
+    ActuationInterventionData* answeredIntervention;
 @property(nonatomic, assign, readonly) NSInteger selectedSuggestionIndex;
 @property(nonatomic, assign, readonly) BOOL taskStopped;
 @property(nonatomic, assign, readonly) BOOL taskPaused;
@@ -147,6 +151,12 @@ ActuationInterventionData* CreateIntervention() {
   _resolvedAction = action;
 }
 
+- (void)resolveIntervention:(ActuationInterventionData*)intervention
+                  withReply:(NSString*)reply {
+  _answeredIntervention = intervention;
+  _answer = [reply copy];
+}
+
 - (void)selectSuggestionAtIndex:(NSInteger)index {
   _selectedSuggestionIndex = index;
 }
@@ -167,30 +177,33 @@ class ActuationWorklogMediatorTest : public PlatformTest {
  protected:
   ActuationWorklogMediatorTest() {
     ActuationHeaderContent* content =
-        [[ActuationHeaderContent alloc] initWithTitle:kTaskTitle subtitle:nil];
+        [[ActuationHeaderContent alloc] initWithTitle:kTaskTitle
+                                             subtitle:nil
+                                          primaryItem:nil];
     header_content_ = [[ActuationHeaderContentVariants alloc]
         initWithMinimizedContent:content
                   compactContent:content
                  expandedContent:content];
     mediator_.consumer = consumer_;
+    mediator_.interventionConsumer = consumer_;
     mediator_.suggestionsConsumer = consumer_;
   }
 
   ~ActuationWorklogMediatorTest() override { [mediator_ disconnect]; }
 
   // Publishes the state of an active task displaying `entries`, with
-  // `intervention`, `suggestions` for the last entry, and `primary_action`.
+  // `intervention`, `suggestions` for the last entry, and `header_content`
+  // (defaulting to `header_content_`).
   void Publish(NSArray<ActuationWorklogEntry*>* entries,
                ActuationInterventionData* intervention = nil,
                NSArray<ActorFormSuggestion*>* suggestions = nil,
-               ActuationHeaderPrimaryAction primary_action =
-                   ActuationHeaderPrimaryAction::kPause,
+               ActuationHeaderContentVariants* header_content = nil,
                NSInteger selected_suggestion_index = 0) {
     NSInteger index = suggestions ? selected_suggestion_index : NSNotFound;
+    ActuationHeaderContentVariants* content = header_content ?: header_content_;
     data_source_.state = [[ActuationWorklogState alloc]
         initWithActuationActive:YES
-            headerPrimaryAction:primary_action
-                  headerContent:header_content_
+                  headerContent:content
                         entries:entries
                    intervention:intervention
                     suggestions:suggestions
@@ -339,8 +352,7 @@ TEST_F(ActuationWorklogMediatorTest,
   ];
   StartObserving();
 
-  Publish(entries, intervention, suggestions,
-          ActuationHeaderPrimaryAction::kPause,
+  Publish(entries, intervention, suggestions, /*header_content=*/nil,
           /*selected_suggestion_index=*/1);
   EXPECT_EQ(consumer_.intervention, intervention);
   EXPECT_NSEQ(consumer_.suggestions, suggestions);
@@ -354,36 +366,41 @@ TEST_F(ActuationWorklogMediatorTest,
   EXPECT_EQ(consumer_.suggestionsItem, nil);
 }
 
-// Tests that the header primary action of each state is forwarded.
-TEST_F(ActuationWorklogMediatorTest, TestHeaderPrimaryActionIsForwarded) {
+// Tests that subsequent state updates forward new header content variants
+// without resetting the consumer.
+TEST_F(ActuationWorklogMediatorTest, TestHeaderContentVariantsAreUpdated) {
   NSArray<ActuationWorklogEntry*>* entries = @[ Entry(@"A") ];
   Publish(entries);
   StartObserving();
-  EXPECT_EQ(consumer_.headerPrimaryAction,
-            ActuationHeaderPrimaryAction::kPause);
+  EXPECT_EQ(consumer_.headerContentVariants, header_content_);
 
-  Publish(entries, /*intervention=*/nil, /*suggestions=*/nil,
-          ActuationHeaderPrimaryAction::kStop);
-  EXPECT_EQ(consumer_.headerPrimaryAction, ActuationHeaderPrimaryAction::kStop);
-
-  Publish(entries);
-  EXPECT_EQ(consumer_.headerPrimaryAction,
-            ActuationHeaderPrimaryAction::kPause);
+  ActuationHeaderContent* updated_content =
+      [[ActuationHeaderContent alloc] initWithTitle:@"Updated"
+                                           subtitle:nil
+                                        primaryItem:nil];
+  ActuationHeaderContentVariants* updated_variants =
+      [[ActuationHeaderContentVariants alloc]
+          initWithMinimizedContent:updated_content
+                    compactContent:updated_content
+                   expandedContent:updated_content];
+  Publish(entries, /*intervention=*/nil, /*suggestions=*/nil, updated_variants);
+  EXPECT_EQ(consumer_.headerContentVariants, updated_variants);
+  EXPECT_EQ(consumer_.resetCount, 0u);
 }
 
 // Tests that stopping observation detaches from the data source and resets the
-// consumer.
+// consumers.
 TEST_F(ActuationWorklogMediatorTest, TestStopObservingResetsConsumer) {
-  Publish(@[ Entry(@"A") ]);
+  Publish(@[ Entry(@"A") ], CreateIntervention());
   StartObserving();
 
   [mediator_ stopObservingDataSource];
 
   EXPECT_EQ(data_source_.observer, nil);
   EXPECT_FALSE(consumer_.actuationActive);
-  EXPECT_EQ(consumer_.headerPrimaryAction, ActuationHeaderPrimaryAction::kStop);
   EXPECT_EQ(consumer_.headerContentVariants, nil);
   EXPECT_EQ(consumer_.items.count, 0u);
+  EXPECT_EQ(consumer_.intervention, nil);
 }
 
 // Tests that observing the observed data source again is a no-op.
@@ -420,13 +437,18 @@ TEST_F(ActuationWorklogMediatorTest, TestUserActionsAreForwarded) {
   StartObserving();
   ActuationInterventionAction* action =
       CreateIntervention().actions.firstObject;
+  ActuationInterventionData* input_intervention =
+      [ActuationInterventionData inputItem];
 
   [mediator_ didTriggerInterventionAction:action];
+  [mediator_ didSubmitText:@"Medium" forIntervention:input_intervention];
   [mediator_ suggestionsCoordinator:nil didSelectSuggestionAtIndex:2];
   [mediator_ pauseActuation];
   [mediator_ stopActuation];
 
   EXPECT_EQ(data_source_.resolvedAction, action);
+  EXPECT_NSEQ(data_source_.answer, @"Medium");
+  EXPECT_EQ(data_source_.answeredIntervention, input_intervention);
   EXPECT_EQ(data_source_.selectedSuggestionIndex, 2);
   EXPECT_TRUE(data_source_.taskPaused);
   EXPECT_TRUE(data_source_.taskStopped);

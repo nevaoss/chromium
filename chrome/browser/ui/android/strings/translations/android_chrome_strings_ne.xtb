@@ -150,7 +150,6 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="1543035591122163372"><ph name="DEVICE_TYPE" /> मा भएका आफ्ना पासवर्ड र थप कुराहरू प्राप्त गर्न साइन इन गर्नुहोस्</translation>
 <translation id="1544084554881119930">भुक्तानी विधि र ठेगानाहरू इन्क्रिप्ट गरिने छैनन्। Chrome को ब्राउजिङ हिस्ट्री सिंक गरिने छैन।
 तपाईंको पासफ्रेज भएका व्यक्ति मात्र तपाईंको इन्क्रिप्ट गरिएको डेटा पढ्न सक्छन्। उक्त पासफ्रेज Google मा पठाइँदैन वा Google ले उक्त पासफ्रेज सेभ गर्दैन। तपाईंले आफ्नो पासफ्रेज बिर्सनुभयो वा तपाईं यो सेटिङ परिवर्तन गर्न चाहनुहुन्छ भने <ph name="BEGIN_LINK" />आफ्नो खातामा सेभ गरिएको Chrome को डेटा मेटाउनुहोस्<ph name="END_LINK" />।</translation>
-<translation id="1544826120773021464">आफ्नो Google खाता व्यवस्थापन गर्न "खाता व्यवस्थापन गर्नुहोस्" नामक बटनमा क्लिक गर्नुहोस्</translation>
 <translation id="1549000191223877751">अर्को विन्डोमा सार्नुहोस्</translation>
 <translation id="1553358976309200471">Chrome अपडेट गर्नुहोस्</translation>
 <translation id="1554352084785952638">"<ph name="SEARCH_TERMS" />" का लागि <ph name="SEARCH_ENGINE" /></translation>
@@ -167,7 +166,6 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, सेयरिङ ट्याब</translation>
 <translation id="1601378265092360672">ब्राउजिङ डेटामा तपाईंको ब्राउजिङ हिस्ट्री, कुकी तथा अन्य साइट डेटा, क्यास गरिएका फोटो तथा फाइल र खुला ट्याबहरू समावेश हुन्छन्</translation>
 <translation id="160275202205869636">यो सुविधा अन हुँदा आफ्नो Google खातामा डेटा प्रयोग र सेभ गर्नुहोस्। यो सुविधा अफ हुँदा उक्त डेटा यो डिभाइसमा मात्र सेभ गरिन्छ।</translation>
-<translation id="160403827062749147">विश्वकै सबैभन्दा सुरक्षित ब्राउजर Google Chrome मा स्वागत छ</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{चयन गरिएको १ वस्तु हटाउनुहोस्}other{चयन गरिएका # वस्तुहरू हटाउनुहोस्}}</translation>
 <translation id="1639239467298939599">लोड गर्दै</translation>
 <translation id="1641113438599504367">सुरक्षित ब्राउजिङ</translation>
@@ -212,6 +210,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="1820408774134375111">साइन इन गर्ने पुछारको पाना</translation>
 <translation id="1824902652744048041">"ब्राउजिङ डेटा मेटाउनुहोस्" मा ट्याप गर्नुहोस्</translation>
 <translation id="1829244130665387512">पृष्ठमा फेला पार्नुहोस्</translation>
+<translation id="1831587114257679402">तपाईं ढुक्क भएर ब्राउज गर्न सक्नुहोस् भन्नाका लागि सुरक्षालाई ध्यानमा राखेर बनाइएको</translation>
 <translation id="1832459821645506983">अँ, म सहमत छु</translation>
 <translation id="1845958458910716240">तपाईंको जानकारीको सुरक्षार्थ Chrome लाई तपाईंले हालसालै नखोलेका साइटहरूलाई दिइएका अनुमति रद्द गर्न दिनुहोस्</translation>
 <translation id="1851551847729706116">यो ट्याबमा <ph name="TAB_NAME" /> सेयर गरिँदै छ</translation>
@@ -283,6 +282,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="2122601567107267586">एप खोल्न सकिएन</translation>
 <translation id="2128579426409352593"><ph name="TAB_TITLE" />, एकभन्दा बढी विकल्प चयन गरिएको पिन गरिएको सेयरिङ ट्याब</translation>
 <translation id="213279576345780926"><ph name="TAB_TITLE" /> बन्द भयो</translation>
+<translation id="2133857665503360653"><ph name="FILE_NAME" /> फेरि खोली हेर्नुहोस्</translation>
 <translation id="2138283760993967204">व्यवस्थापन आइकन</translation>
 <translation id="2138632817776076519"><ph name="TAB_TITLE" />, चयन गरिएको रेकर्डिङ ट्याब</translation>
 <translation id="2141396931810938595">तपाईंको प्रयोगका आधारमा</translation>
@@ -450,6 +450,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="2762000892062317888">भर्खरै</translation>
 <translation id="276378135349383280">पुछारको टुलबारमा Gemini देखाउनुहोस्</translation>
 <translation id="276969039800130567"><ph name="USER_EMAIL_ADDRESS" /> को रूपमा साइन इन गरिएको।</translation>
+<translation id="2770082596325051055"><ph name="FILE_NAME" /> पज गर्नुहोस्</translation>
 <translation id="2777555524387840389"><ph name="SECONDS" /> सेकेन्ड बाँकी छ</translation>
 <translation id="2779651927720337254">डाउनलोड गर्न सकिएन</translation>
 <translation id="2781151931089541271">१ सेकेन्ड बाँकी छ</translation>
@@ -791,6 +792,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="4121654769234887259">तपाईंले यो पासवर्ड याद गरिराख्नु पर्दैन। यो पासवर्ड <ph name="USERNAME" /> को Google पासवर्ड म्यानेजरमा सेभ गरिने छ।</translation>
 <translation id="4128312955780560730">आफ्ना इन्कोग्निटो ट्याबहरू लक गर्नुहोस्</translation>
 <translation id="4132137475637520539">यो लिंक भएका सबैलाई सामेल हुन दिनुहोस्</translation>
+<translation id="4132969033912447558"><ph name="FILE_NAME" /> डाउनलोड गर्ने कार्य सुचारु गर्नुहोस्</translation>
 <translation id="4136632885151622181"><ph name="TAB_TITLE" />, एकभन्दा बढी विकल्प चयन गरिएको पिन गरिएको रेकर्डिङ ट्याब</translation>
 <translation id="4137746084635924146">डिभाइसमा हाल प्रयोग गरिएको भाषा</translation>
 <translation id="414128724510021958">डेस्कटप साइटहरू स्वतः अन गरिन्छन्</translation>
@@ -866,7 +868,6 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="4374192654218566997">\n\nतपाईं यस डिभाइसबाट यो डेटा हटाउन पनि सक्नुहुन्छ:</translation>
 <translation id="4378154925671717803">फोन</translation>
 <translation id="4380055775103003110">यो समस्या अझै पनि देखिएको खण्डमा तपाईं <ph name="SITE_ETLD_PLUS_ONE" /> मा जाने अन्य तरिका अपनाई हेर्न सक्नुहुन्छ।</translation>
-<translation id="4381351546374507910">आफ्ना सबै डिभाइसमा आफ्ना बुकमार्क, पासवर्ड र अटोफिलसम्बन्धी जानकारी प्राप्त गर्न साइन इन गर्नुहोस्।</translation>
 <translation id="4384468725000734951">खोजीका लागि Sogou प्रयोग गर्दै</translation>
 <translation id="4387647248986092471">कार प्रोफाइल लक बनाउनुहोस्</translation>
 <translation id="4387817230000841154">"डाउनलोड" पेज खोल्नुहोस्</translation>
@@ -980,7 +981,6 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="4777866634702576038">ट्याब समूह मेटाउने हो?</translation>
 <translation id="4778653490315793244">कुनै पनि सामग्री छैन</translation>
 <translation id="4782929588435725897"><ph name="SEARCH_ENGINE" /> तपाईंको डिफल्ट सर्च इन्जिन हो</translation>
-<translation id="4784349455504343791"><ph name="WEBSITE_ORIGIN" /> ले तपाईंको डिजिटल वालेटमा भएको व्यक्तिगत जानकारी प्रयोग गर्ने अनुमति माग्दै छ।</translation>
 <translation id="4787736314074622408">तपाईं <ph name="ITEM_TITLE" /> मेटाउन चाहनुहुन्छ?</translation>
 <translation id="4793679854893018356">Chrome ले तपाईंलाई कसरी सुरक्षित राख्छ भन्ने कुरा जान्नुहोस्</translation>
 <translation id="4794291718671962615">(<ph name="MEGABYTES" />) <ph name="URL" /></translation>
@@ -1907,7 +1907,6 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="8210770465353466621">तपाईंका ट्याबहरू यहाँ देखिने छन्</translation>
 <translation id="8212799748012101103">ट्याबमा खोज्ने सुविधा खोल्नुहोस्</translation>
 <translation id="8215740705341534369">छेउको पाना</translation>
-<translation id="8218622182176210845">आफ्नो खाता व्यवस्थापन गर्नुहोस्</translation>
 <translation id="8221985041778490865">ब्राउजिङ डेटा मेटाइँदै छ</translation>
 <translation id="8223642481677794647">फिड कार्ड मेनु</translation>
 <translation id="82296173028782770">किवर्ड सम्पादन गर्नुहोस्: <ph name="SEARCH_QUERY" /></translation>
@@ -2038,6 +2037,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="8676789164135894283">साइन इन गर्न कार्यको पुष्टिसम्बन्धी सूचना</translation>
 <translation id="867914734596684889">बुकमार्क बार देखाउनुहोस् वा लुकाउनुहोस्</translation>
 <translation id="8683039184091909753">फोटो</translation>
+<translation id="8687103160920393343"><ph name="FILE_NAME" /> डाउनलोड गर्ने कार्य रद्द गर्नुहोस्</translation>
 <translation id="8688183792442786085"><ph name="TAB_TITLE" />, चयन गरिएको ट्याब</translation>
 <translation id="8694622119922491927">यो साइटका हकमा <ph name="APP_NAME" /> लाई ह्युमन इन्टरफेस डिभाइस (HID) एक्सेस गर्ने अनुमति दिनु पर्ने हुन्छ। तपाईं पछि "सेटिङ &gt; एपहरू &gt; एपको विशेष एक्सेस" मा गई यो सेटिङ परिवर्तन गर्न सक्नुहुन्छ।</translation>
 <translation id="8696297579102085705">आफ्नो डिभाइसमा पठाउनुहोस्</translation>
@@ -2086,6 +2086,7 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="8865415417596392024">तपाईंको खातामा रहेको Chrome को डेटा</translation>
 <translation id="886968456388055613">ब्राउज गर्ने व्यक्तिअनुसार फिल्टर गर्नुहोस्</translation>
 <translation id="8872506776304248286">एपमा खोल्नुहोस्</translation>
+<translation id="8876112961028111440">आफ्ना सबै डिभाइसमा आफ्ना बुकमार्क, पासवर्ड, अटोफिलसम्बन्धी जानकारी र थप कुराहरू प्राप्त गर्न साइन इन गर्नुहोस्।</translation>
 <translation id="8880275451109933094">दुई वटा पेज देखिने भ्यू</translation>
 <translation id="8890668505403261809">आफ्ना इन्कोग्निटो ट्याबहरू खोज्नुहोस्</translation>
 <translation id="8892234476517513962">तपाईं साइन इन अवस्थामै हुनुहुन्छ</translation>
@@ -2166,7 +2167,6 @@ Chrome मा तपाईंलाई अझ राम्रो ब्राउ
 <translation id="9153056436992761257">आफूले एड्रेस बार राख्न चाहेको स्थान छनौट गर्नुहोस्</translation>
 <translation id="9157212632995922070"><ph name="SITE_ETLD_PLUS_ONE" /> मा जारी राख्नका निम्ति कुनै खाता छनौट गर्नुहोस्</translation>
 <translation id="9158770349521403363">सामग्री मात्र सेयर गर्नुहोस्</translation>
-<translation id="9161172953291434881">तपाईंलाई यो साइटले तपाईंको जानकारीको दुरुपयोग गर्दैन भन्ने कुराको विश्वास छ?</translation>
 <translation id="916607977885256133">Picture in Picture</translation>
 <translation id="9168847423516963845">एड्रेस बार सारेर पुछारमा लैजानुहोस्</translation>
 <translation id="9169507124922466868">नेभिगेसनको इतिहास आधा खुला छ</translation>

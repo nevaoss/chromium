@@ -283,6 +283,13 @@ bool IsAccessibilitySelectionOffsetTypesEnabled() {
       ::features::kAccessibilitySelectionOffsetTypes);
 }
 
+BASE_FEATURE(kAccessibilityDeferDocumentSelectionChanged,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+bool IsAccessibilityDeferDocumentSelectionChangedEnabled() {
+  return base::FeatureList::IsEnabled(
+      ::features::kAccessibilityDeferDocumentSelectionChanged);
+}
+
 #endif  // BUILDFLAG(IS_ANDROID)
 
 bool IsReadAloudNativeEnabled() {
@@ -370,11 +377,9 @@ GetReadAnythingMenuShuffleExperimentGroup() {
   return kReadAnythingMenuShuffleExperimentParam.Get();
 }
 
-BASE_FEATURE(kReadAnythingReadAloudExperimentalPlaybackUi,
-             base::FEATURE_DISABLED_BY_DEFAULT);
 bool IsReadAnythingReadAloudExperimentalPlaybackUiEnabled() {
   return base::FeatureList::IsEnabled(
-      ::features::kReadAnythingReadAloudExperimentalPlaybackUi);
+      ax::mojom::features::kReadAnythingReadAloudExperimentalPlaybackUi);
 }
 
 BASE_FEATURE(kReadAnythingReadAloudPhraseHighlighting,

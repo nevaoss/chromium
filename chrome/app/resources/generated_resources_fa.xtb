@@ -100,7 +100,6 @@
 <translation id="1100040363679327583">‏تکلیف را بازبینی کنید. پرسیدن از Gemini</translation>
 <translation id="1100504063505580045">نماد کنونی</translation>
 <translation id="1101267749138963680">درحال بررسی ایمنی…</translation>
-<translation id="1102759278139578486">فایل‌های گزارمان گره اصلی بارگیری نشد. بعداً دوباره امتحان کنید.</translation>
 <translation id="1103523840287552314"><ph name="LANGUAGE" /> همیشه ترجمه شود</translation>
 <translation id="1104098698795583187">دسترسی به این گروه زبانه را فوراً ازدست می‌دهید و این گروه از همه دستگاه‌هایتان حذف می‌شود</translation>
 <translation id="1106270460549661906">‏لغو هم‌رسانی با Gemini</translation>
@@ -210,7 +209,6 @@
 <translation id="1202116106683864634">مطمئن هستید که می‌خواهید این گذرکلید را حذف کنید؟</translation>
 <translation id="1202892408424955784">محصولات پیگیری‌شده</translation>
 <translation id="1203247227716551969">حسابتان را درستی‌سنجی کنید</translation>
-<translation id="120368089816228251">نت موسیقی</translation>
 <translation id="1203942045716040624">Shared Worker: <ph name="SCRIPT_URL" /></translation>
 <translation id="1206832039833782423">کد امنیتی شما پشت کارت درج شده است</translation>
 <translation id="1208339823324516598">{GROUP_COUNT,plural, =1{حذف گروه}one{حذف گروه}other{حذف گروه‌ها}}</translation>
@@ -308,6 +306,7 @@
 <translation id="1308105352527684175">ممکن است نتوانید به محتوای خاصی دسترسی داشته باشید</translation>
 <translation id="1311092170520822848">این سایت کارت‌خوان‌های هوشمند متصل به دستگاهتان و احتمالاً کارت‌های هوشمندی را که دردسترس آن‌ها است کنترل می‌کند</translation>
 <translation id="131112695174432497">داده‌ای که بر شخصی‌سازی آگهی اثر بگذارد حذف می‌شود</translation>
+<translation id="13115907161008983">کپی کردن پیوندها</translation>
 <translation id="131188242279372879">‏با محافظت بهبودیافته که بالاترین سطح امنیت Chrome را برای بارگیری‌ها ارائه می‌کند آشنا شوید</translation>
 <translation id="1312298796781107732">{NUM_TABS,plural, =1{مشکل زبانه‌ای که مرورگرتان را کند کرده است برطرف کنید}one{مشکل زبانه‌ای که مرورگرتان را کند کرده است برطرف کنید}other{مشکل زبانه‌هایی که مرورگرتان را کند کرده است برطرف کنید}}</translation>
 <translation id="1312721752506309252">محافظت بهبودیافته روشن است</translation>
@@ -366,7 +365,6 @@
 <translation id="1386966479075994683">ازهم بازکردن زبانه‌ها</translation>
 <translation id="1388253969141979417">اجازه دارد از میکروفون استفاده کند</translation>
 <translation id="139013308650923562">اجازه دارد از قلم‌های نصب‌شده در دستگاه استفاده کند</translation>
-<translation id="1393283411312835250">آفتاب و ابر</translation>
 <translation id="1396120028054416908">بازگشت به <ph name="FOLDER_TITLE" /></translation>
 <translation id="1396139853388185343">خطا هنگام راه‌اندازی چاپگر</translation>
 <translation id="1398853756734560583">بزرگ کردن</translation>
@@ -426,7 +424,6 @@
 <translation id="1464047267926346987">گذرواژه‌ها، نشانک‌ها، و موارد دیگر را ذخیره کنید</translation>
 <translation id="1465176863081977902">کپی آدرس صوت</translation>
 <translation id="146522654774760805">گذرواژه‌ها و تکمیل خودکار</translation>
-<translation id="1465827627707997754">تکه پیتزا</translation>
 <translation id="1467005863208369884">این فایل به‌دلیل خاموش بودن «مرور ایمن» تأیید نمی‌شود</translation>
 <translation id="1467432559032391204">چپ</translation>
 <translation id="1468571364034902819">نمی‌توان از این نمایه استفاده کرد</translation>
@@ -444,6 +441,7 @@
 <translation id="1482626744466814421">نشانک‌گذاری این برگه…</translation>
 <translation id="1482772681918035149">ویرایش گذرواژه‌ها</translation>
 <translation id="1483137792530497944">رودخانه</translation>
+<translation id="1483148302144576204">کپی کردن پیوندها</translation>
 <translation id="1483151333977672176">ارسال شد!</translation>
 <translation id="1483431819520123112">نام نمایشی در بریده‌دان کپی شد</translation>
 <translation id="1483493594462132177">ارسال</translation>
@@ -521,12 +519,12 @@
 <translation id="1570990174567554976">پوشه نشانک «<ph name="BOOKMARK_TITLE" />» ایجاد شد.</translation>
 <translation id="1571041387761170095">گذرواژه دوباره‌استفاده‌شده یا ضعیفی پیدا نشد</translation>
 <translation id="1571304935088121812">کپی کردن نام کاربری</translation>
+<translation id="1571371559291327711">و جستجو، ویرایش، و ابزارهای بیشتر</translation>
 <translation id="1571738973904005196">مشاهده زبانه: <ph name="TAB_ORIGIN" /></translation>
 <translation id="1572139610531470719"><ph name="WINDOW_TITLE" /> (مهمان)</translation>
 <translation id="1573127087832371028">مشکل را شرح دهید</translation>
 <translation id="1573415331092567032">‏از این میان‌بر خارج از Chrome استفاده کنید</translation>
 <translation id="1574335334663388774">درحال‌حاضر نسخه <ph name="APP_VERSION" /> برنامه <ph name="APP_NAME" /> در این دستگاه نصب شده است</translation>
-<translation id="1576594961618857597">چهرک پیش‌فرض سفید</translation>
 <translation id="1578488449637163638">تاریک</translation>
 <translation id="157931050206866263">درباره اسکن بدافزار بیشتر بدانید</translation>
 <translation id="1581962803218266616">‏نمایش در Finder</translation>
@@ -664,7 +662,6 @@
 <translation id="1709916727352927457">حذف گذرکلید</translation>
 <translation id="1712143791363119140">درجریان است</translation>
 <translation id="1714265454085143857">زبانه‌های سنجاق‌شده</translation>
-<translation id="1714326320203665217">فایل‌های گزارمان گره اصلی بارگیری شد</translation>
 <translation id="1716034099915639464">داده‌ها و اجازه‌های سایت <ph name="SITE_NAME" /> و برنامه‌های نصب‌شده‌اش حذف شود؟</translation>
 <translation id="1718835860248848330">ساعت قبل</translation>
 <translation id="1720244237656138008">امپرسیونیسم</translation>
@@ -821,6 +818,7 @@
 <translation id="188537499764410817">‏سایت‌هایی که می‌توانید با Gemini به سیستم آن‌ها وارد شوید در اینجا نشان داده می‌شود</translation>
 <translation id="1886996562706621347">به سایت‌ها اجازه داده شود درخواست کنند که کنترل‌کننده پیش‌فرض برای پروتکل‌ها شوند (توصیه می‌شود)</translation>
 <translation id="1887210448491286312">توقف پخش محتوای زبانه در <ph name="DEVICE_NAME" /></translation>
+<translation id="1888096615505794228">بررسی‌کردن فعالیت</translation>
 <translation id="1888692623866312036">مهارت ذخیره‌شده</translation>
 <translation id="1890026367080681123">رفتن به تنظیمات محتوای جاسازی‌شده</translation>
 <translation id="1892453608039100484">‏‫۱. روی <ph name="BUTTON_LABEL" /> در زیر کلیک کنید
@@ -846,7 +844,6 @@
 <translation id="1913749768968678106">پخش محتوا، ذخیره، و هم‌رسانی</translation>
 <translation id="19147273405311768">بازنشانی نوارابزار به تنظیمات پیش‌فرض</translation>
 <translation id="1915307458270490472">قطع تماس</translation>
-<translation id="1916502483199172559">چهرک پیش‌فرض قرمز</translation>
 <translation id="1916770123977586577">برای اعمال کردن تنظیمات به‌روزرسانی‌شده خود در این سایت، این صفحه را مجدداً بار کنید</translation>
 <translation id="1917766536967060661">‏دسترسی به گروه زبانه «<ph name="GROUP_NAME" />» را فوراً ازدست می‌دهید و <ph name="BLOCKED_MEMBER_FULL_NAME" />‏ (<ph name="BLOCKED_MEMBER_EMAIL" />) دیگر نمی‌تواند در سرویس‌های Google با شما تعامل داشته باشد.</translation>
 <translation id="1918141783557917887">&amp;کوچک تر</translation>
@@ -854,6 +851,7 @@
 <translation id="1921544956190977703">‏از بیشترین میزان امنیت Chrome دربرابر وب‌سایت‌ها، بارگیری‌ها، و افزونه‌های خطرناک برخوردار هستید</translation>
 <translation id="1921584744613111023"><ph name="DPI" /> نقطه در اینچ</translation>
 <translation id="1921600948984918136">‫«<ph name="NAME" />» فقط در این دستگاه ذخیره شده است. برای استفاده از آن در دیگر دستگاه‌هایتان، آن را در حسابتان ذخیره کنید.</translation>
+<translation id="1924725605995508501">‫<ph name="PORT_NAME" />‏ (<ph name="SERVICE_NAME" />)</translation>
 <translation id="192494336144674234">باز کردن با</translation>
 <translation id="1925017091976104802">برای جای‌گذاری، <ph name="MODIFIER_KEY_DESCRIPTION" /> را فشار دهید</translation>
 <translation id="1925021887439448749">نشانی وب سفارشی وارد کنید</translation>
@@ -968,6 +966,7 @@
 <translation id="204914487372604757">ایجاد میان‌بر</translation>
 <translation id="2050339315714019657">پرتره</translation>
 <translation id="2051669996101374349">‏درصورت امکان از HTTPS استفاده می‌شود و قبل‌از بار شدن سایت‌هایی که از آن پشتیبانی نمی‌کنند هشدار دریافت می‌کنید. نمی‌توانید این تنظیم را تغییر دهید زیرا «محافظت پیشرفته» را فعال کرده‌اید.</translation>
+<translation id="2052353138844549871">‏استفاده از Gemini Enterprise با نمایه مدیریت‌نشده توصیه نمی‌شود</translation>
 <translation id="2052723746739622752">‏برداشتن سنجاق Gemini</translation>
 <translation id="2061366302742593739">چیزی برای نمایش وجود ندارد</translation>
 <translation id="2061589908388230480">‏اگر Chromium یکی از گذرواژه‌هایتان را در سرقت اطلاعات شبکه عمومی پیدا کند، «مدیر گذرواژه Google» می‌تواند درصورتی‌که به سیستم وارد شده باشید پیشنهاد دهد گذرواژه را برای شما تغییر دهد. <ph name="BEGIN_LINK" />اطلاعات بیشتر درباره «تغییر خودکارشده گذرواژه»<ph name="END_LINK" /></translation>
@@ -1067,6 +1066,7 @@
 <translation id="2168036794078614559">گزارش ارسال شد</translation>
 <translation id="2168735174585029637">دادن ظاهر شفاف جدیدی به زبانه‌ها</translation>
 <translation id="217120844667431680">انجام کارهای بیشتر با «حالت هوشواره‌ای»</translation>
+<translation id="2172046302886074612">‫«<ph name="MODEL_CATEGORY" />» برداشته شد</translation>
 <translation id="2173302385160625112">اتصال اینترنت را بررسی کنید</translation>
 <translation id="2175384018164129879">مدیریت موتورهای جستجو و جستجوی سایت</translation>
 <translation id="2175773164573457310">‏متن یا تصویری را برای پرسیدن از Gemini انتخاب کنید</translation>
@@ -1170,7 +1170,6 @@
 <translation id="2270668657177045040">یک سایت و زیردامنه‌های آن می‌توانند ببینند که چه برنامه‌های وب مرتبطی در دستگاهتان نصب شده است.</translation>
 <translation id="2271452184061378400">گروه‌های زبانه شما اینجا ذخیره می‌شود</translation>
 <translation id="2271986192355138465">آشنایی با نحوه نصب برنامه‌های وب</translation>
-<translation id="2272570998639520080">جام مارتینی</translation>
 <translation id="2275352532065325930">جایگاه «جستجوی زبانه»</translation>
 <translation id="227763434929139750">به سایت‌ها اجازه داده نشود از حسگرهای حرکتی یا نوری استفاده کنند</translation>
 <translation id="2278193750452754829">افزونه‌ها در این سایت مجاز است. برای باز کردن منو انتخاب کنید</translation>
@@ -1198,6 +1197,7 @@
 <translation id="2300332192655962933">فایل در سایت دردسترس نبود</translation>
 <translation id="2300383962156589922">سفارشی ساختن و کنترل <ph name="APP_NAME" /></translation>
 <translation id="2301382460326681002">دایرکتوری ریشه برنامهٔ افزودنی نامعتبر است.</translation>
+<translation id="2301564937934269788">مدیریت هوشواره مورد استفاده برای ویژگی‌هایی مانند کمک به نوشتن و سایر موارد</translation>
 <translation id="2304820083631266885">سیاره</translation>
 <translation id="2306794767168143227">ذخیره در <ph name="BRAND" /> در این دستگاه</translation>
 <translation id="2309620859903500144">دسترسی این سایت به حسگرهای نور یا حرکت مسدود شده است.</translation>
@@ -1235,6 +1235,7 @@
 <translation id="2348729153658512593"><ph name="WINDOW_TITLE" /> - درخواست اجازه ارائه شده است؛ برای پاسخ دادن، کلید «مهار + جلو» را فشار دهید</translation>
 <translation id="2349610121459545414">دسترسی این سایت به مکان شما همچنان مجاز باشد</translation>
 <translation id="2350133097354918058">بار کردن مجدد شد</translation>
+<translation id="2351165193188463938">‏اکنون درحال مرور با Gemini Enterprise هستید</translation>
 <translation id="2352662711729498748">کمتر از ۱ مگابایت</translation>
 <translation id="2353297238722298836">دوربین و میکروفون مجاز هستند</translation>
 <translation id="2353682139907904963">سنجاق کردن افزونه‌های جدید به «نوارابزار»</translation>
@@ -1282,6 +1283,7 @@
 <translation id="2408955596600435184">پین را وارد کنید</translation>
 <translation id="2409709393952490731">استفاده از رایانه لوحی یا تلفن</translation>
 <translation id="2410940059315936967">سایتی که بازدید می‌کنید می‌تواند از سایت‌های دیگر محتوایی مثل تصویر، آگهی، و نوشتار جاسازی کند. کوکی‌های تنظیم‌شده توسط سایت‌های دیگر کوکی‌های طرف سوم نامیده می‌شوند.</translation>
+<translation id="2412885537108786454">{NUM_TABS,plural, =1{روی ۱ زبانه متمرکز شد}one{روی # زبانه متمرکز شد}other{روی # زبانه متمرکز شد}}</translation>
 <translation id="2413009156320833859">‏با افزونه‌های <ph name="BEGIN_LINK1" />نت‌بازار Chrome<ph name="END_LINK1" />، تجربه مرورتان را سفارشی‌سازی‌تر کنید</translation>
 <translation id="2414159296888870200">ازسر گرفتن مرور <ph name="MODULE_TITLE" /></translation>
 <translation id="2414886740292270097">تاریک</translation>
@@ -1309,6 +1311,7 @@
 <translation id="244071666433939959">برنامه‌ها در پنجره باز می‌شوند</translation>
 <translation id="2442916515643169563">سایه نوشتار</translation>
 <translation id="2443487764245141020">شاید لازم باشد سایت‌ها دستگاهتان را بااستفاده از شناسه هم تشخیص دهند</translation>
+<translation id="2444282212665587861">به‌روزرسانی, به‌روزرسانی‌ها, ارتقا, نسخه, ساخت, اطلاعات, بررسی به‌روزرسانی‌ها</translation>
 <translation id="244475495405467108">بستن برگه‌های سمت چپ</translation>
 <translation id="2444874983932528148">به‌راحتی از جایی که رها کردید ادامه دهید</translation>
 <translation id="2445081178310039857">دایرکتوری ریشه برنامهٔ افزودنی لازم است.</translation>
@@ -1403,6 +1406,7 @@
 <translation id="2528487766183344810">برای صادر کردن گواهینامه کارخواه، لطفاً قفل <ph name="TOKEN_NAME" /> را باز کنید.</translation>
 <translation id="2532198298278778531">‏مدیریت «ساناد امن» در تنظیمات ChromeOS Flex</translation>
 <translation id="253434972992662860">&amp;توقف موقت</translation>
+<translation id="2534439599863644240">درگاه سریال</translation>
 <translation id="253498598929009420">این سایت می‌تواند محتوای صفحه‌تان را ببیند</translation>
 <translation id="253557089021624350">شمارش استفاده</translation>
 <translation id="2537395079978992874"><ph name="ORIGIN" /> می‌تواند این فایل‌ها و پوشه‌ها را مشاهده و ویرایش کند:</translation>
@@ -1436,6 +1440,7 @@
 <translation id="2575502321843437554">به‌اندازه کافی جالب نبود</translation>
 <translation id="2575713839157415345">{YEARS,plural, =1{این دستگاه به‌مدت یک سال ذخیره خواهد شد و دفعه بعد می‌توانید بدون کد متصل شوید. سرپرستتان این مورد را تنظیم کرده است.}one{این دستگاه به‌مدت {YEARS} سال ذخیره خواهد شد و دفعه بعد می‌توانید بدون کد متصل شوید. سرپرستتان این مورد را تنظیم کرده است.}other{این دستگاه به‌مدت {YEARS} سال ذخیره خواهد شد و دفعه بعد می‌توانید بدون کد متصل شوید. سرپرستتان این مورد را تنظیم کرده است.}}</translation>
 <translation id="2577981599306533385">‏دسترسی <ph name="MEMBER_FULL_NAME" />‏ (<ph name="EMAIL" />) به گروه زبانه «<ph name="GROUP_NAME" />» فوراً برداشته می‌شود و او دیگر نمی‌تواند در سرویس‌های Google با شما تعامل داشته باشد.</translation>
+<translation id="2579341115189727508">به سایت‌ها در خلاصه سازی، نمونه‌خوانی، زیرنویس ناشنوایان، و سایر موارد کمک می‌کند</translation>
 <translation id="2580889980133367162">همیشه به <ph name="HOST" /> اجازه داده شود چند فایل را بارگیری کند</translation>
 <translation id="2583877283803564049">سنجاق کردن در نوارابزار</translation>
 <translation id="2583905535229480958">همه انواع کارت‌خوان هوشمند</translation>
@@ -1493,7 +1498,6 @@
 <translation id="2637852492915204064">بستن «جستجوی زبانه‌ها»</translation>
 <translation id="263796568413910992">از <ph name="SEARCH_ENGINE_NAME" /> بپرسید یا نشانی وبی تایپ کنید</translation>
 <translation id="2640299212685523844">‏استفاده از GTK</translation>
-<translation id="2642111877055905627">توپ فوتبال</translation>
 <translation id="2642206811783203764">همیشه در <ph name="SITE_NAME" /></translation>
 <translation id="2643379881528582459">‏اگر Chromium یکی از گذرواژه‌هایتان را در سرقت عمومی اطلاعات شبکه پیدا کند، می‌تواند درصورتی‌که به سیستم وارد شده باشید پیشنهاد دهد گذرواژه را برای شما تغییر دهد</translation>
 <translation id="2643698698624765890">با کلیک کردن روی افزونه‌ها در منوی پنجره، برنامه‌های افزودنی نصب شده خود را مدیریت کنید.</translation>
@@ -1689,6 +1693,7 @@
 <translation id="2849926636739429924">گزینه‌های بیشتر برای <ph name="TAB_GROUP_NAME" /></translation>
 <translation id="285033512555869047">بسته</translation>
 <translation id="2851291081585704741">آفلاین هستید</translation>
+<translation id="2851527955600412545">‏سازمانتان خط‌مشی‌های خود را برای Gemini Enterprise در Chrome به‌روز کرد. ممکن است سابقه گپ شما منتقل نشود.</translation>
 <translation id="285237063405807022">(بارگیری)</translation>
 <translation id="2853121255651601031">گذرواژه ذخیره شد</translation>
 <translation id="2855243985454069333">سابقه از همه دستگاه‌های همگام‌سازی‌شده حذف می‌شود</translation>
@@ -1808,6 +1813,7 @@
 <translation id="2985476671756533899">{NUM_SUB_APPS,plural, =1{<ph name="APP_NAME" /> برنامه‌ای را حذف نصب کرد}one{<ph name="APP_NAME" /> # برنامه را حذف نصب کرد}other{<ph name="APP_NAME" /> # برنامه را حذف نصب کرد}}</translation>
 <translation id="2988018669686457659">ارائه‌دهنده ذخیره</translation>
 <translation id="2988328607561082373">از هیچ‌کدام از گذرواژه‌هایتان دوباره استفاده نکرده‌اید</translation>
+<translation id="298928587890404307">نکات کلیدی، خلاصه کوتاه، یا عنوان به شما می‌دهد</translation>
 <translation id="2989523299700148168">اخیراً دیده‌شده</translation>
 <translation id="2989786307324390836">‏DER- رمزگذاری دودویی، تک گواهی</translation>
 <translation id="2990583317361835189">اجازه ندادن به سایت‌ها اجازه برای استفاده از حسگرهای حرکتی</translation>
@@ -1886,6 +1892,7 @@
 <translation id="3057938290530993634">برای سنجاق کردن وب‌سایت‌های پربازدید خود و دسترسی آسان به آن‌ها در دفعات بعدی، تک‌ضرب بزنید و نگه دارید</translation>
 <translation id="3058498974290601450">هرزمان خواستید می‌توانید همگام‌سازی را در تنظیمات روشن کنید</translation>
 <translation id="3060694926634506594">مهارت‌ها</translation>
+<translation id="3061501546390656547">خلاصه‌سازی</translation>
 <translation id="306166624240243643">بازبینی کردن به‌روزرسانی‌های نشانی وب و نام</translation>
 <translation id="3062037978804523418">‏<ph name="TASK_TITLE" />: اگر به‌زودی پاسخ ندهید، Gemini کار روی این تکلیف را برای صرفه‌جویی در شارژ باتری متوقف خواهد کرد</translation>
 <translation id="3062655045399308513">حذف کردن داده‌های مرور…</translation>
@@ -1951,7 +1958,6 @@
 <translation id="3134312457920437826">افزونه نصب نشد، چون از نسخه پشتیبانی‌نشده مانیفست استفاده می‌کند.</translation>
 <translation id="3134393957315651797">وضعیت آزمایش را برای آزمایش <ph name="EXPERIMENT_NAME" /> انتخاب کنید. شرح آزمایش: <ph name="EXPERIMENT_DESCRIPTION" /></translation>
 <translation id="3134822828309700120">‏به سایر برنامه‌های Gemini اجازه داده شود از هر دستگاهی ازراه‌دور مرور کنند</translation>
-<translation id="3139925690611372679">چهرک پیش‌فرض زرد</translation>
 <translation id="314095642664111744">خاموش کردن تمرکز</translation>
 <translation id="3141093262818886744">درهرصورت باز شود</translation>
 <translation id="3141318088920353606">درحال گوش کردن...</translation>
@@ -2036,7 +2042,6 @@
 <translation id="3222066309010235055">پیش رندر: <ph name="PRERENDER_CONTENTS_NAME" /></translation>
 <translation id="3223109931751684474">دسترسی به گذرکلیدها در این دستگاه برداشته شود</translation>
 <translation id="3224803532980286809">‏‫Google فقط آنچه را برای شما نمایان است خواهد دید</translation>
-<translation id="3225084153129302039">چهرک پیش‌فرض بنفش</translation>
 <translation id="3225741048815287955">‏<ph name="BEGIN_BOLD_1" />زبانه‌ها برای دریافت پاسخ‌های مربوط‌تر هم‌رسانی می‌شوند.<ph name="END_BOLD_1" /> ‫Google از محتوا و نشانی وب زبانه‌های هم‌رسانی‌شده استفاده می‌کند. زبانه فعلی در گپ‌های جدید هم‌رسانی می‌شود. همیشه می‌توانید این تنظیم را تغییر دهید. <ph name="BEGIN_BOLD_2" />داده‌های سازمانتان ایمن و خصوصی است.<ph name="END_BOLD_2" /> از آن برای بهبود مدل‌های هوشواره‌ای زایا استفاده نمی‌شود.</translation>
 <translation id="3226249862705569834">حسگرهای درحال استفاده</translation>
 <translation id="3227137524299004712">میکروفن</translation>
@@ -2094,6 +2099,7 @@
 <translation id="3270965368676314374">خواندن، تغییر و حذف عکس‌ها، موسیقی و سایر رسانه‌ها از رایانه‌تان</translation>
 <translation id="3275464924531706548">جمع کردن <ph name="HEADER" /></translation>
 <translation id="3275778913554317645">باز کردن به‌عنوان پنجره</translation>
+<translation id="3277325180914877290">طولانی‌تر کردن نوشتار</translation>
 <translation id="3280237271814976245">ذخیره &amp;بعنوان</translation>
 <translation id="3280243678470289153">‏ماندن در Chrome</translation>
 <translation id="3282210178675490297">درحال هم‌رسانی برگه با <ph name="APP_NAME" /></translation>
@@ -2144,6 +2150,7 @@
 <translation id="3321512411079201586">&amp;مجزا</translation>
 <translation id="3323288183237359315">‏نصب کردن برای Edge</translation>
 <translation id="332376831173229695">{NUM_SITES,plural, =1{برای محافظت از حریم خصوصی شما، اجازه‌های یک سایت برداشته شد}one{برای محافظت از حریم خصوصی شما، اجازه‌های چند سایت برداشته شد}other{برای محافظت از حریم خصوصی شما، اجازه‌های چند سایت برداشته شد}}</translation>
+<translation id="3325561120400598624">‏گپ‌ها بازبینی می‌شوند و از آن‌ها برای آموزش مدل‌های هوشواره‌ای زایا استفاده می‌شود. ‫Gemini هوشواره است و ممکن است اشتباه کند. برخی محتواها ممکن است برای همه مناسب نباشد. می‌توانید <ph name="BEGIN_LINK_MANAGE_HISTORY" />سابقه‌تان را مدیریت کنید<ph name="END_LINK_MANAGE_HISTORY" />، ازجمله <ph name="BEGIN_LINK_LOCATION_INFO" />اطلاعات مربوط به مکانتان را<ph name="END_LINK_LOCATION_INFO" />. <ph name="BEGIN_LINK_LEARN_MORE" />درباره انتخاب‌هایتان بیشتر بدانید<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="3325995804968971809">سبک</translation>
 <translation id="3331974543021145906">اطلاعات برنامه</translation>
 <translation id="3334632933872291866"><ph name="WINDOW_TITLE" /> - پخش ویدیو در حالت تصویردرتصویر</translation>
@@ -2249,7 +2256,6 @@
 <translation id="3436118221454753036">از «حالت هوشواره‌ای» بپرسید</translation>
 <translation id="3437397693214267762">‏دیدن Outlook Calendar و SharePoint و فایل‌های OneDrive</translation>
 <translation id="3437494162908353428">‏‫DevTools برای این نشانی وب مجاز نیست.</translation>
-<translation id="3438633801274389918">نینجا</translation>
 <translation id="3439153939049640737">همیشه اجازه دادن به <ph name="HOST" /> برای دسترسی به میکروفون شما</translation>
 <translation id="3439970425423980614">‏در حال باز کردن PDF در پیشنمایش</translation>
 <translation id="3440478087746699229">داخلی</translation>
@@ -2270,6 +2276,7 @@
 <translation id="3454276058453724464">{FILE_LIMIT,plural, =1{۱ فایل پی‌دی‌اف برای استفاده همراه با سؤالتان بارگذاری کنید}one{حداکثر # فایل پی‌دی‌اف برای استفاده همراه با سؤالتان بارگذاری کنید}other{حداکثر # فایل پی‌دی‌اف برای استفاده همراه با سؤالتان بارگذاری کنید}}</translation>
 <translation id="3456750372063895499">باز کردن پیوند در پنجره مجزا</translation>
 <translation id="345693547134384690">باز کردن &amp;تصویر در برگهٔ جدید</translation>
+<translation id="3456949031754827166">بازآرایی</translation>
 <translation id="3459071708136098445">{NUM_GROUPS,plural, =1{گروه را نگه می‌دارم}one{گروه را نگه می‌دارم}other{گروه‌ها را نگه می‌دارم}}</translation>
 <translation id="3460458947710119567">{NUM_BOOKMARKS,plural, =1{یک نشانک حذف شد}one{# نشانک حذف شد}other{# نشانک حذف شد}}</translation>
 <translation id="3471687177769494956">ویرایش میان‌بر پیمایش</translation>
@@ -2437,6 +2444,7 @@
 <translation id="3630132874740063857">تلفن شما</translation>
 <translation id="3633492436029262388">‏برای دریافت گذرواژه‌ها، نشانک‌ها، و موارد دیگر در همه دستگاه‌هایتان، آن‌ها را در «حساب Google» خود ذخیره کنید</translation>
 <translation id="3633759325857031264">‏دستگاه HDMI</translation>
+<translation id="3634271025780115616">هوشواره درون‌دستگاهی خاموش شود؟</translation>
 <translation id="3634652306074934350">درخواست اجازه منقضی شد</translation>
 <translation id="3635353578505343390">‏ارسال بازخورد به Google</translation>
 <translation id="3636538438330991674">‏برنامه‌هایی را که Gemini به آن‌ها متصل می‌شود مدیریت کنید</translation>
@@ -2588,6 +2596,7 @@
 <translation id="3771721161825963003">نمایش عمودی زبانه‌ها</translation>
 <translation id="3771851622616482156">از سیستم این سایت (ازجمله در برگه‌های باز) خارج خواهید شد</translation>
 <translation id="3772951945682043324">هیچ زبانه اخیراً بسته‌شده‌ای وجود ندارد</translation>
+<translation id="3775389358290351377">‏عوض کردن ارائه‌دهنده (کلید Tab)</translation>
 <translation id="3775432569830822555">‏گواهی سرور SSL</translation>
 <translation id="3776508619697147021">سایت‌ها می‌توانند بارگیری خودکار چند فایل را درخواست کنند</translation>
 <translation id="3776796446459804932">‏این افزونه حریم خصوصی «نت‌بازار Chrome» را نقض می‌کند.</translation>
@@ -2602,6 +2611,7 @@
 <translation id="3786890785076278600">خط ثابت</translation>
 <translation id="3787434344076711519">درانتظار ترجمه</translation>
 <translation id="3789432704615470433">‏فایل‌های SharePoint و OneDrive</translation>
+<translation id="3789493399245366422">‏تمام‌صفحه، تمام صفحه، بیشینه کردن، بیشینه‌سازی، فراگیر، پنهان کردن نوارابزار، ارائه، F11</translation>
 <translation id="3789841737615482174">نصب</translation>
 <translation id="3790417903123637354">مشکلی پیش آمد. بعداً دوباره امتحان کنید</translation>
 <translation id="379082410132524484">کارتتان منقضی شده است</translation>
@@ -2634,6 +2644,7 @@
 <translation id="3810593934879994994"><ph name="ORIGIN" /> می‌تواند فایل‌های این پوشه‌ها را ببیند:</translation>
 <translation id="3810770279996899697">‏«مدیر گذرواژه» باید به MacOS Keychain دسترسی داشته باشد</translation>
 <translation id="3810973564298564668">مدیریت</translation>
+<translation id="3811424142236602772">‏مرور کردن با Gemini، راه‌اندازی‌شده توسط <ph name="DOMAIN" /> برای کار. هنگام مرور کردن، با هم‌رسانی کردن زبانه‌ها به‌عنوان بافت، سؤال بپرسید و پاسخ‌هایی مبتنی بر فایل‌ها و سرویس‌های سازمانتان دریافت کنید.</translation>
 <translation id="3812525830114410218">گواهی نادرست</translation>
 <translation id="3813296892522778813">‏اگر نمی‌توانید چیزی را که می‌خواهید پیدا کنید،‌ به <ph name="BEGIN_LINK_CHROMIUM" />راهنمای Google Chrome‏<ph name="END_LINK_CHROMIUM" /> بروید</translation>
 <translation id="3815509884387832993">بااستفاده از دکمه «روشن کردن بازپخش هوشواره‌ای» در نوارابزار «حالت خواندن»، با «بازپخش هوشواره‌ای» به این صفحه مثل پادکست گوش دهید</translation>
@@ -2710,6 +2721,7 @@
 <translation id="3893268973182382220">درحال‌حاضر نمی‌توان این پانل را بار کرد</translation>
 <translation id="3893536212201235195">خواندن و تغییر تنظیمات دسترس‌پذیری شما</translation>
 <translation id="3893858854379998374">برای ذخیره کردن نشانک‌ها در حسابتان، نشانک‌های استفاده‌نشده را حذف کنید</translation>
+<translation id="3893902465710154528">مدل‌های هوشواره‌ای در این دستگاه</translation>
 <translation id="3894427358181296146">افزودن پوشه</translation>
 <translation id="389521680295183045">سایت‌ها می‌توانند درخواست کنند که وقتی شما به‌طور فعال از دستگاه استفاده می‌کنید مطلع شوند</translation>
 <translation id="3898327728850887246"><ph name="SITE_NAME" /> می‌خواهد: <ph name="FIRST_PERMISSION" /> و <ph name="SECOND_PERMISSION" /></translation>
@@ -2743,6 +2755,7 @@
 <translation id="3928570707778085600">تغییرات ایجادشده در <ph name="FILE_OR_FOLDER_NAME" /> ذخیره شود؟</translation>
 <translation id="3928659086758780856">جوهر کم است</translation>
 <translation id="3929426037718431833">این افزونه‌ها می‌توانند اطلاعات موجود در این سایت را ببینند و تغییر دهند.</translation>
+<translation id="3930298488600685734">به پیش‌نویس کردن، بازنویسی، و سازمان‌دهی نوشتار در سایت‌هایی که از آن استفاده می‌کنند کمک می‌کند</translation>
 <translation id="3930737994424905957">درحال جستجوی دستگاه‌ها</translation>
 <translation id="3930968231047618417">رنگ پس‌زمینه</translation>
 <translation id="3932356525934356570">سنجاق کردن <ph name="EXTENSION_NAME" /></translation>
@@ -2834,7 +2847,6 @@
 <translation id="4034824040120875894">چاپگر</translation>
 <translation id="4035758313003622889">مدیر &amp;فعالیت ها</translation>
 <translation id="4035877632587724847">اجازه ندادن</translation>
-<translation id="4037084878352560732">اسب</translation>
 <translation id="4040041015953651705">زبانی که می‌خواهید از آن ترجمه کنید</translation>
 <translation id="4040854068229263729">&amp;حذف از واژه‌نامه</translation>
 <translation id="4042863763121826131">{NUM_PAGES,plural, =1{خروج از صفحه}one{خروج از صفحه‌ها}other{خروج از صفحه‌ها}}</translation>
@@ -2924,6 +2936,7 @@
 <translation id="4156297721709710037">‫<ph name="WINDOW_TITLE" /> - نمای چپ</translation>
 <translation id="4156532396656021084">مدیریت کردن «موتورهای جستجو» و «میان‌برها»</translation>
 <translation id="4157869833395312646">‏رمزنگاری انتقال یافته از دروازه سرور Microsoft</translation>
+<translation id="4165077084524712774">ابزارهای بیشتر</translation>
 <translation id="4165986682804962316">تنظیمات سایت</translation>
 <translation id="4167924027691268367">کنش‌های بیشتر برای میان‌بر <ph name="SHORTCUT_TITLE" /></translation>
 <translation id="4168651806173792090"><ph name="NETWORK_NAME" /> با ارقام آخر <ph name="LAST_FOUR_DIGITS" /></translation>
@@ -2955,8 +2968,8 @@
 <translation id="4202536110335087135">امتحان کنید</translation>
 <translation id="4203065553461038553">نام یا محل فایل بیش‌ازحد طولانی است</translation>
 <translation id="4203769790323223880">دوربین مجاز نیست</translation>
+<translation id="4203999225629028925">استفاده از هوشواره درون‌دستگاهی</translation>
 <translation id="4204415812590935863">درحال‌حاضر نمی‌توان زمینه ایجاد کرد.</translation>
-<translation id="4206144641569145248">آدم فضایی</translation>
 <translation id="4206323443866416204">گزارش بازخورد</translation>
 <translation id="4206585797409671301">مجاز به نمایش درخواست‌ها</translation>
 <translation id="4207638506590582629"><ph name="DEVICE_NAME" /> (<ph name="LAST_ACTIVE_TIME" />)</translation>
@@ -2966,7 +2979,6 @@
 <translation id="4209251085232852247">خاموش</translation>
 <translation id="4210380525132844778">دلیل: <ph name="RULE" /> در فهرست «<ph name="LIST_NAME" />» پیدا شد.</translation>
 <translation id="4210428686880035809">باز کردن پیوند در نمای چپ</translation>
-<translation id="4211362364312260125">شناسایی نشانگر مکانی اصلی در صفحه‌های وب برای فناوری یاری‌رسان</translation>
 <translation id="42126664696688958">صادر کردن</translation>
 <translation id="4213540068152645535">مشکلی در تغییر گذرواژه‌تان روی داد</translation>
 <translation id="42137655013211669">سرور، دسترسی به این منبع را ممنوع کرد.</translation>
@@ -2976,6 +2988,7 @@
 <translation id="4216511743389425832">خواندن این صفحه</translation>
 <translation id="4218081191298393750">برای صامت کردن این زبانه، روی نماد بلندگو کلیک کنید</translation>
 <translation id="4220157655212610908">استفاده از کلید امنیتی خارجی</translation>
+<translation id="4222217401873406622">سریع‌تر و فشرده‌تر از نوشتن با هدف عمومی</translation>
 <translation id="4222917615373664617">پیگیری قیمت فعال است. قیمت <ph name="CURRENT_PRICE" /> است.</translation>
 <translation id="4223404254440398437">میکروفون مجاز نیست</translation>
 <translation id="4224541845943007092">خواندن و ذخیره کردن ورودی صفحه‌کلید از نوار نشانی</translation>
@@ -3049,6 +3062,7 @@
 <translation id="429530814437327574">نمایش به‌صورت پشته‌ای شد</translation>
 <translation id="4296632172536745000">گذرواژه اصلی شما برای این سایت در یک سرقت عمومی اطلاعات شبکه پیدا شد. در <ph name="DATE" /> از <ph name="BRAND" /> خواستید گذرواژه‌تان را به‌طور خودکار برای شما تغییر دهد.</translation>
 <translation id="42981349822642051">بزرگ کردن</translation>
+<translation id="4298381759837744019">جستجوی «<ph name="QUERY" />» در تنظیمات</translation>
 <translation id="4298660926525614540">نام‌های فضای ذخیره‌سازی جداشدنی</translation>
 <translation id="4299022904780065004">پنجره ناشناس جدید</translation>
 <translation id="4301231341924904092">برایم تغییر داده شود</translation>
@@ -3069,6 +3083,7 @@
 <translation id="4312866146174492540">مسدود کردن (پیش‌فرض)</translation>
 <translation id="4316850752623536204">وب‌سایت برنامه‌نویس</translation>
 <translation id="4319441675152393296">برای خواندن و تغییر دادن <ph name="HOST" />، روی نماد این افزونه کلیک کنید</translation>
+<translation id="4320177379694898372">اتصال اینترنتی ندارید</translation>
 <translation id="432160826079505197">‏نمایش <ph name="FILE_NAME" /> در Finder</translation>
 <translation id="4322394346347055525">بستن برگه‌های دیگر</translation>
 <translation id="4322400254469690320">‫<ph name="FILENAME" /> را در پوشه <ph name="FEATURE_NAME" /> پیدا کنید</translation>
@@ -3211,7 +3226,6 @@
 <translation id="4472533928615930332">تصویر تولیدشده <ph name="INDEX" /> از <ph name="SUBJECT" />، در سبک <ph name="STYLE" /></translation>
 <translation id="4472575034687746823">شروع کنید</translation>
 <translation id="4474155171896946103">نشانک‌گذاری همه زبانه‌ها...</translation>
-<translation id="4476590490540813026">ورزشکار</translation>
 <translation id="4476659815936224889">‏برای اسکن کردن این کد، می‌توانید از برنامه اسکنر QR در تلفن یا دیگر برنامه‌های دوربین استفاده کنید.</translation>
 <translation id="4477015793815781985">‏باید شامل Ctrl، ‏Alt یا ⌘ باشد</translation>
 <translation id="4478161224666880173">می‌توانید از حساب <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> در این سایت استفاده کنید. برای ادامه دادن، به <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> وارد شوید.</translation>
@@ -3229,6 +3243,7 @@
 <translation id="4500055235123625757">‏‫Gemini می‌تواند به سؤالات مربوط به ویدیو یا صدایی که در <ph name="LINK_BEGIN" />برخی‌از وب‌سایت‌ها<ph name="LINK_END" /> پخش کرده‌اید پاسخ دهد.</translation>
 <translation id="4500647907053779331">ترجمه ناحیه انتخاب‌شده به <ph name="LANGUAGE" /></translation>
 <translation id="4502477450742595012">روی یکی از زبانه‌ها کلیک راست کنید و «افزودن زبانه به گروه جدید» را انتخاب کنید</translation>
+<translation id="450300557121092531">زبانه‌ها براساس دستگاه</translation>
 <translation id="4503362512377701151">‏درحال دیدن گروه‌های زبانه‌ای که اخیراً استفاده کرده‌اید هستید تا به شما کمک کند به‌راحتی کارتان را از جایی که رها کرده‌اید ادامه دهید.
         <ph name="BREAK" />
         <ph name="BREAK" />
@@ -3264,7 +3279,6 @@
 <translation id="4540780316273593836">مشکلی رخ داد</translation>
 <translation id="4541396589393395475">سازمانتان این ویژگی را غیرفعال کرده است</translation>
 <translation id="4542520061254486227">خواندن داده‌های شما در <ph name="WEBSITE_1" /> و <ph name="WEBSITE_2" /></translation>
-<translation id="4544174279960331769">چهرک پیش‌فرض آبی</translation>
 <translation id="4545028762441890696">برای دوباره فعال کردن آن، مجوزهای جدید را بپذیرید:</translation>
 <translation id="4545759655004063573">به دلیل مجوزهای ناکافی ذخیره امکان‌پذیر نیست. لطفاً در محل دیگری ذخیره کنید.</translation>
 <translation id="4549791035683739768">هیچ اثر انگشتی برای کلید امنیتی‌تان ذخیره نشده است</translation>
@@ -3282,6 +3296,7 @@
 <translation id="4562155266774382038">بستن پیشنهاد</translation>
 <translation id="4563883094055457792">بازگرداندن «نمای دونیمه»</translation>
 <translation id="456449593072900590">حذف هنگام خروج</translation>
+<translation id="4564636746145660922">اتصال را بررسی کنید و دوباره امتحان کنید.</translation>
 <translation id="4565377596337484307">عدم نمایش گذرواژه</translation>
 <translation id="4565465014351935093">نشان دادن فقط در صفحه «زبانه جدید»</translation>
 <translation id="4566417217121906555">صامت کردن میکروفون</translation>
@@ -3320,6 +3335,7 @@
 <translation id="4602776638371779614">این زبانه به‌طور فعال درحال اسکن کردن دستگاه‌های بلوتوث است</translation>
 <translation id="4605026046465576953">این برنامه باز نمی‌شود چون اجازه ندارید برنامه‌های وب مجزا را اجرا کنید</translation>
 <translation id="4606551464649945562">به سایت‌ها اجازه داده نشود نقشه سه‌بعدی از محیط ایجاد کنند یا موقعیت دوربین را ردیابی کنند</translation>
+<translation id="4606965546067937011">سرعت، حافظه دسترسی تصادفی، تأخیر، هنگ کردن، خرابی، منبع، استفاده، باتری، بهینه‌ساز، کند، حافظه، بهینه‌سازی حافظه</translation>
 <translation id="4607297000182742106">{GROUP_COUNT,plural, =1{گروه زبانه حذف شود؟}one{گروه زبانه حذف شود؟}other{گروه‌های زبانه حذف شود؟}}</translation>
 <translation id="4607763915939540711">{FILE_LIMIT,plural, =1{‏۱ فایل برای استفاده همراه با سؤالتان بارگذاری کنید}one{حداکثر # فایل برای استفاده همراه با سؤالتان بارگذاری کنید}other{حداکثر # فایل برای استفاده همراه با سؤالتان بارگذاری کنید}}</translation>
 <translation id="4608500690299898628">&amp;یافتن...</translation>
@@ -3372,6 +3388,7 @@
 <translation id="4665035764476941598">برای برگرداندن سایر زبانه‌ها، اینجا کلیک کنید</translation>
 <translation id="4665446389743427678">همه داده‌های ذخیره‌شده توسط <ph name="SITE" /> حذف خواهد شد.</translation>
 <translation id="4666483368282673356">‏مدیریت سابقه Gemini</translation>
+<translation id="4667646546186544608">زوم‌پس کردن، کوچک کردن، کوچک‌تر، کاهش، کم کردن، کاهش مقیاس، بزرگ‌نمایی صفحه</translation>
 <translation id="4668929960204016307">،</translation>
 <translation id="4670909875730475086">تبریک! <ph name="APP_NAME" /> باموفقیت در دستگاهتان نصب شد</translation>
 <translation id="4672759829555593783"><ph name="FILE_NAME" /> اکنون باز شود</translation>
@@ -3419,6 +3436,7 @@
 <translation id="4712404868219726379">Windows Hello</translation>
 <translation id="4713409221649555176">حذف با بستن همه پنجره‌ها</translation>
 <translation id="4714414859110184926">دریافت گذرکلید</translation>
+<translation id="4715398813921022332">از تکالیف زیادی پشتیبانی می‌کند، بنابراین با یک بارگیری چندین ویژگی را پوشش می‌دهد</translation>
 <translation id="4715631922189108923">ویرایش نام کاربری</translation>
 <translation id="47158868804223727">روی نام گروه کلیک کنید تا گسترده یا جمع شود</translation>
 <translation id="471759229191973607">تغییر زمینه</translation>
@@ -3452,6 +3470,7 @@
 <translation id="475088594373173692">کاربر اول</translation>
 <translation id="4751925628341802838">‏برای دریافت سابقه خود از سایر دستگاه‌هایتان، به سیستم وارد شوید و سابقه و زبانه‌ها را با <ph name="EMAIL" /> همگام‌سازی کنید. همچنین افزونه‌ها و سایر موارد را در همه دستگاه‌هایتان دریافت خواهید کرد. همیشه می‌توانید همگام‌سازی را در تنظیمات متوقف کنید. ‫Google ممکن است «جستجو» و سایر سرویس‌ها را براساس سابقه‌تان شخصی‌سازی کند.</translation>
 <translation id="4754590344707355551">بهبود دادن مرورگر با افزونه‌ها</translation>
+<translation id="4754903312643763797">ممکن است شروط حریم خصوصی داده متفاوتی اعمال شود</translation>
 <translation id="4756130875344525429">‏برای دریافت سابقه خود از <ph name="DEVICE" />، به سیستم وارد شوید و سابقه و زبانه‌ها را با <ph name="EMAIL" /> همگام‌سازی کنید. همچنین به اطلاعات ذخیره‌شده و سایر اطلاعات در همه دستگاه‌هایتان دسترسی خواهید داشت. همیشه می‌توانید همگام‌سازی را در تنظیمات متوقف کنید. ‫Google ممکن است «جستجو» و سایر سرویس‌ها را براساس سابقه‌تان شخصی‌سازی کند.</translation>
 <translation id="4756378406049221019">توقف/بار کردن مجدد</translation>
 <translation id="4756388243121344051">&amp;سابقه</translation>
@@ -3576,6 +3595,7 @@
 <translation id="4876273079589074638">به مهندسان ما کمک کنید این خرابی را بررسی و برطرف کنند. در صورت امکان مراحل را دقیق فهرست کنید. هیچ جزئیاتی بی‌اهمیت نیست!</translation>
 <translation id="4876305945144899064">بدون نام کاربری</translation>
 <translation id="4876327226315760474">این یعنی ویژگی‌های سایت باید طبق انتظار کار کند اما ممکن است محافظت کمتری در مرورگر داشته باشید.</translation>
+<translation id="4876867869589423092">املا و دستور زبان را بررسی می‌کند</translation>
 <translation id="4877276003880815204">بازرسی عناصر</translation>
 <translation id="4878634973244289103">بازخورد ارسال نمی‌شود. لطفاً بعداً دوباره امتحان کنید.</translation>
 <translation id="4878718769565915065">اثر انگشت به این کلید امنیتی اضافه نشد</translation>
@@ -3620,6 +3640,7 @@
 <translation id="4922104989726031751">‏برای استفاده از «مدیر گذرواژه» در سیستم‌عامل خود، برنامه Chromium را مجدداً راه‌اندازی کنید و دسترسی به مدیر گذرواژه رایانه‌تان را مجاز کنید. پس‌از راه‌اندازی مجدد، برگه‌هایتان دوباره باز می‌شوند.</translation>
 <translation id="4923561999941435531">{0,plural, =1{ذخیره کردن ۱ مورد در «حساب»}one{ذخیره کردن # مورد در «حساب»}other{ذخیره کردن # مورد در «حساب»}}</translation>
 <translation id="4923977675318667854">نمایش گروه‌های زبانه</translation>
+<translation id="4924283156756356309">در دستگاه</translation>
 <translation id="49265687513387605">محتوای صفحه ارسال نشد. ببینید پیام‌واره شروع هم‌رسانی صفحه را تأیید کرده‌اید یا نه.</translation>
 <translation id="4927753642311223124">اینجا خبری نیست، برگردید.</translation>
 <translation id="4928488083257788101">‏افراد بازبین ممکن است داده‌های ارسال‌شده به Google را برای بهبود این ویژگی ببینند</translation>
@@ -3646,7 +3667,6 @@
 <translation id="495170559598752135">کنش‌ها</translation>
 <translation id="4951966678293618079">هرگز گذرواژه‌ها برای این سایت ذخیره نشود</translation>
 <translation id="4952628481830269193">نشان دادن نوار نشانک‌ها</translation>
-<translation id="4953808748584563296">چهرک پیش‌فرض نارنجی</translation>
 <translation id="4954652437333037880">فایل</translation>
 <translation id="4954831709600868883">پرسش درباره <ph name="TEXT" /></translation>
 <translation id="4956593309300508411">هم‌رسانی متوقف شود؟</translation>
@@ -3696,7 +3716,6 @@
 <translation id="5012016139642806466">گذرواژه‌ها و موارد دیگر را در همه دستگاه‌ها دریافت کنید</translation>
 <translation id="5012523644916800014">مدیریت گذرواژه‌ها و گذرکلیدها</translation>
 <translation id="5015344424288992913">در حال تحلیل پراکسی...</translation>
-<translation id="5017250179386090956">درحال بارگیری فایل‌های گزارمان گره اصلی</translation>
 <translation id="5017529052065664584">۱۵ دقیقه اخیر</translation>
 <translation id="5018207570537526145">باز کردن وب‌سایت افزونه</translation>
 <translation id="5020008942039547742">پنجره دیگری را انتخاب کنید</translation>
@@ -3707,6 +3726,7 @@
 <translation id="5026572062076949786">کنترل‌ها، سفارشی‌سازی، سفارشی سازی، سفارشی، زبان، حریم خصوصی، حریم شخصی، پیش‌فرض‌ها، دیفالت، پیشرفته</translation>
 <translation id="5026874946691314267">دوباره نشان ندادن</translation>
 <translation id="5027550639139316293">گواهی ایمیل</translation>
+<translation id="5027821222544962995">گفتار را به نوشتار تبدیل می‌کند، مثل زیرنویس ناشنوایان</translation>
 <translation id="502811790397568978">لطفاً قفل <ph name="TOKEN_NAME" /> را باز کنید تا بتوانید گواهینامه کارخواه را از <ph name="HOST_NAME" /> وارد کنید.</translation>
 <translation id="5031769842769721381">{SELECTED_ITEMS,plural, =0{نشانی‌ها}=1{نشانی‌ها ({SELECTED_ITEMS})}one{نشانی‌ها ({SELECTED_ITEMS})}other{نشانی‌ها ({SELECTED_ITEMS})}}</translation>
 <translation id="5032430150487044192">رمزینه پاسخ‌سریع ایجاد نمی‌شود</translation>
@@ -3882,7 +3902,6 @@
 <translation id="5225463052809312700">روشن کردن دوربین</translation>
 <translation id="5226253862147382094">بازبینی کردن به‌روزرسانی‌های نشان‌واره و نشانی وب</translation>
 <translation id="5226514125747186">یک دایره نقطه‌چین دور نماد سایت‌ها نمایش داده می‌شود. <ph name="BEGIN_LINK" />درباره برگه‌های غیرفعال بیشتر بدانید<ph name="END_LINK" /></translation>
-<translation id="5227679487546032910">چهرک پیش‌فرض آبی سیر</translation>
 <translation id="5228704301508740018">{GROUP_COUNT,plural, =1{گروه‌بندی گروه زبانه لغو شود؟}one{گروه‌بندی گروه زبانه لغو شود؟}other{گروه‌بندی گروه‌های زبانه لغو شود؟}}</translation>
 <translation id="5230516054153933099">پنجره</translation>
 <translation id="5231255476752743708">‏‫Chrome برای تغییر دادن گذرواژه‌تان به کمک نیاز دارد</translation>
@@ -3894,6 +3913,7 @@
 <translation id="5234764350956374838">بستن</translation>
 <translation id="5235050375939235066">برنامه حذف نصب شود؟</translation>
 <translation id="5235750401727657667">جایگزین کردن صفحه‌ای که هنگام باز کردن برگه جدید می‌بینید</translation>
+<translation id="5235961530490811036">هم‌زمان با تایپ کردن، اصلاحاتی برای املا، دستور زبان، و علائم سجاوندی پیشنهاد می‌دهد</translation>
 <translation id="5238301240406177137">ذخیره کردن در حساب</translation>
 <translation id="523862956770478816">اجازه‌های سایت</translation>
 <translation id="5240247138804326767">مرتب کردن «نمای دونیمه»</translation>
@@ -3925,7 +3945,6 @@
 <translation id="527335345740023523">درحال‌حاضر <ph name="NUMBERED_ITEM_1" />، <ph name="NUMBERED_ITEM_2" />، <ph name="NUMBERED_ITEM_3" />، و چند مورد دیگر دارید. سازمانتان، <ph name="ACCOUNT_MANAGER" />، می‌تواند این داده‌ها را ببیند و مدیریت کند.</translation>
 <translation id="5273806377963980154">ویرایش نشانی وب سایت</translation>
 <translation id="5275338516105640560">دکمه گروه زبانه ذخیره‌شده</translation>
-<translation id="5275352920323889391">سگ</translation>
 <translation id="5275946508817197540">اولویت‌های امنیتی شما اجازه نصب برنامه‌های وب مجزا را نمی‌دهد. <ph name="CHANGE_PREFERENCE" />.</translation>
 <translation id="527605719918376753">صامت کردن برگه</translation>
 <translation id="527605982717517565">همیشه اجازه دادن به جاوا اسکریپت در <ph name="HOST" /></translation>
@@ -4017,6 +4036,7 @@
 <translation id="5395353843367783642">درحال ذخیره کردن در حساب شما…</translation>
 <translation id="5397656531674854099">استفاده از گروه‌های زبانه در تلفن</translation>
 <translation id="5397794290049113714">شما</translation>
+<translation id="5397922003973770546">‫<ph name="MODEL_NAME" /> · تقریباً <ph name="SIZE" /></translation>
 <translation id="5398497406011404839">نشانک‌های پنهان</translation>
 <translation id="5398572795982417028">ارجاع صفحه بیش از حد مجاز است، حداکثر مجاز <ph name="MAXIMUM_PAGE" /> است</translation>
 <translation id="539882584649709174">به شما کمک می‌کند نوشتار کوتاهی برای موارد موجود در وب بنویسید، مثلاً مرورها</translation>
@@ -4133,6 +4153,7 @@
 <translation id="5509914365760201064">صادرکننده: <ph name="CERTIFICATE_AUTHORITY" /></translation>
 <translation id="5510775624736435856">‏دریافت توضیحات تصویر از Google</translation>
 <translation id="5512739112435045339">فضای ذخیره‌سازی دستگاهتان را آزاد کنید. سپس دوباره بارگیری کنید</translation>
+<translation id="5513121759801003159">سابقه گپ شما منتقل نخواهد شد</translation>
 <translation id="5514315914873062345">کلید جهش</translation>
 <translation id="5515048886012998157">دیدن گزینه‌های بیشتر برای <ph name="EXTENSION_NAME" /></translation>
 <translation id="5521078259930077036">آیا این همان صفحه اصلی مورد انتظار شماست؟</translation>
@@ -4149,6 +4170,7 @@
 <translation id="5535769176698670170">جابه‌جا کردن با نمای بالا</translation>
 <translation id="5536642445914063887">تغییر نمایه</translation>
 <translation id="5537725057119320332">فرستادن</translation>
+<translation id="553876896781261711">حذف، برداشتن، امنیت، حریم خصوصی، پاک‌سازی، فضای ذخیره‌سازی، بازنشانی، حافظه نهان، کوکی‌ها، کند، سرعت، سابقه</translation>
 <translation id="5541091577812545428">گذرواژه تغییر نکرد</translation>
 <translation id="5542132724887566711">نمایه</translation>
 <translation id="5543983818738093899">در حال بررسی وضعیت...</translation>
@@ -4251,7 +4273,6 @@
 <translation id="5643191124441701136">کد امنیتی شما روی کارت درج شده است</translation>
 <translation id="5645369002069651355">درحال درستی‌سنجی ایمیل</translation>
 <translation id="5646376287012673985">مکان</translation>
-<translation id="5646558797914161501">فروشنده</translation>
 <translation id="5647989922796038257">همه خروجی‌های صوتی نیز هم‌رسانی شوند</translation>
 <translation id="5648166631817621825">۷ روز گذشته</translation>
 <translation id="5654226590297731684">{NUM_SITES,plural, =1{اجازه‌های ۱ سایت برداشته شد}one{اجازه‌های {NUM_SITES} سایت برداشته شد}other{اجازه‌های {NUM_SITES} سایت برداشته شد}}</translation>
@@ -4276,9 +4297,11 @@
 <translation id="5683916195767086779">گروه زبانه</translation>
 <translation id="5684110242705861346">افزونه «<ph name="NAME" />» توسط خط‌مشی سازمانتان اضافه شده است و این تنظیم را کنترل می‌کند. <ph name="BEGIN_LINK" />دیدن جزئیات<ph name="END_LINK" /></translation>
 <translation id="5687340364605915800">سایت‌ها هنگام پاسخ دادن به این درخواست به صلاحدید خود عمل می‌کنند</translation>
+<translation id="5688905504429733599">به نوشتن، بازنویسی، و خلاصه کردن نوشتار کمک می‌کند</translation>
 <translation id="5689516760719285838">مکان</translation>
 <translation id="568984110402742489">عدم امکان ارسال کردن بازخورد</translation>
 <translation id="5691772641933328258">اثر انگشت تشخیص داده نشد</translation>
+<translation id="5693100627879528952">درباره تنظیمات موتور جستجو و جستجوی سایت بیشتر بدانید</translation>
 <translation id="5693255400847650006">میکروفون درحال استفاده است</translation>
 <translation id="5693806089748511108">مهارت‌های شما</translation>
 <translation id="5694689722959820210">ایجاد گروه زبانه</translation>
@@ -4537,6 +4560,7 @@
 <translation id="5992652489368666106">بدون حاشیه</translation>
 <translation id="5996490984199062729">نمایه‌تان هنوز راه‌اندازی نشده است</translation>
 <translation id="5997337190805127100">درباره دسترسی به سایت بیشتر بدانید</translation>
+<translation id="5997562608469198702">نشان دادن جزئیات <ph name="MODEL_CATEGORY" /></translation>
 <translation id="5997802678829218272">‏وقتی با حساب یکسانی به سیستم Chrome وارد شده باشید، می‌توانید به‌سرعت پیوندها را بین دستگاه‌ها ارسال کنید</translation>
 <translation id="5998458948782718639">کمک به بهبود «تکمیل خودکار»</translation>
 <translation id="6000758707621254961"><ph name="RESULT_COUNT" /> نتیجه برای «<ph name="SEARCH_TEXT" />»</translation>
@@ -4607,7 +4631,6 @@
 <translation id="6086418630711763366">‏با نشانگر نوشتار می‌توانید در صفحه‌ها پیمایش کنید. برای خاموش کردن، «Ctrl + <ph name="KEY" />» را فشار دهید.</translation>
 <translation id="6086846494333236931">سرپرست سیستم شما نصب کرده است.</translation>
 <translation id="6087286598828478206">گروه را مسدود و ترک می‌کنید؟</translation>
-<translation id="6087960857463881712">چهره تأثیرگذار</translation>
 <translation id="608819668983150122">هویتتان را درستی‌سنجی کنید تا بتوانید گذرکلیدهایتان را در این دستگاه ذخیره کنید و از آن‌ها استفاده کنید</translation>
 <translation id="6088475950266477163">تنظیمات</translation>
 <translation id="608912389580139775">برای افزودن این صفحه به فهرست خواندن، روی نماد «نشانک» کلیک کنید</translation>
@@ -4740,6 +4763,7 @@
 <translation id="6214157047210274853">‏ویرایش در «کیف پول Google»</translation>
 <translation id="621470880408090483">به سایت‌ها اجازه داده نشود به دستگاه‌های بلوتوث متصل شوند</translation>
 <translation id="6215039389782910006">{1,plural, =1{برای حفظ ایمنی گذرواژه‌هایتان، <ph name="BRAND" /> پس‌از یک دقیقه عدم فعالیت قفل می‌شود}one{برای حفظ ایمنی گذرواژه‌هایتان، <ph name="BRAND" /> پس‌از # دقیقه عدم فعالیت قفل می‌شود}other{برای حفظ ایمنی گذرواژه‌هایتان، <ph name="BRAND" /> پس‌از # دقیقه عدم فعالیت قفل می‌شود}}</translation>
+<translation id="6215427500141060726">‏گپ‌ها بازبینی می‌شوند و از آن‌ها برای آموزش مدل‌های هوشواره‌ای زایا استفاده می‌شود. ‫Gemini هوشواره است و ممکن است اشتباه کند. می‌توانید <ph name="BEGIN_LINK_MANAGE_HISTORY" />سابقه‌تان را مدیریت کنید<ph name="END_LINK_MANAGE_HISTORY" />، ازجمله <ph name="BEGIN_LINK_LOCATION_INFO" />اطلاعات مربوط به مکانتان را<ph name="END_LINK_LOCATION_INFO" />. <ph name="BEGIN_LINK_LEARN_MORE" />درباره انتخاب‌هایتان بیشتر بدانید<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="6216239400972191926">سایت‌ها و برنامه‌های ردشده</translation>
 <translation id="6216696360484424239">ورود به سیستم به‌طور خودکار</translation>
 <translation id="6218961554829577610">صدا را نپسندیدم</translation>
@@ -4775,6 +4799,7 @@
 <translation id="6255253900817321392">‏از هر جایی در Mac بدون باز کردن زبانه جدید سریع‌تر جستجو کنید.</translation>
 <translation id="6257602895346497974">روشن کردن همگام‌سازی…</translation>
 <translation id="6258818697161346451">از گذرکلیدها در این دستگاه استفاده کنید</translation>
+<translation id="6259429507754648364">{NUM_TABS,plural, =1{کپی کردن پیوند}one{کپی کردن پیوندها}other{کپی کردن پیوندها}}</translation>
 <translation id="6261688934280090835">‏گزارش‌های برنامه کیوسکی ChromeOS</translation>
 <translation id="6263082573641595914">‏نسخه CA Microsoft</translation>
 <translation id="6264060420924719834">این برنامه حاوی محتوای وب از سایت‌های دیگر است</translation>
@@ -4782,6 +4807,7 @@
 <translation id="6264376385120300461">به‌هرحال بارگیری شود</translation>
 <translation id="6264636978858465832">«مدیر گذرواژه» نیاز به دسترسی بیشتری دارد</translation>
 <translation id="626495329434552273">سایت‌هایی که مجاز هستند ورودی صفحه‌کلید را ملغی کنند</translation>
+<translation id="6265472496386910894">‏با «لنز Google» درباره آنچه روی صفحه‌نمایش است بپرسید</translation>
 <translation id="6266984048393265562">سفارشی‌سازی نمایه</translation>
 <translation id="6267166720438879315">انتخاب گواهی برای راستی‌آزمایی خودتان در <ph name="HOST_NAME" /></translation>
 <translation id="6269392226729599142">بازگرداندن «نمای دونیمه»</translation>
@@ -4855,7 +4881,6 @@
 <translation id="6356893102071098867">بررسی کنید حساب درست را انتخاب کرده باشید</translation>
 <translation id="6357305427698525450">برخی‌از پیوندهای پشتیبانی‌شده همچنان در <ph name="APP_NAME" /> یا <ph name="APP_NAME_2" /> باز خواهد شد.</translation>
 <translation id="6357750620525943720">سایر شناسه‌های پایدار (مثلاً درهم‌سازی‌ها و شناسه‌های منحصربه‌فرد جهانی)</translation>
-<translation id="6357830294871526418">زبانه‌ها در سایر دستگاه‌ها</translation>
 <translation id="6358884629796491903">اژدها</translation>
 <translation id="6362853299801475928">&amp;گزارش یک مشکل...</translation>
 <translation id="6365069501305898914">فیس‌بوک</translation>
@@ -4888,9 +4913,9 @@
 <translation id="6395423953133416962">ارسال <ph name="BEGIN_LINK1" />اطلاعات سیستم<ph name="END_LINK1" /> و <ph name="BEGIN_LINK2" />معیارها<ph name="END_LINK2" /></translation>
 <translation id="6398765197997659313">خروج از حالت تمام صفحه</translation>
 <translation id="639880411171387127">‏انتخاب شما در «لنز Google». برای حذف کردن انتخابتان در «لنز Google»، کلید «ورود» یا «پس‌بر» را فشار دهید.</translation>
-<translation id="6399774419735315745">جاسوس</translation>
 <translation id="6400360390396538896">همیشه در <ph name="ORIGIN" /></translation>
 <translation id="6400714103322134861">غیرکانونی کردن گروه زبانه‌ها</translation>
+<translation id="6401522392962817913">‏درصورت ادامه دادن، موافقتتان را با «شرایط خدمات Google Payments» اعلام می‌کنید. نحوه استفاده از داده‌هایتان در «ابلاغیه حریم خصوصی» شرح داده شده است. کارتتان در «حساب Google» شما، <ph name="ACCOUNT" />، ذخیره می‌شود.</translation>
 <translation id="6402042774506839496">برای اطلاع از دلیل آن، با توسعه‌دهنده نرم‌افزار تماس بگیرید</translation>
 <translation id="6402921224457714577">‏سایت‌ها می‌توانند برای کنترل و برنامه‌ریزی مجدد دستگاه‌های MIDI شما درخواست دهند</translation>
 <translation id="6404511346730675251">ویرایش نشانک</translation>
@@ -4903,6 +4928,7 @@
 <translation id="640980925764810750">‫<ph name="MENU_ITEM" />...</translation>
 <translation id="6410257289063177456">فایل‌های تصویری</translation>
 <translation id="6410390304316730527">«مرور ایمن» از شما دربرابر مهاجمانی محافظت می‌کند که ممکن است فریبتان دهند تا کارهای خطرناکی انجام دهید؛ ازجمله نصب نرم‌افزار مخرب یا افشای اطلاعات شخصی مثل گذرواژه‌ها، شماره‌های تماس، یا کارت‌های اعتباری. اگر «مرور ایمن» را خاموش می‌کنید، هنگام مرور کردن در سایت‌های ناآشنا یا نامعتبر احتیاط کنید.</translation>
+<translation id="6411490324917773403">کوتاه‌تر کردن نوشتار</translation>
 <translation id="6416743254476733475">در رایانه مجاز یا مسدود کنید.</translation>
 <translation id="6416856063840710198">برای بهبود بازدیدتان، سایت‌ها اغلب فعالیت شما را (معمولاً در دستگاهتان) ذخیره می‌کنند. <ph name="SETTINGS" /></translation>
 <translation id="6417468503703810114">رفتار پيش‌فرض</translation>
@@ -4937,6 +4963,7 @@
 <translation id="6451861213630784801">از سیستم خارج شده‌اید</translation>
 <translation id="6453191633103419909">کیفیت پخش محتوای زبانه/ صفحه</translation>
 <translation id="6453306703004115497">ترجمه‌شده به <ph name="LANGUAGE" /></translation>
+<translation id="6454212815056355439">جستجوی هوشواره‌ای درون‌دستگاهی</translation>
 <translation id="645433497989692531">این کار داده‌های مرور شما را برای همیشه از این دستگاه حذف می‌کند. برای بازیابی کردن داده‌ها، با این حساب به سیستم وارد شوید:</translation>
 <translation id="6455264371803474013">در سایت‌هایی خاص</translation>
 <translation id="6455521402703088376">خاموش • این افزونه توسط توسعه‌دهنده‌اش لغو انتشار شده است</translation>
@@ -4978,6 +5005,7 @@
 <translation id="6499143127267478107">تعیین میزبان در اسکریپت پروکسی...</translation>
 <translation id="6503077044568424649">بیشترین موارد بازدید شده</translation>
 <translation id="6504601948739128893">اجازه ندارد از قلم‌های نصب‌شده در دستگاه استفاده کند</translation>
+<translation id="6505525633061207363">اعتبارنامه‌ها، ورود به سیستم، گذرکلید، قفل، گاوصندوق، کلیدها، ورود به سیستم، ورود به سیستم، ورود به سیستم</translation>
 <translation id="6507194767856842483">{NUM_SUB_APP_INSTALLS,plural, =1{«<ph name="APP_NAME" />» می‌خواهد برنامه زیر را در این دستگاه نصب کند:}one{«<ph name="APP_NAME" />» می‌خواهد برنامه‌های زیر را در این دستگاه نصب کند:}other{«<ph name="APP_NAME" />» می‌خواهد برنامه‌های زیر را در این دستگاه نصب کند:}}</translation>
 <translation id="6508248480704296122">مرتبط با <ph name="NAME_PH" /></translation>
 <translation id="6508261954199872201">برنامه: <ph name="APP_NAME" /></translation>
@@ -5036,6 +5064,7 @@
 <translation id="6571178651832779742">‏برای پاک کردن نشانک‌های تکراری، آن‌ها را در «حساب Google» خود ذخیره کنید</translation>
 <translation id="6571533309669248172">قالب‌بندی نوشتار</translation>
 <translation id="6571772921213691236">ویرایش داده‌های ورود به سیستم</translation>
+<translation id="657215700875716805">صفحات طولانی نوشتار را به نکات کلیدی تبدیل می‌کند</translation>
 <translation id="657229725818377235">محافظت بیشتری دربرابر وب‌سایت‌ها و بارگیری‌های خطرناک دریافت کنید</translation>
 <translation id="6573096386450695060">همیشه اجازه دادن</translation>
 <translation id="657402800789773160">&amp;بارگیری مجدد این صفحه</translation>
@@ -5107,6 +5136,7 @@
 <translation id="663569763553406962">ببینید چه افزونه‌هایی می‌توانند سایت‌ها را بخوانند و تغییر دهند</translation>
 <translation id="6636258750460740634">سابقه</translation>
 <translation id="6636623428211296678">در بخش زیر تنظیمات بیشتری را کاوش کنید یا همین‌حالا کارتان را به‌پایان برسانید</translation>
+<translation id="6638255874883623697">Gemini Enterprise</translation>
 <translation id="6639405694338292402">‏ویژگی «مهارت‌ها» درحال‌حاضر غیرفعال است. برای شروع به کار، «تنظیمات» Chrome را به‌روز کنید.</translation>
 <translation id="6639554308659482635">‏حافظه SQLite</translation>
 <translation id="6640268266988685324">زبانه باز</translation>
@@ -5210,6 +5240,7 @@
 <translation id="6746834324024491643">برای دریافت گذرواژه‌ها و موارد دیگر در همه دستگاه‌هایتان، با <ph name="EMAIL" /> به سیستم وارد شوید</translation>
 <translation id="6749077623962119521">اجازه‌ها بازنشانی شوند؟</translation>
 <translation id="6751344591405861699"><ph name="WINDOW_TITLE" /> (ناشناس)</translation>
+<translation id="6754302065638000088">نمونه‌خوانی</translation>
 <translation id="6754359471209693699">شروع جستجوی جدید</translation>
 <translation id="6756882635793733911">درباره هر چیزی که روی صفحه‌نمایش می‌بینید، سوال کنید</translation>
 <translation id="6757615605516049275">لطفاً قفل <ph name="TOKEN_NAME" /> را باز کنید.</translation>
@@ -5239,6 +5270,7 @@
 <translation id="6785779729084003225">‏برای باز کردن «Gemini در Chrome» از <ph name="FOCUS_TOGGLE_HOTKEY" /> استفاده کنید</translation>
 <translation id="67862343314499040">بنفش</translation>
 <translation id="6786480815699355166">فقط زبان‌های پشتیبانی‌شده را می‌توان برای «زیرنویس زنده ناشنوایان» ترجمه کرد</translation>
+<translation id="6786498102134843646">پاسخ‌ها بر اساس فایل‌ها یا سرویس‌های تحت‌مدیریت <ph name="DOMAIN" /> نخواهد بود</translation>
 <translation id="6786747875388722282">افزونه‌ها</translation>
 <translation id="6786804673213172567">سطح ۳: بالا</translation>
 <translation id="6787531944787756058">نام کاربری <ph name="USER_EMAIL" /> فقط در این دستگاه ذخیره می‌شود. دیدن جزئیات</translation>
@@ -5314,6 +5346,7 @@
 <translation id="6853118789186721762">یادآور به <ph name="DEVICE_TYPE" /> شما ارسال شد</translation>
 <translation id="6853767770825049629">سال <ph name="DROPDOWN_NAME" /></translation>
 <translation id="68541483639528434">بستن برگه‌های دیگر</translation>
+<translation id="6855569790346583403">حذف کردن<ph name="MODEL_CATEGORY" /></translation>
 <translation id="6856348640027512653">اجازه ندارد از داده‌ها یا دستگاه‌های واقعیت مجازی استفاده کند</translation>
 <translation id="6856607887871564638">برای ذخیره و استفاده از گذرواژه‌ها و موارد دیگر در حسابتان، نمایه کاری راه‌اندازی کنید</translation>
 <translation id="68601584151169673">ذخیره و هم‌رسانی</translation>
@@ -5400,6 +5433,7 @@
 <translation id="6941514251635934269">درباره این سند بپرسید</translation>
 <translation id="694168622559714949">سرپرست شما زبان پیش‌فرضی را تنظیم کرده است که قابل تغییر نیست.</translation>
 <translation id="6941953303876950920">‏برای ادامه دادن مرور با Gemini، راه‌اندازی مجدد لازم است</translation>
+<translation id="6943803108751887058">برای بستن، کلید گریز را فشار دهید</translation>
 <translation id="6944854424004126054">بازگرداندن پنجره</translation>
 <translation id="6945221475159498467">انتخاب</translation>
 <translation id="694592694773692225">در این صفحه، هدایت کردن مسدود شده است.</translation>
@@ -5413,7 +5447,6 @@
 <translation id="6959882218873172284">درخواست پست</translation>
 <translation id="6961327401577924850">سایت‌ها معمولاً برای ارائه ویژگی‌هایی مثل راه‌اندازی یا همگام‌سازی نشان‌فرست کم‌مصرف، ردیاب سلامت یا تناسب اندام، یا چراغ حبابی هوشمند، دستگاه‌های بلوتوث را جستجو می‌کنند</translation>
 <translation id="6964239097707154771">‏برافزاهایی برای Chrome هستند که می‌توانند به شما کمک کنند کارهای بیشتری انجام دهید</translation>
-<translation id="6964390816189577014">قهرمان</translation>
 <translation id="6964760285928603117">برداشتن از گروه</translation>
 <translation id="6965382102122355670">تأیید</translation>
 <translation id="6965607054907047032">آزاد کردن حافظه براساس غیرفعال بودن زبانه</translation>
@@ -5435,6 +5468,7 @@
 <translation id="6979440798594660689">صامت (پیش‌فرض)</translation>
 <translation id="6979557074007409812">بله، جدا نگه داشتن داده‌هایم از اطلاعات کاری</translation>
 <translation id="6979737339423435258">از ابتدا تا الآن</translation>
+<translation id="6981951388037216929">با هم‌رسانی کردن صفحه‌نمایش، درباره هر چیزی که روی صفحه‌نمایش است سؤال بپرسید.</translation>
 <translation id="6981982820502123353">دسترس‌پذیری</translation>
 <translation id="698428203349952091">افزودن سایت به فهرست غیرمجاز</translation>
 <translation id="6985235333261347343">‏نماینده بازیابی کلید Microsoft</translation>
@@ -5726,6 +5760,7 @@
 <translation id="7293774463163321848">‏سابقه جستجو، سابقه Gemini، و گذرواژه‌ها را می‌توان در تنظیمات مدیریت آن‌ها حذف کرد</translation>
 <translation id="7296503797589217366">پوشه <ph name="FOLDER_TITLE" /> را انتخاب کنید</translation>
 <translation id="7297228218361240128">‏ذخیره کردن اطلاعات از صفحه‌هایی که بازدید می‌کنید در «کیف پول Google»</translation>
+<translation id="7297535265731442945">‏‫Gemini Enterprise به‌روز شد</translation>
 <translation id="7297726121602187087">سبز تیره</translation>
 <translation id="7298195798382681320">توصیه می‌شود</translation>
 <translation id="7299515639584427954">برنامه پیش‌فرض برای پیوندهای پشتیبانی‌شده تغییر کند؟</translation>
@@ -5747,6 +5782,7 @@
 <translation id="731827437403763009">نوآوری‌های هوش مصنوعی</translation>
 <translation id="7319983568955948908">توقف هم‌رسانی</translation>
 <translation id="7321545336522791733">سرور غیرقابل دسترسی است</translation>
+<translation id="7321838786611890851">‏ممکن است تعامل‌های شما با Gemini تحت محافظت‌های تنظیم‌شده توسط <ph name="DOMAIN" /> نباشد و ممکن است شروط حریم خصوصی داده‌های متفاوتی اعمال شود</translation>
 <translation id="7322515217754205362">اجازه‌های سایت</translation>
 <translation id="7324020307732396723">باز کردن تنظیمات زبان</translation>
 <translation id="7325209047678309347">کاغذ گیر کرده است</translation>
@@ -5769,6 +5805,7 @@
 <translation id="7341834142292923918">می‌خواهد به این سایت دسترسی پیدا کند</translation>
 <translation id="7343372807593926528">لطفاً قبل‌از ارسال بازخورد، مشکل را شرح دهید.</translation>
 <translation id="7344585835349671209">‏مدیریت گواهینامه‌های HTTPS/SSL در دستگاه</translation>
+<translation id="734576882396032500">یک‌بار برای همه زبان‌هایی که استفاده می‌کنید بارگیری می‌شود</translation>
 <translation id="7346909386216857016">بله متوجه شدم.</translation>
 <translation id="7347751611463936647">‏برای استفاده از این برنامهٔ افزودنی، "<ph name="EXTENSION_KEYWORD" />"، سپس TAB و نظر یا جستجوی خود را تایپ کنید.</translation>
 <translation id="7347943691222276892">برای خارج شدن از <ph name="SUBPAGE_TITLE" />، کلیک کنید.</translation>
@@ -6042,6 +6079,7 @@
 <translation id="7653354650639364202">{0,plural, =1{بستن «پنجره مجزا»}one{بستن (# پنجره) مجزا}other{بستن (# پنجره) مجزا}}</translation>
 <translation id="7654941827281939388">این حساب در حال حاضر در این رایانه در حال استفاده است.</translation>
 <translation id="7655411746932645568">سایت‌ها می‌توانند اتصال به درگاه‌های سریال را درخواست کنند</translation>
+<translation id="7656674791025857763">برای استفاده از <ph name="ASSISTANT_NAME" />، به سیستم وارد شوید</translation>
 <translation id="7657090467145778067">صرفه‌جویی‌های کم</translation>
 <translation id="7657218410916651670">‏وقتی به سیستم وارد شده باشید، ممکن است <ph name="BEGIN_LINK_GOOGLE" />انواع دیگر فعالیت<ph name="END_LINK_GOOGLE" /> در «حساب Google» شما ذخیره شوند. هر زمان خواستید می‌توانید آن‌ها را حذف کنید.</translation>
 <translation id="7658239707568436148">لغو</translation>
@@ -6167,6 +6205,7 @@
 <translation id="7793098747275782155">آبی تیره</translation>
 <translation id="7798504574384119986">مشاهده اجازه‌های وب</translation>
 <translation id="7798559336183476274">کنش‌های بیشتر برای <ph name="BUTTON_TITLE" /></translation>
+<translation id="7798702742851934390">فقط اصلاحاتی را پیشنهاد می‌کند بدون اینکه نوشتارتان را بازنویسی کند</translation>
 <translation id="7798844538707273832"><ph name="PERMISSION" /> به‌طور خودکار مسدود‌ شده است</translation>
 <translation id="7800518121066352902">چرخاندن خلاف جهت ع&amp;قربه‌های ساعت</translation>
 <translation id="780254490276923052">سطح ۲: متوسط</translation>
@@ -6174,7 +6213,6 @@
 <translation id="7804072833593604762">زبانه بسته شد</translation>
 <translation id="7805768142964895445">وضعیت</translation>
 <translation id="7805906048382884326">بستن نکته</translation>
-<translation id="7806659658565827531">تهیه گزارمان از گره اصلی</translation>
 <translation id="7807711621188256451">همیشه اجازه دادن به <ph name="HOST" /> برای دسترسی به دوربین شما</translation>
 <translation id="7810202088502699111">پنجره‌های بازشو در این صفحه مسدود شده‌اند.</translation>
 <translation id="7810951505946824824">‏ارائه Chrome به‌واسطه پروژه متن‌باز Chromium و دیگر نرم‌افزارهای <ph name="BEGIN_HIGHLIGHT" />متن‌باز<ph name="END_HIGHLIGHT" /> ممکن شده است.</translation>
@@ -6253,13 +6291,13 @@
 <translation id="7904492297081735975">&amp;باز کردن «مدیر نشانک»</translation>
 <translation id="7907312522152480478">‏برای این‌که به زبانه‌های بازشده در سایر دستگاه‌ها دسترسی داشته باشید، هویتتان را درستی‌سنجی کنید و سابقه و زبانه‌ها را همگام‌سازی کنید. هر زمان که بخواهید می‌توانید همگام‌سازی را در تنظیمات متوقف کنید. Google ممکن است «جستجو» و سرویس‌های دیگر را براساس سابقه‌تان شخصی‌سازی کند.</translation>
 <translation id="7907837847548254634">نشان دادن یک تغییر رنگ سریع روی شیء متمرکزشده</translation>
+<translation id="7908205867885088429">درباره بازیابی تنظیمات به حالت پیش‌فرض بیشتر بدانید</translation>
 <translation id="7908835530772972485">با بسته شدن همه پنجره‌ها، داده‌ها حذف می‌شود</translation>
 <translation id="7909324225945368569">تغییر نام نمایه</translation>
 <translation id="7909969815743704077">دانلود‌شده در ناشناس</translation>
 <translation id="7910768399700579500">پوشه &amp;جدید</translation>
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7913805372428124107">‏برای دریافت زبانه‌های خود از <ph name="DEVICE" />، به سیستم وارد شوید و سابقه را همگام‌سازی کنید. همچنین گذرواژه‌ها و سایر اطلاعات را در همه دستگاه‌هایتان دریافت خواهید کرد. هر زمان که بخواهید می‌توانید همگام‌سازی را در تنظیمات متوقف کنید. Google ممکن است «جستجو» و سایر سرویس‌ها را براساس سابقه‌تان شخصی‌سازی کند.</translation>
-<translation id="7915478442339169507">مجاز کردن دسترسی به سایت</translation>
 <translation id="7918928051723770926">تکلیف تکمیل شد</translation>
 <translation id="7919123827536834358">این زبان‌ها به‌طور خودکار ترجمه شوند</translation>
 <translation id="7920363873148656176"><ph name="ORIGIN" /> می‌تواند <ph name="FILENAME" /> را مشاهده کند</translation>
@@ -6324,6 +6362,7 @@
 <translation id="7974713334845253259">رنگ پیش‌فرض</translation>
 <translation id="7977029776654598145">هنگام استفاده</translation>
 <translation id="7978100757563451333">‏زبانه‌ها برای دریافت پاسخ‌های مربوط‌تر هم‌رسانی می‌شوند. ‫Google از محتوا و نشانی وب زبانه‌های هم‌رسانی‌شده استفاده می‌کند. زبانه فعلی در گپ‌های جدید هم‌رسانی می‌شود. همیشه می‌توانید این تنظیم را تغییر دهید.</translation>
+<translation id="7978324202327430335">در سایت‌هایی که از ترانویسی صوتی زنده پشتیبانی می‌کنند کار می‌کند</translation>
 <translation id="7978412674231730200">کلید خصوصی</translation>
 <translation id="7978450511781612192">‏با این کار از سیستم حساب Google خود خارج می‌شوید. نشانک‌ها، سابقه، گذرواژه‌ها و سایر موارد دیگر همگام‌سازی نمی‌شوند.</translation>
 <translation id="7980066177668669492">‏‫Base64-encoded ASCII،‏ چند گواهی</translation>
@@ -6395,11 +6434,11 @@
 <translation id="8041093619605951337">خوشحال</translation>
 <translation id="8042142357103597104">ماتی نوشتار</translation>
 <translation id="8042331986490021244">‏گذرواژه‌هایتان قبل‌از ذخیره شدن در «مدیر گذرواژه Google» در دستگاهتان رمزگذاری می‌شوند</translation>
+<translation id="8042441076562098746">زوم‌پیش کردن، درشت‌نمایی، بزرگ کردن، بزرگ‌تر، افزایش، مقیاس بزرگ‌تر، بزرگ‌نمایی صفحه</translation>
 <translation id="8045253504249021590">‏همگام‌سازی از طریق «داشبورد Google» متوقف شده است.</translation>
 <translation id="8045752459073395242">درباره استفاده از هوش مصنوعی زایا در کار بیشتر بدانید</translation>
 <translation id="8045923671629973368">شناسه برنامه یا نشانی وب فروشگاه وب را وارد کنید</translation>
 <translation id="804786196054284061">قرارداد مجوز کاربر نهایی</translation>
-<translation id="8048596485169033655">درحال بارگیری فایل‌های گزارمان گره اصلی… <ph name="PERCENT" />٪</translation>
 <translation id="8048977114738515028">ایجاد میانبر میز کار در دستگاهتان برای دسترسی مستقیم به این نمایه</translation>
 <translation id="8049122382261047457">‏جستجوی تصاویر با «لنز Google»</translation>
 <translation id="8050038245906040378">‏امضای کد تجاری Microsoft</translation>
@@ -6418,7 +6457,6 @@
 <translation id="8061244502316511332">این زبانه درحال استفاده از میکروفون است</translation>
 <translation id="8061464966246066292">کنتراست بالا</translation>
 <translation id="8062844841289846053">{COUNT,plural, =1{۱ برگ کاغذ}one{{COUNT} برگ کاغذ}other{{COUNT} برگ کاغذ}}</translation>
-<translation id="8063235345342641131">چهرک پیش‌فرض سبز</translation>
 <translation id="8071432093239591881">چاپ کردن به‌‌عنوان تصویر</translation>
 <translation id="8075044377771022666">پانویس</translation>
 <translation id="8076835018653442223">سرپرستتان دسترسی به فایل‌های محلی موجود در دستگاهتان را غیرفعال کرده است</translation>
@@ -6469,7 +6507,6 @@
 <translation id="8118860139461251237">مدیریت بارگیری‌ها</translation>
 <translation id="8121537075864592453">تمام‌صفحه غیرفعال شد</translation>
 <translation id="8123087650856503231">از گذرواژه‌ها، نشانک‌ها، و اطلاعات دیگر خود پشتیبان‌گیری کنید تا آن‌ها را به‌راحتی در همه دستگاه‌هایتان دریافت کنید</translation>
-<translation id="81238879832906896">گل زرد و سفید</translation>
 <translation id="8123975449645947908">پیمایش به‌عقب</translation>
 <translation id="8125651784723647184">سرپرست شما هم‌رسانی گذرواژه را مدیریت می‌کند</translation>
 <translation id="8126498026310640675">‏برای دریافت سابقه خود از <ph name="DEVICE" />، به سیستم وارد شوید و سابقه و زبانه‌ها را با <ph name="EMAIL" /> همگام‌سازی کنید. همچنین نشانک‌ها و سایر اطلاعات در همه دستگاه‌های شما قابل دسترسی خواهد بود. همیشه می‌توانید همگام‌سازی را در تنظیمات متوقف کنید. ‫Google ممکن است «جستجو» و سایر سرویس‌ها را براساس سابقه‌تان شخصی‌سازی کند.</translation>
@@ -6646,6 +6683,7 @@
 <translation id="8323317289166663449">همه داده‌های شما را در رایانه و همه وب‌سایت‌ها بخواند و تغییر دهد</translation>
 <translation id="8323518750352551353">مرور جدا شود؟</translation>
 <translation id="8323744572398547859">‏برای این‌که به زبانه‌های بازشده در سایر دستگاه‌ها دسترسی داشته باشید، به سیستم وارد شوید و سابقه را همگام‌سازی کنید. همچنین گذرواژه‌هایتان و اطلاعات دیگر را در همه دستگاه‌هایتان دریافت خواهید کرد. هر زمان که بخواهید می‌توانید همگام‌سازی را در تنظیمات متوقف کنید. Google ممکن است «جستجو» و سرویس‌های دیگر را براساس سابقه‌تان شخصی‌سازی کند.</translation>
+<translation id="8324035203198677529">‏سازمانتان Gemini Enterprise را در Chrome خاموش کرده است. می‌توانید به استفاده از «Gemini در Chrome» ادامه دهید، اما سایر اطلاعاتی را که سازمانتان مدیریت می‌کند پیدا نمی‌کند یا به آن‌ها ارجاع نمی‌دهد. ممکن است سابقه گپ شما منتقل نشود.</translation>
 <translation id="8325413836429495820">اجازه ندارد بریده‌دان را ببیند</translation>
 <translation id="8326478304147373412">‏PKCS #7، زنجیره گواهی</translation>
 <translation id="8327386430364625757">قلم ریاضی</translation>
@@ -6749,6 +6787,7 @@
 <translation id="844059392176531372">هم‌رسانی کردن گروه زبانه «<ph name="GROUP_NAME" />»</translation>
 <translation id="844063558976952706">همیشه در این سایت</translation>
 <translation id="8442599250002885105">{COUNT,plural, =1{پنجره «ناشناس» یا «مجزا» باز است. دوباره باز نخواهد شد.}one{‫# پنجره «ناشناس» و «مجزا» در نمایه‌های مختلف باز است. این پنجره‌ها دوباره باز نخواهند شد.}other{‫# پنجره «ناشناس» و «مجزا» در نمایه‌های مختلف باز است. این پنجره‌ها دوباره باز نخواهند شد.}}</translation>
+<translation id="84426883520448311">زمینه، رنگ، پس‌زمینه، کاغذدیواری، میزان نور، تیره، حالت، حالت روشن، حالت تاریک، شخصی، سبک‌بندی، زیبایی‌شناسی</translation>
 <translation id="8443986842926457191">نشانی وب بیش‌از ۲۰۴۸ نویسه دارد</translation>
 <translation id="8445281870900174108">این زبانه درحال استفاده از دوربین است</translation>
 <translation id="8446884382197647889">بیشتر بدانید</translation>
@@ -6851,6 +6890,7 @@
 <translation id="8551388862522347954">مجوزها</translation>
 <translation id="8552102814346875916">ذخیره در فهرست «این سایت‌ها همیشه فعال نگه داشته شود»</translation>
 <translation id="8552947739661397736">‏دردست گرفتن تکلیف، Gemini درحال‌حاضر کنترل را دردست دارد.</translation>
+<translation id="8555042096950728024">برای بازآرایی، بکشید یا از کلیدهای جهت‌نما استفاده کنید</translation>
 <translation id="8555069853078399592">‫<ph name="ACTION_TOOLTIP" /> - محتوای ازهم بازشده نشان داده شد</translation>
 <translation id="8557022314818157177">کلید امنیتی را تازمانی‌که اثرانگشت ثبت شود، لمس کنید</translation>
 <translation id="8557100046150195444">‏برای ادامه دادن، از Touch ID استفاده کنید</translation>
@@ -6943,6 +6983,7 @@
 <translation id="8651806635673244884">می‌توانید با کلیک‌راست روی هر زبانه و انتخاب «نمایش افقی زبانه‌ها»، زبانه‌ها را به بالا برگردانید</translation>
 <translation id="8652400352452647993">خطا در بسته‌بندی افزونه</translation>
 <translation id="8654151524613148204">فایل برای استفاده در رایانهٔ شما خیلی بزرگ است. متأسفیم.</translation>
+<translation id="8654872240409864765">‏سازمانتان Gemini Enterprise را در Chrome راه‌اندازی کرد. هنگام مرور، هر چیزی را از Gemini بپرسید و پاسخ‌هایی را دریافت کنید که بر اساس فایل‌ها و سرویس‌های سراسر سازمانتان است.</translation>
 <translation id="8657393004602556571">می‌خواهید از بازخورد صرف‌نظر کنید؟</translation>
 <translation id="865857184419171576">ترجمه کردن زیرنویس ناشنوایان به</translation>
 <translation id="865936634714975126">‏برای انتخاب انواع موردنظر هنگام بار شدن صفحه، پارامتر پُرسمان در نشانی وب اضافه کنید. مثال: chrome://device-log/?types=Bluetooth,USB</translation>
@@ -7106,6 +7147,7 @@
 <translation id="8813937837706331325">صرفه‌جویی‌های متوسط</translation>
 <translation id="8815742860876889867">باز کردن پیوند در پنجره مجزا</translation>
 <translation id="881799181680267069">عدم نمایش موارد دیگر</translation>
+<translation id="8820301999480837183">روی گروه <ph name="GROUP_NAME" /> متمرکز شد</translation>
 <translation id="8820817407110198400">نشانک‌ها</translation>
 <translation id="8821206216942230957">‏حساب شما به «Gemini در Chrome» دسترسی ندارد</translation>
 <translation id="8823514049557262177">کپی کردن متن &amp;پیوند</translation>
@@ -7122,7 +7164,6 @@
 <translation id="8837072669197607689">مجاز کردن در حالت «مجزا»</translation>
 <translation id="8837573527470979311">جابه‌جا کردن با نمای پایین</translation>
 <translation id="8838601485495657486">مات</translation>
-<translation id="8838770651474809439">همبرگر</translation>
 <translation id="883924185304953854">جستجو با تصویر</translation>
 <translation id="8839975272851327869">{ITEM_COUNT,plural, =1{‏‫۱ مورد فقط در این دستگاه ذخیره شده است. برای استفاده از آن در سایر دستگاه‌هایتان، آن را در «حساب Google» خود ذخیره کنید. با این کار موارد تکراری نیز پاک خواهند شد.}one{‏‫{ITEM_COUNT} مورد فقط در این دستگاه ذخیره شده است. برای استفاده از آن در سایر دستگاه‌هایتان، آن را در «حساب Google» خود ذخیره کنید. با این کار موارد تکراری نیز پاک خواهند شد.}other{‏‫{ITEM_COUNT} مورد فقط در این دستگاه ذخیره شده‌اند. برای استفاده از آن‌ها در سایر دستگاه‌هایتان، آن‌ها را در «حساب Google» خود ذخیره کنید. با این کار موارد تکراری نیز پاک خواهند شد.}}</translation>
 <translation id="8841843049738266382">خواندن و تغییر دادن کاربران فهرست مجازها</translation>
@@ -7146,6 +7187,7 @@
 <translation id="8863753581171631212">باز کردن پیوند در پنجره جدید <ph name="APP" /></translation>
 <translation id="8864055848767439877">درحال هم‌رسانی <ph name="TAB_NAME" /> با <ph name="APP_NAME" /></translation>
 <translation id="8864104359314908853">گذرواژه شما ذخیره شد</translation>
+<translation id="8865924457197342642">‏‫Gemini Enterprise دیگر دردسترس نیست</translation>
 <translation id="8866424952450451412">گردش کارهای سفارشی خود را با بهره‌گیری از این مورد مدیریت کنید</translation>
 <translation id="8867102760244540173">جستجوی زبانه‌ها…</translation>
 <translation id="8867568208303837180">در حال ارسال...</translation>
@@ -7339,6 +7381,7 @@
 <translation id="9076821103818989526">پانل کناری</translation>
 <translation id="907779190626433918">برای هر سایت یا برنامه از گذرواژه‌ای متمایز استفاده کنید. اگر فردی گذرواژه دوباره‌استفاده‌شده را پیدا کند، می‌تواند از آن برای دسترسی به حساب‌های دیگرتان هم استفاده کند.</translation>
 <translation id="9078546160009814724">نام کاربری: <ph name="USERNAME" /></translation>
+<translation id="9078700412066082407">{NUM_TABS,plural, =1{کپی کردن پیوند}one{کپی کردن پیوندها}other{کپی کردن پیوندها}}</translation>
 <translation id="907972398081911688">تغییر خودکار گذرواژه‌ای که لو رفته است</translation>
 <translation id="9081543426177426948">سایت‌هایی که بازدید می‌کنید در «حالت ناشناس» ذخیره نمی‌شود</translation>
 <translation id="9082750838489080452">برنامه: <ph name="APP_NAME" /></translation>
@@ -7357,6 +7400,7 @@
 <translation id="9096776523567481218">به‌صورت محلی نصب نشده است</translation>
 <translation id="9099383880226822604">جنگل بارانی</translation>
 <translation id="9100765901046053179">تنظیمات پیشرفته</translation>
+<translation id="9100928301185810363">روی گروه بدون نام متمرکز شد - <ph name="GROUP_CONTENTS" /></translation>
 <translation id="9103341231213089378">‏برای پخش کردن محتوا، با رفتن به این نشانی به Chrome اجازه دسترسی بدهید: «<ph name="IDS_MEDIA_ROUTER_LOCAL_DISCOVERY_PERMISSION_REJECTED_LINK" /> &gt; شبکه محلی &gt; Chrome»</translation>
 <translation id="9103868373786083162">برای دیدن سابقه، دکمه را فشار دهید تا به عقب، و به منوی بافت برگردید</translation>
 <translation id="9107096627210171112">ترجمه...</translation>
@@ -7406,6 +7450,7 @@
 <translation id="9154194610265714752">به‌روزرسانی ‌شد</translation>
 <translation id="9155344700756733162">لغو انتخاب رنگ</translation>
 <translation id="9155515662479003830">هر زمان بخواهید می‌توانید در تنظیمات به‌سبک کلاسیک برگردید</translation>
+<translation id="9157129135366432684">هیچ هوشواره درون‌دستگاهی اضافه نشده است</translation>
 <translation id="9157915340203975005">در چاپگر باز است</translation>
 <translation id="9165856803582999927">این رمزینه پاسخ‌سریع را با دوربین دستگاهی که می‌خواهید گذرکلید برای <ph name="APP_NAME" /> را در آن ایجاد و ذخیره کنید اسکن کنید</translation>
 <translation id="916607977885256133">تصویر در تصویر</translation>
@@ -7434,7 +7479,6 @@
 <translation id="9207434080086272167">آفتابی</translation>
 <translation id="9207990187617864000">‏مصنوعی، هوش، نوشتن، کمک، کمک‌کننده، کمک کننده، جستجو، دستیار، گپ، چت، پُرسمان، کوئری، پیام‌واره، پرامپت، درخواست، دستور، Gemini، جمینای، جمینی، هوشواره</translation>
 <translation id="9212565256020141627">‏هم‌رسانی تصویر با Gemini ممکن نبود. دوباره امتحان کنید یا تصویر دیگری را امتحان کنید.</translation>
-<translation id="9214695392875603905">کیک فنجانی</translation>
 <translation id="9215293857209265904">"<ph name="EXTENSION_NAME" />" اضافه شد</translation>
 <translation id="9218430445555521422">تنظیم به‌عنوان پیش‌فرض</translation>
 <translation id="9218842937876577955"><ph name="APP_NAME" /> (برنامه پشتیبانی‌نشده)</translation>

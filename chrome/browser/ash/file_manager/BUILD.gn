@@ -110,6 +110,7 @@ static_library("file_manager") {
     "//chromeos/ash/components/disks",
     "//chromeos/ash/components/drivefs/mojom",
     "//chromeos/ash/components/file_manager",
+    "//chromeos/ash/components/file_manager:path_util",
     "//chromeos/ash/components/trash_service/public/cpp",
     "//chromeos/ash/experiences/arc/mojom",
     "//chromeos/ash/experiences/extensions/common/api",

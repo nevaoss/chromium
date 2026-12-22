@@ -1571,6 +1571,9 @@ const ComputedStyle* StyleResolver::ResolveStyle(
     PropagateStyleBuilderFlags(state);
     style->AddCachedPseudoElementStyle(state.TakeStyle(),
                                        kPseudoIdPrecomputedHover, g_null_atom);
+    // The element is known here, but not when the applied text decorations
+    // are built.
+    style->CachePrecomputedHoverTextDecoration(*element);
   }
   return style;
 }
@@ -2373,7 +2376,7 @@ CompositorKeyframeValue* StyleResolver::CreateCompositorKeyframeValueSnapshot(
     cascade.MutableMatchResult().AddMatchedProperties(
         set, /*mixin_parameter_bindings=*/nullptr,
         {.origin = CascadeOrigin::kAuthor});
-    cascade.Apply();
+    cascade.Apply(element.GetCascadeFilter());
   }
   const ComputedStyle* style = state.TakeStyle();
   return CompositorKeyframeValueFactory::Create(property, *style, offset);
@@ -3233,6 +3236,22 @@ bool StyleResolver::CanReuseBaseComputedStyle(const StyleResolverState& state) {
     return false;
   }
 
+  // High-priority properties (such as color-scheme, accent-color, math-depth,
+  // appearance, etc.) are applied early in the cascade because other properties
+  // can depend on them, so animating them can make the cached base style stale.
+  if (CSSAnimations::IsAnimatingHighPriorityProperties(element_animations)) {
+    return false;
+  }
+
+  // When accent-color depends on currentcolor, AccentColor/AccentColorText
+  // keywords resolve against the element's color at computed-value time.
+  if (RuntimeEnabledFeatures::CSSAccentColorKeywordEnabled() &&
+      !base_style->AccentColor().IsAutoColor() &&
+      base_style->AccentColor().DependsOnCurrentColor() &&
+      CSSAnimations::IsAnimatingColorProperty(element_animations)) {
+    return false;
+  }
+
   // Normally, we apply all active animation effects on top of the style created
   // by regular CSS declarations. However, !important declarations have a
   // higher priority than animation effects [1]. If we're currently animating
@@ -3460,6 +3479,8 @@ const ComputedStyle* StyleResolver::BeforeChangeStyleForTransitionUpdate(
   // TODO(crbug.com/1098937): Include active CSS animations in a separate
   // interpolations map and add each map at the appropriate CascadeOrigin.
   ApplyInterpolations(state, cascade, transition_interpolations);
+  StyleAdjuster::AdjustComputedStyle(
+      state, element.IsPseudoElement() ? nullptr : &element);
   return state.TakeStyle();
 }
 
@@ -3626,19 +3647,20 @@ bool StyleResolver::IsForcedColorsModeEnabled() const {
   return GetDocument().InForcedColorsMode();
 }
 
-// Expand inherited visited properties at visited-link boundaries.
+// Expand inherited visited properties at link boundaries.
 //
 // This expansion normally happens cascade-time (see ExpandCascade),
-// but for performance reasons we only do this when we're inside
-// a visited link. This causes problems when inheriting colors (or
-// other affected properties) into a visited link, since (once inside
-// that visited link), we'll start using the visited color field
-// for rendering, which wasn't expanded higher up in the ancestor chain.
+// but for performance reasons we only do this when we're inside a link.
+// This causes problems when inheriting colors (or other affected properties)
+// into a link, since the visited color fields weren't expanded higher up in
+// the ancestor chain. We must expand for both visited and unvisited links so
+// that computed visited slots do not depend on :visited state (e.g. for CSS
+// transition equality).
 void StyleResolver::ExpandInheritedVisitedProperties(
     StyleResolverState& state) {
   if (state.ParentStyle() &&
       state.ParentStyle()->InsideLink() == EInsideLink::kNotInsideLink &&
-      state.InsideLink() == EInsideLink::kInsideVisitedLink) {
+      state.InsideLink() != EInsideLink::kNotInsideLink) {
     state.StyleBuilder().SetInternalVisitedColor(state.StyleBuilder().Color());
     state.StyleBuilder().SetInternalVisitedCaretColor(
         state.StyleBuilder().CaretColor());
@@ -4057,6 +4079,7 @@ const ComputedStyle& StyleResolver::StyleForInitialLetterText(
   builder.SetVerticalAlign(EVerticalAlign::kBaseline);
   builder.SetBaseTextDecorationData(
       initial_letter_box_style.AppliedTextDecorationData());
+  builder.SetStyleType(initial_letter_box_style.StyleType());
   return *builder.TakeStyle();
 }
 

@@ -9,6 +9,7 @@
 #include "base/android/android_info.h"
 #include "base/android/device_info.h"
 #include "base/check_is_test.h"
+#include "base/functional/bind.h"
 #include "base/time/default_tick_clock.h"
 #include "base/trace_event/trace_event.h"
 #include "chrome/browser/actor/actor_surface_tab_helper.h"
@@ -58,7 +59,6 @@
 #include "chrome/browser/history/top_sites_factory.h"
 #include "chrome/browser/history_clusters/history_clusters_tab_helper.h"
 #include "chrome/browser/loader/from_gws_navigation_and_keep_alive_request_observer.h"
-#include "chrome/browser/login_detection/login_detection_tab_helper.h"
 #include "chrome/browser/lookalikes/safety_tip_web_contents_observer.h"
 #include "chrome/browser/media/media_engagement_service.h"
 #include "chrome/browser/navigation_predictor/navigation_predictor_preconnect_client.h"
@@ -152,6 +152,7 @@
 #include "components/history/core/browser/top_sites.h"
 #include "components/infobars/content/content_infobar_manager.h"
 #include "components/javascript_dialogs/tab_modal_dialog_manager.h"
+#include "components/login_detection/login_detection_tab_helper.h"
 #include "components/metrics/content/metrics_services_web_contents_observer.h"
 #include "components/metrics_services_manager/metrics_services_manager.h"
 #include "components/optimization_guide/core/optimization_guide_features.h"
@@ -780,7 +781,9 @@ TabFeatures::TabFeatures(content::WebContents* web_contents, Profile* profile) {
   HttpsOnlyModeTabHelper::CreateForWebContents(web_contents);
 
   login_detection::LoginDetectionTabHelper::MaybeCreateForWebContents(
-      web_contents);
+      web_contents,
+      base::BindRepeating(
+          &ChromePasswordManagerClient::NotifyNonFedCmFederatedLogin));
 
   if (!profile->IsOffTheRecord()) {
     HistoryClustersTabHelper::CreateForWebContents(

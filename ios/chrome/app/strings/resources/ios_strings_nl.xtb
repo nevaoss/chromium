@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Meer informatie<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">sinds je 'Een tabbladgroep maken' hebt afgerond</translation>
 <translation id="147982357559798527">Gewijzigd</translation>
-<translation id="1481450969185702334">Zoeken en invullen</translation>
 <translation id="1483493594462132177">Verzenden</translation>
 <translation id="1486096554574027028">Zoeken in wachtwoorden</translation>
 <translation id="1491277525950327607">Dubbeltik om de instelling aan of uit te zetten</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Wachtwoorden delen</translation>
 <translation id="1554043146674176775">AI-modus uitzetten</translation>
 <translation id="1554477036522844996">Nieuw venster</translation>
+<translation id="1555014818414775661">Afbeeldingen toevoegen</translation>
 <translation id="1557806604681757705">je computer</translation>
 <translation id="1558391695376153246">Incognitotabbladen sluiten</translation>
 <translation id="1560153516220021659">Samengevouwen secundaire werkbalkknop</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Functies waarvoor een microfoon nodig is, werken niet</translation>
 <translation id="1622717322707146952">Selecteer Toevoegen aan Google Agenda of Toevoegen aan Apple Agenda.</translation>
 <translation id="1629162218487290695">Bevestig dat jij het bent…</translation>
+<translation id="1633084385573994059">Deze site niet gebruiken</translation>
 <translation id="1634520742547161889">MM/JJ</translation>
 <translation id="1636234353664774105">Met de navigatiefunctie krijg je stapsgewijze routeaanwijzingen voor je bestemming</translation>
 <translation id="1641113438599504367">Safe Browsing</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Niet toestaan dat sites je microfoon gebruiken</translation>
 <translation id="2104436223719117661">Trending zoekopdrachten</translation>
 <translation id="21133533946938348">Tabblad vastzetten</translation>
+<translation id="2113761902638026426">Gemini naar <ph name="SITE_DOMAIN" /> laten gaan?</translation>
 <translation id="2117650889962717098">Schakel over naar de incognitomodus om privé te browsen</translation>
 <translation id="2119636449201577317">Openen in…</translation>
 <translation id="2119962645034852864">Sommige services zijn niet beschikbaar voor je account</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Mijn activiteit</translation>
 <translation id="2237869114829007407">Krijg een overzicht en belangrijke inzichten voor elke pagina of elk onderwerp</translation>
 <translation id="2240256190924001613">Configuratieprofiel beschikbaar</translation>
-<translation id="2244080985779413662">Deze website wil een bestand downloaden en openen in je Wallet.</translation>
 <translation id="2245007488813216650">Vertalen…</translation>
 <translation id="2246445006133863463">Zo kun je met Gemini praten met je stem</translation>
 <translation id="2249119578464404734">Tik bovenaan het scherm op het zoekicoon</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Bewerkingen opgeslagen</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Dit account wordt beheerd.</translation>
 <translation id="3365529507898144230">Opslaan in Foto's</translation>
+<translation id="3371168305258344914">Gemini staat op het punt actie te ondernemen op een site die misschien je gevoelige informatie heeft</translation>
 <translation id="3371831930909698441">Vertalen is beschikbaar. Opties beschikbaar onderaan het scherm.</translation>
 <translation id="3377063233124932127">Je opgeslagen bookmarks, wachtwoorden enz. staan nu bovenaan.</translation>
 <translation id="3378214228000661758">Maak een toegangssleutel voor</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">Open <ph name="BEGIN_BOLD" />Safari-instellingen<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Naam</translation>
 <translation id="386224966259596343">Je krijgt de volgende keer dat je een relevant formulier invult de kans om deze informatie op te slaan in Wallet.</translation>
-<translation id="3868495844258915202">Volledige URL tonen</translation>
 <translation id="3870931306085184145">Geen opgeslagen wachtwoorden voor <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">Laten zien</translation>
 <translation id="3878657761594430423">Bladgrijper</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Geoptimaliseerde beveiliging</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_DOMAIN" /> <ph name="SEARCH_ENGINE_NAME" /></translation>
 <translation id="4147897805161313378">Google Foto's</translation>
-<translation id="4148023517926189160">Deze website wil een bestand downloaden en toevoegen aan je agenda.</translation>
 <translation id="4152011295694446843">Hier vind je je bookmarks</translation>
 <translation id="4154753961803534698">Zoeken met camera</translation>
 <translation id="4158491215857439601">Wachtwoordmanager</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Paginatitels en URL's van je geopende tabbladen worden gebruikt om je relevante suggesties te geven.</translation>
 <translation id="4439968635693513370">Plan je weekend met</translation>
 <translation id="4442550905108052454">Open <ph name="BEGIN_BOLD" />Instellingen<ph name="END_BOLD" />.</translation>
-<translation id="4444574452810111637">{count,plural, =1{{count} resultaat beschikbaar.}other{{count} resultaten beschikbaar.}}</translation>
 <translation id="4445840280797509738">Meer opties voor <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">Je kunt over de rand swipen om terug of vooruit te gaan.</translation>
 <translation id="4460014764210899310">Groeperen ongedaan maken</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Tonen</translation>
 <translation id="5311061401280561833">Camera- en microfoontoegang toegestaan</translation>
 <translation id="5313967007315987356">Site toevoegen</translation>
-<translation id="5315029634103634221">Gemini is AI en kan fouten maken. <ph name="BEGIN_LINK" />Meer informatie over relevante gegevens die naar Google worden gestuurd<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Niets te importeren</translation>
 <translation id="5316356981864168850"><ph name="INDEX" /> van <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">Inloggen bij <ph name="SITE_DOMAIN" /></translation>
@@ -1513,6 +1511,7 @@ Handoff moet ook aanstaan in het gedeelte Algemeen van Instellingen en je appara
 <translation id="567881659373499783">Versie <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">Bevestig dat jij het bent om wachtwoorden in je Google-account te gebruiken en op te slaan.</translation>
 <translation id="5684761169742812828">Dit wachtwoord is openbaar gemaakt bij een gegevenslek op internet. Als je nu geen tijd hebt om het aan te passen, raadt Google je aan deze waarschuwing ter herinnering te laten staan.</translation>
+<translation id="5691020463738411542">Voorkeuren voor Safe Browsing synchroniseren op verschillende apparaten</translation>
 <translation id="5694848685995373177">In Drive opgeslagen voor <ph name="USER_EMAIL" />.</translation>
 <translation id="570209299585559496">Je kunt de standaard siteweergave veranderen in desktop via Instellingen en daarna Contentinstellingen</translation>
 <translation id="5702108177581350218">Als je een kopie van je gebruikersnaam en wachtwoord deelt, kan je gezinslid deze gegevens invullen via Google Wachtwoordmanager.</translation>
@@ -1591,6 +1590,7 @@ Handoff moet ook aanstaan in het gedeelte Algemeen van Instellingen en je appara
 <translation id="5948605885471592910">Alles bekijken en beheren wat je geopend hebt</translation>
 <translation id="5952641243319721872">Weet je zeker dat je je selectie niet wilt opslaan?</translation>
 <translation id="5956112131836209882">Tabblad in tabbladgroep. <ph name="TAB_INDEX_IN_GROUP" /> van <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Taak starten</translation>
 <translation id="595769230373966252">Zoeken met <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">Open links de volgende keer hier</translation>
 <translation id="5963939892571022323">Er kan geen link naar de markering worden gemaakt.</translation>
@@ -1811,6 +1811,7 @@ Handoff moet ook aanstaan in het gedeelte Algemeen van Instellingen en je appara
 <translation id="656065428026159829">Meer bekijken</translation>
 <translation id="6565899972286925956">Maak wat je wilt</translation>
 <translation id="6571070086367343653">Creditcard bewerken</translation>
+<translation id="6571502147204686607">Bescherm jezelf tegen onveilige sites</translation>
 <translation id="6574092468346088891">Meldingen van Veiligheidscheck aanzetten</translation>
 <translation id="6579867704846662339">Je kunt ervoor kiezen om inkomende URL's van andere apps te openen in de incognitomodus.</translation>
 <translation id="6585618849026997638">Je kunt terugkeren naar een pagina die belangrijk voor je is door een bookmark toe te voegen</translation>
@@ -2251,6 +2252,7 @@ Je kunt op elk moment opnieuw beginnen.</translation>
 <translation id="7921559948846049514">Kies een thema, kleur of meer voor je achtergrond</translation>
 <translation id="792357691529995513">Geen problemen gevonden</translation>
 <translation id="7925108652071887026">Gegevens van Automatisch invullen</translation>
+<translation id="7926290435065552539">Bescherm je wachtwoorden</translation>
 <translation id="7926975587469166629">Bijnaam kaart</translation>
 <translation id="792762900715361006">Foto of video maken</translation>
 <translation id="7927711904086083099">Niet geselecteerd</translation>
@@ -2669,6 +2671,7 @@ Je kunt op elk moment opnieuw beginnen.</translation>
 <translation id="9144230693397287797">Krijg updates voor herinneringen die je instelt en tabbladen van andere apparaten</translation>
 <translation id="914781932147356857">Alles markeren…</translation>
 <translation id="9148126808321036104">Opnieuw inloggen</translation>
+<translation id="914964947703922647">Taak controleren</translation>
 <translation id="9149866541089851383">Bewerken...</translation>
 <translation id="9152637745605628097">Kies uit thema's en kleuren of upload een afbeelding</translation>
 <translation id="9153159728062222866">Sla kopiëren en plakken over</translation>

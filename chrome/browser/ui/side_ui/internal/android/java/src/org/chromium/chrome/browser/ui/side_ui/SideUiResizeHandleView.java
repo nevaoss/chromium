@@ -8,7 +8,9 @@ import android.annotation.SuppressLint;
 import android.content.Context;
 import android.content.res.Resources;
 import android.transition.ChangeBounds;
+import android.transition.ChangeTransform;
 import android.transition.Transition;
+import android.transition.TransitionSet;
 import android.util.AttributeSet;
 import android.view.Gravity;
 import android.view.PointerIcon;
@@ -23,11 +25,10 @@ import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.ui.side_ui.SideUiCoordinator.AnchorSide;
 
 /**
- * The resize handle {@link View} for one {@link AnchorSide}: a strip overlaying the inner edge of
- * the anchor container, i.e. the edge facing the web contents. Its width comes from {@link
- * SideUiContainer#getResizeHandleWidthPx}, and it draws a bar at its center, or at {@link
- * SideUiContainer#getResizeHandleBarInsetPx} from the container's inner edge. It also changes the
- * pointer icon on hover.
+ * The resize handle {@link View} for one {@link AnchorSide}, positioned on its anchor container's
+ * inner edge via {@link #updatePosition}. Acts as a non-interactive wrapper centered on the bar's
+ * horizontal position, holding a centered full-height drag strip and a larger bar touch target;
+ * touches and hovers outside the children fall through to the views below.
  */
 // The handle is a drag affordance with no click action; accessibility is provided through the
 // handle's content description and dedicated accessibility actions.
@@ -35,66 +36,96 @@ import org.chromium.chrome.browser.ui.side_ui.SideUiCoordinator.AnchorSide;
 @NullMarked
 public final class SideUiResizeHandleView extends FrameLayout {
 
+    private @AnchorSide int mAnchorSide;
+    private View mStripView;
+    private View mBarView;
+    private float mBarCenterInsetPx;
+
     public SideUiResizeHandleView(Context context, @Nullable AttributeSet attrs) {
         super(context, attrs);
     }
 
-    /** Configures the handle for its {@link AnchorSide} and container properties. */
+    @Override
+    protected void onFinishInflate() {
+        super.onFinishInflate();
+        mStripView = findViewById(R.id.side_ui_resize_handle_strip);
+        mBarView = findViewById(R.id.side_ui_resize_handle_bar);
+    }
+
     /* package */ void initialize(
             @AnchorSide int anchorSide,
             @Px @Nullable Integer containerHandleWidthPx,
             @Px @Nullable Integer containerBarInsetPx,
             @StringRes int contentDescriptionRes,
             View.OnTouchListener onTouchListener) {
+        mAnchorSide = anchorSide;
+        Context context = getContext();
+        Resources res = context.getResources();
+        if (containerBarInsetPx != null) {
+            @Px int barWidthPx = res.getDimensionPixelSize(R.dimen.side_ui_resize_handle_bar_width);
+            mBarCenterInsetPx = containerBarInsetPx + barWidthPx / 2f;
+        } else if (containerHandleWidthPx != null) {
+            mBarCenterInsetPx = containerHandleWidthPx / 2f;
+        } else {
+            mBarCenterInsetPx = res.getDimensionPixelSize(R.dimen.side_ui_resize_handle_width) / 2f;
+        }
+
+        boolean isLeft = anchorSide == AnchorSide.LEFT;
         // AnchorSide is physical, so use physical gravities to keep the handle on the inner edge in
         // RTL.
-        int gravity = anchorSide == AnchorSide.LEFT ? Gravity.RIGHT : Gravity.LEFT;
         var layoutParams = (FrameLayout.LayoutParams) getLayoutParams();
-        layoutParams.gravity = gravity;
-        if (containerHandleWidthPx != null) {
-            layoutParams.width = containerHandleWidthPx;
-        }
+        layoutParams.gravity = (isLeft ? Gravity.LEFT : Gravity.RIGHT) | Gravity.TOP;
         setLayoutParams(layoutParams);
 
-        if (containerBarInsetPx != null) {
-            View barView = findViewById(R.id.side_ui_resize_handle_bar);
-            var barLayoutParams = (FrameLayout.LayoutParams) barView.getLayoutParams();
-            barLayoutParams.gravity = gravity | Gravity.CENTER_VERTICAL;
-            if (gravity == Gravity.RIGHT) {
-                barLayoutParams.rightMargin = containerBarInsetPx;
-            } else {
-                barLayoutParams.leftMargin = containerBarInsetPx;
-            }
-            barView.setLayoutParams(barLayoutParams);
-        }
-
-        Context context = getContext();
         if (contentDescriptionRes != Resources.ID_NULL) {
-            setContentDescription(context.getString(contentDescriptionRes));
+            mStripView.setContentDescription(context.getString(contentDescriptionRes));
         }
-        setPointerIcon(getResizePointerIcon(context));
-        setOnTouchListener(onTouchListener);
-        // The handle consumes ACTION_DOWN, but a right-click also sends a separate
-        // ACTION_BUTTON_PRESS generic motion event. Without a context click listener, it falls
-        // through to the container below and opens its context menu.
-        setOnContextClickListener(v -> true);
+        configureInteractiveChild(context, mStripView, onTouchListener);
+        configureInteractiveChild(context, mBarView, onTouchListener);
     }
 
-    /**
-     * Returns a {@link Transition} that moves the handle along with the container's inner edge
-     * during an animated resize, or null if the handle isn't laid out.
-     *
-     * <p>The anchor container is animated with {@link ChangeBounds}, which lays out its children
-     * only once on transition start, so without this the handle would jump to its final position
-     * right away. An {@link View#INVISIBLE} handle is targeted too, so that it moves from the right
-     * starting position if it is shown by the same update.
-     */
-    /* package */ @Nullable Transition createResizeTransition() {
-        if (getVisibility() == View.GONE) return null;
-        return new ChangeBounds().addTarget(this);
+    /* package */ void updatePosition(
+            @Px int containerRenderedWidthPx, @Px int containerTopMarginPx) {
+        var layoutParams = (FrameLayout.LayoutParams) getLayoutParams();
+        // Center the wrapper on mBarCenterInsetPx inside the anchor container's inner edge, rounded
+        // to whole px so the bar isn't drawn on a half pixel.
+        @Px
+        int outerMarginPx =
+                containerRenderedWidthPx - Math.round(mBarCenterInsetPx + layoutParams.width / 2f);
+        if (mAnchorSide == AnchorSide.LEFT) {
+            layoutParams.leftMargin = outerMarginPx;
+        } else {
+            layoutParams.rightMargin = outerMarginPx;
+        }
+        layoutParams.topMargin = containerTopMarginPx;
+        setLayoutParams(layoutParams);
+    }
+
+    /* package */ Transition createTransition() {
+        return new TransitionSet()
+                .addTransition(new ChangeBounds())
+                .addTransition(new ChangeTransform())
+                .addTarget(this);
+    }
+
+    /* package */ View getStripViewForTesting() {
+        return mStripView;
+    }
+
+    /* package */ View getBarViewForTesting() {
+        return mBarView;
     }
 
     /* package */ static PointerIcon getResizePointerIcon(Context context) {
         return PointerIcon.getSystemIcon(context, PointerIcon.TYPE_HORIZONTAL_DOUBLE_ARROW);
+    }
+
+    private static void configureInteractiveChild(
+            Context context, View view, View.OnTouchListener onTouchListener) {
+        view.setPointerIcon(getResizePointerIcon(context));
+        view.setOnTouchListener(onTouchListener);
+        // Right-click sends a separate ACTION_BUTTON_PRESS generic motion event that would
+        // otherwise fall through to the views below.
+        view.setOnContextClickListener(v -> true);
     }
 }

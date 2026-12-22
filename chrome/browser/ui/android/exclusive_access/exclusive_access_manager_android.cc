@@ -6,12 +6,18 @@
 
 #include <cstddef>
 
+#include "base/auto_reset.h"
+#include "base/time/time.h"
 #include "chrome/android/chrome_jni_headers/ExclusiveAccessManager_jni.h"
 #include "chrome/browser/ui/android/exclusive_access/exclusive_access_context_android.h"
 #include "chrome/browser/ui/exclusive_access/exclusive_access_manager.h"
 #include "components/input/native_web_keyboard_event.h"
 #include "content/public/browser/web_contents.h"
+#include "third_party/blink/public/common/input/web_input_event.h"
 #include "third_party/jni_zero/jni_zero.h"
+#include "ui/events/android/event_flags_android.h"
+#include "ui/events/blink/blink_event_util.h"
+#include "ui/events/keycodes/keyboard_codes.h"
 
 ExclusiveAccessManagerAndroid::ExclusiveAccessManagerAndroid(
     JNIEnv* env,
@@ -67,7 +73,9 @@ void ExclusiveAccessManagerAndroid::ExitFullscreenModeForTab(
     const jni_zero::JavaRef<jobject>& jweb_contents) {
   content::WebContents* wc =
       content::WebContents::FromJavaWebContents(jweb_contents);
-  CHECK(wc != nullptr, base::NotFatalUntil::M162);
+  // TODO(crbug.com/589554572): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(wc != nullptr);
   eam_.fullscreen_controller()->ExitFullscreenModeForTab(wc);
 }
 
@@ -102,6 +110,22 @@ bool ExclusiveAccessManagerAndroid::PreHandleKeyboardEvent(
     int64_t nativeKeyEvent) {
   return eam_.HandleUserKeyEvent(
       *reinterpret_cast<input::NativeWebKeyboardEvent*>(nativeKeyEvent));
+}
+
+bool ExclusiveAccessManagerAndroid::PreHandleEscapeKeyEvent(JNIEnv* env,
+                                                            bool is_key_down,
+                                                            int meta_state) {
+  // Convert Android press/release and modifier bits into the cross-platform
+  // NativeWebKeyboardEvent expected by ExclusiveAccessManager.
+  const blink::WebInputEvent::Type type =
+      is_key_down ? blink::WebInputEvent::Type::kRawKeyDown
+                  : blink::WebInputEvent::Type::kKeyUp;
+  const int modifiers = ui::EventFlagsToWebEventModifiers(
+      ui::EventFlagsFromAndroidMetaState(meta_state));
+  input::NativeWebKeyboardEvent native_event(type, modifiers,
+                                             base::TimeTicks::Now());
+  native_event.windows_key_code = ui::VKEY_ESCAPE;
+  return eam_.HandleUserKeyEvent(native_event);
 }
 
 void ExclusiveAccessManagerAndroid::RequestKeyboardLock(
@@ -148,6 +172,10 @@ void ExclusiveAccessManagerAndroid::ExitExclusiveAccess(JNIEnv* env) {
 }
 
 void ExclusiveAccessManagerAndroid::ExitAllExclusiveAccess(JNIEnv* env) {
+  // Suppress intermediate bubble updates (e.g. re-showing the browser
+  // fullscreen snackbar between popping nested tab fullscreen and popping
+  // browser immersive mode) while tearing down all exclusive access modes.
+  base::AutoReset<bool> suppress_bubble_updates = eac_->SuppressBubbleUpdates();
   eam_.ExitExclusiveAccess();
   // In nested fullscreen (tab fullscreen on top of browser immersive mode),
   // the first ExitExclusiveAccess() call only pops tab fullscreen. When tearing

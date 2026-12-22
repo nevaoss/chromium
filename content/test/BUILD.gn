@@ -1686,6 +1686,7 @@ test("content_browsertests") {
     "../browser/renderer_host/input/composited_scrolling_browsertest.cc",
     "../browser/renderer_host/input/compositor_event_ack_browsertest.cc",
     "../browser/renderer_host/input/double_tap_to_zoom_browsertest.cc",
+    "../browser/renderer_host/input/edit_context_text_input_browsertest.cc",
     "../browser/renderer_host/input/fling_browsertest.cc",
     "../browser/renderer_host/input/input_event_browsertest.cc",
     "../browser/renderer_host/input/interaction_mq_dynamic_browsertest.cc",
@@ -2242,6 +2243,7 @@ test("content_browsertests") {
     ]
 
     deps += [
+      "//components/app_launch_prefetch",
       "//components/stylus_handwriting/win",
       "//components/system_media_controls",
       "//net:net_resources",
@@ -2711,7 +2713,6 @@ test("content_unittests") {
     "../browser/device_posture/device_posture_provider_impl_unittest.cc",
     "../browser/devtools/devtools_agent_host_impl_unittest.cc",
     "../browser/devtools/devtools_background_services_context_impl_unittest.cc",
-    "../browser/devtools/devtools_frontend_host_impl_unittest.cc",
     "../browser/devtools/devtools_http_handler_unittest.cc",
     "../browser/devtools/devtools_session_unittest.cc",
     "../browser/devtools/devtools_url_loader_interceptor_unittest.cc",
@@ -3081,6 +3082,7 @@ test("content_unittests") {
     "../browser/webid/test/stub_digital_identity_provider.cc",
     "../browser/webid/test/stub_digital_identity_provider.h",
     "../browser/webid/user_info_request_unittest.cc",
+    "../browser/webrtc/mock_capture_device_controller_unittest.cc",
     "../browser/webrtc/webrtc_diagnostics_impl_unittest.cc",
     "../browser/webrtc/webrtc_internals_message_handler_unittest.cc",
     "../browser/webrtc/webrtc_internals_unittest.cc",
@@ -3089,7 +3091,6 @@ test("content_unittests") {
     "../browser/webui/url_data_manager_backend_unittest.cc",
     "../browser/webui/web_ui_data_source_unittest.cc",
     "../browser/webui/web_ui_impl_unittest.cc",
-    "../browser/webui/web_ui_main_frame_observer_unittest.cc",
     "../browser/webui/web_ui_message_handler_unittest.cc",
     "../browser/webui/web_ui_unittest.cc",
     "../browser/webui/web_ui_url_loader_factory_unittest.cc",
@@ -3124,6 +3125,7 @@ test("content_unittests") {
     "../common/input/actions_parser_unittest.cc",
     "../common/input/synthetic_gesture_controller_unittest.cc",
     "../common/input/synthetic_pointer_action_unittest.cc",
+    "../common/memory_coordinator/background_policy_unittest.cc",
     "../common/memory_coordinator/memory_consumer_registry_unittest.cc",
     "../common/memory_coordinator/memory_coordinator_policy_manager_unittest.cc",
     "../common/memory_coordinator/memory_pressure_policy_unittest.cc",
@@ -3161,6 +3163,7 @@ test("content_unittests") {
     "../renderer/media/renderer_webaudiodevice_impl_unittest.cc",
     "../renderer/memory_coordinator/last_resort_gc_policy_unittest.cc",
     "../renderer/render_thread_impl_unittest.cc",
+    "../renderer/renderer_blink_platform_impl_unittest.cc",
     "../renderer/service_worker/service_worker_context_client_unittest.cc",
     "../renderer/service_worker/service_worker_provider_context_unittest.cc",
     "../renderer/service_worker/service_worker_subresource_loader_unittest.cc",
@@ -3565,6 +3568,10 @@ test("content_unittests") {
   }
 
   if (is_linux || is_chromeos) {
+    sources += [
+      "../browser/devtools/devtools_frontend_host_impl_unittest.cc",
+      "../browser/webui/web_ui_main_frame_observer_unittest.cc",
+    ]
     deps += [
       "//components/crash/content/browser/error_reporting",
       "//content/app:locale",

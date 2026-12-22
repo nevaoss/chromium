@@ -14,9 +14,11 @@
 #import "base/test/test_future.h"
 #import "ios/chrome/browser/assistant/coordinator/assistant_container_commands.h"
 #import "ios/chrome/browser/assistant/ui/assistant_container_detent.h"
+#import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_mediator.h"
 #import "ios/chrome/browser/intelligence/bwg/model/fake_gemini_block_data_types.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_browser_agent.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_capabilities_manager_factory.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_custom_ui_handler.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_gateway_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_session_handler.h"
@@ -42,6 +44,7 @@
 #import "ios/chrome/browser/shared/public/snackbar/snackbar_message.h"
 #import "ios/chrome/browser/signin/model/authentication_service_factory.h"
 #import "ios/chrome/browser/signin/model/fake_system_identity.h"
+#import "ios/chrome/browser/signin/model/identity_manager_factory.h"
 #import "ios/chrome/browser/signin/model/signin_test_util.h"
 #import "ios/chrome/browser/sync/model/sync_service_factory.h"
 #import "ios/chrome/browser/sync/model/test_sync_service_utils.h"
@@ -54,6 +57,7 @@
 #import "testing/platform_test.h"
 #import "third_party/ocmock/OCMock/OCMock.h"
 #import "third_party/ocmock/gtest_support.h"
+#import "ui/base/device_form_factor.h"
 #import "url/gurl.h"
 
 namespace {
@@ -90,7 +94,14 @@ class GeminiContainerCoordinatorTest : public PlatformTest {
     BrowserList* browser_list =
         BrowserListFactory::GetForProfile(personal_profile_);
     browser_list->AddBrowser(browser_.get());
-    GeminiBrowserAgent::CreateForBrowser(browser_.get());
+    GeminiBrowserAgent::CreateForBrowser(
+        browser_.get(),
+        IdentityManagerFactory::GetForProfile(personal_profile_.get()),
+        AuthenticationServiceFactory::GetForProfile(personal_profile_.get()),
+        feature_engagement::TrackerFactory::GetForProfile(
+            personal_profile_.get()),
+        GeminiCapabilitiesManagerFactory::GetForProfile(
+            personal_profile_.get()));
 
     mock_fullscreen_handler_ = OCMProtocolMock(@protocol(FullscreenCommands));
     mock_gemini_handler_ = OCMProtocolMock(@protocol(GeminiCommands));
@@ -490,9 +501,10 @@ TEST_F(GeminiContainerCoordinatorTest, TestStartWiresSessionSnackbarHandler) {
   [dispatcher stopDispatchingForProtocol:@protocol(AssistantContainerCommands)];
 }
 
-// Tests that, with the actor enabled, `start` registers a provider for the
-// start-task confirmation card before the container is shown, and that the
-// card is no longer claimed after `stop`.
+// Tests that, with the actor flags enabled, `start` registers a provider for
+// the start-task confirmation card on non-Duo iPhones before the container is
+// shown and unregisters it on `stop`, while leaving it unregistered on iPad and
+// iPhone Duo.
 TEST_F(GeminiContainerCoordinatorTest,
        TestStartRegistersConfirmationCardProviderWhenActorEnabled) {
   base::test::ScopedFeatureList scoped_feature_list;
@@ -524,8 +536,16 @@ TEST_F(GeminiContainerCoordinatorTest,
   [coordinator_ start];
   EXPECT_OCMOCK_VERIFY(mock_container_handler);
   ASSERT_TRUE(handler);
-  EXPECT_TRUE(card_claimed_when_shown);
-  EXPECT_TRUE([handler providesCustomContentViewForBlockNode:card_block]);
+  const bool is_unsupported_form_factor =
+      ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_TABLET ||
+      IsDuoDevice();
+  if (is_unsupported_form_factor) {
+    EXPECT_FALSE(card_claimed_when_shown);
+    EXPECT_FALSE([handler providesCustomContentViewForBlockNode:card_block]);
+  } else {
+    EXPECT_TRUE(card_claimed_when_shown);
+    EXPECT_TRUE([handler providesCustomContentViewForBlockNode:card_block]);
+  }
 
   [coordinator_ stop];
   EXPECT_FALSE([handler providesCustomContentViewForBlockNode:card_block]);

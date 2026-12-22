@@ -12,6 +12,9 @@ static_library("enterprise") {
   configs += [ "//components/enterprise:extra_warnings" ]
 
   sources = [
+    "browser/reporting/browser_histogram/browser_histogram_event_controller.cc",
+    "browser/reporting/browser_histogram/browser_histogram_event_controller.h",
+    "browser/reporting/browser_histogram/enterprise_reported_histograms_allowlist.h",
     "browser/reporting/browser_launch/browser_launch_event_controller.cc",
     "browser/reporting/browser_launch/browser_launch_event_controller.h",
     "browser/reporting/browser_launch/browser_launch_event_uploader.h",
@@ -234,6 +237,7 @@ source_set("unit_tests") {
     "common/proto:connectors_proto",
     "//base/test:test_support",
     "//components/certificate_matching",
+    "//components/device_signals/core/browser",
     "//components/device_signals/core/browser:test_support",
     "//components/device_signals/core/common:features",
     "//components/enterprise/browser/identifiers",

@@ -17,7 +17,6 @@
 #include "base/memory/raw_ptr.h"
 #include "base/rand_util.h"
 #include "base/task/sequenced_task_runner.h"
-#include "base/time/tick_clock.h"
 #include "base/time/time.h"
 #include "base/trace_event/memory_dump_manager.h"
 #include "base/trace_event/memory_dump_provider.h"
@@ -230,15 +229,12 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
     return decoded_image_tracker_;
   }
 
-  const std::vector<DrawImage>& decode_tasks_for_testing(Tile::Id id) {
+  const std::vector<DrawImageWithTarget>& decode_tasks_for_testing(
+      Tile::Id id) {
     return scheduled_draw_images_[id];
   }
 
   void set_active_url(const GURL& url) { active_url_ = url; }
-
-  void SetOverridesForTesting(
-      scoped_refptr<base::TaskRunner> task_runner_for_testing,
-      const base::TickClock* clock);
 
   bool OnMemoryDump(const base::trace_event::MemoryDumpArgs& args,
                     base::trace_event::ProcessMemoryDump* pmd) override;
@@ -294,7 +290,7 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
     std::vector<PrioritizedTile> tiles_to_process_for_images;
     // A vector of additional images to be decoded for prepaint, but that
     // are not necessarily associated with any tile.
-    std::vector<DrawImage> extra_prepaint_images;
+    std::vector<DrawImageWithTarget> extra_prepaint_images;
     CheckerImageTracker::ImageDecodeQueue checker_image_decode_queue;
     // True if a tile that is required for draw had its state changed (e.g.
     // resource freed or solid color set) while assigning gpu memory. The
@@ -305,10 +301,6 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
 
   // Frees the resources of all occluded tiles.
   void FreeResourcesForOccludedTiles();
-
-  // If we haven't produced a frame in a while, drop the "nice to have" tiles.
-  void ScheduleReduceTileMemoryWhenIdle(base::TimeDelta time_since_last_active);
-  void ReduceTileMemoryWhenIdle();
 
   // True if tile resources are present and freed.
   void FreeResourcesForTile(Tile* tile);
@@ -356,7 +348,7 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
   void PartitionImagesForCheckering(
       const PrioritizedTile& prioritized_tile,
       const TargetColorParams& target_color_params,
-      std::vector<DrawImage>* sync_decoded_images,
+      std::vector<DrawImageWithTarget>* sync_decoded_images,
       std::vector<PaintImage>* checkered_images,
       const gfx::Rect* invalidated_rect,
       scoped_refptr<AnimatedImageFrameIndexMap> image_to_frame_index = nullptr);
@@ -378,13 +370,7 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
   void CheckRasterFinishedQueries();
 
   bool ShouldRasterOccludedTiles() const;
-  base::TimeTicks NowWithOverride() const;
-  base::TaskRunner* TaskRunnerWithOverride() const;
 
- public:
-  static constexpr base::TimeDelta kDelayBeforeTimeReclaim = base::Minutes(5);
-
- private:
   void InsertNodesForRasterTask(TileTask* raster_task,
                                 uint16_t priority,
                                 bool use_foreground_category);
@@ -439,7 +425,8 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
   // CheckPendingGpuWorkAndIssueSignals.
   bool pending_tile_requirements_dirty_ = false;
 
-  absl::flat_hash_map<Tile::Id, std::vector<DrawImage>> scheduled_draw_images_;
+  absl::flat_hash_map<Tile::Id, std::vector<DrawImageWithTarget>>
+      scheduled_draw_images_;
   std::vector<scoped_refptr<TileTask>> locked_image_tasks_;
 
   // Number of tiles with a checker-imaged resource or active raster tasks which
@@ -447,11 +434,6 @@ class CC_EXPORT TileManager : CheckerImageTrackerClient,
   int num_of_tiles_with_checker_images_ = 0;
 
   GURL active_url_;
-
-  base::TimeTicks last_active_time_;
-  bool has_pending_idle_task_ = false;
-  scoped_refptr<base::TaskRunner> task_runner_for_testing_ = nullptr;
-  raw_ptr<const base::TickClock> tick_clock_for_testing_ = nullptr;
 
   float metrics_sampling_rate_ = .01;
 

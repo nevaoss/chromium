@@ -59,6 +59,7 @@ net::NetworkTrafficAnnotationTag GetTrafficAnnotation() {
         "context (DOM elements and text), screenshots of the tab, and "
         "action execution results or status."
       destination: GOOGLE_OWNED_SERVICE
+      api_service_name: "autobrowse.pa.googleapis.com"
       internal {
         contacts {
           email: "chrome-agents-team@google.com"
@@ -136,7 +137,8 @@ TransportServiceImpl::TransportServiceImpl(
   // keeps the memory cost at zero for regular users.
   if (config.record_sessions) {
     session_stream_recorder_factory_ =
-        std::make_unique<SessionStreamRecorderFactory>();
+        std::make_unique<SessionStreamRecorderFactory>(
+            channel_ ? channel_->GetHandlerFactoryRegistry() : nullptr);
   }
 
   // The channel is only created when the channel feature is on. When it is off
@@ -219,8 +221,13 @@ void TransportServiceImpl::TearDownChannel() {
     return;
   }
   // Stop observing before anything is destroyed. The registry and channel
-  // store raw pointers and do not own the recorder factory.
+  // store raw pointers and do not own the recorder factory, and the recorder
+  // factory holds a non-owning pointer to the channel's handler factory
+  // registry. Note: `channel_` is created once in the constructor; if it is
+  // ever recreated after teardown, `session_stream_recorder_factory_` must be
+  // updated with the new handler factory registry.
   if (session_stream_recorder_factory_) {
+    session_stream_recorder_factory_->SetHandlerFactoryRegistry(nullptr);
     if (TransportSessionRegistry* registry = channel_->GetSessionRegistry()) {
       registry->RemoveObserver(session_stream_recorder_factory_.get());
     }

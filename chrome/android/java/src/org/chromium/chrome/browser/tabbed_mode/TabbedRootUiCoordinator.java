@@ -269,6 +269,7 @@ import org.chromium.chrome.browser.ui.edge_to_edge.TopInsetProvider;
 import org.chromium.chrome.browser.ui.enterprise_signals_disclaimer.StartupEnterpriseSignalsDisclaimerController;
 import org.chromium.chrome.browser.ui.extensions.side_panel.ExtensionSidePanelManagerBridge;
 import org.chromium.chrome.browser.ui.extensions.side_panel.ExtensionSidePanelManagerBridgeFactory;
+import org.chromium.chrome.browser.ui.floating_pill.FloatingPillLayer;
 import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager;
 import org.chromium.chrome.browser.ui.side_panel.AndroidSidePanelEnabledFn;
 import org.chromium.chrome.browser.ui.side_panel.SidePanelContainerCoordinator;
@@ -337,6 +338,7 @@ import java.util.Collections;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
 import java.util.function.Function;
+import java.util.function.IntSupplier;
 import java.util.function.Supplier;
 
 /** A {@link RootUiCoordinator} variant that controls tabbed-mode specific UI. */
@@ -426,6 +428,8 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
     private @Nullable ForegroundPromoController mForegroundPromoController;
     private @Nullable StartupEnterpriseSignalsDisclaimerController
             mEnterpriseSignalsDisclaimerController;
+    // Whether the App Rating promo is waiting on its segmentation result at startup.
+    private boolean mAppRatingPromoPending;
     private final OneshotSupplier<ChromeInactivityTracker> mInactivityTrackerSupplier;
     private @Nullable CrossDeviceSettingImporter mCrossDeviceSettingImporter;
     private @Nullable SideUiCoordinator mSideUiCoordinator;
@@ -442,6 +446,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             mBottomSheetContainerMarginAdjuster;
     private @Nullable ContextualTasksBridgeRegistrar mContextualTasksBridgeRegistrar;
     private @Nullable GlicUiCoordinator mGlicUiCoordinator;
+    private @Nullable FloatingPillLayer mFloatingPillLayer;
     private @Nullable TtcSessionCoordinator mTtcSessionCoordinator;
     private @Nullable ForcedSigninController mForcedSigninController;
     private @Nullable VerticalTabsSideUiCoordinator mVerticalTabsSideUiCoordinator;
@@ -636,6 +641,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
      * @param urlBarVisibleSupplier Supplier indicating if the omnibox URL bar is visible.
      * @param onTabLayoutAvailable Runnable to invoke when the tab layout UI is ready.
      * @param isWarmOnResumeSupplier Supplier indicating whether the activity is warm on resume.
+     * @param launchCauseSupplier Supplier for the current {@code LaunchCause}.
      */
     public TabbedRootUiCoordinator(
             AppCompatActivity activity,
@@ -697,7 +703,8 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             VerticalTabsActionDelegate verticalTabsActionDelegate,
             Supplier<Boolean> urlBarVisibleSupplier,
             Runnable onTabLayoutAvailable,
-            BooleanSupplier isWarmOnResumeSupplier) {
+            BooleanSupplier isWarmOnResumeSupplier,
+            IntSupplier launchCauseSupplier) {
         super(
                 activity,
                 onOmniboxFocusChangedListener,
@@ -883,18 +890,27 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                         mInactivityTrackerSupplier,
                         mTrackerInitializedOneshotSupplier,
                         getBottomSheetControllerSupplier(),
-                        mSnackbarManagerSupplier);
+                        mSnackbarManagerSupplier,
+                        mActivityLifecycleDispatcher,
+                        launchCauseSupplier);
 
         new OneShotCallback<>(mProfileSupplier, this::waitForTrackerInit);
 
-        try {
-            PackageManager packageManager = mActivity.getPackageManager();
-            ApplicationInfo applicationInfo =
-                    packageManager.getApplicationInfo(mActivity.getPackageName(), 0);
-            mApplicationLabel = packageManager.getApplicationLabel(applicationInfo);
-        } catch (PackageManager.NameNotFoundException e) {
-            Log.w(TAG, "Error getting application info", e);
-            mApplicationLabel = mActivity.getResources().getString(R.string.app_name);
+        if (ChromeFeatureList.sClankStartupTabOptimizations.isEnabled()) {
+            mApplicationLabel =
+                    mActivity
+                            .getPackageManager()
+                            .getApplicationLabel(mActivity.getApplicationInfo());
+        } else {
+            try {
+                PackageManager packageManager = mActivity.getPackageManager();
+                ApplicationInfo applicationInfo =
+                        packageManager.getApplicationInfo(mActivity.getPackageName(), 0);
+                mApplicationLabel = packageManager.getApplicationLabel(applicationInfo);
+            } catch (PackageManager.NameNotFoundException e) {
+                Log.w(TAG, "Error getting application info", e);
+                mApplicationLabel = mActivity.getResources().getString(R.string.app_name);
+            }
         }
 
         initInAppUpdateObservers();
@@ -1097,6 +1113,11 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         if (mTtcSessionCoordinator != null) {
             mTtcSessionCoordinator.destroy();
             mTtcSessionCoordinator = null;
+        }
+
+        if (mFloatingPillLayer != null) {
+            mFloatingPillLayer.destroy();
+            mFloatingPillLayer = null;
         }
 
         if (mGlicButtonContextMenuCoordinator != null) {
@@ -1522,6 +1543,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                             mProfileSupplier,
                             mTabModelSelectorSupplier,
                             mBrowserControlsManager,
+                            getFloatingPillLayer(),
                             mTabObscuringHandlerSupplier.get(),
                             assumeNonNull(mSnackbarManagerSupplier.get()),
                             mBackPressManager,
@@ -1539,6 +1561,7 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             mTtcSessionCoordinator =
                     new TtcSessionCoordinator(
                             mActivity.findViewById(R.id.coordinator),
+                            getFloatingPillLayer(),
                             mWindowAndroid,
                             mProfileSupplier,
                             mActivityLifecycleDispatcher);
@@ -1553,6 +1576,20 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                             mActivity,
                             url -> CustomTabActivity.showInfoPage(mActivity, url));
         }
+    }
+
+    /** Returns the window's floating pill layer, creating it on first use. */
+    private FloatingPillLayer getFloatingPillLayer() {
+        if (mFloatingPillLayer == null) {
+            mFloatingPillLayer =
+                    new FloatingPillLayer(
+                            mActivity.findViewById(R.id.floating_pill_container_stub),
+                            mTopControlsStacker,
+                            mBrowserControlsManager,
+                            getOmniboxFocusStateSupplier(),
+                            mSideUiStateProviderSupplier);
+        }
+        return mFloatingPillLayer;
     }
 
     @VisibleForTesting
@@ -1833,8 +1870,55 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                         menuButtonView,
                         mAppMenuCoordinator.getAppMenuHandler()));
 
-        boolean didTriggerPromo =
-                maybeShowRequiredPromptsAndPromos(profile, intentWithEffect)
+        if (mOfflineIndicatorController != null) {
+            // Initialize the OfflineIndicatorInProductHelpController if the
+            // mOfflineIndicatorController is enabled and initialized. For example, it wouldn't be
+            // initialized if the OfflineIndicatorV2 feature is disabled.
+            assert mOfflineIndicatorInProductHelpController == null;
+            assert mStatusIndicatorCoordinator != null;
+
+            mOfflineIndicatorInProductHelpController =
+                    new OfflineIndicatorInProductHelpController(
+                            mActivity,
+                            profile,
+                            toolbarManager,
+                            mAppMenuCoordinator.getAppMenuHandler(),
+                            mStatusIndicatorCoordinator);
+        }
+
+        mLinkToTextIphController =
+                new LinkToTextIphController(
+                        mActivityTabProvider.asObservable(),
+                        mTabModelSelectorSupplier.asNonNull().get(),
+                        mProfileSupplier);
+
+        boolean didTriggerPromo = maybeShowRequiredPromptsAndPromos(profile, intentWithEffect);
+        // While App Rating waits on its segmentation result, onAppRatingPromoResult finishes this.
+        if (!mAppRatingPromoPending) {
+            finishStartupPromoFlow(profile, didTriggerPromo);
+        }
+    }
+
+    /**
+     * Runs the startup work that depends on whether a promo was shown, such as cold-start IPHs.
+     *
+     * @param profile The current profile.
+     * @param didTriggerPromo Whether a startup promo was shown.
+     */
+    private void finishStartupPromoFlow(Profile profile, boolean didTriggerPromo) {
+        if (mActivity == null) return;
+        ToolbarManager toolbarManager = mToolbarManager;
+        if (toolbarManager == null) return;
+
+        var menuButtonView = toolbarManager.getMenuButtonView();
+        assert menuButtonView != null;
+        assert mAppMenuCoordinator != null;
+        assert mMessageDispatcher != null;
+        assert mToolbarButtonInProductHelpController != null;
+        assert mReadLaterIphController != null;
+
+        didTriggerPromo =
+                didTriggerPromo
                         || RequestDesktopUtils.maybeShowDefaultEnableGlobalSettingMessage(
                                 profile, mMessageDispatcher, mActivity);
 
@@ -1914,28 +1998,6 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             }
         }
         mPromoShownOneshotSupplier.set(didTriggerPromo);
-
-        if (mOfflineIndicatorController != null) {
-            // Initialize the OfflineIndicatorInProductHelpController if the
-            // mOfflineIndicatorController is enabled and initialized. For example, it wouldn't be
-            // initialized if the OfflineIndicatorV2 feature is disabled.
-            assert mOfflineIndicatorInProductHelpController == null;
-            assert mStatusIndicatorCoordinator != null;
-
-            mOfflineIndicatorInProductHelpController =
-                    new OfflineIndicatorInProductHelpController(
-                            mActivity,
-                            profile,
-                            toolbarManager,
-                            mAppMenuCoordinator.getAppMenuHandler(),
-                            mStatusIndicatorCoordinator);
-        }
-
-        mLinkToTextIphController =
-                new LinkToTextIphController(
-                        mActivityTabProvider.asObservable(),
-                        mTabModelSelectorSupplier.asNonNull().get(),
-                        mProfileSupplier);
 
         Tab tab = mActivityTabProvider.get();
 
@@ -2079,7 +2141,12 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         }
         if (mInAppUpdateController == null
                 && ChromeFeatureList.isEnabled(ChromeFeatureList.IN_APP_UPDATE_FLOW)) {
-            mInAppUpdateController = new InAppUpdateController(mActivity, mSnackbarManagerSupplier);
+            mInAppUpdateController =
+                    new InAppUpdateController(
+                            mActivity,
+                            () -> mMessageDispatcher,
+                            mPromoShownOneshotSupplier,
+                            mSnackbarManagerSupplier);
         }
         return mInAppUpdateController;
     }
@@ -2410,7 +2477,9 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
                 }
 
                 if (TabSwitcherUtils.isGridTabSwitcherDisabled()) {
-                    Tab tab = TabGroupUtils.getSelectedOrFirstTabInGroup(tabModel, tabGroupId);
+                    Tab tab =
+                            TabGroupUtils.getSelectedOrFirstTabInGroup(
+                                    tabModel, TabGroupId.fromOptionalToken(tabGroupId));
                     if (tab != null) {
                         tabModel.setIndex(tabModel.indexOf(tab), TabSelectionType.FROM_USER);
                     }
@@ -2486,7 +2555,8 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             @Override
             public @WindowId int findWindowIdForTabGroup(@Nullable Token tabGroupId) {
                 assert tabGroupId != null;
-                return TabWindowManagerSingleton.getInstance().findWindowIdForTabGroup(tabGroupId);
+                return TabWindowManagerSingleton.getInstance()
+                        .findWindowIdForTabGroup(TabGroupId.fromRawToken(tabGroupId));
             }
 
             @Override
@@ -3047,6 +3117,15 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
         }
     }
 
+    /**
+     * Evaluates foreground promos after {@link ChromeTabbedActivity#onResumeWithNative} completes.
+     */
+    public void onResumeWithNativeCompleted() {
+        if (mForegroundPromoController != null) {
+            mForegroundPromoController.onResumeWithNativeCompleted();
+        }
+    }
+
     public @Nullable TabBottomSheetManager getTabBottomSheetManagerForTesting() {
         return mTabBottomSheetManager;
     }
@@ -3209,16 +3288,34 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
             return true;
         }
 
-        if (AppRatingPromoController.maybeShowPromo(
-                profile,
-                mActivity,
-                ChromeActivitySessionTracker.getInstance().getVariationsLatestCountry())) {
+        @AppRatingPromoController.PromoResult
+        int appRatingResult =
+                AppRatingPromoController.maybeShowPromo(
+                        profile,
+                        mActivity,
+                        ChromeActivitySessionTracker.getInstance().getVariationsLatestCountry(),
+                        mCallbackController.makeCancelable(
+                                shown -> onAppRatingPromoResult(profile, shown)));
+        if (appRatingResult == AppRatingPromoController.PromoResult.SHOWN) {
             UserEducationUtils.recordOptionalPromoType(OptionalPromoType.APP_RATING_PROMPT);
             return true;
+        }
+        if (appRatingResult == AppRatingPromoController.PromoResult.PENDING) {
+            mAppRatingPromoPending = true;
+            return false;
         }
 
         UserEducationUtils.recordOptionalPromoType(OptionalPromoType.NONE_SHOWN);
         return false;
+    }
+
+    /** Records the App Rating outcome and finishes the startup promo flow it held back. */
+    private void onAppRatingPromoResult(Profile profile, boolean shown) {
+        mAppRatingPromoPending = false;
+        UserEducationUtils.recordOptionalPromoType(
+                shown ? OptionalPromoType.APP_RATING_PROMPT : OptionalPromoType.NONE_SHOWN);
+        if (mActivity == null || mActivity.isFinishing() || mActivity.isDestroyed()) return;
+        finishStartupPromoFlow(profile, shown);
     }
 
     private void createBookmarkBarIfNecessary() {
@@ -3619,6 +3716,10 @@ public class TabbedRootUiCoordinator extends RootUiCoordinator {
     /** Returns the {@link TabSearchOverlayCoordinator} for testing. */
     public @Nullable TabSearchOverlayCoordinator getTabSearchOverlayCoordinatorForTesting() {
         return mTabSearchOverlayCoordinator;
+    }
+
+    CharSequence getApplicationLabelForTesting() {
+        return mApplicationLabel;
     }
 
     @Nullable InAppUpdateController getInAppUpdateControllerForTesting() {

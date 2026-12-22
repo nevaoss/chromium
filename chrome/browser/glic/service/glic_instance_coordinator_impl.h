@@ -134,6 +134,7 @@ class GlicInstanceCoordinatorImpl
 
   bool IsAnyPanelShowing() const override;
   bool IsConversationPresent(const std::string& conversation_id) const override;
+  bool HasActiveActuationTab(const std::string& conversation_id) const override;
   bool IsConversationPanelShowingForTab(
       const std::string& conversation_id,
       const tabs::TabInterface* tab) const override;
@@ -201,6 +202,8 @@ class GlicInstanceCoordinatorImpl
   bool WouldToggleClose(BrowserWindowInterface* browser) const override;
 
   base::CallbackListSubscription AddGlobalShowHideCallback(
+      base::RepeatingClosure callback) override;
+  base::CallbackListSubscription AddInvokeFinishedCallback(
       base::RepeatingClosure callback) override;
   using InstanceCreatedCallback =
       base::RepeatingCallback<void(GlicInstanceImpl*)>;
@@ -396,6 +399,7 @@ class GlicInstanceCoordinatorImpl
   base::RepeatingCallbackList<void(GlicInstance*)>
       active_instance_changed_callback_list_;
   base::RepeatingClosureList global_show_hide_callback_list_;
+  base::RepeatingClosureList invoke_finished_callback_list_;
   base::RepeatingCallbackList<void(GlicInstanceImpl*)>
       instance_created_callback_list_;
 

@@ -328,8 +328,7 @@ class AutofillClient {
                   int32_t form_control_ax_id,
                   PopupAnchorType anchor_type,
                   bool show_tabbed_popup = false,
-                  bool prefer_prev_arrow_side_on_suggestions_update = false,
-                  std::u16string search_bar_initial_value = {});
+                  bool prefer_prev_arrow_side_on_suggestions_update = false);
     PopupOpenArgs(const PopupOpenArgs&);
     PopupOpenArgs(PopupOpenArgs&&);
     PopupOpenArgs& operator=(const PopupOpenArgs&);
@@ -354,8 +353,6 @@ class AutofillClient {
     // are updated. This avoids unnecessary jumping when the popup is updated,
     // unless the popup would otherwise go out of bounds.
     bool prefer_prev_arrow_side_on_suggestions_update = false;
-    // Initial value for the search bar.
-    std::u16string search_bar_initial_value;
   };
 
   // Details about the UI that was shown to the user in an entity import bubble.
@@ -703,9 +700,6 @@ class AutofillClient {
   // Opens Gmail for the OTP retrieval flow.
   virtual void OpenGmailForOtps();
 
-  // Opens Gemini in the sidebar with the given prompt pre-filled.
-  virtual void OpenGeminiInSidebar(const std::u16string& prompt);
-
   // Returns true if the Glic sidebar is enabled and can be opened.
   virtual bool IsGlicEnabled() const;
 
@@ -970,12 +964,6 @@ class AutofillClient {
 
   // Notifies the user that operation to fetch data failed.
   virtual void ShowAutofillAiFetchEntityFailureNotification();
-
-  // Notifies the user that an AtMemory operation to fetch PII data failed. If
-  // `message_override` is provided, it is displayed instead of the generic
-  // error message.
-  virtual void ShowAtMemoryFetchFailureNotification(
-      std::optional<std::u16string> message_override);
 
   // Notifies the user that prefetching Autofill AI entities failed.
   virtual void ShowAutofillAiPreFetchFailureNotification();

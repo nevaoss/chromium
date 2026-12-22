@@ -14,7 +14,6 @@
 
 #include "base/auto_reset.h"
 #include "base/command_line.h"
-#include "base/containers/fixed_flat_map.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
@@ -88,6 +87,7 @@
 #include "extensions/browser/extension_registry_observer.h"
 #include "extensions/browser/extension_system.h"
 #include "extensions/browser/uninstall_reason.h"
+#include "extensions/browser/unloaded_extension_reason.h"
 #include "extensions/common/extension.h"
 #include "extensions/common/extension_set.h"
 #endif
@@ -126,19 +126,6 @@ void WritePackToDiskCallback(BrowserThemePack* pack,
   pack->WriteToDisk(directory.Append(chrome::kThemePackFilename));
 }
 #endif
-
-ui::ColorProviderKey::SchemeVariant GetSchemeVariant(
-    ui::mojom::BrowserColorVariant color_variant) {
-  using BCV = ui::mojom::BrowserColorVariant;
-  using SV = ui::ColorProviderKey::SchemeVariant;
-  static constexpr auto kSchemeVariantMap = base::MakeFixedFlatMap<BCV, SV>({
-      {BCV::kTonalSpot, SV::kTonalSpot},
-      {BCV::kNeutral, SV::kNeutral},
-      {BCV::kVibrant, SV::kVibrant},
-      {BCV::kExpressive, SV::kExpressive},
-  });
-  return kSchemeVariantMap.at(color_variant);
-}
 
 class DefaultThemeProviderDelegate : public BrowserThemeProviderDelegate {
  public:
@@ -820,6 +807,21 @@ bool ThemeService::BrowserUsesDarkColors() const {
               ui::NativeTheme::PreferredColorScheme::kDark);
 }
 
+// static
+ui::ColorProviderKey ThemeService::GetIncognitoOrIsolatedColorProviderKey(
+    ui::ColorProviderKey key,
+    bool is_incognito) {
+  key.color_mode = is_incognito ? ui::ColorProviderKey::ColorMode::kDark
+                                : ui::ColorProviderKey::ColorMode::kLight;
+  key.user_color = std::nullopt;
+  key.user_color_source =
+      is_incognito ? ui::ColorProviderKey::UserColorSource::kGrayscale
+                   : ui::ColorProviderKey::UserColorSource::kBaseline;
+  key.scheme_variant = std::nullopt;
+  key.custom_theme = nullptr;
+  return key;
+}
+
 ui::ColorProviderKey ThemeService::GetColorProviderKey(
     const ui::ColorProviderKey& base_key,
     const Profile* profile) const {
@@ -830,15 +832,7 @@ ui::ColorProviderKey ThemeService::GetColorProviderKey(
   const bool is_incognito = profile->IsIncognitoBranded();
   const bool is_isolated = profile->IsEnterpriseIsolatedModeProfile();
   if (is_incognito || is_isolated) {
-    key.color_mode = is_incognito ? ui::ColorProviderKey::ColorMode::kDark
-                                  : ui::ColorProviderKey::ColorMode::kLight;
-    key.user_color = std::nullopt;
-    key.user_color_source =
-        is_incognito ? ui::ColorProviderKey::UserColorSource::kGrayscale
-                     : ui::ColorProviderKey::UserColorSource::kBaseline;
-    key.scheme_variant = std::nullopt;
-    key.custom_theme = nullptr;
-    return key;
+    return GetIncognitoOrIsolatedColorProviderKey(std::move(key), is_incognito);
   }
 
   const auto browser_color_scheme = GetBrowserColorScheme();
@@ -892,9 +886,9 @@ ui::ColorProviderKey ThemeService::GetColorProviderKey(
   }
 
   if (!is_grayscale) {
-    ui::mojom::BrowserColorVariant color_variant = GetBrowserColorVariant();
-    if (color_variant != ui::mojom::BrowserColorVariant::kSystem) {
-      key.scheme_variant = GetSchemeVariant(color_variant);
+    if (auto scheme_variant =
+            BrowserColorVariantToSchemeVariant(GetBrowserColorVariant())) {
+      key.scheme_variant = scheme_variant;
     }
   }
 

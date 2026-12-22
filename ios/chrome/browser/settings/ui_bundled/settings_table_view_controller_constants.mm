@@ -41,6 +41,8 @@ NSString* const kSettingsOpenSourceLicencesCellId =
 NSString* const kSettingsTOSCellId = @"kSettingsTOSCellId";
 NSString* const kSettingsPrivacyNoticeCellId = @"kSettingsPrivacyNoticeCellId";
 NSString* const kSettingsPreloadCellId = @"kSettingsPreloadCellId";
+NSString* const kSettingsManagedPreloadCellId = @"SettingsManagedPreloadCellId";
+NSString* const kBandwidthSettingsTableViewId = @"BandwidthSettingsTableViewId";
 NSString* const kSettingsBlockPopupsCellId = @"kSettingsBlockPopupsCellId";
 NSString* const kSettingsShowLinkPreviewCellId =
     @"kSettingsShowLinkPreviewCellId";
@@ -77,3 +79,9 @@ NSString* const kSettingsDetectUnitsCellId = @"kSettingsDetectUnitsCellId";
 NSString* const kSettingsSafetyCheckCellId = @"SettingsSafetyCheckCellId";
 NSString* const kSettingsDefaultBrowserPassiveCellId =
     @"kSettingsDefaultBrowserPassiveCellId";
+NSString* const kWebInspectorSettingsTableViewId =
+    @"WebInspectorSettingsTableViewId";
+NSString* const kSettingsWebInspectorSwitchCellId =
+    @"SettingsWebInspectorSwitchCellId";
+NSString* const kSettingsWebInspectorManagedCellId =
+    @"SettingsWebInspectorManagedCellId";

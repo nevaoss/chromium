@@ -24,8 +24,8 @@ enum class PageRestrictionReason {
   kRendererUnavailable,
 };
 
-// Describes the tab the session is operating on, as sent to the model
-// alongside the page's content.
+// Describes an unrestricted tab the session is operating on, as sent to the
+// model alongside the page's content.
 struct TabContextInfo {
   TabContextInfo();
   TabContextInfo(GURL url, std::string title, std::string mime_type);
@@ -35,17 +35,14 @@ struct TabContextInfo {
   TabContextInfo& operator=(TabContextInfo&&) noexcept;
   ~TabContextInfo();
 
-  // The URL of the tab's page, or just its origin if the page's context may
-  // not be shared.
+  // The URL of the tab's page.
   GURL url;
 
-  // The title of the tab's page. Empty if the page's context may not be
-  // shared.
+  // The title of the tab's page.
   std::string title;
 
   // The MIME type of the tab's document, e.g. "text/html" or
-  // "application/pdf". Empty if unknown or if the page's context may not be
-  // shared.
+  // "application/pdf". Empty if unknown.
   std::string mime_type;
 };
 
@@ -72,13 +69,19 @@ struct RestrictedPageContext {
   PageRestrictionReason reason = PageRestrictionReason::kOther;
 };
 
-using PageContextUpdate =
-    std::variant<SharedPageContext, RestrictedPageContext>;
+// Clears any previously sent page context (e.g. when navigating, switching
+// tabs, or closing the last active tab).
+struct ClearedPageContext {};
 
+using PageContextUpdate =
+    std::variant<SharedPageContext, RestrictedPageContext, ClearedPageContext>;
+
+std::ostream& operator<<(std::ostream& os, PageRestrictionReason reason);
 std::ostream& operator<<(std::ostream& os, const TabContextInfo& info);
 std::ostream& operator<<(std::ostream& os, const SharedPageContext& context);
 std::ostream& operator<<(std::ostream& os,
                          const RestrictedPageContext& context);
+std::ostream& operator<<(std::ostream& os, const ClearedPageContext& context);
 
 }  // namespace ttc
 

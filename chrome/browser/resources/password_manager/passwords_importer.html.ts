@@ -13,7 +13,8 @@ export function getHtml(this: PasswordsImporterElement) {
     label="$i18n{importPasswords}" sub-label="${this.bannerDescription_}"
     ?hide-icon="${this.shouldHideLinkRowIcon_()}" aria-show-sublabel
     aria-show-label role-description="button"
-    ?non-clickable="${!this.isAccountStoreUser}">
+    ?non-clickable="${!this.isAccountStoreUser}"
+    ?no-hover="${this.shouldHideLinkRowIcon_()}">
   <cr-button id="selectFileButtonLinkRow" @click="${this.onSelectFileClick_}"
       class="cr-row-action-button"
       ?hidden="${this.shouldHideSelectFileButton_()}"
@@ -27,7 +28,7 @@ export function getHtml(this: PasswordsImporterElement) {
 
 <!-- STORE_PICKER dialog -->
 ${this.isState_(DialogState.STORE_PICKER) ? html`
-  <cr-dialog id="dialog" close-text="$i18n{close}" show-on-attach no-cancel>
+  <cr-dialog id="dialog" show-on-attach no-cancel>
     <div slot="title" id="title">$i18n{importPasswords}</div>
     <div slot="body">
       <select class="md-select" id="storePicker" autofocus
@@ -60,7 +61,7 @@ ${this.isState_(DialogState.STORE_PICKER) ? html`
 
 <!-- ERROR dialog -->
 ${this.isState_(DialogState.ERROR) ? html`
-  <cr-dialog id="dialog" close-text="$i18n{close}" show-on-attach no-cancel>
+  <cr-dialog id="dialog" show-on-attach no-cancel>
     <div slot="title" id="title">$i18n{importPasswordsErrorTitle}</div>
     <div slot="body">
       ${this.isAccountStoreUser ? html`
@@ -99,7 +100,7 @@ ${this.isState_(DialogState.ERROR) ? html`
 
 <!-- SUCCESS dialog -->
 ${this.isState_(DialogState.SUCCESS) ? html`
-  <cr-dialog id="dialog" close-text="$i18n{close}" show-on-attach no-cancel>
+  <cr-dialog id="dialog" show-on-attach no-cancel>
     <div slot="title" id="title">${this.getSuccessDialogTitle_()}</div>
     <div slot="body">
       <div class="flex">
@@ -151,7 +152,7 @@ ${this.isState_(DialogState.SUCCESS) ? html`
 
 <!-- ALREADY_ACTIVE dialog -->
 ${this.isState_(DialogState.ALREADY_ACTIVE) ? html`
-  <cr-dialog id="dialog" close-text="$i18n{close}" show-on-attach no-cancel>
+  <cr-dialog id="dialog" show-on-attach no-cancel>
     <div slot="title" id="title">$i18n{importPasswords}</div>
     <div slot="body" class="flex-centered">
       <cr-icon id="infoIcon" icon="cr:info"></cr-icon>
@@ -168,7 +169,7 @@ ${this.isState_(DialogState.ALREADY_ACTIVE) ? html`
 
 <!-- CONFLICTS dialog -->
 ${this.isState_(DialogState.CONFLICTS) ? html`
-  <cr-dialog id="dialog" close-text="$i18n{close}" show-on-attach no-cancel>
+  <cr-dialog id="dialog" show-on-attach no-cancel>
     <div slot="title" id="title" class="flex-centered">
       <cr-icon id="conflictsWarningIcon" icon="cr:warning-filled"></cr-icon>
       <span>${this.conflictsDialogTitle_}</span>

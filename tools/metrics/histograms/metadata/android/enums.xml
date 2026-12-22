@@ -339,6 +339,66 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/android/java/src/org/chromium/chrome/browser/download/DownloadMetrics.java:DownloadOpenTarget) -->
 
+<!-- LINT.IfChange(AndroidDownloadToolbarButtonState) -->
+
+<enum name="AndroidDownloadToolbarButtonState">
+  <int value="0" label="InProgress"/>
+  <int value="1" label="CompleteActive"/>
+  <int value="2" label="CompleteInactive"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/DownloadToolbarButtonMetrics.java:ButtonState) -->
+
+<!-- LINT.IfChange(AndroidDownloadTrayAction) -->
+
+<enum name="AndroidDownloadTrayAction">
+  <int value="0" label="Open"/>
+  <int value="1" label="Pause"/>
+  <int value="2" label="Resume"/>
+  <int value="3" label="Retry"/>
+  <int value="4" label="Cancel"/>
+  <int value="5" label="FullHistory"/>
+  <int value="6" label="Close"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/tray/DownloadTrayMetrics.java:Action) -->
+
+<!-- LINT.IfChange(AndroidDownloadTrayCompletionPopupCloseReason) -->
+
+<enum name="AndroidDownloadTrayCompletionPopupCloseReason">
+  <int value="0" label="AutoDismissed"/>
+  <int value="1" label="ItemOpened"/>
+  <int value="2" label="DismissedOutside"/>
+  <int value="3" label="ReplacedByFullTray"/>
+  <int value="4" label="AnchorHidden"/>
+  <int value="5" label="Other"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/tray/DownloadTrayMetrics.java:CompletionPopupCloseReason) -->
+
+<!-- LINT.IfChange(AndroidDownloadTrayCompletionPopupNotShownReason) -->
+
+<enum name="AndroidDownloadTrayCompletionPopupNotShownReason">
+  <int value="0" label="AlreadyShowing"/>
+  <int value="1" label="WindowUnfocused"/>
+  <int value="2" label="TooSoon"/>
+  <int value="3" label="WindowNotVisible"/>
+  <int value="4" label="AnchorHidden"/>
+  <int value="5" label="NothingNew"/>
+  <int value="6" label="ShowFailed"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/tray/DownloadTrayMetrics.java:CompletionPopupNotShownReason) -->
+
+<!-- LINT.IfChange(AndroidDownloadTraySurface) -->
+
+<enum name="AndroidDownloadTraySurface">
+  <int value="0" label="CompletionPopup"/>
+  <int value="1" label="FullTray"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/download/android/java/src/org/chromium/chrome/browser/download/tray/DownloadTrayMetrics.java:Surface) -->
+
 <!-- LINT.IfChange(AndroidDragTargetType) -->
 
 <enum name="AndroidDragTargetType">
@@ -1168,6 +1228,9 @@ chromium-metrics-reviews@google.com.
   <int value="254" label="WebDownload.getSuggestedFilename"/>
   <int value="255" label="WebDownload.saveTo"/>
   <int value="256" label="WebDownload.cancel"/>
+  <int value="257" label="WebDownload.isExplicitDownload"/>
+  <int value="258" label="WebDownload.isForMainFrame"/>
+  <int value="259" label="WebDownload.hasGesture"/>
 <!-- LINT.ThenChange(/android_webview/support_library/java/src/org/chromium/support_lib_glue/SupportLibWebViewChromiumFactory.java:ApiCall) -->
 
 </enum>
@@ -1529,6 +1592,37 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//components/viz/service/input/input_manager.cc:CreateAndroidInputReceiverResult) -->
 
+<!-- LINT.IfChange(DeadlineDerivedIntervalResult) -->
+
+<enum name="DeadlineDerivedIntervalResult">
+  <int value="0" label="Not calculated: unsupported Android version (&lt; 16)"/>
+  <int value="1" label="Not calculated: timelines not supported"/>
+  <int value="2" label="Not calculated: only one timeline"/>
+  <int value="3" label="Not calculated: feature disabled"/>
+  <int value="4" label="Not calculated: interval too short (&lt; 1 ms)"/>
+  <int value="5" label="Calculated (unsnapped): zero snap tolerance"/>
+  <int value="6" label="Calculated (unsnapped): no snap candidates"/>
+  <int value="7" label="Calculated (unsnapped): outside snap tolerance"/>
+  <int value="8"
+      label="Calculated (snapped to closest supported): OS-provided disabled
+             or outside snap tolerance"/>
+  <int value="9"
+      label="Calculated (snapped to OS-provided): no supported intervals"/>
+  <int value="10"
+      label="Calculated (snapped to OS-provided): closest supported outside
+             snap tolerance"/>
+  <int value="11"
+      label="Calculated (snapped): equal closest supported and OS-provided"/>
+  <int value="12"
+      label="Calculated (snapped to closest supported): closer than
+             OS-provided"/>
+  <int value="13"
+      label="Calculated (snapped to OS-provided): closer than or tied with
+             closest supported"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/viz/service/frame_sinks/external_begin_frame_source_android.h:DeadlineDerivedIntervalResult,//base/tracing/protos/chrome_track_event.proto:DeadlineDerivedIntervalResult) -->
+
 <enum name="DebuggingEnabled">
   <int value="0" label="Debugging not enabled."/>
   <int value="1"
@@ -1772,6 +1866,28 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/android/java/src/org/chromium/chrome/browser/fullscreen/ImmersiveModeMetrics.java:ImmersiveModeEntryMethod) -->
 
+<!-- LINT.IfChange(ImmersiveModeExitReason) -->
+
+<enum name="ImmersiveModeExitReason">
+  <int value="0" label="BackPress"/>
+  <int value="1" label="PressAndHoldEscape"/>
+  <int value="2" label="KeyboardShortcut"/>
+  <int value="3" label="DesktopWindowingModeChanged"/>
+  <int value="4" label="ActivityHiddenOrDestroyed"/>
+  <int value="5" label="Other"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/android/java/src/org/chromium/chrome/browser/fullscreen/ImmersiveModeMetrics.java:ImmersiveModeExitReason) -->
+
+<!-- LINT.IfChange(ImmersiveModeExitSnackbarShown) -->
+
+<enum name="ImmersiveModeExitSnackbarShown">
+  <int value="0" label="InitialEntry"/>
+  <int value="1" label="Retriggered"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/android/java/src/org/chromium/chrome/browser/fullscreen/ImmersiveModeMetrics.java:ImmersiveModeExitSnackbarShown) -->
+
 <!-- LINT.IfChange(InAppUpdateAppMenuAction) -->
 
 <enum name="InAppUpdateAppMenuAction">
@@ -1803,6 +1919,18 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/omaha/android/java/src/org/chromium/chrome/browser/omaha/inline/InAppUpdateBackgroundRestartEvent.java:InAppUpdateBackgroundRestartEvent) -->
+
+<!-- LINT.IfChange(InAppUpdateDiscoveryEvent) -->
+
+<enum name="InAppUpdateDiscoveryEvent">
+  <int value="0" label="Prompted"/>
+  <int value="1" label="Skipped: Staleness unknown"/>
+  <int value="2" label="Skipped: Below staleness threshold"/>
+  <int value="3" label="Skipped: Backoff active"/>
+  <int value="4" label="Skipped: Startup promo shown"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/omaha/android/java/src/org/chromium/chrome/browser/omaha/inline/InAppUpdateDiscoveryEvent.java:InAppUpdateDiscoveryEvent) -->
 
 <!-- LINT.IfChange(InAppUpdateDownloadResult) -->
 
@@ -2018,6 +2146,7 @@ chromium-metrics-reviews@google.com.
   <int value="81" label="ResurrectChurnedUsers"/>
   <int value="82" label="EmailVerificationError"/>
   <int value="83" label="EmailVerificationLoading"/>
+  <int value="84" label="InAppUpdate"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/messages/android/message_enums.h:MessageIdentifier) -->
@@ -2152,6 +2281,8 @@ chromium-metrics-reviews@google.com.
   <int value="20" label="NTP plus button."/>
   <int value="21" label="Keyboard navigation focus."/>
   <int value="22" label="NTP gallery chip clicked."/>
+  <int value="23"
+      label="Fusebox guided tour from the NTP Magic Stack Chrome tip."/>
 </enum>
 
 <!-- LINT.ThenChange(//components/omnibox/browser/android/java/src/org/chromium/components/omnibox/OmniboxFocusReason.java:OmniboxFocusReason) -->
@@ -2498,6 +2629,29 @@ chromium-metrics-reviews@google.com.
   <int value="0" label="Mobile"/>
   <int value="1" label="Desktop"/>
 </enum>
+
+<!-- LINT.IfChange(SpareChildConnectionLifecycleEvent) -->
+
+<enum name="SpareChildConnectionLifecycleEvent">
+  <int value="0" label="Created"/>
+  <int value="1" label="Consumed"/>
+  <int value="2" label="Unused, died"/>
+  <int value="3" label="Consumed, died while launching"/>
+  <int value="4" label="Priority lowered"/>
+</enum>
+
+<!-- LINT.ThenChange(//content/public/android/java/src/org/chromium/content/browser/SpareChildConnection.java:SpareChildConnectionLifecycleEvent) -->
+
+<!-- LINT.IfChange(SpareChildConnectionLoweredStatus) -->
+
+<enum name="SpareChildConnectionLoweredStatus">
+  <int value="0" label="Consumed before lowered"/>
+  <int value="1" label="Consumed after lowered"/>
+  <int value="2" label="Unused, died before lowered"/>
+  <int value="3" label="Unused, died after lowered"/>
+</enum>
+
+<!-- LINT.ThenChange(//content/public/android/java/src/org/chromium/content/browser/SpareChildConnection.java:SpareChildConnectionLoweredStatus) -->
 
 <enum name="SpareTabFinalStatus">
   <int value="0" label="Tab Created Not Used"/>

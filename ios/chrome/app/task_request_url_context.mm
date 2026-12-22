@@ -240,7 +240,7 @@ void TriggerPostOpeningAction(id<TabOpening> tab_opener,
 
   // Only widgets and share extension support profile/account switching when
   // handling an intent.
-  bool isWidget = [URL.scheme isEqualToString:@"chromewidgetkit"];
+  bool isWidget = [URL.scheme isEqualToString:kWidgetKitSchemeChrome];
   bool isShareExtension = app_group::IsShareExtensionCommandURL(URL);
 
   if (!isWidget && !isShareExtension) {
@@ -256,7 +256,9 @@ void TriggerPostOpeningAction(id<TabOpening> tab_opener,
       base::SysUTF8ToNSString(app_group::kGaiaIDQueryItemName);
   for (NSURLQueryItem* item in queryItems) {
     if ([item.name isEqualToString:gaiaIDKey]) {
-      self.gaiaID = item.value;
+      if (item.value.length > 0) {
+        self.gaiaID = item.value;
+      }
       break;
     }
   }

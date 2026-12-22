@@ -7,8 +7,10 @@
 #include <memory>
 #include <utility>
 
+#include "base/check_deref.h"
 #include "base/command_line.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
 #include "base/values.h"
 #include "chrome/browser/ash/arc/arc_optin_uma.h"
@@ -68,7 +70,8 @@ class ArcProvisionNotificationServiceTest : public BrowserWithTestWindowTest {
     arc_session_manager_ = CreateTestArcSessionManager(
         std::make_unique<ArcSessionRunner>(
             base::BindRepeating(FakeArcSession::Create)),
-        arc_dlc_installer_.get());
+        arc_dlc_installer_.get(),
+        /*android_management_checker_factory=*/base::NullCallback());
 
     // This creates |profile()|, so it has to come after the arc managers.
     BrowserWithTestWindowTest::SetUp();
@@ -380,7 +383,8 @@ TEST_F(ArcProvisionNotificationServiceOobeTest,
        ManagedProvisionNotification_NotSilent) {
   // No notifications are expected to be shown in this test.
 
-  EXPECT_TRUE(IsArcOobeOptInActive());
+  EXPECT_TRUE(IsArcOobeOptInActive(
+      CHECK_DEREF(TestingBrowserProcess::GetGlobal()->local_state())));
   // Set ARC to be managed.
   profile()->GetTestingPrefService()->SetManagedPref(
       prefs::kArcEnabled, std::make_unique<base::Value>(true));

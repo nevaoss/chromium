@@ -7,6 +7,7 @@
 #include <utility>
 
 #include "base/functional/callback.h"
+#include "components/signin/public/identity_manager/account_info.h"
 #include "components/sync/base/passphrase_enums.h"
 #include "components/sync/base/user_selectable_type.h"
 #include "components/sync/model/crypto/nigori.h"
@@ -205,6 +206,18 @@ void TestSyncUserSettings::SetCustomPassphraseAllowed(bool allowed) {
   custom_passphrase_allowed_ = allowed;
 }
 
+bool TestSyncUserSettings::IsTrustedVaultPassphraseAllowed() const {
+  if (service_->IsLocalSyncEnabled() || service_->GetAccountInfo().IsEmpty() ||
+      passphrase_type_ != PassphraseType::kKeystorePassphrase) {
+    return false;
+  }
+  return trusted_vault_passphrase_allowed_;
+}
+
+void TestSyncUserSettings::SetTrustedVaultPassphraseAllowed(bool allowed) {
+  trusted_vault_passphrase_allowed_ = allowed;
+}
+
 bool TestSyncUserSettings::IsEncryptEverythingEnabled() const {
   return IsExplicitPassphrase(passphrase_type_);
 }
@@ -231,8 +244,13 @@ void TestSyncUserSettings::MarkPassphrasePromptMutedForCurrentProductVersion() {
 }
 
 void TestSyncUserSettings::IsTrustedVaultEnrollmentPossible(
-    base::OnceCallback<void(bool)> callback) const {
+    base::OnceCallback<void(bool)> callback) {
   std::move(callback).Run(trusted_vault_enrollment_possible_);
+}
+
+void TestSyncUserSettings::EnrollInTrustedVault(
+    base::OnceCallback<void(bool)> callback) {
+  std::move(callback).Run(false);
 }
 
 bool TestSyncUserSettings::IsTrustedVaultKeyRequired() const {

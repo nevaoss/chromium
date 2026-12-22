@@ -118,6 +118,10 @@
 #include "third_party/blink/public/mojom/installedapp/related_application.mojom.h"
 #endif
 
+#if BUILDFLAG(IS_WIN)
+#include "components/app_launch_prefetch/app_launch_prefetch.h"
+#endif
+
 namespace content {
 
 std::unique_ptr<BrowserMainParts> ContentBrowserClient::CreateBrowserMainParts(
@@ -739,16 +743,6 @@ std::string ContentBrowserClient::GetWebUIHostnameForCodeCacheMetrics(
   return std::string();
 }
 
-bool ContentBrowserClient::IsWebUIBundledCodeCachingEnabled(
-    const GURL& site_url) const {
-  return false;
-}
-
-base::flat_map<GURL, int>
-ContentBrowserClient::GetWebUIResourceUrlToCodeCacheMap() const {
-  return base::flat_map<GURL, int>();
-}
-
 void ContentBrowserClient::AllowCertificateError(
     WebContents* web_contents,
     int cert_error,
@@ -1048,6 +1042,12 @@ std::optional<ContentBrowserClient::RendererSandboxPolicyExtension>
 ContentBrowserClient::GetRendererSandboxPolicyExtension(
     ChildProcessId render_process_id) {
   return std::nullopt;
+}
+
+app_launch_prefetch::SubprocessType
+ContentBrowserClient::GetRendererSubprocessType(
+    const base::CommandLine& command_line) {
+  return app_launch_prefetch::SubprocessType::kRenderer;
 }
 
 bool ContentBrowserClient::IsUtilityCetCompatible(

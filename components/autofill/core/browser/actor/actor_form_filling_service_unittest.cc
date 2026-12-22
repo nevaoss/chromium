@@ -8,6 +8,7 @@
 #include <vector>
 
 #include "base/check_deref.h"
+#include "base/i18n/language_tag.h"
 #include "base/json/json_writer.h"
 #include "base/strings/strcat.h"
 #include "base/strings/to_string.h"
@@ -27,6 +28,7 @@
 #include "components/autofill/core/browser/actor/actor_test_util.h"
 #include "components/autofill/core/browser/field_types.h"
 #include "components/autofill/core/browser/foundations/test_autofill_client.h"
+#include "components/autofill/core/browser/foundations/test_autofill_driver_factory.h"
 #include "components/autofill/core/browser/integrators/actor/actor_form_filling_types.h"
 #include "components/autofill/core/browser/payments/credit_card_access_manager_test_api.h"
 #include "components/autofill/core/browser/test_utils/autofill_form_test_util.h"
@@ -153,7 +155,7 @@ FillRequest BillingAddressFillRequest(std::vector<FieldGlobalId> field_ids,
 
 // Returns the value that `group` would fill into a field with a certain `type`.
 std::u16string GetFillValue(const FormGroup& group, FieldType type) {
-  return group.GetInfo(type, "en-us");
+  return group.GetInfo(type, base::i18n::GetKnownLanguageTag("en-US"));
 }
 
 constexpr ActorFormFillingError kActorFormFillingSuccessForMetrics =
@@ -1004,7 +1006,7 @@ TEST(ActorFormFillingServiceWithoutAutofillTest, NoAutofillManager) {
   base::test::TaskEnvironment task_environment;
   base::HistogramTester histogram_tester;
   TestAutofillClient client;
-  client.AllowNullPrimaryMainFrameDriver(true);
+  client.GetAutofillDriverFactory().RequirePrimaryMainFrame(false);
   ASSERT_FALSE(client.GetAutofillManagerForPrimaryMainFrame());
 
   GetSuggestionsFuture future;
@@ -1123,8 +1125,12 @@ TEST_F(ActorFormFillingServiceTest, FillSuggestions_FilledData) {
           .Set("requested_data", "ADDRESS")
           .Set("value",
                base::StrCat(
-                   {expected_profile.GetInfo(NAME_FULL, "en-us"), u"\n",
-                    expected_profile.GetInfo(ADDRESS_HOME_ADDRESS, "en-us")})));
+                   {expected_profile.GetInfo(
+                        NAME_FULL, base::i18n::GetKnownLanguageTag("en-US")),
+                    u"\n",
+                    expected_profile.GetInfo(
+                        ADDRESS_HOME_ADDRESS,
+                        base::i18n::GetKnownLanguageTag("en-US"))})));
 
   ASSERT_THAT(fill_future.Get(), HasValue());
 

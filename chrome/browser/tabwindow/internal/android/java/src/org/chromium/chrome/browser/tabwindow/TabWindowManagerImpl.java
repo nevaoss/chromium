@@ -21,7 +21,6 @@ import org.chromium.base.ApplicationStatus.ActivityStateListener;
 import org.chromium.base.CallbackController;
 import org.chromium.base.Log;
 import org.chromium.base.ObserverList;
-import org.chromium.base.Token;
 import org.chromium.base.lifetime.Destroyable;
 import org.chromium.base.metrics.RecordHistogram;
 import org.chromium.base.supplier.OneshotSupplier;
@@ -596,16 +595,14 @@ public class TabWindowManagerImpl implements TabWindowManager {
 
     @Override
     public @Nullable List<Tab> getGroupedTabsByWindow(
-            @WindowId int windowId, Token tabGroupId, boolean isIncognito) {
+            @WindowId int windowId, TabGroupId tabGroupId, boolean isIncognito) {
         @Nullable TabModelSelector tabModelSelector = getTabModelSelectorById(windowId);
         if (tabModelSelector == null) return null;
 
-        return tabModelSelector
-                .getModel(isIncognito)
-                .getTabsInGroup(TabGroupId.fromOptionalToken(tabGroupId));
+        return tabModelSelector.getModel(isIncognito).getTabsInGroup(tabGroupId);
     }
 
-    private static boolean hasGroupInComprehensiveModel(TabModel tabModel, Token tabGroupId) {
+    static boolean hasGroupInComprehensiveModel(TabModel tabModel, TabGroupId tabGroupId) {
         for (Tab tab : tabModel.getComprehensiveModel()) {
             if (tabGroupId.equals(tab.getTabGroupId())) {
                 return true;
@@ -629,6 +626,11 @@ public class TabWindowManagerImpl implements TabWindowManager {
     @Override
     public Collection<TabModelSelector> getAllTabModelSelectors() {
         return mSelectorsToWindowId.keySet();
+    }
+
+    @Override
+    public ProfileTabWindowLookup forProfile(Profile profile) {
+        return new ProfileTabWindowLookupImpl(this, profile);
     }
 
     @Override
@@ -851,7 +853,8 @@ public class TabWindowManagerImpl implements TabWindowManager {
     }
 
     @Override
-    public @WindowId int findWindowIdForTabGroup(Token tabGroupId, boolean includeClosingGroups) {
+    public @WindowId int findWindowIdForTabGroup(
+            TabGroupId tabGroupId, boolean includeClosingGroups) {
         for (Map.Entry<TabModelSelector, @WindowId Integer> entry :
                 mSelectorsToWindowId.entrySet()) {
             TabModelSelector selector = entry.getKey();
