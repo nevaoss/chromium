@@ -29,6 +29,12 @@ _webui_code_cache_paks = [
   "$root_gen_dir/chrome/webui_toolbar_code_cache_resources.pak",
   "$root_gen_dir/ui/webui/resources/webui_code_cache_resources.pak",
 ]
+if (enable_webui_ntp) {
+  _webui_code_cache_paks += [
+    "$root_gen_dir/chrome/new_tab_page_code_cache_resources.pak",
+    "$root_gen_dir/chrome/new_tab_page_eager_code_cache_resources.pak",
+  ]
+}
 _webui_code_cache_pak_deps = [
   "//chrome/browser/resources:code_cache_resources",
   "//ui/webui/resources:code_cache_resources",
@@ -248,7 +254,6 @@ template("chrome_extra_paks") {
         "$root_gen_dir/chrome/craft_resources.pak",
         "$root_gen_dir/chrome/data_sharing_resources.pak",
         "$root_gen_dir/chrome/dev_ui_resources.pak",
-        "$root_gen_dir/chrome/downloads_resources.pak",
         "$root_gen_dir/chrome/drive_picker_host_resources.pak",
         "$root_gen_dir/chrome/drive_picker_host_untrusted_resources.pak",
         "$root_gen_dir/chrome/feedback_resources.pak",
@@ -590,6 +595,11 @@ template("chrome_extra_paks") {
       deps += [ "//chrome/browser/resources/bookmarks:resources" ]
     }
 
+    if (enable_webui_downloads) {
+      sources += [ "$root_gen_dir/chrome/downloads_resources.pak" ]
+      deps += [ "//chrome/browser/resources/downloads:resources" ]
+    }
+
     if (enable_webui_history) {
       sources += [ "$root_gen_dir/chrome/history_resources.pak" ]
       deps += [ "//chrome/browser/resources/history:resources" ]
@@ -610,7 +620,6 @@ template("chrome_extra_paks") {
         "$root_gen_dir/chrome/app_home_resources.pak",
         "$root_gen_dir/chrome/app_settings_resources.pak",
         "$root_gen_dir/chrome/browser_switch_resources.pak",
-        "$root_gen_dir/chrome/on_device_translation_internals_resources.pak",
         "$root_gen_dir/chrome/signin_history_sync_optin_resources.pak",
         "$root_gen_dir/chrome/updater_resources.pak",
       ]

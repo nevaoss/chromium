@@ -62,7 +62,6 @@
 <translation id="1095093219235104018">Gemini 智能查找和填充</translation>
 <translation id="1096545575934602868">此字段最多仅能包含 <ph name="MAX_ITEMS_LIMIT" /> 个条目，超出的条目会被舍弃。</translation>
 <translation id="1099928364755383720">自动进入画中画模式</translation>
-<translation id="1100782917270858593">“继续您的历程”按钮，按 Enter 键即可继续您的历程，以查看您的 Chrome 历史记录中的相关活动记录</translation>
 <translation id="1101672080107056897">错误操作</translation>
 <translation id="1104409666019087579">请先填写所有必填字段，然后再保存。</translation>
 <translation id="1104860668737945357">“管理密码”按钮，激活它即可在 Chrome 设置中查看和管理您的密码</translation>
@@ -78,6 +77,8 @@
 <translation id="112840717907525620">策略缓存良好</translation>
 <translation id="1131264053432022307">您复制的图片</translation>
 <translation id="1132735979845538847"><ph name="ORIGIN" /> - 如需退出全屏模式，请从顶部拖动，然后轻触返回按钮</translation>
+<translation id="1132789342529761192">不建议上传</translation>
+<translation id="1136582904187541177"><ph name="ITEM_LABEL" />，已勾选的菜单项。选择即可关闭分享功能</translation>
 <translation id="11370190534773372">已填写银行卡详细信息</translation>
 <translation id="1138458427267715730">当网络中任一网站上的商品降价时，您会收到提醒</translation>
 <translation id="1142713751288681188">纸张类型</translation>
@@ -287,12 +288,12 @@
 <translation id="1462951478840426066">使用您计算机上的字体，以便您能够创作高保真内容</translation>
 <translation id="1465457928007067810">IBAN 已保存到您的 Google 账号</translation>
 <translation id="1467432559032391204">向左</translation>
+<translation id="1468664791493211953">优惠</translation>
 <translation id="1472675084647422956">展开</translation>
 <translation id="1473183651233018052">JIS B10</translation>
 <translation id="1473495410389165587">输入 3 个或更多字词，即可获得写作帮助</translation>
 <translation id="147358896496811705">2A0</translation>
 <translation id="1476595624592550506">更改您的密码</translation>
-<translation id="1481450969185702334">查找并填充</translation>
 <translation id="1482372785911828880">超细</translation>
 <translation id="1483493594462132177">发送</translation>
 <translation id="1484449009683144042">这是一项实验性 AI 写作辅助功能，有时可能会出错。
@@ -604,6 +605,7 @@
 <translation id="2025891858974379949">不安全内容</translation>
 <translation id="2027465737841872819">塑料</translation>
 <translation id="2027707238798802149">卡不可用</translation>
+<translation id="2028329426302356196">不建议下载</translation>
 <translation id="2032962459168915086"><ph name="BEGIN_LINK" />检查代理服务器和防火墙<ph name="END_LINK" /></translation>
 <translation id="2033550997390154638">此 Chrome 实例在运行时使用了手动设置的命令行 flag。请注意，命令行 flag 随时可能更改，且不在官方支持范围内。</translation>
 <translation id="2033900728810589426">下述快捷字词不能与 <ph name="DEFAULT_SEARCH_PROVIDER_KEYWORD_POLICY_NAME" /> 所定义的默认搜索服务提供商关键字相同：<ph name="SHORTCUT_NAME" /></translation>
@@ -668,7 +670,6 @@
 <translation id="2126374524350484896">PDF 制作工具：</translation>
 <translation id="2127090458081644412">密码已保存到此设备</translation>
 <translation id="2127747486437921899">斜体</translation>
-<translation id="2129163794581571479">由 Gemini 中的个性化智能服务提供支持。为改进增强型自动填充功能，我们可能会审核您的请求、网页标题和网址。<ph name="BEGIN_LINK" />管理设置<ph name="END_LINK" /></translation>
 <translation id="2130448033692577677">您指定的模板未必会被应用，因为 DnsOverHttpsMode 政策未设置。</translation>
 <translation id="2130699163006053678">A3x7</translation>
 <translation id="2131006834960167560">“启用支付信息自动填充”底部动作条已以最大高度显示。</translation>
@@ -691,7 +692,6 @@
 <translation id="2155260325161282517">5 x 7 英寸</translation>
 <translation id="2156467141257470387">已保存的地址可在各 Google 产品中通用。这不会更改现有工作地址。此地址将保存至您的 Google 账号：<ph name="ACCOUNT" />。</translation>
 <translation id="2157640075051554492">价格跟踪通知</translation>
-<translation id="2158964559178498011">自动填充功能可在更多位置使用 - 按两次 Ctrl 键即可查找并填充信息</translation>
 <translation id="2161656808144014275">文字</translation>
 <translation id="2162435186600002085">主要标题徽标</translation>
 <translation id="2162535140284745414">获取实时建议，探索 AI 助力的浏览新方式。</translation>
@@ -929,6 +929,7 @@
 <translation id="2526062290525841862">如需运行此应用，请重新启用独立式 Web 应用 (IWA) 开发者模式</translation>
 <translation id="2526280916094749336">已保存的地址可在各 Google 产品中通用。此地址将保存至您的 Google 账号：<ph name="ACCOUNT" />。</translation>
 <translation id="2527451058878391043">您的银行卡验证码 (CVC) 位于银行卡的正面，即卡号右上角的 4 位数代码。</translation>
+<translation id="2527614414460013324"><ph name="ITEM_LABEL" />，已勾选</translation>
 <translation id="2529899080962247600">此字段最多只能包含 <ph name="MAX_ITEMS_LIMIT" /> 个条目，在达到这一上限后添加的所有条目都将被忽略。</translation>
 <translation id="2530042584066815841">锁定和使用鼠标</translation>
 <translation id="2535585790302968248">打开新的无痕式标签页即可进行无痕浏览</translation>
@@ -1013,6 +1014,7 @@
 <translation id="2666092431469916601">顶部</translation>
 <translation id="2666117266261740852">关闭其他标签页或应用</translation>
 <translation id="266935134738038806">访问网站</translation>
+<translation id="2670682833829583790"><ph name="ITEM_LABEL" />，菜单项。选择即可开启分享功能</translation>
 <translation id="2672201172023654893">您的浏览器不受管理。</translation>
 <translation id="2674170444375937751">确定要从历史记录中删除这些页吗？</translation>
 <translation id="2675716371350192683">您的内容不会用于改进 AI 技术。您的组织可能会随时更改这些设置。</translation>
@@ -1218,7 +1220,6 @@
 <translation id="3041584414879052436">“先买后付”发卡机构列表已关闭。</translation>
 <translation id="3041612393474885105">证书信息</translation>
 <translation id="3041835740069544003">现在，Chrome 可以更智能地理解表单，从而检测和填充更多表单。为此，系统可能会在云端的私密空间中处理网页内容和网址。您可以在“设置”中进行管理。</translation>
-<translation id="3047054686095898948">在 <ph name="IDS_AUTOFILL_GOOGLE_WALLET_TITLE_1" />中保存信息可以提升效率，例如在不同 Google 产品中快速填写表单。您可在 <ph name="IDS_AUTOFILL_GOOGLE_WALLET_TITLE_2" />中<ph name="BEGIN_LINK" />管理<ph name="END_LINK" /> <ph name="ACCOUNT" /> 的信息</translation>
 <translation id="305162504811187366">Chrome 远程桌面历史记录，包括时间戳、主机和客户端会话 ID</translation>
 <translation id="3052868890529250114">您通常可以安全地连接到网站，但目前 Chrome 无法使用安全连接。攻击者可能会试图对您的网络连接进行窃听或修改。<ph name="BEGIN_LEARN_MORE_LINK" />详细了解此警告<ph name="END_LEARN_MORE_LINK" /></translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" />降价 <ph name="PRICE_DROP" /></translation>
@@ -1458,6 +1459,7 @@
 <translation id="3443504041532578451">光盘（磨光）</translation>
 <translation id="3447661539832366887">此设备的所有者已关闭恐龙游戏。</translation>
 <translation id="3447884698081792621">显示证书（由<ph name="ISSUER" />签发）</translation>
+<translation id="3449239216441121005">不建议打印</translation>
 <translation id="3450323514459570273">可以请求控制您的 MIDI 设备以及为其重新编程</translation>
 <translation id="3452404311384756672">抓取时间间隔：</translation>
 <translation id="345268527248907593">无法访问此网站</translation>
@@ -1558,7 +1560,6 @@
 <translation id="3614934205542186002"><ph name="RUN_CHROME_SAFETY_CHECK_FOCUSED_FRIENDLY_MATCH_TEXT" />，依次按 Tab 键和 Enter 键即可从 Chrome 设置中运行安全检查</translation>
 <translation id="3615354126333642335"><ph name="TEXT" />，<ph name="SUBTEXT" /></translation>
 <translation id="3620865353340165509">此 IBAN 无法保存到 Google 钱包中，已改为保存到此设备上的 Chrome 中。Chrome 会在您下次使用此 IBAN 时再次询问您。</translation>
-<translation id="3621401353678567613">如需接收所跟踪商品的降价提醒，请在设置中开启通知。</translation>
 <translation id="362276910939193118">显示全部历史记录</translation>
 <translation id="3623041590998910684">如需使用摄像头，请在<ph name="LINK" />中授予 Chrome 访问权限。</translation>
 <translation id="3624292976554877583">标签（哑光）</translation>
@@ -1585,7 +1586,6 @@
 <translation id="3655670868607891010">如果您频繁遇到此问题，请尝试这些<ph name="HELP_LINK" />。</translation>
 <translation id="3658742229777143148">修订版本</translation>
 <translation id="3659521826520353662">访问了哪些管理员定义的网站以及访问时间：<ph name="ALLOWLISTED_WEBSITES" /></translation>
-<translation id="3663760610864720538">由 Gemini 中的个性化智能服务提供支持。<ph name="BEGIN_LINK" />管理设置<ph name="END_LINK" /></translation>
 <translation id="3664479564786885722">搜索销售此商品的其他商店的更多购买选项。</translation>
 <translation id="3664782872746246217">关键字：</translation>
 <translation id="3670030362669914947">号码</translation>
@@ -1637,7 +1637,6 @@
 <translation id="3727850735097852673">若要将 Google 密码管理工具与 macOS 钥匙串搭配使用，请重新启动 Chrome 并允许访问钥匙串。您的标签页会在重新启动后重新打开。</translation>
 <translation id="3728173127485570463">Chrome 浏览器将不再需要您的指纹来自动填充密码</translation>
 <translation id="3729811201279509483">手动添加标签页</translation>
-<translation id="3732370487905329239">预计送达日期</translation>
 <translation id="3736564442532774454">Chrome 浏览器正尝试在 <ph name="APP_NAME" /> 上填充您的敏感信息。</translation>
 <translation id="3738166223076830879">您的浏览器由管理员管理。</translation>
 <translation id="3739842843727261045">选择“我喜欢”可对这些结果给予正面反馈</translation>
@@ -1860,11 +1859,9 @@
 <translation id="4107047499377819067">已开始安装 VPN 后台服务，这可能需要几分钟时间。</translation>
 <translation id="4110642094637545339">Google Pay、AfterPay 徽标</translation>
 <translation id="4110652170750985508">查看您的付款</translation>
-<translation id="411071007970303441">所有操作者</translation>
 <translation id="4112140312785995938">快退</translation>
 <translation id="4114007503059268298">要将这张卡的信息保存到您的 Google 账号中和此设备上吗？</translation>
 <translation id="4114146879518089587">继续访问网站</translation>
-<translation id="4115378294792113321">洋红色</translation>
 <translation id="4116701314593212016">JIS B7</translation>
 <translation id="4116798170070772848">RA2</translation>
 <translation id="4117700440116928470">政策范围不受支持。</translation>
@@ -1993,6 +1990,7 @@
 <translation id="4297502707443874121">第 <ph name="THUMBNAIL_PAGE" /> 页的缩略图</translation>
 <translation id="4297937944457164390">已更新<ph name="ATTRIBUTE_NAME" /></translation>
 <translation id="4298148761711700950">无需上传二维码就能即时付款</translation>
+<translation id="4298297436255194165"><ph name="WEEKDAY" /> • <ph name="DATE" /></translation>
 <translation id="4298925811540301889">此网站的 Cookie 会在您的 ChromeOS 设备之间同步。如需管理同步内容，请前往<ph name="SYNC_SETTINGS" />。</translation>
 <translation id="4299360487321267760">“<ph name="APP_NAME" />”来源 <ph name="SOURCE_INDEX" /></translation>
 <translation id="4299919199185766032">快捷方式的名称超出了允许的长度上限（<ph name="MAX_LENGTH" /> 个字符）。</translation>
@@ -2104,7 +2102,7 @@
 <translation id="4489023393592172404">Kaku 4 信封</translation>
 <translation id="4489977488133295402">先验证身份，再自动填充支付方式</translation>
 <translation id="4490717597759821841">A7</translation>
-<translation id="449126573531210296">使用您的 Google 帐号加密同步的密码</translation>
+<translation id="449126573531210296">使用您的 Google 账号加密已同步的密码</translation>
 <translation id="4493480324863638523">网址无效。必须是采用标准架构的网址，例如“http://example.com”或“https://example.com”。</translation>
 <translation id="4497843134750481377">管理优惠</translation>
 <translation id="4500587658229086076">不安全内容</translation>
@@ -2201,8 +2199,8 @@
 <translation id="4678379207584374453"><ph name="BEGIN_LINK" />了解详情<ph name="END_LINK" /></translation>
 <translation id="4682496302933121474">翻译网页吗？</translation>
 <translation id="468314109939257734">查看您的虚拟卡号</translation>
-<translation id="4684818564800397688">自动填充功能可在更多位置使用 - 按两次 ⌘ 键即可查找并填充信息</translation>
 <translation id="4686942373615810936">创建时间：刚刚</translation>
+<translation id="468826602575103388">选择即可关闭分享功能</translation>
 <translation id="4690205240253392065">选择先买后付服务提供商</translation>
 <translation id="469028408546145398">“关闭无痕式窗口”按钮，激活它即可关闭当前打开的所有无痕式窗口</translation>
 <translation id="4692623383562244444">搜索引擎</translation>
@@ -2270,6 +2268,7 @@
 <translation id="4775456404799771098">您将永久丢失该文件</translation>
 <translation id="477945296921629067">{NUM_POPUPS,plural, =1{已拦截弹出式窗口}other{已拦截 # 个弹出式窗口}}</translation>
 <translation id="4780366598804516005">信箱 1</translation>
+<translation id="4784349455504343791"><ph name="WEBSITE_ORIGIN" /> 想使用您数字钱包中的个人信息。</translation>
 <translation id="4785273477715803444">过滤日志</translation>
 <translation id="4785376858512657294">管理 Google 账号</translation>
 <translation id="4785689107224900852">切换到这个标签页</translation>
@@ -2742,7 +2741,6 @@
 <translation id="5540224163453853">找不到请求的文章。</translation>
 <translation id="5541086400771735334">信箱 7</translation>
 <translation id="5541546772353173584">添加电子邮件地址</translation>
-<translation id="5541735141423273733">到达日期</translation>
 <translation id="5543452229212526547">您的文本以及您撰写时所在网页的内容和网址会发送给 Google。人工审核员不会使用您的内容来改进 AI 技术。您的组织可能会随时更改这些设置。</translation>
 <translation id="5543722831081909240">180 度</translation>
 <translation id="5546252337258681768">设备已解锁</translation>
@@ -2798,7 +2796,6 @@
 <translation id="5619721953841297650">预设</translation>
 <translation id="5624120631404540903">管理密码</translation>
 <translation id="5627344039351500898">改为精确位置</translation>
-<translation id="5628060911499153873">保存您的信息，即可在各项 Google 产品中更快地完成操作。您的信息会保存到 <ph name="ACCOUNT" /> 的 <ph name="IDS_AUTOFILL_GOOGLE_WALLET_TITLE" />。</translation>
 <translation id="5629630648637658800">无法加载策略设置</translation>
 <translation id="5630981295558454585">“问问 Google 有关此页面的问题”按钮，启用即可问问 Google 有关此页面的问题</translation>
 <translation id="5631439013527180824">设备管理令牌无效</translation>
@@ -2835,7 +2832,6 @@
 <translation id="569000877158168851">DnsOverHttpsTemplates 值不相关，因此不会被使用，除非 DnsOverHttpsMode 政策设为“<ph name="SECURE_DNS_MODE_AUTOMATIC" />”或“<ph name="SECURE_DNS_MODE_SECURE" />”。</translation>
 <translation id="5691848789297492617">保存的卡片已全屏打开。</translation>
 <translation id="5701381305118179107">居中</translation>
-<translation id="5707154300732650394">继续您的历程</translation>
 <translation id="57094364128775171">建议安全系数高的密码…</translation>
 <translation id="570953204696852961">红色 3</translation>
 <translation id="5710907191777451677">去问问 Chrome 中的 Gemini</translation>
@@ -2863,7 +2859,6 @@
 <translation id="573974402615125334">如需分享、加入标签页分组并在其中协作，请同步历史记录和标签页</translation>
 <translation id="5740911612628596808">C9 信封</translation>
 <translation id="574392208103952083">中等</translation>
-<translation id="5744350700955456407">增强型自动填充功能现在可以从 Gmail 和 Google 相册等应用中查找和填充订单号和航班确认码等信息</translation>
 <translation id="5745586894920491759">Chrome 会在云端处理网页标题和网址</translation>
 <translation id="5745733273847572235">可以询问能否获取您的位置信息</translation>
 <translation id="5750869797196646528">手部追踪</translation>
@@ -2891,7 +2886,6 @@
 <translation id="5787146423283493983">密钥协议</translation>
 <translation id="5789643057113097023">.</translation>
 <translation id="5793317771769868848">此付款方式将从本设备中删除</translation>
-<translation id="5794065675298686371">开启价格跟踪通知</translation>
 <translation id="5794093550048860249">跟踪编号</translation>
 <translation id="5796050750059455142">开启“<ph name="BEGIN_LINK" />其他 Google 产品中的智能功能<ph name="LINK_END" />”</translation>
 <translation id="5797916798049571144">此信息已与卡信息一起保存，因此在结账时会自动填充</translation>
@@ -2921,6 +2915,7 @@
 <translation id="5851548754964597211">标签列表</translation>
 <translation id="5851868085455377790">颁发者</translation>
 <translation id="5852909432155870672">RA4</translation>
+<translation id="5857470404774131196">不建议复制</translation>
 <translation id="5860491529813859533">开启</translation>
 <translation id="5862579898803147654">堆叠出纸器 8</translation>
 <translation id="5863515189965725638">修改 IBAN</translation>
@@ -3172,7 +3167,6 @@
 <translation id="6264636978858465832">密码管理工具需要更多访问权限</translation>
 <translation id="6265794661083428563">复制 <ph name="POLICY_NAME" /> 政策的值</translation>
 <translation id="6271264012613848937">根据您组织的政策，您无法访问 <ph name="URL" />。若有疑问，请与管理员联系。</translation>
-<translation id="6272088941196661550">继续您的历程，以查看您的 Chrome 历史记录中的相关活动记录</translation>
 <translation id="6272383483618007430">Google 更新</translation>
 <translation id="6278015583149890680">Google 云端硬盘和 OneDrive</translation>
 <translation id="6279228081537458128">先买后付</translation>
@@ -3197,7 +3191,6 @@
 <translation id="6311410654831092784">卡纸</translation>
 <translation id="6311642842034740437">具有特定名称的地点</translation>
 <translation id="6312113039770857350">网页无法打开</translation>
-<translation id="6313189007657889655">订单 ID</translation>
 <translation id="6316110367871394043">已暂停向“<ph name="CLOUD_PROVIDER" />”上传文件</translation>
 <translation id="63172326633386613">管理无障碍设置</translation>
 <translation id="6319672966240656136">由于您已加入 Google 的高级保护计划，此网站将继续被屏蔽。<ph name="BEGIN_LEARN_MORE_LINK" />详细了解此警告<ph name="END_LEARN_MORE_LINK" /></translation>
@@ -3447,6 +3440,7 @@
 <translation id="6727094998759448074">SRA4</translation>
 <translation id="672853333773293432">已使用账号登录</translation>
 <translation id="6732087373923685049">摄像头</translation>
+<translation id="6736243959894955139">地址</translation>
 <translation id="6738516213925468394">您的数据已于 <ph name="TIME" />使用您的<ph name="BEGIN_LINK" />同步密码<ph name="END_LINK" />加密。输入该密码即可开始同步。</translation>
 <translation id="6740851646645036700">您目前已达到“帮我写”请求次数上限。请稍后再试。</translation>
 <translation id="674375294223700098">未知的服务器证书错误。</translation>
@@ -4177,6 +4171,7 @@
 <translation id="7942349550061667556">红色</translation>
 <translation id="7943397946612013052">禁止下载</translation>
 <translation id="7943893128817522649">可以询问能否自动下载多个文件</translation>
+<translation id="7947144323420971076">选择即可开启分享功能</translation>
 <translation id="7947285636476623132">请检查您的信用卡到期年份，然后重试</translation>
 <translation id="7947813448670013867"><ph name="SEE_CHROME_TIPS_FOCUSED_FRIENDLY_MATCH_TEXT" />，依次按 Tab 键和 Enter 键即可了解各项 Chrome 功能</translation>
 <translation id="7947964969544524438">安全地保存已知旅客编号</translation>
@@ -4304,6 +4299,7 @@
 <translation id="8172809706700703589">为我的行程列一份打包清单</translation>
 <translation id="8174047975335711832">设备信息</translation>
 <translation id="8175053171643471349">管理会员卡</translation>
+<translation id="817536628389054635">已填写联系信息：<ph name="FILLED_TYPES" /></translation>
 <translation id="8175796834047840627">Chrome 会主动询问是否要将您的卡保存到您的 Google 账号中，因为您已登录。您可在“设置”中更改此行为。</translation>
 <translation id="8176440868214972690">此设备的管理员已将某些信息（例如设置或政策）发送给下列网站。</translation>
 <translation id="818254048113802060">{0,plural, =1{由于内容原因，<ph name="FILE_NAME" /> 已被屏蔽}other{由于内容原因，<ph name="FILE_COUNT" /> 个文件已被屏蔽}}</translation>
@@ -4653,7 +4649,7 @@
 <translation id="8776789089819232268">您的所有订单</translation>
 <translation id="877985182522063539">A4</translation>
 <translation id="8781233757384402598">当您请求使用增强型自动填充功能时，系统会与 Google 分享您的使用情况数据、请求和页面详细信息，以改进自动填充体验</translation>
-<translation id="8781278378794969337">“翻译网页”按钮，激活它即可使用谷歌翻译来翻译此网页</translation>
+<translation id="8781278378794969337">“翻译网页”按钮，激活它即可使用 Google 翻译来翻译此网页</translation>
 <translation id="8790007591277257123">恢复删除(&amp;R)</translation>
 <translation id="8790668801880409584">保存并自动填充旅行信息</translation>
 <translation id="8792272652220298572">塑料（平滑）</translation>
@@ -4761,6 +4757,7 @@
 <translation id="8975263830901772334">已打印的文件的名称</translation>
 <translation id="8982884016487650216">PDF 已加载完毕</translation>
 <translation id="8983369100812962543">现在，您可以调整应用大小</translation>
+<translation id="8984453891367472218">按分组排序</translation>
 <translation id="8984785270737450103">目前已关闭分享功能</translation>
 <translation id="8985112471026018799">保存卡信息可更快地结账</translation>
 <translation id="8987245424886630962"><ph name="VIEW_CHROME_HISTORY_FOCUSED_FRIENDLY_MATCH_TEXT" />，依次按 Tab 键和 Enter 键即可查看您在 Chrome 中的浏览记录</translation>
@@ -4840,7 +4837,6 @@
 <translation id="9114101423898634479">添加已知旅客编号</translation>
 <translation id="9114524666733003316">正在确认信用卡…</translation>
 <translation id="9114581008513152754">此浏览器并未由某个公司或其他组织管理。此设备上的活动可能在接受 Chrome 外部的管理。<ph name="BEGIN_LINK" />了解详情<ph name="END_LINK" /></translation>
-<translation id="9118692854637641831"><ph name="HISTORY_CLUSTERS_SEARCH_FOCUSED_FRIENDLY_MATCH_TEXT" />，依次按 Tab 键和 Enter 键即可继续您的历程，以查看您的 Chrome 历史记录中的相关活动记录</translation>
 <translation id="9119042192571987207">已上传</translation>
 <translation id="9119764377203471454">无法添加附件</translation>
 <translation id="9120593907434185157">保存地址</translation>
@@ -4865,6 +4861,7 @@
 <translation id="9155211586651734179">已连接音频外围设备</translation>
 <translation id="9157595877708044936">正在设置...</translation>
 <translation id="9158491153040481956">您最近更改的密码已在某次公开数据泄露事件中外泄。如果您遇到问题，密码管理工具可以帮助您登录。</translation>
+<translation id="9161172953291434881">您是否信任此网站处理您的数据？</translation>
 <translation id="9161794544616754735">{0,plural, =1{“<ph name="FILE_NAME" />”可能包含敏感内容}other{<ph name="FILE_COUNT" /> 个文件可能包含敏感内容}}</translation>
 <translation id="9162097962559874470"><ph name="ORIGIN" /> - 若要退出全屏模式，请按 |<ph name="ACCELERATOR" />|</translation>
 <translation id="9163287596625611517">Slack 消息</translation>

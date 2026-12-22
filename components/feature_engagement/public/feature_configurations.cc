@@ -1551,9 +1551,8 @@ std::optional<FeatureConfig> GetClientSideFeatureConfig(
   if (kIPHNtpFuseboxAnimationFeature.name == feature->name) {
     // A config for the NTP Fusebox animation that animates the (+) button and
     // cycles the search box hint text.
-    // Triggers up to 5 times lifetime without blocking, being blocked by, or
-    // impacting other IPH features. Once-per-session gating is enforced
-    // client-side in SearchBoxMediator so other IPHs do not suppress it.
+    // Triggers at most once per day and up to 5 times lifetime without
+    // blocking, being blocked by, or impacting other IPH features.
     FeatureConfig config;
     config.valid = true;
     config.availability = kAlwaysAvailable;
@@ -1564,6 +1563,9 @@ std::optional<FeatureConfig> GetClientSideFeatureConfig(
     config.trigger =
         EventConfig("ntp_fusebox_animation_triggered", Comparator(LESS_THAN, 5),
                     /*window=*/k10YearsInDays, /*storage=*/k10YearsInDays);
+    config.event_configs.insert(
+        EventConfig("ntp_fusebox_animation_triggered", Comparator(EQUAL, 0),
+                    /*window=*/1, /*storage=*/k10YearsInDays));
     config.used = EventConfig("ntp_fusebox_animation_used", kAlwaysTrue,
                               /*window=*/0, /*storage=*/0);
     return config;
@@ -2348,36 +2350,6 @@ std::optional<FeatureConfig> GetClientSideFeatureConfig(
         "default_browser_promo_setting_card_dismissed", Comparator(EQUAL, 0),
         /*window=*/k10YearsInDays, /*storage=*/k10YearsInDays));
     config.groups.push_back(kClankDefaultBrowserPromosGroup.name);
-
-    return config;
-  }
-
-  if (kIPHAutofillAtMemoryFeature.name == feature->name) {
-    // A config that allows the Autofill At Memory IPH to be shown when:
-    // * it has been shown less than 3 times in the last 90 days;
-    // * the feature has not been used yet.
-    // The IPH will not be shown if any other IPH has been shown in the same
-    // session.
-    FeatureConfig config;
-    config.valid = true;
-    config.availability = kAlwaysAvailable;
-    config.session_rate = Comparator(EQUAL, 0);
-    config.trigger =
-        EventConfig("autofill_at_memory_iph_trigger", Comparator(LESS_THAN, 3),
-                    /*window=*/90, /*storage=*/360);
-    config.used =
-        EventConfig("autofill_at_memory_iph_used", Comparator(EQUAL, 0),
-                    /*window=*/90, /*storage=*/360);
-
-    // This promo blocks specific promos in the same session.
-    config.session_rate_impact.type = SessionRateImpact::Type::EXPLICIT;
-    config.session_rate_impact.affected_features.emplace();
-    config.session_rate_impact.affected_features->push_back(
-        "IPH_AutofillVirtualCardSuggestion");
-    config.session_rate_impact.affected_features->push_back(
-        "IPH_AutofillVirtualCardCVCSuggestion");
-    config.session_rate_impact.affected_features->push_back(
-        "IPH_AutofillCardInfoRetrievalSuggestion");
 
     return config;
   }
@@ -3601,8 +3573,8 @@ std::optional<FeatureConfig> GetClientSideFeatureConfig(
                     Comparator(LESS_THAN, 5), /*window=*/kMaxWindowPeriod,
                     /*storage=*/kMaxStoragePeriod);
     config.used =
-        EventConfig(events::kIOSGeminiWhatCanGeminiDoTapped, kAlwaysTrue,
-                    kMaxStoragePeriod, kMaxStoragePeriod);
+        EventConfig(events::kIOSGeminiWhatCanGeminiDoTapped,
+                    Comparator(EQUAL, 0), kMaxStoragePeriod, kMaxStoragePeriod);
     return config;
   }
 

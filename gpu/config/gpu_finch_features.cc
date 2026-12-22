@@ -124,6 +124,11 @@ void InitSkiaGraphiteFeatureParams(const base::Feature* feature) {
           feature, "triple_buffered_dcomp_root_surface",
           g_skia_graphite_feature_params.triple_buffered_dcomp_root_surface)
           .Get();
+  g_skia_graphite_feature_params.use_draw_for_buggy_depth_clear =
+      base::FeatureParam<bool>(
+          feature, "use_draw_for_buggy_depth_clear",
+          g_skia_graphite_feature_params.use_draw_for_buggy_depth_clear)
+          .Get();
 #endif
 
   GetGraphiteParamsInitFlag().Set();
@@ -217,10 +222,11 @@ BASE_FEATURE(kSharedImageStubHighPriority, base::FEATURE_DISABLED_BY_DEFAULT);
 // Enable GPU Rasterization by default. This can still be overridden by
 // --enable-gpu-rasterization or --disable-gpu-rasterization.
 // DefaultEnableGpuRasterization has launched on Mac, Windows, ChromeOS,
-// Android and Linux.
+// Android, Fuchsia and Linux.
 BASE_FEATURE(kDefaultEnableGpuRasterization,
 #if BUILDFLAG(IS_APPLE) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_CHROMEOS) || \
-    BUILDFLAG(IS_ANDROID) || BUILDFLAG(USE_WEBGPU_ON_VULKAN_VIA_GL_INTEROP)
+    BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA) ||                     \
+    BUILDFLAG(USE_WEBGPU_ON_VULKAN_VIA_GL_INTEROP)
              base::FEATURE_ENABLED_BY_DEFAULT
 #else
              base::FEATURE_DISABLED_BY_DEFAULT
@@ -753,6 +759,18 @@ bool IsAndroidSurfaceControlEnabled() {
 
   // On WebView we require thread-safe media to use SurfaceControl
   if (IsUsingThreadSafeMediaForWebView()) {
+    // We decouple experiments between ATV and the rest of the users by using
+    // different flags here.
+    auto& feature = base::android::device_info::is_tv()
+                        ? kWebViewSurfaceControlForTV
+                        : kWebViewSurfaceControl;
+
+    base::FeatureList* feature_list = base::FeatureList::GetInstance();
+    if (feature_list &&
+        feature_list->IsFeatureOverriddenFromCommandLine(feature.name)) {
+      return base::FeatureList::IsEnabled(feature);
+    }
+
     // MediaTek devices have problems of importing overlay-able images to the
     // Vulkan. Don't use SurfaceControl there until this is resolved.
     if (base::StartsWith(base::android::android_info::model(), "mt") &&
@@ -761,13 +779,7 @@ bool IsAndroidSurfaceControlEnabled() {
       return false;
     }
 
-    // We decouple experiments between ATV and the rest of the users by using
-    // different flags here.
-    if (base::android::device_info::is_tv()) {
-      return base::FeatureList::IsEnabled(kWebViewSurfaceControlForTV);
-    } else {
-      return base::FeatureList::IsEnabled(kWebViewSurfaceControl);
-    }
+    return base::FeatureList::IsEnabled(feature);
   }
 
   return base::FeatureList::IsEnabled(kAndroidSurfaceControl);
@@ -905,7 +917,7 @@ const base::FeatureParam<bool> kSendGPUChannelEarlyTopChromeOnly{
     &kSendGPUChannelEarly, "for_topchrome_webui_only", false};
 
 // Enables Ganesh/Vulkan MSAA support on Imagination (PowerVR) GPUs.
-BASE_FEATURE(kVulkanImaginationMSAA, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kVulkanImaginationMSAA, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Kill switch for enforcing exclusive write access.
 BASE_FEATURE(kWrappedSkiaBackingExclusiveAccess,
@@ -913,5 +925,10 @@ BASE_FEATURE(kWrappedSkiaBackingExclusiveAccess,
 
 // Kill switch for enforcing WebGPU Buffer usage.
 BASE_FEATURE(kEnforceProduceDawnBufferUsage, base::FEATURE_ENABLED_BY_DEFAULT);
+
+// With kVulkanImaginationMSAA: use discardable (lazily allocated, resolved
+// in-pass) MSAA attachments on Imagination (PowerVR) GPUs.
+BASE_FEATURE(kVulkanImaginationDiscardableMSAA,
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 }  // namespace features

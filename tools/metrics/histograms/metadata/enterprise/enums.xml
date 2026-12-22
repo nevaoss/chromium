@@ -693,6 +693,17 @@ chromium-metrics-reviews@google.com.
   <int value="5" label="Other error"/>
 </enum>
 
+<!-- LINT.IfChange(EnterpriseCloudReportingUploadResult) -->
+
+<enum name="EnterpriseCloudReportingUploadResult">
+  <summary>Final outcome of an enterprise cloud report upload cycle.</summary>
+  <int value="0" label="Success"/>
+  <int value="1" label="Dropped after retries"/>
+  <int value="2" label="Stopped by permanent error"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/enterprise/browser/reporting/report_uploader.h:ReportStatus) -->
+
 <enum name="EnterpriseCrdSessionResultCode">
   <summary>Types of CRD sessions connection request result code.</summary>
   <int value="0" label="SUCCESS"/>
@@ -2703,6 +2714,8 @@ chromium-metrics-reviews@google.com.
   <int value="1498" label="SystemTitleBarEnabled"/>
   <int value="1499" label="SearchFromDesktopEnabled"/>
   <int value="1500" label="IsolatedModeForceInstalledExtensionsSettings"/>
+  <int value="1501"
+      label="DeviceSystemNetworkRequestsAutoSelectCertificateForUrls"/>
 </enum>
 
 <enum name="EnterprisePoliciesSources">
@@ -2869,6 +2882,20 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//components/enterprise/net/core/enterprise_proxy_error_data.h:SecureGatewayErrorPageEvent) -->
 
+<!-- LINT.IfChange(EnterpriseSecureGatewayProxyAuthChallengeResult) -->
+
+<enum name="EnterpriseSecureGatewayProxyAuthChallengeResult">
+  <int value="0" label="Not Secure Gateway"/>
+  <int value="1" label="Credentials given"/>
+  <int value="2" label="Credentials given again (proposed credential)"/>
+  <int value="3" label="Secure Gateway error"/>
+  <int value="4" label="Error dropped"/>
+  <int value="5" label="Error handling disabled"/>
+  <int value="6" label="Not attributed"/>
+</enum>
+
+<!-- LINT.ThenChange(//ios/chrome/browser/enterprise/proxy/model/proxy_service_controller.h:SecureGatewayProxyAuthChallengeResult) -->
+
 <!-- LINT.IfChange(EnterpriseSecureGatewayStaticErrorPageRedirectOutcome) -->
 
 <enum name="EnterpriseSecureGatewayStaticErrorPageRedirectOutcome">
@@ -3030,6 +3057,7 @@ chromium-metrics-reviews@google.com.
 <enum name="ExtensibleEnterpriseSSOFailureReason">
   <int value="0" label="OS cannot perform authorization for the URL"/>
   <int value="1" label="Capability check timed out"/>
+  <int value="2" label="URL does not match any URL in the MDM config"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_provider_mac.h:FailureReason) -->
@@ -3061,9 +3089,12 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="Started via chrome.downloads API"/>
   <int value="2"
       label="(Obsolete) Request initiator is a chrome-extension:// origin"/>
-  <int value="3" label="Originating tab has an active extension actor"/>
+  <int value="3"
+      label="(Obsolete) Originating tab has an active extension actor"/>
   <int value="4"
       label="Navigation/renderer download from a chrome-extension:// origin"/>
+  <int value="5"
+      label="Extension was acting on the tab when the download was checked"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/enterprise/connectors/reporting/extension_actor_attribution_metrics.h:ExtensionDownloadAttributionSignal) -->

@@ -86,6 +86,8 @@ class TtcDebugSession final : public DebugSink {
     Snapshot& operator=(const Snapshot&);
     ~Snapshot();
 
+    // Milliseconds since the session started. Once it has ended, the time it
+    // ended.
     double now_ms = 0;
     bool ended = false;
     bool transport_connected = false;
@@ -108,6 +110,10 @@ class TtcDebugSession final : public DebugSink {
     // Tool calls, issues and turns dropped because their cap was reached, or
     // kept without all their text because its budget was spent.
     int64_t dropped_items = 0;
+    // Whether events were left out because their cap was reached: frequent
+    // ones (IsFrequentEvent()) and the others separately.
+    bool frequent_events_truncated = false;
+    bool events_truncated = false;
     std::array<StageStatus, kStageCount> stages;
   };
 
@@ -387,6 +393,7 @@ class TtcDebugSession final : public DebugSink {
   void OnCaptureFormat(const CaptureFormat& format) override;
   void OnCaptureMuted(bool muted) override;
   void OnMicLevel(float rms) override;
+  void OnOutputVolume(bool muted, std::optional<float> level) override;
   void OnClientFrame(const ClientFrame& frame) override;
   void OnFrameDropped() override;
   void OnTransportStateChanged(bool connected) override;
@@ -584,6 +591,8 @@ class TtcDebugSession final : public DebugSink {
   const raw_ptr<const base::TickClock> clock_;
   const base::TimeTicks start_time_;
   bool ended_ = false;
+  // When End() was called, in milliseconds since the session started.
+  std::optional<double> ended_ms_;
 
   // Capture.
   std::optional<CaptureFormat> capture_format_;
@@ -611,6 +620,8 @@ class TtcDebugSession final : public DebugSink {
   std::optional<double> last_speech_end_ms_;
 
   // Output.
+  bool output_muted_ = false;
+  std::optional<float> output_level_;
   int64_t audio_chunks_received_ = 0;
   int64_t audio_chunks_played_ = 0;
   std::optional<double> last_audio_received_ms_;

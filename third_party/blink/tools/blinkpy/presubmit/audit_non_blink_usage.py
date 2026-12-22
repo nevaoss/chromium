@@ -265,7 +265,6 @@ _CONFIG = [
             'base::ClampFloor',
             'base::ClampRound',
             'base::IsTypeInRangeForNumericType',
-            'base::IsUnicodeControl',
             'base::IsValueInRangeForNumericType',
             'base::IsValueNegative',
             'base::MakeStrictNum',
@@ -425,6 +424,9 @@ _CONFIG = [
         'allowed': [
             # BCP47 language tags used as keys in manifest localization maps.
             'base::i18n::LanguageTag',
+            # Validate manifest file handler extensions for Unicode control and
+            # format characters.
+            'base::i18n::ContainsUnicodeControlOrFormat',
             # Abseil containers for locale-keyed maps.
             'absl::flat_hash_map',
             # Base types for string conversions and error handling.
@@ -612,6 +614,7 @@ _CONFIG = [
             'cc::DeferredPropertyKey',
             'cc::DeferredPropertyType',
             'cc::DrawImage',
+            'cc::DrawImageWithTarget',
             'cc::DrawLooper',
             'cc::InspectablePaintRecorder',
             'cc::InspectableRecordPaintCanvas',
@@ -1901,6 +1904,7 @@ _CONFIG = [
             'display::Display',
             'gfx::BufferUsage',
             'gl::GpuPreference',
+            'gpu::ClientImage',
             'gpu::ClientSharedImage',
             'gpu::ContextSupport',
             'gpu::gles2::GLES2Interface',
@@ -3078,6 +3082,7 @@ _CONFIG = [
             'third_party/blink/public/common/permissions/',
             'third_party/blink/public/common/permissions_policy/',
             'third_party/blink/public/common/use_counter/',
+            'third_party/blink/public/platform/web_dedicated_worker_host_factory_client.h',
             'third_party/blink/public/web/',
         ],
         'allowed': [

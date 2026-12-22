@@ -81,6 +81,7 @@ import org.chromium.chrome.R;
 import org.chromium.chrome.browser.IntentHandler;
 import org.chromium.chrome.browser.back_press.BackPressHelper;
 import org.chromium.chrome.browser.back_press.BackPressManager;
+import org.chromium.chrome.browser.device_lock.DeviceLockActivityLauncherImpl;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.glic.GlicEnabling;
 import org.chromium.chrome.browser.glic.GlicEnablingJni;
@@ -94,9 +95,11 @@ import org.chromium.chrome.browser.preferences.Pref;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.profiles.ProfileManager;
 import org.chromium.chrome.browser.search_engines.TemplateUrlServiceFactory;
+import org.chromium.chrome.browser.signin.SigninAndHistorySyncActivityLauncherImpl;
 import org.chromium.chrome.browser.signin.services.IdentityServicesProvider;
 import org.chromium.chrome.browser.signin.services.SigninManager;
 import org.chromium.chrome.browser.sync.SyncServiceFactory;
+import org.chromium.chrome.browser.tabmodel.document.ChromeAsyncTabLauncher;
 import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager;
 import org.chromium.chrome.test.util.browser.signin.AccountManagerTestRule;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
@@ -320,7 +323,12 @@ public class HistoryUiTest {
                         showAppFilter,
                         /* shouldClusterByDomain= */ false,
                         /* openHistoryItemCallback= */ null,
-                        /* edgeToEdgePadAdjusterGenerator= */ null);
+                        /* edgeToEdgePadAdjusterGenerator= */ null,
+                        new ChromeAsyncTabLauncher(/* incognito= */ false, mActivity),
+                        new ChromeAsyncTabLauncher(/* incognito= */ true, mActivity),
+                        new HistoryUrlOpenerImpl(mActivity, launchedForApp),
+                        SigninAndHistorySyncActivityLauncherImpl.get(),
+                        DeviceLockActivityLauncherImpl.get());
         mCreatedHistoryManagers.add(historyManager);
         return historyManager;
     }
@@ -770,10 +778,11 @@ public class HistoryUiTest {
 
     @Test
     public void testOpenItemIntent() {
+        HistoryUrlOpenerImpl urlOpener =
+                new HistoryUrlOpenerImpl(mActivity, /* launchedForApp= */ false);
         Intent intent =
-                mHistoryManager
-                        .getContentManagerForTests()
-                        .getOpenUrlIntent(mItem1.getUrl(), null, false);
+                urlOpener.getOpenUrlIntent(
+                        mItem1.getUrl(), /* isIncognito= */ null, /* createNewTab= */ false);
         assertEquals(mItem1.getUrl().getSpec(), intent.getDataString());
         assertFalse(intent.hasExtra(IntentHandler.EXTRA_OPEN_NEW_INCOGNITO_TAB));
         assertFalse(intent.hasExtra(Browser.EXTRA_CREATE_NEW_TAB));
@@ -785,9 +794,8 @@ public class HistoryUiTest {
                 intent.getIntExtra(IntentHandler.EXTRA_PAGE_TRANSITION_TYPE, -1));
 
         intent =
-                mHistoryManager
-                        .getContentManagerForTests()
-                        .getOpenUrlIntent(mItem2.getUrl(), true, true);
+                urlOpener.getOpenUrlIntent(
+                        mItem2.getUrl(), /* isIncognito= */ true, /* createNewTab= */ true);
         assertEquals(mItem2.getUrl().getSpec(), intent.getDataString());
         assertTrue(intent.getBooleanExtra(IntentHandler.EXTRA_OPEN_NEW_INCOGNITO_TAB, false));
         assertFalse(intent.hasExtra(Browser.EXTRA_CREATE_NEW_TAB));

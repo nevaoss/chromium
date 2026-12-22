@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 
+#include "base/memory/weak_ptr.h"
 #include "base/run_loop.h"
 #include "base/task/thread_pool.h"
 #include "base/test/bind.h"
@@ -18,7 +19,9 @@
 #include "base/threading/thread_restrictions.h"
 #include "base/time/time.h"
 #include "content/browser/browser_context_impl.h"
+#include "content/browser/preloading/prefetch/pre_prefetch_service_core.h"
 #include "content/browser/preloading/prefetch/prefetch_features.h"
+#include "content/browser/preloading/prefetch/prefetch_service.h"
 #include "content/browser/preloading/prefetch/prefetch_test_util_internal.h"
 #include "content/browser/preloading/prefetch/prefetch_url_loader_factory_utils.h"
 #include "content/public/browser/pre_prefetch_handle.h"
@@ -41,8 +44,7 @@ class PrePrefetchServiceImplTest : public testing::Test {
  public:
   PrePrefetchServiceImplTest()
       : test_shared_url_loader_factory_(
-            base::MakeRefCounted<network::WeakWrapperSharedURLLoaderFactory>(
-                &test_url_loader_factory_)) {}
+            test_url_loader_factory_.GetSafeWeakWrapper()) {}
 
   void SetUp() override {
     scoped_feature_list_.InitWithFeaturesAndParameters(
@@ -301,9 +303,7 @@ TEST_F(PrePrefetchServiceImplTest,
       true);
 
   auto local_factory = std::make_unique<network::TestURLLoaderFactory>();
-  auto shared_factory =
-      base::MakeRefCounted<network::WeakWrapperSharedURLLoaderFactory>(
-          local_factory.get());
+  auto shared_factory = local_factory->GetSafeWeakWrapper();
   SetTerminalPrefetchURLLoaderFactoryForTesting(shared_factory.get());
 
   const GURL prefetch_url("https://example.com/prefetch");
@@ -342,9 +342,7 @@ TEST_F(PrePrefetchServiceImplTest,
 TEST_F(PrePrefetchServiceImplTest,
        StartPrePrefetchRequestRefreshesURLLoaderFactoryOnDisconnection) {
   auto local_factory1 = std::make_unique<network::TestURLLoaderFactory>();
-  auto shared_factory1 =
-      base::MakeRefCounted<network::WeakWrapperSharedURLLoaderFactory>(
-          local_factory1.get());
+  auto shared_factory1 = local_factory1->GetSafeWeakWrapper();
   SetTerminalPrefetchURLLoaderFactoryForTesting(shared_factory1.get());
 
   const GURL prefetch_url("https://example.com/prefetch");
@@ -362,9 +360,7 @@ TEST_F(PrePrefetchServiceImplTest,
   // The pending factory on `PrePrefetchServiceCore` is not updated and thus
   // still disconnected.
   auto local_factory2 = std::make_unique<network::TestURLLoaderFactory>();
-  auto shared_factory2 =
-      base::MakeRefCounted<network::WeakWrapperSharedURLLoaderFactory>(
-          local_factory2.get());
+  auto shared_factory2 = local_factory2->GetSafeWeakWrapper();
   SetTerminalPrefetchURLLoaderFactoryForTesting(shared_factory2.get());
 
   // Destroy the first factory to close the pipe.
@@ -459,9 +455,9 @@ TEST_F(PrePrefetchServiceImplTest,
 
 // Test that shutting down a `BrowserContext` (via `NotifyWillBeDestroyed()` and
 // `ShutdownStoragePartitions()`, as in `~TestBrowserContext()`) while a
-// standalone `PrePrefetchService` and a pending UI-thread pre-calculated
-// headers task are active doesn't recreate `StoragePartitionImplMap` after
-// `ShutdownStoragePartitions()`.
+// `PrefetchService`, a standalone `PrePrefetchService`, and a pending UI-thread
+// pre-calculated headers task are active resets `PrefetchService` without
+// recreating `StoragePartitionImplMap` after `ShutdownStoragePartitions()`.
 TEST_F(PrePrefetchServiceImplTest,
        BrowserContextShutdownDoesNotRecreateStoragePartition) {
   // Bind `PrePrefetchServiceCore` to the real `StoragePartition`'s
@@ -472,6 +468,12 @@ TEST_F(PrePrefetchServiceImplTest,
   const GURL prefetch_url("https://example.com/prefetch");
   const GURL uncached_url("https://uncached.example.com/prefetch");
   auto local_browser_context = std::make_unique<TestBrowserContext>();
+
+  const base::WeakPtr<PrefetchService> weak_prefetch_service =
+      BrowserContextImpl::From(local_browser_context.get())
+          ->GetPrefetchService()
+          ->GetWeakPtr();
+  ASSERT_TRUE(weak_prefetch_service);
 
   std::unique_ptr<PrePrefetchService> standalone_service =
       PrePrefetchService::Create(
@@ -509,6 +511,9 @@ TEST_F(PrePrefetchServiceImplTest,
           [&, weak_browser_context = local_browser_context->GetWeakPtr()]() {
             ASSERT_TRUE(weak_browser_context);
             EXPECT_TRUE(weak_browser_context->ShutdownStarted());
+            // `PrefetchService` is destroyed in `ShutdownStoragePartitions()`.
+            // (`GetPrefetchService()` must not be called after that.)
+            EXPECT_FALSE(weak_prefetch_service);
             EXPECT_EQ(BrowserContextImpl::From(weak_browser_context.get())
                           ->storage_partition_map(),
                       nullptr);

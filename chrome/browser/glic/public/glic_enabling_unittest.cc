@@ -3378,6 +3378,10 @@ TEST_F(GlicEnablingWebActuationToggleGeicTest,
   EXPECT_FALSE(glic_service->provider_spec().IsActuationSupported());
   EXPECT_FALSE(glic_service->actor_policy_checker().CanActOnWeb());
   EXPECT_FALSE(glic_service->actor_policy_checker().GlicApiCanActOnWeb());
+  EXPECT_EQ(glic_service->actor_policy_checker().CannotActOnWebReason(),
+            GlicActorPolicyChecker::CannotActReason::kProviderUnsupported);
+  EXPECT_EQ(glic_service->actor_policy_checker().GlicApiCannotActOnWebReason(),
+            GlicActorPolicyChecker::CannotActReason::kProviderUnsupported);
   EXPECT_FALSE(glic_service->enabling().ShouldShowWebActuationToggle());
 }
 
@@ -4645,6 +4649,7 @@ TEST_F(GlicEnablingGeicPolicyTest,
 // profile, even with their features enabled.
 TEST_F(GlicEnablingGeicPolicyTest, ConsumerOnlyEntryPointsDisabledForGeic) {
   std::vector<base::test::FeatureRef> enabled_features = {
+      features::kGlicShareImage,
       features::kAutoOpenGlicForPdf,
       features::kGlicSelectionPrompt,
       features::kGlicCaptureRegion,
@@ -4661,6 +4666,7 @@ TEST_F(GlicEnablingGeicPolicyTest, ConsumerOnlyEntryPointsDisabledForGeic) {
   geic::CompleteFre(profile());
   ASSERT_TRUE(GlicEnabling::HasConsentedForProfile(profile()));
 
+  EXPECT_FALSE(GlicEnabling::IsShareImageEnabledForProfile(profile()));
   EXPECT_FALSE(GlicEnabling::IsPdfSummarizeEnabled(profile()));
   EXPECT_FALSE(GlicEnabling::IsAutoOpenForPdfEnabled(profile()));
   EXPECT_FALSE(GlicEnabling::IsInlineCueEnabledForProfile(profile()));
@@ -5240,6 +5246,45 @@ TEST_F(GlicEnablingGeicFreTest, StartupMetricsProviderSplit) {
   histogram_tester.ExpectTotalCount("Glic.WebContentContextMenu.Enabled", 1);
   histogram_tester.ExpectTotalCount(
       "Glic.Enterprise.WebContentContextMenu.Enabled", 1);
+}
+
+TEST_F(GlicEnablingProfileReadyStateTestBase,
+       EligibleForShareImageFollowsFeatureFlag) {
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndEnableFeature(features::kGlicShareImage);
+    EXPECT_TRUE(
+        GlicEnabling::EnablementForProfile(profile()).EligibleForShareImage());
+  }
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndDisableFeature(features::kGlicShareImage);
+    EXPECT_FALSE(
+        GlicEnabling::EnablementForProfile(profile()).EligibleForShareImage());
+  }
+}
+
+TEST_F(GlicEnablingProfileEligibilityTest,
+       BypassRespectsProviderSpecForShareImage) {
+  GlicEnabling::ScopedBypassEnablementChecksForTesting bypass;
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndEnableFeature(features::kGlicShareImage);
+    EXPECT_TRUE(GlicEnabling::IsShareImageEnabledForProfile(profile()));
+  }
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitAndDisableFeature(features::kGlicShareImage);
+    EXPECT_FALSE(GlicEnabling::IsShareImageEnabledForProfile(profile()));
+  }
+}
+
+TEST_F(GlicEnablingGeicFreTest, BypassRespectsGeicProviderSpecForShareImage) {
+  GlicEnabling::ScopedBypassEnablementChecksForTesting bypass;
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(features::kGlicShareImage);
+
+  EXPECT_FALSE(GlicEnabling::IsShareImageEnabledForProfile(profile()));
 }
 
 }  // namespace

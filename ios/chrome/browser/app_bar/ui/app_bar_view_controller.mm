@@ -80,7 +80,10 @@ constexpr CGFloat kStackViewHorizontalMargin = 8;
 constexpr CGFloat kFiveButtonStackViewLandscapeHorizontalMargin = 4;
 // The vertical offset of the stack view in portrait.
 constexpr CGFloat kStackViewPortraitVerticalOffset = 2;
-constexpr CGFloat kFiveButtonStackViewPortraitVerticalOffset = 24;
+// Bottom inset reserved for the iOS Home Indicator (5 pt height + 8 pt bottom
+// margin) in the five-button portrait layout so icons sit equidistant from the
+// top of the App Bar and the Home Indicator.
+constexpr CGFloat kFiveButtonHomeIndicatorBottomInset = 13;
 
 // The inner padding of the buttons.
 constexpr CGFloat kButtonHorizontalPadding = 4;
@@ -421,12 +424,9 @@ UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
     _leadingSpacer.hidden = YES;
     _trailingSpacer.hidden = YES;
     _heightConstraint.constant = [self currentAppBarHeightPortrait];
-    if (IsFiveButtonAppBarLayoutEnabled()) {
-      _stackViewBottomConstraint.constant =
-          -kFiveButtonStackViewPortraitVerticalOffset;
-    } else {
-      _stackViewBottomConstraint.constant = 0;
-    }
+    _stackViewBottomConstraint.constant =
+        IsFiveButtonAppBarLayoutEnabled() ? -kFiveButtonHomeIndicatorBottomInset
+                                          : 0;
     _stackViewLeadingConstraint.constant = kStackViewHorizontalMargin;
     _stackViewTrailingConstraint.constant = -kStackViewHorizontalMargin;
     if (IsGlassToolbarEnabled()) {
@@ -515,6 +515,7 @@ UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
     _backButton = [self createBackButton];
     _forwardButton = [self createForwardButton];
     [self updateNavigationButtons];
+    [self updateNavigationButtonsAccessibilityHints];
   }
   [self updateTabGridButtonForTabGridVisibility];
   [self updateNewTabButtonAccessibilityLabel];
@@ -601,14 +602,11 @@ UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
 
   [_buttonsContainerView addSubview:_stackView];
 
-  if (IsFiveButtonAppBarLayoutEnabled()) {
-    _stackViewBottomConstraint = [_stackView.bottomAnchor
-        constraintEqualToAnchor:_buttonsContainerView.bottomAnchor
-                       constant:-kFiveButtonStackViewPortraitVerticalOffset];
-  } else {
-    _stackViewBottomConstraint = [_stackView.bottomAnchor
-        constraintEqualToAnchor:_buttonsContainerView.bottomAnchor];
-  }
+  _stackViewBottomConstraint = [_stackView.bottomAnchor
+      constraintEqualToAnchor:_buttonsContainerView.bottomAnchor
+                     constant:IsFiveButtonAppBarLayoutEnabled()
+                                  ? -kFiveButtonHomeIndicatorBottomInset
+                                  : 0];
   _stackViewLeadingConstraint = [_stackView.leadingAnchor
       constraintEqualToAnchor:_buttonsContainerView.leadingAnchor
                      constant:kStackViewHorizontalMargin];
@@ -638,7 +636,7 @@ UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
   [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
                      withAction:@selector(updateForUserInterfaceStyle)];
 
-  [self.layoutGuideCenter referenceView:_stackView underName:kAppBarGuide];
+  [self.layoutGuideCenter referenceView:view underName:kAppBarGuide];
   [self updateAssistantButtonGuide];
 }
 
@@ -750,9 +748,7 @@ UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
   }
   _actorControlled = actorControlled;
   _disabledNavigationTapRecognizer.enabled = _actorControlled;
-  // TODO(crbug.com/580006251): Set a VoiceOver `accessibilityHint` on
-  // `_backButton` and `_forwardButton` while `_actorControlled` is `YES` so
-  // VoiceOver users can discover why navigation is disabled.
+  [self updateNavigationButtonsAccessibilityHints];
 }
 
 - (void)setAssistantButtonState:(AppBarAssistantButtonState)state
@@ -1148,7 +1144,14 @@ UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
   CGFloat topInset = kButtonVerticalPadding;
   CGFloat bottomInset = kButtonVerticalPadding;
   if (portrait) {
-    if ([self shouldHideButtonLabels]) {
+    if (IsFiveButtonAppBarLayoutEnabled()) {
+      // Keep vertical insets symmetric at zero because bottom clearance is
+      // reserved on `_stackViewBottomConstraint`; asymmetric insets or the
+      // 3-button fullscreen formula cause UIKit to clamp
+      // `SymbolPlusCircleFill` downward relative to the other four icons.
+      topInset = 0;
+      bottomInset = 0;
+    } else if ([self shouldHideButtonLabels]) {
       topInset = (kAppBarHeightFullscreen - kButtonImageSize) / 2.0;
       bottomInset = topInset;
     } else {
@@ -1331,10 +1334,6 @@ UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
   UIButton* button = [self buttonWithTitle:nil image:AppBarSymbol(SymbolBack)];
   button.accessibilityIdentifier = kAppBarBackButtonIdentifier;
   button.accessibilityLabel = l10n_util::GetNSString(IDS_ACCNAME_BACK);
-  button.accessibilityHint =
-      IsAppBarDisableLongPressEnabled()
-          ? nil
-          : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_BACK);
   [button addTarget:self
                 action:@selector(didTapBackButton)
       forControlEvents:UIControlEventTouchUpInside];
@@ -1352,10 +1351,6 @@ UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
                                      image:AppBarSymbol(SymbolForward)];
   button.accessibilityIdentifier = kAppBarForwardButtonIdentifier;
   button.accessibilityLabel = l10n_util::GetNSString(IDS_ACCNAME_FORWARD);
-  button.accessibilityHint =
-      IsAppBarDisableLongPressEnabled()
-          ? nil
-          : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_FORWARD);
   [button addTarget:self
                 action:@selector(didTapForwardButton)
       forControlEvents:UIControlEventTouchUpInside];
@@ -1492,6 +1487,31 @@ UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
       (_isTabGridVisible || IsAppBarDisableLongPressEnabled())
           ? nil
           : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_NEW_TAB);
+}
+
+// Updates the VoiceOver accessibility hints for the back and forward buttons
+// based on `_actorControlled`.
+- (void)updateNavigationButtonsAccessibilityHints {
+  // Navigation buttons are only created in `-viewDidLoad` when the five-button
+  // App Bar layout is enabled.
+  if (!_backButton && !_forwardButton) {
+    return;
+  }
+  if (_actorControlled) {
+    NSString* actorHint = l10n_util::GetNSString(
+        IDS_IOS_ACTOR_OVERLAY_INTERACTION_LIMITED_SNACKBAR);
+    _backButton.accessibilityHint = actorHint;
+    _forwardButton.accessibilityHint = actorHint;
+    return;
+  }
+  _backButton.accessibilityHint =
+      IsAppBarDisableLongPressEnabled()
+          ? nil
+          : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_BACK);
+  _forwardButton.accessibilityHint =
+      IsAppBarDisableLongPressEnabled()
+          ? nil
+          : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_FORWARD);
 }
 
 // Returns whether the App Bar can currently be seen by the user, i.e. it has a

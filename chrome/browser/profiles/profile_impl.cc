@@ -227,11 +227,9 @@
 #include "components/leveldb_proto/public/proto_database_provider.h"
 #include "components/password_manager/core/common/password_manager_features.h"
 #else
-#include "chrome/browser/accessibility/ax_main_node_annotator_controller_factory.h"
 #include "chrome/browser/first_run/first_run.h"
 #include "chrome/browser/ui/startup/features.h"
 #include "content/public/common/page_zoom.h"
-#include "ui/accessibility/accessibility_features.h"
 #endif
 
 #if BUILDFLAG(ENABLE_BACKGROUND_MODE)
@@ -524,7 +522,7 @@ ProfileImpl::ProfileImpl(
 
 #if BUILDFLAG(IS_ANDROID)
   auto* startup_data = g_browser_process->startup_data();
-  if (profiles::IsAndroidMultiprofileStartupDataEnabled() && startup_data &&
+  if (profiles::IsMultipleProfilesEnabled() && startup_data &&
       !startup_data->GetProfileKey()) {
     // StartupData pre-creates objects only for the first profile, which has
     // already taken them over.
@@ -595,7 +593,7 @@ ProfileImpl::ProfileImpl(
 #if BUILDFLAG(IS_ANDROID)
 void ProfileImpl::TakePrefsFromStartupData() {
   auto* startup_data = g_browser_process->startup_data();
-  if (profiles::IsAndroidMultiprofileStartupDataEnabled()) {
+  if (profiles::IsMultipleProfilesEnabled()) {
     // StartupData's prefs, policy cache and proto databases live in its
     // profile directory, so only the profile at that path may take them over.
     // The first profile created must therefore be the startup profile.
@@ -625,8 +623,8 @@ void ProfileImpl::LoadPrefsForNormalStartup(bool async_prefs) {
   key_ = std::make_unique<ProfileKey>(GetPath());
 #if BUILDFLAG(IS_ANDROID)
   // On Android this is only called when
-  // profiles::IsAndroidMultiprofileStartupDataEnabled() is true (see the
-  // constructor), so the flag doesn't need to be checked again here.
+  // `profiles::IsMultipleProfilesEnabled()` is true (see the constructor), so
+  // the flag doesn't need to be checked again here.
   //
   // Some SimpleKeyedServices created with the browser context services (e.g.
   // the image fetcher) need the key's ProtoDatabaseProvider before the default
@@ -950,11 +948,6 @@ void ProfileImpl::DoFinalInit(CreateMode create_mode) {
   // The password settings service needs to start listening to settings
   // changes from Google Mobile Services, as early as possible.
   PasswordManagerSettingsServiceFactory::GetForProfile(this);
-#else
-
-  if (features::IsMainNodeAnnotationsEnabled()) {
-    screen_ai::AXMainNodeAnnotatorControllerFactory::GetForProfile(this);
-  }
 #endif  // BUILDFLAG(IS_ANDROID)
 
   // The announcement notification  service might not be available for some

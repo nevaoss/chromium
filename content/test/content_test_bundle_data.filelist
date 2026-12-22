@@ -3243,6 +3243,8 @@ data/accessibility/event/add-dialog-no-info-expected-mac.txt
 data/accessibility/event/add-dialog-no-info-expected-uia-win.txt
 data/accessibility/event/add-dialog-no-info-expected-win.txt
 data/accessibility/event/add-dialog-no-info.html
+data/accessibility/event/add-dialog-with-focus-expected-android.txt
+data/accessibility/event/add-dialog-with-focus.html
 data/accessibility/event/add-dialog.html
 data/accessibility/event/add-hidden-attribute-expected-android.txt
 data/accessibility/event/add-hidden-attribute-expected-auralinux.txt
@@ -3297,6 +3299,8 @@ data/accessibility/event/aria-checked-changed-expected-auralinux.txt
 data/accessibility/event/aria-checked-changed-expected-uia-win.txt
 data/accessibility/event/aria-checked-changed-expected-win.txt
 data/accessibility/event/aria-checked-changed.html
+data/accessibility/event/aria-combo-box-autocomplete-both-expected-android.txt
+data/accessibility/event/aria-combo-box-autocomplete-both.html
 data/accessibility/event/aria-combo-box-collapse-expected-android.txt
 data/accessibility/event/aria-combo-box-collapse-expected-auralinux.txt
 data/accessibility/event/aria-combo-box-collapse-expected-mac.txt
@@ -8572,6 +8576,8 @@ data/indexeddb/dexie_leak_repro.html
 data/indexeddb/dexie_leak_repro.js
 data/indexeddb/disk_full_on_commit.html
 data/indexeddb/empty_blob.html
+data/indexeddb/external_objects_with_equivalent_keys.html
+data/indexeddb/external_objects_with_equivalent_keys.js
 data/indexeddb/fill_quota.html
 data/indexeddb/fill_up_5k.html
 data/indexeddb/force_close_event.html

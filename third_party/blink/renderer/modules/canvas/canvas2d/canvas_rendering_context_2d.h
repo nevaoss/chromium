@@ -38,7 +38,6 @@
 #include "base/memory/scoped_refptr.h"
 #include "cc/paint/paint_record.h"
 #include "third_party/blink/renderer/core/html/canvas/canvas_context_creation_attributes_core.h"
-#include "third_party/blink/renderer/core/html/canvas/canvas_performance_monitor.h"
 #include "third_party/blink/renderer/core/html/canvas/canvas_rendering_context.h"
 #include "third_party/blink/renderer/core/html/canvas/canvas_rendering_context_factory.h"
 #include "third_party/blink/renderer/core/html/canvas/canvas_rendering_context_host.h"
@@ -127,15 +126,10 @@ class MODULES_EXPORT CanvasRenderingContext2D final
 
   V8RenderingContext* AsV8RenderingContext() final;
 
-  bool ShouldAntialias() const;
-  void SetShouldAntialias(bool);
-
   void setFontForTesting(const String& new_font) override;
 
   void drawFocusIfNeeded(Element*);
   void drawFocusIfNeeded(Path2D*, Element*);
-
-  void LoseContext(LostContextMode) override;
 
   // TaskObserver implementation
   void DidProcessTask(const base::PendingTask&) final;
@@ -158,7 +152,9 @@ class MODULES_EXPORT CanvasRenderingContext2D final
   bool HasBacking() const override {
     return BaseRenderingContext2D::HasBacking();
   }
-  bool IsBackingValid() const override;
+  bool IsBackingValid() const override {
+    return BaseRenderingContext2D::IsBackingValid();
+  }
   bool IsBackingAccelerated() const override {
     return BaseRenderingContext2D::IsBackingAccelerated();
   }
@@ -177,13 +173,15 @@ class MODULES_EXPORT CanvasRenderingContext2D final
       canvas()->ClearCanvas2DLayerTexture();
     }
   }
+  std::optional<cc::PaintRecord> FlushCanvas(FlushReason reason) override {
+    return BaseRenderingContext2D::FlushCanvas(reason);
+  }
   scoped_refptr<StaticBitmapImage> Snapshot() override {
     return BaseRenderingContext2D::Snapshot();
   }
 
   // CanvasRenderingContext implementation
   bool IsComposited() const override;
-  bool Is2DCanvasAccelerated() const override;
   const std::optional<cc::PaintRecord>& GetLastRecording() override;
 
   bool CanCreateBacking() final;
@@ -194,9 +192,6 @@ class MODULES_EXPORT CanvasRenderingContext2D final
 
   MemoryManagedPaintCanvas* GetOrCreatePaintCanvas() final;
 
-  void WillDraw(const gfx::Rect& dirty_rect,
-                CanvasPerformanceMonitor::DrawType) final;
-
   scoped_refptr<StaticBitmapImage> GetImage() final;
 
   void UpdateStyleForFilterIfNeeded() final;
@@ -204,12 +199,9 @@ class MODULES_EXPORT CanvasRenderingContext2D final
 
   void FinalizeFrame(FlushReason) override;
 
-  bool IsPaintable() const final;
   bool IsHibernating() const final;
 
   void WillDrawImage(CanvasImageSource*, bool image_is_texture_backed) final;
-
-  std::optional<cc::PaintRecord> FlushCanvas(FlushReason) override;
 
  protected:
   void DidFlushRecording(const cc::PaintRecord& recording,
@@ -256,6 +248,7 @@ class MODULES_EXPORT CanvasRenderingContext2D final
 
   void ResetInternal() override;
   void Reshape(gfx::Size old_size, gfx::Size new_size) override;
+  void ScheduleContextLostEvent() final;
 
   void Dispose() override;
 

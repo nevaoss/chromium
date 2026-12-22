@@ -17,7 +17,6 @@
 #include "components/javascript_dialogs/tab_modal_dialog_manager.h"
 #include "components/javascript_dialogs/tab_modal_dialog_view.h"
 #include "components/navigation_metrics/navigation_metrics.h"
-#include "components/safe_browsing/buildflags.h"
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/devtools_agent_host.h"
 #include "content/public/browser/navigation_handle.h"
@@ -26,10 +25,6 @@
 #include "services/metrics/public/cpp/ukm_recorder.h"
 #include "ui/gfx/text_elider.h"
 
-#if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
-#include "chrome/browser/safe_browsing/interstitials/user_interaction_observer.h"
-#endif
-
 JavaScriptTabModalDialogManagerDelegateDesktop::
     JavaScriptTabModalDialogManagerDelegateDesktop(
         content::WebContents* web_contents)
@@ -37,25 +32,14 @@ JavaScriptTabModalDialogManagerDelegateDesktop::
 
 JavaScriptTabModalDialogManagerDelegateDesktop::
     ~JavaScriptTabModalDialogManagerDelegateDesktop() {
-  CHECK(!tab_strip_model_being_observed_, base::NotFatalUntil::M162);
+  // TODO(crbug.com/590606248): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(!tab_strip_model_being_observed_);
 }
 
 void JavaScriptTabModalDialogManagerDelegateDesktop::WillRunDialog() {
   browser_collection_observer_.Observe(ProfileBrowserCollection::GetForProfile(
       Profile::FromBrowserContext(web_contents_->GetBrowserContext())));
-
-#if BUILDFLAG(SAFE_BROWSING_AVAILABLE)
-  // SafeBrowsing Delayed Warnings experiment can delay some SafeBrowsing
-  // warnings until user interaction. If the current page has a delayed warning,
-  // it'll have a user interaction observer attached. Show the warning
-  // immediately in that case.
-  safe_browsing::SafeBrowsingUserInteractionObserver* observer =
-      safe_browsing::SafeBrowsingUserInteractionObserver::FromWebContents(
-          web_contents_);
-  if (observer) {
-    observer->OnJavaScriptDialog();
-  }
-#endif
 }
 
 void JavaScriptTabModalDialogManagerDelegateDesktop::DidCloseDialog() {

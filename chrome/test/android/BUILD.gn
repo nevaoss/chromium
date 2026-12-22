@@ -145,10 +145,12 @@ android_library("chrome_java_transit") {
     "javatests/src/org/chromium/chrome/test/transit/BaseCtaTransitTestRule.java",
     "javatests/src/org/chromium/chrome/test/transit/CctTransitTestRule.java",
     "javatests/src/org/chromium/chrome/test/transit/ChromeActivityTabModelBoundStation.java",
+    "javatests/src/org/chromium/chrome/test/transit/ChromeNightModeState.java",
     "javatests/src/org/chromium/chrome/test/transit/ChromeTabbedActivityEntryPoints.java",
     "javatests/src/org/chromium/chrome/test/transit/ChromeTransitTestRules.java",
     "javatests/src/org/chromium/chrome/test/transit/ChromeTriggers.java",
     "javatests/src/org/chromium/chrome/test/transit/CtaAppMenuFacility.java",
+    "javatests/src/org/chromium/chrome/test/transit/CtaStateResetter.java",
     "javatests/src/org/chromium/chrome/test/transit/FreshCtaTransitTestRule.java",
     "javatests/src/org/chromium/chrome/test/transit/Journeys.java",
     "javatests/src/org/chromium/chrome/test/transit/ReusedCtaTransitTestRule.java",
@@ -234,12 +236,14 @@ android_library("chrome_java_transit") {
     "javatests/src/org/chromium/chrome/test/transit/signin/SigninBottomSheetFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/ssl/AskBeforeHttpDialogFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/tab_search/TabSearchOverlayFacility.java",
+    "javatests/src/org/chromium/chrome/test/transit/tab_strip/StripGroupTitleFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/tab_strip/StripLayoutHelperManagerCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/tab_strip/StripTabFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/tab_strip/StripViewCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/tab_strip/StripViewElement.java",
     "javatests/src/org/chromium/chrome/test/transit/tab_strip/TabStripContextMenuFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/tab_strip/TabStripFacility.java",
+    "javatests/src/org/chromium/chrome/test/transit/tab_strip/TabStripGroupContextMenuFacility.java",
     "javatests/src/org/chromium/chrome/test/transit/tabmodel/TabCountChangedCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/tabmodel/TabGroupCreatedCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/tabmodel/TabGroupExistsCondition.java",
@@ -289,6 +293,7 @@ android_library("chrome_java_transit") {
     "//chrome/browser/collaboration:factory_java",
     "//chrome/browser/first_run/android:java",
     "//chrome/browser/flags:java",
+    "//chrome/browser/history:java",
     "//chrome/browser/hub:factory_java",
     "//chrome/browser/hub:java",
     "//chrome/browser/hub/internal:java",
@@ -310,6 +315,7 @@ android_library("chrome_java_transit") {
     "//chrome/browser/ui/android/layouts:java",
     "//chrome/browser/ui/android/multiwindow:java",
     "//chrome/browser/ui/android/native_page:java",
+    "//chrome/browser/ui/android/night_mode:night_mode_java_test_support",
     "//chrome/browser/ui/android/omnibox:java",
     "//chrome/browser/ui/android/pdf:java",
     "//chrome/browser/ui/android/pdf:java_resources",
@@ -374,13 +380,11 @@ android_library("chrome_java_integration_test_support") {
   public_deps = [ ":chrome_java_test_support_common" ]
 
   sources = [
-    "javatests/src/org/chromium/chrome/browser/history/TestBrowsingHistoryObserver.java",
     "javatests/src/org/chromium/chrome/browser/toolbar/top/ButtonHighlightMatcher.java",
     "javatests/src/org/chromium/chrome/test/ChromeActivityTestRule.java",
     "javatests/src/org/chromium/chrome/test/ChromeTabbedActivityTestRule.java",
     "javatests/src/org/chromium/chrome/test/ReducedModeNativeTestRule.java",
     "javatests/src/org/chromium/chrome/test/TestContentProvider.java",
-    "javatests/src/org/chromium/chrome/test/batch/BlankCTATabInitialStateRule.java",
     "javatests/src/org/chromium/chrome/test/invalidation/IntentSavingContext.java",
     "javatests/src/org/chromium/chrome/test/transit/page/NativePageCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/page/PageHitTestDataCondition.java",
@@ -391,6 +395,7 @@ android_library("chrome_java_integration_test_support") {
     "javatests/src/org/chromium/chrome/test/transit/page/PageLoadedCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/page/PageTitleCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/page/PageUrlCondition.java",
+    "javatests/src/org/chromium/chrome/test/transit/page/TabFullscreenCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/page/WebContentsPresentCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/tabmodel/TabAddedCondition.java",
     "javatests/src/org/chromium/chrome/test/transit/tabmodel/TabClosingCondition.java",
@@ -544,8 +549,6 @@ android_library("chrome_java_test_support_common") {
   resources_package = "org.chromium.chrome"
   testonly = true
   sources = [
-    "javatests/src/org/chromium/chrome/browser/history/HistoryTestUtils.java",
-    "javatests/src/org/chromium/chrome/browser/history/StubbedHistoryProvider.java",
     "javatests/src/org/chromium/chrome/browser/homepage/HomepageTestRule.java",
     "javatests/src/org/chromium/chrome/browser/tab/MockTab.java",
     "javatests/src/org/chromium/chrome/browser/tab/MockTabAttributes.java",
@@ -576,6 +579,8 @@ android_library("chrome_java_test_support_common") {
     "javatests/src/org/chromium/chrome/test/util/browser/webapps/WebappTestHelper.java",
   ]
 
+  public_deps = [ "//chrome/browser/history:test_support_java" ]
+
   deps = [
     "//base:base_java",
     "//base:base_java_test_support",
@@ -585,7 +590,6 @@ android_library("chrome_java_test_support_common") {
     "//chrome/android:chrome_java",
     "//chrome/browser/android/browserservices/intents:java",
     "//chrome/browser/flags:java",
-    "//chrome/browser/history:java",
     "//chrome/browser/omaha/android:java",
     "//chrome/browser/preferences:java",
     "//chrome/browser/profiles/android:java",
@@ -600,6 +604,7 @@ android_library("chrome_java_test_support_common") {
     "//components/browser_ui/styles/android:java",
     "//components/browser_ui/widget/android:java",
     "//components/browser_ui/widget/android:test_support_java",
+    "//components/critical_actions/core/browser:critical_actions_enums_java",
     "//components/embedder_support/android:content_view_java",
     "//components/embedder_support/android:util_java",
     "//components/favicon/android:java",

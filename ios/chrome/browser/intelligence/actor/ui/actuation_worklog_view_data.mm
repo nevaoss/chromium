@@ -175,17 +175,21 @@ constexpr NSUInteger kMaxColumnActionCount = 3;
                        title:(NSString*)title
                     subtitle:(NSString*)subtitle
                      actions:(NSArray<ActuationInterventionAction*>*)actions {
-  CHECK_GT(actions.count, 0u);
   switch (type) {
     case ActuationInterventionType::kCard:
       CHECK(title);
       CHECK_EQ(actions.count, 1u);
       break;
     case ActuationInterventionType::kRow:
+      CHECK_GT(actions.count, 0u);
       CHECK_LE(actions.count, kMaxRowActionCount);
       break;
     case ActuationInterventionType::kColumn:
+      CHECK_GT(actions.count, 0u);
       CHECK_LE(actions.count, kMaxColumnActionCount);
+      break;
+    case ActuationInterventionType::kInput:
+      CHECK_EQ(actions.count, 0u);
       break;
   }
 
@@ -230,15 +234,26 @@ constexpr NSUInteger kMaxColumnActionCount = 3;
            actions:actions];
 }
 
++ (instancetype)inputItem {
+  return [[ActuationInterventionData alloc]
+      initWithType:ActuationInterventionType::kInput
+             title:nil
+          subtitle:nil
+           actions:@[]];
+}
+
 @end
 
 @implementation ActuationHeaderContent
 
-- (instancetype)initWithTitle:(NSString*)title subtitle:(NSString*)subtitle {
+- (instancetype)initWithTitle:(NSString*)title
+                     subtitle:(NSString*)subtitle
+                  primaryItem:(IntelligenceHeaderItem*)primaryItem {
   self = [super init];
   if (self) {
     _title = [title copy];
     _subtitle = [subtitle copy];
+    _primaryItem = primaryItem;
   }
   return self;
 }
@@ -296,7 +311,6 @@ constexpr NSUInteger kMaxColumnActionCount = 3;
 
 - (instancetype)
     initWithActuationActive:(BOOL)actuationActive
-        headerPrimaryAction:(ActuationHeaderPrimaryAction)headerPrimaryAction
               headerContent:(ActuationHeaderContentVariants*)headerContent
                     entries:(NSArray<ActuationWorklogEntry*>*)entries
                intervention:(ActuationInterventionData*)intervention
@@ -317,7 +331,6 @@ constexpr NSUInteger kMaxColumnActionCount = 3;
   self = [super init];
   if (self) {
     _actuationActive = actuationActive;
-    _headerPrimaryAction = headerPrimaryAction;
     _headerContent = headerContent;
     _entries = [entries copy];
     _intervention = intervention;

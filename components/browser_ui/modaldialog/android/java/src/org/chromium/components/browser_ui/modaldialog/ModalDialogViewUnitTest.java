@@ -5,6 +5,8 @@
 package org.chromium.components.browser_ui.modaldialog;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.robolectric.Robolectric.buildActivity;
 
@@ -336,6 +338,52 @@ public class ModalDialogViewUnitTest {
                 "The scroll view should be hidden once it no longer holds the custom view.",
                 View.GONE,
                 mDialogView.findViewById(R.id.modal_dialog_scroll_view).getVisibility());
+    }
+
+    @Test
+    public void testWrapCustomViewInScrollable_NotFocusableWhenCustomViewFits() {
+        var shortCustomView = new FrameLayout(mActivity);
+        shortCustomView.setMinimumHeight(MIN_DIALOG_HEIGHT / 2);
+        var model =
+                mModelBuilder
+                        .with(ModalDialogProperties.CUSTOM_VIEW, shortCustomView)
+                        .with(ModalDialogProperties.WRAP_CUSTOM_VIEW_IN_SCROLLABLE, true)
+                        .build();
+        PropertyModelChangeProcessor.create(model, mDialogView, new ModalDialogViewBinder());
+
+        var widthMeasureSpec = MeasureSpec.makeMeasureSpec(MIN_DIALOG_WIDTH, MeasureSpec.AT_MOST);
+        var heightMeasureSpec = MeasureSpec.makeMeasureSpec(MIN_DIALOG_HEIGHT, MeasureSpec.AT_MOST);
+        mDialogView.measure(widthMeasureSpec, heightMeasureSpec);
+        mDialogView.layout(0, 0, mDialogView.getMeasuredWidth(), mDialogView.getMeasuredHeight());
+
+        View scrollView = mDialogView.findViewById(R.id.modal_dialog_scroll_view);
+        assertFalse(scrollView.canScrollVertically(-1));
+        assertFalse(scrollView.canScrollVertically(1));
+        assertFalse(scrollView.isFocusable());
+    }
+
+    @Test
+    public void testWrapCustomViewInScrollable_FocusableWhenCustomViewScrolls() {
+        var tallCustomView = new FrameLayout(mActivity);
+        tallCustomView.setMinimumHeight(MIN_DIALOG_HEIGHT * 2);
+        var model =
+                mModelBuilder
+                        .with(ModalDialogProperties.CUSTOM_VIEW, tallCustomView)
+                        .with(ModalDialogProperties.WRAP_CUSTOM_VIEW_IN_SCROLLABLE, true)
+                        .build();
+        PropertyModelChangeProcessor.create(model, mDialogView, new ModalDialogViewBinder());
+
+        // ScrollView starts focusable. Clear it so the test fails if layout doesn't set it back.
+        View scrollView = mDialogView.findViewById(R.id.modal_dialog_scroll_view);
+        scrollView.setFocusable(false);
+
+        var widthMeasureSpec = MeasureSpec.makeMeasureSpec(MIN_DIALOG_WIDTH, MeasureSpec.AT_MOST);
+        var heightMeasureSpec = MeasureSpec.makeMeasureSpec(MIN_DIALOG_HEIGHT, MeasureSpec.AT_MOST);
+        mDialogView.measure(widthMeasureSpec, heightMeasureSpec);
+        mDialogView.layout(0, 0, mDialogView.getMeasuredWidth(), mDialogView.getMeasuredHeight());
+
+        assertTrue(scrollView.canScrollVertically(1));
+        assertTrue(scrollView.isFocusable());
     }
 
     @Test
@@ -672,5 +720,58 @@ public class ModalDialogViewUnitTest {
                 "The close button should be at the end of the title row.",
                 titleRow.getWidth() - titleRow.getPaddingRight() - params.rightMargin,
                 closeButton.getRight());
+    }
+
+    /**
+     * Tests that binding {@link ModalDialogProperties.ButtonStyles#PRIMARY_FILLED_NEGATIVE_FILLED}
+     * succeeds when both buttons are present and throws an {@link AssertionError} if either is
+     * missing or cleared after binding.
+     */
+    @Test
+    public void testFilledButtonConsistency_PrimaryAndNegativeFilled() {
+        ModalDialogViewBinder viewBinder = new ModalDialogViewBinder();
+        PropertyModel bothButtons =
+                new PropertyModel.Builder(ModalDialogProperties.ALL_KEYS)
+                        .with(ModalDialogProperties.POSITIVE_BUTTON_TEXT, "OK")
+                        .with(ModalDialogProperties.NEGATIVE_BUTTON_TEXT, "Cancel")
+                        .with(
+                                ModalDialogProperties.BUTTON_STYLES,
+                                ModalDialogProperties.ButtonStyles.PRIMARY_FILLED_NEGATIVE_FILLED)
+                        .build();
+        PropertyModelChangeProcessor.create(bothButtons, mDialogView, viewBinder);
+
+        assertThrows(
+                AssertionError.class,
+                () -> bothButtons.set(ModalDialogProperties.POSITIVE_BUTTON_TEXT, ""));
+        bothButtons.set(ModalDialogProperties.POSITIVE_BUTTON_TEXT, "OK");
+        assertThrows(
+                AssertionError.class,
+                () -> bothButtons.set(ModalDialogProperties.NEGATIVE_BUTTON_TEXT, ""));
+
+        PropertyModel missingNegative =
+                new PropertyModel.Builder(ModalDialogProperties.ALL_KEYS)
+                        .with(ModalDialogProperties.POSITIVE_BUTTON_TEXT, "OK")
+                        .with(
+                                ModalDialogProperties.BUTTON_STYLES,
+                                ModalDialogProperties.ButtonStyles.PRIMARY_FILLED_NEGATIVE_FILLED)
+                        .build();
+        assertThrows(
+                AssertionError.class,
+                () ->
+                        PropertyModelChangeProcessor.create(
+                                missingNegative, mDialogView, viewBinder));
+
+        PropertyModel missingPositive =
+                new PropertyModel.Builder(ModalDialogProperties.ALL_KEYS)
+                        .with(ModalDialogProperties.NEGATIVE_BUTTON_TEXT, "Cancel")
+                        .with(
+                                ModalDialogProperties.BUTTON_STYLES,
+                                ModalDialogProperties.ButtonStyles.PRIMARY_FILLED_NEGATIVE_FILLED)
+                        .build();
+        assertThrows(
+                AssertionError.class,
+                () ->
+                        PropertyModelChangeProcessor.create(
+                                missingPositive, mDialogView, viewBinder));
     }
 }

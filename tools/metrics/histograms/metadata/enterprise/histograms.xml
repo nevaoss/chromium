@@ -448,6 +448,12 @@ chromium-metrics-reviews@google.com.
       summary="Metadata upload step of a Resumable request."/>
 </variants>
 
+<variants name="SecuritySignalsMode">
+  <variant name="NoSignals" summary="No security signals attached"/>
+  <variant name="SignalsAttached" summary="Security signals attached"/>
+  <variant name="SignalsOnly" summary="Security signals only"/>
+</variants>
+
 <variants name="StateDeterminationDmRequestTypes">
   <variant name="PsmRlweOprf" summary="PSM RLWE OPRF"/>
   <variant name="PsmRlweQuery" summary="PSM RLWE Query"/>
@@ -1042,6 +1048,21 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Enterprise.ClientCertificate.Profile.ComputerNamePermission"
+    enum="DeviceSignalsUserPermission" expires_after="2027-06-01">
+  <owner>pleblanc@google.com</owner>
+  <owner>cbe-device-trust-eng@google.com</owner>
+  <summary>
+    Captures the user signals permission check outcome evaluated in
+    ProfileContextDelegate when ManagedClientCertificateForUserConfig sets
+    common_name_source to computer_name. Recorded at most once per profile
+    session (the first time GetExpectedCommonName evaluates permission while
+    computer_name is configured). When anything other than Granted is recorded,
+    Chrome falls back to using the profile ID as the certificate Subject Common
+    Name.
+  </summary>
+</histogram>
+
 <histogram
     name="Enterprise.ClientCertificate.{Level}.CertificateValidation.Result"
     enum="CertificateValidationResult" expires_after="2027-06-01">
@@ -1307,11 +1328,25 @@ chromium-metrics-reviews@google.com.
     it successfully finishes uploading or returns a final network error.
   </summary>
   <token key="ReportType" variants="ReportingScope"/>
-  <token key="SecuritySignalsMode">
-    <variant name="NoSignals" summary="No security signals attached"/>
-    <variant name="SignalsAttached" summary="Security signals attached"/>
-    <variant name="SignalsOnly" summary="Security signals only"/>
-  </token>
+  <token key="SecuritySignalsMode" variants="SecuritySignalsMode"/>
+</histogram>
+
+<histogram
+    name="Enterprise.CloudReporting.ReportUploadResult.{ReportType}{SecuritySignalsMode}"
+    enum="EnterpriseCloudReportingUploadResult" expires_after="2027-06-01">
+  <owner>pmorgen@google.com</owner>
+  <owner>cbe-eng@google.com</owner>
+  <summary>
+    Records the final upload outcome once per upload cycle for {ReportType}
+    ({SecuritySignalsMode}): succeeded, dropped after transient retries were
+    exhausted, or stopped reporting due to a non-retryable error. Browser
+    includes version-only (kBrowserVersion) reports. Note that
+    DM_STATUS_REQUEST_TOO_LARGE is treated as Success by ReportUploader (unlike
+    Enterprise.CloudReportingResponse). Report generation failures, empty
+    request queues, cancelled uploads, and aborted retries are not recorded.
+  </summary>
+  <token key="ReportType" variants="ReportingScope"/>
+  <token key="SecuritySignalsMode" variants="SecuritySignalsMode"/>
 </histogram>
 
 <histogram name="Enterprise.CloudReporting.SchedulerOverrun" enum="Boolean"
@@ -1347,11 +1382,7 @@ chromium-metrics-reviews@google.com.
     profile report. Recorded when a profile report is going to be uploaded with
     security signals mode {SecuritySignalsMode}.
   </summary>
-  <token key="SecuritySignalsMode">
-    <variant name="NoSignals" summary="No security signals attached"/>
-    <variant name="SignalsAttached" summary="Security signals attached"/>
-    <variant name="SignalsOnly" summary="Security signals only"/>
-  </token>
+  <token key="SecuritySignalsMode" variants="SecuritySignalsMode"/>
 </histogram>
 
 <histogram
@@ -1364,11 +1395,7 @@ chromium-metrics-reviews@google.com.
     report. Recorded when a profile report is going to be uploaded with security
     signals mode {SecuritySignalsMode}.
   </summary>
-  <token key="SecuritySignalsMode">
-    <variant name="NoSignals" summary="No security signals attached"/>
-    <variant name="SignalsAttached" summary="Security signals attached"/>
-    <variant name="SignalsOnly" summary="Security signals only"/>
-  </token>
+  <token key="SecuritySignalsMode" variants="SecuritySignalsMode"/>
 </histogram>
 
 <histogram name="Enterprise.CloudReportingReportGenerationError"
@@ -1738,7 +1765,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceRemoteCommand.Received"
-    enum="RemoteCommandReceivedStatus" expires_after="2027-03-07">
+    enum="RemoteCommandReceivedStatus" expires_after="2027-11-01">
   <owner>asumaneev@google.com</owner>
   <owner>chromeos-commercial-remote-management@google.com</owner>
   <summary>
@@ -3448,8 +3475,10 @@ chromium-metrics-reviews@google.com.
   <summary>
     Records why Extensible Enterprise SSO on macOS failed before IdP
     authentication. Emitted once per checked HTTP(S) navigation or redirect when
-    the OS capability check times out or cannot authorize the URL, including
-    URLs that cannot be converted to NSURL.
+    the URL does not match the URLs of the installed com.apple.extensiblesso MDM
+    payload (only while origin filtering is enabled), or when the OS capability
+    check times out or cannot authorize the URL (including URLs that cannot be
+    converted to NSURL).
 
     Without origin filtering, all HTTP(S) navigations and redirects in
     non-off-the-record profiles are checked when Extensible Enterprise SSO is
@@ -3521,13 +3550,17 @@ chromium-metrics-reviews@google.com.
     {Status}.
   </summary>
   <token key="Status">
+    <variant name="NotInMdmConfig"
+        summary="does not match any URL in the com.apple.extensiblesso MDM
+                 payload, so it was rejected before reaching the OS. Only
+                 recorded while origin filtering is enabled"/>
     <variant name="NotSupported" summary="is not supported by the OS"/>
     <variant name="Supported.Failure" summary="was unsuccessful"/>
     <variant name="Supported.Success" summary="was successful"/>
   </token>
 </histogram>
 
-<histogram name="Enterprise.ExtensionActorAttribution.Lookup.Download.Result2"
+<histogram name="Enterprise.ExtensionActorAttribution.Lookup.Download.Result3"
     enum="ExtensionDownloadAttributionSignal" expires_after="2027-11-10">
   <owner>mingyil@google.com</owner>
   <owner>haihan@google.com</owner>
@@ -3536,15 +3569,17 @@ chromium-metrics-reviews@google.com.
     The strongest signal identifying the extension behind a download, checked in
     order: the chrome.downloads API, a chrome-extension:// request initiator on
     a navigation (other than a reload or back/forward) or renderer-initiated
-    download, then an active extension actor on the originating tab. The
-    built-in PDF Viewer does not count as a request initiator. Recorded each
-    time Chrome looks up the extension behind a download for an enterprise
-    security event or a content analysis request, while the
-    kEnterpriseExtensionActorAttribution feature is enabled. The tab's actor is
-    read at lookup time, so it can differ from the actor when the download
-    started. A single download can be looked up more than once, and lookups are
-    recorded for every profile, including profiles where enterprise reporting is
-    off.
+    download, then the extension that was acting on the originating tab when a
+    navigation or renderer-initiated download was checked. A renderer-initiated
+    download is checked when it starts, and a navigation when its response
+    arrives. The built-in PDF Viewer does not count as a request initiator or
+    saved actor. Recorded each time Chrome looks up the extension behind a
+    download for an enterprise security event or a content analysis request,
+    while the kEnterpriseExtensionActorAttribution feature is enabled. A single
+    download can be looked up more than once, and lookups are recorded for every
+    profile, including profiles where enterprise reporting is off. The extension
+    acting on a tab is only saved in profiles that report security events or
+    check URLs in real time, so that signal is never recorded in other profiles.
   </summary>
 </histogram>
 
@@ -4222,6 +4257,43 @@ chromium-metrics-reviews@google.com.
     <variant name="Failure" summary="failed"/>
     <variant name="Success" summary="succeeded"/>
   </token>
+</histogram>
+
+<histogram name="Enterprise.NetworkNameCache.HasValueOnRead" enum="Boolean"
+    expires_after="2027-06-01">
+  <owner>ismaill@google.com</owner>
+  <owner>cbe-cep-eng@google.com</owner>
+  <summary>
+    Records whether NetworkNameCache::GetNetworkName() returned a non-empty
+    network name. Recorded on every read, including the initial read that starts
+    the first asynchronous refresh and reads while disconnected or refreshing.
+  </summary>
+</histogram>
+
+<histogram name="Enterprise.NetworkNameCache.QueryDuration" units="ms"
+    expires_after="2027-06-01">
+  <owner>ismaill@google.com</owner>
+  <owner>cbe-cep-eng@google.com</owner>
+  <summary>
+    Records how long the asynchronous network name query (net::GetWifiSSID())
+    took on the background thread. Recorded each time a background query
+    completes, including queries whose reply is later dropped due to a network
+    change. Uses a 3-minute upper bound to capture Windows 11 24H2+ WLAN API
+    timeouts.
+  </summary>
+</histogram>
+
+<histogram name="Enterprise.NetworkNameCache.QueryResult" enum="Boolean"
+    expires_after="2027-06-01">
+  <owner>ismaill@google.com</owner>
+  <owner>cbe-cep-eng@google.com</owner>
+  <summary>
+    Records whether the asynchronous network name query (net::GetWifiSSID())
+    returned a non-empty network name. Recorded each time a background query
+    completes, including queries whose reply is later dropped due to a network
+    change. Devices without an active Wi-Fi connection legitimately record
+    false.
+  </summary>
 </histogram>
 
 <histogram name="Enterprise.OidcEnrollment.Interception.Funnel"
@@ -5049,6 +5121,33 @@ chromium-metrics-reviews@google.com.
     credential fetch, and is therefore the denominator for
     Enterprise.SecureGateway.ProxyAuthCredentialFetchOutcome. A persistent gap
     between the two indicates fetches whose result was never delivered.
+  </summary>
+</histogram>
+
+<histogram name="Enterprise.SecureGateway.ProxyAuthChallengeResult"
+    enum="EnterpriseSecureGatewayProxyAuthChallengeResult"
+    expires_after="2027-11-01">
+  <owner>dmytriievd@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <summary>
+    Records what happens to a proxy authentication challenge that WebKit gives
+    to Chrome, once per challenge: whether it's for a Secure Gateway proxy, and
+    if so, whether WebKit gets credentials, or what happens to the challenge
+    without them. Picks up where
+    Enterprise.SecureGateway.ProxyAuthChallengeDecision and
+    Enterprise.SecureGateway.ProxyAuthCredentialFetchOutcome stop, as those
+    count an access token that the proxy rejects as a success. Recorded for
+    regular profiles on iOS 18.1+, when dynamic route fetching is enabled.
+
+    Credentials given for a challenge with a proposed credential, e.g. because
+    the proxy rejected the previous credentials, are recorded as
+    &quot;Credentials given again&quot;. The proxy challenges again each time it
+    rejects credentials, so one page load can record that bucket many times:
+    compare client counts rather than sample counts. Other results don't depend
+    on the proposed credential, as the proxy also challenges again after
+    accepting the credentials, to report a disguised error.
+
+    Only recorded on iOS.
   </summary>
 </histogram>
 
@@ -6042,7 +6141,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.UserRemoteCommand.Received"
-    enum="RemoteCommandReceivedStatus" expires_after="2026-11-01">
+    enum="RemoteCommandReceivedStatus" expires_after="2027-11-01">
   <owner>asumaneev@google.com</owner>
   <owner>chromeos-commercial-remote-management@google.com</owner>
   <summary>

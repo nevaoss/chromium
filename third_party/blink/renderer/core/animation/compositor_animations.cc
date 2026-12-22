@@ -40,9 +40,11 @@
 #include "cc/animation/keyframe_effect.h"
 #include "third_party/blink/public/platform/platform.h"
 #include "third_party/blink/renderer/core/animation/animation_effect.h"
+#include "third_party/blink/renderer/core/animation/compositing/specific_compositing_decision.h"
 #include "third_party/blink/renderer/core/animation/css/compositor_keyframe_color.h"
 #include "third_party/blink/renderer/core/animation/css/compositor_keyframe_double.h"
 #include "third_party/blink/renderer/core/animation/css/compositor_keyframe_filter_operations.h"
+#include "third_party/blink/renderer/core/animation/css/compositor_keyframe_invalid.h"
 #include "third_party/blink/renderer/core/animation/css/compositor_keyframe_transform.h"
 #include "third_party/blink/renderer/core/animation/css/compositor_keyframe_value.h"
 #include "third_party/blink/renderer/core/animation/element_animations.h"
@@ -51,6 +53,7 @@
 #include "third_party/blink/renderer/core/css/clip_path_paint_image_generator.h"
 #include "third_party/blink/renderer/core/css/properties/computed_style_utils.h"
 #include "third_party/blink/renderer/core/css/properties/longhands.h"
+#include "third_party/blink/renderer/core/css/resolver/cascade_filter.h"
 #include "third_party/blink/renderer/core/dom/dom_node_ids.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/frame/settings.h"
@@ -227,6 +230,19 @@ bool IsPartOfSVGResource(const LayoutObject& layout_object) {
 
 }  // namespace
 
+CompositorAnimations::FailureReasons
+CompositorAnimations::FromSpecificCompositingDecision(
+    SpecificCompositingDecision decision) {
+#define V(decision, disposition)                 \
+  case SpecificCompositingDecision::k##decision: \
+    return CompositorAnimations::k##disposition;
+  switch (decision) {
+    FOR_EACH_ADDITIONAL_COMPOSITING_REASON_WITH_DISPOSITION(V)
+  }
+#undef V
+  NOTREACHED();
+}
+
 CompositorElementIdNamespace
 CompositorAnimations::CompositorElementNamespaceForProperty(
     CSSPropertyID property) {
@@ -270,7 +286,10 @@ CompositorAnimations::CheckCanStartEffectOnCompositor(
     double animation_playback_rate) {
   if (state.specific_reasons) {
     state.specific_reasons->ResetDetails(
-        {SpecificCompositingDecision::kUnsupportedPropertyName});
+        {SpecificCompositingDecision::kUnsupportedPropertyName,
+         /* via CompositorKeyframeValue */
+         SpecificCompositingDecision::kUnsupportedCustomPropertyType,
+         SpecificCompositingDecision::kAnimatedVariableHasOtherReference});
   }
   const auto& keyframe_effect = To<KeyframeEffectModelBase>(effect);
 
@@ -308,7 +327,12 @@ CompositorAnimations::CheckCanStartEffectOnCompositor(
   const ElementAnimations* element_animations =
       target_element.GetElementAnimations();
   DCHECK(element_animations);
+  const CascadeFilter filter = target_element.GetCascadeFilter();
   for (const auto& property : properties) {
+    if (!filter.Accepts(property.GetCSSProperty())) {
+      DefaultToUnsupportedProperty(state, property);
+    }
+
     const std::optional<AnimatedSourceProperty> tracked =
         GetAnimatedSourceProperty(property.GetCSSProperty().PropertyID());
     if (tracked &&
@@ -399,6 +423,15 @@ CompositorAnimations::CheckCanStartEffectOnCompositor(
       }
 
       bool property_not_supported = false;
+      const CompositorKeyframeValue* keyframe_value =
+          keyframe->GetCompositorKeyframeValue();
+
+      // Forward any conversion failures to the decision state.
+      if (keyframe_value && !keyframe_value->IsValid()) {
+        To<CompositorKeyframeInvalid>(keyframe_value)
+            ->AddToDecisionState(state);
+        continue;
+      }
 
       // FIXME: Determine candidacy based on the CSSValue instead of a snapshot
       // CompositorKeyframeValue.
@@ -411,9 +444,8 @@ CompositorAnimations::CheckCanStartEffectOnCompositor(
         case CSSPropertyID::kTransform:
           break;
         case CSSPropertyID::kFilter:
-          if (keyframe->GetCompositorKeyframeValue() &&
-              To<CompositorKeyframeFilterOperations>(
-                  keyframe->GetCompositorKeyframeValue())
+          if (keyframe_value &&
+              To<CompositorKeyframeFilterOperations>(keyframe_value)
                   ->Operations()
                   .HasFilterThatMovesPixels()) {
             state.disposition |= kFilterRelatedPropertyMayMovePixels;
@@ -437,10 +469,9 @@ CompositorAnimations::CheckCanStartEffectOnCompositor(
           // basis.
           break;
         case CSSPropertyID::kVariable: {
-          // Custom properties are supported only for certain property types,
-          // and only when a paint worklet is registered for that property.
-          const CompositorKeyframeValue* keyframe_value =
-              keyframe->GetCompositorKeyframeValue();
+          // Custom properties are supported only if there is a paint worklet
+          // registered for that property, and if the keyframe values are all of
+          // the same supported type.
           if (keyframe_value) {
             DCHECK(keyframe_value->IsDouble() || keyframe_value->IsColor());
             // If a custom property is not used by CSS Paint, then we should not

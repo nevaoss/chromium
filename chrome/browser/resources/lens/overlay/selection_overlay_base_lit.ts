@@ -3,7 +3,7 @@
 // found in the LICENSE file.
 
 import {I18nMixinLit} from '//resources/cr_elements/i18n_mixin_lit.js';
-import {assert} from '//resources/js/assert.js';
+import {assert, assertNotReachedCase} from '//resources/js/assert.js';
 import {EventTracker} from '//resources/js/event_tracker.js';
 import {loadTimeData} from '//resources/js/load_time_data.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -160,6 +160,10 @@ export abstract class SelectionOverlayBaseLitElement extends
   private updateCursorPositionRequestId?: number;
   private onPointerMoveRequestId?: number;
   private handleResizeRequestId?: number;
+  // Pointer ID of the active gesture so secondary touches or concurrent
+  // pointer types (e.g. palm touch during pen drag) cannot corrupt or cancel
+  // the in-flight gesture.
+  private activePointerId: number|null = null;
 
   getSelectionElementColor(): string {
     return '#EEF0F9';
@@ -240,9 +244,11 @@ export abstract class SelectionOverlayBaseLitElement extends
             case CursorType.TEXT:
               this.setCursorToText();
               break;
-            default:
+            case CursorType.DEFAULT:
               this.resetCursor();
               break;
+            default:
+              assertNotReachedCase(e.detail.cursor);
           }
         });
     this.eventTracker_.add(document, 'darken-extra-scrim-opacity', () => {
@@ -276,6 +282,8 @@ export abstract class SelectionOverlayBaseLitElement extends
 
   override disconnectedCallback() {
     super.disconnectedCallback();
+    this.cancelPendingDragAnimationFrame();
+    this.activePointerId = null;
     this.resizeObserver.unobserve(this);
     this.eventTracker_.removeAll();
     this.listenerIds.forEach(id => assert(this.baseHandler.removeListener(id)));
@@ -330,6 +338,8 @@ export abstract class SelectionOverlayBaseLitElement extends
   }
 
   private removeDragListeners() {
+    this.cancelPendingDragAnimationFrame();
+    this.activePointerId = null;
     this.eventTracker_.remove(document, 'pointerup');
     this.eventTracker_.remove(document, 'pointermove');
     this.eventTracker_.remove(document, 'pointercancel');
@@ -486,6 +496,7 @@ export abstract class SelectionOverlayBaseLitElement extends
       return;
     }
 
+    this.activePointerId = event.pointerId;
     this.addDragListeners();
 
     this.currentGesture = {
@@ -494,6 +505,7 @@ export abstract class SelectionOverlayBaseLitElement extends
       startY: event.clientY,
       clientX: event.clientX,
       clientY: event.clientY,
+      pointerType: event.pointerType,
     };
 
     this.pointerDownHandled();
@@ -512,7 +524,7 @@ export abstract class SelectionOverlayBaseLitElement extends
   }
 
   protected onPointerUp = (event: PointerEvent) => {
-    if (!this.currentGesture) {
+    if (!this.currentGesture || event.pointerId !== this.activePointerId) {
       return;
     }
     this.updateGestureCoordinates(event);
@@ -540,7 +552,7 @@ export abstract class SelectionOverlayBaseLitElement extends
   };
 
   protected onPointerMove = (event: PointerEvent) => {
-    if (!this.currentGesture) {
+    if (!this.currentGesture || event.pointerId !== this.activePointerId) {
       return;
     }
     this.updateGestureCoordinates(event);
@@ -578,10 +590,14 @@ export abstract class SelectionOverlayBaseLitElement extends
   private cancelPendingDragAnimationFrame() {
     if (this.onPointerMoveRequestId) {
       cancelAnimationFrame(this.onPointerMoveRequestId);
+      this.onPointerMoveRequestId = undefined;
     }
   }
 
-  protected onPointerCancel = () => {
+  protected onPointerCancel = (event: PointerEvent) => {
+    if (event.pointerId !== this.activePointerId) {
+      return;
+    }
     // Pointer cancelled, so cancel any pending gestures.
     this.handleGestureCancel();
 
@@ -614,7 +630,8 @@ export abstract class SelectionOverlayBaseLitElement extends
         // should return true if its handling the gesture, and
         // draggingRespondent should be updated. Currently used to trigger the
         // fade in of the darkened scrim.
-        this.selectionElements.regionSelectionLayer.handleGestureStart();
+        this.selectionElements.regionSelectionLayer.handleGestureStart(
+            this.currentGesture);
       }
     }
   }
@@ -782,7 +799,7 @@ export abstract class SelectionOverlayBaseLitElement extends
 
   // Returns if the given PointerEvent should be ignored.
   protected shouldIgnoreEvent(event: PointerEvent) {
-    if (this.isClosing) {
+    if (this.isClosing || this.activePointerId !== null) {
       return true;
     }
     // Ignore multi touch events and non-left/right click events.

@@ -7,6 +7,7 @@ source_set("eg2_tests") {
   testonly = true
   sources = [ "payments_suggestion_bottom_sheet_egtest.mm" ]
   deps = [
+    "//base/i18n:language_tag",
     "//components/autofill/core/browser:test_support",
     "//components/autofill/ios/common",
     "//components/strings",
@@ -17,6 +18,7 @@ source_set("eg2_tests") {
     "//ios/chrome/browser/autofill/manual_fill/test:eg_test_support+eg2",
     "//ios/chrome/browser/autofill/model:features",
     "//ios/chrome/browser/autofill/payments/coordinator:exit_reason",
+    "//ios/chrome/browser/autofill/payments/ui:constants",
     "//ios/chrome/browser/autofill/test:eg_test_support+eg2",
     "//ios/chrome/browser/autofill/ui_bundled:autofill_ui_constants",
     "//ios/chrome/browser/device_reauth/test:eg_test_support+eg2",

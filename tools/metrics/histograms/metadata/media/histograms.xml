@@ -182,6 +182,11 @@ chromium-metrics-reviews@google.com.
   <variant name=".Reject" summary="reject"/>
 </variants>
 
+<variants name="SCContentSharingPickerType">
+  <variant name="Screen" summary="screen-sharing"/>
+  <variant name="Window" summary="window-sharing"/>
+</variants>
+
 <variants name="VideoCaptureDeviceEnumerationMode">
   <variant name=".DevicesOnly"
       summary="video capture device-only enumerations (Windows only, without
@@ -4100,6 +4105,26 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Media.DocumentPictureInPicture.CreateResult"
+    enum="DocumentPipCreateResult" expires_after="2027-11-13">
+  <owner>steimel@chromium.org</owner>
+  <owner>tluk@chromium.org</owner>
+  <owner>jiayuchen@microsoft.com</owner>
+  <owner>media-dev-uma@chromium.org</owner>
+  <summary>
+    Records Attempt once per document picture-in-picture request reaching
+    PiP-specific browser-navigation validation, then at most one additional
+    sample for success or explicit rejection. When several validation checks
+    would fail, only the first rejection is recorded. Success means successful
+    compositor presentation feedback was observed for the window. Closing before
+    presentation is not recorded as a failure. Canceled or pending requests and
+    process crashes may leave an Attempt sample without an outcome. Use the
+    Attempt bucket, not the histogram's total count, as the request count.
+    Excludes earlier renderer and common navigation rejections, including
+    profile shutdown. Recorded on desktop platforms only.
+  </summary>
+</histogram>
+
 <histogram name="Media.DocumentPictureInPicture.RequestedInitialHeight"
     units="px" expires_after="2026-12-16">
   <owner>steimel@chromium.org</owner>
@@ -5184,7 +5209,9 @@ chromium-metrics-reviews@google.com.
   <summary>
     The status of the CDM capability query. This can be used to inspect the
     reason when no capability reported. Reported at most once per browser
-    session per key system when EME query is triggered by a website.
+    session when an EME query for {KeySystem} is triggered by a website. Before
+    M159, it was reported for all key systems on the first EME query for any key
+    system.
   </summary>
   <token key="KeySystem" variants="KeySystemForHardwareSecureOnly"/>
 </histogram>
@@ -5195,7 +5222,9 @@ chromium-metrics-reviews@google.com.
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
     The CdmInfo::Status of {KeySystem} hardware secure CDM capability. Reported
-    at most once per browser session when EME query is triggered by a website.
+    at most once per browser session when an EME query for {KeySystem} is
+    triggered by a website. Before M159, it was reported for all key systems on
+    the first EME query for any key system.
   </summary>
   <token key="KeySystem" variants="KeySystemForHardwareSecureOnly"/>
 </histogram>
@@ -5205,10 +5234,11 @@ chromium-metrics-reviews@google.com.
   <owner>xhwang@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
-    When hardware secure decryption is enabled, whether {KeySystem} hardware
-    secure decryption is actually supported by the platform (device). Reported
-    at most once per browser session when EME query is triggered by a website,
-    and when {KeySystem} hardware secure CDM was registered.
+    When {KeySystem} hardware secure CdmInfo::Status is kEnabled, whether
+    {KeySystem} hardware secure decryption is supported by the platform
+    (device). Reported at most once per browser session when an EME query for
+    {KeySystem} is triggered by a website. Before M159, it was reported for all
+    key systems on the first EME query for any key system.
   </summary>
   <token key="KeySystem" variants="KeySystemForHardwareSecureOnly"/>
 </histogram>
@@ -5218,10 +5248,11 @@ chromium-metrics-reviews@google.com.
   <owner>xhwang@chromium.org</owner>
   <owner>media-dev-uma@chromium.org</owner>
   <summary>
-    When hardware secure decryption is enabled and supported by {KeySystem},
+    When {KeySystem} hardware secure decryption is enabled and supported,
     whether {VideoCodec} video codec is supported by the platform (device).
-    Reported at most once per browser session when EME query is triggered by a
-    website, and when {KeySystem} hardware secure CDM was registered.
+    Reported at most once per browser session when an EME query for {KeySystem}
+    is triggered by a website. Before M159, it was reported for all key systems
+    on the first EME query for any key system.
   </summary>
   <token key="KeySystem" variants="KeySystemForHardwareSecureOnly"/>
   <token key="VideoCodec" variants="VideoCodec"/>
@@ -6568,7 +6599,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Media.MediaRecorder.Codec.{Query}.{Result}"
-    enum="MediaRecorderVideoCodec" expires_after="2026-11-29">
+    enum="MediaRecorderVideoCodec" expires_after="2027-06-01">
   <owner>handellm@google.com</owner>
   <owner>guidou@google.com</owner>
   <summary>
@@ -6585,20 +6616,6 @@ chromium-metrics-reviews@google.com.
     <variant name="Supported" summary="supported"/>
     <variant name="Unsupported" summary="unsupported"/>
   </token>
-</histogram>
-
-<histogram name="Media.MediaRecorder.TrackTransformationChangeCount"
-    units="count" expires_after="2025-06-08">
-  <owner>handellm@google.com</owner>
-  <owner>guidou@chromium.org</owner>
-  <summary>
-    The number of transformation changes received on a recorded video track.
-    Recorded when a MediaRecorder has stopped recording. 0 means there were no
-    frames delivered to the recorder. 1 means the first frame did or did not
-    have transformation information attached, and no subsequent changes in
-    transformation beyond the first frame. N means there were N-1 changes in
-    transformation after the initial received frame.
-  </summary>
 </histogram>
 
 <histogram name="Media.MediaStreamManager.DesktopVideoDeviceUpdate4"
@@ -7272,6 +7289,22 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Media.PipelineStatus.SRC.{DemuxerType}" enum="PipelineStatus"
+    expires_after="2027-08-01">
+  <owner>jophba@chromium.org</owner>
+  <owner>media-dev-uma@chromium.org</owner>
+  <summary>
+    Final pipeline status for progressive src= playbacks (excluding MSE, HLS,
+    and MediaStreams) that used {DemuxerType}. Recorded once when
+    MediaMetricsProvider is destroyed at the end of a media player's lifecycle,
+    including playbacks that failed before tracks were discovered.
+  </summary>
+  <token key="DemuxerType">
+    <variant name="FFmpegDemuxer" summary="FFmpegDemuxer"/>
+    <variant name="SymphoniaDemuxer" summary="SymphoniaDemuxer"/>
+  </token>
+</histogram>
+
 <histogram name="Media.PipelineStatus.Start" enum="PipelineStatus"
     expires_after="2027-09-22">
   <owner>xhwang@chromium.org</owner>
@@ -7872,6 +7905,43 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram
+    name="Media.ScreenCaptureKit.SCContentSharingPicker.RequestOutcome.{PickerType}"
+    enum="SCContentSharingPickerRequestOutcome" expires_after="2027-11-01">
+  <owner>tovep@chromium.org</owner>
+  <owner>kron@chromium.org</owner>
+  <owner>webrtc-video@google.com</owner>
+  <summary>
+    Records the mutually-exclusive terminal outcome of each macOS
+    SCContentSharingPicker {PickerType} request initiated via
+    NativeScreenCapturePickerMac::Open(). Emitted once per Open() call, either
+    immediately if rejected because another picker request is already pending,
+    when the first OS observer response arrives, or when the pending request is
+    terminated before any OS response (via Close(), screen lock, or picker
+    destruction).
+  </summary>
+  <token key="PickerType" variants="SCContentSharingPickerType"/>
+</histogram>
+
+<histogram
+    name="Media.ScreenCaptureKit.SCContentSharingPicker.RequestTracking.{PickerType}"
+    enum="SCContentSharingPickerRequestTracking" expires_after="2027-11-01">
+  <owner>tovep@chromium.org</owner>
+  <owner>kron@chromium.org</owner>
+  <owner>webrtc-video@google.com</owner>
+  <summary>
+    Tracks each macOS SCContentSharingPicker {PickerType} attempt from
+    NativeScreenCapturePickerMac::Open() so lost attempts can be measured within
+    a single histogram. Emits Opened on entry to Open() (before checking whether
+    another request is already pending) and emits OutcomeRecorded whenever any
+    terminal bucket in the corresponding RequestOutcome histogram is recorded.
+    Comparing Opened against OutcomeRecorded reveals attempts that never
+    recorded an outcome (for example, due to browser crash, force quit, shutdown
+    after the UI loop exits, or a caller never invoking Close()).
+  </summary>
+  <token key="PickerType" variants="SCContentSharingPickerType"/>
+</histogram>
+
 <histogram name="Media.ScreenCaptureKit.SCContentSharingPicker.SessionEvent"
     enum="ScreenCaptureKitSCContentSharingPickerSessionEvent"
     expires_after="2027-01-04">
@@ -7895,6 +7965,35 @@ chromium-metrics-reviews@google.com.
     Records when the macOS native sharing picker triggers a stop_audio_callback
     and when application audio capture is actually stopped.
   </summary>
+</histogram>
+
+<histogram
+    name="Media.ScreenCaptureKit.SCContentSharingPicker.TimeToOutcome.{PickerType}.{Outcome}"
+    units="ms" expires_after="2027-11-01">
+  <owner>tovep@chromium.org</owner>
+  <owner>kron@chromium.org</owner>
+  <owner>webrtc-video@google.com</owner>
+  <summary>
+    Records the elapsed duration from opening the macOS SCContentSharingPicker
+    for a {PickerType} request until it reaches the {Outcome} state. For
+    RejectedAlreadyPending, records how long the already-pending picker request
+    has been waiting when the new Open() call is rejected.
+  </summary>
+  <token key="PickerType" variants="SCContentSharingPickerType"/>
+<!-- LINT.IfChange(SCContentSharingPickerRequestOutcomeSuffix) -->
+
+  <token key="Outcome">
+    <variant name="CancelledByUser" summary="CancelledByUser"/>
+    <variant name="ClosedBeforeResponse" summary="ClosedBeforeResponse"/>
+    <variant name="DestroyedBeforeResponse" summary="DestroyedBeforeResponse"/>
+    <variant name="FailedWithError" summary="FailedWithError"/>
+    <variant name="RejectedAlreadyPending" summary="RejectedAlreadyPending"/>
+    <variant name="ScreenLockedBeforeResponse"
+        summary="ScreenLockedBeforeResponse"/>
+    <variant name="Selected" summary="Selected"/>
+  </token>
+<!-- LINT.ThenChange(//content/browser/media/capture/native_screen_capture_picker_mac.mm:SCContentSharingPickerRequestOutcomeSuffix) -->
+
 </histogram>
 
 <histogram name="Media.ScreenCaptureKit.SCContentSharingPicker2"
@@ -9710,6 +9809,7 @@ chromium-metrics-reviews@google.com.
     <variant name="VaapiVideoDecodeAccelerator" summary=""/>
     <variant name="VaapiVideoDecodeAccelerator.Vpp" summary=""/>
     <variant name="VaapiVideoDecoder" summary=""/>
+    <variant name="VaapiVideoDecoder.Vpp" summary=""/>
     <variant name="VaapiVideoEncodeAccelerator" summary=""/>
     <variant name="VaapiVideoEncodeAccelerator.Vpp" summary=""/>
   </token>

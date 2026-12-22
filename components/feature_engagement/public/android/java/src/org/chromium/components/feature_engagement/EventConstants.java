@@ -154,9 +154,6 @@ public final class EventConstants {
     /** The pinned homepage tile in MV tiles was clicked. */
     public static final String HOMEPAGE_TILE_CLICKED = "homepage_tile_clicked";
 
-    /** User has tapped on Identity Disc. */
-    public static final String IDENTITY_DISC_USED = "identity_disc_used";
-
     /** The user tapped the Incognito indicator. */
     public static final String INCOGNITO_INDICATOR_CLOSE_ALL_WINDOWS_USED =
             "incognito_indicator_close_all_windows_used";
@@ -174,9 +171,6 @@ public final class EventConstants {
     /** The keyboard accessory was used to fill account name and email data into a form. */
     public static final String KEYBOARD_ACCESSORY_ACCOUNT_NAME_EMAIL_AUTOFILLED =
             "account_name_email_create_suggestion_feature_used";
-
-    /** The keyboard accessory At Memory feature was used. */
-    public static final String KEYBOARD_ACCESSORY_AT_MEMORY_USED = "autofill_at_memory_iph_used";
 
     /** The keyboard accessory Autofill AI SPII disclaimer was used. */
     public static final String KEYBOARD_ACCESSORY_AUTOFILL_AI_SPII_DISCLAIMER_USED =

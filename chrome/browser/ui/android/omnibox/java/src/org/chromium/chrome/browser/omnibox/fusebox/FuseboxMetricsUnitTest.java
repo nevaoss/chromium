@@ -194,6 +194,18 @@ public class FuseboxMetricsUnitTest {
     }
 
     @Test
+    public void testRecordTabPickerTabsAttached() {
+        int attachedCount = 2;
+        var histogramWatcher =
+                HistogramWatcher.newSingleRecordWatcher(
+                        FuseboxMetrics.TAB_PICKER_TABS_ATTACHED_HISTOGRAM, attachedCount);
+
+        FuseboxMetrics.recordTabPickerTabsAttached(attachedCount);
+
+        histogramWatcher.assertExpected();
+    }
+
+    @Test
     public void testNotifyAttachmentLabelFallback() {
         HistogramWatcher histogramWatcher =
                 HistogramWatcher.newSingleRecordWatcher(
@@ -935,7 +947,6 @@ public class FuseboxMetricsUnitTest {
     }
 
     private static FuseboxAttachment createAttachment(@FuseboxAttachmentButtonType int buttonType) {
-        return FuseboxAttachment.forFile(
-                /* thumbnail= */ null, "title", "text/plain", new byte[0], 0L, buttonType);
+        return FuseboxAttachment.forFile("title", "text/plain", new byte[0], 0L, buttonType);
     }
 }

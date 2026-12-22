@@ -99,6 +99,7 @@ class MockBrowsingHistoryService : public BrowsingHistoryService {
               GetSyncedDevicesForFiltering,
               (),
               (const, override));
+  MOCK_METHOD(void, RetryPendingWebHistoryNow, (), (override));
 };
 
 namespace {
@@ -460,6 +461,11 @@ TEST_F(BrowsingHistoryHandlerTest, IncludeActorVisits) {
 
   MockHistoryServiceCall(query, options);
   RunQueryHistory("test");
+}
+
+TEST_F(BrowsingHistoryHandlerTest, RetryPendingWebHistoryNow) {
+  EXPECT_CALL(*handler()->mock_service(), RetryPendingWebHistoryNow()).Times(1);
+  handler()->RetryPendingWebHistoryNow();
 }
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -1479,6 +1485,8 @@ class BrowsingHistoryHandlerChatLinkoutTest
     scoped_glic_bypass_.emplace();
     tabs::TabLookupFromWebContents::CreateForWebContents(web_contents(),
                                                          &mock_tab_);
+    // `GlicLinkoutHandler` refuses tabs of other profiles.
+    ON_CALL(mock_tab_, GetProfile()).WillByDefault(testing::Return(profile()));
     // Records the arguments of every `Invoke()` call in `captured_invokes_`.
     ON_CALL(*mock_glic_service(), Invoke(_))
         .WillByDefault([this](glic::GlicInvokeOptions options) {

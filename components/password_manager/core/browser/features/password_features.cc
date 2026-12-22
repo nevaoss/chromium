@@ -124,6 +124,8 @@ BASE_FEATURE(kMarkAllCredentialsAsLeaked, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kOtpPhishGuard, base::FEATURE_ENABLED_BY_DEFAULT);
 
+BASE_FEATURE(kPasswordBlockInsecureContent, base::FEATURE_ENABLED_BY_DEFAULT);
+
 BASE_FEATURE(kPasswordBlockOpaqueOrigins, base::FEATURE_ENABLED_BY_DEFAULT);
 
 #if BUILDFLAG(IS_ANDROID)
@@ -243,5 +245,7 @@ BASE_FEATURE(kTriggerPasswordResyncWhenUndecryptablePasswordsDetected,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kUseProcessBoundPasswordString, base::FEATURE_DISABLED_BY_DEFAULT);
+
+BASE_FEATURE(kUseRustCsvPasswordParser, base::FEATURE_DISABLED_BY_DEFAULT);
 
 }  // namespace password_manager::features

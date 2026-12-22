@@ -10,6 +10,7 @@
 #include <optional>
 
 #include "base/feature_list.h"
+#include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/memory/ptr_util.h"
 #include "base/no_destructor.h"
@@ -57,9 +58,9 @@
 #include "chrome/browser/image_fetcher/image_fetcher_service_factory.h"
 #include "chrome/browser/indigo/indigo_cue_target.h"
 #include "chrome/browser/indigo/indigo_page_action_controller.h"
+#include "chrome/browser/lens/google_search_prompt_endpoint.h"
 #include "chrome/browser/lens/lens_suggestion_tool.h"
 #include "chrome/browser/loader/from_gws_navigation_and_keep_alive_request_observer.h"
-#include "chrome/browser/login_detection/login_detection_tab_helper.h"
 #include "chrome/browser/lookalikes/safety_tip_web_contents_observer.h"
 #include "chrome/browser/media/media_engagement_service.h"
 #include "chrome/browser/metrics/variations/google_groups_manager_factory.h"
@@ -207,6 +208,7 @@
 #include "components/history/core/browser/top_sites.h"
 #include "components/infobars/content/content_infobar_manager.h"
 #include "components/javascript_dialogs/tab_modal_dialog_manager.h"
+#include "components/login_detection/login_detection_tab_helper.h"
 #include "components/multistep_filter/core/features.h"
 #include "components/payments/content/web_payments_observer.h"
 #include "components/payments/core/features.h"
@@ -726,6 +728,11 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
       glic_selection_overlay_controller_ =
           GetUserDataFactory().CreateInstance<glic::SelectionOverlayController>(
               tab, &tab, profile->GetPrefs());
+      if (glic_selection_overlay_controller_ &&
+          base::FeatureList::IsEnabled(lens::kSmartSelectionGoogleSearch)) {
+        glic_selection_overlay_controller_->RegisterPromptEndpoint(
+            std::make_unique<lens::GoogleSearchPromptEndpoint>());
+      }
       if (base::FeatureList::IsEnabled(features::kGlicWarmOnGeminiWeb)) {
         glic_gemini_web_warming_observer_ =
             std::make_unique<glic::GlicGeminiWebWarmingObserver>(&tab);
@@ -1470,7 +1477,9 @@ void TabFeatures::Init(TabInterface& tab, Profile* profile) {
   HttpsOnlyModeTabHelper::CreateForWebContents(tab.GetContents());
 
   login_detection::LoginDetectionTabHelper::MaybeCreateForWebContents(
-      tab.GetContents());
+      tab.GetContents(),
+      base::BindRepeating(
+          &ChromePasswordManagerClient::NotifyNonFedCmFederatedLogin));
 
   if (!profile->IsOffTheRecord()) {
     HistoryClustersTabHelper::CreateForWebContents(
@@ -2151,7 +2160,9 @@ void TabFeatures::WillDiscardContents(tabs::TabInterface* tab,
   HttpsOnlyModeTabHelper::CreateForWebContents(new_contents);
 
   login_detection::LoginDetectionTabHelper::MaybeCreateForWebContents(
-      new_contents);
+      new_contents,
+      base::BindRepeating(
+          &ChromePasswordManagerClient::NotifyNonFedCmFederatedLogin));
 
   if (!profile->IsOffTheRecord()) {
     HistoryClustersTabHelper::CreateForWebContents(

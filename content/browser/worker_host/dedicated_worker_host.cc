@@ -528,8 +528,7 @@ void DedicatedWorkerHost::DidStartScriptLoad(
         worker_process_host_->GetDeprecatedID(), result->final_response_url);
   }
   if (!ChildProcessSecurityPolicyImpl::GetInstance()->CanCommitURL(
-          worker_process_host_->GetDeprecatedID(),
-          result->final_response_url)) {
+          worker_process_host_->GetID(), result->final_response_url)) {
     ScriptLoadStartFailed(network::URLLoaderCompletionStatus(net::ERR_ABORTED));
     return;
   }
@@ -842,6 +841,9 @@ DedicatedWorkerHost::CreateNetworkFactoryForSubresources(
   // Worker subresources are not outermost-main-frame requests even when their
   // creator frame is outermost.
   factory_params->is_outermost_main_frame = false;
+  // The DevTools target of this worker owns the network conditions that
+  // DevTools emulates for the worker's requests.
+  factory_params->devtools_throttling_profile_id = GetToken().value();
   if (is_opaque_worker) {
     factory_params->require_cross_site_request_for_cookies = true;
     if (policy_container_host_ &&
@@ -1031,14 +1033,9 @@ void DedicatedWorkerHost::CreateWebTransportConnector(
     receiver.ResetWithReason(0, "The worker script has not loaded yet.");
     return;
   }
-  base::UnguessableToken devtools_token;
-  if (const auto* parent_worker_token =
-          std::get_if<blink::DedicatedWorkerToken>(&creator_)) {
-    devtools_token = parent_worker_token->value();
-  } else {
-    devtools_token =
-        ancestor_render_frame_host->GetLocalRoot()->GetDevToolsFrameToken();
-  }
+  // The DevTools target of this worker owns the network conditions of
+  // its requests, as for the subresource factory of the worker.
+  const base::UnguessableToken devtools_token = GetToken().value();
   mojo::MakeSelfOwnedReceiver(
       std::make_unique<WebTransportConnectorImpl>(
           worker_process_host_->GetDeprecatedID(),

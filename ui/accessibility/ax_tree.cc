@@ -1280,6 +1280,21 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
     }
   }
 
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+  if (update_state.should_clear_extra_announcement_nodes &&
+      extra_announcement_nodes_) {
+    // Notify observers and record both generated IDs for deletion before
+    // OnAtomicUpdateStarting so platform wrappers are erased before reset.
+    AXNode& assertive_node = extra_announcement_nodes_->AssertiveNode();
+    AXNode& polite_node = extra_announcement_nodes_->PoliteNode();
+    observers_.Notify(&AXTreeObserver::OnNodeWillBeDeleted, this,
+                      &assertive_node);
+    observers_.Notify(&AXTreeObserver::OnNodeWillBeDeleted, this, &polite_node);
+    update_state.deleting_node_ids.insert(assertive_node.id());
+    update_state.deleting_node_ids.insert(polite_node.id());
+  }
+#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+
   // Notify observers of nodes that are about to change their ignored state or
   // their data. This must be done before applying any updates to the tree. This
   // is iterating in reverse order so that we only notify once per node id, and
@@ -1357,6 +1372,15 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
   {
     ScopedTreeUpdateInProgressStateSetter tree_update_in_progress(*this);
 
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+    // Reset extra announcement nodes before node_id_to_clear or UpdateNode can
+    // free the previous root, keeping their parent pointers valid throughout.
+    if (update_state.should_clear_extra_announcement_nodes &&
+        extra_announcement_nodes_) {
+      extra_announcement_nodes_.reset();
+    }
+#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+
     // Update the tree data. Do not call `UpdateDataForTesting` since this
     // method should be used only for testing, but importantly, we want to defer
     // the `OnTreeDataChanged` event until after the tree has finished updating.
@@ -1371,16 +1395,7 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
     // ID of the new root.
     bool root_updated = false;
     if (update.node_id_to_clear != kInvalidAXNodeID) {
-      // If the incoming tree was initialized with a root with an id != 1, the
-      // update won't match the tree created by CreateEmptyDocument In this
-      // case, the update won't be able to set the right node_id_to_clear.
-      // If node_id_to_clear was set and the update's root_id doesn't match the
-      // old_root_id, we assume that the update meant to replace the root.
-      int node_id_to_clear = update.node_id_to_clear;
-      if (!GetFromId(node_id_to_clear) && update.root_id == node_id_to_clear &&
-          update.root_id != old_root_id && root_) {
-        node_id_to_clear = old_root_id;
-      }
+      AXNodeID node_id_to_clear = GetNodeIdToClear(update);
       if (AXNode* cleared_node = GetFromId(node_id_to_clear)) {
         CHECK(root_, base::NotFatalUntil::M163);
         if (cleared_node == root_) {
@@ -1547,7 +1562,6 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
         }
       }
     }
-
   }  // tree_update_in_progress.
 
   if (!update_state.node_data_changed_ids.empty()) {
@@ -1616,12 +1630,6 @@ bool AXTree::Unserialize(const AXTreeUpdate& update) {
 
   observers_.Notify(&AXTreeObserver::OnAtomicUpdateFinished, this,
                     root_->id() != old_root_id, changes);
-
-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
-  if (update_state.should_clear_extra_announcement_nodes) {
-    ClearExtraAnnouncementNodes();
-  }
-#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
 
 #if AX_FAIL_FAST_BUILD()
   CheckTreeConsistency(update);
@@ -1708,12 +1716,12 @@ AXNode* AXTree::CreateNode(AXNode* parent,
   // may not be notified of changes.
   SANITIZER_CHECK(id != kInvalidAXNodeID);
   CHECK(!GetFromId(id), base::NotFatalUntil::M163);
-  CHECK_GT(update_state->GetPendingCreateNodeCount(id), 0,
-           base::NotFatalUntil::M163);
-  CHECK(update_state->InvalidatesUnignoredCachedValues(id),
-        base::NotFatalUntil::M163);
-  CHECK(!parent || update_state->InvalidatesUnignoredCachedValues(parent->id()),
-        base::NotFatalUntil::M163);
+  // TODO(crbug.com/586428406): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK_GT(update_state->GetPendingCreateNodeCount(id), 0);
+  DCHECK(update_state->InvalidatesUnignoredCachedValues(id));
+  DCHECK(!parent ||
+         update_state->InvalidatesUnignoredCachedValues(parent->id()));
   update_state->DecrementPendingCreateNodeCount(id);
   update_state->new_node_ids.insert(id);
   // If this node is the root, use the given index_in_parent as the unignored
@@ -1754,7 +1762,8 @@ bool AXTree::ComputePendingChanges(const AXTreeUpdate& update,
   // Otherwise if the root is being replaced, update.root_id should hold the ID
   // of the new root.
   if (update.node_id_to_clear != kInvalidAXNodeID) {
-    if (AXNode* cleared_node = GetFromId(update.node_id_to_clear)) {
+    AXNodeID node_id_to_clear = GetNodeIdToClear(update);
+    if (AXNode* cleared_node = GetFromId(node_id_to_clear)) {
       CHECK(root_, base::NotFatalUntil::M163);
       if (cleared_node == root_ &&
           update.root_id != update_state->pending_root_id) {
@@ -1786,11 +1795,19 @@ bool AXTree::ComputePendingChanges(const AXTreeUpdate& update,
   // Populate |update_state| with all of the changes that will be performed
   // on the tree during the update.
   int number_of_inline_textboxes = 0;
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+  bool root_in_update = false;
+#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
   for (const AXNodeData& new_data : update_state->pending_tree_update->nodes) {
     if (new_data.id == kInvalidAXNodeID) {
       RecordError(*update_state, "Node ID is invalid.");
       return false;
     }
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+    if (root_ && new_data.id == root_->id()) {
+      root_in_update = true;
+    }
+#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
     bool is_new_root =
         update_state->root_will_be_created && new_data.id == update.root_id;
     if (!ComputePendingChangesToNode(new_data, is_new_root, update_state)) {
@@ -1803,6 +1820,23 @@ bool AXTree::ComputePendingChanges(const AXTreeUpdate& update,
     }
   }
 
+  if (!update_state->pending_root_id) {
+    ACCESSIBILITY_TREE_UNSERIALIZE_ERROR_HISTOGRAM(
+        AXTreeUnserializeError::kNoRoot);
+    RecordError(*update_state, "Tree has no root.", false);
+    update_state->pending_update_status = AXTreePendingStructureStatus::kFailed;
+    return false;
+  }
+
+  if (update_state->root_will_be_created &&
+      *update_state->pending_root_id != update.root_id) {
+    ACCESSIBILITY_TREE_UNSERIALIZE_ERROR_HISTOGRAM(
+        AXTreeUnserializeError::kNoRoot);
+    RecordError(*update_state, "Update did not include new root.", false);
+    update_state->pending_update_status = AXTreePendingStructureStatus::kFailed;
+    return false;
+  }
+
   // Track the number of inline text boxes for each AXTreeUpdate.
   base::UmaHistogramBoolean("Accessibility.InlineTextBoxes.PresentInUpdate",
                             number_of_inline_textboxes > 0);
@@ -1813,7 +1847,35 @@ bool AXTree::ComputePendingChanges(const AXTreeUpdate& update,
   }
 
   update_state->pending_update_status = AXTreePendingStructureStatus::kComplete;
+
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+  // Compute after pending_update_status is kComplete because
+  // GetPendingDestroyNodeCount() checks that pending structure analysis ended.
+  // Latch unconditionally so extra announcement nodes created during
+  // pre-mutation observer callbacks are still cleared before the old root is
+  // freed.
+  if (!root_ || update_state->root_will_be_created || root_in_update ||
+      update_state->GetPendingDestroyNodeCount(root_->id()) > 0) {
+    update_state->should_clear_extra_announcement_nodes = true;
+  }
+#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+
   return true;
+}
+
+AXNodeID AXTree::GetNodeIdToClear(const AXTreeUpdate& update) const {
+  // If the incoming tree was initialized with a root with an ID !=
+  // `kInitialEmptyDocumentRootNodeID`, the update won't match the tree created
+  // by `BrowserAccessibilityManager::GetEmptyDocument`. In this case, the
+  // update won't be able to set the right `node_id_to_clear`. If
+  // `node_id_to_clear` was set and the update's `root_id` doesn't match the
+  // old root ID, we assume that the update meant to replace the root.
+  AXNodeID node_id_to_clear = update.node_id_to_clear;
+  if (update.root_id == node_id_to_clear && root_ &&
+      update.root_id != root_->id() && !GetFromId(node_id_to_clear)) {
+    node_id_to_clear = root_->id();
+  }
+  return node_id_to_clear;
 }
 
 bool AXTree::ComputePendingChangesToNode(const AXNodeData& new_data,
@@ -1848,19 +1910,8 @@ bool AXTree::ComputePendingChangesToNode(const AXNodeData& new_data,
       return false;
     }
 
-    // Creation is implicit for new root nodes. If |new_data.id| is already
-    // pending for creation, then it must be a duplicate entry in the tree.
-    if (!update_state->IncrementPendingCreateNodeCount(new_data.id,
-                                                       std::nullopt)) {
-      ACCESSIBILITY_TREE_UNSERIALIZE_ERROR_HISTOGRAM(
-          AXTreeUnserializeError::kCreationPending);
-      RecordError(
-          *update_state,
-          base::StrCat(
-              {"Node ", base::NumberToString(new_data.id),
-               " is already pending for creation, cannot be the new root"}));
-      return false;
-    }
+    // Creation is implicit for new root nodes.
+    update_state->IncrementPendingCreateNodeCount(new_data.id, std::nullopt);
     if (update_state->pending_root_id) {
       MarkSubtreeForDestruction(*update_state->pending_root_id, update_state);
     }
@@ -1879,6 +1930,20 @@ bool AXTree::ComputePendingChangesToNode(const AXNodeData& new_data,
                       base::NumberToString(new_data.child_ids.size() -
                                            new_child_id_set.size()),
                       " duplicate child ids"}));
+    return false;
+  }
+
+  // A newly created root node cannot have a parent, so it must not appear in
+  // any node's `child_ids`.
+  if (update_state->root_will_be_created &&
+      new_child_id_set.contains(update_state->pending_tree_update->root_id)) {
+    ACCESSIBILITY_TREE_UNSERIALIZE_ERROR_HISTOGRAM(
+        AXTreeUnserializeError::kCreationPendingForChild);
+    RecordError(*update_state,
+                base::StrCat({"Node ",
+                              base::NumberToString(
+                                  update_state->pending_tree_update->root_id),
+                              " is the new root and cannot be a child"}));
     return false;
   }
 
@@ -2039,6 +2104,17 @@ bool AXTree::UpdateNode(const AXNodeData& src,
   // and this is a serious error.
   AXNode* node = GetFromId(src.id);
   if (node) {
+    // Check safety before replacing root; `UpdateNode` can still reach here if
+    // a tree is reused after an earlier failed update left stale `child_ids`.
+    if (is_new_root && (node != root_ || node->parent())) {
+      ACCESSIBILITY_TREE_UNSERIALIZE_ERROR_HISTOGRAM(
+          AXTreeUnserializeError::kCreationPending);
+      RecordError(*update_state,
+                  base::StrCat({"Node ", base::NumberToString(src.id),
+                                " already exists as non-root or child node, "
+                                "cannot be the new root"}));
+      return false;
+    }
     // Node is changing.
     update_state->pending_node_ids.erase(node->id());
     UpdateReverseRelations(node, src);
@@ -2591,6 +2667,11 @@ void AXTree::DestroyNodeAndSubtree(AXNode* node,
 
   auto iter = id_map_.find(id);
   CHECK(iter != id_map_.end());
+  // Ensure `root_` is never a dangling pointer, even though callers are
+  // expected to clear or replace `root_` first.
+  if (root_ == node) {
+    root_ = nullptr;
+  }
   std::unique_ptr<AXNode> node_to_delete = std::move(iter->second);
   id_map_.erase(iter);
   node = nullptr;
@@ -2639,14 +2720,6 @@ bool AXTree::CreateNewChildVector(
     AXTreeUpdateState* update_state) {
   CHECK(GetTreeUpdateInProgressState(), base::NotFatalUntil::M163);
   bool success = true;
-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
-  // If the root node has children added, clear the extra announcement nodes,
-  // which should always have their indices as the last two children of the root
-  // node. They will be recreated if needed, and given the correct indices.
-  if (node == root() && extra_announcement_nodes_) {
-    update_state->should_clear_extra_announcement_nodes = true;
-  }
-#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
   new_children->reserve(new_child_ids.size());
   size_t i = 0;
   for (AXNodeID child_id : new_child_ids) {

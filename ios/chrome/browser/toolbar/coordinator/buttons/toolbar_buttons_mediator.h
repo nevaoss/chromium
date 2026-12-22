@@ -13,16 +13,23 @@ class AuthenticationService;
 @class BrowserActionFactory;
 class GeminiBrowserAgent;
 @protocol GeminiCommands;
+class GeminiService;
 class PrefService;
 class ProfileIOS;
+@protocol SceneCommands;
 class TabBasedIPHBrowserAgent;
+class TemplateURLService;
 @protocol ToolbarButtonsConsumer;
 @class ToolbarButtonsMediator;
+@protocol ToolbarTabGridMenuConsumer;
 class WebNavigationBrowserAgent;
+class WebStateList;
+namespace signin {
+class IdentityManager;
+}  // namespace signin
 namespace web {
 class WebState;
 }  // namespace web
-class WebStateList;
 
 // Delegate for events in `ToolbarButtonsMediator`.
 @protocol ToolbarButtonsMediatorDelegate <NSObject>
@@ -52,8 +59,14 @@ class WebStateList;
 // Dispatcher for Gemini commands.
 @property(nonatomic, weak) id<GeminiCommands> geminiHandler;
 
+// Dispatcher for scene commands, which open new tabs.
+@property(nonatomic, weak) id<SceneCommands> sceneHandler;
+
 // Base view controller for presenting UI sheets.
 @property(nonatomic, weak) UIViewController* baseViewController;
+
+// Receives the tab grid menu, shared by all the consumers' tab grid buttons.
+@property(nonatomic, weak) id<ToolbarTabGridMenuConsumer> tabGridMenuConsumer;
 
 // TODO(crbug.com/588026569): Remove the `ProfileIOS` dependency by injecting a
 // Gemini availability provider.
@@ -63,6 +76,9 @@ class WebStateList;
                           profile:(ProfileIOS*)profile
                       prefService:(PrefService*)prefService
             authenticationService:(AuthenticationService*)authenticationService
+               templateURLService:(TemplateURLService*)templateURLService
+                  identityManager:(signin::IdentityManager*)identityManager
+                    geminiService:(GeminiService*)geminiService
                geminiBrowserAgent:(GeminiBrowserAgent*)geminiBrowserAgent
     NS_DESIGNATED_INITIALIZER;
 

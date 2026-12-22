@@ -1015,7 +1015,6 @@ scoped_refptr<StaticBitmapImage> WebGLRenderingContextBase::GetImage() {
         SharedGpuContext::ContextProviderWrapper();
 
     if (!shared_context_wrapper ||
-        !shared_context_wrapper->ContextProvider().RasterInterface() ||
         shared_context_wrapper->ContextProvider().IsContextLost()) {
       return nullptr;
     }
@@ -2317,7 +2316,7 @@ WebGLRenderingContextBase::GetSharedImageResourceProvider() {
     }
     resource_provider_ = CanvasNon2DResourceProvider::Create(
         size, format, alpha_type, color_space, hdr_metadata,
-        SharedGpuContext::ContextProviderWrapper(), shared_image_usage_flags,
+        shared_image_usage_flags,
         blink::BindOnce(&CanvasRenderingContextHost::NotifyGpuContextLost,
                         WrapWeakPersistent(Host())));
   } else {

@@ -9,9 +9,11 @@
 
 #include "ash/strings/grit/ash_strings.h"
 #include "base/callback_list.h"
+#include "base/check_deref.h"
 #include "base/command_line.h"
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/run_loop.h"
 #include "base/test/scoped_command_line.h"
 #include "chrome/browser/ash/arc/arc_util.h"
@@ -119,10 +121,12 @@ class ArcPlayStoreEnabledPreferenceHandlerTest : public testing::Test {
     arc_session_manager_ = CreateTestArcSessionManager(
         std::make_unique<ArcSessionRunner>(
             base::BindRepeating(FakeArcSession::Create)),
-        arc_dlc_installer_.get());
+        arc_dlc_installer_.get(),
+        /*android_management_checker_factory=*/base::NullCallback());
     preference_handler_ =
         std::make_unique<ArcPlayStoreEnabledPreferenceHandler>(
-            profile_.get(), arc_session_manager_.get(),
+            browser_process->local_state(), profile_.get(),
+            arc_session_manager_.get(),
             ConsentAuditorFactory::GetForProfile(profile_.get()));
 
     identity_test_env_profile_adaptor_->identity_test_env()
@@ -369,7 +373,8 @@ TEST_F(ArcPlayStoreEnabledPreferenceHandlerTest, MiniStateUnmanaged) {
 
   // Take new user through OOBE.
   CreateLoginDisplayHost();
-  ASSERT_TRUE(IsArcOobeOptInActive());
+  ASSERT_TRUE(IsArcOobeOptInActive(
+      CHECK_DEREF(TestingBrowserProcess::GetGlobal()->local_state())));
 
   arc_session_manager()->SetProfile(profile());
   arc_session_manager()->Initialize(
@@ -395,7 +400,8 @@ TEST_F(ArcPlayStoreEnabledPreferenceHandlerTest, MiniStateManagedDisabled) {
 
   // Take new user through OOBE.
   CreateLoginDisplayHost();
-  ASSERT_TRUE(IsArcOobeOptInActive());
+  ASSERT_TRUE(IsArcOobeOptInActive(
+      CHECK_DEREF(TestingBrowserProcess::GetGlobal()->local_state())));
 
   // Set ARC to be managed and disabled.
   profile()->GetTestingPrefService()->SetManagedPref(
@@ -424,7 +430,8 @@ TEST_F(ArcPlayStoreEnabledPreferenceHandlerTest, MiniStateManagedEnabled) {
 
   // Take new user through OOBE.
   CreateLoginDisplayHost();
-  ASSERT_TRUE(IsArcOobeOptInActive());
+  ASSERT_TRUE(IsArcOobeOptInActive(
+      CHECK_DEREF(TestingBrowserProcess::GetGlobal()->local_state())));
 
   // Set ARC to be managed and enabled.
   profile()->GetTestingPrefService()->SetManagedPref(

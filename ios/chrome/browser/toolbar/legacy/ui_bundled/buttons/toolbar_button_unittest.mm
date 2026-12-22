@@ -3,9 +3,12 @@
 // found in the LICENSE file.
 
 #import "ios/chrome/browser/shared/ui/symbols/symbols.h"
+#import "ios/chrome/browser/shared/ui/util/layout_guide_names.h"
+#import "ios/chrome/browser/shared/ui/util/util_swift.h"
 #import "ios/chrome/browser/toolbar/legacy/ui_bundled/buttons/buttons_constants.h"
 #import "ios/chrome/browser/toolbar/legacy/ui_bundled/buttons/legacy_toolbar_button.h"
 #import "ios/chrome/browser/toolbar/legacy/ui_bundled/buttons/toolbar_button_visibility_configuration.h"
+#import "ios/chrome/browser/toolbar/legacy/ui_bundled/buttons/toolbar_component_options.h"
 #import "ios/chrome/browser/toolbar/legacy/ui_bundled/buttons/toolbar_configuration.h"
 #import "ios/chrome/browser/toolbar/legacy/ui_bundled/public/toolbar_type.h"
 #import "ios/chrome/test/app/uikit_test_util.h"
@@ -218,4 +221,74 @@ TEST_F(ToolbarButtonTest,
   UIColor* resolved_dark =
       [full_visibility_first resolvedColorWithTraitCollection:dark_traits];
   EXPECT_FALSE([resolved_light isEqual:resolved_dark]);
+}
+
+// Tests that force-hiding a button doesn't release its layout guide when
+// another view owns it.
+TEST_F(ToolbarButtonTest, ForceHiddenKeepsOtherViewsGuide) {
+  LayoutGuideCenter* layout_guide_center = [[LayoutGuideCenter alloc] init];
+  toolbar_button_.layoutGuideCenter = layout_guide_center;
+  toolbar_button_.guideName = kToolsMenuGuide;
+  // Shown, the button takes its guide, then another view takes it.
+  toolbar_button_.hiddenInCurrentSizeClass = NO;
+  toolbar_button_.hiddenInCurrentState = NO;
+  ASSERT_EQ(toolbar_button_,
+            [layout_guide_center referencedViewUnderName:kToolsMenuGuide]);
+  UIView* other_view = [[UIView alloc] init];
+  [layout_guide_center referenceView:other_view underName:kToolsMenuGuide];
+
+  toolbar_button_.forceHidden = YES;
+  EXPECT_TRUE(toolbar_button_.hidden);
+  EXPECT_EQ(other_view,
+            [layout_guide_center referencedViewUnderName:kToolsMenuGuide]);
+}
+
+// Tests that a button stays hidden, without taking its layout guide, when it's
+// no longer force-hidden but still hidden for its state or size class.
+TEST_F(ToolbarButtonTest, UnforcedButtonStaysHiddenForStateOrSizeClass) {
+  LayoutGuideCenter* layout_guide_center = [[LayoutGuideCenter alloc] init];
+  toolbar_button_.layoutGuideCenter = layout_guide_center;
+  toolbar_button_.guideName = kToolsMenuGuide;
+
+  toolbar_button_.forceHidden = YES;
+  toolbar_button_.hiddenInCurrentState = YES;
+  toolbar_button_.forceHidden = NO;
+  EXPECT_TRUE(toolbar_button_.hidden);
+  EXPECT_FALSE([layout_guide_center referencedViewUnderName:kToolsMenuGuide]);
+
+  toolbar_button_.forceHidden = YES;
+  toolbar_button_.hiddenInCurrentState = NO;
+  toolbar_button_.hiddenInCurrentSizeClass = YES;
+  toolbar_button_.forceHidden = NO;
+  EXPECT_TRUE(toolbar_button_.hidden);
+  EXPECT_FALSE([layout_guide_center referencedViewUnderName:kToolsMenuGuide]);
+}
+
+// Tests that a button updates its visibility, both ways, when either of its own
+// size classes changes, which can come after its toolbar's (e.g. when an iPhone
+// Duo unfolds).
+TEST_F(ToolbarButtonTest, VisibilityFollowsOwnSizeClassChanges) {
+  toolbar_button_.visibilityMask =
+      ToolbarComponentVisibilityCompactWidthRegularHeight;
+  id<UITraitOverrides> trait_overrides = toolbar_button_.traitOverrides;
+  trait_overrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
+  trait_overrides.verticalSizeClass = UIUserInterfaceSizeClassRegular;
+  [toolbar_button_ updateTraitsIfNeeded];
+  ASSERT_FALSE(toolbar_button_.hidden);
+
+  trait_overrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
+  [toolbar_button_ updateTraitsIfNeeded];
+  EXPECT_TRUE(toolbar_button_.hidden);
+
+  trait_overrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
+  [toolbar_button_ updateTraitsIfNeeded];
+  EXPECT_FALSE(toolbar_button_.hidden);
+
+  trait_overrides.verticalSizeClass = UIUserInterfaceSizeClassCompact;
+  [toolbar_button_ updateTraitsIfNeeded];
+  EXPECT_TRUE(toolbar_button_.hidden);
+
+  trait_overrides.verticalSizeClass = UIUserInterfaceSizeClassRegular;
+  [toolbar_button_ updateTraitsIfNeeded];
+  EXPECT_FALSE(toolbar_button_.hidden);
 }

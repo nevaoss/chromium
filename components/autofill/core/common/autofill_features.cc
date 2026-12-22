@@ -242,6 +242,12 @@ BASE_FEATURE(kAutofillAiPrivateInferenceNoticeBottomSheet,
 // TODO(crbug.com/468236932): Remove once feature is launched.
 DEFINE_FEATURE_WITH_MOBILE_COUNTRY_RESTRICTION(kAutofillAiReauthRequired);
 
+// If enabled, offers to save confirmed personal context entities on form
+// submission using the whole verified entity rather than only the submitted
+// form values.
+BASE_FEATURE(kAutofillAiSaveConfirmedPersonalContextEntities,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // When enabled, a HaTS survey is shown after the save prompt for a walletable
 // entity was interacted with.
 BASE_FEATURE(kAutofillAiSavePromptSurvey, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -513,17 +519,6 @@ BASE_FEATURE(kAutofillAndroidUseGlobalIdForFormComparison,
 // Feature flag for kAutofillAtMemory.
 BASE_FEATURE(kAutofillAtMemory, base::FEATURE_DISABLED_BY_DEFAULT);
 
-// If enabled, AtMemory can be triggered by pressing Ctrl twice.
-BASE_FEATURE(kAutofillAtMemoryDoubleCtrl, base::FEATURE_DISABLED_BY_DEFAULT);
-
-// The default state for the `kAutofillAtMemoryDoubleCtrlTriggerEnabled`
-// preference.
-BASE_FEATURE_PARAM(bool,
-                   kAutofillAtMemoryDoubleCtrlDefaultPref,
-                   &kAutofillAtMemoryDoubleCtrl,
-                   "default_pref",
-                   true);
-
 // The subscription tiers for which AtMemory is eligible. Comma-separated list
 // of subscription tier integers. If empty/not defined, no tier restrictions
 // are applied.
@@ -548,11 +543,6 @@ BASE_FEATURE_PARAM(base::TimeDelta,
                    &kAutofillAtMemory,
                    base::Seconds(30));
 
-// Controls whether the Autosuggest nudging logic is used. If enabled, user are
-// encouraged to use the AtMemory feature.
-BASE_FEATURE(kAutofillAtMemoryInactivityNudge,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
 // Controls whether the previously filled suggestions from AtMemory are shown.
 // Takes no effect when `kAutofillAtMemorySearchStatefulness` is disabled.
 BASE_FEATURE(kAutofillAtMemoryPreviouslyFilled,
@@ -563,11 +553,6 @@ BASE_FEATURE(kAutofillAtMemoryPreviouslyFilled,
 // suggestions on the same field. State is reset once a suggestion is accepted
 // or a different field is focused.
 BASE_FEATURE(kAutofillAtMemorySearchStatefulness,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
-// If enabled, AtMemory can be triggered with a keyboard shortcut like
-// Ctrl+Space.
-BASE_FEATURE(kAutofillAtMemoryTriggerShortcut,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 // When enabled, the placeholder is not considered a label fallback on the
@@ -1010,8 +995,6 @@ BASE_FEATURE(kAutofillPaymentsFieldSwapping, base::FEATURE_DISABLED_BY_DEFAULT);
 // TODO(crbug.com/543741063): Transform to killswitch after some time.
 BASE_FEATURE(kAutofillPersonalizationAndTrustAddressSurvey,
              base::FEATURE_DISABLED_BY_DEFAULT);
-BASE_FEATURE(kAutofillPersonalizationAndTrustAtMemorySurvey,
-             base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kAutofillPersonalizationAndTrustAutofillAiSurvey,
              base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kAutofillPersonalizationAndTrustCreditCardSurvey,
@@ -1044,6 +1027,14 @@ BASE_FEATURE(kAutofillPolicyControlledFeatureAutofill,
 // `kAutofillCrossOriginAutofill`.
 // TODO(crbug.com/40178859): Enable this feature.
 BASE_FEATURE(kAutofillPolicyControlledFeatureManualText,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
+// If enabled, Autofill popups will not open while a renderer-owned HTML form
+// popup (e.g., date/color picker or Aura <select> menu) is showing anywhere in
+// the same outermost `WebContents` tree, and already-open Autofill popups will
+// hide if an HTML form popup opens (on Aura platforms).
+// TODO(crbug.com/575312381): Remove when launched.
+BASE_FEATURE(kAutofillPopupDisallowSimultaneousHtmlFormPopup,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 // If the feature is enabled, before triggering suggestion acceptance, the row
@@ -1103,6 +1094,11 @@ BASE_FEATURE(kAutofillReplaceFormElementObserver,
 // TODO(crbug.com/536607604): Clean up when launched.
 BASE_FEATURE(kAutofillRequireFocusInFrameForSuggestions,
              base::FEATURE_DISABLED_BY_DEFAULT);
+
+// Kill switch: When enabled, renderer-side Autofill functions require elements
+// to belong to the expected `blink::WebDocument` (e.g., when looking up
+// elements by renderer ID or extracting/finding forms).
+BASE_FEATURE(kAutofillRequireSameDocument, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Kill switch: If enabled, `AutofillPopupControllerImpl` and
 // `AutofillKeyboardAccessoryControllerImpl` reset `barrier_for_accepting_` when
@@ -1209,6 +1205,9 @@ BASE_FEATURE_PARAM(std::string,
 BASE_FEATURE(kAutofillUploadPerIframeStructuralSignatures,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
+// Enables using a custom address model for Colombia, overriding the legacy one.
+BASE_FEATURE(kAutofillUseCOAddressModel, base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Enables using a custom address model for India, overriding the legacy one.
 BASE_FEATURE(kAutofillUseINAddressModel, base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -1312,11 +1311,6 @@ BASE_FEATURE(kManageYourSavedInfoPerceptionSurvey,
 // pointer when the dialog is dismissed.
 BASE_FEATURE(kResetNativePointerInCreditCardAuthDialog,
              base::FEATURE_ENABLED_BY_DEFAULT);
-
-// If enabled, an entry point to AtMemory will be shown at the bottom of the
-// Autocomplete dialogs.
-BASE_FEATURE(kShowAutocompleteAtMemoryButton,
-             base::FEATURE_DISABLED_BY_DEFAULT);
 
 // When enabled, "Manage information" menu item for enhanced autofill will
 // redirect user either to "/travel" or "/identityDocs" pages instead of

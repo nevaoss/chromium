@@ -11,7 +11,9 @@ import android.graphics.drawable.Drawable;
 
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
+import org.chromium.chrome.browser.preferences.Pref;
 import org.chromium.chrome.browser.privacy.settings.PrivacyPreferencesManager;
+import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.signin.services.BadgeConfig;
 import org.chromium.chrome.browser.signin.services.DisplayableProfileData;
 import org.chromium.chrome.browser.signin.services.IdentityServicesProvider;
@@ -19,15 +21,21 @@ import org.chromium.chrome.browser.signin.services.ProfileDataCache;
 import org.chromium.chrome.browser.signin.services.SigninMetricsUtils;
 import org.chromium.chrome.browser.ui.signin.R;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninCoordinator.Delegate;
+import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEffect.CheckSigninSupport;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEffect.CreateProfileDataCache;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEffect.NotifyInitialLoadCompleted;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEffect.RecordLoadCompleted;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEffect.RecordNativeInitialized;
+import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEffect.RecordSigninFunnelEvent;
+import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEffect.SubscribeToLoadInputs;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEvent.AccountsUpdated;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEvent.ChildAccountStatusLoaded;
+import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEvent.ConstructionFinished;
+import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEvent.ConstructionStarted;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEvent.NativeReady;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEvent.PoliciesLoaded;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEvent.ProfileDataCacheCreated;
+import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninEvent.SigninSupportChecked;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninReducer.Result;
 import org.chromium.chrome.browser.ui.signin.fullscreen_signin.FullscreenSigninState.Phase;
 import org.chromium.components.externalauth.ExternalAuthUtils;
@@ -35,8 +43,8 @@ import org.chromium.components.signin.SigninFeatureMap;
 import org.chromium.components.signin.SigninFeatures;
 import org.chromium.components.signin.base.AccountInfo;
 import org.chromium.components.signin.identitymanager.IdentityManager;
-import org.chromium.components.signin.identitymanager.IdentityManager.RefreshTokensLoadingState;
 import org.chromium.components.signin.metrics.SigninAccessPoint;
+import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.google_apis.gaia.CoreAccountId;
 import org.chromium.ui.modaldialog.ModalDialogManager;
 import org.chromium.ui.modelutil.PropertyModel;
@@ -81,8 +89,6 @@ class FullscreenSigninMediator implements FullscreenSigninCoordinator.Mediator {
     private FullscreenSigninState mState = new FullscreenSigninState();
     // Created once native is ready. Provides the account list and the selected account's data.
     private @Nullable ProfileDataCache mProfileDataCache;
-    // Set with the cache.
-    private @Nullable IdentityManager mIdentityManager;
     // Events dispatched while another event is being handled, in order.
     private final ArrayDeque<FullscreenSigninEvent> mPendingEvents = new ArrayDeque<>();
     private boolean mIsDispatching;
@@ -113,29 +119,17 @@ class FullscreenSigninMediator implements FullscreenSigninCoordinator.Mediator {
                         mConfig.dismissText,
                         /* showInitialLoadProgressSpinner= */ true);
 
-        mDelegate
-                .getNativeInitializationPromise()
-                .then(
-                        result -> {
-                            onNativeLoaded();
-                        });
-        // An input that already has a value counts as loaded now (the suppliers post their
-        // callbacks, which could otherwise arrive after other inputs).
-        if (mDelegate.getPolicyLoadListener().get() != null) {
-            onPolicyLoad();
-        } else {
-            mDelegate.getPolicyLoadListener().onAvailable(hasPolicies -> onPolicyLoad());
-        }
-        if (mDelegate.getChildAccountStatusSupplier().get() != null) {
-            onChildAccountStatusAvailable();
-        } else {
-            mDelegate
-                    .getChildAccountStatusSupplier()
-                    .onAvailable(ignored -> onChildAccountStatusAvailable());
-        }
+        // Inputs that are already available count as loaded now (the callbacks are posted, so they
+        // could otherwise arrive after other inputs).
+        boolean isNativeReady = mDelegate.getNativeInitializationPromise().isFulfilled();
+        boolean arePoliciesLoaded = mDelegate.getPolicyLoadListener().get() != null;
+        boolean isChildStatusLoaded = mDelegate.getChildAccountStatusSupplier().get() != null;
+        dispatch(new ConstructionStarted(isNativeReady, arePoliciesLoaded, isChildStatusLoaded));
+        // ConstructionStarted is fully handled before ConstructionFinished is reduced: dispatch()
+        // runs its effects, and any events they dispatch synchronously, before returning.
+        dispatch(new ConstructionFinished());
 
         SigninMetricsUtils.logSigninStarted(mAccessPoint);
-        render();
     }
 
     @Override
@@ -269,10 +263,7 @@ class FullscreenSigninMediator implements FullscreenSigninCoordinator.Mediator {
                 IdentityManager identityManager =
                         assertNonNull(
                                 IdentityServicesProvider.get()
-                                        .getIdentityManager(
-                                                assertNonNull(mDelegate.getProfileSupplier().get())
-                                                        .getOriginalProfile()));
-                mIdentityManager = identityManager;
+                                        .getIdentityManager(getOriginalProfile()));
                 ProfileDataCache profileDataCache =
                         ProfileDataCache.createWithDefaultImageSize(mContext, identityManager);
                 mProfileDataCache = profileDataCache;
@@ -281,6 +272,31 @@ class FullscreenSigninMediator implements FullscreenSigninCoordinator.Mediator {
                 // send them with ProfileDataCacheCreated.
                 dispatch(new ProfileDataCacheCreated(getAccountIdsIfLoaded()));
             }
+            case SubscribeToLoadInputs e -> {
+                mDelegate
+                        .getNativeInitializationPromise()
+                        .then(
+                                result -> {
+                                    onNativeLoaded();
+                                });
+                if (e.includesPolicies()) {
+                    mDelegate.getPolicyLoadListener().onAvailable(hasPolicies -> onPolicyLoad());
+                }
+                if (e.includesChildStatus()) {
+                    mDelegate
+                            .getChildAccountStatusSupplier()
+                            .onAvailable(ignored -> onChildAccountStatusAvailable());
+                }
+            }
+            case CheckSigninSupport _ ->
+                    dispatch(
+                            new SigninSupportChecked(
+                                    ExternalAuthUtils.getInstance().canUseGooglePlayServices()
+                                            && UserPrefs.get(getOriginalProfile())
+                                                    .getBoolean(Pref.SIGNIN_ALLOWED)
+                                            && !mConfig.shouldDisableSignin));
+            case RecordSigninFunnelEvent e ->
+                    SigninMetricsUtils.logSigninFunnelEvent(mAccessPoint, e.getFunnelEvent());
             case NotifyInitialLoadCompleted _ -> mDelegate.onInitialLoadCompleted();
             case RecordLoadCompleted e ->
                     mDelegate.recordLoadCompletedHistograms(e.getSlowestLoadPoint());
@@ -288,9 +304,10 @@ class FullscreenSigninMediator implements FullscreenSigninCoordinator.Mediator {
     }
 
     private void render() {
+        // Shown until loading has finished.
         mModel.set(
                 FullscreenSigninProperties.SHOW_INITIAL_LOAD_PROGRESS_SPINNER,
-                mState.getPhase() == Phase.LOADING);
+                mState.getPhase() != Phase.READY);
         // An account can only be selected once the cache has loaded the accounts.
         @Nullable CoreAccountId selectedAccountId = mState.getSelectedAccountId();
         mModel.set(
@@ -300,23 +317,22 @@ class FullscreenSigninMediator implements FullscreenSigninCoordinator.Mediator {
                         : assertNonNull(mProfileDataCache).getById(selectedAccountId));
     }
 
+    private Profile getOriginalProfile() {
+        return assertNonNull(mDelegate.getProfileSupplier().get()).getOriginalProfile();
+    }
+
     /**
-     * Returns the account IDs, or null if the accounts haven't finished loading.
+     * Returns the filtered account IDs from {@link ProfileDataCache}, or null if the accounts
+     * haven't finished loading.
      *
-     * <p>Accounts are read only from IdentityManager. This assumes
-     * MAKE_IDENTITY_MANAGER_SOURCE_OF_ACCOUNTS is enabled (so {@link ProfileDataCache} also reads
-     * from IdentityManager), which must be the default before this mediator launches.
+     * <p>Assumes MAKE_IDENTITY_MANAGER_SOURCE_OF_ACCOUNTS is enabled, which must be the default
+     * before this mediator launches.
      */
     private @Nullable List<CoreAccountId> getAccountIdsIfLoaded() {
-        if (!assertNonNull(mProfileDataCache).getAccounts().isFulfilled()) return null;
-        IdentityManager identityManager = assertNonNull(mIdentityManager);
-        // As in ProfileDataCache, a failed load counts as no accounts.
-        if (identityManager.getRefreshTokensLoadingState() != RefreshTokensLoadingState.SUCCEEDED) {
-            return List.of();
-        }
+        ProfileDataCache profileDataCache = assertNonNull(mProfileDataCache);
+        if (!profileDataCache.getAccounts().isFulfilled()) return null;
         List<CoreAccountId> accountIds = new ArrayList<>();
-        for (AccountInfo account :
-                identityManager.getExtendedAccountInfoForAccountsWithRefreshToken()) {
+        for (AccountInfo account : profileDataCache.getFilteredAccountInfoIfFulfilledOrEmpty()) {
             accountIds.add(account.getId());
         }
         return accountIds;

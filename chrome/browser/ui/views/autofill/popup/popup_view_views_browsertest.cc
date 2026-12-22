@@ -487,8 +487,7 @@ IN_PROC_BROWSER_TEST_P(PopupViewViewsBrowsertest, SearchBarViewProvided) {
   controller().set_suggestions({SuggestionType::kAddressEntry});
   ShowAndVerifyUi(
       /*popup_has_parent=*/false,
-      AutofillPopupView::SearchBarConfig{.placeholders = {u"Search"},
-                                         .initial_value = {},
+      AutofillPopupView::SearchBarConfig{.placeholder = u"Search",
                                          .no_results_message = u""});
 }
 
@@ -497,8 +496,7 @@ IN_PROC_BROWSER_TEST_P(PopupViewViewsBrowsertest,
   controller().set_suggestions({100, SuggestionType::kAddressEntry});
   ShowAndVerifyUi(
       /*popup_has_parent=*/false,
-      AutofillPopupView::SearchBarConfig{.placeholders = {u"Search"},
-                                         .initial_value = {},
+      AutofillPopupView::SearchBarConfig{.placeholder = u"Search",
                                          .no_results_message = u""});
 }
 
@@ -510,8 +508,7 @@ IN_PROC_BROWSER_TEST_P(PopupViewViewsBrowsertest,
   ON_CALL(controller(), HasFilteredOutSuggestions).WillByDefault(Return(true));
   ShowAndVerifyUi(
       /*popup_has_parent=*/false, AutofillPopupView::SearchBarConfig{
-                                      .placeholders = {u"Search"},
-                                      .initial_value = {},
+                                      .placeholder = u"Search",
                                       .no_results_message = u"No suggestions"});
 }
 

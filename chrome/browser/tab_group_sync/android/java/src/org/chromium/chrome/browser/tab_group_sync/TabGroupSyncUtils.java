@@ -11,7 +11,6 @@ import android.util.Pair;
 import org.jni_zero.JniType;
 import org.jni_zero.NativeMethods;
 
-import org.chromium.base.Token;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.profiles.Profile;
@@ -46,7 +45,7 @@ public final class TabGroupSyncUtils {
      * @param localId The ID of the tab group.
      */
     public static boolean isInCurrentWindow(TabModel tabModel, LocalTabGroupId localId) {
-        return tabModel.containsTabGroup(TabGroupId.fromOptionalToken(localId.tabGroupId));
+        return tabModel.containsTabGroup(localId.tabGroupId);
     }
 
     private static boolean isInAnyWindow(LocalTabGroupId localId, List<TabModel> tabModelList) {
@@ -60,7 +59,7 @@ public final class TabGroupSyncUtils {
 
     /** Util method to get a {@link LocalTabGroupId} from a tab. */
     public static @Nullable LocalTabGroupId getLocalTabGroupId(Tab tab) {
-        Token tabGroupId = tab.getTabGroupId();
+        TabGroupId tabGroupId = tab.getTabGroupId();
         return tabGroupId == null ? null : new LocalTabGroupId(tabGroupId);
     }
 

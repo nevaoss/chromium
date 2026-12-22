@@ -25,6 +25,7 @@
 #include "build/build_config.h"
 #include "components/autofill/core/browser/form_structure_test_api.h"
 #include "components/autofill/core/browser/foundations/test_autofill_client.h"
+#include "components/autofill/core/browser/heuristic_source.h"
 #include "components/autofill/core/browser/metrics/autofill_metrics.h"
 #include "components/autofill/core/browser/test_utils/autofill_form_test_util.h"
 #include "components/autofill/core/browser/test_utils/autofill_test_util.h"
@@ -1750,6 +1751,12 @@ TEST_F(AutocompleteHistoryManagerTest,
                    .autocomplete_attribute =
                        "section-login current-password webauthn"},
                   {.name = u"Name not matching CC regex",
+                   .value = u"mixedcasepass123",
+                   .autocomplete_attribute = "Current-Password"},
+                  {.name = u"Name not matching CC regex",
+                   .value = u"uppercasepass123",
+                   .autocomplete_attribute = "section-login NEW-PASSWORD"},
+                  {.name = u"Name not matching CC regex",
                    .value = u"123456",
                    .autocomplete_attribute = "one-time-code"},
                   {.name = u"Name not matching CC regex",
@@ -1786,6 +1793,12 @@ TEST_F(AutocompleteHistoryManagerTest,
            {.name = u"f1",
             .value = u"newpass123",
             .autocomplete_attribute = "new-password"},
+           {.name = u"f1b",
+            .value = u"mixedpass123",
+            .autocomplete_attribute = "Current-Password"},
+           {.name = u"f1c",
+            .value = u"uppernewpass123",
+            .autocomplete_attribute = "NEW-PASSWORD"},
            {.name = u"f2",
             .value = u"123456",
             .autocomplete_attribute = "one-time-code"},
@@ -1838,6 +1851,82 @@ TEST_F(AutocompleteHistoryManagerTest,
   EXPECT_CALL(
       *(web_data_service_.get()),
       AddFormFields(ElementsAre(Property(&FormFieldData::value, u"Jane Doe"))));
+
+  autocomplete_manager_->OnWillSubmitFormWithFields(form.fields(),
+                                                    &form_structure);
+}
+
+// Tests that fields with a password type in a secondary `server_predictions()`
+// slot (beyond index 0, which Password Manager still inspects) are not saved in
+// autocomplete history even when the primary server prediction is saveable.
+TEST_F(AutocompleteHistoryManagerTest,
+       PredictedTypeBasedFiltering_SecondaryServerPasswordPrediction) {
+  FormData form = test::GetFormData(
+      {.fields = {{.name = u"f0", .value = u"secret_pwd"},
+                  {.name = u"f1", .value = u"account_creation_pwd"},
+                  {.name = u"f2", .value = u"confirm_pwd"},
+                  {.name = u"f3", .value = u"Jane Doe"}}});
+  FormStructure form_structure{form};
+  ASSERT_EQ(4u, form_structure.field_count());
+
+  auto make_prediction = [](FieldType type) {
+    FieldPrediction prediction;
+    prediction.set_type(type);
+    prediction.set_source(FieldPrediction::SOURCE_AUTOFILL_DEFAULT);
+    return prediction;
+  };
+  form_structure.field(0)->set_server_predictions(
+      {make_prediction(UNKNOWN_TYPE), make_prediction(PASSWORD)});
+  form_structure.field(1)->set_server_predictions(
+      {make_prediction(USERNAME), make_prediction(ACCOUNT_CREATION_PASSWORD)});
+  form_structure.field(2)->set_server_predictions(
+      {make_prediction(NAME_FIRST), make_prediction(CONFIRMATION_PASSWORD)});
+  form_structure.field(3)->set_server_predictions(
+      {make_prediction(NAME_FULL), make_prediction(USERNAME)});
+
+  EXPECT_CALL(
+      *(web_data_service_.get()),
+      AddFormFields(ElementsAre(Property(&FormFieldData::value, u"Jane Doe"))));
+
+  autocomplete_manager_->OnWillSubmitFormWithFields(form.fields(),
+                                                    &form_structure);
+}
+
+// Tests that fields classified as passwords by the on-device Password Manager
+// ML model are not saved in autocomplete history even when
+// `AutofillField::Type()` remains `UNKNOWN_TYPE`.
+TEST_F(AutocompleteHistoryManagerTest,
+       PredictedTypeBasedFiltering_PasswordManagerMlPrediction) {
+  FormData form = test::GetFormData(
+      {.fields = {{.name = u"f0", .value = u"ml_pwd"},
+                  {.name = u"f1", .value = u"ml_account_creation_pwd"},
+                  {.name = u"f2", .value = u"ml_new_pwd"},
+                  {.name = u"f3", .value = u"ml_probably_new_pwd"},
+                  {.name = u"f4", .value = u"ml_confirm_pwd"},
+                  {.name = u"f5", .value = u"ml_otp"},
+                  {.name = u"f6", .value = u"alice"}}});
+  FormStructure form_structure{form};
+  ASSERT_EQ(7u, form_structure.field_count());
+
+  form_structure.field(0)->set_heuristic_type(
+      HeuristicSource::kPasswordManagerMachineLearning, PASSWORD);
+  form_structure.field(1)->set_heuristic_type(
+      HeuristicSource::kPasswordManagerMachineLearning,
+      ACCOUNT_CREATION_PASSWORD);
+  form_structure.field(2)->set_heuristic_type(
+      HeuristicSource::kPasswordManagerMachineLearning, NEW_PASSWORD);
+  form_structure.field(3)->set_heuristic_type(
+      HeuristicSource::kPasswordManagerMachineLearning, PROBABLY_NEW_PASSWORD);
+  form_structure.field(4)->set_heuristic_type(
+      HeuristicSource::kPasswordManagerMachineLearning, CONFIRMATION_PASSWORD);
+  form_structure.field(5)->set_heuristic_type(
+      HeuristicSource::kPasswordManagerMachineLearning, ONE_TIME_CODE);
+  form_structure.field(6)->set_heuristic_type(
+      HeuristicSource::kPasswordManagerMachineLearning, USERNAME);
+
+  EXPECT_CALL(
+      *(web_data_service_.get()),
+      AddFormFields(ElementsAre(Property(&FormFieldData::value, u"alice"))));
 
   autocomplete_manager_->OnWillSubmitFormWithFields(form.fields(),
                                                     &form_structure);

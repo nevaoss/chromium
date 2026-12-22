@@ -22,12 +22,13 @@
 #include "build/build_config.h"
 #include "components/enterprise/common/proto/connectors.pb.h"
 #include "components/enterprise/common/proto/synced/browser_events.pb.h"
-#include "components/enterprise/connectors/core/reporting_utils.h"
+#include "components/enterprise/connectors/core/net_utils.h"
 #include "components/prefs/pref_service.h"
 #include "components/safe_browsing/core/browser/client_side_detection/intelligent_scan_delegate/intelligent_scan_delegate.h"
 #include "components/safe_browsing/core/browser/referrer_chain_provider.h"
 #include "components/safe_browsing/core/browser/verdict_cache_manager.h"
 #include "components/safe_browsing/core/common/features.h"
+#include "components/safe_browsing/core/common/proto/csd.pb.h"
 #include "components/safe_browsing/core/common/safe_browsing_prefs.h"
 #include "components/safe_browsing/core/common/safebrowsing_constants.h"
 #include "components/safe_browsing/core/common/utils.h"
@@ -273,8 +274,12 @@ GURL RealTimeUrlLookupServiceBase::SanitizeURL(const GURL& url) {
 void RealTimeUrlLookupServiceBase::SanitizeReferrerChainEntries(
     ReferrerChain* referrer_chain,
     std::optional<base::Time> min_allowed_timestamp,
-    bool should_remove_subresource_url) {
+    bool should_remove_subresource_url,
+    bool should_remove_ip_addresses) {
   for (ReferrerChainEntry& entry : *referrer_chain) {
+    if (should_remove_ip_addresses) {
+      entry.clear_ip_addresses();
+    }
     // Remove URLs in the entry if the referrer chain is collected
     // before the min_timestamp.
     if (min_allowed_timestamp.has_value() &&
@@ -298,6 +303,17 @@ void RealTimeUrlLookupServiceBase::SanitizeReferrerChainEntries(
     // subframe. Thus replace the url with the main_frame_url and clear
     // the main_frame_url field.
     if (entry.has_main_frame_url()) {
+      // `ip_addresses` is keyed by the host of `url`, not `main_frame_url`.
+      // Clear it unless the subframe and main frame share the same host.
+      if (!entry.ip_addresses().empty()) {
+        GURL entry_url(entry.url());
+        GURL main_frame_url(entry.main_frame_url());
+        if (!entry_url.is_valid() || !main_frame_url.is_valid() ||
+            !entry_url.has_host() ||
+            entry_url.host() != main_frame_url.host()) {
+          entry.clear_ip_addresses();
+        }
+      }
       entry.set_url(entry.main_frame_url());
       entry.clear_main_frame_url();
       entry.set_is_subframe_url_removed(true);
@@ -602,6 +618,15 @@ void RealTimeUrlLookupServiceBase::OnURLLoaderComplete(
 
   if (is_rt_lookup_successful) {
     LogLookupResponseForToken(webui_token, *response);
+    if (response->client_side_detection_type() ==
+            ClientSideDetectionType::FORCE_REQUEST &&
+        response->has_llama_forced_trigger_info()) {
+      for (const auto& rule_info :
+           response->llama_forced_trigger_info().llama_trigger_rule_infos()) {
+        base::UmaHistogramSparse("SafeBrowsing.RT.Response.LlamaTriggerRuleId",
+                                 rule_info.llama_trigger_rule_id());
+      }
+    }
   }
 
   RecordCount100WithAndWithoutSuffix("SafeBrowsing.RT.ThreatInfoSize",
@@ -739,6 +764,8 @@ void RealTimeUrlLookupServiceBase::StartFillingRequestProto(
   }
 
   *request->mutable_population() = get_user_population_callback_.Run();
+  const bool can_include_ip_addresses =
+      referrer_chain_provider_ && CanIncludeIpAddressesInReferrerChain();
   if (referrer_chain_provider_) {
     ReferrerChainProvider::AttributionResult attribution_result =
         referrer_chain_provider_->IdentifyReferrerChainByPendingEventURL(
@@ -759,7 +786,9 @@ void RealTimeUrlLookupServiceBase::StartFillingRequestProto(
     SanitizeReferrerChainEntries(request->mutable_referrer_chain(),
                                  GetMinAllowedTimestampForReferrerChains(),
                                  /*should_remove_subresource_url=*/
-                                 !CanIncludeSubframeUrlInReferrerChain());
+                                 !CanIncludeSubframeUrlInReferrerChain(),
+                                 /*should_remove_ip_addresses=*/
+                                 !can_include_ip_addresses);
   }
 
   if (CanSendPageLoadToken() && cache_manager_) {
@@ -794,8 +823,9 @@ void RealTimeUrlLookupServiceBase::StartFillingRequestProto(
                                         : network_context_getter_.Run();
 
   bool should_resolve_dns =
-      network_context && url.is_valid() && url.SchemeIsHTTPOrHTTPS() &&
-      request->referrer_chain_size() > 0 &&
+      can_include_ip_addresses && network_context && url.is_valid() &&
+      url.SchemeIsHTTPOrHTTPS() && request->referrer_chain_size() > 0 &&
+      !request->referrer_chain(0).url().empty() &&  // Scrubbed by policy.
       request->referrer_chain(0).ip_addresses_size() == 0 &&
       base::FeatureList::IsEnabled(kSafeBrowsingWaitForDnsForRealTimeLookup);
 

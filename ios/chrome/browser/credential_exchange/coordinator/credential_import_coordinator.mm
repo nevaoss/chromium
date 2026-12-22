@@ -7,6 +7,8 @@
 #import <AuthenticationServices/AuthenticationServices.h>
 #import <UIKit/UIKit.h>
 
+#import <vector>
+
 #import "base/ios/block_types.h"
 #import "base/not_fatal_until.h"
 #import "base/notreached.h"
@@ -21,6 +23,7 @@
 #import "components/signin/public/identity_manager/account_info.h"
 #import "components/signin/public/identity_manager/identity_manager.h"
 #import "components/strings/grit/components_strings.h"
+#import "components/trusted_vault/trusted_vault_key_and_version.h"
 #import "components/webauthn/core/browser/passkey_model.h"
 #import "components/webauthn/ios/passkey_types.h"
 #import "ios/chrome/browser/affiliations/model/ios_chrome_affiliation_service_factory.h"
@@ -254,7 +257,9 @@
       __weak __typeof(self) weakSelf = self;
       auto completion_block = base::CallbackToBlock(base::BindOnce(
           [](__weak __typeof(self) weakSelf,
-             webauthn::SharedKeyList trustedVaultKeys, NSError* error) {
+             std::vector<trusted_vault::TrustedVaultKeyAndVersion>
+                 trustedVaultKeys,
+             NSError* error) {
             [weakSelf onTrustedVaultKeysFetched:std::move(trustedVaultKeys)
                                           error:error];
           },
@@ -407,7 +412,9 @@
 // Called when fetching trusted vault keys for passkeys finishes. If there are
 // no unexpected errors and the keys are present, informs the mediator to start
 // importing credentials.
-- (void)onTrustedVaultKeysFetched:(webauthn::SharedKeyList)trustedVaultKeys
+- (void)onTrustedVaultKeysFetched:
+            (std::vector<trusted_vault::TrustedVaultKeyAndVersion>)
+                trustedVaultKeys
                             error:(NSError*)error {
   // First, dismiss welcome screens if there are any presented.
   if (_viewController.presentedViewController) {

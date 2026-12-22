@@ -62,7 +62,6 @@
 <translation id="1095093219235104018">Gemini で検索して自動入力する</translation>
 <translation id="1096545575934602868">このフィールドに入力できる件数は <ph name="MAX_ITEMS_LIMIT" /> 件までです。この件数を超える部分は破棄されます。</translation>
 <translation id="1099928364755383720">ピクチャー イン ピクチャーの自動開始</translation>
-<translation id="1100782917270858593">[ジャーニーを再開] ボタンです。Enter キーを押すと、ジャーニーを再開して、Chrome 履歴で関連するアクティビティを確認できます</translation>
 <translation id="1101672080107056897">エラー アクション</translation>
 <translation id="1104409666019087579">一部の必須項目が空白です。保存する前に入力してください。</translation>
 <translation id="1104860668737945357">[パスワードを管理] ボタンです。実行すると、Chrome の設定でパスワードを表示、管理できます</translation>
@@ -78,6 +77,8 @@
 <translation id="112840717907525620">ポリシー キャッシュは正常です</translation>
 <translation id="1131264053432022307">コピーした画像</translation>
 <translation id="1132735979845538847"><ph name="ORIGIN" /> – 全画面表示を終了するには、上部からドラッグして [戻る] ボタンをタップします</translation>
+<translation id="1132789342529761192">アップロードは推奨されません</translation>
+<translation id="1136582904187541177"><ph name="ITEM_LABEL" />、選択済み、メニュー項目。選択すると共有がオフになります</translation>
 <translation id="11370190534773372">カード情報を入力しました</translation>
 <translation id="1138458427267715730">値下げしたウェブサイトがあった場合にアラートを受け取ります</translation>
 <translation id="1142713751288681188">用紙の種類</translation>
@@ -287,12 +288,12 @@
 <translation id="1462951478840426066">パソコンのフォントを使用して高品質のコンテンツを作成できます</translation>
 <translation id="1465457928007067810">IBAN が Google アカウントに保存されました</translation>
 <translation id="1467432559032391204">左</translation>
+<translation id="1468664791493211953">クーポン</translation>
 <translation id="1472675084647422956">さらに表示</translation>
 <translation id="1473183651233018052">JIS B10</translation>
 <translation id="1473495410389165587">文章作成サポートを使用するには、3 つ以上の単語を入力してください</translation>
 <translation id="147358896496811705">2A0</translation>
 <translation id="1476595624592550506">パスワードを変更してください</translation>
-<translation id="1481450969185702334">候補から入力</translation>
 <translation id="1482372785911828880">極細</translation>
 <translation id="1483493594462132177">送信</translation>
 <translation id="1484449009683144042">これは試験運用版の AI による文章作成サポートで、常に正しいとは限りません。
@@ -604,6 +605,7 @@
 <translation id="2025891858974379949">安全でないコンテンツ</translation>
 <translation id="2027465737841872819">プラスチック</translation>
 <translation id="2027707238798802149">使用できないカード</translation>
+<translation id="2028329426302356196">ダウンロードは推奨されません</translation>
 <translation id="2032962459168915086"><ph name="BEGIN_LINK" />プロキシとファイアウォールを確認する<ph name="END_LINK" /></translation>
 <translation id="2033550997390154638">この Chrome インスタンスは、手動で設定されたコマンドライン フラグを使用して実行されています。コマンドライン フラグは随時変更される可能性があり、サポート対象外であることに注意してください。</translation>
 <translation id="2033900728810589426"><ph name="DEFAULT_SEARCH_PROVIDER_KEYWORD_POLICY_NAME" /> で定義されたデフォルトの検索プロバイダのキーワードと同じショートカットを指定することはできません: <ph name="SHORTCUT_NAME" /></translation>
@@ -668,7 +670,6 @@
 <translation id="2126374524350484896">PDF 変換アプリケーション:</translation>
 <translation id="2127090458081644412">パスワードをこのデバイスに保存しました</translation>
 <translation id="2127747486437921899">斜体</translation>
-<translation id="2129163794581571479">Gemini のパーソナル インテリジェンスを使用します。リクエスト、ページのタイトル、URL は、高精度の自動入力の改善に向けて確認される場合があります。<ph name="BEGIN_LINK" />設定を管理する<ph name="END_LINK" /></translation>
 <translation id="2130448033692577677">DnsOverHttpsMode ポリシーが設定されていないため、指定したテンプレートを適用できない可能性があります。</translation>
 <translation id="2130699163006053678">A3x7</translation>
 <translation id="2131006834960167560">お支払い情報の自動入力を有効にする設定が画面全体に表示されています。</translation>
@@ -691,7 +692,6 @@
 <translation id="2155260325161282517">5x7 インチ（2L 判）</translation>
 <translation id="2156467141257470387">保存した住所は Google サービス全体で使用できます。既存の職場の住所は変更されません。この住所は Google アカウント（<ph name="ACCOUNT" />）に保存されます。</translation>
 <translation id="2157640075051554492">価格トラッキングの通知</translation>
-<translation id="2158964559178498011">自動入力がより多くの場所で利用可能に - Ctrl キーを 2 回押すと情報を検索して入力できます</translation>
 <translation id="2161656808144014275">テキスト</translation>
 <translation id="2162435186600002085">メインヘッダーのロゴ</translation>
 <translation id="2162535140284745414">AI を活用した新しいブラウジング方法を見つけるのに役立つリアルタイムの提案が表示されます。</translation>
@@ -929,6 +929,7 @@
 <translation id="2526062290525841862">このアプリを実行するには、独立したウェブアプリのデベロッパー モードを再度有効にしてください</translation>
 <translation id="2526280916094749336">この住所は Google アカウント（<ph name="ACCOUNT" />）に保存され、Google サービス全体で使用できます。</translation>
 <translation id="2527451058878391043">CVC コードはカードの表面に記載されています。カード番号の右上にある 4 桁のコードです。</translation>
+<translation id="2527614414460013324"><ph name="ITEM_LABEL" />、選択済み</translation>
 <translation id="2529899080962247600">このフィールドで指定できるエントリは <ph name="MAX_ITEMS_LIMIT" /> 件までです。それ以降のエントリはすべて無視されます。</translation>
 <translation id="2530042584066815841">マウスのロックと使用</translation>
 <translation id="2535585790302968248">新しいシークレット タブを開いてシークレット モードでブラウジングします</translation>
@@ -1013,6 +1014,7 @@
 <translation id="2666092431469916601">上部</translation>
 <translation id="2666117266261740852">他のタブやアプリを閉じる</translation>
 <translation id="266935134738038806">サイトを見る</translation>
+<translation id="2670682833829583790"><ph name="ITEM_LABEL" />、メニュー項目。選択すると共有がオンになります</translation>
 <translation id="2672201172023654893">ご使用のブラウザは管理されていません。</translation>
 <translation id="2674170444375937751">履歴からこれらのページを削除してもよろしいですか？</translation>
 <translation id="2675716371350192683">AI を改善するためにコンテンツが使用されることはありません。組織はこれらの設定をいつでも変更できます。</translation>
@@ -1218,7 +1220,6 @@
 <translation id="3041584414879052436">後払い決済のカード発行会社のリストが閉じられました。</translation>
 <translation id="3041612393474885105">証明書情報</translation>
 <translation id="3041835740069544003">Chrome でより高度なフォーム認識が可能になり、より多くのフォームを検出して入力できるようになりました。この機能では、ページのコンテンツと URL がクラウドのプライベート スペースで処理される場合があります。この機能は設定で管理できます。</translation>
-<translation id="3047054686095898948"><ph name="IDS_AUTOFILL_GOOGLE_WALLET_TITLE_1" />に情報を保存すると、Google サービス全体でフォームの入力などをすばやく行えるようになります。<ph name="ACCOUNT" /> の <ph name="IDS_AUTOFILL_GOOGLE_WALLET_TITLE_2" />で<ph name="BEGIN_LINK" />情報を管理<ph name="END_LINK" />できます。</translation>
 <translation id="305162504811187366">Chrome リモート デスクトップの履歴（タイムスタンプ、ホスト、クライアント セッション ID を含む）</translation>
 <translation id="3052868890529250114">通常はサイトに安全に接続できますが、今回は安全な接続を使用できませんでした。攻撃者がネットワーク接続を傍受するか変更しようとしている可能性があります。<ph name="BEGIN_LEARN_MORE_LINK" />この警告の詳細<ph name="END_LEARN_MORE_LINK" /></translation>
 <translation id="3052964831964880138"><ph name="PRODUCT_NAME" /> が <ph name="PRICE_DROP" /> 値下げ</translation>
@@ -1460,6 +1461,7 @@
 <translation id="3443504041532578451">光ディスク（サテン）</translation>
 <translation id="3447661539832366887">このデバイスの所有者が恐竜ゲームを無効にしています。</translation>
 <translation id="3447884698081792621">証明書（発行元: <ph name="ISSUER" />）を表示</translation>
+<translation id="3449239216441121005">印刷は推奨されません</translation>
 <translation id="3450323514459570273">MIDI デバイスの操作と再プログラムを要求できる</translation>
 <translation id="3452404311384756672">取得間隔:</translation>
 <translation id="345268527248907593">このサイトにアクセスできませんでした</translation>
@@ -1561,7 +1563,6 @@
 <translation id="3614934205542186002"><ph name="RUN_CHROME_SAFETY_CHECK_FOCUSED_FRIENDLY_MATCH_TEXT" /> です。Tab、Enter キーの順に押すと、Chrome の設定で安全チェックを実行できます</translation>
 <translation id="3615354126333642335"><ph name="TEXT" />、<ph name="SUBTEXT" /></translation>
 <translation id="3620865353340165509">この IBAN を Google ウォレットに保存できませんでした。代わりにこのデバイスの Chrome に保存されました。次回この IBAN を使用するときに再度確認が行われます。</translation>
-<translation id="3621401353678567613">追跡している商品の値下げアラートを受け取るには、設定で通知をオンにしてください。</translation>
 <translation id="362276910939193118">全履歴を表示</translation>
 <translation id="3623041590998910684">カメラを使用するには、<ph name="LINK" /> で Chrome にアクセスを許可してください。</translation>
 <translation id="3624292976554877583">ラベル（非光沢）</translation>
@@ -1589,7 +1590,6 @@
 <translation id="3655670868607891010">このエラーが頻繁に表示される場合は、こちらの<ph name="HELP_LINK" />をお試しください。</translation>
 <translation id="3658742229777143148">変更履歴</translation>
 <translation id="3659521826520353662">管理者が定義したウェブサイトとアクセスした日時: <ph name="ALLOWLISTED_WEBSITES" /></translation>
-<translation id="3663760610864720538">Gemini のパーソナル インテリジェンスを使用します。<ph name="BEGIN_LINK" />設定を管理する<ph name="END_LINK" /></translation>
 <translation id="3664479564786885722">この商品を販売している他のショップの購入オプションを検索します。</translation>
 <translation id="3664782872746246217">キーワード:</translation>
 <translation id="3670030362669914947">番号</translation>
@@ -1641,7 +1641,6 @@
 <translation id="3727850735097852673">macOS キーチェーンで Google パスワード マネージャーを使用するには、Chrome を再起動してキーチェーンへのアクセスを許可してください。再起動すると、タブが再度開きます。</translation>
 <translation id="3728173127485570463">Chrome ブラウザでパスワードを自動入力する際に指紋認証が不要になります</translation>
 <translation id="3729811201279509483">タブを手動で追加</translation>
-<translation id="3732370487905329239">配送予定日</translation>
 <translation id="3736564442532774454">Chrome ブラウザが <ph name="APP_NAME" /> に機密情報を入力しようとしています。</translation>
 <translation id="3738166223076830879">お使いのブラウザは管理者によって管理されています。</translation>
 <translation id="3739842843727261045">高く評価すると、この結果が気に入ったというフィードバックが送信されます</translation>
@@ -1864,11 +1863,9 @@
 <translation id="4107047499377819067">VPN バックグラウンド サービスのインストールが開始しました。完了まで数分かかることがあります。</translation>
 <translation id="4110642094637545339">Google Pay、AfterPay のロゴ</translation>
 <translation id="4110652170750985508">お支払いの確認</translation>
-<translation id="411071007970303441">すべてのアクター</translation>
 <translation id="4112140312785995938">後方に移動</translation>
 <translation id="4114007503059268298">このカードを Google アカウントとこのデバイスに保存しますか？</translation>
 <translation id="4114146879518089587">サイトへ移動</translation>
-<translation id="4115378294792113321">マゼンタ</translation>
 <translation id="4116701314593212016">JIS B7</translation>
 <translation id="4116798170070772848">RA2</translation>
 <translation id="4117700440116928470">ポリシーの適用範囲がサポートされていません。</translation>
@@ -1997,6 +1994,7 @@
 <translation id="4297502707443874121"><ph name="THUMBNAIL_PAGE" /> ページのサムネイル</translation>
 <translation id="4297937944457164390"><ph name="ATTRIBUTE_NAME" /> を更新しました</translation>
 <translation id="4298148761711700950">QR をアップロードせずにすぐに支払い</translation>
+<translation id="4298297436255194165"><ph name="WEEKDAY" /> • <ph name="DATE" /></translation>
 <translation id="4298925811540301889">このサイトの Cookie は ChromeOS デバイス間で同期されます。同期する内容を管理するには、<ph name="SYNC_SETTINGS" /> にアクセスしてください。</translation>
 <translation id="4299360487321267760"><ph name="APP_NAME" /> のソース <ph name="SOURCE_INDEX" /></translation>
 <translation id="4299919199185766032">ショートカットの名前が指定可能な最大文字数（<ph name="MAX_LENGTH" /> 文字）を超えています。</translation>
@@ -2205,8 +2203,8 @@
 <translation id="4678379207584374453"><ph name="BEGIN_LINK" />詳細<ph name="END_LINK" /></translation>
 <translation id="4682496302933121474">ページを翻訳しますか？</translation>
 <translation id="468314109939257734">仮想カード番号を表示します</translation>
-<translation id="4684818564800397688">自動入力がより多くの場所で利用可能に - ⌘ キーを 2 回押すと情報を検索して入力できます</translation>
 <translation id="4686942373615810936">たった今作成</translation>
+<translation id="468826602575103388">選択すると共有がオフになります</translation>
 <translation id="4690205240253392065">後払いの金融機関を選択</translation>
 <translation id="469028408546145398">[すべてのシークレット ウィンドウを閉じる] ボタンです。実行すると、現在開いているすべてのシークレット ウィンドウを閉じることができます</translation>
 <translation id="4692623383562244444">検索エンジン</translation>
@@ -2274,6 +2272,7 @@
 <translation id="4775456404799771098">ファイルは完全に失われます</translation>
 <translation id="477945296921629067">{NUM_POPUPS,plural, =1{ポップアップがブロックされました}other{# 件のポップアップがブロックされました}}</translation>
 <translation id="4780366598804516005">用紙受け 1</translation>
+<translation id="4784349455504343791"><ph name="WEBSITE_ORIGIN" /> は、デジタル ウォレットの個人情報の使用を求めています。</translation>
 <translation id="4785273477715803444">ログのフィルタ</translation>
 <translation id="4785376858512657294">Google アカウントを管理</translation>
 <translation id="4785689107224900852">このタブに切り替え</translation>
@@ -2746,7 +2745,6 @@
 <translation id="5540224163453853">リクエストされた記事が見つかりませんでした。</translation>
 <translation id="5541086400771735334">用紙受け 7</translation>
 <translation id="5541546772353173584">メールの追加</translation>
-<translation id="5541735141423273733">到着日</translation>
 <translation id="5543452229212526547">入力したテキストとページのコンテンツおよび URL が Google に送信されます。AI を改善するために、コンテンツが人間のレビュアーによって使用されることはありません。組織はこれらの設定をいつでも変更できます。</translation>
 <translation id="5543722831081909240">180°</translation>
 <translation id="5546252337258681768">デバイスのロックを解除しました</translation>
@@ -2802,7 +2800,6 @@
 <translation id="5619721953841297650">プリセット</translation>
 <translation id="5624120631404540903">パスワードを管理</translation>
 <translation id="5627344039351500898">正確な位置に切り替え</translation>
-<translation id="5628060911499153873">情報を保存すると、各種の Google サービスで簡単に入力できるようになります。情報は <ph name="ACCOUNT" /> の <ph name="IDS_AUTOFILL_GOOGLE_WALLET_TITLE" /> に保存されます。</translation>
 <translation id="5629630648637658800">ポリシー設定を読み込めませんでした</translation>
 <translation id="5630981295558454585">[このページについて Google に質問する] ボタンです。実行すると、このページについて Google に質問できます</translation>
 <translation id="5631439013527180824">無効なデバイス管理トークンです</translation>
@@ -2839,7 +2836,6 @@
 <translation id="569000877158168851">DnsOverHttpsTemplates の値は関連するものでないため、使用されません。ただし、DnsOverHttpsMode ポリシーが「<ph name="SECURE_DNS_MODE_AUTOMATIC" />」または「<ph name="SECURE_DNS_MODE_SECURE" />」に設定されている場合は除きます。</translation>
 <translation id="5691848789297492617">カード保存のメッセージが画面全体に表示されています。</translation>
 <translation id="5701381305118179107">中央揃え</translation>
-<translation id="5707154300732650394">ジャーニーを再開</translation>
 <translation id="57094364128775171">安全なパスワードを自動生成…</translation>
 <translation id="570953204696852961">赤 3</translation>
 <translation id="5710907191777451677">代わりに Gemini in Chrome に質問してみてください</translation>
@@ -2867,7 +2863,6 @@
 <translation id="573974402615125334">タブグループの共有、参加、共同作業を行うには、履歴とタブを同期してください</translation>
 <translation id="5740911612628596808">C9 封筒</translation>
 <translation id="574392208103952083">中</translation>
-<translation id="5744350700955456407">高精度の自動入力機能で、Gmail やフォトなどのアプリから情報（注文番号やフライトの確認コードなど）を探して入力できるようになりました</translation>
 <translation id="5745586894920491759">Chrome はクラウドでページのタイトルと URL を処理します</translation>
 <translation id="5745733273847572235">位置情報を要求できる</translation>
 <translation id="5750869797196646528">ハンド トラッキング</translation>
@@ -2895,7 +2890,6 @@
 <translation id="5787146423283493983">キー合意</translation>
 <translation id="5789643057113097023">.</translation>
 <translation id="5793317771769868848">このお支払い方法はこのデバイスから削除されます</translation>
-<translation id="5794065675298686371">価格トラッキングの通知をオンにする</translation>
 <translation id="5794093550048860249">追跡番号</translation>
 <translation id="5796050750059455142">[<ph name="BEGIN_LINK" />他の Google サービスのスマート機能<ph name="LINK_END" />] をオンにします</translation>
 <translation id="5797916798049571144">カード情報とともに保存され、購入手続き時に自動入力されます</translation>
@@ -2925,6 +2919,7 @@
 <translation id="5851548754964597211">タブ リスト</translation>
 <translation id="5851868085455377790">発行元</translation>
 <translation id="5852909432155870672">RA4</translation>
+<translation id="5857470404774131196">コピーは推奨されません</translation>
 <translation id="5860491529813859533">オンにする</translation>
 <translation id="5862579898803147654">スタッカー 8</translation>
 <translation id="5863515189965725638">IBAN の編集</translation>
@@ -3177,7 +3172,6 @@
 <translation id="6264636978858465832">パスワード マネージャーにさらにアクセスを許可する必要があります</translation>
 <translation id="6265794661083428563"><ph name="POLICY_NAME" /> ポリシーの値をコピーします</translation>
 <translation id="6271264012613848937">組織のポリシーにより、<ph name="URL" /> へのアクセスがブロックされました。これが想定外である場合は、管理者にお問い合わせください。</translation>
-<translation id="6272088941196661550">ジャーニーを再開して、Chrome 履歴で関連するアクティビティを確認します</translation>
 <translation id="6272383483618007430">Google Update</translation>
 <translation id="6278015583149890680">Google ドライブと OneDrive</translation>
 <translation id="6279228081537458128">後払い</translation>
@@ -3202,7 +3196,6 @@
 <translation id="6311410654831092784">カード用紙</translation>
 <translation id="6311642842034740437">通称の地名</translation>
 <translation id="6312113039770857350">ウェブページへのアクセス不可</translation>
-<translation id="6313189007657889655">注文 ID</translation>
 <translation id="6316110367871394043"><ph name="CLOUD_PROVIDER" /> へのファイルのアップロードを一時停止しました</translation>
 <translation id="63172326633386613">ユーザー補助設定を管理</translation>
 <translation id="6319672966240656136">Google の高度な保護機能プログラムを使用しているため、このサイトはブロックされたままになります。<ph name="BEGIN_LEARN_MORE_LINK" />この警告の詳細<ph name="END_LEARN_MORE_LINK" /></translation>
@@ -3452,6 +3445,7 @@
 <translation id="6727094998759448074">SRA4</translation>
 <translation id="672853333773293432">アカウントでログインしました</translation>
 <translation id="6732087373923685049">カメラ</translation>
+<translation id="6736243959894955139">アドレス</translation>
 <translation id="6738516213925468394">データは <ph name="TIME" />に<ph name="BEGIN_LINK" />同期パスフレーズ<ph name="END_LINK" />で暗号化されました。同期を開始するには、同期パスフレーズを入力してください。</translation>
 <translation id="6740851646645036700">文書作成サポートの使用上限に達しました。しばらくしてからもう一度お試しください。</translation>
 <translation id="674375294223700098">不明なサーバー証明書エラー</translation>
@@ -4182,6 +4176,7 @@
 <translation id="7942349550061667556">赤</translation>
 <translation id="7943397946612013052">ダウンロードがブロックされました</translation>
 <translation id="7943893128817522649">複数のファイルの自動ダウンロードを要求できる</translation>
+<translation id="7947144323420971076">選択すると共有がオンになります</translation>
 <translation id="7947285636476623132">有効期限の「年」を確認してもう一度お試しください</translation>
 <translation id="7947813448670013867"><ph name="SEE_CHROME_TIPS_FOCUSED_FRIENDLY_MATCH_TEXT" /> です。Tab キー、Enter キーの順に押して、Chrome の機能を確認します</translation>
 <translation id="7947964969544524438">Known Traveler 番号を安全に保存</translation>
@@ -4309,6 +4304,7 @@
 <translation id="8172809706700703589">旅行の持ち物リストを作成して</translation>
 <translation id="8174047975335711832">デバイス情報</translation>
 <translation id="8175053171643471349">ポイントカードを管理</translation>
+<translation id="817536628389054635">連絡先情報を入力しました: <ph name="FILLED_TYPES" /></translation>
 <translation id="8175796834047840627">ログインしている場合は、その Google アカウントにカードを保存できます。この動作は設定で変更できます。</translation>
 <translation id="8176440868214972690">このデバイスの管理者は、次のウェブサイトに設定やポリシーなどの情報を送信するよう設定しています。</translation>
 <translation id="818254048113802060">{0,plural, =1{コンテンツが原因で <ph name="FILE_NAME" /> がブロックされました}other{コンテンツが原因で <ph name="FILE_COUNT" /> 個のファイルがブロックされました}}</translation>
@@ -4766,6 +4762,7 @@
 <translation id="8975263830901772334">印刷するファイルの名前</translation>
 <translation id="8982884016487650216">PDF の読み込みが完了しました</translation>
 <translation id="8983369100812962543">アプリのサイズ変更を許可できるようになりました</translation>
+<translation id="8984453891367472218">グループで並べ替え</translation>
 <translation id="8984785270737450103">共有は現在無効になっています</translation>
 <translation id="8985112471026018799">カードを保存して簡単に購入手続き</translation>
 <translation id="8987245424886630962"><ph name="VIEW_CHROME_HISTORY_FOCUSED_FRIENDLY_MATCH_TEXT" /> です。Tab、Enter キーの順に押すと、Chrome の閲覧履歴を表示します</translation>
@@ -4845,7 +4842,6 @@
 <translation id="9114101423898634479">Known Traveler 番号の追加</translation>
 <translation id="9114524666733003316">カードを確認しています…</translation>
 <translation id="9114581008513152754">このブラウザは、会社またはその他の組織によって管理されていません。このデバイスでのアクティビティは、Chrome 以外で管理されている可能性があります。<ph name="BEGIN_LINK" />詳細<ph name="END_LINK" /></translation>
-<translation id="9118692854637641831"><ph name="HISTORY_CLUSTERS_SEARCH_FOCUSED_FRIENDLY_MATCH_TEXT" /> です。Tab キー、Enter キーの順に押すと、ジャーニーを再開して、Chrome 履歴で関連するアクティビティを確認できます</translation>
 <translation id="9119042192571987207">アップロード済み</translation>
 <translation id="9119764377203471454">添付ファイルを追加できません</translation>
 <translation id="9120593907434185157">住所の保存</translation>
@@ -4870,6 +4866,7 @@
 <translation id="9155211586651734179">接続されたオーディオ周辺機器</translation>
 <translation id="9157595877708044936">セットアップ中...</translation>
 <translation id="9158491153040481956">一般に報告されているデータ侵害で検出されたパスワードを最近変更しました。問題が発生した場合は、パスワード マネージャーを使用してログインできます。</translation>
+<translation id="9161172953291434881">このサイトを信頼してデータの使用を許可しますか？</translation>
 <translation id="9161794544616754735">{0,plural, =1{<ph name="FILE_NAME" /> にはデリケートなコンテンツが含まれている可能性があります}other{<ph name="FILE_COUNT" /> 個のファイルにデリケートなコンテンツが含まれている可能性があります}}</translation>
 <translation id="9162097962559874470"><ph name="ORIGIN" /> – 全画面表示を終了するには、|<ph name="ACCELERATOR" />| を押します</translation>
 <translation id="9163287596625611517">Slack メッセージ</translation>

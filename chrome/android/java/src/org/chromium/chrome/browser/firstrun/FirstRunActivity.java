@@ -265,9 +265,6 @@ public class FirstRunActivity extends FirstRunActivityBase
 
     @Override
     public void onSaveInstanceState(Bundle outState) {
-        // TODO(crbug.com/534388538): Resume the Safety promo carousel on the card the user left
-        // off. Returning from the launcher creates a new activity, so this bundle is dropped and
-        // the selected card has to be persisted outside the activity.
         if (ChromeFeatureList.sDefaultBrowserPromoFre.isEnabled()) {
             // Called by Android right before the First Run Activity is destroyed (toggle dark mode,
             // etc.). Before activity recreation, store which page the user was looking at.
@@ -418,9 +415,7 @@ public class FirstRunActivity extends FirstRunActivityBase
                             () ->
                                     FirstRunUtils.shouldShowSafetyFrePromoCarousel()
                                             && mSafetyPromoFirstRunState.hasSelectedItem()));
-            // TODO(crbug.com/543028748): Introduce and log a dedicated MobileFreProgress state for
-            // the carousel page instead of reusing SAFETY_PROMO_SHOWN.
-            mFreProgressStates.add(MobileFreProgress.SAFETY_PROMO_SHOWN);
+            mFreProgressStates.add(MobileFreProgress.SAFETY_PROMO_CAROUSEL_SHOWN);
         }
 
         if (mPagerAdapter != null) {
@@ -1027,6 +1022,7 @@ public class FirstRunActivity extends FirstRunActivityBase
         // the Default Browser Promo.
         if (!FirstRunUtils.shouldShowSafetyFrePromo()) return false;
 
+        mSafetyPromoFirstRunState.maybeRestoreSelectedItem();
         int targetIndex = mFreProgressStates.indexOf(FirstRunStatus.getResumePage());
         if (targetIndex <= mPager.getCurrentItem()) return false;
 

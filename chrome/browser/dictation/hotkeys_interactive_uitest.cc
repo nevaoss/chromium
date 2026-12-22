@@ -13,8 +13,8 @@
 #include "base/time/time.h"
 #include "chrome/browser/dictation/dictation_interactive_browser_test_base.h"
 #include "chrome/browser/dictation/dictation_keyed_service.h"
+#include "chrome/browser/dictation/dom_target.h"
 #include "chrome/browser/dictation/features.h"
-#include "chrome/browser/dictation/hotkey_hold_watcher.h"
 #include "chrome/browser/dictation/hotkey_manager.h"
 #include "chrome/browser/dictation/listener_stream_provider.h"
 #include "chrome/browser/dictation/target.h"
@@ -22,12 +22,14 @@
 #include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
+#include "chrome/browser/voice/hotkeys/hotkey_hold_watcher.h"
 #include "chrome/common/pref_names.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/accelerators/command.h"
+#include "ui/base/page_transition_types.h"
 #include "ui/events/event.h"
 #include "ui/events/event_constants.h"
 #include "ui/events/keycodes/keyboard_codes.h"
@@ -67,7 +69,7 @@ class DictationHotkeysInteractiveUiTest
             // `FocusManager::ProcessAccelerator` without synthesizing a native
             // KeyUp event, so dispatch the release event if the hold watcher is
             // waiting for it.
-            if (HotkeyHoldWatcher* watcher = test_->hold_watcher()) {
+            if (voice::HotkeyHoldWatcher* watcher = test_->hold_watcher()) {
               ui::KeyEvent release_event(ui::EventType::kKeyReleased,
                                          toggle_.key_code(),
                                          toggle_.modifiers());
@@ -87,7 +89,7 @@ class DictationHotkeysInteractiveUiTest
 
     MultiStep EndHold() {
       return test_->Steps(test_->Do([this] {
-        HotkeyHoldWatcher* watcher = test_->hold_watcher();
+        voice::HotkeyHoldWatcher* watcher = test_->hold_watcher();
         ASSERT_NE(watcher, nullptr);
         ui::KeyEvent release_event(ui::EventType::kKeyReleased,
                                    hold_.key_code(), hold_.modifiers());
@@ -101,7 +103,7 @@ class DictationHotkeysInteractiveUiTest
     ui::Accelerator hold_;
   };
 
-  HotkeyHoldWatcher* hold_watcher() {
+  voice::HotkeyHoldWatcher* hold_watcher() {
     HotkeyManager* manager = dictation_service().hotkey_manager_for_testing();
     return manager ? manager->hold_watcher_for_testing() : nullptr;
   }
@@ -187,12 +189,14 @@ IN_PROC_BROWSER_TEST_F(DictationHotkeysInteractiveUiTest,
       ASSERT_NE(stream_provider, nullptr);
       auto* target = stream_provider->GetTarget();
       ASSERT_NE(target, nullptr);
+      ASSERT_NE(target->AsDomTarget(), nullptr);
 
       std::optional<int> expected_node_id = content::GetDOMNodeId(
           *web_contents()->GetPrimaryMainFrame(), "#text_id");
       ASSERT_TRUE(expected_node_id.has_value());
-      EXPECT_EQ(target->global_dom_node_id().target_element_dom_id,
-                blink::DOMNodeIdType(*expected_node_id));
+      EXPECT_EQ(
+          target->AsDomTarget()->global_dom_node_id().target_element_dom_id,
+          blink::DOMNodeIdType(*expected_node_id));
     }),
 
     hotkeys.SendToggle(),
@@ -228,9 +232,11 @@ IN_PROC_BROWSER_TEST_F(DictationHotkeysInteractiveUiTest,
     hotkeys.StartHold(),
     Do([this] {
       auto* service = DictationKeyedService::Get(profile());
-      ASSERT_NE(service->session_controller(), nullptr);
-      ASSERT_NE(service->session_controller()->attached_stream_provider(),
-                nullptr);
+      EXPECT_EQ(
+          service->session_controller()
+              ? service->session_controller()->attached_stream_provider()
+              : nullptr,
+          nullptr);
       ASSERT_NE(hold_watcher(), nullptr);
       EXPECT_EQ(
           hold_watcher()->hold_threshold_for_testing(),
@@ -239,10 +245,14 @@ IN_PROC_BROWSER_TEST_F(DictationHotkeysInteractiveUiTest,
           hold_watcher()->is_press_and_hold_mode());
     }),
 
-    // Holding past `kDictationPressAndHoldThreshold` switches to
+    // Holding past `kDictationPressAndHoldThreshold` starts Dictation in
     // press-and-hold mode, and releasing the key ends the stream.
     Sleep(kDictationPressAndHoldThreshold.Get()),
     Do([this] {
+      auto* service = DictationKeyedService::Get(profile());
+      ASSERT_NE(service->session_controller(), nullptr);
+      ASSERT_NE(service->session_controller()->attached_stream_provider(),
+                nullptr);
       ASSERT_NE(hold_watcher(), nullptr);
       EXPECT_TRUE(hold_watcher()->is_press_and_hold_mode());
     }),
@@ -317,14 +327,16 @@ IN_PROC_BROWSER_TEST_F(DictationHotkeysInteractiveUiTest,
       FocusTextarea();
     }),
 
-    // Hold PAST `kDictationSharedHotkeyPressAndHoldThreshold`: switches to
-    // press-and-hold mode and stops when the key or modifier is released.
+    // Hold PAST `kDictationSharedHotkeyPressAndHoldThreshold`: starts Dictation
+    // in press-and-hold mode and stops when the key or modifier is released.
     hotkeys.StartHold(),
     Do([this] {
       auto* service = DictationKeyedService::Get(profile());
-      ASSERT_NE(service->session_controller(), nullptr);
-      ASSERT_NE(service->session_controller()->attached_stream_provider(),
-                nullptr);
+      EXPECT_EQ(
+          service->session_controller()
+              ? service->session_controller()->attached_stream_provider()
+              : nullptr,
+          nullptr);
       ASSERT_NE(hold_watcher(), nullptr);
       EXPECT_EQ(
           hold_watcher()->hold_threshold_for_testing(),
@@ -333,6 +345,10 @@ IN_PROC_BROWSER_TEST_F(DictationHotkeysInteractiveUiTest,
 
     Sleep(kDictationSharedHotkeyPressAndHoldThreshold.Get()),
     Do([this] {
+      auto* service = DictationKeyedService::Get(profile());
+      ASSERT_NE(service->session_controller(), nullptr);
+      ASSERT_NE(service->session_controller()->attached_stream_provider(),
+                nullptr);
       ASSERT_NE(hold_watcher(), nullptr);
       EXPECT_TRUE(hold_watcher()->is_press_and_hold_mode());
     }),
@@ -340,6 +356,86 @@ IN_PROC_BROWSER_TEST_F(DictationHotkeysInteractiveUiTest,
 
     Do([this] {
       auto* service = DictationKeyedService::Get(profile());
+      EXPECT_EQ(hold_watcher(), nullptr);
+      EXPECT_EQ(service->session_controller()->attached_stream_provider(),
+                nullptr);
+    })
+  );
+  // clang-format on
+}
+
+IN_PROC_BROWSER_TEST_F(DictationHotkeysInteractiveUiTest,
+                       TabSwitchBeforeThresholdCancelsWatchWithoutStarting) {
+  HotkeySimulator hotkeys(
+      *this,
+      /*toggle=*/ui::Accelerator(ui::VKEY_D, ui::EF_ALT_DOWN),
+      /*hold=*/
+      ui::Accelerator(ui::VKEY_D, ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN));
+  NavigateAndConfigureHotkeys(
+      embedded_test_server()->GetURL("/textinput/simple_textarea.html"),
+      hotkeys.toggle_string(), hotkeys.hold_string());
+
+  // clang-format off
+  RunTestSequence(
+    ActivateSurface(kBrowserViewElementId),
+    Do([this] { FocusTextarea(); }),
+
+    hotkeys.StartHold(),
+    Do([this] {
+      ASSERT_NE(hold_watcher(), nullptr);
+      ASSERT_TRUE(
+          AddTabAtIndex(1, GURL("about:blank"), ui::PAGE_TRANSITION_TYPED));
+      EXPECT_EQ(hold_watcher(), nullptr);
+    }),
+
+    // Pending tasks must not start Dictation after the watch is cancelled.
+    Do([this] {
+      base::RunLoop run_loop(base::RunLoop::Type::kNestableTasksAllowed);
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE, run_loop.QuitClosure());
+      run_loop.Run();
+      auto* service = DictationKeyedService::Get(profile());
+      EXPECT_EQ(hold_watcher(), nullptr);
+      EXPECT_EQ(
+          service->session_controller()
+              ? service->session_controller()->attached_stream_provider()
+              : nullptr,
+          nullptr);
+    })
+  );
+  // clang-format on
+}
+
+IN_PROC_BROWSER_TEST_F(DictationHotkeysInteractiveUiTest,
+                       TabSwitchAfterThresholdAbortsHoldAndEndsStream) {
+  HotkeySimulator hotkeys(
+      *this,
+      /*toggle=*/ui::Accelerator(ui::VKEY_D, ui::EF_ALT_DOWN),
+      /*hold=*/
+      ui::Accelerator(ui::VKEY_D, ui::EF_ALT_DOWN | ui::EF_SHIFT_DOWN));
+  NavigateAndConfigureHotkeys(
+      embedded_test_server()->GetURL("/textinput/simple_textarea.html"),
+      hotkeys.toggle_string(), hotkeys.hold_string());
+
+  // clang-format off
+  RunTestSequence(
+    ActivateSurface(kBrowserViewElementId),
+    Do([this] { FocusTextarea(); }),
+
+    hotkeys.StartHold(),
+    Do([this] {
+      ASSERT_NE(hold_watcher(), nullptr);
+      hold_watcher()->TriggerHoldThresholdForTesting();
+
+      auto* service = DictationKeyedService::Get(profile());
+      ASSERT_NE(service->session_controller(), nullptr);
+      ASSERT_NE(service->session_controller()->attached_stream_provider(),
+                nullptr);
+      ASSERT_NE(hold_watcher(), nullptr);
+      EXPECT_TRUE(hold_watcher()->is_press_and_hold_mode());
+
+      ASSERT_TRUE(
+          AddTabAtIndex(1, GURL("about:blank"), ui::PAGE_TRANSITION_TYPED));
       EXPECT_EQ(hold_watcher(), nullptr);
       EXPECT_EQ(service->session_controller()->attached_stream_provider(),
                 nullptr);

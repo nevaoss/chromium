@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cstddef>
 #include <optional>
+#include <set>
 #include <string>
 #include <utility>
 #include <vector>
@@ -17,12 +18,18 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_forward.h"
 #include "base/functional/callback_helpers.h"
+#include "base/location.h"
 #include "base/logging.h"
+#include "base/metrics/histogram_functions.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/path_service.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/system/sys_info.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/task/task_traits.h"
+#include "base/task/thread_pool.h"
+#include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/component_updater/translate_kit_language_pack_component_installer.h"
 #include "chrome/browser/data_saver/data_saver.h"
@@ -47,6 +54,10 @@
 #include "net/base/network_change_notifier.h"
 #include "services/network/public/cpp/network_connection_tracker.h"
 #include "services/on_device_model/public/mojom/download_observer.mojom.h"
+
+#if BUILDFLAG(IS_ANDROID)
+#include "base/android/device_info.h"
+#endif  // BUILDFLAG(IS_ANDROID)
 
 #if BUILDFLAG(IS_WIN)
 #include "base/strings/utf_string_conversions.h"
@@ -87,6 +98,41 @@ void CheckOnline(base::OnceCallback<void(bool)> callback) {
         FROM_HERE,
         base::BindOnce(on_connection_type, std::move(callbacks.second), type));
   }
+}
+
+// Returns the available disk space on the component updater install volume, or
+// `std::nullopt` if the directory or free space cannot be queried. Blocks.
+std::optional<base::ByteSize> GetAvailableDiskSpace() {
+  base::FilePath component_dir;
+  if (!base::PathService::Get(component_updater::DIR_COMPONENT_USER,
+                              &component_dir)) {
+    return std::nullopt;
+  }
+  const std::optional<base::SysInfo::DiskSpaceInfo> disk_space =
+      base::SysInfo::AmountOfDiskSpace(component_dir);
+  if (!disk_space.has_value()) {
+    return std::nullopt;
+  }
+  return disk_space->available;
+}
+
+std::optional<InstallError> CheckSyncLanguagePackDownloadBlockers() {
+  if (data_saver::IsDataSaverEnabled()) {
+    return InstallError::kDataSaverEnabled;
+  }
+  if (IsMeteredDownloadBlocked()) {
+    return InstallError::kMeteredConnectionBlocked;
+  }
+  return std::nullopt;
+}
+
+void RecordFreeDiskSpaceAtInstall(std::optional<base::ByteSize> available) {
+  if (!available.has_value()) {
+    return;
+  }
+  base::UmaHistogramCustomCounts(
+      "Translate.OnDeviceTranslation.FreeDiskSpaceAtInstall",
+      base::saturated_cast<int>(available->InMiB()), 1, 10'000'000, 100);
 }
 
 std::optional<LanguagePackKey> FindLanguagePackKey(
@@ -365,7 +411,10 @@ OnDeviceTranslationInstallerImpl::RegisteredLanguagePacks() const {
     return GetLanguagePackKeysFromCommandLine();
   }
 
-  std::set<LanguagePackKey> registered_pack_keys;
+  // Language packs that wait for the checks before the download count as
+  // registered.
+  std::set<LanguagePackKey> registered_pack_keys =
+      language_pack_checks_in_progress_;
   for (const auto& it : kLanguagePackComponentConfigMap) {
     if (g_browser_process->local_state()->GetBoolean(
             GetRegisteredFlagPrefName(*it.second))) {
@@ -376,6 +425,15 @@ OnDeviceTranslationInstallerImpl::RegisteredLanguagePacks() const {
 }
 
 bool OnDeviceTranslationInstallerImpl::IsSupported() const {
+#if BUILDFLAG(IS_ANDROID)
+  // Automotive devices have tight memory and storage limits for on-device
+  // translation. Holds when a Finch trial or command-line flag enables
+  // `kTranslationAPI` over the default disable override in
+  // `ChromeBrowserFieldTrials`.
+  if (base::android::device_info::is_automotive()) {
+    return false;
+  }
+#endif  // BUILDFLAG(IS_ANDROID)
   const size_t min_physical_memory_mb =
       kTranslationAPIMinPhysicalMemoryMB.Get();
   if (min_physical_memory_mb > 0 &&
@@ -438,6 +496,10 @@ void OnDeviceTranslationInstallerImpl::OnLibraryOnlineChecked(bool online) {
     FailLibraryInstall(InstallError::kOffline);
     return;
   }
+  if (IsMeteredDownloadBlocked()) {
+    FailLibraryInstall(InstallError::kMeteredConnectionBlocked);
+    return;
+  }
   library_install_in_progress_ = true;
   library_source_->Install();
 }
@@ -471,17 +533,61 @@ void OnDeviceTranslationInstallerImpl::InstallLanguagePack(
 void OnDeviceTranslationInstallerImpl::OnLanguagePackOnlineChecked(
     LanguagePackKey language_pack,
     bool online) {
-  language_pack_checks_in_progress_.erase(language_pack);
-  if (!online) {
+  std::optional<InstallError> error =
+      online ? CheckSyncLanguagePackDownloadBlockers()
+             : std::optional(InstallError::kOffline);
+  if (error) {
+    language_pack_checks_in_progress_.erase(language_pack);
     if (!InstalledLanguagePacks().contains(language_pack)) {
-      notifier_->NotifyLanguagePackInstallFailed(language_pack,
-                                                 InstallError::kOffline);
+      notifier_->NotifyLanguagePackInstallFailed(language_pack, *error);
     }
     return;
   }
-  if (data_saver::IsDataSaverEnabled()) {
-    notifier_->NotifyLanguagePackInstallFailed(language_pack,
-                                               InstallError::kDataSaverEnabled);
+  if (InstalledLanguagePacks().contains(language_pack)) {
+    language_pack_checks_in_progress_.erase(language_pack);
+    DownloadLanguagePack(language_pack);
+    return;
+  }
+  const size_t min_free_disk_space_mb =
+      kTranslationAPILanguagePackMinFreeDiskSpaceMB.Get();
+  if (min_free_disk_space_mb == 0) {
+    // Keep 0 as a true kill switch off the download critical path while still
+    // recording `FreeDiskSpaceAtInstall` asynchronously for threshold tuning.
+    language_pack_checks_in_progress_.erase(language_pack);
+    base::ThreadPool::PostTaskAndReplyWithResult(
+        FROM_HERE,
+        {base::MayBlock(), base::TaskPriority::BEST_EFFORT,
+         base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+        base::BindOnce(&GetAvailableDiskSpace),
+        base::BindOnce(&RecordFreeDiskSpaceAtInstall));
+    DownloadLanguagePack(language_pack);
+    return;
+  }
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE,
+      {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
+       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+      base::BindOnce(&GetAvailableDiskSpace),
+      base::BindOnce(
+          &OnDeviceTranslationInstallerImpl::OnLanguagePackDiskSpaceChecked,
+          weak_ptr_factory_.GetWeakPtr(), language_pack,
+          min_free_disk_space_mb));
+}
+
+void OnDeviceTranslationInstallerImpl::OnLanguagePackDiskSpaceChecked(
+    LanguagePackKey language_pack,
+    size_t min_free_disk_space_mb,
+    std::optional<base::ByteSize> available) {
+  language_pack_checks_in_progress_.erase(language_pack);
+  if (InstalledLanguagePacks().contains(language_pack)) {
+    DownloadLanguagePack(language_pack);
+    return;
+  }
+  RecordFreeDiskSpaceAtInstall(available);
+  // Don't block the download if the free space is unknown.
+  if (available.has_value() && available->InMiB() < min_free_disk_space_mb) {
+    notifier_->NotifyLanguagePackInstallFailed(
+        language_pack, InstallError::kNotEnoughDiskSpace);
     return;
   }
   DownloadLanguagePack(language_pack);
@@ -565,6 +671,49 @@ void OnDeviceTranslationInstallerImpl::UnInstallLanguagePack(
   component_updater::UninstallTranslateKitLanguagePackComponent(
       g_browser_process->component_updater(), g_browser_process->local_state(),
       language_pack);
+}
+
+void OnDeviceTranslationInstallerImpl::CheckDownloadEligibility(
+    bool needs_library,
+    bool needs_language_packs,
+    base::OnceCallback<void(std::optional<InstallError>)> callback) {
+  if (language_packs_from_command_line_.has_value()) {
+    needs_language_packs = false;
+  }
+  if (!needs_language_packs) {
+    std::move(callback).Run(
+        needs_library && IsMeteredDownloadBlocked()
+            ? std::optional(InstallError::kMeteredConnectionBlocked)
+            : std::nullopt);
+    return;
+  }
+  if (std::optional<InstallError> error =
+          CheckSyncLanguagePackDownloadBlockers()) {
+    std::move(callback).Run(*error);
+    return;
+  }
+  const size_t min_free_disk_space_mb =
+      kTranslationAPILanguagePackMinFreeDiskSpaceMB.Get();
+  if (min_free_disk_space_mb == 0) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+  base::ThreadPool::PostTaskAndReplyWithResult(
+      FROM_HERE,
+      {base::MayBlock(), base::TaskPriority::USER_VISIBLE,
+       base::TaskShutdownBehavior::CONTINUE_ON_SHUTDOWN},
+      base::BindOnce(&GetAvailableDiskSpace),
+      base::BindOnce(
+          [](size_t min_free_disk_space_mb,
+             base::OnceCallback<void(std::optional<InstallError>)> callback,
+             std::optional<base::ByteSize> available) {
+            std::move(callback).Run(
+                available.has_value() &&
+                        available->InMiB() < min_free_disk_space_mb
+                    ? std::optional(InstallError::kNotEnoughDiskSpace)
+                    : std::nullopt);
+          },
+          min_free_disk_space_mb, std::move(callback)));
 }
 
 void OnDeviceTranslationInstallerImpl::AddObserver(Observer* observer) {

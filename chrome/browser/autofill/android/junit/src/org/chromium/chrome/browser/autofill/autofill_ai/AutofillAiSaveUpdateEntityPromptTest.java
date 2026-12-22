@@ -88,7 +88,10 @@ public class AutofillAiSaveUpdateEntityPromptTest {
         mModalDialogManager = new FakeModalDialogManager(ModalDialogType.APP);
         mPrompt =
                 new AutofillAiSaveUpdateEntityPrompt(
-                        mPromptController, mModalDialogManager, mActivity);
+                        mPromptController,
+                        mModalDialogManager,
+                        mActivity,
+                        /* showEquallyWeightedButtons= */ false);
     }
 
     @After
@@ -104,6 +107,7 @@ public class AutofillAiSaveUpdateEntityPromptTest {
         mPromptController.onUserDeclined();
         mPromptController.onPromptDismissed();
         mPromptController.onWalletLinkClicked();
+        mPromptController.onPrivacyPolicyLinkClicked();
 
         verifyNoInteractions(mPromptControllerJni);
     }
@@ -222,6 +226,34 @@ public class AutofillAiSaveUpdateEntityPromptTest {
                 Shadows.shadowOf(titleEndIcon).getCreatedFromResId());
     }
 
+    /** Tests that the default button style is a filled primary and outlined secondary button. */
+    @Test
+    public void buttonStyles_default() {
+        mPrompt.show();
+        PropertyModel propertyModel = mModalDialogManager.getShownDialogModel();
+
+        assertEquals(
+                ModalDialogProperties.ButtonStyles.PRIMARY_FILLED_NEGATIVE_OUTLINE,
+                propertyModel.get(ModalDialogProperties.BUTTON_STYLES));
+    }
+
+    /** Tests that the buttons are both filled if equally-weighted buttons are required. */
+    @Test
+    public void buttonStyles_equallyWeighted() {
+        AutofillAiSaveUpdateEntityPrompt prompt =
+                new AutofillAiSaveUpdateEntityPrompt(
+                        mPromptController,
+                        mModalDialogManager,
+                        mActivity,
+                        /* showEquallyWeightedButtons= */ true);
+        prompt.show();
+        PropertyModel propertyModel = mModalDialogManager.getShownDialogModel();
+
+        assertEquals(
+                ModalDialogProperties.ButtonStyles.PRIMARY_FILLED_NEGATIVE_FILLED,
+                propertyModel.get(ModalDialogProperties.BUTTON_STYLES));
+    }
+
     @Test
     public void localSourceNotice() {
         mPrompt.setSourceNotice("Entity will be saved locally", /* insertWalletLink= */ false);
@@ -264,6 +296,37 @@ public class AutofillAiSaveUpdateEntityPromptTest {
         assertThat(spans.length, is(1));
         spans[0].onClick(sourceNoticeView);
         verify(mPromptControllerJni).onWalletLinkClicked(eq(mNativeController));
+    }
+
+    // Tests that the private pass notice renders two clickable links.
+    @Test
+    public void walletPrivatePassNotice() {
+        String walletTitle = mActivity.getString(R.string.autofill_google_wallet_title);
+        String sourceNotice =
+                TestUtils.getPrivatePassSaveWalletSourceNotice(walletTitle, "alexpark@gmail.com");
+
+        mPrompt.setSourceNotice(sourceNotice, /* insertWalletLink= */ true);
+        mPrompt.show();
+
+        View dialogView = mPrompt.getDialogViewForTesting();
+        TextView sourceNoticeView = dialogView.findViewById(R.id.autofill_ai_entity_source_notice);
+        assertEquals(View.VISIBLE, sourceNoticeView.getVisibility());
+        assertEquals(
+                sourceNotice
+                        .replace("<link>", "")
+                        .replace("</link>", "")
+                        .replace("<privacy_link>", "")
+                        .replace("</privacy_link>", ""),
+                sourceNoticeView.getText().toString());
+
+        SpannableString spannableString = (SpannableString) sourceNoticeView.getText();
+        ClickableSpan[] spans =
+                spannableString.getSpans(0, spannableString.length(), ClickableSpan.class);
+        assertThat(spans.length, is(2));
+        spans[0].onClick(sourceNoticeView);
+        verify(mPromptControllerJni).onWalletLinkClicked(eq(mNativeController));
+        spans[1].onClick(sourceNoticeView);
+        verify(mPromptControllerJni).onPrivacyPolicyLinkClicked(eq(mNativeController));
     }
 
     @Test

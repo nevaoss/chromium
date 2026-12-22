@@ -15,6 +15,7 @@
 #include "base/run_loop.h"
 #include "base/task/execution_fence.h"
 #include "base/test/metrics/histogram_tester.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
 #include "base/test/test_future.h"
@@ -37,6 +38,7 @@
 #include "components/optimization_guide/core/optimization_guide_features.h"
 #include "components/optimization_guide/proto/features/example_for_testing.pb.h"
 #include "components/optimization_guide/proto/manifest.pb.h"
+#include "mojo/public/cpp/base/proto_wrapper.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "services/on_device_model/public/cpp/features.h"
 #include "services/on_device_model/public/cpp/test_support/fake_service.h"
@@ -86,7 +88,7 @@ TEST_F(ManifestBrokerStateTest, CreateSessionFailedOnDeviceIncapable) {
       "OptimizationGuide.OnDeviceModel.ManifestBrokerInstantiated", true, 1);
   EXPECT_TRUE(fake_.launcher().did_launch_service());
   // Service should idle-out again after the performance class check.
-  EXPECT_TRUE(base::test::RunUntil(
+  ASSERT_TRUE(base::test::RunUntil(
       [&]() { return !fake_.launcher().is_service_running(); }));
 }
 
@@ -140,7 +142,7 @@ TEST_F(ManifestBrokerStateTest, TestAvailabilityObserver) {
   fake_.state().AddOnDeviceModelAvailabilityChangeObserver(
       mojom::OnDeviceFeature::kTest, &obs);
   fake_.client().RequestAssetsFor("test");
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return obs.reason_ == OnDeviceModelEligibilityReason::kSuccess;
   }));
 }
@@ -244,7 +246,7 @@ TEST_F(ManifestBrokerStateTest, UninstallModels) {
   fake_.state().UninstallModels();
 
   EXPECT_TRUE(fake_.component_state().WaitForUninstall("model_A_key"));
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return fake_.client().GetSubscriber("test").unavailable_reason() ==
            mojom::ModelUnavailableReason::kPendingUsage;
   }));
@@ -273,7 +275,7 @@ TEST_F(ManifestBrokerStateTest, SetUseCaseRequested) {
   fake_.state().SetUseCaseRequested("test", false);
 
   EXPECT_TRUE(fake_.component_state().WaitForUninstall("model_A_key"));
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return fake_.client().GetSubscriber("test").unavailable_reason() ==
            mojom::ModelUnavailableReason::kPendingUsage;
   }));
@@ -300,7 +302,7 @@ TEST_F(ManifestBrokerStateTest, SetUseCaseRequestedFalseBeforeManifestLoaded) {
   // manager initializes.
   fake_.client().GetSubscriber("test");
   EXPECT_TRUE(fake_.component_state().WaitForUninstall("model_A_key"));
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return fake_.client().GetSubscriber("test").unavailable_reason() ==
            mojom::ModelUnavailableReason::kPendingUsage;
   }));
@@ -319,7 +321,7 @@ TEST_F(ManifestBrokerStateTest, UninstallCapabilityBeforeManifestLoaded) {
 
   EXPECT_TRUE(
       fake_.component_state().WaitForUninstall("gemma4_component_key"));
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return fake_.client().GetSubscriber("test").unavailable_reason() ==
            mojom::ModelUnavailableReason::kPendingUsage;
   }));
@@ -415,7 +417,7 @@ TEST_F(ManifestBrokerStateTest,
       "speech_recognition_small_expert_model_component_key"));
   EXPECT_FALSE(fake_.component_state().WasUninstallRequested("polisher_key"));
 
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return fake_.client().GetSubscriber("test").unavailable_reason() ==
            mojom::ModelUnavailableReason::kPendingUsage;
   }));
@@ -438,7 +440,7 @@ TEST_F(ManifestBrokerStateTest,
   EXPECT_TRUE(fake_.component_state().WaitForUninstall("polisher_key"));
   EXPECT_FALSE(fake_.component_state().WasUninstallRequested(
       "summarizer_small_expert_model_component_key"));
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return fake_.client()
                .GetSubscriber("speech_recognition_small_expert_model")
                .unavailable_reason() ==
@@ -466,7 +468,7 @@ TEST_F(ManifestBrokerStateTest,
   fake_.state().AddOnDeviceModelAvailabilityChangeObserver(
       mojom::OnDeviceFeature::kTest, &obs);
   fake_.client().RequestAssetsFor("test");
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return obs.reason_ == OnDeviceModelEligibilityReason::kSuccess;
   }));
 
@@ -475,7 +477,7 @@ TEST_F(ManifestBrokerStateTest,
   task_environment_.FastForwardBy(base::Seconds(11));
   // Request a different use case to trigger a fresh disk space evaluation.
   fake_.client().RequestAssetsFor("compose");
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return obs.reason_ ==
            OnDeviceModelEligibilityReason::kInsufficientDiskSpaceForCaches;
   }));
@@ -495,7 +497,7 @@ TEST_F(ManifestBrokerStateTest,
   fake_.state().AddOnDeviceModelAvailabilityChangeObserver(
       mojom::OnDeviceFeature::kTest, &obs);
   fake_.client().RequestAssetsFor("test");
-  EXPECT_TRUE(base::test::RunUntil([&]() {
+  ASSERT_TRUE(base::test::RunUntil([&]() {
     return obs.reason_ == OnDeviceModelEligibilityReason::kSuccess;
   }));
 
@@ -931,6 +933,102 @@ TEST_F(ManifestBrokerStateTest, GetModelsInstallAndUninstall) {
     EXPECT_EQ(models[0].status, OnDeviceModelControl::ModelStatus::kReady);
     EXPECT_GT(models[0].size_bytes, 0u);
   }
+}
+
+TEST_F(
+    ManifestBrokerStateTest,
+    InitLatencyRecordedForConstructorSyncUninstallManifestAndSingleEmissionOnReload) {
+  ScenarioBuilder::MinimalTestScenario(fake_.component_state());
+
+  // Cached performance class + disabled user setting runs
+  // `UseUninstallManifest()` -> `OnManifestUpdated()` ->
+  // `OnSolutionFactoryInit()` synchronously inside `ManifestBrokerState`'s
+  // constructor.
+  UpdatePerformanceClassPref(&fake_.local_state(),
+                             OnDeviceModelPerformanceClass::kHigh);
+  fake_.local_state().SetBoolean(
+      model_execution::prefs::localstate::kOnDeviceAiUserSettingsEnabled,
+      false);
+
+  base::HistogramTester histogram_tester;
+  fake_.Startup();
+
+  histogram_tester.ExpectTotalCount(
+      "OptimizationGuide.OnDeviceModel.ManifestBrokerInitLatency."
+      "UninstallManifest",
+      1);
+  histogram_tester.ExpectTotalCount(
+      "OptimizationGuide.OnDeviceModel.ManifestBrokerInitLatency."
+      "ActiveManifest",
+      0);
+
+  // Re-enable user settings with `"test"` requested to reload an active
+  // manifest. Wait for `"model_A_key"` registration so the replacement factory
+  // is active (`kPendingAssets` rather than the uninstall manifest's terminal
+  // `kNotSupported`), then `CreateSession()` waits for download and solution
+  // config loading (after which the reloaded factory's
+  // `OnSolutionFactoryInit()` has run).
+  fake_.state().SetUseCaseRequested("test", true);
+  fake_.local_state().SetBoolean(
+      model_execution::prefs::localstate::kOnDeviceAiUserSettingsEnabled, true);
+  ASSERT_TRUE(fake_.component_state().WaitForRegistration(
+      {"model_A_key", base::Version("1.0.0.0")}));
+  ASSERT_TRUE(fake_.CreateSession());
+
+  // Reloads must not emit a second `ManifestBrokerInitLatency` sample.
+  histogram_tester.ExpectTotalCount(
+      "OptimizationGuide.OnDeviceModel.ManifestBrokerInitLatency."
+      "UninstallManifest",
+      1);
+  histogram_tester.ExpectTotalCount(
+      "OptimizationGuide.OnDeviceModel.ManifestBrokerInitLatency."
+      "ActiveManifest",
+      0);
+}
+
+TEST_F(ManifestBrokerStateTest,
+       InitLatencySupportsUnclippedStartupDelayAndActiveManifest) {
+  base::test::ScopedFeatureList startup_delay_feature;
+  startup_delay_feature.InitAndEnableFeatureWithParameters(
+      kLogOnDeviceMetricsOnStartup, {{"on_device_startup_metric_delay", "4m"}});
+  ScenarioBuilder::MinimalTestScenario(fake_.component_state());
+
+  base::HistogramTester histogram_tester;
+  fake_.Startup();
+  fake_.state().performance_classifier().ScheduleEvaluation();
+
+  task_environment_.FastForwardBy(base::Minutes(3));
+  histogram_tester.ExpectTotalCount(
+      "OptimizationGuide.OnDeviceModel.ManifestBrokerInitLatency."
+      "ActiveManifest",
+      0);
+
+  task_environment_.FastForwardBy(base::Minutes(1));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return !histogram_tester
+                .GetAllSamples(
+                    "OptimizationGuide.OnDeviceModel."
+                    "ManifestBrokerInitLatency.ActiveManifest")
+                .empty();
+  }));
+
+  const std::vector<base::Bucket> samples = histogram_tester.GetAllSamples(
+      "OptimizationGuide.OnDeviceModel.ManifestBrokerInitLatency."
+      "ActiveManifest");
+  ASSERT_EQ(samples.size(), 1u);
+  EXPECT_EQ(samples[0].count, 1);
+  // Verify the 4-minute startup delay lands above `UmaHistogramMediumTimes`'s
+  // 3-minute ceiling without clipping into the 1-hour overflow bucket.
+  EXPECT_GT(samples[0].min, base::Minutes(3).InMilliseconds());
+  EXPECT_LT(samples[0].min, base::Hours(1).InMilliseconds());
+  EXPECT_GE(histogram_tester.GetTotalSum(
+                "OptimizationGuide.OnDeviceModel.ManifestBrokerInitLatency."
+                "ActiveManifest"),
+            base::Minutes(4).InMilliseconds());
+  histogram_tester.ExpectTotalCount(
+      "OptimizationGuide.OnDeviceModel.ManifestBrokerInitLatency."
+      "UninstallManifest",
+      0);
 }
 
 }  // namespace optimization_guide

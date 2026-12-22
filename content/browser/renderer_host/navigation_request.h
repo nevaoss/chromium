@@ -72,6 +72,7 @@
 #include "mojo/public/cpp/system/data_pipe.h"
 #include "mojo/public/cpp/system/simple_watcher.h"
 #include "net/base/isolation_info.h"
+#include "net/cookies/cookie_util.h"
 #include "net/dns/public/resolve_error_info.h"
 #include "net/http/http_connection_info.h"
 #include "services/metrics/public/cpp/ukm_builders.h"
@@ -687,6 +688,10 @@ class CONTENT_EXPORT NavigationRequest
     return response_head_.get();
   }
 
+  const net::cookie_util::ParsedRequestCookies& request_cookies() const {
+    return request_cookies_;
+  }
+
   const mojo::DataPipeConsumerHandle& response_body() {
     CHECK_EQ(state_, WILL_PROCESS_RESPONSE);
     return response_body_.get();
@@ -1122,7 +1127,16 @@ class CONTENT_EXPORT NavigationRequest
   TakeDeviceBoundSessionAccessObservers();
 
   // Returns the coop status information relevant to the current navigation.
-  CrossOriginOpenerPolicyStatus& coop_status() { return coop_status_; }
+  CrossOriginOpenerPolicyStatus& coop_status() { return *coop_status_; }
+
+  // Returns whether this is a new renderer-initiated navigation whose initial
+  // URL was supplied by a live document same-origin with `origin` (excluding
+  // history, restore, reload, and browser-initiated navigations, which obtain
+  // their URL from session history or the browser). Best-effort: may return
+  // false for some same-origin navigations (e.g. if the initiator document is
+  // gone), which is safe for reporting. Used by COEP and COOP reporting to
+  // avoid disclosing cross-origin URLs a document did not supply.
+  bool IsNewRendererInitiatedNavigationFromOrigin(const url::Origin& origin);
 
   // Returns true if this is a NavigationRequest represents a WebView
   // loadDataWithBaseUrl navigation.
@@ -2183,6 +2197,7 @@ class CONTENT_EXPORT NavigationRequest
   CreateNavigationEarlyHintsManagerParams(
       const network::mojom::EarlyHints& early_hints) override;
   bool ShouldClearParsedHeadersOnTestReceiveRedirect() override;
+  bool ShouldClearParsedHeadersOnTestReceiveResponse() override;
 
   // Selecting a `RenderFrameHost` to commit a navigation may occasionally fail.
   // When this happens, the navigation will bind a closure to continue the
@@ -3448,8 +3463,10 @@ class CONTENT_EXPORT NavigationRequest
   std::unique_ptr<viz::PeakGpuMemoryTracker> loading_mem_tracker_;
 
   // Structure tracking the effects of the CrossOriginOpenerPolicy on this
-  // navigation.
-  CrossOriginOpenerPolicyStatus coop_status_{this};
+  // navigation. Constructed in the NavigationRequest constructor body once
+  // `initiator_document_token_` and `commit_params_->is_browser_initiated`
+  // have been finalized.
+  std::optional<CrossOriginOpenerPolicyStatus> coop_status_;
 
 #if !BUILDFLAG(IS_ANDROID)
   bool is_safe_to_delete_ = true;
@@ -4011,6 +4028,12 @@ class CONTENT_EXPORT NavigationRequest
 
   // The resolved and validated full URL for the activation beacon.
   GURL activation_beacon_url_;
+
+  // Browser-only snapshot of cookies sent on the final navigation request when
+  // `TrustedParams::include_request_cookies_with_response` was enabled by a
+  // preloading loader, extracted and cleared from `response_head_` in
+  // `OnResponseStarted()` before `response_head_` can be cloned or forwarded.
+  net::cookie_util::ParsedRequestCookies request_cookies_;
 
   // A record of the state of the document that initiated the navigation. Null
   // for browser intiiated navigations.

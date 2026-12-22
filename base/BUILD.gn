@@ -622,8 +622,6 @@ component("base") {
     "power_monitor/power_monitor.h",
     "power_monitor/power_monitor_device_source.cc",
     "power_monitor/power_monitor_device_source.h",
-    "power_monitor/power_monitor_features.cc",
-    "power_monitor/power_monitor_features.h",
     "power_monitor/power_monitor_source.cc",
     "power_monitor/power_monitor_source.h",
     "power_monitor/power_observer.h",
@@ -2443,8 +2441,10 @@ component("base") {
       "process/set_process_title_linux.h",
       "system/sys_info_linux.cc",
     ]
-    if (!is_cronet_build) {
-      # These dependencies are not required on Android.
+    if (!is_cronet_for_aosp_build) {
+      # Excluded for AOSP Cronet exports so host tools built in Soong do not
+      # pull in symbolize/xdg_user_dirs, while kept for Chromium-built Cronet
+      # host tools (e.g. tld_cleanup) that link base_paths_posix.cc.
       sources += [
         "nix/mime_util_xdg.cc",
         "nix/mime_util_xdg.h",
@@ -3394,6 +3394,8 @@ component("i18n") {
     "i18n/string_search.h",
     "i18n/time_formatting.cc",
     "i18n/time_formatting.h",
+    "i18n/unicode_string_util.cc",
+    "i18n/unicode_string_util.h",
     "i18n/unicodestring.h",
     "i18n/utf8_validator_tables.cc",
     "i18n/utf8_validator_tables.h",
@@ -4013,6 +4015,7 @@ test("base_unittests") {
     "i18n/string_search_unittest.cc",
     "i18n/time_formatting_unittest.cc",
     "i18n/timezone_unittest.cc",
+    "i18n/unicode_string_util_unittest.cc",
     "json/json_reader_unittest.cc",
     "json/json_value_converter_unittest.cc",
     "json/json_value_serializer_unittest.cc",
@@ -4024,6 +4027,7 @@ test("base_unittests") {
     "macros/is_empty_unittest.cc",
     "memory/aligned_memory_unittest.cc",
     "memory/available_memory_monitor_unittest.cc",
+    "memory/discardable_memory_allocator_unittest.cc",
     "memory/discardable_shared_memory_unittest.cc",
     "memory/platform_shared_memory_region_unittest.cc",
     "memory/protected_memory_unittest.cc",
@@ -6485,6 +6489,7 @@ if (is_android) {
 
   robolectric_library("base_junit_test_support") {
     sources = [
+      "test/android/junit/src/org/chromium/base/memory_coordinator/TestMemoryConsumerRegistry.java",
       "test/android/junit/src/org/chromium/base/test/BaseJvmTestRunner.java",
       "test/android/junit/src/org/chromium/base/test/BaseRobolectricAndroidConfigurer.java",
       "test/android/junit/src/org/chromium/base/test/BaseRobolectricTestListener.java",
@@ -6616,6 +6621,7 @@ if (is_android) {
       ":base_shared_preferences_java",
       ":content_uri_utils_java",
       ":features_java",
+      ":file_error_java",
       ":flagged_apis_java",
       ":jni_callbacks_junit_tests_java",
       ":location_junit_tests",

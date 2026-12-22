@@ -5,9 +5,11 @@
 #include "chrome/renderer/accessibility/read_anything/read_anything_app_controller.h"
 
 #include <algorithm>
+#include <cstddef>
 #include <memory>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -106,6 +108,18 @@ std::optional<T> ToEnum(int value) {
     return static_cast<T>(value);
   }
   return std::nullopt;
+}
+
+template <typename T>
+  requires(std::is_enum_v<T> &&
+           requires(T enum_value) {
+             read_anything::mojom::IsKnownEnumValue(enum_value);
+           })
+std::optional<T> ToMojomEnum(int value) {
+  const auto enum_value = static_cast<T>(value);
+  return read_anything::mojom::IsKnownEnumValue(enum_value)
+             ? std::make_optional(enum_value)
+             : std::nullopt;
 }
 
 }  // namespace
@@ -341,7 +355,7 @@ bool ReadAnythingAppController::IsUpdateProcessingPaused(
     return true;
   }
 
-  if (model_.active_presentation_state() ==
+  if (model_.web_ui_owner() ==
       read_anything::mojom::ReadAnythingPresentationState::
           kInImmersiveOverlay) {
     // We only want to block the processing/distillation pipeline if there is
@@ -1353,12 +1367,6 @@ gin::ObjectTemplateBuilder ReadAnythingAppController::GetObjectTemplateBuilder(
           "looseLineSpacing")
       .SetProperty<&ReadAnythingAppController::VeryLooseLineSpacing>(
           "veryLooseLineSpacing")
-      .SetProperty<&ReadAnythingAppController::StandardLetterSpacing>(
-          "standardLetterSpacing")
-      .SetProperty<&ReadAnythingAppController::WideLetterSpacing>(
-          "wideLetterSpacing")
-      .SetProperty<&ReadAnythingAppController::VeryWideLetterSpacing>(
-          "veryWideLetterSpacing")
       .SetProperty<&ReadAnythingAppController::ColorTheme>("colorTheme")
       .SetProperty<&ReadAnythingAppController::HighlightGranularity>(
           "highlightGranularity")
@@ -1416,7 +1424,7 @@ gin::ObjectTemplateBuilder ReadAnythingAppController::GetObjectTemplateBuilder(
       .SetProperty<&ReadAnythingAppController::LineFocusCursorLine>(
           "lineFocusCursorLine")
       .SetProperty<&ReadAnythingAppController::MaxLineWidth>("maxLineWidth")
-      .SetProperty<&ReadAnythingAppController::ActivePresentationState>(
+      .SetProperty<&ReadAnythingAppController::WebUiOwner>(
           "activePresentationState")
       .SetProperty<&ReadAnythingAppController::InHiddenPresentationState>(
           "inHiddenPresentationState")
@@ -1547,6 +1555,8 @@ gin::ObjectTemplateBuilder ReadAnythingAppController::GetObjectTemplateBuilder(
           "onIsAudioCurrentlyPlayingChanged")
       .SetMethod<&ReadAnythingAppController::OnAiPlaybackStateChanged>(
           "onAiPlaybackStateChanged")
+      .SetMethod<&ReadAnythingAppController::SendAiPlaybackFeedback>(
+          "sendAiPlaybackFeedback")
       .SetMethod<&ReadAnythingAppController::RequestImageData>(
           "requestImageData")
       .SetMethod<&ReadAnythingAppController::GetImageBitmap>("getImageBitmap")
@@ -1710,18 +1720,6 @@ int ReadAnythingAppController::VeryLooseLineSpacing() const {
   return std::to_underlying(read_anything::mojom::LineSpacing::kVeryLoose);
 }
 
-int ReadAnythingAppController::StandardLetterSpacing() const {
-  return std::to_underlying(read_anything::mojom::LetterSpacing::kStandard);
-}
-
-int ReadAnythingAppController::WideLetterSpacing() const {
-  return std::to_underlying(read_anything::mojom::LetterSpacing::kWide);
-}
-
-int ReadAnythingAppController::VeryWideLetterSpacing() const {
-  return std::to_underlying(read_anything::mojom::LetterSpacing::kVeryWide);
-}
-
 int ReadAnythingAppController::DefaultTheme() const {
   return std::to_underlying(read_anything::mojom::Colors::kDefault);
 }
@@ -1854,8 +1852,8 @@ int ReadAnythingAppController::MaxLineWidth() const {
   return a11y::kMaxLineWidth;
 }
 
-int ReadAnythingAppController::ActivePresentationState() const {
-  return std::to_underlying(model_.active_presentation_state());
+int ReadAnythingAppController::WebUiOwner() const {
+  return std::to_underlying(model_.web_ui_owner());
 }
 
 int ReadAnythingAppController::InHiddenPresentationState() const {
@@ -2013,12 +2011,11 @@ std::string ReadAnythingAppController::GetHtmlId(
   return ax_node->GetStringAttribute(ax::mojom::StringAttribute::kHtmlId);
 }
 
-void ReadAnythingAppController::ApplyPresentationState(
-    read_anything::mojom::ReadAnythingPresentationState presentation_state) {
-  model_.set_active_presentation_state(presentation_state);
+void ReadAnythingAppController::ApplyWebUiOwner(
+    read_anything::mojom::ReadAnythingPresentationState web_ui_owner) {
+  model_.set_web_ui_owner(web_ui_owner);
   ExecuteJavaScript("chrome.readingMode.onPresentationStateReceived(" +
-                    base::ToString(static_cast<int>(presentation_state)) +
-                    ");");
+                    base::ToString(static_cast<int>(web_ui_owner)) + ");");
 }
 
 void ReadAnythingAppController::SendPinStateRequest() {
@@ -2490,7 +2487,7 @@ void ReadAnythingAppController::OnLinkClicked(ui::AXNodeID ax_node_id) const {
 
 void ReadAnythingAppController::OnLetterSpacingChange(int value) {
   if (const auto maybe_enum =
-          ToEnum<read_anything::mojom::LetterSpacing>(value)) {
+          ToMojomEnum<read_anything::mojom::LetterSpacing>(value)) {
     page_handler_->OnLetterSpaceChange(maybe_enum.value());
     model_.set_letter_spacing(maybe_enum.value());
   }
@@ -2593,7 +2590,7 @@ double ReadAnythingAppController::GetLetterSpacingValue(
           {LetterSpacing::kWide, 0.05},
           {LetterSpacing::kVeryWide, 0.1},
       });
-  return kEnumToValue.at(ToEnum<LetterSpacing>(letter_spacing)
+  return kEnumToValue.at(ToMojomEnum<LetterSpacing>(letter_spacing)
                              .value_or(LetterSpacing::kDefaultValue));
 }
 
@@ -2749,7 +2746,7 @@ void ReadAnythingAppController::OnTtsEngineInstalled() {
 
 void ReadAnythingAppController::OnReadingModeHidden(
     bool tab_active,
-    read_anything::mojom::ReadAnythingPresentationState presentation_state) {
+    read_anything::mojom::ReadAnythingPresentationState web_ui_owner) {
   page_handler_->AckReadingModeHidden();
   // Record the session's metrics, unless Reading Mode was never shown (e.g.
   // closed while its host was still loading). Then mark it hidden before
@@ -2773,15 +2770,15 @@ void ReadAnythingAppController::OnReadingModeHidden(
     }
   }
 
-  // Apply the new state last, so that the session metrics above still see the
-  // host that was hidden (e.g. for PageDuration's view mode).
-  ApplyPresentationState(presentation_state);
+  // Apply the new owner last, so that the session metrics above still see the
+  // owner that was hidden (e.g. for PageDuration's view mode).
+  ApplyWebUiOwner(web_ui_owner);
 }
 
 void ReadAnythingAppController::OnReadingModeShown(
     read_anything::mojom::ReadAnythingOpenTrigger open_trigger,
-    read_anything::mojom::ReadAnythingPresentationState presentation_state) {
-  ApplyPresentationState(presentation_state);
+    read_anything::mojom::ReadAnythingPresentationState web_ui_owner) {
+  ApplyWebUiOwner(web_ui_owner);
   model_.set_is_shown(true);
 
   // Readability's content can be drawn while Reading Mode is hidden (see
@@ -2807,7 +2804,7 @@ void ReadAnythingAppController::OnReadingModeShown(
   // the immersive overlay, a pending selection is processed even if there's
   // content.
   ProcessPendingUpdatesIfAllowed(
-      /*allow_selection_updates=*/model_.active_presentation_state() ==
+      /*allow_selection_updates=*/model_.web_ui_owner() ==
       read_anything::mojom::ReadAnythingPresentationState::kInImmersiveOverlay);
 
   // A Screen2x page that hasn't distilled yet (e.g. it's still loading)
@@ -2840,17 +2837,17 @@ void ReadAnythingAppController::OnReadingModeShown(
 
 void ReadAnythingAppController::OnPresentationTransitioned(
     read_anything::mojom::ReadAnythingOpenTrigger open_trigger,
-    read_anything::mojom::ReadAnythingPresentationState presentation_state) {
+    read_anything::mojom::ReadAnythingPresentationState web_ui_owner) {
   // The session continues in the other presentation, so record the page
   // duration so far for the presentation it leaves, and keep timing for the
-  // new one. LogPageDuration() reads the presentation, so do this before
+  // new one. LogPageDuration() reads the WebUI owner, so do this before
   // applying the new one.
   if (model_.page_start_time().has_value() &&
-      model_.active_presentation_state() != presentation_state) {
+      model_.web_ui_owner() != web_ui_owner) {
     LogPageDuration();
     model_.set_page_start_time(base::TimeTicks::Now());
   }
-  ApplyPresentationState(presentation_state);
+  ApplyWebUiOwner(web_ui_owner);
   ApplyOpenTrigger(open_trigger);
   // The overlay pauses updates while it has content and the side panel
   // doesn't, so moving to the side panel processes the updates the overlay
@@ -2897,9 +2894,9 @@ void ReadAnythingAppController::OnTabWillDetach() {
     ReadingModeWillClose();
   }
 
-  // The browser doesn't send a presentation state when the tab detaches, so
-  // mark Reading Mode inactive after recording the session metrics above.
-  ApplyPresentationState(
+  // The browser doesn't send an owner update when the tab detaches, so clear
+  // the WebUI owner after recording the session metrics above.
+  ApplyWebUiOwner(
       read_anything::mojom::ReadAnythingPresentationState::kInactive);
 }
 
@@ -2986,7 +2983,7 @@ void ReadAnythingAppController::OnIsSpeechActiveChanged(bool is_speech_active) {
   }
   if (is_speech_active) {
     read_aloud_model_.LogPlaybackContext(
-        model_.active_presentation_state() ==
+        model_.web_ui_owner() ==
                 read_anything::mojom::ReadAnythingPresentationState::
                     kInImmersiveOverlay
             ? ReadAloudAppModel::ReadAnythingPlaybackContext::kImmersive
@@ -3013,6 +3010,37 @@ void ReadAnythingAppController::OnIsAudioCurrentlyPlayingChanged(
 
 void ReadAnythingAppController::OnAiPlaybackStateChanged(bool enabled) {
   page_handler_->OnAiPlaybackStateChanged(enabled);
+}
+
+void ReadAnythingAppController::SendAiPlaybackFeedback(
+    bool is_positive,
+    const std::vector<std::string>& reasons) {
+  if (!IsReadAnythingReadAloudExperimentalPlaybackUiEnabled()) {
+    return;
+  }
+  if (is_positive) {
+    page_handler_->OnAiPlaybackFeedback(
+        read_anything::mojom::AiPlaybackFeedback::NewPositive({}));
+    return;
+  }
+  using MojoReasons = read_anything::mojom::AiPlaybackNegativeFeedbackReasons;
+  // LINT.IfChange(AiPlaybackNegativeFeedbackReason)
+  auto mojo_reasons =
+      MojoReasons::New(std::ranges::contains(reasons, "not-factually-correct"),
+                       std::ranges::contains(reasons, "bad-voice"),
+                       std::ranges::contains(reasons, "not-engaging"),
+                       std::ranges::contains(reasons, "offensive-content"),
+                       std::ranges::contains(reasons, "technical-issue"));
+  // LINT.ThenChange(
+  //     //chrome/browser/resources/side_panel/read_anything/read_aloud/ai_feedback_dialog.ts:AiNegativeFeedbackReason,
+  //     //chrome/common/read_anything/read_anything.mojom:AiPlaybackNegativeFeedbackReasons
+  // )
+  if (*mojo_reasons == MojoReasons()) {
+    return;
+  }
+  page_handler_->OnAiPlaybackFeedback(
+      read_anything::mojom::AiPlaybackFeedback::NewNegative(
+          std::move(mojo_reasons)));
 }
 
 void ReadAnythingAppController::IncrementMetricCount(
@@ -3092,7 +3120,7 @@ void ReadAnythingAppController::LogPageDuration() {
   model_.set_page_start_time(std::nullopt);
   std::string page_type = IsPdf() ? "Pdf" : "WebPage";
   std::string view_mode =
-      (model_.active_presentation_state() ==
+      (model_.web_ui_owner() ==
        read_anything::mojom::ReadAnythingPresentationState::kInImmersiveOverlay)
           ? "FullPage"
           : "SidePanel";

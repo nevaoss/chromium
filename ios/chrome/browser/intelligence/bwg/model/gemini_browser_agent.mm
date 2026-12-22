@@ -12,6 +12,7 @@
 
 #import "base/barrier_closure.h"
 #import "base/check.h"
+#import "base/check_deref.h"
 #import "base/functional/bind.h"
 #import "base/functional/callback.h"
 #import "base/functional/callback_helpers.h"
@@ -25,7 +26,6 @@
 #import "components/signin/public/base/consent_level.h"
 #import "components/signin/public/identity_manager/identity_manager.h"
 #import "ios/chrome/browser/app_bar/ui/app_bar_constants.h"
-#import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/fullscreen/public/fullscreen_metrics.h"
 #import "ios/chrome/browser/fullscreen/ui_bundled/fullscreen_animator.h"
 #import "ios/chrome/browser/fullscreen/ui_bundled/fullscreen_controller.h"
@@ -36,15 +36,12 @@
 #import "ios/chrome/browser/intelligence/bwg/metrics/gemini_session_metrics_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_camera_handler.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_capabilities_manager.h"
-#import "ios/chrome/browser/intelligence/bwg/model/gemini_capabilities_manager_factory.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_configuration.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_consent_provider_handler.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_gateway_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_link_opening_handler.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_page_state_change_handler.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_scroll_observer.h"
-#import "ios/chrome/browser/intelligence/bwg/model/gemini_service.h"
-#import "ios/chrome/browser/intelligence/bwg/model/gemini_service_factory.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_session_delegate.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_session_handler.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_shared_tabs_manager.h"
@@ -88,8 +85,6 @@
 #import "ios/chrome/browser/shared/ui/util/uikit_ui_util.h"
 #import "ios/chrome/browser/shared/ui/util/util_swift.h"
 #import "ios/chrome/browser/signin/model/authentication_service.h"
-#import "ios/chrome/browser/signin/model/authentication_service_factory.h"
-#import "ios/chrome/browser/signin/model/identity_manager_factory.h"
 #import "ios/chrome/browser/snapshots/model/snapshot_browser_agent.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_browser_agent.h"
 #import "ios/chrome/grit/ios_strings.h"
@@ -292,12 +287,22 @@ void ShowGeminiMicrophonePermissionAlert(UIViewController* base_view_controller,
 
 @end
 
-GeminiBrowserAgent::GeminiBrowserAgent(Browser* browser)
-    : BrowserUserData(browser) {
+GeminiBrowserAgent::GeminiBrowserAgent(
+    Browser* browser,
+    signin::IdentityManager* identity_manager,
+    AuthenticationService* authentication_service,
+    feature_engagement::Tracker* feature_engagement_tracker,
+    GeminiCapabilitiesManager* gemini_capabilities_manager)
+    : BrowserUserData(browser),
+      identity_manager_(identity_manager),
+      authentication_service_(authentication_service),
+      feature_engagement_tracker_(feature_engagement_tracker) {
   browser_->AddObserver(this);
   StartObserving(browser_);
 
-  pref_change_registrar_.Init(browser_->GetProfile()->GetPrefs());
+  ProfileIOS& profile = CHECK_DEREF(browser_->GetProfile());
+
+  pref_change_registrar_.Init(profile.GetPrefs());
   pref_change_registrar_.Add(
       prefs::kIOSGeminiLiveMicrophoneSetting,
       base::BindRepeating(&GeminiBrowserAgent::OnMicrophonePrefChanged,
@@ -359,19 +364,13 @@ GeminiBrowserAgent::GeminiBrowserAgent(Browser* browser)
                                  &GeminiBrowserAgent::OnScrollEvent,
                                  weak_factory_.GetWeakPtr())];
 
-  identity_manager_ =
-      IdentityManagerFactory::GetForProfile(browser_->GetProfile());
   if (identity_manager_) {
     identity_manager_->AddObserver(this);
   }
   last_known_gemini_availability_ = IsGeminiAvailableForActiveWebState();
 
-  if (IsAppSwitcherAISummarizationEnabled()) {
-    GeminiCapabilitiesManager* capabilities_manager =
-        GeminiCapabilitiesManagerFactory::GetForProfile(browser_->GetProfile());
-    if (capabilities_manager) {
-      capabilities_manager->UpdateCapabilities();
-    }
+  if (gemini_capabilities_manager) {
+    gemini_capabilities_manager->UpdateCapabilities();
   }
 
   CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
@@ -386,7 +385,7 @@ GeminiBrowserAgent::GeminiBrowserAgent(Browser* browser)
   ConfigureGemini();
 
   shared_tabs_manager_ = std::make_unique<GeminiSharedTabsManagerImpl>(
-      browser_->GetWebStateList(), browser_->GetProfile()->GetPrefs(),
+      browser_->GetWebStateList(), profile.GetPrefs(),
       PersistTabContextBrowserAgent::FromBrowser(browser_),
       SnapshotBrowserAgent::FromBrowser(browser_),
       base::BindRepeating(&GeminiBrowserAgent::is_floaty_invoked,
@@ -402,8 +401,7 @@ GeminiBrowserAgent::GeminiBrowserAgent(Browser* browser)
   gemini_container_mediator_ = [[GeminiContainerMediator alloc]
             initWithBrowser:browser_
                actorService:nullptr
-      authenticationService:AuthenticationServiceFactory::GetForProfile(
-                                browser_->GetProfile())
+      authenticationService:authentication_service_
                eventHandler:this
           sharedTabsManager:shared_tabs_manager_.get()
       sessionMetricsManager:session_metrics_manager_];
@@ -488,6 +486,8 @@ void GeminiBrowserAgent::BrowserDestroyed(Browser* browser) {
     identity_manager_ = nullptr;
   }
 
+  feature_engagement_tracker_ = nullptr;
+  authentication_service_ = nullptr;
   browser->RemoveObserver(this);
 }
 
@@ -543,19 +543,15 @@ gemini::EntryPoint GeminiBrowserAgent::GetEntryPoint() const {
 }
 
 void GeminiBrowserAgent::ConfigureGemini() {
-  ProfileIOS* profile = browser_->GetProfile();
-  if (!profile) {
-    return;
-  }
-  AuthenticationService* auth_service =
-      AuthenticationServiceFactory::GetForProfile(profile);
-  if (!auth_service || !auth_service->HasPrimaryIdentity()) {
+  if (!authentication_service_ ||
+      !authentication_service_->HasPrimaryIdentity()) {
     return;
   }
 
+  ProfileIOS* profile = browser_->GetProfile();
   GeminiStartupConfiguration* config =
       [[GeminiStartupConfiguration alloc] init];
-  config.authService = auth_service;
+  config.authService = authentication_service_;
   config.linkOpeningHandler = link_opening_handler_;
   config.imageRemixEnabled =
       gemini::IsFeatureAvailable(gemini::Feature::kImageRemix, profile);
@@ -1248,10 +1244,9 @@ void GeminiBrowserAgent::SetLastShownViewState(
 
 void GeminiBrowserAgent::OnLiveButtonTapped() {
   RecordLiveButtonTapped();
-  feature_engagement::Tracker* tracker =
-      feature_engagement::TrackerFactory::GetForProfile(browser_->GetProfile());
-  if (tracker) {
-    tracker->NotifyEvent(feature_engagement::events::kIOSGeminiLiveUsed);
+  if (feature_engagement_tracker_) {
+    feature_engagement_tracker_->NotifyEvent(
+        feature_engagement::events::kIOSGeminiLiveUsed);
   }
 }
 
@@ -1297,6 +1292,10 @@ void GeminiBrowserAgent::OnGeminiUIDidAppear() {
   ResetFullscreenDisabler();
 }
 
+// TODO(crbug.com/590376812): `GeminiBrowserAgent` is a `Browser`-level object
+// and should not iterate over all `ProfileIOS` nor all `Browser` instances as
+// this is a layering violation. Instead a delegate should be injected that is
+// at higher-level and can perform this operation (e.g. a `AppAgent`).
 void GeminiBrowserAgent::DismissGeminiFromOtherWindows(
     base::OnceClosure completion) {
   // Collect all browsers (excluding the current one) for all profiles.

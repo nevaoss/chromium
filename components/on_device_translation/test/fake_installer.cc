@@ -78,6 +78,9 @@ void FakeOnDeviceTranslationInstaller::InitNow(
 void FakeOnDeviceTranslationInstaller::InstallLanguagePack(
     LanguagePackKey language_pack) {
   registered_lang_packs_.insert(language_pack);
+  if (!install_language_packs_automatically_) {
+    return;
+  }
   base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
       FROM_HERE,
       base::BindOnce(&FakeOnDeviceTranslationInstaller::InstallLanguagePackNow,
@@ -117,6 +120,20 @@ void FakeOnDeviceTranslationInstaller::UnInstallLanguagePack(
   for (Observer& observer : observers_) {
     observer.OnLanguagePackInstallationChanged(language_pack);
   }
+}
+
+void FakeOnDeviceTranslationInstaller::CheckDownloadEligibility(
+    bool needs_library,
+    bool needs_language_packs,
+    base::OnceCallback<void(std::optional<InstallError>)> callback) {
+  const bool applies =
+      needs_language_packs ||
+      (needs_library &&
+       download_eligibility_error_ == InstallError::kMeteredConnectionBlocked);
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(std::move(callback),
+                                applies ? download_eligibility_error_
+                                        : std::optional<InstallError>()));
 }
 
 void FakeOnDeviceTranslationInstaller::AddObserver(Observer* observer) {

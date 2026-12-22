@@ -223,6 +223,21 @@ CHAR_LIMIT guidelines:
       <message name="IDS_PREFS_GROUP_SUPPORT" desc='Name of the group of top-level settings for general browser use and information, such as languages, downloads, accessibility and About Chrome. This is not customer help or a help center. Shown as a header in settings search results. [CHAR_LIMIT=32]'>
         Support
       </message>
+      <message name="IDS_PREFS_SUMMARY_PRIVACY" desc='One line summary below the "Privacy and security" row on the main settings page, listing what the page contains. "Safety check" is the name of a settings page. [CHAR_LIMIT=50]'>
+        Browsing data, safety check
+      </message>
+      <message name="IDS_PREFS_SUMMARY_APPEARANCE" desc='One line summary below the "Appearance" row on the main settings page, listing what the page contains. [CHAR_LIMIT=50]'>
+        Theme, homepage, toolbar shortcut
+      </message>
+      <message name="IDS_PREFS_SUMMARY_TABS" desc='One line summary below the "Tabs" row on the main settings page, listing what the page contains. [CHAR_LIMIT=50]'>
+        Inactive tabs, groups from other devices
+      </message>
+      <message name="IDS_PREFS_SUMMARY_LANGUAGES" desc='One line summary below the "Languages" row on the main settings page, listing what the page contains. [CHAR_LIMIT=50]'>
+        Preferred languages, translations
+      </message>
+      <message name="IDS_PREFS_SUMMARY_ACCESSIBILITY" desc='One line summary below the "Accessibility" row on the main settings page, listing what the page contains. [CHAR_LIMIT=50]'>
+        Default zoom, captions
+      </message>
       <message name="IDS_CCT_ALWAYS_OPEN_IN_BROWSER_TITLE" desc="Title for preference toggle in Settings to always open Custom Tabs in Chrome browser. [CHAR_LIMIT=40]">
         Always open custom tabs in Chrome
       </message>
@@ -2846,6 +2861,18 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_DOWNLOAD_TRAY_FULL_HISTORY" desc="Label in the download tray for the button that opens a full list of download history.">
         Full download history
       </message>
+      <message name="IDS_DOWNLOAD_TRAY_ITEM_PAUSE_ACCESSIBILITY" desc="Accessibility label for the button in the download tray that pauses a download.">
+        Pause <ph name="FILE_NAME">%1$s<ex>report.pdf</ex></ph>
+      </message>
+      <message name="IDS_DOWNLOAD_TRAY_ITEM_RESUME_ACCESSIBILITY" desc="Accessibility label for the button in the download tray that resumes a paused download.">
+        Resume <ph name="FILE_NAME">%1$s<ex>report.pdf</ex></ph>
+      </message>
+      <message name="IDS_DOWNLOAD_TRAY_ITEM_RETRY_ACCESSIBILITY" desc="Accessibility label for the button in the download tray that retries a download that failed.">
+        Retry <ph name="FILE_NAME">%1$s<ex>report.pdf</ex></ph>
+      </message>
+      <message name="IDS_DOWNLOAD_TRAY_ITEM_CANCEL_ACCESSIBILITY" desc="Accessibility label for the button in the download tray that cancels a download.">
+        Cancel <ph name="FILE_NAME">%1$s<ex>report.pdf</ex></ph>
+      </message>
       <message name="IDS_DOWNLOAD_BUTTON_TOOLTIP_IN_PROGRESS_COUNT" desc="Tooltip and accessibility text for the download toolbar button, displayed when there are one or more downloads in progress. [ICU Syntax]">
         {COUNT, plural, =1 {# download in progress} other {# downloads in progress}}
       </message>
@@ -3176,7 +3203,7 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
         Refreshing page
       </message>
 
-      <!-- DOM Distiller strings -->
+      <!-- Reader Mode strings -->
       <message name="IDS_DARK_MODE" desc="Title of button that will change theme of distilled pages to dark mode.">
         Dark
       </message>
@@ -4066,6 +4093,10 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       </message>
 
       <!-- Android Desktop Account Menu -->
+      <!-- TODO(crbug.com/546299633): Make translateable once the multi-profile UI is finalized. -->
+      <message name="IDS_ACCOUNT_MENU_ADD_PROFILE" desc="Title of the account menu item that creates a new profile." translateable="false">
+        **Add**
+      </message>
       <message name="IDS_ACCOUNT_MENU_PROMO_CARD_DESCRIPTION" desc="Subtitle of the promo card in the account menu when signed out.">
         Sign in to get your bookmarks, passwords, and more on all your devices
       </message>
@@ -4443,11 +4474,11 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       <message name="IDS_MENU_UPDATE_UNSUPPORTED_SUMMARY_DEFAULT" desc="Summary string for update menu item explaining that the Android version on the device is unsupported. [CHAR_LIMIT=30]">
         Android version is unsupported
       </message>
-      <!-- In-app update flow snackbars -->
-      <message name="IDS_IN_APP_UPDATE_DISCOVERY_TITLE" desc="Snackbar text informing the user that an update is available.">
+      <!-- In-app update flow prompts -->
+      <message name="IDS_IN_APP_UPDATE_DISCOVERY_TITLE" desc="Title of a message banner informing the user that an update is available.">
         A new version of Chrome is available
       </message>
-      <message name="IDS_IN_APP_UPDATE_DISCOVERY_ACTION" desc="Action button text on snackbar to start updating. [CHAR_LIMIT=15]">
+      <message name="IDS_IN_APP_UPDATE_DISCOVERY_ACTION" desc="Action button text on a message banner to start updating. [CHAR_LIMIT=15]">
         Update
       </message>
       <message name="IDS_IN_APP_UPDATE_RESTART_TITLE" desc="Snackbar text informing the user that an update has been downloaded and is ready to install.">
@@ -7840,17 +7871,6 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
         Recent activity bottom sheet closed
       </message>
 
-      <!-- Interstitial shown prior to making digital identity request to wallet -->
-      <message name="IDS_DIGITAL_IDENTITY_INTERSTITIAL_DIALOG_TITLE">
-        Do you trust this site with your data?
-      </message>
-      <message name="IDS_DIGITAL_IDENTITY_INTERSTITIAL_LOW_RISK_DIALOG_TEXT">
-        <ph name="WEBSITE_ORIGIN">%1$s<ex>www.cheapalcohol.com</ex></ph> wants to use personal info from your digital wallet.
-      </message>
-      <message name="IDS_DIGITAL_IDENTITY_INTERSTITIAL_LOW_RISK_NEGATIVE_BUTTON_TEXT">
-        Cancel
-      </message>
-
       <!-- Inline PDF viewer support -->
       <message name="IDS_PDF_TRANSIENT_TAB_TITLE" desc="This string is shown as the temporary tab title when a PDF file is loading in a tab. The tab title will be updated to the actual PDF file name once available.">
         Loading PDF…
@@ -8312,6 +8332,42 @@ To change this setting, <ph name="BEGIN_LINK">BEGIN_LINK</ph>delete the Chrome d
       </message>
       <message name="IDS_TTC_SETTINGS_CAPTIONS_SUMMARY" desc="Summary of the captions switch on the TTC settings page." translateable="false">
         Show closed captions when using TTC
+      </message>
+      <message name="IDS_TTC_SETTINGS_KEYBOARD_SHORTCUT" desc="Title of the row on the TTC settings page that shows and edits the keyboard shortcut that starts or ends TTC." translateable="false">
+        Keyboard shortcut
+      </message>
+      <message name="IDS_TTC_SETTINGS_KEYBOARD_SHORTCUT_SUMMARY" desc="Summary of the row on the TTC settings page that shows and edits the keyboard shortcut that starts or ends TTC." translateable="false">
+        Open TTC with a keyboard shortcut
+      </message>
+      <message name="IDS_TTC_SETTINGS_HOLD_TO_SPEAK_SHORTCUT" desc="Title of the row on the TTC settings page that shows and edits the keyboard shortcut that TTC listens to while it's held down." translateable="false">
+        Hold to speak shortcut
+      </message>
+      <message name="IDS_TTC_SETTINGS_HOLD_TO_SPEAK_SHORTCUT_SUMMARY" desc="Summary of the row on the TTC settings page that shows and edits the keyboard shortcut that TTC listens to while it's held down." translateable="false">
+        Use TTC while holding a keyboard shortcut
+      </message>
+      <message name="IDS_TTC_SETTINGS_SHORTCUT_NOT_SET" desc="Shown instead of a keyboard shortcut on the TTC settings page when the user cleared it." translateable="false">
+        Not set
+      </message>
+      <message name="IDS_TTC_SETTINGS_SHORTCUT_CLEAR" desc="Accessibility label of the button on the TTC settings page that clears a keyboard shortcut, named by the title of its row." translateable="false">
+        Clear <ph name="SHORTCUT_NAME">%1$s<ex>Keyboard shortcut</ex></ph>
+      </message>
+      <message name="IDS_TTC_SETTINGS_SHORTCUT_EDIT" desc="Accessibility label of the button on the TTC settings page that edits a keyboard shortcut, named by the title of its row." translateable="false">
+        Edit <ph name="SHORTCUT_NAME">%1$s<ex>Keyboard shortcut</ex></ph>
+      </message>
+      <message name="IDS_TTC_SETTINGS_SHORTCUT_DIALOG_MESSAGE" desc="Instructions in the dialog that records a new TTC keyboard shortcut from the keyboard." translateable="false">
+        Press the keys for the new shortcut
+      </message>
+      <message name="IDS_TTC_SETTINGS_SHORTCUT_DIALOG_RECORDED" desc="Shown in the dialog that records a new TTC keyboard shortcut from the keyboard, once the keys pressed make a shortcut that can be saved. Names those keys." translateable="false">
+        Select Save to use <ph name="SHORTCUT">%1$s<ex>Ctrl+Shift+K</ex></ph>
+      </message>
+      <message name="IDS_TTC_SETTINGS_SHORTCUT_DIALOG_INVALID" desc="Error in the dialog that records a new TTC keyboard shortcut, when the keys pressed don't make a valid shortcut." translateable="false">
+        Use Ctrl or Alt, but not both, together with another key
+      </message>
+      <message name="IDS_TTC_SETTINGS_SHORTCUT_DIALOG_BROWSER_SHORTCUT" desc="Error in the dialog that records a new TTC keyboard shortcut, when Chrome already uses the keys pressed for one of its own keyboard shortcuts." translateable="false">
+        Chrome already uses this shortcut
+      </message>
+      <message name="IDS_TTC_SETTINGS_SHORTCUT_DIALOG_IN_USE" desc="Error in the dialog that records a new TTC keyboard shortcut, when the other TTC keyboard shortcut already uses the keys pressed." translateable="false">
+        TTC already uses this shortcut
       </message>
 
       <!-- Immersive Playback Confirmation strings -->

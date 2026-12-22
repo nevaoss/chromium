@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "base/containers/span.h"
+#include "base/i18n/language_tag.h"
 #include "base/memory/raw_ref.h"
 #include "base/scoped_observation.h"
 #include "base/test/protobuf_matchers.h"
@@ -13,7 +14,6 @@
 #include "chrome/browser/autofill/valuables_data_manager_factory.h"
 #include "chrome/browser/sync/test/integration/fake_server_match_status_checker.h"
 #include "chrome/browser/sync/test/integration/status_change_checker.h"
-#include "chrome/browser/sync/test/integration/sync_datatype_helper.h"
 #include "chrome/browser/sync/test/integration/sync_service_impl_harness.h"
 #include "chrome/browser/sync/test/integration/sync_test.h"
 #include "components/autofill/core/browser/data_manager/autofill_ai/entity_data_manager.h"
@@ -41,7 +41,6 @@ using autofill::ValuablesDataManagerFactory;
 using autofill::test::CreateLoyaltyCard;
 using autofill::test::CreateLoyaltyCard2;
 using base::test::EqualsProto;
-using sync_datatype_helper::test;
 using testing::Contains;
 using testing::ElementsAre;
 using testing::SizeIs;
@@ -68,9 +67,10 @@ EntityInstance GetServerVehicleEntityInstanceWithRandomGuid(
 autofill::AttributeInstance MakeAttribute(AttributeTypeName type_name,
                                           std::u16string_view value) {
   autofill::AttributeInstance attribute((autofill::AttributeType(type_name)));
-  attribute.SetInfo(
-      attribute.type().field_type(), std::u16string(value), "en-US",
-      /*format_string=*/std::nullopt, autofill::VerificationStatus::kNoStatus);
+  attribute.SetInfo(attribute.type().field_type(), std::u16string(value),
+                    base::i18n::GetKnownLanguageTag("en-US"),
+                    /*format_string=*/std::nullopt,
+                    autofill::VerificationStatus::kNoStatus);
   return attribute;
 }
 
@@ -131,8 +131,9 @@ class FakeServerSpecificsChecker
   using Matcher =
       testing::Matcher<std::vector<sync_pb::AutofillValuableSpecifics>>;
 
-  explicit FakeServerSpecificsChecker(const Matcher& matcher)
-      : matcher_(matcher) {}
+  FakeServerSpecificsChecker(fake_server::FakeServer* fake_server,
+                             const Matcher& matcher)
+      : FakeServerMatchStatusChecker(fake_server), matcher_(matcher) {}
 
   // StatusChangeChecker implementation.
   bool IsExitConditionSatisfied(std::ostream* os) override {
@@ -240,12 +241,11 @@ class SingleClientValuablesSyncTest
   }
 
   ValuablesDataManager& GetValuablesDataManager() {
-    return *ValuablesDataManagerFactory::GetForProfile(test()->GetProfile(0));
+    return *ValuablesDataManagerFactory::GetForProfile(GetProfile(0));
   }
 
   EntityDataManager& GetEntityDataManager() {
-    return *AutofillEntityDataManagerFactory::GetForProfile(
-        test()->GetProfile(0));
+    return *AutofillEntityDataManagerFactory::GetForProfile(GetProfile(0));
   }
 
   void InjectValuableEntityIncrementally(
@@ -495,7 +495,8 @@ IN_PROC_BROWSER_TEST_P(SingleClientValuablesSyncTest, NotUploadLocalEntity) {
   const EntityInstance vehicle =
       autofill::test::GetVehicleEntityInstanceWithRandomGuid();
   edm.AddOrUpdateEntityInstance(vehicle);
-  EXPECT_TRUE(FakeServerSpecificsChecker(testing::IsEmpty()).Wait());
+  EXPECT_TRUE(
+      FakeServerSpecificsChecker(GetFakeServer(), testing::IsEmpty()).Wait());
 }
 
 // Verifies that a new Wallet entity created locally is committed to the sync
@@ -506,15 +507,16 @@ IN_PROC_BROWSER_TEST_P(SingleClientValuablesSyncTest, UploadWalletEntity) {
   ASSERT_THAT(edm.GetEntityInstances(), testing::IsEmpty());
   const EntityInstance vehicle = GetServerVehicleEntityInstanceWithRandomGuid();
   edm.AddOrUpdateEntityInstance(vehicle);
-  EXPECT_TRUE(
-      FakeServerSpecificsChecker(UnorderedElementsAre(EqualsProto(
-                                     AsAutofillValuableSpecifics(vehicle))))
-          .Wait());
+  EXPECT_TRUE(FakeServerSpecificsChecker(
+                  GetFakeServer(), UnorderedElementsAre(EqualsProto(
+                                       AsAutofillValuableSpecifics(vehicle))))
+                  .Wait());
 
   const EntityInstance vehicle2 =
       GetServerVehicleEntityInstanceWithRandomGuid();
   edm.AddOrUpdateEntityInstance(vehicle2);
   EXPECT_TRUE(FakeServerSpecificsChecker(
+                  GetFakeServer(),
                   UnorderedElementsAre(
                       EqualsProto(AsAutofillValuableSpecifics(vehicle)),
                       EqualsProto(AsAutofillValuableSpecifics(vehicle2))))
@@ -534,10 +536,11 @@ IN_PROC_BROWSER_TEST_P(SingleClientValuablesSyncTest,
       MakeAttribute(AttributeTypeName::kVehicleModel, u"Q2"));
   // Update vehicle
   edm.AddOrUpdateEntityInstance(updated_vehicle);
-  EXPECT_TRUE(FakeServerSpecificsChecker(
-                  UnorderedElementsAre(EqualsProto(
-                      AsAutofillValuableSpecifics(updated_vehicle))))
-                  .Wait());
+  EXPECT_TRUE(
+      FakeServerSpecificsChecker(
+          GetFakeServer(), UnorderedElementsAre(EqualsProto(
+                               AsAutofillValuableSpecifics(updated_vehicle))))
+          .Wait());
 }
 
 // Verifies that simultaneous local and remote changes are applied consistently.
@@ -568,6 +571,7 @@ IN_PROC_BROWSER_TEST_P(SingleClientValuablesSyncTest,
   edm.AddOrUpdateEntityInstance(updated_vehicle3);
   EXPECT_TRUE(
       FakeServerSpecificsChecker(
+          GetFakeServer(),
           Contains(EqualsProto(AsAutofillValuableSpecifics(updated_vehicle3))))
           .Wait());
 
@@ -601,6 +605,7 @@ IN_PROC_BROWSER_TEST_P(SingleClientValuablesSyncTest,
   edm.AddOrUpdateEntityInstance(updated_vehicle1);
   EXPECT_TRUE(
       FakeServerSpecificsChecker(
+          GetFakeServer(),
           Contains(EqualsProto(AsAutofillValuableSpecifics(updated_vehicle1))))
           .Wait());
 
@@ -661,6 +666,7 @@ IN_PROC_BROWSER_TEST_P(SingleClientValuablesSyncTest,
       GetServerVehicleEntityInstanceWithRandomGuid();
   edm.AddOrUpdateEntityInstance(locally_committed_vehicle);
   EXPECT_TRUE(FakeServerSpecificsChecker(
+                  GetFakeServer(),
                   UnorderedElementsAre(EqualsProto(
                       AsAutofillValuableSpecifics(locally_committed_vehicle))))
                   .Wait());

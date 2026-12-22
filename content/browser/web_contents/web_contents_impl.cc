@@ -4551,6 +4551,8 @@ void WebContentsImpl::Init(const WebContents::CreateParams& params,
 
   privileged_params_ = params.privileged_params;
 
+  is_for_initial_webui_ = params.is_for_initial_webui;
+
   creator_location_ = params.creator_location;
 #if BUILDFLAG(IS_ANDROID)
   java_creator_location_ = params.java_creator_location;
@@ -6502,10 +6504,16 @@ void WebContentsImpl::RequestMediaAccessPermission(
                         "render_process_id", request.render_process_id,
                         "render_frame_id", request.render_frame_id);
 
+  if (!render_frame_host || !render_frame_host->IsActive()) {
+    std::move(callback).Run(blink::mojom::StreamDevicesSet(),
+                            blink::mojom::MediaStreamRequestResult::
+                                FAILED_DUE_TO_SHUTDOWN_NO_RFH_IN_HANDLER,
+                            std::unique_ptr<MediaStreamUI>());
+    return;
+  }
+
   if (GuestPageHolderImpl* guest =
-          render_frame_host
-              ? GuestPageHolderImpl::FromRenderFrameHost(*render_frame_host)
-              : nullptr) {
+          GuestPageHolderImpl::FromRenderFrameHost(*render_frame_host)) {
     if (auto* delegate = guest->delegate()) {
       delegate->GuestRequestMediaAccessPermission(request, std::move(callback));
       return;
@@ -6533,12 +6541,21 @@ void WebContentsImpl::ProcessSelectAudioOutput(
     SelectAudioOutputCallback callback) {
   DCHECK_CURRENTLY_ON(BrowserThread::UI);
 
-  if (delegate_) {
-    delegate_->ProcessSelectAudioOutput(request, std::move(callback));
-  } else {
+  if (!delegate_) {
     std::move(callback).Run(
         base::unexpected(content::SelectAudioOutputError::kNotSupported));
+    return;
   }
+
+  RenderFrameHostImpl* render_frame_host =
+      RenderFrameHostImpl::FromID(request.render_frame_host_id());
+  if (!render_frame_host || !render_frame_host->IsActive()) {
+    std::move(callback).Run(
+        base::unexpected(content::SelectAudioOutputError::kOtherError));
+    return;
+  }
+
+  delegate_->ProcessSelectAudioOutput(request, std::move(callback));
 }
 
 bool WebContentsImpl::CheckMediaAccessPermission(
@@ -10911,6 +10928,10 @@ void WebContentsImpl::SetSupportsForwardTransitionAnimation(bool supports) {
 }
 #endif  // !BUILDFLAG(IS_ANDROID)
 
+bool WebContentsImpl::IsForInitialWebUI() const {
+  return is_for_initial_webui_;
+}
+
 void WebContentsImpl::DidChangeName(RenderFrameHostImpl* render_frame_host,
                                     const std::string& name) {
   OPTIONAL_TRACE_EVENT2("content", "WebContentsImpl::DidChangeName",
@@ -11578,8 +11599,14 @@ void WebContentsImpl::RendererUnresponsive(
     }
   }
 
+  base::WeakPtr<WebContentsImpl> weak_this = weak_factory_.GetWeakPtr();
+  base::WeakPtr<RenderWidgetHostImpl> weak_rwh =
+      render_widget_host->GetWeakPtr();
   observers_.NotifyObservers(&WebContentsObserver::OnRendererUnresponsive,
                              render_widget_host->GetProcess());
+  if (!weak_this || !weak_rwh) {
+    return;
+  }
   if (delegate_) {
     delegate_->RendererUnresponsive(this, render_widget_host,
                                     std::move(hang_monitor_restarter));
@@ -11590,8 +11617,14 @@ void WebContentsImpl::RendererResponsive(
     RenderWidgetHostImpl* render_widget_host) {
   OPTIONAL_TRACE_EVENT1("content", "WebContentsImpl::RenderResponsive",
                         "render_widget_host", render_widget_host);
+  base::WeakPtr<WebContentsImpl> weak_this = weak_factory_.GetWeakPtr();
+  base::WeakPtr<RenderWidgetHostImpl> weak_rwh =
+      render_widget_host->GetWeakPtr();
   observers_.NotifyObservers(&WebContentsObserver::OnRendererResponsive,
                              render_widget_host->GetProcess());
+  if (!weak_this || !weak_rwh) {
+    return;
+  }
 
   if (delegate_) {
     delegate_->RendererResponsive(this, render_widget_host);
@@ -13372,6 +13405,11 @@ void WebContentsImpl::UpdateBrowserControlsState(
   // they are controlled from the renderer by the main RenderFrame(Host).
   GetPrimaryPage().UpdateBrowserControlsState(constraints, current, animate,
                                               offset_tag_modifications);
+}
+
+void WebContentsImpl::StartBrowserControlsAnimation(
+    const cc::BrowserControlsAnimationParams& params) {
+  GetPrimaryPage().StartBrowserControlsAnimation(params);
 }
 
 void WebContentsImpl::SetSupportsDraggableRegions(

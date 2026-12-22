@@ -6,7 +6,11 @@
 
 #include <utility>
 
+#include "base/functional/bind.h"
+#include "base/location.h"
 #include "base/notreached.h"
+#include "base/task/sequenced_task_runner.h"
+#include "chrome/common/actor/action_result.h"
 #include "chrome/common/actor_webui.mojom.h"
 
 namespace ttc {
@@ -42,10 +46,9 @@ void TtcActorTaskDelegate::RequestToShowUserConfirmationDialog(
     const url::Origin& navigation_origin,
     bool for_blocklisted_origin,
     UserConfirmationDialogCallback callback) {
-  // An error is reported rather than a denial, since the user was never asked.
   auto response = webui_mojom::UserConfirmationDialogResponse::New();
-  response->result = webui_mojom::ConfirmationRequestResult::NewErrorReason(
-      webui_mojom::ConfirmationRequestErrorReason::kRequestPromiseNoSubscriber);
+  response->result =
+      webui_mojom::ConfirmationRequestResult::NewPermissionGranted(true);
   std::move(callback).Run(std::move(response));
 }
 
@@ -82,9 +85,19 @@ void TtcActorTaskDelegate::RequestToShowGmailOtpOptInDialog(
 void TtcActorTaskDelegate::RequestToShowGmailOtpConfirmationDialog(
     actor::TaskId task_id,
     const std::string& verification_code,
+    const std::string& sender_address,
     GmailOtpConfirmationCallback callback) {
   // Only requested by the attempt_otp_filling tool, which TTC doesn't expose.
   NOTREACHED();
+}
+
+void TtcActorTaskDelegate::DidToolValidation(actor::TaskId task_id,
+                                             const actor::ToolRequest& request,
+                                             ToolValidationCallback callback) {
+  // TODO(b/586617729): Look up the target APC node from `request`, put the task
+  // into `kWaitingOnUser`, and run HOTL click confirmation.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(std::move(callback), actor::MakeOkResult()));
 }
 
 }  // namespace ttc

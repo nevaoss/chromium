@@ -100,6 +100,7 @@ using signin_metrics::PromoAction;
                                                          command.contextStyle
                                                       accessPoint:
                                                           command.accessPoint
+                                                   prefilledEmail:nil
                                              confirmChangeProfile:
                                                  command.confirmChangeProfile
                                              prepareChangeProfile:
@@ -217,8 +218,6 @@ using signin_metrics::PromoAction;
     accountSwitchingPromoCoordinatorWithBaseViewController:
         (UIViewController*)viewController
                                                    browser:(Browser*)browser
-                                              contextStyle:(SigninContextStyle)
-                                                               contextStyle
                                        preselectedIdentity:
                                            (id<SystemIdentity>)
                                                preselectedIdentity {
@@ -226,7 +225,7 @@ using signin_metrics::PromoAction;
   return [[SignInAndHistorySyncCoordinator alloc]
       initWithBaseViewController:viewController
                          browser:browser
-                    contextStyle:contextStyle
+                    contextStyle:SigninContextStyle::kAccountSwitchingPromo
                      accessPoint:AccessPoint::kAccountSwitchingPromo
                      promoAction:PromoAction::PROMO_ACTION_NO_SIGNIN_PROMO
              optionalHistorySync:YES
@@ -322,6 +321,8 @@ using signin_metrics::PromoAction;
                                                 accessPoint:
                                                     (signin_metrics::
                                                          AccessPoint)accessPoint
+                                             prefilledEmail:
+                                                 (NSString*)prefilledEmail
                                        confirmChangeProfile:
                                            (SigninChangeProfileConfirmationBlock)
                                                confirmChangeProfile
@@ -335,6 +336,7 @@ using signin_metrics::PromoAction;
                          browser:browser
                     contextStyle:contextStyle
                      accessPoint:accessPoint
+                  prefilledEmail:prefilledEmail
             confirmChangeProfile:confirmChangeProfile
             prepareChangeProfile:prepareChangeProfile
             continuationProvider:continuationProvider];

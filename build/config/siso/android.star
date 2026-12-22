@@ -123,7 +123,7 @@ def __step_config(ctx, step_config):
         },
         {
             "name": "android/compile_java",
-            "command_prefix": platform.python_bin + " ../../build/android/gyp/compile_java.py",
+            "command_prefix": platform.python_bin + " obj/build/android/compile_java.pyz",
             "handler": "android_compile_java",
             "exclude_input_patterns": [
                 "*.a",
@@ -222,7 +222,7 @@ def __step_config(ctx, step_config):
         },
         {
             "name": "android/generate_resource_allowlist",
-            "command_prefix": platform.python_bin + " ../../tools/resources/generate_resource_allowlist.py",
+            "command_prefix": platform.python_bin + " obj/tools/resources/generate_resource_allowlist.pyz",
             "indirect_inputs": {
                 "includes": ["*.o", "*.a"],
             },
@@ -371,7 +371,6 @@ def __android_compile_resources_handler(ctx, cmd):
     #   --include-resources(=)../../third_party/android_sdk/public/platforms/android-34/android.jar
     #   --info-path obj/chrome/android/webapk/shell_apk/maps_go_webapk.ap_.info
     #   --min-sdk-version=24
-    #   --proguard-file obj/chrome/android/webapk/shell_apk/maps_go_webapk/maps_go_webapk.resources.proguard.txt
     #   --r-text-out gen/chrome/android/webapk/shell_apk/maps_go_webapk__compile_resources_R.txt
     #   --rename-manifest-package=org.chromium.trichromelibrary
     #   --srcjar-out gen/chrome/android/webapk/shell_apk/maps_go_webapk__compile_resources.srcjar

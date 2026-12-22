@@ -220,6 +220,7 @@
     // This option is mutually exclusive with:
     // - `browser_process_read_access`
     // - `browser_process_read_write_access`
+    // - `enterprise_policy`
     // - `origin_trial_feature_name`
     // - `public`
     // - `settable_from_internals`
@@ -233,6 +234,22 @@
     custom_enable_check: {
       default: "",
       valid_type: "str",
+    },
+
+    // Controls a RuntimeEnabledFeature via a boolean Enterprise Policy.
+    // Set `enterprise_policy: true` to use `<FeatureName>Enabled`, or
+    // `enterprise_policy: "CustomPolicyEnabled"` (the full policy name,
+    // including any suffix such as `Enabled`) when the policy name differs
+    // from `<FeatureName>Enabled`. Omit this parameter for features without an
+    // Enterprise Policy (`enterprise_policy: false` is disallowed). Generates
+    // the `SimplePolicyHandler`, profile pref
+    // ("policy.<snake_case_policy_name>"), renderer command-line switch
+    // ("<kebab-case-policy-name>-policy"), and startup override in
+    // `WebRuntimeFeaturesBase::ApplyEnterprisePolicySwitchesFromCommandLine`.
+    // Does not require `public: true` because
+    // `ApplyEnterprisePolicySwitchesFromCommandLine` is generated in Blink and
+    // calls `RuntimeEnabledFeatures::Set<Name>Enabled` directly.
+    enterprise_policy: {
     }
   },
 
@@ -309,6 +326,12 @@
       name: "AccessibilityUseAXPositionForDocumentMarkers",
       base_feature: "none",
       public: true,
+    },
+    {
+      // Treat an <img> whose alt contains only whitespace like alt="". Kill
+      // switch; remove once it has shipped safely. crbug.com/526669134
+      name: "AccessibilityWhitespaceOnlyAltIsEmpty",
+      status: "stable",
     },
     {
       // https://chromestatus.com/feature/5113389252739072
@@ -642,12 +665,17 @@
       public: true,
     },
     {
-      name: "AlignZoomToCenter",
-      status: "stable",
+      // Restricts the `align` presentational hint to the HTML elements the
+      // spec lists, so unknown and custom elements, and generic hosts like
+      // <span>, no longer map `align` to `text-align`. Off by default so the
+      // existing behavior ships while
+      // kHTMLAlignAttributeNonSpecListedElement measures real usage; finch
+      // flips this on later. https://crbug.com/41441191
+      name: "AlignAttributeOnlyForSpecListedElements",
     },
     {
-      name: "AllowContentInitiatedDataUrlNavigations",
-      base_feature: "none",
+      name: "AlignZoomToCenter",
+      status: "stable",
     },
     {
       name: "AllowPreloadingWithCSPMetaTag",
@@ -723,7 +751,7 @@
     {
       // crbug.com/538260158
       name: "AnnotationSpaceForMultiCol",
-      status: "experimental",
+      status: "stable",
     },
     {
       name: "AnonymousIframe",
@@ -1220,7 +1248,7 @@
       // Enables icon-only mode for capability elements.
       // https://issues.chromium.org/issues/514564817
       name: "CapabilityElementIconOnlyMode",
-      status: "experimental",
+      status: "stable",
     },
     {
       // Considers the full previous code point (not one UTF-16 code unit) for
@@ -1623,6 +1651,13 @@
       // Cookie Store API.
       name: "CookieStoreAPIMaxAge",
       public: true,
+      status: "stable",
+    },
+    {
+      // Kill-switch for stopping the Cookie Store API from appending a
+      // trailing '/' to cookie paths that do not end with '/'.
+      // https://crbug.com/458852787
+      name: "CookieStoreAPINoTrailingSlashInPath",
       status: "stable",
     },
     {
@@ -2278,22 +2313,6 @@
       // scroll-target-group property sets aria-current=true on :target-current html scroll marker.
       name: "CSSScrollTargetGroupAriaCurrent",
       status: "experimental",
-    },
-    {
-      // path() and shape() basic shapes for shape-outside.
-      // https://drafts.csswg.org/css-shapes-1/#basic-shape-functions
-      // https://drafts.csswg.org/css-shapes/#shape-outside-property
-      // ChromeStatus: https://chromestatus.com/feature/5080980370096128
-      name: "CSSShapeOutsidePathAndShapeSupport",
-      status: "stable",
-    },
-    {
-      // rect() and xywh() basic shapes for shape-outside.
-      // https://drafts.csswg.org/css-shapes-1/#basic-shape-functions
-      // https://drafts.csswg.org/css-shapes/#shape-outside-property
-      // ChromeStatus: https://chromestatus.com/feature/6323071520735232
-      name: "CSSShapeOutsideRectAndXywhSupport",
-      status: "stable",
     },
     {
       // crbug.com/537526308
@@ -3197,7 +3216,7 @@
     {
       name: "FedCmActiveModeMultipleIdentityProviders",
       depends_on: ["FedCmMultipleIdentityProviders"],
-      status: "experimental",
+      status: "test",
       base_feature: "none",
       public: true,
     },
@@ -3548,6 +3567,11 @@
       // a Chromium level feature (kFontDataServiceForCSSLocalFonts).
     },
     {
+      // Kill switch for https://crbug.com/589815780.
+      name: "FontFaceCapabilitiesRangeValidation",
+      status: "stable",
+    },
+    {
       // Kill switch for https://crbug.com/579721442.
       name: "FontFallbackMultiplePriorityFonts",
       status: "stable",
@@ -3575,6 +3599,11 @@
     {
       // Kill switch for https://crbug.com/489865845.
       name: "FontPrewarmerShutdownFallback",
+      status: "stable",
+    },
+    {
+      // Kill switch for https://crbug.com/590484039.
+      name: "FontSinglePassTextIntercepts",
       status: "stable",
     },
     {
@@ -3618,7 +3647,7 @@
     {
       name: "FractionalScrollOffsets",
       implied_by: ["FractionalScrollOffsetsForWebAPI"],
-      status: "stable",
+      status: "experimental",
     },
     {
       // https://crbug.com/40384509.
@@ -3812,7 +3841,6 @@
     },
     {
       name: "HarfRustShaping",
-      status: "test",
     },
     {
       name: "HasUAVisualTransition",
@@ -3957,6 +3985,13 @@
       status: "stable",
     },
     {
+      // Kill switch for marking parser-open elements as parsing children before
+      // DOM insertion and updating that state across open-element stack pushes
+      // and replacements. https://crbug.com/403162503
+      name: "HTMLParserTrackOpenElements",
+      status: "stable",
+    },
+    {
       // Killswitch for crbug.com/40727112: emit a bogus comment for an
       // incomplete markup declaration at end of input instead of dropping the
       // rest of the document.
@@ -3973,6 +4008,13 @@
     {
       name: "HTMLParserYieldByUserTiming",
       status: "test",
+    },
+    {
+      // Indexes <?start> and <?marker> processing instructions by name so
+      // <template for> lookup is O(1) instead of walking the DOM tree.
+      // https://crbug.com/590209746
+      name: "HTMLPatchingMarkerMap",
+      status: "stable",
     },
     {
       // Defers image loads triggered from
@@ -4085,6 +4127,12 @@
       status: "stable",
     },
     {
+      // Stops `NeedsCollectInlines` propagation at the parent IFC root when
+      // `initial-letter` is turned on or off. https://crbug.com/590922484
+      name: "InitialLetterChildCollectInlines",
+      status: "stable",
+    },
+    {
       // See crbug.com/40695399
       name: "InlineBlockLineNavigation",
       status: "stable",
@@ -4101,6 +4149,12 @@
     },
     {
       name: "InlineCursorSkipNonIfc",
+      status: "stable",
+    },
+    {
+      // Keeps InlineNodeData intact when InlineNode::SetTextWithOffset() bails
+      // out on a variable-length text-transform. https://crbug.com/591244133
+      name: "InlineNodeSetTextKeepData",
       status: "stable",
     },
     {
@@ -5246,6 +5300,12 @@
       name: "PasswordReveal",
     },
     {
+      // Pastes multi-line plain text into a table cell as block elements
+      // instead of cloning the cell. https://crbug.com/41170588
+      name: "PasteMultilineTextIntoTableCellAsBlocks",
+      status: "stable",
+    },
+    {
       name: "PaymentApp",
       public: true,
       status: "experimental",
@@ -5312,6 +5372,7 @@
     {
       name: "PermissionsPolicyForDedicatedWorkers",
       status: "experimental",
+      public: true,
     },
     {
       name: "PermissionsPolicyForSharedWorkers",
@@ -5497,6 +5558,16 @@
     },
     {
       name: "PreserveHtmlEquivalentTagsInTypingStyle",
+      status: "stable",
+    },
+    {
+      // When enabled, a range selection whose endpoint has no visible position
+      // but is itself editable keeps its raw position during selection
+      // canonicalization instead of collapsing to a caret. This keeps
+      // cut/copy/delete working when a contenteditable=false element is the
+      // first or last child of an editable root.
+      // Kill switch for https://crbug.com/40780668
+      name: "PreserveSelectionAcrossNonEditableIsland",
       status: "stable",
     },
     {
@@ -5943,6 +6014,12 @@
       status: "experimental",
     },
     {
+      // Non-standard RTCPeerConnection.createDTMFSender() method. Off by
+      // default (method removed). Enable via Finch to restore if sites break.
+      // https://crbug.com/553274713
+      name: "RTCPeerConnectionCreateDTMFSender",
+    },
+    {
       name: "RTCRequireSessionDescriptionType",
       status: "experimental",
     },
@@ -5981,6 +6058,11 @@
     // Spec: https://w3c.github.io/webrtc-svc/
     {
       name: "RTCSvcScalabilityMode",
+      status: "stable",
+    },
+    {
+      // https://crbug.com/591253706
+      name: "RubyDeferFloats",
       status: "stable",
     },
     {
@@ -6668,6 +6750,12 @@
       status: {"Android": "test"},
     },
     {
+      // Kill switch for clearing event- and DOM-created SMIL instance times
+      // when the timeline is seeked backwards. crbug.com/40957718
+      name: "SmilBackwardsSeekClearsInstanceTimes",
+      status: "stable",
+    },
+    {
       // Snapshot scroll-timelines post layout only. See
       // RunSnapshotPostLayoutStateSteps flag.
       name: "SnapshotScrollTimelinesPostLayout",
@@ -6809,8 +6897,8 @@
     {
       // See https://github.com/w3c/csswg-drafts/issues/9398
       name: "StandardizedBrowserZoom",
+      enterprise_policy: true,
       status: "stable",
-      public: true,
     },
     {
       name: "StandardizedBrowserZoomOptOut",
@@ -6889,6 +6977,12 @@
 
     {
       name: "SvgAnimateMotionDiscreteCalcMode",
+      status: "stable",
+    },
+    {
+      // Apply rotate="<number>" on <animateMotion> as a constant rotation.
+      // https://crbug.com/543906425
+      name: "SvgAnimateMotionRotateAngle",
       status: "stable",
     },
     {
@@ -6978,6 +7072,10 @@
       status: "stable",
     },
     {
+      name: "SvgNaturalSizeOnlyAbsoluteNumeric",
+      status: "stable",
+    },
+    {
       name: "SvgNewZoom",
     },
     {
@@ -6985,6 +7083,12 @@
       // https://crbug.com/491070386
       name: "SvgOverflowAutoClipsViewport",
       status: "stable",
+    },
+    {
+      // Interpolate SVG path arc flags per SVG 2: any interpolated value > 0 is
+      // true. https://crbug.com/514531762
+      name: "SvgPathArcFlagZeroThreshold",
+      status: "experimental",
     },
     {
       // Structured access to SVG path segments via getPathData/setPathData.
@@ -7136,6 +7240,12 @@
       depends_on: ["TestFeatureImplied"],
       base_feature: "none",
     },
+    // For unit tests.
+    {
+      name: "TestFeatureEnterprisePolicy",
+      base_feature: "none",
+      enterprise_policy: true,
+    },
     // This is a feature used for testing what happens when an origin trial
     // feature has browser-process read/write access. It should never be used
     // in production code.
@@ -7198,6 +7308,12 @@
     {
       // https://crbug.com/578671521
       name: "TextEncodingDetectorTldHint",
+      status: "stable",
+    },
+    {
+      // Kill switch for https://crbug.com/589853631.
+      name: "TextEncodingDetectorTldHintStripTrailingDot",
+      depends_on: ["TextEncodingDetectorTldHint"],
       status: "stable",
     },
     {
@@ -7777,7 +7893,7 @@
       // https://chromestatus.com/feature/5077691662073856
       // Allows an Enterprise Policy to override WebAudioBypassOutputBuffering
       name: "WebAudioBypassOutputBufferingOptOut",
-      public: true,
+      enterprise_policy: "WebAudioOutputBufferingEnabled",
     },
     {
       // https://webaudio.github.io/web-audio-api/#dom-baseaudiocontext-renderquantumsize
@@ -8037,8 +8153,7 @@
       implied_by: [
         "WebMCPContinuations",
         "WebMCPDeclarativeFileInput",
-        "WebMCPFormAssociatedCustomElements",
-        "WebMCPWaitForToolsUntil"
+        "WebMCPFormAssociatedCustomElements"
       ],
       status: "experimental",
     },
@@ -8060,12 +8175,6 @@
       status: "experimental",
     },
     {
-      // `document.modelContext.waitForToolsUntil()`, which lets a document
-      // signal that it is still registering tools.
-      name: "WebMCPWaitForToolsUntil",
-      status: "experimental",
-    },
-    {
       name: "WebNFC",
       public: true,
       status: {"Android": "stable", "iOS": "stable", "default": "test"},
@@ -8073,13 +8182,6 @@
     },
     {
       name: "WebOTP",
-      public: true,
-      status: "stable",
-      base_feature: "none",
-    },
-    {
-      name: "WebOTPAssertionFeaturePolicy",
-      depends_on: ["WebOTP"],
       public: true,
       status: "stable",
       base_feature: "none",
@@ -8494,6 +8596,10 @@
       // See XSLTSpecialTrial below.
       // crbug.com/435623334.
       name: "XSLT",
+      // Generates the `--xslt-enabled-policy` renderer switch, which must stay
+      // in sync with `blink::switches::kXSLTEnabledPolicy` read by
+      // `XSLTProcessor`.
+      enterprise_policy: true,
       public: true,
       origin_trial_feature_name: "XSLT",
       origin_trial_type: "deprecation",

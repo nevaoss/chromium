@@ -264,6 +264,7 @@ void TtcDebugSession::End() {
   // can add events, e.g. when the effect note spends a text budget.
   AddEvent(EventKind::kSessionEnded);
   ended_ = true;
+  ended_ms_ = NowMs();
   watchdog_.Stop();
   detector_timer_.Stop();
   journal_ = nullptr;
@@ -541,6 +542,15 @@ void TtcDebugSession::OnMicLevel(float rms) {
     }
     ArmWatchdog();
   }
+}
+
+void TtcDebugSession::OnOutputVolume(bool muted, std::optional<float> level) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (ended_) {
+    return;
+  }
+  output_muted_ = muted;
+  output_level_ = level;
 }
 
 void TtcDebugSession::OnClientFrame(const ClientFrame& frame) {
@@ -855,7 +865,9 @@ void TtcDebugSession::OnError(std::string_view error) {
 TtcDebugSession::Snapshot TtcDebugSession::GetSnapshot() const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   Snapshot snapshot;
-  snapshot.now_ms = NowMs();
+  // An ended session's time stops at its end, so that it keeps showing how
+  // long it lasted.
+  snapshot.now_ms = ended_ms_.value_or(NowMs());
   snapshot.ended = ended_;
   snapshot.transport_connected = transport_connected_;
   snapshot.server_session_id = server_session_id_;
@@ -873,6 +885,8 @@ TtcDebugSession::Snapshot TtcDebugSession::GetSnapshot() const {
   snapshot.audio_cap_bytes = recorder_.cap_bytes();
   snapshot.audio_cap_reached = recorder_.cap_reached();
   snapshot.dropped_items = dropped_items_;
+  snapshot.frequent_events_truncated = frequent_events_truncated_;
+  snapshot.events_truncated = events_truncated_;
   for (const Issue& issue : issues_) {
     if (issue.resolved) {
       continue;
@@ -987,13 +1001,16 @@ void TtcDebugSession::ComputeStages(Snapshot& snapshot) const {
     if (Within(last_render_error_ms_, now, kErrorWindow)) {
       health = Health::kError;
       base::StrAppend(&detail, {", render error"});
-    } else if (Within(last_playback_ms_, now, kActivityWindow)) {
-      health = Health::kOk;
     } else if (live && HasUnplayedAudio() &&
                now - *last_audio_received_ms_ >
                    kPlaybackStallTimeout.InMillisecondsF()) {
       health = Health::kWarning;
       base::StrAppend(&detail, {", audio received but not played"});
+    } else if (output_muted_) {
+      health = Health::kWarning;
+      base::StrAppend(&detail, {", muted"});
+    } else if (Within(last_playback_ms_, now, kActivityWindow)) {
+      health = Health::kOk;
     }
     set(Stage::kSpeaker, health, std::move(detail));
   }

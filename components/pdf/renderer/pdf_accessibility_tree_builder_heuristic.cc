@@ -1740,18 +1740,20 @@ base::optional_ref<const OrderedMarker> GetAlignedListMarker(
   return std::nullopt;
 }
 
-// Returns the font size of the item text for a list marker of `form`. A
-// standalone marker's font size can differ from its item text's because some
-// authoring tools size bullets separately. For example, PowerPoint sizes
-// bullets as a percentage of the text size, so a 20pt item with a 70% bullet
-// has a 14pt marker run. Standalone markers therefore use the following run.
-float GetListItemFontSize(const TextRunContext& run_context,
-                          ListMarkerForm form) {
+// Returns the largest indent that nests a list marker of `form`
+// (`kMaxListNestingIndentEm` of the item text's font size). A standalone
+// marker's font size can differ from its item text's because some authoring
+// tools size bullets separately. For example, PowerPoint sizes bullets as a
+// percentage of the text size, so a 20pt item with a 70% bullet has a 14pt
+// marker run. Standalone markers therefore use the following run.
+float GetMaxListNestingIndent(const TextRunContext& run_context,
+                              ListMarkerForm form) {
+  float font_size = run_context.run->style.font_size;
   if (form == ListMarkerForm::kStandalone) {
     CHECK(run_context.next_run);
-    return run_context.next_run->style.font_size;
+    font_size = run_context.next_run->style.font_size;
   }
-  return run_context.run->style.font_size;
+  return kMaxListNestingIndentEm * font_size;
 }
 
 // Classifies `text` as a marker used only for nested list levels, without
@@ -2014,8 +2016,7 @@ bool StartsIndentedSublist(const TextRunContext& run_context,
   if (form == ListMarkerForm::kNone) {
     return false;
   }
-  const float max_nest =
-      kMaxListNestingIndentEm * GetListItemFontSize(run_context, form);
+  const float max_nest = GetMaxListNestingIndent(run_context, form);
   return run_x <= marker_x + max_nest;
 }
 
@@ -2102,8 +2103,8 @@ OrderedListCheck ContinuesOrConfirmsOrderedList(
   const HeuristicPageProperties& page_properties = *context.page_properties;
   const base::span<const ListLevel> list_levels = context.list_levels;
   const TextRunContext run_context = GetTextRunContext(layout, run_index);
-  const float max_nest = kMaxListNestingIndentEm *
-                         GetListItemFontSize(run_context, ordered_kind.form);
+  const float max_nest =
+      GetMaxListNestingIndent(run_context, ordered_kind.form);
   const ListPlacement placement =
       GetListPlacement(list_levels, run_context.run->bounds.x(), max_nest,
                        ordered_kind.ordered_marker);
@@ -2210,8 +2211,7 @@ ListMarkerKind ClassifyListMarker(
     const ListMarkerForm nested_form =
         ClassifyNestedOnlyMarker(text, run_context);
     if (nested_form != ListMarkerForm::kNone) {
-      const float max_nest = kMaxListNestingIndentEm *
-                             GetListItemFontSize(run_context, nested_form);
+      const float max_nest = GetMaxListNestingIndent(run_context, nested_form);
       if (run_x <= parent->marker_x + max_nest) {
         return {.form = nested_form, .nested_only = true};
       }
@@ -3196,6 +3196,41 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
       }
     }
 
+    bool add_text_run = true;
+    if (features::IsPdfAccessibilityHeuristicEnhancementsEnabled()) {
+      // Add every link and image that starts at or before this run, without
+      // moving `text_run_index` backward.
+      size_t next_text_run_index = text_run_index;
+      while (true) {
+        if (IsObjectWithRangeInTextRun(builder_->links(), current_link_index_,
+                                       text_run_index)) {
+          BuildStaticNode(&static_text_state);
+          if (AddLinkToParaNode(builder_->links()[current_link_index_++],
+                                block_node, &previous_on_line_node,
+                                &line_helper, &next_text_run_index)) {
+            add_text_run = false;
+            text_run_index = next_text_run_index - 1;
+          }
+        } else if (IsObjectInTextRun(images, current_image_index_,
+                                     text_run_index)) {
+          BuildStaticNode(&static_text_state);
+          AddImageToParaNode(images[current_image_index_++], block_node,
+                             &text_run_index);
+        } else {
+          break;
+        }
+      }
+    }
+
+    // Handles one object per pass. For images and zero-length links, the
+    // helper steps `text_run_index` back, so `continue` revisits this run.
+    //
+    // When `kPdfAccessibilityHeuristicEnhancements` is enabled, the loop above
+    // already added every link and image at or before this run, so only the
+    // highlight or last branch can run. If a link already added this run, the
+    // highlight waits for the next run, since `AddHighlightToParaNode()` steps
+    // `text_run_index` back and would add this run again.
+    //
     // If the `text_run_index` is less than or equal to the link's
     // `text_run_index`, then push the link node in the block.
     if (IsObjectWithRangeInTextRun(builder_->links(), current_link_index_,
@@ -3212,14 +3247,14 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
       AddImageToParaNode(images[current_image_index_++], block_node,
                          &text_run_index);
       continue;
-    } else if (IsObjectWithRangeInTextRun(builder_->highlights(),
-                                          current_highlight_index_,
-                                          text_run_index)) {
+    } else if (add_text_run && IsObjectWithRangeInTextRun(
+                                   builder_->highlights(),
+                                   current_highlight_index_, text_run_index)) {
       BuildStaticNode(&static_text_state);
       AddHighlightToParaNode(
           (builder_->highlights())[current_highlight_index_++], block_node,
           &previous_on_line_node, &line_helper, &text_run_index);
-    } else {
+    } else if (add_text_run) {
       // A style, language, or text position change starts a new static text
       // node, which ends any heading the current block was classified as.
       if (BreaksStaticTextNode(
@@ -3504,8 +3539,7 @@ ui::AXNodeData* PdfAccessibilityTreeBuilderHeuristic::CreateListItemNode(
     const ListMarkerKind& marker_kind,
     std::vector<ListLevel> levels) {
   const float marker_x = run_context.run->bounds.x();
-  const float max_nest = kMaxListNestingIndentEm *
-                         GetListItemFontSize(run_context, marker_kind.form);
+  const float max_nest = GetMaxListNestingIndent(run_context, marker_kind.form);
   const std::optional<OrderedMarker>& ordered_marker =
       marker_kind.ordered_marker;
   const ListPlacement placement =
@@ -3771,6 +3805,48 @@ void PdfAccessibilityTreeBuilderHeuristic::AddTextToObjectNode(
       NormalizeTextRunIndex(object_end_text_run_index, *text_run_index);
 }
 
+bool PdfAccessibilityTreeBuilderHeuristic::AddTextToObjectNodeWithEnhancements(
+    size_t object_text_run_index,
+    uint32_t object_text_run_count,
+    ui::AXNodeData* object_node,
+    ui::AXNodeData* para_node,
+    ui::AXNodeData** previous_on_line_node,
+    LineHelper* line_helper,
+    size_t* text_run_index) {
+  CHECK_LE(object_text_run_index, *text_run_index);
+  if (object_text_run_count == 0) {
+    return false;
+  }
+
+  const size_t object_end_text_run_index =
+      std::min(object_text_run_index + object_text_run_count,
+               builder_->text_runs().size()) -
+      1;
+  if (object_end_text_run_index < *text_run_index) {
+    // The loop already passed this object's runs, so use a separate
+    // `LineHelper` to keep the outer block's line links unchanged.
+    ui::AXNodeData* inner_previous_on_line_node = nullptr;
+    LineHelper inner_line_helper(builder_->text_runs());
+    AddTextToAXNode(object_text_run_index, object_end_text_run_index,
+                    object_node, &inner_previous_on_line_node,
+                    &inner_line_helper);
+    para_node->relative_bounds.bounds.Union(
+        object_node->relative_bounds.bounds);
+    return false;
+  }
+
+  if (object_text_run_index < *text_run_index) {
+    // Partial overlap with runs already added: clear line state so the
+    // previous object does not link backward to `object_text_run_index`.
+    *previous_on_line_node = nullptr;
+  }
+  AddTextToAXNode(object_text_run_index, object_end_text_run_index, object_node,
+                  previous_on_line_node, line_helper);
+  para_node->relative_bounds.bounds.Union(object_node->relative_bounds.bounds);
+  *text_run_index = object_end_text_run_index + 1;
+  return true;
+}
+
 bool PdfAccessibilityTreeBuilderHeuristic::AddLinkToParaNode(
     const chrome_pdf::AccessibilityLinkInfo& link,
     ui::AXNodeData* para_node,
@@ -3779,6 +3855,12 @@ bool PdfAccessibilityTreeBuilderHeuristic::AddLinkToParaNode(
     size_t* text_run_index) {
   ui::AXNodeData* link_node = builder_->CreateLinkNode(link);
   para_node->child_ids.push_back(link_node->id);
+
+  if (features::IsPdfAccessibilityHeuristicEnhancementsEnabled()) {
+    return AddTextToObjectNodeWithEnhancements(
+        link.text_range.index, link.text_range.count, link_node, para_node,
+        previous_on_line_node, line_helper, text_run_index);
+  }
 
   // If `link.text_range.count` == 0, then the link is not part of the page
   // text. Push it ahead of the current text run.
@@ -3803,7 +3885,9 @@ void PdfAccessibilityTreeBuilderHeuristic::AddImageToParaNode(
   // index, then push the image ahead of the current text run.
   ui::AXNodeData* image_node = builder_->CreateImageNode(image);
   para_node->child_ids.push_back(image_node->id);
-  --(*text_run_index);
+  if (!features::IsPdfAccessibilityHeuristicEnhancementsEnabled()) {
+    --(*text_run_index);
+  }
 }
 
 void PdfAccessibilityTreeBuilderHeuristic::AddHighlightToParaNode(

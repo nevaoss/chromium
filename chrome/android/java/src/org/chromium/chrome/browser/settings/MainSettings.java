@@ -68,6 +68,7 @@ import org.chromium.chrome.browser.sync.settings.ManageSyncSettings;
 import org.chromium.chrome.browser.sync.settings.SignInPreference;
 import org.chromium.chrome.browser.toolbar.settings.AddressBarPreference;
 import org.chromium.chrome.browser.tracing.settings.DeveloperSettings;
+import org.chromium.chrome.browser.ttc.settings.TtcSettingsUtils;
 import org.chromium.chrome.browser.ui.bottombar.BottomBarConfigUtils;
 import org.chromium.chrome.browser.ui.default_browser_promo.DefaultBrowserPromoUtils;
 import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager;
@@ -138,6 +139,7 @@ public class MainSettings extends ChromeBaseSettingsFragment
     public static final String PREF_APPEARANCE = "appearance";
     public static final String PREF_DEFAULT_BROWSER = "default_browser";
     public static final String PREF_GLIC = "glic";
+    public static final String PREF_TTC = "ttc";
     public static final String PREF_ON_STARTUP = "on_startup";
     static final String PREF_ACCESSIBILITY = "accessibility";
     public static final String PREF_CONTENT_SETTINGS = "content_settings";
@@ -493,6 +495,7 @@ public class MainSettings extends ChromeBaseSettingsFragment
         cachePreferences();
         updateAutofillPreferences();
         updateGlicPreference();
+        updateTtcPreference();
 
         setManagedPreferenceDelegateForPreference(PREF_SEARCH_ENGINE);
 
@@ -594,6 +597,8 @@ public class MainSettings extends ChromeBaseSettingsFragment
         if (ChromeFeatureList.isEnabled(ChromeFeatureList.SETTINGS_IA_REORGANIZATION)) {
             groupPreferences();
             applyRowIcons();
+        } else {
+            hideRowSummaries();
         }
     }
 
@@ -642,6 +647,17 @@ public class MainSettings extends ChromeBaseSettingsFragment
         for (Map.Entry<String, Preference> entry : mAllPreferences.entrySet()) {
             Drawable icon = SettingsIconFactory.createForKey(context, entry.getKey());
             if (icon != null) entry.getValue().setIcon(icon);
+        }
+    }
+
+    /**
+     * Clears the one line summaries that main_preferences.xml gives some top-level rows, which are
+     * only shown under SettingsIaReorganization.
+     */
+    private void hideRowSummaries() {
+        for (String key : SettingsIaArmHelper.ROWS_WITH_SUMMARY) {
+            Preference preference = mAllPreferences.get(key);
+            if (preference != null) preference.setSummary(null);
         }
     }
 
@@ -945,6 +961,14 @@ public class MainSettings extends ChromeBaseSettingsFragment
         }
     }
 
+    private void updateTtcPreference() {
+        if (TtcSettingsUtils.shouldShowSettingsPage(getProfile())) {
+            addPreferenceIfAbsent(PREF_TTC);
+        } else {
+            removePreferenceIfPresent(PREF_TTC);
+        }
+    }
+
     private void updateAddressBarPreference() {
         if (shouldShowAddressBarPref(getContext())) {
             Preference addressBarPreference = addPreferenceIfAbsent(PREF_ADDRESS_BAR);
@@ -1123,6 +1147,8 @@ public class MainSettings extends ChromeBaseSettingsFragment
                     indexData.removeEntry(getUniqueId(PREF_SETTINGS_PROMO_CARD));
                     if (ChromeFeatureList.isEnabled(ChromeFeatureList.SETTINGS_IA_REORGANIZATION)) {
                         SettingsIaArmHelper.updateSearchIndex(context, indexData, this);
+                    } else {
+                        SettingsIaArmHelper.removeSummariesFromSearchIndex(indexData, this);
                     }
                     if (!shouldShowAddressBarPref(context)) {
                         indexData.removeEntry(getUniqueId(PREF_ADDRESS_BAR));
@@ -1151,6 +1177,9 @@ public class MainSettings extends ChromeBaseSettingsFragment
                     }
                     if (!shouldShowGlicPreference(profile)) {
                         indexData.removeEntry(getUniqueId(PREF_GLIC));
+                    }
+                    if (!TtcSettingsUtils.shouldShowSettingsPage(profile)) {
+                        indexData.removeEntry(getUniqueId(PREF_TTC));
                     }
                     if (!MultiWindowUtils.isOnStartupSettingsUiDesktopEnabled()) {
                         indexData.removeEntry(getUniqueId(PREF_ON_STARTUP));

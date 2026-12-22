@@ -6,9 +6,11 @@
 
 #include <stddef.h>
 
+#include <algorithm>
 #include <sstream>
 #include <string>
 #include <utility>
+#include <vector>
 
 #include "base/auto_reset.h"
 #include "base/command_line.h"
@@ -18,9 +20,11 @@
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/json/values_util.h"
 #include "base/memory/ptr_util.h"
 #include "base/memory/raw_ptr.h"
 #include "base/run_loop.h"
+#include "base/scoped_observation.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/test/bind.h"
@@ -44,11 +48,11 @@
 #include "chrome/browser/profiles/profile_attributes_storage.h"
 #include "chrome/browser/profiles/profile_avatar_icon_util.h"
 #include "chrome/browser/profiles/profile_destroyer.h"
+#include "chrome/browser/profiles/profile_manager_observer.h"
 #include "chrome/browser/profiles/profiles_state.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
 #include "chrome/browser/signin/identity_test_environment_profile_adaptor.h"
 #include "chrome/common/chrome_constants.h"
-#include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_paths.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/pref_names.h"
@@ -206,8 +210,7 @@ class ProfileManagerTestBase : public testing::Test {
     ASSERT_TRUE(temp_dir_.CreateUniqueTempDir());
 #if BUILDFLAG(IS_ANDROID)
     // SharedPreferences outlive a test, unlike Local State. With
-    // AndroidMultiprofileStartupData, profiles::SetLastUsedProfile() writes to
-    // them.
+    // AndroidMultiprofile, `profiles::SetLastUsedProfile()` writes to them.
     GetSharedPrefs().RemoveKey(
         profiles::kLastUsedProfileBaseNameSharedPreferenceKey);
 #endif
@@ -787,6 +790,74 @@ TEST_F(ProfileManagerTest, CreateProfileAsyncRace_MultipleCreations) {
   content::RunAllTasksUntilIdle();
 }
 
+class ProfileCreationStartedObserver : public ProfileManagerObserver {
+ public:
+  explicit ProfileCreationStartedObserver(
+      base::RepeatingClosure on_creation_started)
+      : on_creation_started_(std::move(on_creation_started)) {}
+
+  void OnProfileCreationStarted(Profile* profile) override {
+    on_creation_started_.Run();
+  }
+
+ private:
+  base::RepeatingClosure on_creation_started_;
+};
+
+// Checks that a profile creation deferred by a pending destruction starts only
+// after the file operations posted by the destroyed profile.
+TEST_F(ProfileManagerTest, CreateProfileAsyncRace_WaitsForFileOperations) {
+  if (!base::FeatureList::IsEnabled(features::kDestroyProfileOnBrowserClose)) {
+    GTEST_SKIP() << "Profile keep-alives are not supported on this platform.";
+  }
+
+  const base::FilePath profile_path =
+      temp_dir_.GetPath().AppendASCII("New Profile");
+  ProfileManager* profile_manager = g_browser_process->profile_manager();
+
+  MockObserver mock_observer;
+  EXPECT_CALL(mock_observer, OnProfileInitialized(testing::NotNull()));
+  EXPECT_CALL(mock_observer, OnProfileCreated(testing::NotNull()));
+  CreateProfileAsync(profile_manager, profile_path, &mock_observer);
+  content::RunAllTasksUntilIdle();
+
+  auto* profile =
+      static_cast<TestingProfile*>(profile_manager->GetProfile(profile_path));
+  ASSERT_TRUE(profile);
+
+  // Simulate a file write posted by the profile while it is destroyed.
+  std::vector<std::string> events;
+  profile->SetProfileDestructionObserver(base::BindLambdaForTesting(
+      [&events, io_task_runner = profile->GetIOTaskRunner()] {
+        io_task_runner->PostTask(FROM_HERE,
+                                 base::BindLambdaForTesting(
+                                     [&events] { events.push_back("write"); }));
+      }));
+
+  auto keep_alive_rph = std::make_unique<KeepAliveRenderProcessHost>(profile);
+  ProfileDestroyer::SetDestroyProfileTimeoutForTesting(base::Days(1));
+  profile_manager->ClearFirstBrowserWindowKeepAlive(profile);
+  ASSERT_FALSE(profile_manager->GetProfileByPath(profile_path));
+
+  ProfileCreationStartedObserver creation_observer(base::BindLambdaForTesting(
+      [&events] { events.push_back("creation started"); }));
+  base::ScopedObservation<ProfileManager, ProfileManagerObserver> observation(
+      &creation_observer);
+  observation.Observe(profile_manager);
+
+  MockObserver race_observer;
+  EXPECT_CALL(race_observer, OnProfileInitialized(testing::NotNull()));
+  EXPECT_CALL(race_observer, OnProfileCreated(testing::NotNull()));
+  CreateProfileAsync(profile_manager, profile_path, &race_observer);
+  content::RunAllTasksUntilIdle();
+  EXPECT_TRUE(events.empty());
+
+  keep_alive_rph.reset();
+  content::RunAllTasksUntilIdle();
+
+  EXPECT_THAT(events, testing::ElementsAre("write", "creation started"));
+}
+
 TEST_F(ProfileManagerTest, CreateProfilesAsync) {
   ProfileManager* profile_manager = g_browser_process->profile_manager();
 
@@ -838,16 +909,15 @@ TEST_F(ProfileManagerTest, ConcurrentCreationAsyncAndSync) {
   EXPECT_EQ(profile, profile_created);
 }
 
-// Fixture for tests that call `ProfileManager::CreateMultiProfileAsync()`,
-// which requires `kAndroidMultiprofile` on Android.
+// Fixture for multi-profile tests (creation and deletion), which require
+// `kAndroidMultiprofile` on Android.
 // TODO(crbug.com/546299633): Remove this fixture and move these tests back to
 // `ProfileManagerTest` after `kAndroidMultiprofile` is launched.
 class ProfileManagerMultiProfileTest : public ProfileManagerTest {
 #if BUILDFLAG(IS_ANDROID)
  private:
   base::test::ScopedFeatureList feature_list_{
-      { chrome::android::kAndroidMultiprofile,
-        features::kAndroidMultiprofileStartupData }};
+      chrome::android::kAndroidMultiprofile};
 #endif  // BUILDFLAG(IS_ANDROID)
 };
 
@@ -955,6 +1025,96 @@ TEST_F(ProfileManagerMultiProfileTest,
   ProfileAttributesEntry* entry2 =
       profile_manager->GetProfileAttributesStorage()
           .GetProfileAttributesWithPath(profile2->GetPath());
+  ASSERT_NE(entry2, nullptr);
+}
+
+TEST_F(ProfileManagerMultiProfileTest,
+       CreateMultiProfilesAsyncWithBrokenPrefAndLoadedProfile) {
+  ProfileManager* profile_manager = g_browser_process->profile_manager();
+  ASSERT_TRUE(profile_manager);
+
+  // Simulate loading "Profile 1" directly (e.g. via --profile-directory)
+  // without incrementing `prefs::kProfilesNumCreated`.
+  Profile* profile1 = profile_manager->GetProfile(
+      profile_manager->user_data_dir().AppendASCII("Profile 1"));
+  ASSERT_NE(profile1, nullptr);
+  ASSERT_EQ(profile_manager->GetProfileByPath(profile1->GetPath()), profile1);
+  ASSERT_NE(profile_manager->GetProfileAttributesStorage()
+                .GetProfileAttributesWithPath(profile1->GetPath()),
+            nullptr);
+  ASSERT_EQ(TestingBrowserProcess::GetGlobal()->local_state()->GetInteger(
+                prefs::kProfilesNumCreated),
+            1);
+
+  base::RunLoop run_loop;
+  MockObserver mock_observer;
+  Profile* profile2 = nullptr;
+  EXPECT_CALL(mock_observer, OnProfileCreated(testing::NotNull()))
+      .WillOnce(testing::SaveArg<0>(&profile2));
+  EXPECT_CALL(mock_observer, OnProfileInitialized(testing::NotNull()))
+      .WillOnce([&run_loop] { run_loop.Quit(); });
+
+  CreateMultiProfileAsync(profile_manager, "Profile B", &mock_observer);
+  run_loop.Run();
+
+  ASSERT_NE(profile2, nullptr);
+  EXPECT_NE(profile2, profile1);
+  EXPECT_EQ(profile2->GetPath().BaseName().value(),
+            FILE_PATH_LITERAL("Profile 2"));
+  EXPECT_EQ(TestingBrowserProcess::GetGlobal()->local_state()->GetInteger(
+                prefs::kProfilesNumCreated),
+            3);
+  ProfileAttributesEntry* entry2 =
+      profile_manager->GetProfileAttributesStorage()
+          .GetProfileAttributesWithPath(profile2->GetPath());
+  ASSERT_NE(entry2, nullptr);
+}
+
+TEST_F(ProfileManagerMultiProfileTest,
+       CreateMultiProfilesAsyncWithBrokenPrefAndProfileMarkedForDeletion) {
+  ProfileManager* profile_manager = g_browser_process->profile_manager();
+  ASSERT_TRUE(profile_manager);
+
+  // Simulate "Profile 1" having been marked for deletion and removed from
+  // `ProfileAttributesStorage` without incrementing
+  // `prefs::kProfilesNumCreated` (and without being loaded in memory).
+  ProfileAttributesStorage& storage =
+      profile_manager->GetProfileAttributesStorage();
+  const base::FilePath profile1_path =
+      profile_manager->user_data_dir().AppendASCII("Profile 1");
+  ProfileAttributesInitParams params_1;
+  params_1.profile_path = profile1_path;
+  params_1.profile_name = u"name_1";
+  storage.AddProfile(std::move(params_1));
+  MarkProfileDirectoryForDeletion(profile1_path);
+  storage.RemoveProfile(profile1_path);
+
+  ASSERT_TRUE(IsProfileDirectoryMarkedForDeletion(profile1_path));
+  ASSERT_EQ(storage.GetProfileAttributesWithPath(profile1_path), nullptr);
+  ASSERT_EQ(profile_manager->GetProfileByPath(profile1_path), nullptr);
+  ASSERT_EQ(TestingBrowserProcess::GetGlobal()->local_state()->GetInteger(
+                prefs::kProfilesNumCreated),
+            1);
+
+  base::RunLoop run_loop;
+  MockObserver mock_observer;
+  Profile* profile2 = nullptr;
+  EXPECT_CALL(mock_observer, OnProfileCreated(testing::NotNull()))
+      .WillOnce(testing::SaveArg<0>(&profile2));
+  EXPECT_CALL(mock_observer, OnProfileInitialized(testing::NotNull()))
+      .WillOnce([&run_loop] { run_loop.Quit(); });
+
+  CreateMultiProfileAsync(profile_manager, "Profile B", &mock_observer);
+  run_loop.Run();
+
+  ASSERT_NE(profile2, nullptr);
+  EXPECT_EQ(profile2->GetPath().BaseName().value(),
+            FILE_PATH_LITERAL("Profile 2"));
+  EXPECT_EQ(TestingBrowserProcess::GetGlobal()->local_state()->GetInteger(
+                prefs::kProfilesNumCreated),
+            3);
+  ProfileAttributesEntry* entry2 =
+      storage.GetProfileAttributesWithPath(profile2->GetPath());
   ASSERT_NE(entry2, nullptr);
 }
 
@@ -1524,7 +1684,7 @@ TEST_F(ProfileManagerTest, IsAllowedProfilePath) {
 #if BUILDFLAG(IS_ANDROID)
 TEST_F(ProfileManagerTest, SetProfileAsLastUsedOverwritesStaleLastUsedProfile) {
   base::test::ScopedFeatureList feature_list(
-      features::kAndroidMultiprofileStartupData);
+      chrome::android::kAndroidMultiprofile);
   ProfileManager* profile_manager = g_browser_process->profile_manager();
   Profile* profile = profile_manager->GetProfile(
       temp_dir_.GetPath().AppendASCII(chrome::kInitialProfile));
@@ -1543,22 +1703,22 @@ TEST_F(ProfileManagerTest, SetProfileAsLastUsedOverwritesStaleLastUsedProfile) {
 class ProfileManagerAndroidSetProfileAsLastUsedTest
     : public ProfileManagerTest {
  protected:
-  void TestWritesBaseNameImpl(bool startup_data_enabled);
+  void TestWritesBaseNameImpl(bool multiprofile_enabled);
 };
 
 TEST_F(ProfileManagerAndroidSetProfileAsLastUsedTest, WritesBaseName) {
-  TestWritesBaseNameImpl(/*startup_data_enabled=*/true);
+  TestWritesBaseNameImpl(/*multiprofile_enabled=*/true);
 }
 
 TEST_F(ProfileManagerAndroidSetProfileAsLastUsedTest,
        KeepsBaseNameWhenDisabled) {
-  TestWritesBaseNameImpl(/*startup_data_enabled=*/false);
+  TestWritesBaseNameImpl(/*multiprofile_enabled=*/false);
 }
 
 TEST_F(ProfileManagerAndroidSetProfileAsLastUsedTest,
        OffTheRecordProfileWritesOriginalProfileBaseName) {
   base::test::ScopedFeatureList feature_list(
-      features::kAndroidMultiprofileStartupData);
+      chrome::android::kAndroidMultiprofile);
   ProfileManager* profile_manager = g_browser_process->profile_manager();
   Profile* profile =
       profile_manager->GetProfile(temp_dir_.GetPath().AppendASCII("Profile 1"));
@@ -1574,10 +1734,10 @@ TEST_F(ProfileManagerAndroidSetProfileAsLastUsedTest,
 }
 
 void ProfileManagerAndroidSetProfileAsLastUsedTest::TestWritesBaseNameImpl(
-    bool startup_data_enabled) {
+    bool multiprofile_enabled) {
   base::test::ScopedFeatureList feature_list;
-  feature_list.InitWithFeatureState(features::kAndroidMultiprofileStartupData,
-                                    startup_data_enabled);
+  feature_list.InitWithFeatureState(chrome::android::kAndroidMultiprofile,
+                                    multiprofile_enabled);
   ProfileManager* profile_manager = g_browser_process->profile_manager();
   // Not the initial profile, which is also the fallback for unknown profiles.
   Profile* profile =
@@ -1591,7 +1751,7 @@ void ProfileManagerAndroidSetProfileAsLastUsedTest::TestWritesBaseNameImpl(
 
   // Without the flag, StartupData writes the initial profile's base name at
   // startup instead.
-  EXPECT_EQ(startup_data_enabled ? "Profile 1" : stale_base_name,
+  EXPECT_EQ(multiprofile_enabled ? "Profile 1" : stale_base_name,
             GetSharedPrefs().ReadString(
                 profiles::kLastUsedProfileBaseNameSharedPreferenceKey,
                 std::string()));
@@ -1609,25 +1769,25 @@ class ProfileManagerAndroidStartupDataTest : public ProfileManagerTest {
     ProfileManagerTest::TearDown();
   }
 
-  void TestCreateInitialProfileImpl(bool startup_data_enabled);
+  void TestCreateInitialProfileImpl(bool multiprofile_enabled);
 
   StartupData startup_data_;
 };
 
 TEST_F(ProfileManagerAndroidStartupDataTest,
        CreateInitialProfileOpensStartupDataProfile) {
-  TestCreateInitialProfileImpl(/*startup_data_enabled=*/true);
+  TestCreateInitialProfileImpl(/*multiprofile_enabled=*/true);
 }
 
 TEST_F(ProfileManagerAndroidStartupDataTest,
        CreateInitialProfileIgnoresStartupDataProfileWhenDisabled) {
-  TestCreateInitialProfileImpl(/*startup_data_enabled=*/false);
+  TestCreateInitialProfileImpl(/*multiprofile_enabled=*/false);
 }
 
 TEST_F(ProfileManagerAndroidStartupDataTest,
        InitialProfileDirIsDefaultBeforeStartupDataPicksProfile) {
   base::test::ScopedFeatureList feature_list(
-      features::kAndroidMultiprofileStartupData);
+      chrome::android::kAndroidMultiprofile);
 
   EXPECT_EQ(base::FilePath::FromASCII(chrome::kInitialProfile),
             ProfileManager::GetInitialProfileDir());
@@ -1636,7 +1796,7 @@ TEST_F(ProfileManagerAndroidStartupDataTest,
 TEST_F(ProfileManagerAndroidStartupDataTest,
        CreateInitialProfileUpdatesSharedPrefsForNewLastUsedProfile) {
   base::test::ScopedFeatureList feature_list(
-      features::kAndroidMultiprofileStartupData);
+      chrome::android::kAndroidMultiprofile);
   base::FilePath startup_profile_path =
       temp_dir_.GetPath().AppendASCII("Profile 1");
   startup_data_.SetProfilePathForTesting(startup_profile_path);
@@ -1658,7 +1818,7 @@ TEST_F(ProfileManagerAndroidStartupDataTest,
 TEST_F(ProfileManagerAndroidStartupDataTest,
        UnrelatedProfileAddedLeavesSharedPrefsUntouched) {
   base::test::ScopedFeatureList feature_list(
-      features::kAndroidMultiprofileStartupData);
+      chrome::android::kAndroidMultiprofile);
   ProfileManager* profile_manager = g_browser_process->profile_manager();
   const std::string stale_base_name = "StaleProfile";
   profiles::SetLastUsedProfile(base::FilePath::FromASCII("Profile 1"));
@@ -1678,7 +1838,7 @@ TEST_F(ProfileManagerAndroidStartupDataTest,
 TEST_F(ProfileManagerAndroidStartupDataTest,
        CreateInitialProfileLeavesSharedPrefsUntouchedWhenDisabled) {
   base::test::ScopedFeatureList disabled;
-  disabled.InitAndDisableFeature(features::kAndroidMultiprofileStartupData);
+  disabled.InitAndDisableFeature(chrome::android::kAndroidMultiprofile);
   const std::string stale_base_name = "StaleProfile";
   profiles::SetLastUsedProfile(
       base::FilePath::FromASCII(chrome::kInitialProfile));
@@ -1695,10 +1855,10 @@ TEST_F(ProfileManagerAndroidStartupDataTest,
 }
 
 void ProfileManagerAndroidStartupDataTest::TestCreateInitialProfileImpl(
-    bool startup_data_enabled) {
+    bool multiprofile_enabled) {
   base::test::ScopedFeatureList feature_list;
-  feature_list.InitWithFeatureState(features::kAndroidMultiprofileStartupData,
-                                    startup_data_enabled);
+  feature_list.InitWithFeatureState(chrome::android::kAndroidMultiprofile,
+                                    multiprofile_enabled);
   base::FilePath startup_profile_path =
       temp_dir_.GetPath().AppendASCII("Profile 1");
   startup_data_.SetProfilePathForTesting(startup_profile_path);
@@ -1706,13 +1866,213 @@ void ProfileManagerAndroidStartupDataTest::TestCreateInitialProfileImpl(
   Profile* profile = ProfileManager::CreateInitialProfile();
 
   ASSERT_TRUE(profile);
-  EXPECT_EQ(startup_data_enabled
+  EXPECT_EQ(multiprofile_enabled
                 ? startup_profile_path
                 : temp_dir_.GetPath().AppendASCII(chrome::kInitialProfile),
             profile->GetPath());
   EXPECT_EQ(profile, ProfileManager::GetActiveUserProfile());
 }
+
+namespace {
+
+class TestProfileDeletionObserver : public ProfileManagerObserver {
+ public:
+  explicit TestProfileDeletionObserver(ProfileManager* manager) {
+    observation_.Observe(manager);
+  }
+
+  void OnProfileMarkedForPermanentDeletion(Profile* profile) override {
+    marked_for_deletion_profiles_.push_back(profile);
+  }
+
+  const std::vector<raw_ptr<Profile>>& marked_for_deletion_profiles() const {
+    return marked_for_deletion_profiles_;
+  }
+
+ private:
+  base::ScopedObservation<ProfileManager, ProfileManagerObserver> observation_{
+      this};
+  std::vector<raw_ptr<Profile>> marked_for_deletion_profiles_;
+};
+
+}  // namespace
+
+TEST_F(ProfileManagerMultiProfileTest, DeleteLoadedSecondaryProfile) {
+  ProfileManager* profile_manager = g_browser_process->profile_manager();
+  ProfileAttributesStorage& storage =
+      profile_manager->GetProfileAttributesStorage();
+  PrefService* local_state = TestingBrowserProcess::GetGlobal()->local_state();
+
+  Profile* default_profile = profile_manager->GetProfile(
+      temp_dir_.GetPath().AppendASCII(chrome::kInitialProfile));
+  const base::FilePath secondary_path =
+      temp_dir_.GetPath().AppendASCII("Profile 1");
+  Profile* secondary_profile = profile_manager->GetProfile(secondary_path);
+  ASSERT_TRUE(default_profile);
+  ASSERT_TRUE(secondary_profile);
+
+  profile_manager->SetProfileAsLastUsed(secondary_profile);
+  TestProfileDeletionObserver deletion_observer(profile_manager);
+  base::MockCallback<DeleteProfileHelper::ProfileLoadedCallback> callback;
+  EXPECT_CALL(callback, Run(default_profile));
+
+  profile_manager->GetDeleteProfileHelper().MaybeScheduleProfileForDeletion(
+      secondary_path, callback.Get(), ProfileMetrics::DELETE_PROFILE_SETTINGS);
+  content::RunAllTasksUntilIdle();
+
+  EXPECT_THAT(deletion_observer.marked_for_deletion_profiles(),
+              testing::ElementsAre(secondary_profile));
+  EXPECT_EQ(nullptr, storage.GetProfileAttributesWithPath(secondary_path));
+  EXPECT_TRUE(IsProfileDirectoryMarkedForDeletion(secondary_path));
+  EXPECT_EQ(chrome::kInitialProfile,
+            local_state->GetString(prefs::kProfileLastUsed));
+  EXPECT_EQ(chrome::kInitialProfile,
+            GetSharedPrefs().ReadString(
+                profiles::kLastUsedProfileBaseNameSharedPreferenceKey,
+                std::string()));
+  EXPECT_TRUE(
+      std::ranges::contains(local_state->GetList(prefs::kProfilesDeleted),
+                            base::FilePathToValue(secondary_path.BaseName())));
+}
+
+TEST_F(ProfileManagerMultiProfileTest,
+       DeleteInactiveSecondaryProfileKeepsActiveProfile) {
+  ProfileManager* profile_manager = g_browser_process->profile_manager();
+  ProfileAttributesStorage& storage =
+      profile_manager->GetProfileAttributesStorage();
+  PrefService* local_state = TestingBrowserProcess::GetGlobal()->local_state();
+
+  // Keep a non-Default secondary profile active so we distinguish preserving
+  // the current active profile from falling back to 'Default'.
+  const base::FilePath active_path =
+      temp_dir_.GetPath().AppendASCII("Profile 2");
+  const base::FilePath inactive_path =
+      temp_dir_.GetPath().AppendASCII("Profile 1");
+  Profile* active_profile = profile_manager->GetProfile(active_path);
+  ASSERT_TRUE(active_profile);
+  ASSERT_TRUE(profile_manager->GetProfile(inactive_path));
+  profile_manager->SetProfileAsLastUsed(active_profile);
+
+  base::MockCallback<DeleteProfileHelper::ProfileLoadedCallback> callback;
+  EXPECT_CALL(callback, Run).Times(0);
+
+  profile_manager->GetDeleteProfileHelper().MaybeScheduleProfileForDeletion(
+      inactive_path, callback.Get(), ProfileMetrics::DELETE_PROFILE_SETTINGS);
+  content::RunAllTasksUntilIdle();
+
+  EXPECT_EQ(nullptr, storage.GetProfileAttributesWithPath(inactive_path));
+  EXPECT_TRUE(IsProfileDirectoryMarkedForDeletion(inactive_path));
+  EXPECT_EQ("Profile 2", local_state->GetString(prefs::kProfileLastUsed));
+  EXPECT_EQ("Profile 2",
+            GetSharedPrefs().ReadString(
+                profiles::kLastUsedProfileBaseNameSharedPreferenceKey,
+                std::string()));
+}
+
+TEST_F(ProfileManagerMultiProfileTest, DeleteActiveProfileFallsBackToDefault) {
+  ProfileManager* profile_manager = g_browser_process->profile_manager();
+  ProfileAttributesStorage& storage =
+      profile_manager->GetProfileAttributesStorage();
+
+  // Register an unloaded secondary profile in storage without registering
+  // 'Default' so only Android's explicit 'Default' fallback can choose it.
+  const base::FilePath default_path =
+      temp_dir_.GetPath().AppendASCII(chrome::kInitialProfile);
+  const base::FilePath secondary_path =
+      temp_dir_.GetPath().AppendASCII("Profile 2");
+  ProfileAttributesInitParams secondary_params;
+  secondary_params.profile_path = secondary_path;
+  secondary_params.profile_name = u"Profile 2";
+  storage.AddProfile(std::move(secondary_params));
+
+  const base::FilePath active_path =
+      temp_dir_.GetPath().AppendASCII("Profile 1");
+  Profile* active_profile = profile_manager->GetProfile(active_path);
+  ASSERT_TRUE(active_profile);
+  profile_manager->SetProfileAsLastUsed(active_profile);
+
+  base::MockCallback<DeleteProfileHelper::ProfileLoadedCallback> callback;
+  EXPECT_CALL(callback,
+              Run(testing::Property(&Profile::GetPath, default_path)));
+
+  profile_manager->GetDeleteProfileHelper().MaybeScheduleProfileForDeletion(
+      active_path, callback.Get(), ProfileMetrics::DELETE_PROFILE_SETTINGS);
+  content::RunAllTasksUntilIdle();
+
+  EXPECT_EQ(nullptr, storage.GetProfileAttributesWithPath(active_path));
+  EXPECT_EQ(nullptr, profile_manager->GetProfileByPath(secondary_path));
+}
 #endif  // BUILDFLAG(IS_ANDROID)
+
+TEST_F(ProfileManagerMultiProfileTest, RejectDeletingGuestOrUnstoredProfile) {
+  ProfileManager* profile_manager = g_browser_process->profile_manager();
+  base::HistogramTester histogram_tester;
+  auto expect_rejected = [&](const base::FilePath& path) {
+    base::MockCallback<DeleteProfileHelper::ProfileLoadedCallback> callback;
+    EXPECT_CALL(callback, Run).Times(0);
+    profile_manager->GetDeleteProfileHelper().MaybeScheduleProfileForDeletion(
+        path, callback.Get(), ProfileMetrics::DELETE_PROFILE_SETTINGS);
+    content::RunAllTasksUntilIdle();
+    EXPECT_FALSE(IsProfileDirectoryMarkedForDeletion(path));
+    EXPECT_TRUE(base::DirectoryExists(path));
+  };
+
+  // Reject deleting the Guest profile path.
+  const base::FilePath guest_path = ProfileManager::GetGuestProfilePath();
+  ASSERT_TRUE(base::CreateDirectory(guest_path));
+  expect_rejected(guest_path);
+
+  // Reject deleting a loaded profile without a storage entry.
+  const base::FilePath unstored_path =
+      temp_dir_.GetPath().AppendASCII("Profile 3");
+  ASSERT_TRUE(base::CreateDirectory(unstored_path));
+  TestingProfile::Builder builder;
+  builder.SetPath(unstored_path);
+  profile_manager->RegisterTestingProfile(builder.Build(),
+                                          /*add_to_storage=*/false);
+  expect_rejected(unstored_path);
+  histogram_tester.ExpectTotalCount("Profile.DeleteProfileAction", 0);
+
+  // Rejection must not leave a stale SCHEDULING entry that blocks later
+  // deletion once the profile is registered in storage.
+  ProfileAttributesInitParams params;
+  params.profile_path = unstored_path;
+  params.profile_name = u"Profile 3";
+  profile_manager->GetProfileAttributesStorage().AddProfile(std::move(params));
+  profile_manager->GetDeleteProfileHelper().MaybeScheduleProfileForDeletion(
+      unstored_path, base::DoNothing(),
+      ProfileMetrics::DELETE_PROFILE_SETTINGS);
+  content::RunAllTasksUntilIdle();
+  EXPECT_TRUE(IsProfileDirectoryMarkedForDeletion(unstored_path));
+}
+
+TEST_F(ProfileManagerMultiProfileTest,
+       EnsureActiveProfileSkipsLastUsedProfileMarkedForDeletion) {
+  ProfileManager* profile_manager = g_browser_process->profile_manager();
+  PrefService* local_state = TestingBrowserProcess::GetGlobal()->local_state();
+
+  Profile* default_profile = profile_manager->GetProfile(
+      temp_dir_.GetPath().AppendASCII(chrome::kInitialProfile));
+  const base::FilePath path_1 = temp_dir_.GetPath().AppendASCII("Profile 1");
+  const base::FilePath path_2 = temp_dir_.GetPath().AppendASCII("Profile 2");
+  Profile* profile_1 = profile_manager->GetProfile(path_1);
+  ASSERT_TRUE(default_profile);
+  ASSERT_TRUE(profile_1);
+  ASSERT_TRUE(profile_manager->GetProfile(path_2));
+
+  profile_manager->SetProfileAsLastUsed(profile_1);
+  MarkProfileDirectoryForDeletion(path_1);
+
+  base::MockCallback<DeleteProfileHelper::ProfileLoadedCallback> callback;
+  EXPECT_CALL(callback, Run(default_profile));
+  profile_manager->GetDeleteProfileHelper().MaybeScheduleProfileForDeletion(
+      path_2, callback.Get(), ProfileMetrics::DELETE_PROFILE_SETTINGS);
+  content::RunAllTasksUntilIdle();
+
+  EXPECT_EQ(chrome::kInitialProfile,
+            local_state->GetString(prefs::kProfileLastUsed));
+  EXPECT_TRUE(IsProfileDirectoryMarkedForDeletion(path_2));
+}
 
 #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
 // There's no Browser object on Android and there's no multi-profiles on Chrome.
@@ -2541,7 +2901,7 @@ INSTANTIATE_TEST_SUITE_P(,
                          testing::ValuesIn(params),
                          &ParamsToTestSuffix);
 
-TEST_F(ProfileManagerTest, ProfileCountRecordedAtProfileInit) {
+TEST_F(ProfileManagerMultiProfileTest, ProfileCountRecordedAtProfileInit) {
   using base::Bucket;
   using base::BucketsAre;
 
@@ -2557,6 +2917,9 @@ TEST_F(ProfileManagerTest, ProfileCountRecordedAtProfileInit) {
 
   Profile* profile_2 = profile_manager->GetProfile(
       dest_path.Append(FILE_PATH_LITERAL("Profile 2")));
+  // Make `profile_2` last-used so deleting `path_1` keeps `profile_2` active
+  // instead of falling back to creating 'Default' on Android.
+  profile_manager->SetProfileAsLastUsed(profile_2);
   EXPECT_EQ(profile_manager->GetNumberOfProfiles(), 2u);
   EXPECT_THAT(histogram_tester.GetAllSamples(kHistogramName),
               BucketsAre(Bucket(1, 1), Bucket(2, 1)));
@@ -2566,7 +2929,6 @@ TEST_F(ProfileManagerTest, ProfileCountRecordedAtProfileInit) {
   EXPECT_THAT(histogram_tester.GetAllSamples(kHistogramName),
               BucketsAre(Bucket(1, 1), Bucket(2, 1)));
 
-#if !BUILDFLAG(IS_ANDROID)
   // Delete one profile to decrement the count.
   profile_manager->GetDeleteProfileHelper().MaybeScheduleProfileForDeletion(
       path_1, base::DoNothing(), ProfileMetrics::DELETE_PROFILE_USER_MANAGER);
@@ -2575,7 +2937,6 @@ TEST_F(ProfileManagerTest, ProfileCountRecordedAtProfileInit) {
   profile_manager->GetProfile(dest_path.Append(FILE_PATH_LITERAL("Profile 3")));
   EXPECT_THAT(histogram_tester.GetAllSamples(kHistogramName),
               BucketsAre(Bucket(1, 1), Bucket(2, 2)));
-#endif  // !BUILDFLAG(IS_ANDROID)
 }
 
 #if !BUILDFLAG(IS_ANDROID)

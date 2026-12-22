@@ -43,10 +43,10 @@ source_set("enterprise") {
     "net/enterprise_proxy_tab_helper_delegate.h",
     "net/proxy_error_utils.h",
     "profile_management/saml_response_parser.h",
+    "reporting/browser_histogram/browser_histogram_reporting_coordinator.h",
     "reporting/cloud_profile_reporting_service.h",
     "reporting/cloud_profile_reporting_service_factory.h",
     "reporting/legacy_tech/legacy_tech_report_generator.h",
-    "reporting/legacy_tech/legacy_tech_report_policy_handler.h",
     "reporting/legacy_tech/legacy_tech_service.h",
     "reporting/profile_report_generator_delegate_base.h",
     "reporting/real_time_report_controller_delegate.h",
@@ -218,6 +218,7 @@ source_set("enterprise") {
     public += [
       "platform_auth/cloud_ap_provider_win.h",
       "platform_auth/cloud_ap_utils_win.h",
+      "signals/app_bound_encryption_state_win.h",
       "signals/device_info_fetcher_win.h",
     ]
   }
@@ -284,6 +285,10 @@ source_set("enterprise") {
       "reporting/saas_usage/saas_usage_reporting_controller_factory.h",
       "reporting/saas_usage/saas_usage_reporting_delegate_factory_impl.h",
     ]
+  }
+
+  if (is_linux || is_win || is_mac || is_android) {
+    public += [ "reporting/legacy_tech/legacy_tech_report_policy_handler.h" ]
   }
 
   if (is_linux || is_win || is_mac) {
@@ -449,10 +454,10 @@ source_set("impl") {
     "net/proxy_error_utils.cc",
     "profile_management/saml_response_parser.cc",
     "remote_commands/job_profile_picker.cc",
+    "reporting/browser_histogram/browser_histogram_reporting_coordinator.cc",
     "reporting/cloud_profile_reporting_service.cc",
     "reporting/cloud_profile_reporting_service_factory.cc",
     "reporting/legacy_tech/legacy_tech_report_generator.cc",
-    "reporting/legacy_tech/legacy_tech_report_policy_handler.cc",
     "reporting/legacy_tech/legacy_tech_service.cc",
     "reporting/profile_report_generator_delegate_base.cc",
     "reporting/real_time_report_controller_delegate.cc",
@@ -511,6 +516,7 @@ source_set("impl") {
     "//components/device_event_log",
     "//components/device_signals/core/browser",
     "//components/device_signals/core/common",
+    "//components/device_signals/core/common:features",
     "//components/enterprise",
     "//components/enterprise/browser/identifiers",
     "//components/enterprise/client_certificates/core",
@@ -680,9 +686,15 @@ source_set("impl") {
     sources += [
       "platform_auth/cloud_ap_provider_win.cc",
       "platform_auth/cloud_ap_utils_win.cc",
+      "signals/app_bound_encryption_state_win.cc",
       "signals/device_info_fetcher_win.cc",
     ]
-    deps += [ "//components/device_signals/core/browser/win" ]
+    deps += [
+      "//chrome/browser/os_crypt",
+      "//components/device_signals/core/browser/win",
+      "//components/os_crypt/async/browser",
+      "//components/os_crypt/async/common",
+    ]
   }
 
   if (is_mac) {
@@ -784,6 +796,10 @@ source_set("impl") {
     ]
 
     deps += [ "//components/enterprise/device_trust/core:device_trust_service" ]
+  }
+
+  if (is_linux || is_win || is_mac || is_android) {
+    sources += [ "reporting/legacy_tech/legacy_tech_report_policy_handler.cc" ]
   }
 
   if (is_linux || is_win || is_mac) {

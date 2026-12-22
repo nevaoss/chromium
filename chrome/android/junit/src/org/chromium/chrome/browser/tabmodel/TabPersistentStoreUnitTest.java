@@ -27,7 +27,10 @@ import static org.mockito.Mockito.when;
 
 import static org.chromium.chrome.browser.url_constants.UrlConstantResolver.getOriginalNativeNtpUrl;
 
+import android.os.Looper;
+import android.os.StrictMode;
 import android.text.TextUtils;
+import android.util.SparseBooleanArray;
 
 import org.junit.After;
 import org.junit.Before;
@@ -41,8 +44,8 @@ import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
+import org.robolectric.Shadows;
 
-import org.chromium.base.Token;
 import org.chromium.base.TriState;
 import org.chromium.base.UserDataHost;
 import org.chromium.base.supplier.ObservableSuppliers;
@@ -71,6 +74,7 @@ import org.chromium.chrome.browser.tab.TabId;
 import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tab.TabSelectionType;
 import org.chromium.chrome.browser.tab.TabState;
+import org.chromium.chrome.browser.tab.TabStateAttributes;
 import org.chromium.chrome.browser.tab.TabStateAttributes.DirtinessState;
 import org.chromium.chrome.browser.tab.TabStateAttributesRegistry;
 import org.chromium.chrome.browser.tab.TabStateExtractor;
@@ -85,17 +89,25 @@ import org.chromium.chrome.browser.tabpersistence.TabStateFileManager;
 import org.chromium.chrome.browser.tabpersistence.TabStateFileManager.TabStateRestoreMethod;
 import org.chromium.chrome.browser.tabwindow.TabWindowManager;
 import org.chromium.components.browser_ui.notifications.NotificationProxyUtils;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.content_public.browser.LoadUrlParams;
 import org.chromium.url.GURL;
 
+import java.io.DataInputStream;
 import java.io.File;
+import java.io.FileInputStream;
+import java.io.IOException;
 import java.nio.ByteBuffer;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 
 /** Unit tests for the tab persistent store logic. */
 @RunWith(BaseRobolectricTestRunner.class)
@@ -409,7 +421,8 @@ public class TabPersistentStoreUnitTest {
                                 tabToReparent,
                                 /* sourceSelector= */ null,
                                 /* shouldReload= */ false,
-                                /* finalizeCallback= */ null));
+                                /* finalizeCallback= */ null,
+                                /* recreationToken= */ AsyncTabParams.NO_RECREATION_TOKEN));
         when(mNormalTabCreator.isReparenting(1)).thenReturn(true);
         when(mNormalTabCreator.createFrozenTab(
                         eq(expectedTabState), eq(1), eq(0), eq(TabLaunchType.FROM_RESTORE)))
@@ -506,7 +519,8 @@ public class TabPersistentStoreUnitTest {
                                 tabToReparent,
                                 /* sourceSelector= */ null,
                                 /* shouldReload= */ false,
-                                /* finalizeCallback= */ null));
+                                /* finalizeCallback= */ null,
+                                /* recreationToken= */ AsyncTabParams.NO_RECREATION_TOKEN));
         when(mIncognitoTabCreator.isReparenting(1)).thenReturn(true);
         mPersistentStore =
                 new TabPersistentStoreImpl(
@@ -1250,7 +1264,7 @@ public class TabPersistentStoreUnitTest {
         when(regularNtpTab2.getId()).thenReturn(1);
         when(regularNtpTab2.getUrl()).thenReturn(ntpGurl);
         when(regularNtpTab2.isNativePage()).thenReturn(true);
-        when(regularNtpTab2.getTabGroupId()).thenReturn(new Token(1L, 2L));
+        when(regularNtpTab2.getTabGroupId()).thenReturn(TabGroupId.generateNew());
         when(mNormalTabModel.getTabAtChecked(1)).thenReturn(regularNtpTab2);
 
         // Regular selected tab.
@@ -2604,5 +2618,307 @@ public class TabPersistentStoreUnitTest {
         assertEquals(0, mPersistentStore.getRestoredTabCount());
         assertThat(modelTabs).containsExactly(openerTab, childTab).inOrder();
         verify(mNormalTabModel).setIndex(eq(0), anyInt());
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    public void testSaveState_cancelsQueuedSaveTabTask_savesSynchronously() {
+        mPersistentStore = createArchivedPersistentStore();
+        TabStateAttributes attributes = setupFrozenDirtyTab(mTab, 10);
+
+        // Queue mTab; onPreExecute() clears dirtiness to CLEAN while doInBackground() is queued.
+        mPersistentStore.addTabToSaveQueue(mTab);
+        assertEquals(DirtinessState.CLEAN, attributes.getDirtinessState());
+        assertTrue(mPersistentStore.isTabPendingSave(mTab));
+
+        File tabStateFile = mPersistentStore.getTabStateFileForTesting(10, /* encrypted= */ false);
+        assertFalse(tabStateFile.exists());
+
+        // saveState() must cancel the queued task and still save mTab synchronously despite CLEAN.
+        mPersistentStore.saveState();
+        assertTrue(tabStateFile.exists());
+        assertFalse(mPersistentStore.isTabPendingSave(mTab));
+
+        RobolectricUtil.runAllBackgroundAndUi();
+        assertTrue(tabStateFile.exists());
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    public void testSaveState_awaitsRunningSaveTabTask_andSubsequentTaskNotClobbered()
+            throws Exception {
+        mPersistentStore = createArchivedPersistentStore();
+        RobolectricUtil.runAllBackgroundAndUi();
+
+        Tab tab2 = mock(Tab.class);
+        setupFrozenDirtyTab(mTab, 11);
+        setupFrozenDirtyTab(tab2, 12);
+
+        File stateDir = mTemporaryFolder.getRoot();
+        File tab1File = mPersistentStore.getTabStateFileForTesting(11, /* encrypted= */ false);
+        CountDownLatch enteredSave = new CountDownLatch(1);
+        CountDownLatch allowSaveFinish = new CountDownLatch(1);
+        AtomicBoolean pausedOnce = new AtomicBoolean();
+        when(mPersistencePolicy.getOrCreateStateDirectory())
+                .thenAnswer(
+                        _ -> {
+                            if (pausedOnce.compareAndSet(false, true)) {
+                                enteredSave.countDown();
+                                assertTrue(allowSaveFinish.await(5, TimeUnit.SECONDS));
+                            }
+                            return stateDir;
+                        });
+
+        // Start task1.doInBackground() on a background thread and pause it mid-flight inside
+        // saveTabState().
+        mPersistentStore.addTabToSaveQueue(mTab);
+        Thread bgThread = new Thread(RobolectricUtil::runOneBackgroundTask);
+        bgThread.start();
+        AtomicBoolean sawMainBlockedBeforeWrite = new AtomicBoolean();
+        try {
+            assertTrue(enteredSave.await(5, TimeUnit.SECONDS));
+            assertFalse(tab1File.exists());
+
+            // Release task1 once the main thread blocks inside saveState() -> cancelOrWait().
+            Thread mainThread = Thread.currentThread();
+            Thread releaser =
+                    new Thread(
+                            () -> {
+                                long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+                                while (System.nanoTime() < deadline) {
+                                    if (mainThread.getState() == Thread.State.BLOCKED
+                                            && Arrays.stream(mainThread.getStackTrace())
+                                                    .anyMatch(
+                                                            e ->
+                                                                    "cancelOrWait"
+                                                                            .equals(
+                                                                                    e
+                                                                                            .getMethodName()))) {
+                                        sawMainBlockedBeforeWrite.set(!tab1File.exists());
+                                        break;
+                                    }
+                                    try {
+                                        Thread.sleep(5);
+                                    } catch (InterruptedException e) {
+                                        Thread.currentThread().interrupt();
+                                        break;
+                                    }
+                                }
+                                allowSaveFinish.countDown();
+                            });
+            releaser.start();
+
+            mPersistentStore.saveState();
+            releaser.join(5000);
+            assertFalse(releaser.isAlive());
+        } finally {
+            allowSaveFinish.countDown();
+            bgThread.join(5000);
+            assertFalse(bgThread.isAlive());
+        }
+        assertTrue(sawMainBlockedBeforeWrite.get());
+        assertTrue(tab1File.exists());
+        assertFalse(mPersistentStore.isTabPendingSave(mTab));
+
+        // Queue tab2 so mSaveTabTask becomes task2, then idle only the UI looper so task1's
+        // cancelled completion callback runs before task2's background work executes.
+        mPersistentStore.addTabToSaveQueue(tab2);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertTrue(mPersistentStore.isTabPendingSave(tab2));
+
+        RobolectricUtil.runAllBackgroundAndUi();
+        File tab2File = mPersistentStore.getTabStateFileForTesting(12, /* encrypted= */ false);
+        assertTrue(tab2File.exists());
+        assertFalse(mPersistentStore.isTabPendingSave(tab2));
+    }
+
+    private TabPersistentStoreImpl createArchivedPersistentStore() {
+        when(mTabModelSelector.isIncognitoSelected()).thenReturn(false);
+        when(mTabModelSelector.getCurrentModel()).thenReturn(mNormalTabModel);
+        return new TabPersistentStoreImpl(
+                TabOrchestratorType.ARCHIVED,
+                mPersistencePolicy,
+                mTabModelSelector,
+                mTabCreatorManager,
+                mTabWindowManager,
+                mCipherFactory,
+                /* isAuthoritative= */ true,
+                /* recordLegacyTabCountMetrics= */ false);
+    }
+
+    private TabStateAttributes setupFrozenDirtyTab(Tab tab, @TabId int tabId) {
+        when(tab.getId()).thenReturn(tabId);
+        when(tab.getUrl()).thenReturn(new GURL(REGULAR_TAB_STRING_1));
+        when(tab.isInitialized()).thenReturn(true);
+        UserDataHost userDataHost = new UserDataHost();
+        when(tab.getUserDataHost()).thenReturn(userDataHost);
+        TabState tabState = new TabState();
+        tabState.contentsState = new WebContentsState(ByteBuffer.allocateDirect(4), 1);
+        TabStateExtractor.setTabStateForTesting(tabId, tabState);
+        TabStateAttributesRegistry.createAttributesForTab(
+                tab, TabPersistentStoreImpl.class, TabCreationState.FROZEN_ON_RESTORE);
+        TabStateAttributes attributes =
+                TabStateAttributesRegistry.getAttributesFor(tab, TabPersistentStoreImpl.class);
+        attributes.setStateForTesting(DirtinessState.DIRTY);
+        return attributes;
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    public void testResumeSaveTabList_runsPendingRunnableOnDestroy() {
+        mPersistentStore =
+                new TabPersistentStoreImpl(
+                        TabOrchestratorType.TABBED,
+                        mPersistencePolicy,
+                        mTabModelSelector,
+                        mTabCreatorManager,
+                        mTabWindowManager,
+                        mCipherFactory,
+                        /* isAuthoritative= */ true,
+                        /* recordLegacyTabCountMetrics= */ true);
+        TabPersistentStore.TabPersistentStoreObserver observer =
+                mock(TabPersistentStore.TabPersistentStoreObserver.class);
+        mPersistentStore.addObserver(observer);
+        RobolectricUtil.runAllBackgroundAndUi();
+        mPersistentStore.onNativeLibraryReady();
+        verify(mNormalTabModel).addObserver(mTabModelObserverCaptor.capture());
+
+        String metadataFileName =
+                TabMetadataFileManager.SAVED_METADATA_FILE_PREFIX + "state_files_yay";
+        File metadataFile = new File(mTemporaryFolder.getRoot(), metadataFileName);
+        TabMetadataFileManager.TabModelMetadata initialNormalMetadata =
+                new TabMetadataFileManager.TabModelMetadata(0);
+        initialNormalMetadata.ids.add(RESTORE_TAB_ID_1);
+        initialNormalMetadata.urls.add(RESTORE_TAB_STRING_1);
+        initialNormalMetadata.ids.add(RESTORE_TAB_ID_2);
+        initialNormalMetadata.urls.add(RESTORE_TAB_STRING_2);
+        TabMetadataFileManager.saveListToFile(
+                metadataFile,
+                new TabModelSelectorMetadata(
+                        initialNormalMetadata,
+                        new TabMetadataFileManager.TabModelMetadata(TabModel.INVALID_TAB_INDEX)));
+
+        // Simulate a non-empty source window where RESTORE_TAB_ID_2 is moved out while
+        // RESTORE_TAB_ID_1 remains.
+        Tab remainingTab = mock(Tab.class);
+        when(remainingTab.getId()).thenReturn(RESTORE_TAB_ID_1);
+        when(remainingTab.getUrl()).thenReturn(new GURL(RESTORE_TAB_STRING_1));
+        when(mNormalTabModel.getCount()).thenReturn(1);
+        when(mNormalTabModel.index()).thenReturn(0);
+        when(mNormalTabModel.getTabAt(0)).thenReturn(remainingTab);
+        when(mNormalTabModel.iterator())
+                .thenAnswer(inv -> Collections.singletonList(remainingTab).iterator());
+        when(mIncognitoTabModel.index()).thenReturn(TabModel.INVALID_TAB_INDEX);
+
+        mPersistentStore.pauseSaveTabList();
+        mTabModelObserverCaptor.getValue().tabRemoved(mTab);
+
+        AtomicInteger runCount = new AtomicInteger(0);
+        SparseBooleanArray tabIdsWhenCallbackRan = new SparseBooleanArray();
+        mPersistentStore.resumeSaveTabList(
+                () -> {
+                    try (DataInputStream stream =
+                            new DataInputStream(new FileInputStream(metadataFile))) {
+                        TabMetadataFileManager.readSavedMetadataFile(
+                                stream, /* callback= */ null, tabIdsWhenCallbackRan);
+                    } catch (IOException e) {
+                        throw new AssertionError(e);
+                    }
+                    runCount.incrementAndGet();
+                });
+
+        // Simulate source window closing / store destruction before async SaveListTask completes.
+        mPersistentStore.destroy();
+        AtomicInteger postDestroyInFlightRunCount = new AtomicInteger(0);
+        mPersistentStore.resumeSaveTabList(postDestroyInFlightRunCount::incrementAndGet);
+        Shadows.shadowOf(Looper.getMainLooper()).idle();
+        assertEquals(0, runCount.get());
+        assertEquals(0, postDestroyInFlightRunCount.get());
+        RobolectricUtil.runAllBackgroundAndUi();
+
+        assertEquals(1, tabIdsWhenCallbackRan.size());
+        assertTrue(tabIdsWhenCallbackRan.get(RESTORE_TAB_ID_1));
+        assertFalse(tabIdsWhenCallbackRan.get(RESTORE_TAB_ID_2));
+        assertEquals(
+                "Pending resumeSaveTabList runnable should run once even if store is destroyed"
+                        + " before SaveListTask completes.",
+                1,
+                runCount.get());
+        assertEquals(1, postDestroyInFlightRunCount.get());
+        verify(observer, never()).onMetadataSavedAsynchronously();
+
+        // Calling resumeSaveTabList after destroy should also post the runnable to the UI thread.
+        mPersistentStore.resumeSaveTabList(runCount::incrementAndGet);
+        assertEquals(1, runCount.get());
+        RobolectricUtil.runAllBackgroundAndUi();
+        assertEquals(2, runCount.get());
+    }
+
+    @Test
+    @Feature("TabPersistentStore")
+    public void testResumeSaveTabList_runsPendingRunnableOnSaveState() {
+        mPersistentStore =
+                new TabPersistentStoreImpl(
+                        TabOrchestratorType.TABBED,
+                        mPersistencePolicy,
+                        mTabModelSelector,
+                        mTabCreatorManager,
+                        mTabWindowManager,
+                        mCipherFactory,
+                        /* isAuthoritative= */ true,
+                        /* recordLegacyTabCountMetrics= */ true);
+        RobolectricUtil.runAllBackgroundAndUi();
+        mPersistentStore.onNativeLibraryReady();
+        verify(mNormalTabModel).addObserver(mTabModelObserverCaptor.capture());
+
+        UserDataHost userDataHost = new UserDataHost();
+        when(mTab.getUserDataHost()).thenReturn(userDataHost);
+        TabState tabState = new TabState();
+        tabState.contentsState = new WebContentsState(ByteBuffer.allocateDirect(4), 1);
+        TabStateExtractor.setTabStateForTesting(0, tabState);
+        TabStateAttributesRegistry.createAttributesForTab(
+                mTab, TabPersistentStoreImpl.class, TabCreationState.LIVE_IN_FOREGROUND);
+        TabStateAttributesRegistry.getAttributesFor(mTab, TabPersistentStoreImpl.class)
+                .updateIsDirty(DirtinessState.UNTIDY);
+        when(mNormalTabModel.getCount()).thenReturn(1);
+        when(mNormalTabModel.index()).thenReturn(0);
+        when(mNormalTabModel.getTabAt(0)).thenReturn(mTab);
+
+        mPersistentStore.pauseSaveTabList();
+        mTabModelObserverCaptor.getValue().tabRemoved(mTab);
+
+        StrictMode.ThreadPolicy previousPolicy = StrictMode.getThreadPolicy();
+        StrictMode.ThreadPolicy strictPolicy =
+                new StrictMode.ThreadPolicy.Builder().detectDiskWrites().build();
+        AtomicInteger runCount = new AtomicInteger(0);
+        AtomicBoolean flushedAndPolicyRestored = new AtomicBoolean(false);
+        mPersistentStore.resumeSaveTabList(
+                () -> {
+                    boolean tabFlushed =
+                            TabStateAttributesRegistry.getAttributesFor(
+                                                    mTab, TabPersistentStoreImpl.class)
+                                            .getDirtinessState()
+                                    == DirtinessState.CLEAN;
+                    boolean policyRestored =
+                            StrictMode.getThreadPolicy().toString().equals(strictPolicy.toString());
+                    flushedAndPolicyRestored.set(tabFlushed && policyRestored);
+                    runCount.incrementAndGet();
+                });
+        assertEquals(0, runCount.get());
+
+        // The synchronous save cancels the in-flight SaveListTask.
+        StrictMode.setThreadPolicy(strictPolicy);
+        try {
+            mPersistentStore.saveState();
+        } finally {
+            StrictMode.setThreadPolicy(previousPolicy);
+        }
+        assertEquals(1, runCount.get());
+        assertTrue(
+                "Callback should run after mTabsToSave flushes and StrictMode is restored.",
+                flushedAndPolicyRestored.get());
+
+        RobolectricUtil.runAllBackgroundAndUi();
+        assertEquals(1, runCount.get());
     }
 }

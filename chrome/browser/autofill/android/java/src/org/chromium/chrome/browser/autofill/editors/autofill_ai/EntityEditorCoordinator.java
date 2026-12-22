@@ -12,6 +12,7 @@ import androidx.fragment.app.FragmentActivity;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.autofill.PersonalDataManagerFactory;
+import org.chromium.chrome.browser.autofill.autofill_ai.EntityDataManagerFactory;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.signin.services.IdentityServicesProvider;
 import org.chromium.components.autofill.autofill_ai.DetailsForUpsertPass;
@@ -58,6 +59,9 @@ public class EntityEditorCoordinator {
          * (when the entity is a private pass).
          */
         default void onOpenGoogleWallet(boolean isPrivateEntity) {}
+
+        /** The user clicked the "Privacy Policy" link in the source notice. */
+        default void onOpenPrivacyPolicy() {}
     }
 
     /**
@@ -82,6 +86,7 @@ public class EntityEditorCoordinator {
                         profile,
                         assumeNonNull(IdentityServicesProvider.get().getIdentityManager(profile)),
                         PersonalDataManagerFactory.getForProfile(profile),
+                        EntityDataManagerFactory.getForProfile(profile),
                         entityInstance,
                         detailsForUpsertPass != null
                                 ? detailsForUpsertPass.getLegalMessageLines()

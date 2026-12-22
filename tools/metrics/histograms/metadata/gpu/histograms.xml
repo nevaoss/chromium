@@ -2186,6 +2186,12 @@ chromium-metrics-reviews@google.com.
     unlock it), recorded for {WebGLState}. Used to measure how many WebGL users
     would be lost by switching to WebGL-on-WebGPU and which project would unlock
     them. Recorded during delayed Dawn GPU info collection in the GPU process.
+
+    In M160 builds before crrev.com/c/8852854, Windows devices whose active
+    adapter LUID couldn't be read were counted as None instead of Active Adapter
+    Unknown. Before crrev.com/c/8848638, Linux devices with Vulkan interop off
+    and an OpenGLES Compat adapter were counted in Linux Vulkan Interop
+    Available.
   </summary>
   <token key="WebGLState">
     <variant name="" summary="all devices"/>
@@ -2272,19 +2278,6 @@ chromium-metrics-reviews@google.com.
     Records whether WebGPU or Graphite Dawn has any GPU adapters available. This
     is recorded during GPU process startup.
   </summary>
-  <token key="GraphiteDawnOrWebGPU" variants="GraphiteDawnOrWebGPU"/>
-</histogram>
-
-<histogram
-    name="GPU.{GraphiteDawnOrWebGPU}.MaxStorageBufferBindingSize.{AdapterType}"
-    units="MB" expires_after="2024-11-03">
-  <owner>cduvall@chromium.org</owner>
-  <owner>mdb.webgpu-dev-team@google.com</owner>
-  <summary>
-    Records the maximum storage buffer binding size if {AdapterType} GPU is
-    available. This is recorded during GPU process startup.
-  </summary>
-  <token key="AdapterType" variants="WebGPUAdapterType"/>
   <token key="GraphiteDawnOrWebGPU" variants="GraphiteDawnOrWebGPU"/>
 </histogram>
 

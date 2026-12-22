@@ -17,6 +17,8 @@
 #import "ios/chrome/browser/shared/public/commands/scene_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/shared/ui/util/disabled_buttons_tap_gesture_recognizer.h"
+#import "ios/chrome/browser/shared/ui/util/layout_guide_names.h"
+#import "ios/chrome/browser/shared/ui/util/util_swift.h"
 #import "ios/chrome/grit/ios_strings.h"
 #import "testing/gtest/include/gtest/gtest.h"
 #import "testing/gtest_mac.h"
@@ -1054,14 +1056,15 @@ TEST_F(AppBarViewControllerTestManual,
 }
 
 // Tests that `setActorControlled:` enables
-// `DisabledButtonsTapGestureRecognizer` and forwards disabled navigation taps
-// to `actorOverlayHandler` only while actor-controlled.
+// `DisabledButtonsTapGestureRecognizer`, updates and restores navigation button
+// VoiceOver `accessibilityHint`s, and forwards disabled navigation taps to
+// `actorOverlayHandler` only while actor-controlled.
 TEST_F(AppBarViewControllerTestManual,
        TestActorControlledEnablesDisabledNavigationTapAndShowsSnackbar) {
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
       {kChromeNextIa, kNextOldDesign, kFiveButtonAppBarLayout, kActorTools},
-      {});
+      {kAppBarDisableLongPress});
 
   AppBarViewController* vc = [[AppBarViewController alloc] init];
   id mock_actor_overlay_handler =
@@ -1074,23 +1077,70 @@ TEST_F(AppBarViewControllerTestManual,
   ASSERT_NE(recognizer, nil);
   EXPECT_FALSE(recognizer.enabled);
 
+  UIButton* back_button = [vc valueForKey:@"backButton"];
+  UIButton* forward_button = [vc valueForKey:@"forwardButton"];
+  ASSERT_NE(back_button, nil);
+  ASSERT_NE(forward_button, nil);
+  NSString* default_back_hint =
+      l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_BACK);
+  NSString* default_forward_hint =
+      l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_FORWARD);
+  NSString* actor_hint = l10n_util::GetNSString(
+      IDS_IOS_ACTOR_OVERLAY_INTERACTION_LIMITED_SNACKBAR);
+  EXPECT_NSEQ(back_button.accessibilityHint, default_back_hint);
+  EXPECT_NSEQ(forward_button.accessibilityHint, default_forward_hint);
+
   // Taps while not actor-controlled do not show the snackbar.
   [vc didTapDisabledNavigationButton];
   EXPECT_OCMOCK_VERIFY(mock_actor_overlay_handler);
 
-  // Entering actor-controlled mode enables the recognizer and shows the
-  // snackbar on tap.
+  // Entering actor-controlled mode enables the recognizer, sets the VoiceOver
+  // hint on navigation buttons, and shows the snackbar on tap.
   [vc setActorControlled:YES];
   EXPECT_TRUE(recognizer.enabled);
+  EXPECT_NSEQ(back_button.accessibilityHint, actor_hint);
+  EXPECT_NSEQ(forward_button.accessibilityHint, actor_hint);
   OCMExpect([mock_actor_overlay_handler showActorInteractionLimitedSnackbar]);
   [vc didTapDisabledNavigationButton];
   EXPECT_OCMOCK_VERIFY(mock_actor_overlay_handler);
 
-  // Leaving actor-controlled mode disables the recognizer again.
+  // Leaving actor-controlled mode disables the recognizer and restores the
+  // default navigation button hints.
   [vc setActorControlled:NO];
   EXPECT_FALSE(recognizer.enabled);
+  EXPECT_NSEQ(back_button.accessibilityHint, default_back_hint);
+  EXPECT_NSEQ(forward_button.accessibilityHint, default_forward_hint);
   [vc didTapDisabledNavigationButton];
   EXPECT_OCMOCK_VERIFY(mock_actor_overlay_handler);
+}
+
+// Tests that setting `setActorControlled:YES` before `loadViewIfNeeded` applies
+// the VoiceOver hint on navigation buttons on initial load, and clearing it
+// respects `kAppBarDisableLongPress`.
+TEST_F(AppBarViewControllerTestManual,
+       TestActorControlledAccessibilityHintBeforeViewLoad) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kChromeNextIa, kNextOldDesign, kFiveButtonAppBarLayout, kActorTools,
+       kAppBarDisableLongPress},
+      {});
+
+  AppBarViewController* vc = [[AppBarViewController alloc] init];
+  [vc setActorControlled:YES];
+  [vc loadViewIfNeeded];
+
+  UIButton* back_button = [vc valueForKey:@"backButton"];
+  UIButton* forward_button = [vc valueForKey:@"forwardButton"];
+  ASSERT_NE(back_button, nil);
+  ASSERT_NE(forward_button, nil);
+  NSString* actor_hint = l10n_util::GetNSString(
+      IDS_IOS_ACTOR_OVERLAY_INTERACTION_LIMITED_SNACKBAR);
+  EXPECT_NSEQ(back_button.accessibilityHint, actor_hint);
+  EXPECT_NSEQ(forward_button.accessibilityHint, actor_hint);
+
+  [vc setActorControlled:NO];
+  EXPECT_EQ(back_button.accessibilityHint, nil);
+  EXPECT_EQ(forward_button.accessibilityHint, nil);
 }
 
 // Tests that `DisabledButtonsTapGestureRecognizer` is not installed on the
@@ -1111,6 +1161,94 @@ TEST_F(AppBarViewControllerTestManual,
     EXPECT_FALSE(
         [recognizer isKindOfClass:[DisabledButtonsTapGestureRecognizer class]]);
   }
+}
+
+// Expected bottom inset in the five-button portrait layout.
+constexpr CGFloat kExpectedFiveButtonBottomInset = 13.0;
+// Portrait test App Bar width and icon vertical center tolerance (in points).
+constexpr CGFloat kTestAppBarWidth = 390.0;
+constexpr CGFloat kIconCenterTolerance = 1.0;
+
+// Tests that the five-button layout reserves bottom clearance in portrait,
+// keeps `kAppBarGuide` at full height, centers all five button icons, and
+// clears the inset in landscape.
+TEST_F(AppBarViewControllerTestManual, TestFiveButtonPortraitBottomInset) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kChromeNextIa, kNextOldDesign, kFiveButtonAppBarLayout}, {});
+
+  LayoutGuideCenter* layout_guide_center = [[LayoutGuideCenter alloc] init];
+  AppBarViewController* view_controller = [[AppBarViewController alloc] init];
+  view_controller.layoutGuideCenter = layout_guide_center;
+
+  UIView* app_bar_view = view_controller.view;
+  app_bar_view.frame =
+      CGRectMake(0, 0, kTestAppBarWidth, AppBarHeightPortrait());
+  [view_controller updateForAngle:0];
+  [app_bar_view layoutIfNeeded];
+
+  NSLayoutConstraint* bottom_constraint =
+      [view_controller valueForKey:@"stackViewBottomConstraint"];
+  UIView* guide_view =
+      [layout_guide_center referencedViewUnderName:kAppBarGuide];
+  EXPECT_EQ(CGRectGetHeight(guide_view.bounds), AppBarHeightPortrait());
+  EXPECT_EQ(bottom_constraint.constant, -kExpectedFiveButtonBottomInset);
+
+  CGFloat expected_center_y =
+      (AppBarHeightPortrait() - kExpectedFiveButtonBottomInset) / 2.0;
+  NSArray<UIButton*>* buttons = @[
+    [view_controller valueForKey:@"backButton"],
+    [view_controller valueForKey:@"forwardButton"],
+    [view_controller valueForKey:@"openNewTabButton"],
+    [view_controller valueForKey:@"tabGridButton"],
+    [view_controller valueForKey:@"assistantButton"],
+  ];
+  for (UIButton* button in buttons) {
+    EXPECT_EQ(button.configuration.contentInsets.top, 0.0);
+    EXPECT_EQ(button.configuration.contentInsets.bottom, 0.0);
+    CGRect image_frame = [button.imageView convertRect:button.imageView.bounds
+                                                toView:app_bar_view];
+    EXPECT_NEAR(CGRectGetMidY(image_frame), expected_center_y,
+                kIconCenterTolerance);
+  }
+
+  // Landscape clears the bottom inset and restores symmetric vertical padding.
+  [view_controller updateForAngle:M_PI_2];
+  [app_bar_view layoutIfNeeded];
+  EXPECT_EQ(bottom_constraint.constant, 0.0);
+  for (UIButton* button in buttons) {
+    [button layoutIfNeeded];
+    EXPECT_GT(button.configuration.contentInsets.top, 0.0);
+    EXPECT_EQ(button.configuration.contentInsets.top,
+              button.configuration.contentInsets.bottom);
+  }
+}
+
+// Tests that the three-button portrait layout does not apply the five-button
+// bottom inset.
+TEST_F(AppBarViewControllerTestManual, TestThreeButtonPortraitBottomInset) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures({kChromeNextIa, kNextOldDesign},
+                                       {kFiveButtonAppBarLayout});
+
+  SceneLayoutState* layout_state = [[SceneLayoutState alloc] init];
+  [layout_state
+      setAppBarPosition:AppBarPosition::kBottom
+                passKey:LayoutStateTestPassKeyFactory::CreateSceneKey()];
+
+  AppBarViewController* view_controller = [[AppBarViewController alloc] init];
+  view_controller.layoutState = layout_state;
+  [view_controller updateForAngle:0];
+  [view_controller.view layoutIfNeeded];
+
+  NSLayoutConstraint* bottom_constraint =
+      [view_controller valueForKey:@"stackViewBottomConstraint"];
+  UIButton* open_new_tab_button =
+      [view_controller valueForKey:@"openNewTabButton"];
+  EXPECT_EQ(bottom_constraint.constant, 0.0);
+  EXPECT_GT(open_new_tab_button.configuration.contentInsets.top, 0.0);
+  EXPECT_GT(open_new_tab_button.configuration.contentInsets.bottom,
+            open_new_tab_button.configuration.contentInsets.top);
 }
 
 }  // namespace

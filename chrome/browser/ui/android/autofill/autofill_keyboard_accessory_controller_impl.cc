@@ -737,17 +737,14 @@ void AutofillKeyboardAccessoryControllerImpl::Show(
     std::vector<Suggestion> suggestions,
     AutofillSuggestionTriggerSource trigger_source,
     AutoselectFirstSuggestion autoselect_first_suggestion,
-    AutofillSuggestionsIgnoreFocusLoss ignore_focus_loss,
-    std::u16string search_bar_initial_value) {
+    AutofillSuggestionsIgnoreFocusLoss ignore_focus_loss) {
   if (!mouse_metrics_recorder_ && HasPointerAndHoverSupport()) {
     mouse_metrics_recorder_.emplace();
   }
-  // TODO(crbug.com/535486238): Plumb search_bar_initial_value through to the
-  // UI.
   SetSelectedSuggestionIndex(std::nullopt);
   ui_session_id_ = ui_session_id;
   suggestions_filling_product_ = GetFillingProductFromSuggestionTypes(
-      base::ToVector(suggestions, &Suggestion::type), trigger_source);
+      base::ToVector(suggestions, &Suggestion::type));
   if (auto* rwhv = web_contents_->GetRenderWidgetHostView();
       !rwhv || !rwhv->HasFocus()) {
     Hide(SuggestionHidingReason::kNoFrameHasFocus);
@@ -839,10 +836,8 @@ void AutofillKeyboardAccessoryControllerImpl::Show(
             weak_ptr_factory_.GetWeakPtr()));
   }
 
-  if (!barrier_for_accepting_ || ShouldResetIdleBarrier(trigger_source_)) {
-    barrier_for_accepting_ = NextIdleBarrier::CreateNextIdleBarrierWithDelay(
-        kIgnoreEarlyClicksOnSuggestionsDuration);
-  }
+  barrier_for_accepting_ = NextIdleBarrier::CreateNextIdleBarrierWithDelay(
+      kIgnoreEarlyClicksOnSuggestionsDuration);
   // TODO(crbug.com/364165357): Use actually shown suggestions.
   delegate_->OnSuggestionsShown(suggestions_, /*metadata=*/{});
 

@@ -1,6 +1,7 @@
 <?xml version="1.0" ?>
 <!DOCTYPE translationbundle>
 <translationbundle lang="ja">
+<translation id="1006344083777662909">このタブは検索と共有されています</translation>
 <translation id="1026101648481255140">インストールを再開</translation>
 <translation id="1029669172902658969">再起動して Chromium OS を更新</translation>
 <translation id="1040916596585577953">この拡張機能を確認することをおすすめします</translation>
@@ -51,6 +52,7 @@
 <translation id="1572572333538561328">検索 AI モードを再度開く</translation>
 <translation id="1574377791422810894">Chromium の安全性ツール</translation>
 <translation id="1594928384848033697">Chromium がパスワード マネージャーのデータの削除をリクエストしています。続行するには、Windows のパスワードを入力してください。</translation>
+<translation id="1599690375407103815">オフにすると、オンデバイスの AI モデルが削除され、再ダウンロードもされなくなります。一部のサイトや Chromium の機能が動作しなくなる可能性があります。</translation>
 <translation id="1607715478322902680">{COUNT,plural, =0{管理者が、アップデートを適用するために Chromium を再起動するよう求めています}=1{管理者が、アップデートを適用するために Chromium を再起動するよう求めています。シークレット ウィンドウは、再起動後は自動的には開きません。}other{管理者が、アップデートを適用するために Chromium を再起動するよう求めています。現在開いている # 個のシークレット ウィンドウは、再起動後は自動的には開きません。}}</translation>
 <translation id="1625909126243026060">Chromium のプライバシーとセキュリティに関する重要な設定を確認します</translation>
 <translation id="1640672724030957280">ダウンロードしています...</translation>
@@ -65,8 +67,10 @@
 <translation id="1745121272106313518">Chromium は <ph name="REMAINING_TIME" /> 後に再起動します</translation>
 <translation id="1749104137266986751">HTTPS を使用できない場合、Chromium で警告を表示せずに安全でない接続を使用します</translation>
 <translation id="1774152462503052664">Chromium をバックグラウンドで実行する</translation>
+<translation id="1792680680989393197">これらはいつでも削除できます。サイトや機能で必要になった場合、Chromium がこれらを自動的に再ダウンロードすることがあります。</translation>
 <translation id="1793486931176048546">Windows の通知で [<ph name="BEGIN_BOLD" />はい<ph name="END_BOLD" />] をクリックすると、Chromium がタスクバーに固定され、すばやくアクセスできるようになります。</translation>
 <translation id="1808667845054772817">Chromium を再インストール</translation>
+<translation id="1814482312667514397">スマートフォンの Chromium アプリで優れた安全機能を外出先でも</translation>
 <translation id="1820835682567584003">Chromium が <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809"><ph name="EXISTING_USER" /> がすでにログインしています。ブラウジング環境を分ける場合は、<ph name="USER_EMAIL_ADDRESS" /> として自分用のプロフィールで Chromium にログインしてください。<ph name="DEVICE" /> の拡張機能などを使用できます。</translation>
 <translation id="183031085822326697">次回 <ph name="DEVICE_TYPE" /> で Chromium を開いたときに、Google パスワード マネージャーを使用するよう求めるメッセージが表示されます。</translation>
@@ -80,6 +84,7 @@
 <translation id="1880495786739455486">サイドパネルで検索を再度開いて、ブラウジング中に質問できます</translation>
 <translation id="1880677175115548835">テキストを選択</translation>
 <translation id="188102464690227119">ツールバーの [サイドパネルで検索] ボタンのアイコンが新しくなりました。クリックすると、ブラウジング中にサイドパネルで検索を使用して質問できます。</translation>
+<translation id="1888946382735994145"><ph name="WINDOW_TITLE" /> - このタブは検索と共有されています</translation>
 <translation id="1896836275755235458">バックグラウンド アクティビティと視覚効果（スムーズ スクロールや動画フレームレートなど）を制限することで、バッテリーを節約します。<ph name="BEGIN_LINK" />省エネモードの詳細<ph name="END_LINK" /></translation>
 <translation id="1900969832270057921">Chromium Updater サービス</translation>
 <translation id="1929939181775079593">Chromium が応答しません。今すぐ再起動しますか？</translation>
@@ -99,6 +104,7 @@
 <translation id="2086476982681781442">このダウンロードは Chromium でブロックされました。ファイルが虚偽のもので、デバイスに予期しない変更を加える可能性があります</translation>
 <translation id="208726765006323911">次回 Chromium iOS を開いたときに、<ph name="FEATURE_NAME" /> を試すよう求めるメッセージが表示されます。</translation>
 <translation id="2099452623287920103">Google アカウントに保存したパスワードなどの Chromium データは、このデバイスから削除されます。Chromium でこれらのデータを再度使用するには、もう一度ログインしてください。</translation>
+<translation id="2104346008417283366">Google アカウントに元々関連付けられていた、<ph name="DOMAIN" /> で管理されていない Gemini に切り替えることができます。切り替えるには、Chromium を再起動する必要があります。</translation>
 <translation id="2120965832000301375">{COUNT,plural, =1{1 分間使用しなかった場合、組織は Chromium の閲覧データを自動的に削除します。これには、履歴、自動入力、ダウンロードが含まれます。タブは開いたままになります。}other{# 分間使用しなかった場合、組織は Chromium の閲覧データを自動的に削除します。これには、履歴、自動入力、ダウンロードが含まれます。タブは開いたままになります。}}</translation>
 <translation id="2126108037660393668">ダウンロードしたファイルの検証で不合格でした。</translation>
 <translation id="2135919691573380097">このサイトを報告する</translation>
@@ -122,7 +128,6 @@
 <translation id="2287771843518581140">{NUM_TABS,plural, =1{ブラウザの動作を遅くしているタブを一時停止することをおすすめします}other{ブラウザの動作を遅くしているタブを一時停止することをおすすめします}}</translation>
 <translation id="2307973900865360088">Dock に追加</translation>
 <translation id="2313870531055795960">Chromium に保存されている安全でないサイトのリストと URL を照合します。サイトがパスワードを不正に取得しようとしている場合や、ユーザーが安全でないファイルをダウンロードしようとした場合は、URL とページ コンテンツの一部をセーフ ブラウジングに送信することがあります。</translation>
-<translation id="2350411688004301551">Gemini Enterprise に切り替える</translation>
 <translation id="2356070529366658676">確認する</translation>
 <translation id="2359808026110333948">続行</translation>
 <translation id="2361918034042471035">拡張機能「<ph name="EXTENSION_NAME" />」が Chromium へのログインを求めています</translation>
@@ -131,6 +136,7 @@
 <translation id="2398377054246527950">{NUM_DEVICES,plural, =0{1 つ以上の Chromium 拡張機能が 1 台の HID デバイスにアクセスしていました}=1{1 つ以上の Chromium 拡張機能が 1 台の HID デバイスにアクセスしています}other{1 つ以上の Chromium 拡張機能が # 台の HID デバイスにアクセスしています}}</translation>
 <translation id="2401032172288869980">このサイトを利用するには、Chromium でカメラとマイクの使用を許可する必要があります</translation>
 <translation id="2403703063067034158">起動エラー: 現在、別のインスタンスのセットアップが実行中です。しばらくしてからもう一度お試しください。</translation>
+<translation id="241044568699443215"><ph name="DEVICE_TYPE" /> の Chromium アプリで安全機能を外出先でも</translation>
 <translation id="2418322681019544463">他のアプリから Chromium でリンクを開いたり、タスクバーから Chromium にアクセスしたりできます</translation>
 <translation id="2425157128016763890">[要約] ボタンをクリックしてこのドキュメントを Gemini in Chromium と共有すると、概要の確認や追加の質問ができます</translation>
 <translation id="2440750600860946460"><ph name="BEGIN_LINK" />Chromium のツール<ph name="END_LINK" />を使って、自分で管理しながら安全にブラウジングできます</translation>
@@ -172,7 +178,6 @@
 <translation id="2846251086934905009">インストール エラー: インストーラが完了しませんでした。インストールは中止されました。</translation>
 <translation id="2850691299438350830">ログイン時に、Chromium を安全に利用できるようにするほか、他の Google アプリのセキュリティ強化に使用されることがあります。</translation>
 <translation id="2885378588091291677">タスク マネージャ</translation>
-<translation id="2898830646167954300">管理対象外の Gemini アシスタントに戻す</translation>
 <translation id="2910007522516064972">Chromium について(&amp;C)</translation>
 <translation id="2915996080311180594">後で再起動</translation>
 <translation id="2933336679234709858">データはパスフレーズで暗号化されます。Google アカウントで Chromium のデータを使用、保存するには、パスフレーズを入力してください。</translation>
@@ -251,6 +256,7 @@
 <translation id="3751920144677881410">ツールバーの [検索サイドパネル] ボタンから、検索サイドパネルを再度開いて、ブラウジング中に質問できます</translation>
 <translation id="3788675262216168505">Chromium プロファイルを管理</translation>
 <translation id="3790262771324122253">Chromium で一部のダウンロードがブロックされる理由</translation>
+<translation id="3793196697433239004">デバイスのストレージを使用します。45 日間使用されていない場合やストレージが不足している場合は、AI モデルを削除します</translation>
 <translation id="379589255253486813">確認の必要な項目がありましたらお知らせします</translation>
 <translation id="3802055581630249637">アクセスする可能性の高いページがプリロードされ、該当のページにアクセスしたときにページの読み込み速度が向上します。</translation>
 <translation id="3810973564298564668">管理</translation>
@@ -266,6 +272,7 @@
 <translation id="3941890832296813527">インストール エラー: インストーラのファイル名が無効またはサポートされていません。</translation>
 <translation id="3945058413678539331">Chromium がパスワードをコピーしようとしています。続行するには、Windows のパスワードを入力してください。</translation>
 <translation id="3950481960271781644">すべてのデバイスで保存した情報などを使用するには、Chromium にログインしてください</translation>
+<translation id="3956384805063254165">この管理対象ブラウザでは、<ph name="DOMAIN" /> により仕事用に設定された Gemini を使用できます。Gemini は組織のファイルやサービスに基づいて、情報を検索し、回答を提供します。切り替えるには、Chromium を再起動する必要があります。</translation>
 <translation id="395904275706073188">保護されたページは読み込めません。別のページをお試しください。</translation>
 <translation id="3962647064319009959">Chromium のユーザー保護の仕組みについて</translation>
 <translation id="3967822245660637423">ダウンロード完了</translation>
@@ -332,6 +339,7 @@
 <translation id="4621240073146040695">Chromium を再起動して更新を完了してください。</translation>
 <translation id="4625064703209785397">Chromium の V8 エンジンでサイトを高速化する（攻撃に対する Chromium の耐性は若干低下します）</translation>
 <translation id="4626321472657185181">「Chromium で検索」を開く</translation>
+<translation id="4639628733881319833">他のアプリやファイルなど、Chromium 以外のコンテンツのスクリーンショットを共有できます</translation>
 <translation id="4654639495249754755">Chromium プロファイル</translation>
 <translation id="4665829708273112819">警告: 拡張機能による閲覧履歴の記録を Chromium で停止することはできません。シークレット モードでこの拡張機能を無効にするには、このオプションの選択を解除してください。</translation>
 <translation id="4673151026126227699">Chromium の使用状況レポートを送信する場合は、アクセスした URL がこのレポートに含められます</translation>
@@ -357,8 +365,8 @@
 <translation id="494490797786467921">クリックすると、Chromium のログイン ダイアログを閉じます</translation>
 <translation id="4950660488495335294">Chromium プロフィールを使うと、Chromium のあらゆる項目や設定を個別に管理できます。友達や家族のプロフィールを作成したり、仕事とプライベートでプロフィールを使い分けたりできます。</translation>
 <translation id="4992938037305302429">Chromium のアカウント設定</translation>
+<translation id="5088350632679445418">検索で新しいスレッドを開始</translation>
 <translation id="5123973130450702873">Chromium がハンド トラッキングの許可を求めています</translation>
-<translation id="5139546603444206048">Google アカウントに元々関連付けられていた、<ph name="DOMAIN" /> で管理されていない Gemini アシスタントに切り替えることができます。回答は <ph name="DOMAIN" /> で管理されているファイルやサービスに基づくものではなくなり、チャットの履歴も引き継がれません。仕事での使用には適さない可能性があります。切り替えるには、Chromium を再起動する必要があります。</translation>
 <translation id="5141988424377517949">最近アクセスしていないため、Chromium で <ph name="PERMISSION_1" />、<ph name="PERMISSION_2" />、<ph name="PERMISSION_3" /> の権限を削除しました。</translation>
 <translation id="5171868502429358653">Chromium にログイン</translation>
 <translation id="5174969993834422967">通知はデフォルトでブロックされています。このサイトの通知を表示するには、ロケーション バーの右上にある通知アイコンをクリックしてください。</translation>
@@ -390,11 +398,13 @@
 <translation id="5405650547142096840">Chromium から削除</translation>
 <translation id="5424544524441439284">パフォーマンスは低下しますが、攻撃に対する Chromium の耐性が強化されます</translation>
 <translation id="5427571867875391349">Chromium をデフォルト ブラウザに設定する</translation>
+<translation id="5435079900593041559">Windows タスクバーに「Chromium で検索」を表示して、キーボード ショートカットをオンにする</translation>
 <translation id="5438241569118040789"><ph name="PAGE_TITLE" /> - Chromium Beta</translation>
 <translation id="5460618461609401056">{NUM_TABS,plural, =1{ブラウザの動作を遅くしているタブを一時停止することをおすすめします}other{ブラウザの動作を遅くしているタブを一時停止することをおすすめします}}</translation>
 <translation id="5473971139929175403">この Linux ディストリビューションはサポートされなくなったため、Chromium は正常に機能しない可能性があります</translation>
 <translation id="5475924890392386523">このダウンロードは Chromium でブロックされました。ファイルが個人アカウントやソーシャル ネットワークのアカウントに危害を及ぼす可能性があります</translation>
 <translation id="5496810170689441661">Chromium でパスワードを編集しようとしています。続行するには、Windows のパスワードを入力してください。</translation>
+<translation id="550687958592841318">{NUM_TABS,plural, =1{検索とのタブの共有を停止}other{検索との # 個のタブの共有を停止}}</translation>
 <translation id="5524890928877629608">検索範囲の左上隅: 左 <ph name="LEFT" />%、上 <ph name="TOP" />%</translation>
 <translation id="5527463683072221100">Chromium で PDF を開く</translation>
 <translation id="5557035028197464376">「Chrome で検索」をツールバーに固定しました。</translation>
@@ -403,8 +413,10 @@
 <translation id="5576587363991567745"><ph name="EXISTING_USER" /> がすでにログインしています。ブラウジング環境を分ける場合は、<ph name="USER_EMAIL_ADDRESS" /> として自分用のプロフィールで Chromium にログインしてください。<ph name="DEVICE" /> で保存した情報などを使用できます。</translation>
 <translation id="5579324208890605088">起動エラー: 管理者ではなく標準ユーザーとしてインストーラを実行してください。</translation>
 <translation id="5580770360767802657">Chromium を既定に設定してタスクバーに固定する</translation>
+<translation id="5595526984151073167">{NUM_TABS,plural, =1{検索とタブを共有}other{検索と # 個のタブを共有}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{管理者が、アップデートを適用するために Chromium を再起動するよう求めています。アイソレート ウィンドウは、再起動後は自動的には開きません。}other{管理者が、アップデートを適用するために Chromium を再起動するよう求めています。現在開いている # 個のアイソレート ウィンドウは、再起動後は自動的には開きません。}}</translation>
 <translation id="5596627076506792578">その他のオプション</translation>
+<translation id="5608863008645990586"><ph name="DOMAIN" /> が管理する Gemini Enterprise に切り替える</translation>
 <translation id="5614149501995591823"><ph name="IMPORTANT_UPDATE" /> の準備ができました。今すぐ再起動するか、次回画面がオンのまま <ph name="IDLE_DURATION" /> 間使用されなかったときに Chromium を更新するように設定できます。</translation>
 <translation id="5623402015214259806">{0,plural, =0{Chromium のアップデートが利用可能です}=1{Chromium のアップデートが利用可能です}other{Chromium のアップデートが利用可能になってから # 日経過しています}}</translation>
 <translation id="5643865575100044307">Chromium を閉じるとき、常にデバイスからサイトデータを削除する</translation>
@@ -414,6 +426,7 @@
 <translation id="5690427481109656848">Google LLC</translation>
 <translation id="5698481217667032250">Chromium をこの言語で表示</translation>
 <translation id="569897634095159764">インターネットに接続できません。プロキシ サーバーにより認証を求められています。</translation>
+<translation id="5755377560105094542">サイトや Chromium で、要約、校正、字幕作成などの機能に、デバイス上で直接動作する AI を使用できます。これは Gemini in Chromium とは別のものです。<ph name="BEGIN_LINK" />オンデバイス AI の詳細<ph name="END_LINK" /></translation>
 <translation id="5762954990778294910">ツールバーの [検索パネル] ボタンから、検索パネルを再度開いて、ブラウジング中に質問できます</translation>
 <translation id="5768371961535086509">アクティブでないタブのメモリを解放します。これにより、アクティブなタブや他のアプリで利用できるコンピュータ リソースが増え、Chromium の速度低下を抑えられます。アクティブでないタブは、再度アクセスすると自動的にアクティブになります。<ph name="BEGIN_LINK" />メモリセーバーの詳細<ph name="END_LINK" /></translation>
 <translation id="5775198138441669627">パスフレーズを忘れた場合や、この設定を変更する場合は、アカウントの Chromium データを<ph name="SETTINGS_LINK" />してください</translation>
@@ -434,7 +447,6 @@
 <translation id="5906655207909574370">デバイスを再起動して更新を完了してください。</translation>
 <translation id="5924017743176219022">インターネットに接続しています…</translation>
 <translation id="5941711191222866238">最小化</translation>
-<translation id="5949225980829865667">すべてのデバイスでこのブックマークなどを使用するには、Chromium にログインしてください</translation>
 <translation id="5953657885167112863">Chromium を自分好みに</translation>
 <translation id="5960071705175224773">不明なアプリによって設定が変更されました</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{1 分間使用しなかった場合、組織は Chromium を自動的に終了します。}other{# 分間使用しなかった場合、組織は Chromium を自動的に終了します。}}</translation>
@@ -470,6 +482,7 @@
 <translation id="6245734527075554892">Chromium に保存されている安全でないサイトのリストと URL を照合します</translation>
 <translation id="6248213926982192922">Chromium を既定のブラウザにする</translation>
 <translation id="6248988683584659830">設定項目を検索</translation>
+<translation id="6251986571402453005">Chromium でこれらの AI モデルを自動的にダウンロードして更新します</translation>
 <translation id="6268381023930128611">Chromium からログアウトしますか？</translation>
 <translation id="6270547683008298381">これらのタブでは追加のリソースが使用されています。パフォーマンスを改善するには、Chromium でこれらのタブを非アクティブにしてください。</translation>
 <translation id="6281746429495226318">Chromium プロフィールをカスタマイズ</translation>
@@ -497,6 +510,7 @@
 <translation id="6455857529632101747">Chromium プロフィールへようこそ</translation>
 <translation id="6460614424172581323">次回 <ph name="DEVICE_TYPE" /> で Chromium を開いたときに、タブグループを使用するよう促すメッセージが表示されます。</translation>
 <translation id="6466344609055215035">Chromium からアカウントを削除</translation>
+<translation id="6475125381371849386">検索で新しいスレッドを開始</translation>
 <translation id="6475912303565314141">この拡張機能では、Chromium の起動時に表示されるページも制御されます。</translation>
 <translation id="6510925080656968729">Chromium をアンインストール</translation>
 <translation id="651535675648445253">Chromium でショートカットを開く</translation>
@@ -511,6 +525,8 @@
 <translation id="6598877126913850652">Chromium の通知設定に移動</translation>
 <translation id="6600016381025017075">このページの内容を検索</translation>
 <translation id="6613594504749178791">変更内容は次に Chromium を再起動したときに有効になります。</translation>
+<translation id="6614182654067789793">{NUM_TABS,plural, =1{検索とタブを共有}other{検索と # 個のタブを共有}}</translation>
+<translation id="6637855549677695722">次回 <ph name="DEVICE_TYPE" /> で Chromium を開いたときに、Chromium の最高の安全機能を使用するよう促すメッセージが表示されます。</translation>
 <translation id="6637908313088374648">Windows の起動時に Chromium を自動で起動して、すぐにブラウジングを開始できるようになりました。この動作は設定でオフにできます。</translation>
 <translation id="6644846457769259194">デバイスを更新しています（<ph name="PROGRESS_PERCENT" />）</translation>
 <translation id="665732753414869868">周囲の 3D マップを作成するには、Chromium にカメラの使用を許可する必要があります</translation>
@@ -524,6 +540,7 @@
 一部の機能が利用できない可能性があります。別の場所のプロフィールを指定するか、新しいバージョンの Chromium をご使用ください。</translation>
 <translation id="6729124504294600478">パーソナライズなどの機能を利用するには、Chromium をウェブとアプリのアクティビティと、リンクされた Google サービスに追加します</translation>
 <translation id="6734291798041940871">Chromium は既にパソコンのすべてのユーザーに対してインストールされています。</translation>
+<translation id="6737759643107005803"><ph name="DOMAIN" /> で管理されていない Gemini に切り替える</translation>
 <translation id="6742093177587589736">すべてのデバイスで同じブックマークやその他の設定を使用するには、Chromium にログインしてください。このブックマークは、ログイン後に Google アカウントに保存されます。</translation>
 <translation id="674891594898436429">このタブのアクティビティ検索を閉じる</translation>
 <translation id="6751374565094704799">Chromium の V8 エンジンでサイトを高速化する（攻撃に対する Chromium の耐性は若干低下します）。この設定はオンになっています。</translation>
@@ -710,7 +727,6 @@
 <translation id="8447525028100794994">Chromium で画像検索を使用して検索する方法を確認</translation>
 <translation id="8453117565092476964">インストーラ アーカイブが壊れているか無効です。Chromium をダウンロードし直してください。</translation>
 <translation id="8471947159125090285">Google アカウントで Chromium のデータを使用、保存するには、本人確認を行ってください</translation>
-<translation id="8473541503127475913">Chromium を再起動して切り替える</translation>
 <translation id="8482493977473846331">Chromium へのログインを促すメッセージが表示されます</translation>
 <translation id="8493179195440786826">Chromium は古いバージョンです</translation>
 <translation id="850264194101621529">Chromium を既定のブラウザとしてお選びいただきありがとうございます。</translation>
@@ -720,6 +736,7 @@
 <translation id="8556055872671007529">Chromium の一部の機能と拡張機能にはショートカットが用意されており、有効にするよう選択できます。</translation>
 <translation id="8556420416730706394">画像検索を固定して簡単にアクセスできます。固定するには、サイドパネルの上部にある [固定] ボタンをクリックします</translation>
 <translation id="856656450041460113">言語リストを検索</translation>
+<translation id="8570178520132427425">{NUM_TABS,plural, =1{検索とのタブの共有を停止}other{検索との # 個のタブの共有を停止}}</translation>
 <translation id="8576826849825683917">Chromium は複数の組織によって管理されています</translation>
 <translation id="8586442755830160949">Copyright <ph name="YEAR" /> The Chromium Authors. All rights reserved.</translation>
 <translation id="8619360774459241877">Chromium を起動しています...</translation>
@@ -744,8 +761,8 @@
 <translation id="8906384069222226849">Chromium のご利用には Windows 10 バージョン 1809 以上が必要です。</translation>
 <translation id="8907580949721785412">Chromium でパスワードを表示しようとしています。続行するには、Windows のパスワードを入力してください。</translation>
 <translation id="8910309838319708610">これで完了です。ブラウジング中に検索 AI モードを使用して、簡単に質問できるようになりました</translation>
-<translation id="8915682436012075700">この管理対象ブラウザでは、<ph name="DOMAIN" /> により仕事用に設定された Gemini アシスタントを使用できます。組織のファイルや承認済みのサービスに基づいて、情報を検索し、回答を提供できます。個人用プロファイルでの使用は推奨されていない可能性があります。チャットの履歴は引き継がれません。切り替えるには、Chromium を再起動する必要があります。</translation>
 <translation id="8932992523185907506">Chromium は既定のブラウザではなくなりました。Chromium を既定のブラウザにしますか？</translation>
+<translation id="8940844567350264767">Chromium の優れた安全機能を外出先でも</translation>
 <translation id="8941642502866065432">Chromium を更新できません</translation>
 <translation id="8944232836376404813">この操作を行うと、次のようになります。
           <ph name="LINE_BREAKS" />
@@ -762,6 +779,7 @@
 <translation id="8981886272598860786">Chromium で検索するか、[<ph name="BEGIN_LINK" />設定<ph name="END_LINK" />] でカスタマイズします</translation>
 <translation id="8988036198400390003">Chromium プロファイルを管理</translation>
 <translation id="8993855408334954620">キーボードを使用して、Gemini in Chromium と開いているタブを切り替えます。</translation>
+<translation id="9002987346523307190">このデバイスから AI モデルを削除します。一部のサイトや Chromium の機能が動作しなくなる可能性があります。</translation>
 <translation id="9018218886431812662">インストールが完了しました</translation>
 <translation id="9022552996538154597">Chromium にログイン</translation>
 <translation id="9035791714111278917">「Chromium で検索」を Mac のメニューバーに表示して、キーボード ショートカットをオンにする</translation>

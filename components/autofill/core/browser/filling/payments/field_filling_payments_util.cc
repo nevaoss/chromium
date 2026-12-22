@@ -113,8 +113,8 @@ std::optional<SelectOption> GetExpirationMonthSelectControlValue(
        std::views::zip(field_options, trimmed_values)) {
     // We use the trimmed value to match with `month`, but the original select
     // value to fill the field (otherwise filling wouldn't work).
-    if (std::optional<int> parsed_month = data_util::ParseMonthFromString(
-            trimmed_value, app_locale.tag_string())) {
+    if (std::optional<int> parsed_month =
+            data_util::ParseMonthFromString(trimmed_value, app_locale)) {
       if (month == *parsed_month) {
         return field_option;
       }
@@ -123,8 +123,8 @@ std::optional<SelectOption> GetExpirationMonthSelectControlValue(
 
   // Attempt to match with each of the options' content.
   for (const SelectOption& option : field_options) {
-    if (std::optional<int> parsed_month = data_util::ParseMonthFromString(
-            option.text, app_locale.tag_string())) {
+    if (std::optional<int> parsed_month =
+            data_util::ParseMonthFromString(option.text, app_locale)) {
       if (month == *parsed_month) {
         return option;
       }
@@ -258,7 +258,7 @@ std::u16string GetCreditCardNumberForInput(
             : credit_card
                   .ObfuscatedNumberWithVisibleLastFourDigitsForSplitFields();
   } else {
-    value = credit_card.GetInfo(CREDIT_CARD_NUMBER, app_locale.tag_string());
+    value = credit_card.GetInfo(CREDIT_CARD_NUMBER, app_locale);
   }
   // Check to truncate card number based on the field's credit card number
   // offset and length of the credit card number.
@@ -425,7 +425,7 @@ std::u16string GetFillingValueForCreditCardForInput(
                                        field.max_length());
     default:
       // All other cases handled here.
-      return credit_card.GetInfo(field_type, app_locale.tag_string());
+      return credit_card.GetInfo(field_type, app_locale);
   }
 }
 
@@ -469,7 +469,7 @@ std::u16string GetValueForVirtualCardInputPreview(
           /*is_cvc_filling_supported=*/true, failure_to_fill));
     default:
       // All other cases handled here.
-      return virtual_card.GetInfo(field_type, app_locale.tag_string());
+      return virtual_card.GetInfo(field_type, app_locale);
   }
 }
 

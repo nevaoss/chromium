@@ -104,7 +104,9 @@ TEST_F(StandaloneTrustedVaultFrontendTest,
   observation.Observe(&client);
 
   // Issue `StoreKeys()`, `FetchKeys()`, `CanEnroll()`, and `Enroll()` before
-  // the backend is initialized.
+  // the backend is initialized. (`ClearLocalDataForAccount()` is omitted here
+  // because clearing keys before a subsequent `FetchKeys()` can trigger macOS
+  // iCloud Keychain recovery, which hangs on unmocked auth/network fakes.)
   EXPECT_CALL(observer, OnTrustedVaultKeysChanged).Times(0);
   frontend->StoreKeys(account_info.gaia, SecurityDomainId::kChromeSync, {kKey},
                       /*last_key_version=*/1,

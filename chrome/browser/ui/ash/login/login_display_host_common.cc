@@ -209,9 +209,11 @@ class AccessibilityManagerWrapper
 };
 
 std::unique_ptr<quick_start::SecondDeviceAuthBroker>
-CreateSecondDeviceAuthBroker() {
-  std::unique_ptr<attestation::ServerProxy> server_proxy(
-      new attestation::AttestationCAClient());
+CreateSecondDeviceAuthBroker(
+    scoped_refptr<network::SharedURLLoaderFactory> shared_url_loader_factory) {
+  std::unique_ptr<attestation::ServerProxy> server_proxy =
+      std::make_unique<attestation::AttestationCAClient>(
+          std::move(shared_url_loader_factory));
   std::unique_ptr<attestation::AttestationFlow> attestation_flow =
       std::make_unique<attestation::AttestationFlowAdaptive>(
           std::move(server_proxy));
@@ -239,6 +241,7 @@ LoginDisplayHostCommon::LoginDisplayHostCommon(
     const user_manager::MultiUserSignInPolicyController*
         multi_user_sign_in_policy_controller,
     system::SystemClock* system_clock,
+    system::TimeZoneResolverManager* timezone_resolver_manager,
     bool update_geolocation_usage_allowed)
     : local_state_(CHECK_DEREF(local_state)),
       metrics_service_(CHECK_DEREF(metrics_service)),
@@ -251,6 +254,7 @@ LoginDisplayHostCommon::LoginDisplayHostCommon(
       multi_user_sign_in_policy_controller_(
           CHECK_DEREF(multi_user_sign_in_policy_controller)),
       system_clock_(CHECK_DEREF(system_clock)),
+      timezone_resolver_manager_(CHECK_DEREF(timezone_resolver_manager)),
       keep_alive_(KeepAliveOrigin::LOGIN_DISPLAY_HOST_WEBUI,
                   KeepAliveRestartOption::DISABLED),
       kiosk_app_menu_controller_(local_state),
@@ -796,7 +800,8 @@ LoginDisplayHostCommon::GetQuickStartBootstrapController() {
 
     bootstrap_controller_ =
         std::make_unique<ash::quick_start::TargetDeviceBootstrapController>(
-            &local_state_.get(), CreateSecondDeviceAuthBroker(),
+            &local_state_.get(),
+            CreateSecondDeviceAuthBroker(shared_url_loader_factory_),
             std::make_unique<AccessibilityManagerWrapper>(), service);
   }
   return bootstrap_controller_->GetAsWeakPtrForClient();

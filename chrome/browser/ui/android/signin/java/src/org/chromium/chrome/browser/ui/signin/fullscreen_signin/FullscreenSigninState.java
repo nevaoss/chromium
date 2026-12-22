@@ -16,42 +16,62 @@ import java.lang.annotation.RetentionPolicy;
 /** Immutable state of the fullscreen sign-in screen. */
 @NullMarked
 final class FullscreenSigninState {
-    @IntDef({Phase.LOADING, Phase.READY})
+    @IntDef({Phase.LOADING, Phase.FINALIZING_LOAD, Phase.READY})
     @Retention(RetentionPolicy.SOURCE)
     @interface Phase {
+        /** Waiting for the load inputs. */
         int LOADING = 0;
-        int READY = 1;
+
+        /** All load inputs have arrived; checking what's needed to finish loading. */
+        int FINALIZING_LOAD = 1;
+
+        /** Loading has finished. */
+        int READY = 2;
     }
 
     private final @Phase int mPhase;
+    private final boolean mConstructing;
     private final boolean mNativeLoaded;
     private final boolean mPoliciesLoaded;
     private final boolean mChildStatusLoaded;
     private final boolean mAccountsLoaded;
+    private final @FullscreenSigninLoadPoint int mSlowestLoadPoint;
     private final @Nullable CoreAccountId mSelectedAccountId;
 
-    /** Creates the state before any input has arrived. */
+    /**
+     * Creates the state before any input has arrived. Construction is in progress until {@link
+     * FullscreenSigninEvent.ConstructionFinished}.
+     */
     FullscreenSigninState() {
         mPhase = Phase.LOADING;
+        mConstructing = true;
         mNativeLoaded = false;
         mPoliciesLoaded = false;
         mChildStatusLoaded = false;
         mAccountsLoaded = false;
+        mSlowestLoadPoint = FullscreenSigninLoadPoint.NATIVE_INITIALIZATION;
         mSelectedAccountId = null;
     }
 
     private FullscreenSigninState(Builder builder) {
         mPhase = builder.mPhase;
+        mConstructing = builder.mConstructing;
         mNativeLoaded = builder.mNativeLoaded;
         mPoliciesLoaded = builder.mPoliciesLoaded;
         mChildStatusLoaded = builder.mChildStatusLoaded;
         mAccountsLoaded = builder.mAccountsLoaded;
+        mSlowestLoadPoint = builder.mSlowestLoadPoint;
         mSelectedAccountId = builder.mSelectedAccountId;
     }
 
     @Phase
     int getPhase() {
         return mPhase;
+    }
+
+    /** Whether the mediator is still being created. */
+    boolean isConstructing() {
+        return mConstructing;
     }
 
     /** Whether native initialization has completed. */
@@ -72,6 +92,13 @@ final class FullscreenSigninState {
         return mSelectedAccountId;
     }
 
+    /** The load input that arrived last. Set when loading enters {@link Phase#FINALIZING_LOAD}. */
+    @FullscreenSigninLoadPoint
+    int getSlowestLoadPoint() {
+        assert mPhase == Phase.FINALIZING_LOAD;
+        return mSlowestLoadPoint;
+    }
+
     /** Whether all four initial-load inputs have arrived. */
     boolean isInitialLoadComplete() {
         return mNativeLoaded && mPoliciesLoaded && mChildStatusLoaded && mAccountsLoaded;
@@ -83,23 +110,32 @@ final class FullscreenSigninState {
 
     static final class Builder {
         private @Phase int mPhase;
+        private boolean mConstructing;
         private boolean mNativeLoaded;
         private boolean mPoliciesLoaded;
         private boolean mChildStatusLoaded;
         private boolean mAccountsLoaded;
+        private @FullscreenSigninLoadPoint int mSlowestLoadPoint;
         private @Nullable CoreAccountId mSelectedAccountId;
 
         private Builder(FullscreenSigninState state) {
             mPhase = state.mPhase;
+            mConstructing = state.mConstructing;
             mNativeLoaded = state.mNativeLoaded;
             mPoliciesLoaded = state.mPoliciesLoaded;
             mChildStatusLoaded = state.mChildStatusLoaded;
             mAccountsLoaded = state.mAccountsLoaded;
+            mSlowestLoadPoint = state.mSlowestLoadPoint;
             mSelectedAccountId = state.mSelectedAccountId;
         }
 
         Builder setPhase(@Phase int phase) {
             mPhase = phase;
+            return this;
+        }
+
+        Builder setConstructionFinished() {
+            mConstructing = false;
             return this;
         }
 
@@ -120,6 +156,11 @@ final class FullscreenSigninState {
 
         Builder setAccountsLoaded() {
             mAccountsLoaded = true;
+            return this;
+        }
+
+        Builder setSlowestLoadPoint(@FullscreenSigninLoadPoint int slowestLoadPoint) {
+            mSlowestLoadPoint = slowestLoadPoint;
             return this;
         }
 

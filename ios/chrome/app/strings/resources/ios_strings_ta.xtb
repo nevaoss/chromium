@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />மேலும் அறிக<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">"பக்கக் குழுவை உருவாக்குதல்" என்பதை முடித்த பிறகு</translation>
 <translation id="147982357559798527">மாற்றப்பட்டது</translation>
-<translation id="1481450969185702334">கண்டறிந்து நிரப்புங்கள்</translation>
 <translation id="1483493594462132177">அனுப்பு</translation>
 <translation id="1486096554574027028">கடவுச்சொற்களைத் தேடு</translation>
 <translation id="1491277525950327607">அமைப்பை நிலைமாற்ற, இருமுறை தட்டவும்</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">கடவுச்சொற்களைப் பகிருங்கள்</translation>
 <translation id="1554043146674176775">AI மோடை ஆஃப் செய்யும்</translation>
 <translation id="1554477036522844996">புதிய சாளரம்</translation>
+<translation id="1555014818414775661">படங்களைச் சேர்</translation>
 <translation id="1557806604681757705">உங்கள் கம்ப்யூட்டரில்</translation>
 <translation id="1558391695376153246">மறைநிலைத் தாவல்களை மூடுக</translation>
 <translation id="1560153516220021659">இரண்டாம் நிலைக் கருவிப்பட்டியைச் சுருக்குவதற்கான பட்டன்</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">மைக்ரோஃபோனின் உதவியுடன் இயங்கும் அம்சங்கள் செயல்படாது</translation>
 <translation id="1622717322707146952">“Google Calendarரில் சேர்“ அல்லது “Apple Calendarரில் சேர்“ என்பதைத் தேர்ந்தெடுக்கவும்.</translation>
 <translation id="1629162218487290695">இது நீங்கள்தான் என்பதை உறுதிப்படுத்துங்கள்…</translation>
+<translation id="1633084385573994059">இந்தத் தளத்தைப் பயன்படுத்தாதே</translation>
 <translation id="1634520742547161889">MM/YY</translation>
 <translation id="1636234353664774105">வழிகாட்டல் அம்சம் வழங்கும் படிப்படியான வழி மூலம் நீங்கள் சேரவேண்டிய இடத்திற்கான வழிகளைப் பெறலாம்</translation>
 <translation id="1641113438599504367">பாதுகாப்பாக உலாவுதல்</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">மைக்ரோஃபோனைப் பயன்படுத்த தளங்களை அனுமதிக்காதே</translation>
 <translation id="2104436223719117661">பிரபலமான தேடல்கள்</translation>
 <translation id="21133533946938348">தாவலைப் பொருத்து</translation>
+<translation id="2113761902638026426"><ph name="SITE_DOMAIN" /> தளத்திற்கு Geminiயை அனுமதிக்கவா?</translation>
 <translation id="2117650889962717098">நீங்கள் பிரவுசிங் செய்பவற்றைத் தனிப்பட்டதாக வைத்திருக்க மறைநிலைப் பயன்முறைக்கு மாறலாம்</translation>
 <translation id="2119636449201577317">இதில் திற…</translation>
 <translation id="2119962645034852864">சில சேவைகள் உங்கள் கணக்கிற்குக் கிடைக்கவில்லை</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">எனது செயல்பாடுகள்</translation>
 <translation id="2237869114829007407">எந்தவொரு பக்கத்திற்கும் தலைப்பிற்கும் மேலோட்டப் பார்வையையும் முக்கியமான புள்ளிவிவரங்களையும் பெறலாம்</translation>
 <translation id="2240256190924001613">உள்ளமைவுச் சுயவிவரம் உள்ளது</translation>
-<translation id="2244080985779413662">இந்த இணையதளம் ஒரு ஃபைலைப் பதிவிறக்கி உங்கள் Walletடில் திறக்க விரும்புகிறது.</translation>
 <translation id="2245007488813216650">மொழிபெயர்க்கிறது…</translation>
 <translation id="2246445006133863463">உங்கள் குரலைப் பயன்படுத்தி Geminiயுடன் உரையாட இது உங்களை அனுமதிக்கும்</translation>
 <translation id="2249119578464404734">திரையின் மேற்பகுதியில் உள்ள Search ஐகானைத் தட்டவும்</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">மாற்றங்கள் சேமிக்கப்பட்டன</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. இந்தக் கணக்கு நிர்வகிக்கப்படுகிறது.</translation>
 <translation id="3365529507898144230">Photosஸில் சேமி</translation>
+<translation id="3371168305258344914">உங்களின் பாதுகாக்கவேண்டிய தகவல்கள் இருக்கக்கூடிய தளத்தில் Gemini நடவடிக்கை எடுக்கவுள்ளது</translation>
 <translation id="3371831930909698441">மொழியாக்கம் கிடைக்கிறது திரையின் கீழ்ப்பகுதிக்கு அருகில் விருப்பத்தேர்வுகள் உள்ளன.</translation>
 <translation id="3377063233124932127">சேமிக்கப்பட்ட புக்மார்க்குகள், கடவுச்சொற்கள் மற்றும் பலவற்றை இப்போது பக்கத்தின் மேலே பார்க்கலாம்.</translation>
 <translation id="3378214228000661758">இதற்கான கடவுச்சாவியை உருவாக்குங்கள்:</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832"><ph name="BEGIN_BOLD" />Safari அமைப்புகளைத்<ph name="END_BOLD" /> திறக்கவும்</translation>
 <translation id="3858860766373142691">பெயர்</translation>
 <translation id="386224966259596343">அடுத்த முறை தொடர்புடைய படிவத்தை நிரப்பும்போது இந்தத் தகவலை Walletடில் சேமிப்பதற்கான வாய்ப்பு உங்களுக்குக் கிடைக்கும்.</translation>
-<translation id="3868495844258915202">முழு URLலையும் காட்டும்</translation>
 <translation id="3870931306085184145"><ph name="DOMAIN" /> இணையதளத்திற்கான சேமிக்கப்பட்ட கடவுச்சொற்கள் எதுவுமில்லை</translation>
 <translation id="3875783148670536197">எப்படி எனக் காட்டு</translation>
 <translation id="3878657761594430423">ஷீட் கிராபர்</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">மேம்படுத்தப்பட்ட பாதுகாப்பு</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google Photos</translation>
-<translation id="4148023517926189160">இந்த இணையதளம் ஒரு ஃபைலைப் பதிவிறக்கி அதை உங்கள் கேலெண்டரில் சேர்க்க விரும்புகிறது.</translation>
 <translation id="4152011295694446843">உங்கள் புக்மார்க்குகளை இங்கே பார்ப்பீர்கள்</translation>
 <translation id="4154753961803534698">கேமரா மூலம் தேடு</translation>
 <translation id="4158491215857439601">Password Manager</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">தொடர்புடைய பரிந்துரைகளை உங்களுக்கு வழங்க, திறந்திருக்கும் பக்கங்களின் தலைப்புகளும் URLகளும் பயன்படுத்தப்படும்.</translation>
 <translation id="4439968635693513370">வார இறுதியை இதன் மூலம் திட்டமிடுங்கள்:</translation>
 <translation id="4442550905108052454"><ph name="BEGIN_BOLD" />அமைப்புகளைத்<ph name="END_BOLD" /> திறக்கவும்</translation>
-<translation id="4444574452810111637">{count,plural, =1{{count} முடிவு உள்ளது.}other{{count} முடிவுகள் உள்ளன.}}</translation>
 <translation id="4445840280797509738"><ph name="CELL_ACCESSIBILITY_LABEL" />க்கான கூடுதல் விருப்பங்கள்</translation>
 <translation id="4455710003856931944">பின்செல்ல அல்லது அடுத்ததற்குச் செல்ல ஓரத்திலிருந்து ஸ்வைப் செய்யலாம்.</translation>
 <translation id="4460014764210899310">குழுவைப் பிரி</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">காண்பி</translation>
 <translation id="5311061401280561833">கேமரா மற்றும் மைக்ரோஃபோனுக்கான அணுகல் உள்ளது</translation>
 <translation id="5313967007315987356">தளத்தைச் சேர்</translation>
-<translation id="5315029634103634221">Gemini ஒரு AI என்பதால் தவறான பதில்களை அது வழங்கக்கூடும். <ph name="BEGIN_LINK" />Googleளுக்கு அனுப்பப்படும் தொடர்புடைய தரவு குறித்த கூடுதல் தகவல்கள்<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">இறக்க எதுவுமில்லை</translation>
 <translation id="5316356981864168850"><ph name="INDEX" />/<ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834"><ph name="SITE_DOMAIN" /> இல் உள்நுழையுங்கள்</translation>
@@ -1513,6 +1511,7 @@
 <translation id="567881659373499783">பதிப்பு <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">உங்கள் Google கணக்கில் கடவுச்சொற்களைப் பயன்படுத்துவதற்கும் சேமிப்பதற்கும் இது நீங்கள்தான் என்பதை உறுதிப்படுத்தவும்.</translation>
 <translation id="5684761169742812828">இணையத்தில் ஏற்பட்ட தரவு மீறல் காரணமாக இந்தக் கடவுச்சொல் பாதுகாப்பை இழந்துள்ளது. இப்போதே கடவுச்சொல்லை மாற்ற நேரம் இல்லாவிட்டால் பிறகு உங்களுக்கு நினைவூட்ட, இந்த எச்சரிக்கையை நிராகரிக்க வேண்டாமென Google பரிந்துரைக்கிறது.</translation>
+<translation id="5691020463738411542">பாதுகாப்பான பிரவுசிங் விருப்பத்தேர்வுகளைச் சாதனங்கள் முழுவதும் ஒத்திசைக்கும்</translation>
 <translation id="5694848685995373177"><ph name="USER_EMAIL" /> இன் Driveவில் சேமிக்கப்பட்டது.</translation>
 <translation id="570209299585559496">அமைப்புகளுக்குச் சென்று உள்ளடக்க அமைப்புகள் என்பதில் இயல்புத் தளக் காட்சியை ‘டெஸ்க்டாப்’ என்று மாற்றவும்</translation>
 <translation id="5702108177581350218">உங்கள் பயனர்பெயர் மற்றும் கடவுச்சொல்லின் நகலைப் பகிர்ந்தால் உங்கள் குடும்ப உறுப்பினர் Google Password Managerரைப் பயன்படுத்தி அவற்றை நிரப்பலாம்.</translation>
@@ -1591,6 +1590,7 @@
 <translation id="5948605885471592910">நீங்கள் திறந்திருக்கும் எல்லாவற்றையும் பார்த்தல் நிர்வகித்தல்</translation>
 <translation id="5952641243319721872">நீங்கள் தேர்ந்தெடுத்தவற்றை நிச்சயமாக நிராகரிக்க வேண்டுமா?</translation>
 <translation id="5956112131836209882">பக்கக் குழுவின் பக்கம். <ph name="TAB_INDEX_IN_GROUP" />/<ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">பணியைத் தொடங்கு</translation>
 <translation id="595769230373966252"><ph name="SEARCH_PROVIDER" /> மூலம் தேடு</translation>
 <translation id="5963694076845073027">அடுத்த முறை இணைப்புகளை இங்கே திறந்திடுங்கள்</translation>
 <translation id="5963939892571022323">ஹைலைட் செய்யப்பட்ட உரைக்கான இணைப்பை உருவாக்க முடியவில்லை.</translation>
@@ -1811,6 +1811,7 @@
 <translation id="656065428026159829">மேலும் காட்டு</translation>
 <translation id="6565899972286925956">எதையும் உருவாக்குங்கள்</translation>
 <translation id="6571070086367343653">கடன் அட்டையைத் திருத்துக</translation>
+<translation id="6571502147204686607">பாதுகாப்பற்ற தளங்களில் இருந்து உங்களைப் பாதுகாக்கும்</translation>
 <translation id="6574092468346088891">பாதுகாப்புச் சரிபார்ப்பிற்கான அறிவிப்புகளை இயக்குங்கள்</translation>
 <translation id="6579867704846662339">வேறொரு ஆப்ஸில் இருந்து வரும் URLகளை மறைநிலைப் பயன்முறையில் திறக்கலாம்.</translation>
 <translation id="6585618849026997638">முக்கியமான பக்கங்களை புக்மார்க் செய்வதன் மூலம் எப்போது வேண்டுமானாலும் அவற்றை உடனடியாக அணுகலாம்</translation>
@@ -2251,6 +2252,7 @@
 <translation id="7921559948846049514">உங்கள் பின்புலத்திற்கான தீம், வண்ணம் அல்லது பலவற்றைத் தேர்வுசெய்யலாம்</translation>
 <translation id="792357691529995513">சிக்கல்கள் எதுவுமில்லை</translation>
 <translation id="7925108652071887026">தன்னிரப்பி தரவு</translation>
+<translation id="7926290435065552539">உங்கள் கடவுச்சொற்களைப் பாதுகாப்பாக வைத்திருக்கும்</translation>
 <translation id="7926975587469166629">கார்டின் புனைப்பெயர்</translation>
 <translation id="792762900715361006">படம் அல்லது வீடியோ எடு</translation>
 <translation id="7927711904086083099">தேர்ந்தெடுக்கப்படவில்லை</translation>
@@ -2669,6 +2671,7 @@
 <translation id="9144230693397287797">நீங்கள் அமைத்துள்ள நினைவூட்டல்கள், பிற சாதனங்களில் திறந்துள்ள பக்கங்கள் ஆகியவற்றுக்கான அறிவிப்புகளைப் பெறலாம்</translation>
 <translation id="914781932147356857">அனைத்தையும் குறி…</translation>
 <translation id="9148126808321036104">மீண்டும் உள்நுழைக</translation>
+<translation id="914964947703922647">பணியைப் பாருங்கள்</translation>
 <translation id="9149866541089851383">மாற்று...</translation>
 <translation id="9152637745605628097">தீம்கள், வண்ணங்கள் ஆகியவற்றில் இருந்து தேர்வுசெய்யலாம் அல்லது படத்தைப் பதிவேற்றலாம்</translation>
 <translation id="9153159728062222866">நகலெடுத்து ஒட்டுவதைத் தவிர்த்திடுங்கள்</translation>

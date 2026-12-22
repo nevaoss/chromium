@@ -4,36 +4,51 @@
 
 #import "ios/chrome/browser/toolbar/coordinator/buttons/toolbar_buttons_mediator.h"
 
+#import "base/apple/foundation_util.h"
 #import "base/i18n/language_tag.h"
 #import "base/strings/sys_string_conversions.h"
+#import "base/test/metrics/histogram_tester.h"
 #import "base/test/metrics/user_action_tester.h"
 #import "base/test/scoped_feature_list.h"
 #import "components/application_locale_storage/application_locale_storage.h"
+#import "components/open_from_clipboard/clipboard_recent_content.h"
+#import "components/open_from_clipboard/fake_clipboard_recent_content.h"
 #import "components/policy/core/common/policy_pref_names.h"
+#import "components/signin/public/base/signin_pref_names.h"
 #import "components/signin/public/identity_manager/account_capabilities_test_mutator.h"
 #import "components/signin/public/identity_manager/identity_test_utils.h"
 #import "components/sync_preferences/testing_pref_service_syncable.h"
 #import "components/tab_groups/tab_group_id.h"
 #import "components/tab_groups/tab_group_visual_data.h"
+#import "google_apis/gaia/google_service_auth_error.h"
+#import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/fullscreen/model/fullscreen_browser_agent.h"
 #import "ios/chrome/browser/fullscreen/ui_bundled/test/test_fullscreen_controller.h"
 #import "ios/chrome/browser/intelligence/actor/model/actor_tab_helper.h"
 #import "ios/chrome/browser/intelligence/actor/public/actor_control_state.h"
+#import "ios/chrome/browser/intelligence/bwg/model/fake_gemini_service.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_browser_agent.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_capabilities_manager_factory.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_service_factory.h"
 #import "ios/chrome/browser/intelligence/features/features.h"
 #import "ios/chrome/browser/menu/public/menu_histograms.h"
 #import "ios/chrome/browser/menu/ui_bundled/browser_action_factory.h"
 #import "ios/chrome/browser/ntp/model/new_tab_page_tab_helper.h"
+#import "ios/chrome/browser/ntp/shared/metrics/home_metrics.h"
 #import "ios/chrome/browser/optimization_guide/model/optimization_guide_service_factory.h"
 #import "ios/chrome/browser/policy/model/policy_util.h"
+#import "ios/chrome/browser/search_engines/model/template_url_service_factory.h"
 #import "ios/chrome/browser/shared/model/browser/test/test_browser.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_ios.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list.h"
 #import "ios/chrome/browser/shared/public/commands/browser_coordinator_commands.h"
 #import "ios/chrome/browser/shared/public/commands/command_dispatcher.h"
 #import "ios/chrome/browser/shared/public/commands/gemini_commands.h"
+#import "ios/chrome/browser/shared/public/commands/open_new_tab_command.h"
 #import "ios/chrome/browser/shared/public/commands/page_side_swipe_commands.h"
+#import "ios/chrome/browser/shared/public/commands/qr_scanner_commands.h"
 #import "ios/chrome/browser/shared/public/commands/scene_commands.h"
+#import "ios/chrome/browser/shared/public/commands/voice_search_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/signin/model/authentication_service_factory.h"
 #import "ios/chrome/browser/signin/model/fake_system_identity.h"
@@ -43,6 +58,7 @@
 #import "ios/chrome/browser/sync/model/sync_service_factory.h"
 #import "ios/chrome/browser/sync/model/test_sync_service_utils.h"
 #import "ios/chrome/browser/toolbar/ui/toolbar_buttons_consumer.h"
+#import "ios/chrome/browser/toolbar/ui/toolbar_tab_grid_menu_consumer.h"
 #import "ios/chrome/browser/web/model/web_navigation_browser_agent.h"
 #import "ios/chrome/browser/web/model/web_navigation_util.h"
 #import "ios/chrome/grit/ios_strings.h"
@@ -52,6 +68,7 @@
 #import "ios/web/public/test/fakes/fake_navigation_manager.h"
 #import "ios/web/public/test/fakes/fake_web_state.h"
 #import "ios/web/public/test/web_task_environment.h"
+#import "net/base/mock_network_change_notifier.h"
 #import "testing/gtest_mac.h"
 #import "testing/platform_test.h"
 #import "third_party/ocmock/OCMock/OCMock.h"
@@ -67,6 +84,11 @@
 
 namespace {
 
+// Completion of a deferred menu element's provider, with the menu's items.
+using MenuElementsCompletion = void (^)(NSArray<UIMenuElement*>*);
+// Provider of a deferred menu element's items.
+using DeferredMenuProvider = void (^)(MenuElementsCompletion);
+
 MenuScenarioHistogram kTestMenuScenario = kMenuScenarioHistogramToolbarMenu;
 
 // `FakeNavigationManager` subclass that records calls to `GoToIndex`.
@@ -80,6 +102,28 @@ class RecordingNavigationManager : public web::FakeNavigationManager {
 
  private:
   int last_navigated_index_ = -1;
+};
+
+// The user actions of a tap on a button, off and on the NTP.
+struct ButtonUserActions {
+  ToolbarButtonType type;
+  const char* action;
+  const char* action_on_ntp;
+};
+
+constexpr ButtonUserActions kButtonUserActions[] = {
+    {ToolbarButtonTypeBack, "MobileToolbarBack", "MobileToolbarBackOnNTP"},
+    {ToolbarButtonTypeForward, "MobileToolbarForward",
+     "MobileToolbarForwardOnNTP"},
+    {ToolbarButtonTypeReload, "MobileToolbarReload",
+     "MobileToolbarReloadOnNTP"},
+    {ToolbarButtonTypeStop, "MobileToolbarStop", "MobileToolbarStopOnNTP"},
+    {ToolbarButtonTypeShare, "MobileToolbarShareMenu",
+     "MobileToolbarShareMenuOnNTP"},
+    {ToolbarButtonTypeAssistant, "MobileToolbarShowAssistant",
+     "MobileToolbarShowAssistantOnNTP"},
+    {ToolbarButtonTypeTabGrid, "MobileToolbarShowStackView",
+     "MobileToolbarShowStackViewOnNTP"},
 };
 
 }  // namespace
@@ -102,18 +146,30 @@ class ToolbarButtonsMediatorTest : public PlatformTest {
     builder.AddTestingFactory(SyncServiceFactory::GetInstance(),
                               base::BindOnce(&CreateTestSyncService));
     builder.AddTestingFactory(
+        GeminiServiceFactory::GetInstance(),
+        base::BindOnce(&std::make_unique<FakeGeminiService>));
+    builder.AddTestingFactory(
         OptimizationGuideServiceFactory::GetInstance(),
         OptimizationGuideServiceFactory::GetDefaultFactory());
+    builder.AddTestingFactory(
+        ios::TemplateURLServiceFactory::GetInstance(),
+        ios::TemplateURLServiceFactory::GetDefaultFactory());
     profile_ = std::move(builder).Build();
 
     auth_service_ = AuthenticationServiceFactory::GetForProfile(profile_.get());
+    fake_gemini_service_ = static_cast<FakeGeminiService*>(
+        GeminiServiceFactory::GetForProfile(profile_.get()));
 
     browser_ = std::make_unique<TestBrowser>(profile_.get());
     WebNavigationBrowserAgent::CreateForBrowser(browser_.get());
     // The Gemini browser agent observes fullscreen.
     TestFullscreenController::CreateForBrowser(browser_.get());
     FullscreenBrowserAgent::CreateForBrowser(browser_.get());
-    GeminiBrowserAgent::CreateForBrowser(browser_.get());
+    GeminiBrowserAgent::CreateForBrowser(
+        browser_.get(), IdentityManagerFactory::GetForProfile(profile_.get()),
+        AuthenticationServiceFactory::GetForProfile(profile_.get()),
+        feature_engagement::TrackerFactory::GetForProfile(profile_.get()),
+        GeminiCapabilitiesManagerFactory::GetForProfile(profile_.get()));
     gemini_browser_agent_ = GeminiBrowserAgent::FromBrowser(browser_.get());
 
     // The menus' actions need these handlers.
@@ -155,10 +211,60 @@ class ToolbarButtonsMediatorTest : public PlatformTest {
                       profile:profile_.get()
                   prefService:profile_->GetPrefs()
         authenticationService:auth_service_
+           templateURLService:ios::TemplateURLServiceFactory::GetForProfile(
+                                  profile_.get())
+              identityManager:IdentityManagerFactory::GetForProfile(
+                                  profile_.get())
+                geminiService:fake_gemini_service_
            geminiBrowserAgent:gemini_browser_agent_];
     mediator.navigationBrowserAgent =
         WebNavigationBrowserAgent::FromBrowser(browser_.get());
     return mediator;
+  }
+
+  // Creates a regular mediator, and returns in `provider` the provider of the
+  // deferred element of its new tab button's menu, which builds the menu's
+  // items when the menu shows.
+  ToolbarButtonsMediator* CreateMediatorWithNewTabMenuProvider(
+      DeferredMenuProvider* provider) {
+    // The camera search action is the QR scanner's when Lens isn't available.
+    id qr_scanner_handler = OCMProtocolMock(@protocol(QRScannerCommands));
+    [browser_->GetCommandDispatcher()
+        startDispatchingToTarget:qr_scanner_handler
+                     forProtocol:@protocol(QRScannerCommands)];
+    id voice_search_handler = OCMProtocolMock(@protocol(VoiceSearchCommands));
+    [browser_->GetCommandDispatcher()
+        startDispatchingToTarget:voice_search_handler
+                     forProtocol:@protocol(VoiceSearchCommands)];
+
+    __block DeferredMenuProvider captured_provider = nil;
+    UIDeferredMenuElement* element = [UIDeferredMenuElement
+        elementWithUncachedProvider:^(MenuElementsCompletion){
+        }];
+    id deferred_element_mock = OCMClassMock([UIDeferredMenuElement class]);
+    OCMStub(
+        ClassMethod([deferred_element_mock
+            elementWithUncachedProvider:[OCMArg checkWithBlock:^BOOL(id obj) {
+              captured_provider = obj;
+              return YES;
+            }]]))
+        .andReturn(element);
+    ToolbarButtonsMediator* mediator = CreateMediator(/*incognito=*/NO);
+    [deferred_element_mock stopMocking];
+    *provider = captured_provider;
+    return mediator;
+  }
+
+  // Returns the elements that `provider` shows, or nil without `provider`.
+  NSArray<UIMenuElement*>* ShowMenu(DeferredMenuProvider provider) {
+    EXPECT_TRUE(provider) << "The new tab menu has no deferred element.";
+    __block NSArray<UIMenuElement*>* shown_elements = nil;
+    if (provider) {
+      provider(^(NSArray<UIMenuElement*>* elements) {
+        shown_elements = elements;
+      });
+    }
+    return shown_elements;
   }
 
   // Returns a new fake web state and sets the fake navigation manager to the
@@ -186,29 +292,32 @@ class ToolbarButtonsMediatorTest : public PlatformTest {
         CreateWebState(), WebStateList::InsertionParams::AtIndex(0).Activate());
   }
 
-  void SignInAndSetCapability(bool capability) {
+  // Signs in a fake primary identity and returns its `AccountInfo`.
+  AccountInfo SignInPrimaryAccount() {
     id<SystemIdentity> identity = [FakeSystemIdentity fakeIdentity1];
     FakeSystemIdentityManager* system_identity_manager =
         FakeSystemIdentityManager::FromSystemIdentityManager(
             GetApplicationContext()->GetSystemIdentityManager());
     system_identity_manager->AddIdentity(identity);
 
-    signin::IdentityManager* identity_manager =
-        IdentityManagerFactory::GetForProfile(profile_.get());
-
     signin::AccountAvailabilityOptionsBuilder builder;
     builder.WithGaiaId(identity.gaiaId)
         .AsPrimary(signin::ConsentLevel::kSignin);
 
-    AccountInfo account_info = signin::MakeAccountAvailable(
-        identity_manager,
+    return signin::MakeAccountAvailable(
+        IdentityManagerFactory::GetForProfile(profile_.get()),
         builder.Build(base::SysNSStringToUTF8(identity.userEmail)));
+  }
+
+  void SignInAndSetCapability(bool capability) {
+    AccountInfo account_info = SignInPrimaryAccount();
 
     AccountCapabilitiesTestMutator mutator(&account_info);
     mutator.set_can_use_model_execution_features(capability);
     mutator.set_can_use_gemini_in_chrome(capability);
 
-    signin::UpdateAccountInfoForAccount(identity_manager, account_info);
+    signin::UpdateAccountInfoForAccount(
+        IdentityManagerFactory::GetForProfile(profile_.get()), account_info);
   }
 
   void SetLocationEligible(bool eligible) {
@@ -220,19 +329,34 @@ class ToolbarButtonsMediatorTest : public PlatformTest {
                           : base::i18n::GetKnownLanguageTag("fr-FR"));
   }
 
-  // Returns the tab grid menu that `mediator` gives a new consumer when it is
-  // added.
+  // Returns the tab grid menu that `mediator` gives its tab grid menu
+  // consumer when a consumer is added.
   UIMenu* TabGridMenuOnActivation(ToolbarButtonsMediator* mediator) {
-    id consumer = OCMProtocolMock(@protocol(ToolbarButtonsConsumer));
+    id tab_grid_menu_consumer =
+        OCMProtocolMock(@protocol(ToolbarTabGridMenuConsumer));
+    mediator.tabGridMenuConsumer = tab_grid_menu_consumer;
     __block UIMenu* captured_menu = nil;
-    OCMExpect([consumer setMenu:[OCMArg checkWithBlock:^BOOL(id obj) {
-                          captured_menu = obj;
-                          return YES;
-                        }]
-                  forButtonType:ToolbarButtonTypeTabGrid]);
-    [mediator addConsumer:consumer];
-    EXPECT_OCMOCK_VERIFY(consumer);
+    OCMExpect([tab_grid_menu_consumer
+        setTabGridMenu:[OCMArg checkWithBlock:^BOOL(id obj) {
+          captured_menu = obj;
+          return YES;
+        }]]);
+    [mediator addConsumer:OCMProtocolMock(@protocol(ToolbarButtonsConsumer))];
+    EXPECT_OCMOCK_VERIFY(tab_grid_menu_consumer);
     return captured_menu;
+  }
+
+  // Inserts and activates a new web state showing the NTP, with the Start
+  // Surface if `start_surface`.
+  void InsertActiveNTPWebState(bool start_surface) {
+    std::unique_ptr<web::FakeWebState> web_state = CreateWebState();
+    web_state->SetVisibleURL(GURL("chrome://newtab"));
+    NewTabPageTabHelper::CreateForWebState(web_state.get());
+    NewTabPageTabHelper::FromWebState(web_state.get())
+        ->SetShowStartSurface(start_surface);
+    browser_->GetWebStateList()->InsertWebState(
+        std::move(web_state),
+        WebStateList::InsertionParams::AtIndex(0).Activate());
   }
 
   web::WebTaskEnvironment task_environment_;
@@ -247,6 +371,7 @@ class ToolbarButtonsMediatorTest : public PlatformTest {
   id page_side_swipe_handler_;
   id browser_coordinator_handler_;
   raw_ptr<AuthenticationService> auth_service_;
+  raw_ptr<FakeGeminiService> fake_gemini_service_;
   raw_ptr<GeminiBrowserAgent> gemini_browser_agent_;
   raw_ptr<web::FakeNavigationManager> fake_navigation_manager_;
 };
@@ -302,10 +427,7 @@ TEST_F(ToolbarButtonsMediatorTest, TestWebStateSelectionUpdatesConsumer) {
   OCMExpect([consumer_ setCanGoBack:YES]);
   OCMExpect([consumer_ setCanGoForward:NO animated:NO]);
   OCMExpect([consumer_ setShareEnabled:YES]);
-  OCMExpect([consumer_ setNTPVisible:NO
-                      isStartSurface:NO
-                           isLoading:NO
-                     loadingProgress:0.0]);
+  OCMExpect([consumer_ setNTPVisible:NO isLoading:NO loadingProgress:0.0]);
   InsertActiveWebState();
   EXPECT_OCMOCK_VERIFY(consumer_);
 }
@@ -330,35 +452,15 @@ TEST_F(ToolbarButtonsMediatorTest, TestShareEnabledForChromeURLs) {
   EXPECT_OCMOCK_VERIFY(consumer_);
 }
 
-// Tests that selecting a NTP web state updates the consumer with NTP visible
-// and isStartSurface status.
+// Tests that selecting a NTP web state updates the consumer with NTP visible.
 TEST_F(ToolbarButtonsMediatorTest, TestWebStateSelectionNTPUpdatesConsumer) {
   std::unique_ptr<web::FakeWebState> web_state = CreateWebState();
   web_state->SetVisibleURL(GURL("chrome://newtab"));
   NewTabPageTabHelper::CreateForWebState(web_state.get());
-  NewTabPageTabHelper::FromWebState(web_state.get())
-      ->SetShowStartSurface(false);
-  OCMExpect([consumer_ setNTPVisible:YES
-                      isStartSurface:NO
-                           isLoading:NO
-                     loadingProgress:0.0]);
+  OCMExpect([consumer_ setNTPVisible:YES isLoading:NO loadingProgress:0.0]);
   browser_->GetWebStateList()->InsertWebState(
       std::move(web_state),
       WebStateList::InsertionParams::AtIndex(0).Activate());
-  EXPECT_OCMOCK_VERIFY(consumer_);
-
-  std::unique_ptr<web::FakeWebState> start_web_state = CreateWebState();
-  start_web_state->SetVisibleURL(GURL("chrome://newtab"));
-  NewTabPageTabHelper::CreateForWebState(start_web_state.get());
-  NewTabPageTabHelper::FromWebState(start_web_state.get())
-      ->SetShowStartSurface(true);
-  OCMExpect([consumer_ setNTPVisible:YES
-                      isStartSurface:YES
-                           isLoading:NO
-                     loadingProgress:0.0]);
-  browser_->GetWebStateList()->InsertWebState(
-      std::move(start_web_state),
-      WebStateList::InsertionParams::AtIndex(1).Activate());
   EXPECT_OCMOCK_VERIFY(consumer_);
 }
 
@@ -370,17 +472,11 @@ TEST_F(ToolbarButtonsMediatorTest, TestWebStateUpdates) {
       std::move(web_state),
       WebStateList::InsertionParams::AtIndex(0).Activate());
 
-  OCMExpect([consumer_ setNTPVisible:NO
-                      isStartSurface:NO
-                           isLoading:YES
-                     loadingProgress:0.0]);
+  OCMExpect([consumer_ setNTPVisible:NO isLoading:YES loadingProgress:0.0]);
   fake_web_state->SetLoading(true);
   EXPECT_OCMOCK_VERIFY(consumer_);
 
-  OCMExpect([consumer_ setNTPVisible:NO
-                      isStartSurface:NO
-                           isLoading:NO
-                     loadingProgress:0.0]);
+  OCMExpect([consumer_ setNTPVisible:NO isLoading:NO loadingProgress:0.0]);
   fake_web_state->SetLoading(false);
   EXPECT_OCMOCK_VERIFY(consumer_);
 
@@ -416,7 +512,7 @@ TEST_F(ToolbarButtonsMediatorTest, TestDeactivatedConsumerGetsNoUpdates) {
   OCMReject([consumer_ setCanGoBack:OCMOCK_ANY]);
   OCMReject([consumer_ setShareEnabled:OCMOCK_ANY]);
   OCMReject([consumer_ setMenu:[OCMArg any]
-                 forButtonType:ToolbarButtonTypeTabGrid]);
+                 forButtonType:ToolbarButtonTypeBack]);
   InsertActiveWebState();
   EXPECT_OCMOCK_VERIFY(consumer_);
 }
@@ -430,12 +526,12 @@ TEST_F(ToolbarButtonsMediatorTest, TestActivationSyncsConsumer) {
   OCMExpect([consumer setCanGoBack:YES]);
   OCMExpect([consumer setCanGoForward:NO animated:NO]);
   OCMExpect([consumer setShareEnabled:YES]);
-  OCMExpect([consumer setNTPVisible:NO
-                     isStartSurface:NO
-                          isLoading:NO
-                    loadingProgress:0.0]);
+  OCMExpect([consumer setNewTabEnabled:YES]);
+  OCMExpect([consumer setNTPVisible:NO isLoading:NO loadingProgress:0.0]);
   OCMExpect([consumer setMenu:[OCMArg any]
-                forButtonType:ToolbarButtonTypeTabGrid]);
+                forButtonType:ToolbarButtonTypeBack]);
+  OCMExpect([consumer setMenu:[OCMArg isNotNil]
+                forButtonType:ToolbarButtonTypeNewTab]);
   OCMExpect([consumer updateTabCount:1]);
   OCMExpect([consumer setInTabGroup:NO]);
   [mediator_ addConsumer:consumer];
@@ -459,18 +555,22 @@ TEST_F(ToolbarButtonsMediatorTest, TestRemoveAndAddBackConsumer) {
   [mediator_ removeConsumer:consumer_];
   OCMExpect([consumer_ setCanGoBack:YES]);
   OCMExpect([consumer_ setMenu:[OCMArg any]
-                 forButtonType:ToolbarButtonTypeTabGrid]);
+                 forButtonType:ToolbarButtonTypeBack]);
   [mediator_ addConsumer:consumer_];
   EXPECT_OCMOCK_VERIFY(consumer_);
 }
 
 // Tests that `-updateConsumer:withWebState:animated:` only updates the given
 // consumer, so that snapshotting a toolbar with another WebState doesn't update
-// the other active consumers.
+// the other active consumers or the tab grid menu.
 TEST_F(ToolbarButtonsMediatorTest, TestUpdateConsumerOnlyUpdatesThatConsumer) {
   InsertActiveWebState();
   id other_consumer = OCMProtocolMock(@protocol(ToolbarButtonsConsumer));
   [mediator_ addConsumer:other_consumer];
+  id tab_grid_menu_consumer =
+      OCMProtocolMock(@protocol(ToolbarTabGridMenuConsumer));
+  mediator_.tabGridMenuConsumer = tab_grid_menu_consumer;
+  OCMReject([tab_grid_menu_consumer setTabGridMenu:[OCMArg any]]);
 
   auto snapshot_web_state = std::make_unique<web::FakeWebState>();
   snapshot_web_state->SetVisibleURL(GURL("chrome://version"));
@@ -481,16 +581,17 @@ TEST_F(ToolbarButtonsMediatorTest, TestUpdateConsumerOnlyUpdatesThatConsumer) {
   OCMExpect([consumer_ setCanGoBack:NO]);
   OCMExpect([consumer_ setShareEnabled:NO]);
   OCMExpect([consumer_ setMenu:[OCMArg any]
-                 forButtonType:ToolbarButtonTypeTabGrid]);
+                 forButtonType:ToolbarButtonTypeBack]);
   OCMReject([other_consumer setCanGoBack:OCMOCK_ANY]);
   OCMReject([other_consumer setShareEnabled:OCMOCK_ANY]);
   OCMReject([other_consumer setMenu:[OCMArg any]
-                      forButtonType:ToolbarButtonTypeTabGrid]);
+                      forButtonType:ToolbarButtonTypeBack]);
   [mediator_ updateConsumer:consumer_
                withWebState:snapshot_web_state.get()
                    animated:NO];
   EXPECT_OCMOCK_VERIFY(consumer_);
   EXPECT_OCMOCK_VERIFY(other_consumer);
+  EXPECT_OCMOCK_VERIFY(tab_grid_menu_consumer);
 }
 
 // Tests that `-updateConsumer:withWebState:animated:` does nothing for a
@@ -502,7 +603,7 @@ TEST_F(ToolbarButtonsMediatorTest, TestUpdateConsumerIgnoresInactiveConsumer) {
   OCMReject([consumer_ setCanGoBack:OCMOCK_ANY]);
   OCMReject([consumer_ setShareEnabled:OCMOCK_ANY]);
   OCMReject([consumer_ setMenu:[OCMArg any]
-                 forButtonType:ToolbarButtonTypeTabGrid]);
+                 forButtonType:ToolbarButtonTypeBack]);
   [mediator_ updateConsumer:consumer_
                withWebState:browser_->GetWebStateList()->GetActiveWebState()
                    animated:NO];
@@ -520,12 +621,12 @@ TEST_F(ToolbarButtonsMediatorTest, TestMenusBuiltOnceForAllConsumers) {
                          menu = obj;
                          return YES;
                        }]
-                 forButtonType:ToolbarButtonTypeTabGrid]);
+                 forButtonType:ToolbarButtonTypeBack]);
   OCMExpect([other_consumer setMenu:[OCMArg checkWithBlock:^BOOL(id obj) {
                               other_menu = obj;
                               return YES;
                             }]
-                      forButtonType:ToolbarButtonTypeTabGrid]);
+                      forButtonType:ToolbarButtonTypeBack]);
   InsertActiveWebState();
   EXPECT_OCMOCK_VERIFY(consumer_);
   EXPECT_OCMOCK_VERIFY(other_consumer);
@@ -566,11 +667,12 @@ TEST_F(ToolbarButtonsMediatorTest, TestMutatorGoForward) {
       2, fake_web_state->GetNavigationManager()->GetLastCommittedItemIndex());
 }
 
-// Tests that back and forward buttons are disabled on the consumer and mutator
-// and history-menu navigations are blocked while the active tab is
-// `kActorControlled`, then restored when returning to `kInactive`.
+// Tests that back, forward, reload, and stop buttons are disabled on the
+// consumer and mutator and history-menu navigations are blocked while the
+// active tab is `kActorControlled`, then re-enabled in `kUserControlled` and
+// restored when returning to `kInactive`.
 TEST_F(ToolbarButtonsMediatorTest,
-       TestBackForwardDisabledAndBlockedWhenActorControlled) {
+       TestNavigationReloadStopDisabledAndBlockedWhenActorControlled) {
   constexpr char kTestURL0[] = "https://example.com/0";
   constexpr char kTestURL1[] = "https://example.com/1";
   constexpr char kTestURL2[] = "https://example.com/2";
@@ -599,6 +701,8 @@ TEST_F(ToolbarButtonsMediatorTest,
 
   OCMExpect([consumer_ setCanGoBack:YES]);
   OCMExpect([consumer_ setCanGoForward:YES animated:NO]);
+  OCMExpect([consumer_ setCanReload:YES]);
+  OCMExpect([consumer_ setCanStop:YES]);
   browser_->GetWebStateList()->InsertWebState(
       std::move(web_state),
       WebStateList::InsertionParams::AtIndex(0).Activate());
@@ -606,6 +710,8 @@ TEST_F(ToolbarButtonsMediatorTest,
 
   OCMExpect([consumer_ setCanGoBack:NO]);
   OCMExpect([consumer_ setCanGoForward:NO animated:NO]);
+  OCMExpect([consumer_ setCanReload:NO]);
+  OCMExpect([consumer_ setCanStop:NO]);
   actor_tab_helper->SetControlState(actor::ActorControlState::kActorControlled);
   EXPECT_OCMOCK_VERIFY(consumer_);
 
@@ -619,8 +725,33 @@ TEST_F(ToolbarButtonsMediatorTest,
   EXPECT_EQ(kNoNavigatedIndex, raw_nav_manager->last_navigated_index());
   EXPECT_EQ(kMiddleIndex, raw_nav_manager->GetLastCommittedItemIndex());
 
+  web::FakeWebState* active_web_state = static_cast<web::FakeWebState*>(
+      browser_->GetWebStateList()->GetActiveWebState());
+  [mediator_ reload];
+  EXPECT_FALSE(raw_nav_manager->ReloadWasCalled());
+  [mediator_ stop];
+  EXPECT_FALSE(active_web_state->was_stopped());
+
+  // Pausing (`kUserControlled`) re-enables the navigation, reload, and stop
+  // buttons on the consumer.
   OCMExpect([consumer_ setCanGoBack:YES]);
   OCMExpect([consumer_ setCanGoForward:YES animated:NO]);
+  OCMExpect([consumer_ setCanReload:YES]);
+  OCMExpect([consumer_ setCanStop:YES]);
+  actor_tab_helper->SetControlState(actor::ActorControlState::kUserControlled);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setCanGoBack:NO]);
+  OCMExpect([consumer_ setCanGoForward:NO animated:NO]);
+  OCMExpect([consumer_ setCanReload:NO]);
+  OCMExpect([consumer_ setCanStop:NO]);
+  actor_tab_helper->SetControlState(actor::ActorControlState::kActorControlled);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setCanGoBack:YES]);
+  OCMExpect([consumer_ setCanGoForward:YES animated:NO]);
+  OCMExpect([consumer_ setCanReload:YES]);
+  OCMExpect([consumer_ setCanStop:YES]);
   actor_tab_helper->SetControlState(actor::ActorControlState::kInactive);
   EXPECT_OCMOCK_VERIFY(consumer_);
 
@@ -630,6 +761,11 @@ TEST_F(ToolbarButtonsMediatorTest,
   [mediator_ navigateToPageForItem:target_item];
   EXPECT_EQ(kLastIndex, raw_nav_manager->last_navigated_index());
   EXPECT_EQ(kLastIndex, raw_nav_manager->GetLastCommittedItemIndex());
+
+  [mediator_ reload];
+  EXPECT_TRUE(raw_nav_manager->ReloadWasCalled());
+  [mediator_ stop];
+  EXPECT_TRUE(active_web_state->was_stopped());
 }
 
 // Tests that actor control state changes don't update inactive consumers.
@@ -646,6 +782,8 @@ TEST_F(ToolbarButtonsMediatorTest, TestActorControlDoesNotUpdateInactive) {
   OCMReject([consumer_ setActorControlled:OCMOCK_ANY]);
   OCMReject([consumer_ setCanGoBack:OCMOCK_ANY]);
   OCMReject([consumer_ setCanGoForward:OCMOCK_ANY animated:OCMOCK_ANY]);
+  OCMReject([consumer_ setCanReload:OCMOCK_ANY]);
+  OCMReject([consumer_ setCanStop:OCMOCK_ANY]);
   actor_tab_helper->SetControlState(actor::ActorControlState::kActorControlled);
   EXPECT_OCMOCK_VERIFY(consumer_);
 }
@@ -719,16 +857,136 @@ TEST_F(ToolbarButtonsMediatorTest, TestRecordUserActionsForToolsMenuTapped) {
       std::move(web_state),
       WebStateList::InsertionParams::AtIndex(0).Activate());
 
-  [mediator_ recordUserActionsForToolsMenuTapped];
+  [mediator_ recordUserActionsForButtonTapped:ToolbarButtonTypeTools];
   EXPECT_EQ(1, user_action_tester.GetActionCount("MobileToolbarShowMenu"));
   EXPECT_EQ(0, user_action_tester.GetActionCount("MobileToolbarShowMenuOnNTP"));
   EXPECT_EQ(0, user_action_tester.GetActionCount(
                    "MobileToolbarShowMenuFromReaderMode"));
 
   fake_web_state->SetVisibleURL(GURL("chrome://newtab"));
-  [mediator_ recordUserActionsForToolsMenuTapped];
+  [mediator_ recordUserActionsForButtonTapped:ToolbarButtonTypeTools];
   EXPECT_EQ(2, user_action_tester.GetActionCount("MobileToolbarShowMenu"));
   EXPECT_EQ(1, user_action_tester.GetActionCount("MobileToolbarShowMenuOnNTP"));
+}
+
+// Tests that the tab grid menu goes to the tab grid menu consumer, and not to
+// the consumers.
+TEST_F(ToolbarButtonsMediatorTest, TestTabGridMenuGivenToTabGridMenuConsumer) {
+  id tab_grid_menu_consumer =
+      OCMProtocolMock(@protocol(ToolbarTabGridMenuConsumer));
+  mediator_.tabGridMenuConsumer = tab_grid_menu_consumer;
+  id other_consumer = OCMProtocolMock(@protocol(ToolbarButtonsConsumer));
+  [mediator_ addConsumer:other_consumer];
+
+  OCMExpect([tab_grid_menu_consumer setTabGridMenu:[OCMArg isNotNil]]);
+  OCMReject([consumer_ setMenu:[OCMArg any]
+                 forButtonType:ToolbarButtonTypeTabGrid]);
+  OCMReject([other_consumer setMenu:[OCMArg any]
+                      forButtonType:ToolbarButtonTypeTabGrid]);
+  InsertActiveWebState();
+  EXPECT_OCMOCK_VERIFY(tab_grid_menu_consumer);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+  EXPECT_OCMOCK_VERIFY(other_consumer);
+}
+
+// Tests that the tab grid menu isn't built without active consumers.
+TEST_F(ToolbarButtonsMediatorTest, TestNoTabGridMenuWithoutActiveConsumers) {
+  id tab_grid_menu_consumer =
+      OCMProtocolMock(@protocol(ToolbarTabGridMenuConsumer));
+  mediator_.tabGridMenuConsumer = tab_grid_menu_consumer;
+  [mediator_ removeConsumer:consumer_];
+
+  OCMReject([tab_grid_menu_consumer setTabGridMenu:[OCMArg any]]);
+  InsertActiveWebState();
+  EXPECT_OCMOCK_VERIFY(tab_grid_menu_consumer);
+}
+
+// Tests that the button taps record their user actions, without the NTP
+// variants off the NTP.
+TEST_F(ToolbarButtonsMediatorTest, TestRecordUserActionsForButtonTapped) {
+  base::UserActionTester user_action_tester;
+  base::HistogramTester histogram_tester;
+  InsertActiveWebState();
+
+  for (const auto& button : kButtonUserActions) {
+    [mediator_ recordUserActionsForButtonTapped:button.type];
+    EXPECT_EQ(1, user_action_tester.GetActionCount(button.action))
+        << button.action;
+    EXPECT_EQ(0, user_action_tester.GetActionCount(button.action_on_ntp))
+        << button.action_on_ntp;
+  }
+  histogram_tester.ExpectTotalCount("IOS.Home.Click", 0);
+}
+
+// Tests that the button taps record their NTP variants on the NTP, and that the
+// tab grid button records the home action, on the NTP and the Start Surface.
+TEST_F(ToolbarButtonsMediatorTest, TestRecordUserActionsForButtonTappedOnNTP) {
+  base::UserActionTester user_action_tester;
+  base::HistogramTester histogram_tester;
+  InsertActiveNTPWebState(/*start_surface=*/false);
+
+  for (const auto& button : kButtonUserActions) {
+    [mediator_ recordUserActionsForButtonTapped:button.type];
+    EXPECT_EQ(1, user_action_tester.GetActionCount(button.action))
+        << button.action;
+    EXPECT_EQ(1, user_action_tester.GetActionCount(button.action_on_ntp))
+        << button.action_on_ntp;
+  }
+  histogram_tester.ExpectUniqueSample("IOS.NTP.Click",
+                                      IOSHomeActionType::kTabSwitcher, 1);
+  histogram_tester.ExpectTotalCount("IOS.Start.Click", 0);
+
+  InsertActiveNTPWebState(/*start_surface=*/true);
+  [mediator_ recordUserActionsForButtonTapped:ToolbarButtonTypeTabGrid];
+  histogram_tester.ExpectUniqueSample("IOS.Start.Click",
+                                      IOSHomeActionType::kTabSwitcher, 1);
+  histogram_tester.ExpectUniqueSample("IOS.Home.Click",
+                                      IOSHomeActionType::kTabSwitcher, 2);
+}
+
+// Tests that the new tab button tap records its user actions, with the NTP and
+// incognito variants.
+TEST_F(ToolbarButtonsMediatorTest, TestRecordUserActionsForNewTabButtonTapped) {
+  base::UserActionTester user_action_tester;
+  InsertActiveWebState();
+  [mediator_ recordUserActionsForButtonTapped:ToolbarButtonTypeNewTab];
+  EXPECT_EQ(1,
+            user_action_tester.GetActionCount("MobileToolbarNewTabShortcut"));
+  EXPECT_EQ(1, user_action_tester.GetActionCount("MobileTabNewTab"));
+  EXPECT_EQ(
+      0, user_action_tester.GetActionCount("MobileToolbarNewTabShortcutOnNTP"));
+
+  InsertActiveNTPWebState(/*start_surface=*/false);
+  [mediator_ recordUserActionsForButtonTapped:ToolbarButtonTypeNewTab];
+  EXPECT_EQ(2,
+            user_action_tester.GetActionCount("MobileToolbarNewTabShortcut"));
+  EXPECT_EQ(
+      1, user_action_tester.GetActionCount("MobileToolbarNewTabShortcutOnNTP"));
+
+  // The incognito variant, on a page other than the NTP.
+  InsertActiveWebState();
+  ToolbarButtonsMediator* incognito_mediator =
+      CreateMediator(/*incognito=*/YES);
+  [incognito_mediator recordUserActionsForButtonTapped:ToolbarButtonTypeNewTab];
+  [incognito_mediator disconnect];
+  EXPECT_EQ(1, user_action_tester.GetActionCount(
+                   "MobileToolbarNewIncognitoTabShortcut"));
+  EXPECT_EQ(2,
+            user_action_tester.GetActionCount("MobileToolbarNewTabShortcut"));
+  EXPECT_EQ(
+      1, user_action_tester.GetActionCount("MobileToolbarNewTabShortcutOnNTP"));
+  EXPECT_EQ(3, user_action_tester.GetActionCount("MobileTabNewTab"));
+}
+
+// Tests that the button taps record their user actions without an active
+// WebState, except the tools menu's.
+TEST_F(ToolbarButtonsMediatorTest,
+       TestRecordUserActionsForButtonTappedWithoutWebState) {
+  base::UserActionTester user_action_tester;
+  [mediator_ recordUserActionsForButtonTapped:ToolbarButtonTypeBack];
+  [mediator_ recordUserActionsForButtonTapped:ToolbarButtonTypeTools];
+  EXPECT_EQ(1, user_action_tester.GetActionCount("MobileToolbarBack"));
+  EXPECT_EQ(0, user_action_tester.GetActionCount("MobileToolbarShowMenu"));
 }
 
 // Tests that assistantButtonTapped: calls geminiHandler to start entry flow.
@@ -795,6 +1053,89 @@ TEST_F(ToolbarButtonsMediatorTest, TestTabGridMenu_IncognitoDisabled) {
   UIAction* close_tab_action = (UIAction*)menu.children[2];
   EXPECT_NSEQ(l10n_util::GetNSString(IDS_IOS_TOOLS_MENU_CLOSE_TAB),
               close_tab_action.title);
+}
+
+// Tests that the new tab button follows live changes of the incognito policy
+// without an active WebState, and that a consumer added then is synced with it.
+TEST_F(ToolbarButtonsMediatorTest,
+       TestNewTabEnabledFollowsPolicyWithoutWebState) {
+  OCMExpect([consumer_ setNewTabEnabled:NO]);
+  profile_->GetTestingPrefService()->SetManagedPref(
+      policy::policy_prefs::kIncognitoModeAvailability,
+      std::make_unique<base::Value>(
+          static_cast<int>(IncognitoModePrefs::kForced)));
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  id consumer = OCMProtocolMock(@protocol(ToolbarButtonsConsumer));
+  OCMExpect([consumer setNewTabEnabled:NO]);
+  [mediator_ addConsumer:consumer];
+  EXPECT_OCMOCK_VERIFY(consumer);
+
+  OCMExpect([consumer_ setNewTabEnabled:YES]);
+  profile_->GetTestingPrefService()->RemoveManagedPref(
+      policy::policy_prefs::kIncognitoModeAvailability);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
+// Tests that the new tab button follows live changes of the incognito policy
+// with an active WebState, and that navigations don't update it.
+TEST_F(ToolbarButtonsMediatorTest, TestNewTabEnabledFollowsPolicyWithWebState) {
+  InsertActiveWebState();
+
+  OCMExpect([consumer_ setNewTabEnabled:NO]);
+  profile_->GetTestingPrefService()->SetManagedPref(
+      policy::policy_prefs::kIncognitoModeAvailability,
+      std::make_unique<base::Value>(
+          static_cast<int>(IncognitoModePrefs::kForced)));
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setNewTabEnabled:YES]);
+  profile_->GetTestingPrefService()->RemoveManagedPref(
+      policy::policy_prefs::kIncognitoModeAvailability);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMReject([consumer_ setNewTabEnabled:NO]).ignoringNonObjectArgs();
+  OCMReject([consumer_ setMenu:[OCMArg any]
+                 forButtonType:ToolbarButtonTypeNewTab]);
+  InsertActiveWebState();
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
+// Tests that the incognito new tab button follows live changes of the incognito
+// policy, which only disables it when incognito mode is disabled.
+TEST_F(ToolbarButtonsMediatorTest, TestIncognitoNewTabFollowsPolicy) {
+  ToolbarButtonsMediator* incognito_mediator =
+      CreateMediator(/*incognito=*/YES);
+  id consumer = OCMProtocolMock(@protocol(ToolbarButtonsConsumer));
+  OCMExpect([consumer setNewTabEnabled:YES]);
+  [incognito_mediator addConsumer:consumer];
+  EXPECT_OCMOCK_VERIFY(consumer);
+
+  OCMExpect([consumer setNewTabEnabled:NO]);
+  profile_->GetTestingPrefService()->SetManagedPref(
+      policy::policy_prefs::kIncognitoModeAvailability,
+      std::make_unique<base::Value>(
+          static_cast<int>(IncognitoModePrefs::kDisabled)));
+  EXPECT_OCMOCK_VERIFY(consumer);
+
+  OCMExpect([consumer setNewTabEnabled:YES]);
+  profile_->GetTestingPrefService()->SetManagedPref(
+      policy::policy_prefs::kIncognitoModeAvailability,
+      std::make_unique<base::Value>(
+          static_cast<int>(IncognitoModePrefs::kForced)));
+  EXPECT_OCMOCK_VERIFY(consumer);
+  [incognito_mediator disconnect];
+}
+
+// Tests that the regular new tab button stays enabled when incognito mode is
+// disabled by policy.
+TEST_F(ToolbarButtonsMediatorTest, TestNewTabEnabledWhenIncognitoDisabled) {
+  OCMExpect([consumer_ setNewTabEnabled:YES]);
+  profile_->GetTestingPrefService()->SetManagedPref(
+      policy::policy_prefs::kIncognitoModeAvailability,
+      std::make_unique<base::Value>(
+          static_cast<int>(IncognitoModePrefs::kDisabled)));
+  EXPECT_OCMOCK_VERIFY(consumer_);
 }
 
 // Tests that the TabGrid button menu contains "Close Tab", "New Tab", and "New
@@ -915,5 +1256,249 @@ TEST_F(ToolbarButtonsMediatorTest, TestAssistantButtonVisibleInIncognito) {
 
   OCMExpect([consumer_ setAssistantButtonVisible:YES enabled:YES]);
   [mediator_ geminiAvailabilityChanged:YES];
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
+// Tests that the new tab button's menu, once shown, has the search actions at
+// its top level, with the search for the copied text, rather than a single
+// untitled submenu holding them.
+TEST_F(ToolbarButtonsMediatorTest, TestNewTabMenuShowsActionsAtTopLevel) {
+  auto clipboard = std::make_unique<FakeClipboardRecentContent>();
+  clipboard->SetClipboardText(u"copied text", base::Seconds(1));
+  ClipboardRecentContent::SetInstance(std::move(clipboard));
+  DeferredMenuProvider provider = nil;
+  ToolbarButtonsMediator* mediator =
+      CreateMediatorWithNewTabMenuProvider(&provider);
+  NSArray<UIMenuElement*>* shown_elements = ShowMenu(provider);
+  [mediator disconnect];
+  ClipboardRecentContent::SetInstance(nullptr);
+
+  // The search for the copied text, then an inline section with the new
+  // search, incognito search, voice search and camera search actions.
+  ASSERT_EQ(2u, shown_elements.count);
+  EXPECT_TRUE([shown_elements[0] isKindOfClass:[UIAction class]]);
+  UIMenu* section = base::apple::ObjCCast<UIMenu>(shown_elements[1]);
+  ASSERT_TRUE(section);
+  EXPECT_TRUE(section.options & UIMenuOptionsDisplayInline);
+  EXPECT_EQ(4u, section.children.count);
+  for (UIMenuElement* child in section.children) {
+    EXPECT_TRUE([child isKindOfClass:[UIAction class]]);
+  }
+}
+
+// Tests that without copied text, the new tab button's menu shows the search
+// actions themselves at its top level.
+TEST_F(ToolbarButtonsMediatorTest, TestNewTabMenuWithoutCopiedText) {
+  ClipboardRecentContent::SetInstance(
+      std::make_unique<FakeClipboardRecentContent>());
+  DeferredMenuProvider provider = nil;
+  ToolbarButtonsMediator* mediator =
+      CreateMediatorWithNewTabMenuProvider(&provider);
+  NSArray<UIMenuElement*>* shown_elements = ShowMenu(provider);
+  [mediator disconnect];
+  ClipboardRecentContent::SetInstance(nullptr);
+
+  ASSERT_EQ(4u, shown_elements.count);
+  for (UIMenuElement* element in shown_elements) {
+    EXPECT_TRUE([element isKindOfClass:[UIAction class]]);
+  }
+}
+
+// Tests that the new tab button's menu shows no items once its mediator is
+// disconnected, which releases the menu factory.
+TEST_F(ToolbarButtonsMediatorTest, TestNewTabMenuEmptyAfterDisconnect) {
+  DeferredMenuProvider provider = nil;
+  ToolbarButtonsMediator* mediator =
+      CreateMediatorWithNewTabMenuProvider(&provider);
+  [mediator disconnect];
+  NSArray<UIMenuElement*>* shown_elements = ShowMenu(provider);
+  ASSERT_TRUE(shown_elements);
+  EXPECT_EQ(0u, shown_elements.count);
+}
+
+// Tests that a consumer gets the new tab button's menu, built when it shows,
+// when the consumer is added.
+TEST_F(ToolbarButtonsMediatorTest, TestAddedConsumerGetsNewTabMenu) {
+  id consumer = OCMProtocolMock(@protocol(ToolbarButtonsConsumer));
+  OCMExpect([consumer setMenu:[OCMArg checkWithBlock:^BOOL(UIMenu* menu) {
+                        return menu.children.count == 1 &&
+                               [menu.children[0]
+                                   isKindOfClass:[UIDeferredMenuElement class]];
+                      }]
+                forButtonType:ToolbarButtonTypeNewTab]);
+  [mediator_ addConsumer:consumer];
+  EXPECT_OCMOCK_VERIFY(consumer);
+}
+
+// Tests that a consumer added after the mediator is disconnected gets nothing.
+TEST_F(ToolbarButtonsMediatorTest,
+       TestConsumerAddedAfterDisconnectGetsNothing) {
+  [mediator_ disconnect];
+  id consumer = OCMProtocolMock(@protocol(ToolbarButtonsConsumer));
+  OCMReject([consumer setMenu:[OCMArg any]
+                forButtonType:ToolbarButtonTypeNewTab]);
+  OCMReject([consumer setNewTabEnabled:NO]).ignoringNonObjectArgs();
+  OCMReject([consumer updateTabCount:0]).ignoringNonObjectArgs();
+  [mediator_ addConsumer:consumer];
+  EXPECT_OCMOCK_VERIFY(consumer);
+}
+
+// Tests that opening a new tab opens a regular tab, animated from the given
+// point.
+TEST_F(ToolbarButtonsMediatorTest, TestOpenNewTabFromPoint) {
+  mediator_.sceneHandler = scene_handler_;
+  OCMExpect([scene_handler_
+      openURLInNewTab:[OCMArg checkWithBlock:^BOOL(OpenNewTabCommand* command) {
+        return !command.inIncognito &&
+               CGPointEqualToPoint(command.originPoint, CGPointMake(12, 34));
+      }]]);
+  [mediator_ openNewTabFromPoint:CGPointMake(12, 34)];
+  EXPECT_OCMOCK_VERIFY(scene_handler_);
+}
+
+// Tests that opening a new tab in an incognito browser opens an incognito tab.
+TEST_F(ToolbarButtonsMediatorTest, TestOpenNewTabFromPointInIncognito) {
+  ToolbarButtonsMediator* incognito_mediator =
+      CreateMediator(/*incognito=*/YES);
+  incognito_mediator.sceneHandler = scene_handler_;
+  OCMExpect([scene_handler_
+      openURLInNewTab:[OCMArg checkWithBlock:^BOOL(OpenNewTabCommand* command) {
+        return command.inIncognito;
+      }]]);
+  [incognito_mediator openNewTabFromPoint:CGPointZero];
+  EXPECT_OCMOCK_VERIFY(scene_handler_);
+  [incognito_mediator disconnect];
+}
+
+// Tests that the assistant button is hidden once the pending workspace policy
+// check resolves as disabled.
+TEST_F(ToolbarButtonsMediatorTest,
+       TestAssistantButtonHiddenWhenWorkspacePolicyResolvesDisabled) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures({kPageActionMenu}, {});
+  InsertActiveWebState();
+  SignInAndSetCapability(true);
+  fake_gemini_service_->SetWorkspacePolicyCheckPending(true);
+
+  OCMExpect([consumer_ setAssistantButtonVisible:YES enabled:YES]);
+  [mediator_ geminiAvailabilityChanged:YES];
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setAssistantButtonVisible:NO enabled:NO]);
+  gemini::IneligibilityReasons reasons;
+  reasons.workspace = true;
+  fake_gemini_service_->SetIneligibilityReasons(reasons);
+  fake_gemini_service_->SetWorkspacePolicyCheckPending(false);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
+// Tests that disabling browser sign-in by policy hides the assistant button
+// for a signed-out user.
+TEST_F(ToolbarButtonsMediatorTest,
+       TestAssistantButtonUpdatedOnAuthServiceStatusChanged) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures({kPageActionMenu}, {});
+  InsertActiveWebState();
+
+  OCMExpect([consumer_ setAssistantButtonVisible:YES enabled:YES]);
+  [mediator_ geminiAvailabilityChanged:YES];
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setAssistantButtonVisible:NO enabled:NO]);
+  TestingApplicationContext::GetGlobal()->GetLocalState()->SetInteger(
+      prefs::kBrowserSigninPolicy,
+      static_cast<int>(BrowserSigninMode::kDisabled));
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
+// Tests that signing in and out updates the assistant button.
+TEST_F(ToolbarButtonsMediatorTest,
+       TestAssistantButtonUpdatedOnPrimaryAccountChanged) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures({kPageActionMenu}, {});
+  InsertActiveWebState();
+  // An ineligible workspace hides the button only for signed-in users.
+  gemini::IneligibilityReasons reasons;
+  reasons.workspace = true;
+  fake_gemini_service_->SetIneligibilityReasons(reasons);
+
+  OCMExpect([consumer_ setAssistantButtonVisible:YES enabled:YES]);
+  [mediator_ geminiAvailabilityChanged:YES];
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setAssistantButtonVisible:NO enabled:NO]);
+  SignInPrimaryAccount();
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setAssistantButtonVisible:YES enabled:YES]);
+  signin::ClearPrimaryAccount(
+      IdentityManagerFactory::GetForProfile(profile_.get()));
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
+// Tests that the assistant button follows the primary identity entering and
+// leaving a persistent auth error (unverified identity), as reported through
+// Gemini eligibility changes.
+TEST_F(ToolbarButtonsMediatorTest,
+       TestAssistantButtonUpdatedOnUnverifiedIdentity) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures({kPageActionMenu}, {});
+  InsertActiveWebState();
+  gemini::IneligibilityReasons reasons;
+  reasons.workspace = true;
+  fake_gemini_service_->SetIneligibilityReasons(reasons);
+  AccountInfo account_info = SignInPrimaryAccount();
+  signin::IdentityManager* identity_manager =
+      IdentityManagerFactory::GetForProfile(profile_.get());
+
+  OCMExpect([consumer_ setAssistantButtonVisible:NO enabled:NO]);
+  [mediator_ geminiAvailabilityChanged:YES];
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  // In production, `GeminiServiceImpl` observes the auth error and notifies
+  // eligibility observers. `FakeGeminiService` does so when its ineligibility
+  // reasons change.
+  OCMExpect([consumer_ setAssistantButtonVisible:YES enabled:YES]);
+  signin::UpdatePersistentErrorOfRefreshTokenForAccount(
+      identity_manager, account_info.GetAccountId(),
+      GoogleServiceAuthError::FromInvalidGaiaCredentialsReason(
+          GoogleServiceAuthError::InvalidGaiaCredentialsReason::
+              CREDENTIALS_REJECTED_BY_SERVER));
+  gemini::IneligibilityReasons error_reasons = reasons;
+  error_reasons.authentication = true;
+  fake_gemini_service_->SetIneligibilityReasons(error_reasons);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setAssistantButtonVisible:NO enabled:NO]);
+  signin::UpdatePersistentErrorOfRefreshTokenForAccount(
+      identity_manager, account_info.GetAccountId(),
+      GoogleServiceAuthError::AuthErrorNone());
+  fake_gemini_service_->SetIneligibilityReasons(reasons);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
+// Tests that the assistant button is updated when the network reconnects.
+TEST_F(ToolbarButtonsMediatorTest, TestAssistantButtonUpdatedOnNetworkChange) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures({kPageActionMenu}, {});
+  std::unique_ptr<net::test::MockNetworkChangeNotifier> mock_network =
+      net::test::MockNetworkChangeNotifier::Create();
+  mock_network->SetConnectionType(net::NetworkChangeNotifier::CONNECTION_NONE);
+  SignInAndSetCapability(true);
+  gemini::IneligibilityReasons reasons;
+  reasons.workspace = true;
+  fake_gemini_service_->SetIneligibilityReasons(reasons);
+  InsertActiveWebState();
+
+  // Offline, a restricted workspace falls back to showing the button.
+  OCMExpect([consumer_ setAssistantButtonVisible:YES enabled:YES]);
+  [mediator_ geminiAvailabilityChanged:YES];
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  // `SetConnectionTypeAndNotifyObservers` runs until idle, so the observer has
+  // been notified once it returns.
+  OCMExpect([consumer_ setAssistantButtonVisible:NO enabled:NO]);
+  mock_network->SetConnectionTypeAndNotifyObservers(
+      net::NetworkChangeNotifier::CONNECTION_WIFI);
   EXPECT_OCMOCK_VERIFY(consumer_);
 }

@@ -150,7 +150,6 @@
 <translation id="1543035591122163372">Войдите, чтобы получить доступ к паролям и другим данным с <ph name="DEVICE_TYPE" />.</translation>
 <translation id="1544084554881119930">Способы оплаты и адреса не будут шифроваться, а история браузера Chrome – синхронизироваться.
 Прочесть ваши зашифрованные данные сможет только тот, кто знает кодовую фразу. Она не отправляется компании Google и не хранится на ее серверах. Если вы забыли кодовую фразу или хотите изменить эти настройки, <ph name="BEGIN_LINK" />удалите данные Chrome из аккаунта<ph name="END_LINK" />.</translation>
-<translation id="1544826120773021464">Чтобы перейти к управлению аккаунтом Google, нажмите кнопку "Настройки аккаунта"</translation>
 <translation id="1549000191223877751">Перейти к другому окну</translation>
 <translation id="1553358976309200471">Обновить Chrome</translation>
 <translation id="1554352084785952638"><ph name="SEARCH_ENGINE" />: "<ph name="SEARCH_TERMS" />"</translation>
@@ -167,7 +166,6 @@
 <translation id="1600756129506222718">Вкладка "<ph name="TAB_TITLE" />" с доступом к экрану</translation>
 <translation id="1601378265092360672">К данным о работе в браузере относятся история браузера, файлы cookie и другие данные сайтов, кешированные изображения и файлы, а также открытые вкладки.</translation>
 <translation id="160275202205869636">Когда параметр включен, данные можно использовать и сохранять в аккаунте Google. В противном случае данные хранятся только на этом устройстве.</translation>
-<translation id="160403827062749147">Добро пожаловать в Google Chrome — самый безопасный браузер в мире</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Удалить 1 выбранный объект}one{Удалить # выбранный объект}few{Удалить # выбранных объекта}many{Удалить # выбранных объектов}other{Удалить # выбранного объекта}}</translation>
 <translation id="1639239467298939599">Загрузка…</translation>
 <translation id="1641113438599504367">Безопасный просмотр</translation>
@@ -212,6 +210,7 @@
 <translation id="1820408774134375111">Нижний экран входа в аккаунт</translation>
 <translation id="1824902652744048041">Нажмите "Удалить данные о работе в браузере".</translation>
 <translation id="1829244130665387512">Найти на странице</translation>
+<translation id="1831587114257679402">Безопасный браузер для уверенной работы в интернете</translation>
 <translation id="1832459821645506983">ОК</translation>
 <translation id="1845958458910716240">Чтобы защитить свои данные, разрешите Chrome отзывать разрешения у сайтов, которые вы давно не посещали</translation>
 <translation id="1851551847729706116">Демонстрация с другой вкладки: <ph name="TAB_NAME" /></translation>
@@ -283,6 +282,7 @@
 <translation id="2122601567107267586">Не удалось открыть приложение</translation>
 <translation id="2128579426409352593">Выбранная вместе с несколькими другими и закрепленная вкладка "<ph name="TAB_TITLE" />" с доступом к экрану</translation>
 <translation id="213279576345780926">Вкладка "<ph name="TAB_TITLE" />" закрыта.</translation>
+<translation id="2133857665503360653">Попробовать скачать файл "<ph name="FILE_NAME" />" ещё раз</translation>
 <translation id="2138283760993967204">Значок "Управление"</translation>
 <translation id="2138632817776076519">Выбранная вкладка "<ph name="TAB_TITLE" />", на которой ведется запись</translation>
 <translation id="2141396931810938595">На основе данных об использовании</translation>
@@ -450,6 +450,7 @@
 <translation id="2762000892062317888">только что</translation>
 <translation id="276378135349383280">Показывать Gemini на нижней панели инструментов</translation>
 <translation id="276969039800130567">Вы вошли как <ph name="USER_EMAIL_ADDRESS" />.</translation>
+<translation id="2770082596325051055">Приостановить скачивание файла "<ph name="FILE_NAME" />"</translation>
 <translation id="2777555524387840389">Осталось <ph name="SECONDS" /> сек.</translation>
 <translation id="2779651927720337254">ошибка</translation>
 <translation id="2781151931089541271">Осталась 1 сек.</translation>
@@ -791,6 +792,7 @@
 <translation id="4121654769234887259">Вам не нужно запоминать этот пароль. Он будет сохранен в Google Менеджере паролей для аккаунта <ph name="USERNAME" />.</translation>
 <translation id="4128312955780560730">Блокировка вкладок инкогнито</translation>
 <translation id="4132137475637520539">Разрешить присоединяться всем, у кого есть ссылка</translation>
+<translation id="4132969033912447558">Возобновить скачивание файла "<ph name="FILE_NAME" />"</translation>
 <translation id="4136632885151622181">Выбранная вместе с несколькими другими и закрепленная вкладка "<ph name="TAB_TITLE" />", на которой ведется запись</translation>
 <translation id="4137746084635924146">Текущий язык устройства</translation>
 <translation id="414128724510021958">Полная версия сайта запрашивается по умолчанию</translation>
@@ -866,7 +868,6 @@
 <translation id="4374192654218566997">\n\nВы также можете удалить эти данные с устройства.</translation>
 <translation id="4378154925671717803">Телефон</translation>
 <translation id="4380055775103003110">Если проблема не решится, попробуйте другие способы авторизации, чтобы продолжить работу на <ph name="SITE_ETLD_PLUS_ONE" />.</translation>
-<translation id="4381351546374507910">Войдите, чтобы получить доступ к закладкам, паролям и данным автозаполнения на всех своих устройствах.</translation>
 <translation id="4384468725000734951">Sogou используется как поисковая система по умолчанию</translation>
 <translation id="4387647248986092471">Настроить блокировку профиля для автомобиля</translation>
 <translation id="4387817230000841154">Открыть папку со скачанными файлами</translation>
@@ -981,7 +982,6 @@
 <translation id="4777866634702576038">Удалить группу вкладок?</translation>
 <translation id="4778653490315793244">Контент отсутствует</translation>
 <translation id="4782929588435725897">Поисковая система по умолчанию – <ph name="SEARCH_ENGINE" />.</translation>
-<translation id="4784349455504343791">Сайт <ph name="WEBSITE_ORIGIN" /> запрашивает разрешение на использование вашей личной информации из электронного кошелька.</translation>
 <translation id="4787736314074622408">Удалить файл "<ph name="ITEM_TITLE" />"?</translation>
 <translation id="4793679854893018356">Как Chrome обеспечивает безопасность</translation>
 <translation id="4794291718671962615"><ph name="URL" /> (<ph name="MEGABYTES" />)</translation>
@@ -1908,7 +1908,6 @@
 <translation id="8210770465353466621">Здесь будут ваши вкладки</translation>
 <translation id="8212799748012101103">Открыть поиск по вкладкам</translation>
 <translation id="8215740705341534369">Боковая панель</translation>
-<translation id="8218622182176210845">Управление аккаунтом</translation>
 <translation id="8221985041778490865">Удаление данных о работе в браузере</translation>
 <translation id="8223642481677794647">Меню карточки из ленты</translation>
 <translation id="82296173028782770">Изменить поисковый запрос: <ph name="SEARCH_QUERY" /></translation>
@@ -2039,6 +2038,7 @@
 <translation id="8676789164135894283">Подтверждение входа</translation>
 <translation id="867914734596684889">Показать или скрыть панель закладок</translation>
 <translation id="8683039184091909753">Изображение</translation>
+<translation id="8687103160920393343">Отменить скачивание файла "<ph name="FILE_NAME" />"</translation>
 <translation id="8688183792442786085">Выбранная вкладка "<ph name="TAB_TITLE" />"</translation>
 <translation id="8694622119922491927"><ph name="APP_NAME" /> запрашивает доступ к HID-устройствам для этого сайта. Этот параметр можно изменить позже в разделе "Настройки &gt; Приложения &gt; Специальный доступ".</translation>
 <translation id="8696297579102085705">Отправить на свое устройство</translation>
@@ -2087,6 +2087,7 @@
 <translation id="8865415417596392024">Данные Chrome в вашем аккаунте</translation>
 <translation id="886968456388055613">Фильтровать по просмотревшему пользователю</translation>
 <translation id="8872506776304248286">Открыть в приложении</translation>
+<translation id="8876112961028111440">Войдите, чтобы получить доступ к закладкам, паролям, данным автозаполнения и многому другому на всех своих устройствах.</translation>
 <translation id="8880275451109933094">Двухстраничный режим</translation>
 <translation id="8890668505403261809">Поиск по вкладкам инкогнито</translation>
 <translation id="8892234476517513962">Вы уже вошли в аккаунт</translation>
@@ -2167,7 +2168,6 @@
 <translation id="9153056436992761257">Выберите расположение.</translation>
 <translation id="9157212632995922070">Выберите аккаунт, который хотите использовать на сайте <ph name="SITE_ETLD_PLUS_ONE" />.</translation>
 <translation id="9158770349521403363">Поделиться без ссылки</translation>
-<translation id="9161172953291434881">Вы доверяете этому сайту?</translation>
 <translation id="916607977885256133">Картинка в картинке</translation>
 <translation id="9168847423516963845">Разместить адресную строку внизу</translation>
 <translation id="9169507124922466868">История переходов открыта наполовину</translation>

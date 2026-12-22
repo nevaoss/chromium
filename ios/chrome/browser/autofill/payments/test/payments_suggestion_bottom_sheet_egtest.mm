@@ -5,6 +5,8 @@
 #import <UIKit/UIKit.h>
 #import <XCTest/XCTest.h>
 
+#import "base/i18n/language_tag.h"
+#import "base/i18n/tag_converters.h"
 #import "base/strings/sys_string_conversions.h"
 #import "base/test/ios/wait_util.h"
 #import "base/time/time.h"
@@ -18,6 +20,7 @@
 #import "ios/chrome/browser/autofill/manual_fill/test/manual_fill_matchers.h"
 #import "ios/chrome/browser/autofill/model/features.h"
 #import "ios/chrome/browser/autofill/payments/coordinator/payments_suggestion_bottom_sheet_exit_reason.h"
+#import "ios/chrome/browser/autofill/payments/ui/credit_card_suggestion_bottom_sheet_constants.h"
 #import "ios/chrome/browser/autofill/test/autofill_app_interface.h"
 #import "ios/chrome/browser/autofill/ui_bundled/autofill_ui_constants.h"
 #import "ios/chrome/browser/device_reauth/test/reauthentication_app_interface.h"
@@ -63,7 +66,9 @@ id<GREYMatcher> KeyboardAccessoryCreditCardSuggestionChip() {
   autofill::CreditCard serverCard = autofill::test::GetMaskedServerCard();
 
   NSString* username = base::SysUTF16ToNSString(serverCard.GetInfo(
-      autofill::CREDIT_CARD_NAME_FULL, l10n_util::GetLocaleOverride()));
+      autofill::CREDIT_CARD_NAME_FULL,
+      base::i18n::GetLanguageTagFromString(l10n_util::GetLocaleOverride())
+          .value_or(base::i18n::GetKnownLanguageTag("und"))));
   if ([ChromeEarlGrey isIPadIdiom]) {
     // On iPad, the suggestion text is an attributed string containing the
     // obfuscated credit card on the 2nd line.
@@ -152,6 +157,19 @@ id<GREYMatcher> ContinueButton() {
 id<GREYMatcher> UseKeyboardButton() {
   return chrome_test_util::ButtonWithAccessibilityLabelId(
       IDS_IOS_PAYMENT_BOTTOM_SHEET_USE_KEYBOARD);
+}
+
+// Matcher for the payments bottom sheet.
+id<GREYMatcher> PaymentsBottomSheet() {
+  return grey_accessibilityID(
+      kCreditCardSuggestionBottomSheetAccessibilityIdentifier);
+}
+
+// Dismisses the payments bottom sheet by tapping outside of it.
+void DismissPaymentsBottomSheetByTappingOutside() {
+  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:PaymentsBottomSheet()];
+  [ChromeEarlGreyUI tapOutsideElementWithMatcher:PaymentsBottomSheet()];
+  [ChromeEarlGrey waitForUIElementToDisappearWithMatcher:PaymentsBottomSheet()];
 }
 
 // Matcher for the toolbar's done button.
@@ -246,7 +264,9 @@ void CheckAutofillSuggestionAcceptedIndexMetricsCount(
 
 // Verify credit card infos are filled.
 - (void)verifyCreditCardInfosHaveBeenFilled:(autofill::CreditCard)card {
-  std::string locale = l10n_util::GetLocaleOverride();
+  base::i18n::LanguageTag locale =
+      base::i18n::GetLanguageTagFromString(l10n_util::GetLocaleOverride())
+          .value_or(base::i18n::GetKnownLanguageTag("und"));
 
   // Credit card name.
   NSString* name = base::SysUTF16ToNSString(
@@ -627,8 +647,7 @@ void CheckAutofillSuggestionAcceptedIndexMetricsCount(
       performAction:chrome_test_util::TapWebElementWithId(kFormCardName)];
 
   // Dismiss the bottom sheet by tapping outside.
-  [[EarlGrey selectElementWithMatcher:grey_keyWindow()]
-      performAction:grey_tap()];
+  DismissPaymentsBottomSheetByTappingOutside();
 
   [ChromeEarlGrey waitForKeyboardToAppear];
 }
@@ -662,8 +681,7 @@ void CheckAutofillSuggestionAcceptedIndexMetricsCount(
       assertWithMatcher:grey_sufficientlyVisible()];
 
   // Dismiss the bottom sheet by tapping outside.
-  [[EarlGrey selectElementWithMatcher:grey_keyWindow()]
-      performAction:grey_tap()];
+  DismissPaymentsBottomSheetByTappingOutside();
 }
 
 // Tests that the payment sheet doesn't spam after filling from the KA on an

@@ -118,7 +118,7 @@ specific_include_rules = {
     "+chrome/browser/contextual_tasks/android/java/src/org/chromium/chrome/browser/contextual_tasks/ContextualTasksUtils.java",
   ],
   'TabImpl\\.java': [
-    "+chrome/android/java/src/org/chromium/chrome/browser/history/HistoryManagerUtils.java",
+    "+chrome/browser/history/java",
     "+chrome/android/features/vr/java/src/org/chromium/chrome/browser/vr/VrModuleProvider.java",
     "+chrome/android/java/src/org/chromium/chrome/browser/app/tabwindow/TabWindowManagerSingleton.java",
     "+chrome/android/java/src/org/chromium/chrome/browser/app/ChromeActivity.java",
@@ -153,6 +153,7 @@ specific_include_rules = {
     "+components/security_state/content/android/java/src/org/chromium/components/security_state/SecurityStateModel.java",
     "+components/sensitive_content/android/java/src/org/chromium/components/sensitive_content/SensitiveContentClient.java",
     "+components/split_tabs/android/java/src/org/chromium/components/split_tabs/SplitTabId.java",
+    "+components/tab_groups/android/java/src/org/chromium/components/tab_groups/TabGroupId.java",
     "+components/user_prefs/android/java/src/org/chromium/components/user_prefs/UserPrefs.java",
     "+components/version_info/android",
     "+components/web_distiller/core/android/java/src/org/chromium/components/web_distiller/core/WebDistillerUrlUtils.java",

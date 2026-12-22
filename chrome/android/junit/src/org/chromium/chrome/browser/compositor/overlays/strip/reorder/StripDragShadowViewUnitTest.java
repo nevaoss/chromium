@@ -8,6 +8,7 @@ import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
@@ -46,7 +47,6 @@ import org.robolectric.shadows.ShadowLooper;
 
 import org.chromium.base.Callback;
 import org.chromium.base.Promise;
-import org.chromium.base.Token;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.chrome.R;
@@ -117,7 +117,7 @@ public class StripDragShadowViewUnitTest {
         when(mMockTabModelSelector.getModel(anyBoolean())).thenReturn(mMockTabModel);
 
         when(mMockTab.getId()).thenReturn(TAB_ID);
-        when(mMockTab.getTabGroupId()).thenReturn(Token.createRandom());
+        when(mMockTab.getTabGroupId()).thenReturn(TabGroupId.generateNew());
         when(mMockTab.getUrl()).thenReturn(JUnitTestGURLs.URL_1);
 
         mStripDragShadowView =
@@ -172,6 +172,23 @@ public class StripDragShadowViewUnitTest {
         int expectedHeight =
                 TabUtils.deriveGridCardHeight(
                         expectedWidth, mActivity, mMockBrowserControlsStateProvider);
+        LayoutParams layoutParams = mStripDragShadowView.getLayoutParams();
+        assertEquals("Unexpected view width.", expectedWidth, layoutParams.width);
+        assertEquals("Unexpected view height.", expectedHeight, layoutParams.height);
+    }
+
+    @Test
+    @Config(qualifiers = "w640dp-h360dp-xhdpi")
+    public void testUpdate_LayoutSize_Landscape_HighDensity() {
+        mStripDragShadowView.prepareForTabDrag(mMockTab, 0);
+
+        float density = mActivity.getResources().getDisplayMetrics().density;
+        int expectedWidth = (int) (density * StripDragShadowView.WIDTH_DP);
+        int expectedHeight =
+                TabUtils.deriveGridCardHeight(
+                        expectedWidth, mActivity, mMockBrowserControlsStateProvider);
+        assertTrue(expectedHeight > StripDragShadowView.HEIGHT_DP);
+        assertTrue(expectedHeight < density * StripDragShadowView.HEIGHT_DP);
         LayoutParams layoutParams = mStripDragShadowView.getLayoutParams();
         assertEquals("Unexpected view width.", expectedWidth, layoutParams.width);
         assertEquals("Unexpected view height.", expectedHeight, layoutParams.height);
@@ -414,9 +431,9 @@ public class StripDragShadowViewUnitTest {
                 mMockTabModelSelector,
                 mMockShadowUpdateHost);
 
-        Token tabGroupId = Token.createRandom();
+        TabGroupId tabGroupId = TabGroupId.generateNew();
         when(mMockTab.getTabGroupId()).thenReturn(tabGroupId);
-        when(mMockTabModel.getTabGroupColorWithFallback(TabGroupId.fromRawToken(tabGroupId)))
+        when(mMockTabModel.getTabGroupColorWithFallback(tabGroupId))
                 .thenReturn(TabGroupColorId.GREY);
 
         mStripDragShadowView.prepareForGroupDrag(mMockTab, /* sourceWidthPx= */ 0);

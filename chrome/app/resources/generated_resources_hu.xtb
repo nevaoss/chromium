@@ -100,7 +100,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1100040363679327583">Tekintse át a feladatot. Kérdezés a Geminitől</translation>
 <translation id="1100504063505580045">Jelenlegi ikon</translation>
 <translation id="1101267749138963680">Biztonsági ellenőrzés…</translation>
-<translation id="1102759278139578486">Nem sikerült letölteni a fő annotációs fájlokat. Próbálja újra később.</translation>
 <translation id="1103523840287552314"><ph name="LANGUAGE" /> - mindig legyen lefordítva</translation>
 <translation id="1104098698795583187">Azonnal elveszíti a jelen lapcsoporthoz való hozzáférését, és a lapcsoport az összes eszközéről törlődik</translation>
 <translation id="1106270460549661906">A Geminivel való megosztás visszavonása</translation>
@@ -210,7 +209,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1202116106683864634">Biztosan törli ezt az azonosítókulcsot?</translation>
 <translation id="1202892408424955784">Nyomon követett termékek</translation>
 <translation id="1203247227716551969">Fiók igazolása</translation>
-<translation id="120368089816228251">Hangjegy</translation>
 <translation id="1203942045716040624">Shared worker: <ph name="SCRIPT_URL" /></translation>
 <translation id="1206832039833782423">A biztonsági kód a kártya hátoldalán található.</translation>
 <translation id="1208339823324516598">{GROUP_COUNT,plural, =1{Csoport törlése}other{Csoportok törlése}}</translation>
@@ -308,6 +306,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1308105352527684175">Előfordulhat, hogy Ön nem férhet hozzá bizonyos tartalmakhoz</translation>
 <translation id="1311092170520822848">Ez a webhely szabályozza az Ön eszközéhez csatlakoztatott intelligenskártya-olvasókat, és adott esetben a számukra hozzáférhető intelligens kártyákat.</translation>
 <translation id="131112695174432497">A hirdetések személyre szabását befolyásoló adatok törlődnek</translation>
+<translation id="13115907161008983">Linkek másolása</translation>
 <translation id="131188242279372879">Fedezze fel a Speciális védelmet, amely a Chrome legmagasabb szintű védelmét nyújtja a letöltésekhez</translation>
 <translation id="1312298796781107732">{NUM_TABS,plural, =1{Javítsa ki a böngészőt lassító lapot}other{Javítsa ki a böngészőt lassító lapokat}}</translation>
 <translation id="1312721752506309252">A Speciális védelem be van kapcsolva</translation>
@@ -366,7 +365,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1386966479075994683">Lapok kibontása</translation>
 <translation id="1388253969141979417">Használhatják a mikrofont</translation>
 <translation id="139013308650923562">Használhatják az eszközre telepített betűtípusokat</translation>
-<translation id="1393283411312835250">Nap és felhők</translation>
 <translation id="1396120028054416908">Vissza ide: <ph name="FOLDER_TITLE" /></translation>
 <translation id="1396139853388185343">Hiba történt a nyomtató beállítása közben</translation>
 <translation id="1398853756734560583">Teljes méret</translation>
@@ -426,7 +424,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1464047267926346987">Jelszavak, könyvjelzők és egyebek tárolása</translation>
 <translation id="1465176863081977902">Audi&amp;ocím másolása</translation>
 <translation id="146522654774760805">Jelszavak és automatikus kitöltés</translation>
-<translation id="1465827627707997754">Pizzaszelet</translation>
 <translation id="1467005863208369884">A fájl nem ellenőrizhető, mert a Biztonságos Böngészés ki van kapcsolva</translation>
 <translation id="1467432559032391204">Balra</translation>
 <translation id="1468571364034902819">Ez a profil nem használható</translation>
@@ -444,6 +441,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1482626744466814421">Lap hozzáadása a könyvjelzőkhöz…</translation>
 <translation id="1482772681918035149">jelszavak szerkesztése</translation>
 <translation id="1483137792530497944">Folyó</translation>
+<translation id="1483148302144576204">Linkek másolása</translation>
 <translation id="1483151333977672176">Elküldve!</translation>
 <translation id="1483431819520123112">Megjelenített név a vágólapra másolva</translation>
 <translation id="1483493594462132177">Küldés</translation>
@@ -521,12 +519,12 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1570990174567554976">„<ph name="BOOKMARK_TITLE" />” könyvjelzőmappa létrehozva.</translation>
 <translation id="1571041387761170095">Nincsenek gyenge vagy újrafelhasznált jelszavak</translation>
 <translation id="1571304935088121812">Felhasználónév másolása</translation>
+<translation id="1571371559291327711">&amp;Keresés, szerkesztés és további eszközök</translation>
 <translation id="1571738973904005196">Lap megtekintése: <ph name="TAB_ORIGIN" /></translation>
 <translation id="1572139610531470719"><ph name="WINDOW_TITLE" /> (vendég)</translation>
 <translation id="1573127087832371028">A probléma leírása</translation>
 <translation id="1573415331092567032">A gyorsparancs használata a Chrome-on kívül</translation>
 <translation id="1574335334663388774">A(z) <ph name="APP_NAME" /> <ph name="APP_VERSION" /> verziója már telepítve van erre az eszközre</translation>
-<translation id="1576594961618857597">Alapértelmezett fehér avatar</translation>
 <translation id="1578488449637163638">Sötét</translation>
 <translation id="157931050206866263">További információ a rosszindulatú programok kereséséről</translation>
 <translation id="1581962803218266616">Megjelenítés a Finderben</translation>
@@ -664,7 +662,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1709916727352927457">Azonosítókulcs törlése</translation>
 <translation id="1712143791363119140">Folyamatban</translation>
 <translation id="1714265454085143857">Rögzített lapok</translation>
-<translation id="1714326320203665217">Fő csomóponti annotációs fájlok letöltve</translation>
 <translation id="1716034099915639464">Törli a(z) <ph name="SITE_NAME" /> webhelyre, valamint a webhely telepített alkalmazásaira vonatkozó webhelyadatokat és engedélyeket?</translation>
 <translation id="1718835860248848330">Az elmúlt órából</translation>
 <translation id="1720244237656138008">Impresszionizmus</translation>
@@ -821,6 +818,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="188537499764410817">Itt jelennek meg azok a webhelyek, amelyeken a Gemini bejelentkezhet az Ön nevében</translation>
 <translation id="1886996562706621347">A webhelyek kérhetik, hogy protokollok alapértelmezett kezelői legyenek (ajánlott)</translation>
 <translation id="1887210448491286312">Lap következőre való átküldésének leállítása: <ph name="DEVICE_NAME" /></translation>
+<translation id="1888096615505794228">Tevékenységek ellenőrzése</translation>
 <translation id="1888692623866312036">Készség mentve</translation>
 <translation id="1890026367080681123">Ugrás a beágyazott tartalmak beállításaihoz</translation>
 <translation id="1892453608039100484">1. Kattintson az alábbi <ph name="BUTTON_LABEL" /> gombra. Kattintson a Windows beállításaiban megtalálható <ph name="BUTTON_2" /> gombra.</translation>
@@ -845,7 +843,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1913749768968678106">Átküldés, mentés és megosztás</translation>
 <translation id="19147273405311768">Eszköztár visszaállítása az alapértelmezett beállításokra</translation>
 <translation id="1915307458270490472">Hívás befejezése</translation>
-<translation id="1916502483199172559">Alapértelmezett piros avatar</translation>
 <translation id="1916770123977586577">A frissített beállításoknak a webhelyen történő alkalmazásához töltse be újra az oldalt</translation>
 <translation id="1917766536967060661">Azonnal elveszíti a(z) „<ph name="GROUP_NAME" />” lapcsoporthoz való hozzáférését, és <ph name="BLOCKED_MEMBER_FULL_NAME" /> (<ph name="BLOCKED_MEMBER_EMAIL" />) a továbbiakban nem fog tudni kapcsolatba lépni Önnel a Google-szolgáltatásokban.</translation>
 <translation id="1918141783557917887">&amp;Kisebb</translation>
@@ -853,6 +850,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="1921544956190977703">A Chrome legerősebb szintű védelmével rendelkezik a veszélyes webhelyek, letöltések és bővítmények ellen</translation>
 <translation id="1921584744613111023"><ph name="DPI" /> dpi</translation>
 <translation id="1921600948984918136">A(z) „<ph name="NAME" />” csak ezen az eszközön kerül mentésre. Ha szeretné más eszközökön is használni, mentse a fiókjába.</translation>
+<translation id="1924725605995508501"><ph name="PORT_NAME" /> (<ph name="SERVICE_NAME" />)</translation>
 <translation id="192494336144674234">Megnyitás ezzel:</translation>
 <translation id="1925017091976104802">Beillesztés: <ph name="MODIFIER_KEY_DESCRIPTION" /> gomb</translation>
 <translation id="1925021887439448749">Írja be az egyéni internetcímet</translation>
@@ -967,6 +965,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="204914487372604757">Parancsikon létrehozása</translation>
 <translation id="2050339315714019657">Álló</translation>
 <translation id="2051669996101374349">HTTPS használata, amikor csak lehetséges, és figyelmeztetés megjelenítése a protokollt nem támogató webhelyek betöltése előtt. Ezt a beállítást nem módosíthatja, mert be van kapcsolva a Speciális védelem.</translation>
+<translation id="2052353138844549871">A Gemini Enterprise használata nem felügyelt profillal nem javasolt</translation>
 <translation id="2052723746739622752">A Gemini rögzítésének megszüntetése</translation>
 <translation id="2061366302742593739">Nincs megjeleníthető elem</translation>
 <translation id="2061589908388230480">Ha a Chromium megtalálja az Ön egyik jelszavát egy nyilvános adatvédelmi incidensben, akkor amikor be van jelentkezve, a Google Jelszókezelő felajánlhatja, hogy módosítja az Ön jelszavát. <ph name="BEGIN_LINK" />További információ az automatizált jelszómódosításról<ph name="END_LINK" />.</translation>
@@ -1066,6 +1065,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2168036794078614559">Bejelentés elküldve</translation>
 <translation id="2168735174585029637">Adjon új, átlátszó megjelenést a lapoknak</translation>
 <translation id="217120844667431680">Hozzon ki többet az AI-módból</translation>
+<translation id="2172046302886074612">„<ph name="MODEL_CATEGORY" />” eltávolítva</translation>
 <translation id="2173302385160625112">Ellenőrizze az internetkapcsolatot</translation>
 <translation id="2175384018164129879">Keresőmotorok és webhelyeken történő keresés kezelése</translation>
 <translation id="2175773164573457310">Jelöljön ki bármilyen szöveget vagy képet, hogy kérdezhessen a Geminitől</translation>
@@ -1169,7 +1169,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2270668657177045040">A webhely és aldomainjei láthatják, hogy milyen kapcsolódó internetes alkalmazások vannak telepítve az Ön eszközére.</translation>
 <translation id="2271452184061378400">Ide menti a rendszer a lapcsoportokat</translation>
 <translation id="2271986192355138465">További információ az internetes alkalmazások telepítéséről</translation>
-<translation id="2272570998639520080">Martinis pohár</translation>
 <translation id="2275352532065325930">A Keresés a lapok között funkció pozíciója</translation>
 <translation id="227763434929139750">A webhelyek nem használhatnak mozgás- vagy fényérzékelőket</translation>
 <translation id="2278193750452754829">A bővítmények engedélyezve vannak ezen a webhelyen. Válassza ki a menü megnyitásához.</translation>
@@ -1197,6 +1196,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2300332192655962933">A fájl nem volt hozzáférhető a webhelyen</translation>
 <translation id="2300383962156589922">A(z) <ph name="APP_NAME" /> személyre szabása és beállításai</translation>
 <translation id="2301382460326681002">A bővítmény gyökérkönyvtára érvénytelen.</translation>
+<translation id="2301564937934269788">Az AI kezelése olyan funkciókhoz, mint az írási segítség és egyebek</translation>
 <translation id="2304820083631266885">Bolygó</translation>
 <translation id="2306794767168143227">Mentés a <ph name="BRAND" /> alkalmazásba ezen az eszközön</translation>
 <translation id="2309620859903500144">Ennél a webhelynél le van tiltva a hozzáférés a felhasználó mozgás- vagy fényérzékelőihez.</translation>
@@ -1234,6 +1234,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2348729153658512593"><ph name="WINDOW_TITLE" /> – Engedély kérelmezve, a válaszhoz nyomja le a Ctrl + Előre billentyűkombinációt</translation>
 <translation id="2349610121459545414">A webhely továbbra is hozzáférhet az Ön tartózkodási helyéhez</translation>
 <translation id="2350133097354918058">Újratöltve</translation>
+<translation id="2351165193188463938">Mostantól a Gemini Enterprise szolgáltatással böngészhet</translation>
 <translation id="2352662711729498748">&lt;1 MB</translation>
 <translation id="2353297238722298836">Kamera és mikrofon engedélyezve</translation>
 <translation id="2353682139907904963">Új bővítmények kitűzése az eszköztárra</translation>
@@ -1281,6 +1282,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2408955596600435184">PIN-kód megadása</translation>
 <translation id="2409709393952490731">Telefon vagy táblagép használata</translation>
 <translation id="2410940059315936967">Az Ön által felkeresett webhelyek beágyazhatnak más webhelyekről származó tartalmakat, például képeket, hirdetéseket és szöveget. Az ilyen egyéb webhelyek által beállított cookie-kat harmadik féltől származó cookie-knak nevezzük.</translation>
+<translation id="2412885537108786454">{NUM_TABS,plural, =1{Fókuszban: 1 lap}other{Fókuszban: # lap}}</translation>
 <translation id="2413009156320833859">Még jobban személyre szabhatja böngészőjét a <ph name="BEGIN_LINK1" />Chrome Webáruházból<ph name="END_LINK1" /> származó bővítményekkel.</translation>
 <translation id="2414159296888870200">Böngészés folytatása a következővel kapcsolatban: <ph name="MODULE_TITLE" /></translation>
 <translation id="2414886740292270097">Sötét</translation>
@@ -1308,6 +1310,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="244071666433939959">Az alkalmazások ablakokban nyílnak meg</translation>
 <translation id="2442916515643169563">Szövegárnyék</translation>
 <translation id="2443487764245141020">A webhelyeknek is fel kell ismerniük, hogy eszköze azonosítót használ</translation>
+<translation id="2444282212665587861">frissítés, frissítések, bővítés, verzió, build, információ, frissítések keresése</translation>
 <translation id="244475495405467108">Balra lévő lapok bezárása</translation>
 <translation id="2444874983932528148">Könnyen folytathatja ott, ahol abbahagyta.</translation>
 <translation id="2445081178310039857">A bővítmény gyökérkönyvtárát kötelező megadni.</translation>
@@ -1402,6 +1405,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2528487766183344810">Kérjük, oldja fel a(z) <ph name="TOKEN_NAME" /> eszközt a klienstanúsítvány exportálásához.</translation>
 <translation id="2532198298278778531">Biztonságos DNS kezelése a ChromeOS Flex beállításai között</translation>
 <translation id="253434972992662860">&amp;Szünet</translation>
+<translation id="2534439599863644240">Soros port</translation>
 <translation id="253498598929009420">A webhely láthatja majd a képernyőn szereplő tartalmakat</translation>
 <translation id="253557089021624350">Életben tartási számláló</translation>
 <translation id="2537395079978992874">A(z) <ph name="ORIGIN" /> megtekintheti és szerkesztheti a következő fájlokat és mappákat:</translation>
@@ -1435,6 +1439,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2575502321843437554">Nem elég vonzó</translation>
 <translation id="2575713839157415345">{YEARS,plural, =1{Az eszközt a rendszer egy évig menti el, Ön pedig legközelebb kód nélkül csatlakozhat. Ezt a rendszergazda állítja be.}other{Az eszközt a rendszer {YEARS} évig menti el, Ön pedig legközelebb kód nélkül csatlakozhat. Ezt a rendszergazda állítja be.}}</translation>
 <translation id="2577981599306533385"><ph name="MEMBER_FULL_NAME" /> (<ph name="EMAIL" />) azonnal elveszíti a hozzáférését a(z) „<ph name="GROUP_NAME" />” lapcsoporthoz, és nem fog tudni Önnel kapcsolatba lépni a Google-szolgáltatásokban.</translation>
+<translation id="2579341115189727508">Segít a webhelyeknek az összefoglalásban, a lektorálásban, a feliratozásban és egyebekben</translation>
 <translation id="2580889980133367162">A(z) <ph name="HOST" /> mindig letölthet több fájlt</translation>
 <translation id="2583877283803564049">Kitűzés az eszköztárra</translation>
 <translation id="2583905535229480958">Bármilyen intelligens kártyaolvasó</translation>
@@ -1492,7 +1497,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2637852492915204064">A Keresés a lapok között funkció bezárása</translation>
 <translation id="263796568413910992">Kérdezzen a következőtől: <ph name="SEARCH_ENGINE_NAME" />, vagy írjon be egy URL-t</translation>
 <translation id="2640299212685523844">GTK használata</translation>
-<translation id="2642111877055905627">Focilabda</translation>
 <translation id="2642206811783203764">Mindig engedélyezve itt: <ph name="SITE_NAME" /></translation>
 <translation id="2643379881528582459">Ha a Chromium nyilvános adatvédelmi incidenst észlel az egyik jelszavával kapcsolatban, akkor a bejelentkezéskor felajánlhatja Önnek, hogy módosítsa a jelszavát</translation>
 <translation id="2643698698624765890">Bővítményeit az Ablak menü Bővítmények elemére kattintva kezelheti.</translation>
@@ -1688,6 +1692,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2849926636739429924">További lehetőségek a következőhöz: <ph name="TAB_GROUP_NAME" /></translation>
 <translation id="285033512555869047">Zárva</translation>
 <translation id="2851291081585704741">Offline állapotban van</translation>
+<translation id="2851527955600412545">Szervezete frissítette a Gemini Enterprise a Chrome-ban szolgáltatásra vonatkozó irányelveit. Előfordulhat, hogy a csevegési előzmények nem kerülnek átvitelre.</translation>
 <translation id="285237063405807022">(betöltés…)</translation>
 <translation id="2853121255651601031">A jelszó mentése megtörtént</translation>
 <translation id="2855243985454069333">Az összes bejelentkezett eszközről törli az előzményeket</translation>
@@ -1807,6 +1812,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="2985476671756533899">{NUM_SUB_APPS,plural, =1{A(z) <ph name="APP_NAME" /> eltávolított egy alkalmazást}other{A(z) <ph name="APP_NAME" /> eltávolított # alkalmazást}}</translation>
 <translation id="2988018669686457659">Tartalék megjelenítő</translation>
 <translation id="2988328607561082373">Ön egyetlen jelszót sem használ fel újra</translation>
+<translation id="298928587890404307">Megadja a legfontosabb pontokat, egy rövid összefoglalót vagy egy címsort</translation>
 <translation id="2989523299700148168">Legutóbb látogatott</translation>
 <translation id="2989786307324390836">DER kódolású bináris, egyedüli tanúsítvány</translation>
 <translation id="2990583317361835189">A webhelyek nem használhatnak mozgásérzékelőket</translation>
@@ -1885,6 +1891,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3057938290530993634">Tartsa lenyomva a leggyakrabban felkeresett webhelyek kitűzéséhez, hogy legközelebb könnyen hozzájuk férhessen</translation>
 <translation id="3058498974290601450">A szinkronizálás bármikor bekapcsolható a beállításokban</translation>
 <translation id="3060694926634506594">Szakértelem</translation>
+<translation id="3061501546390656547">Összegzés</translation>
 <translation id="306166624240243643">Név és URL módosításainak áttekintése</translation>
 <translation id="3062037978804523418"><ph name="TASK_TITLE" />: Ha nem válaszol hamarosan, a Gemini leállítja a feladat végrehajtását az akkumulátor kímélése érdekében</translation>
 <translation id="3062655045399308513">Böngészési adatok törlése…</translation>
@@ -1950,7 +1957,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3134312457920437826">Nem lehet telepíteni a bővítményt, mert nem támogatott manifest-verziót használ.</translation>
 <translation id="3134393957315651797">Válasszon ki kísérleti állapotot a(z) <ph name="EXPERIMENT_NAME" /> kísérlethez. Kísérlet leírása: <ph name="EXPERIMENT_DESCRIPTION" /></translation>
 <translation id="3134822828309700120">A többi Gemini-app böngészhet távolról bármely eszközről</translation>
-<translation id="3139925690611372679">Alapértelmezett sárga avatar</translation>
 <translation id="314095642664111744">Fókusz kikapcsolása</translation>
 <translation id="3141093262818886744">Megnyitás mindenképpen</translation>
 <translation id="3141318088920353606">Figyelek…</translation>
@@ -2035,7 +2041,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3222066309010235055">Előmegjelenítés: <ph name="PRERENDER_CONTENTS_NAME" /></translation>
 <translation id="3223109931751684474">Az azonosítókulcsaihoz való hozzáférés eltávolítása ezen az eszközön</translation>
 <translation id="3224803532980286809">A Google csak azt fogja látni, ami Önnek is látható</translation>
-<translation id="3225084153129302039">Alapértelmezett lila avatar</translation>
 <translation id="3225741048815287955"><ph name="BEGIN_BOLD_1" />A lapok meg lesznek osztva, hogy relevánsabb válaszokat kaphasson.<ph name="END_BOLD_1" /> A Google felhasználja a megosztott lapok tartalmát és URL-jét. Az aktuális lap meg lesz osztva az új csevegésekben. Ezt a beállítást bármikor módosíthatja. <ph name="BEGIN_BOLD_2" />A szervezete adatai biztonságban maradnak, és megőrzik privát jellegüket.<ph name="END_BOLD_2" /> Nem használjuk fel őket a generatív AI-modellek továbbfejlesztésére.</translation>
 <translation id="3226249862705569834">Használatban lévő érzékelők</translation>
 <translation id="3227137524299004712">Mikrofon</translation>
@@ -2093,6 +2098,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3270965368676314374">Fotók, zeneszámok és más médiatartalmak olvasása, módosítása és törlése a számítógépről</translation>
 <translation id="3275464924531706548"><ph name="HEADER" /> összecsukása</translation>
 <translation id="3275778913554317645">Megnyitás ablakként</translation>
+<translation id="3277325180914877290">Szöveg nagyítása</translation>
 <translation id="3280237271814976245">Mentés &amp;másként...</translation>
 <translation id="3280243678470289153">A Chrome használatának folytatása</translation>
 <translation id="3282210178675490297">Lap megosztása a következővel: <ph name="APP_NAME" /></translation>
@@ -2143,6 +2149,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3321512411079201586">&amp;Izolált</translation>
 <translation id="3323288183237359315">Telepítés az Edge böngészőhöz</translation>
 <translation id="332376831173229695">{NUM_SITES,plural, =1{Az Ön adatainak védelme érdekében a rendszer eltávolította egy webhely engedélyeit}other{Az Ön adatainak védelme érdekében a rendszer eltávolította bizonyos webhelyek engedélyeit}}</translation>
+<translation id="3325561120400598624">A csevegéseket átnézzük és felhasználjuk a generatív AI-modellek betanításához. A Gemini egy mesterséges intelligencia, amely hibázhat. Előfordulhat, hogy egyes tartalmak nem mindenki számára megfelelők. <ph name="BEGIN_LINK_MANAGE_HISTORY" />Kezelheti az előzményeit<ph name="END_LINK_MANAGE_HISTORY" />, beleértve a <ph name="BEGIN_LINK_LOCATION_INFO" />tartózkodási helyére vonatkozó adatokat<ph name="END_LINK_LOCATION_INFO" /> is. <ph name="BEGIN_LINK_LEARN_MORE" />További információ a választási lehetőségekről<ph name="END_LINK_LEARN_MORE" />.</translation>
 <translation id="3325995804968971809">Stílus</translation>
 <translation id="3331974543021145906">Alkalmazásadatok</translation>
 <translation id="3334632933872291866"><ph name="WINDOW_TITLE" /> – A videó lejátszása kép a képben módban történik</translation>
@@ -2248,7 +2255,6 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3436118221454753036">Kérdezés az AI-módtól</translation>
 <translation id="3437397693214267762">Az Ön Outlook-naptárának, valamint SharePoint- és OneDrive-fájljainak megtekintése</translation>
 <translation id="3437494162908353428">A DevTools-eszközök nem engedélyezettek ennél az URL-nél.</translation>
-<translation id="3438633801274389918">Nindzsa</translation>
 <translation id="3439153939049640737">A(z) <ph name="HOST" /> mindig hozzáférhet az Ön mikrofonjához</translation>
 <translation id="3439970425423980614">PDF megnyitása előnézetben</translation>
 <translation id="3440478087746699229">Belső</translation>
@@ -2269,6 +2275,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3454276058453724464">{FILE_LIMIT,plural, =1{1 PDF-fájlt tölthet fel a kérdéshez}other{Legfeljebb # PDF-fájlt tölthet fel a kérdéshez}}</translation>
 <translation id="3456750372063895499">Link megnyitása k&amp;ülönálló ablakban</translation>
 <translation id="345693547134384690">Kép &amp;megnyitása új lapon</translation>
+<translation id="3456949031754827166">Átrendezés</translation>
 <translation id="3459071708136098445">{NUM_GROUPS,plural, =1{Csoport megtartása}other{Csoportok megtartása}}</translation>
 <translation id="3460458947710119567">{NUM_BOOKMARKS,plural, =1{1 könyvjelző törölve}other{# könyvjelző törölve}}</translation>
 <translation id="3471687177769494956">Navigációs billentyűparancs szerkesztése</translation>
@@ -2436,6 +2443,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3630132874740063857">Telefon</translation>
 <translation id="3633492436029262388">Ha az összes eszközén szeretne hozzáférni jelszavaihoz, könyvjelzőihez és egyebekhez, mentse őket a Google-fiókjába.</translation>
 <translation id="3633759325857031264">HDMI-eszköz</translation>
+<translation id="3634271025780115616">Kikapcsolja az eszközalapú AI-t?</translation>
 <translation id="3634652306074934350">Az engedélykérés lejárt</translation>
 <translation id="3635353578505343390">Visszajelzés küldése a Google-nak</translation>
 <translation id="3636538438330991674">Kezelheti, hogy a Gemini mely alkalmazásokhoz kapcsolódhat</translation>
@@ -2601,6 +2609,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3786890785076278600">Statikus sor</translation>
 <translation id="3787434344076711519">Várakozás a fordításra…</translation>
 <translation id="3789432704615470433">SharePoint- és OneDrive-fájlok</translation>
+<translation id="3789493399245366422">teljes képernyő, teljes képernyős, maximalizálás, magával ragadó, eszköztár elrejtése, prezentáció, F11</translation>
 <translation id="3789841737615482174">Telepítés</translation>
 <translation id="3790417903123637354">Hiba történt. Próbálja újra később</translation>
 <translation id="379082410132524484">A kártya lejárt</translation>
@@ -2633,6 +2642,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3810593934879994994">A(z) <ph name="ORIGIN" /> megtekintheti a fájlokat a következő mappákban:</translation>
 <translation id="3810770279996899697">A Jelszókezelő hozzáférést igényel a macOS Keychain szolgáltatásához</translation>
 <translation id="3810973564298564668">Kezelés</translation>
+<translation id="3811424142236602772">Böngészhet a Geminivel, amelyet a(z) <ph name="DOMAIN" /> állított be a munkához. Böngészés közben kérdéseket tehet fel a lapok kontextusként való megosztásával, és a szervezet fájljain és szolgáltatásain alapuló válaszokat kaphat.</translation>
 <translation id="3812525830114410218">Helytelen tanúsítvány</translation>
 <translation id="3813296892522778813">Ha nem találja, amit keres, próbálkozzon a <ph name="BEGIN_LINK_CHROMIUM" />Google Chrome súgójában<ph name="END_LINK_CHROMIUM" /></translation>
 <translation id="3815509884387832993">Az Olvasási mód eszköztárán található AI-alapú lejátszás bekapcsolása gombbal úgy hallgathatja meg ezt az oldalt, mintha podcast lenne</translation>
@@ -2709,6 +2719,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3893268973182382220">Jelenleg nem lehet betölteni a panelt</translation>
 <translation id="3893536212201235195">Hozzáférhetőségi beállításainak olvasása és módosítása</translation>
 <translation id="3893858854379998374">Ha könyvjelzőket szeretne menteni a fiókjába, törölje a nem használt könyvjelzőket.</translation>
+<translation id="3893902465710154528">AI-modellek ezen az eszközön</translation>
 <translation id="3894427358181296146">Mappa hozzáadása</translation>
 <translation id="389521680295183045">A webhelyek engedélyt kérhetnek arra, hogy észleljék, hogy Ön mikor használja aktívan az eszközt</translation>
 <translation id="3898327728850887246">A(z) <ph name="SITE_NAME" /> a következőkre kér engedélyt: <ph name="FIRST_PERMISSION" /> és <ph name="SECOND_PERMISSION" /></translation>
@@ -2742,6 +2753,7 @@ Jelszavait bármikor ellenőrizheti itt: <ph name="GOOGLE_PASSWORD_MANAGER" />.<
 <translation id="3928570707778085600">Menti a(z) <ph name="FILE_OR_FOLDER_NAME" /> módosításait?</translation>
 <translation id="3928659086758780856">Alacsony tintaszint</translation>
 <translation id="3929426037718431833">Ezek a bővítmények láthatják és módosíthatják az ezen a webhelyen található információkat.</translation>
+<translation id="3930298488600685734">Segít a szövegek megfogalmazásában, átfogalmazásában és rendszerezésében azokon a webhelyeken, amelyek használják</translation>
 <translation id="3930737994424905957">Eszközök keresése…</translation>
 <translation id="3930968231047618417">Háttérszín</translation>
 <translation id="3932356525934356570">A(z) <ph name="EXTENSION_NAME" /> kitűzése</translation>
@@ -2832,7 +2844,6 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4034824040120875894">Nyomtató</translation>
 <translation id="4035758313003622889">&amp;Feladatkezelő</translation>
 <translation id="4035877632587724847">Tiltás</translation>
-<translation id="4037084878352560732">Ló</translation>
 <translation id="4040041015953651705">Fordítás forrásnyelve</translation>
 <translation id="4040854068229263729">&amp;Eltávolítás a szótárból</translation>
 <translation id="4042863763121826131">{NUM_PAGES,plural, =1{Oldal elhagyása}other{Oldalak elhagyása}}</translation>
@@ -2922,6 +2933,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4156297721709710037"><ph name="WINDOW_TITLE" /> – bal oldali nézet</translation>
 <translation id="4156532396656021084">&amp;Keresőmotorok és gyorsparancsok kezelése</translation>
 <translation id="4157869833395312646">Microsoft - szerver által kezdeményezett erős titkosítás (SGC)</translation>
+<translation id="4165077084524712774">További eszközök</translation>
 <translation id="4165986682804962316">Webhelybeállítások</translation>
 <translation id="4167924027691268367">A(z) <ph name="SHORTCUT_TITLE" /> parancsikon további műveletei</translation>
 <translation id="4168651806173792090"><ph name="NETWORK_NAME" />, utolsó számjegyei: <ph name="LAST_FOUR_DIGITS" /></translation>
@@ -2953,8 +2965,8 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4202536110335087135">Kipróbálom</translation>
 <translation id="4203065553461038553">A fájl neve vagy helye túl hosszú</translation>
 <translation id="4203769790323223880">Kamerahasználat nem engedélyezett</translation>
+<translation id="4203999225629028925">Eszközalapú AI használata</translation>
 <translation id="4204415812590935863">Most nem lehet témát létrehozni.</translation>
-<translation id="4206144641569145248">Idegen</translation>
 <translation id="4206323443866416204">Visszajelzés</translation>
 <translation id="4206585797409671301">Megjeleníthet kérelmeket</translation>
 <translation id="4207638506590582629"><ph name="DEVICE_NAME" /> (<ph name="LAST_ACTIVE_TIME" />)</translation>
@@ -2964,7 +2976,6 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4209251085232852247">Kikapcsolva</translation>
 <translation id="4210380525132844778">Ok: A(z) <ph name="RULE" /> szabályt találta a rendszer a következő listában: „<ph name="LIST_NAME" />”.</translation>
 <translation id="4210428686880035809">Link megnyitása a bal oldali nézetben</translation>
-<translation id="4211362364312260125">A segítő technológiai megoldások fő ARIA-pontjának azonosítása a weboldalakon</translation>
 <translation id="42126664696688958">Exportálás</translation>
 <translation id="4213540068152645535">Probléma adódott a jelszó módosítása közben</translation>
 <translation id="42137655013211669">A szerver letiltotta a hozzáférést ehhez az erőforráshoz.</translation>
@@ -2974,6 +2985,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4216511743389425832">Oldal meghallgatása</translation>
 <translation id="4218081191298393750">A lap elnémításához kattintson a hangszóró ikonra</translation>
 <translation id="4220157655212610908">Külső biztonsági kulcs használata</translation>
+<translation id="4222217401873406622">Gyorsabb és tömörebb, mint az általános célú írás</translation>
 <translation id="4222917615373664617">Az árkövetés engedélyezve van. Jelenlegi ár: <ph name="CURRENT_PRICE" />.</translation>
 <translation id="4223404254440398437">Mikrofonhasználat nem engedélyezett</translation>
 <translation id="4224541845943007092">A címsávban lévő billentyűzettel való bevitel olvasása és mentése</translation>
@@ -3067,6 +3079,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4312866146174492540">Letiltás (alapértelmezett)</translation>
 <translation id="4316850752623536204">Fejlesztő webhelye</translation>
 <translation id="4319441675152393296">Kattintson a bővítmény ikonjára a következő olvasásának és módosításának engedélyezéséhez: <ph name="HOST" /></translation>
+<translation id="4320177379694898372">Nincs internetkapcsolat</translation>
 <translation id="432160826079505197">A következő fájl megjelenítése a Finderben: <ph name="FILE_NAME" /></translation>
 <translation id="4322394346347055525">Egyéb lapok bezárása</translation>
 <translation id="4322400254469690320">A(z) <ph name="FILENAME" /> a(z) <ph name="FEATURE_NAME" /> mappában található</translation>
@@ -3209,7 +3222,6 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4472533928615930332"><ph name="INDEX" />. <ph name="SUBJECT" /> kép létrehozva, <ph name="STYLE" /> stílusban</translation>
 <translation id="4472575034687746823">Kezdő lépések</translation>
 <translation id="4474155171896946103">Összes lap hozzáadása a könyvjelzőkhöz...</translation>
-<translation id="4476590490540813026">Atléta</translation>
 <translation id="4476659815936224889">A kód beolvasásához használhat a telefonján QR-kódok olvasására szolgáló alkalmazást, illetve bizonyos kameraalkalmazásokat.</translation>
 <translation id="4477015793815781985">Használja a Ctrl, az Alt vagy a ⌘ billentyűk egyikét</translation>
 <translation id="4478161224666880173">Ezen a webhelyen használhatja <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" />-fiókját. A folytatáshoz jelentkezzen be a(z) <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /> e-mail-címhez tartozó fiókba.</translation>
@@ -3227,6 +3239,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4500055235123625757">A Gemini válaszolni tud a <ph name="LINK_BEGIN" />bizonyos webhelyeken<ph name="LINK_END" /> lejátszott videókkal vagy hanganyagokkal kapcsolatos kérdésekre.</translation>
 <translation id="4500647907053779331">&amp;Kijelölés fordítása <ph name="LANGUAGE" /> nyelvre</translation>
 <translation id="4502477450742595012">Kattintson jobb egérgombbal egy lapfülre, majd pedig a „Lap hozzáadása új csoporthoz” lehetőségre.</translation>
+<translation id="450300557121092531">Lapok eszköz szerint</translation>
 <translation id="4503362512377701151">Itt láthatja a legutóbb használt lapcsoportokat, amelyek segítségével könnyen folytathatja a böngészést ott, ahol abbahagyta.
         <ph name="BREAK" />
         <ph name="BREAK" />
@@ -3262,7 +3275,6 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4540780316273593836">Hiba történt</translation>
 <translation id="4541396589393395475">Ezt a funkciót az Ön szervezete letiltotta</translation>
 <translation id="4542520061254486227">Adatok beolvasása a következő webhelyeken: <ph name="WEBSITE_1" /> és <ph name="WEBSITE_2" /></translation>
-<translation id="4544174279960331769">Alapértelmezett kék avatar</translation>
 <translation id="4545028762441890696">Ha szeretné újra engedélyezni, el kell fogadnia az új engedélyeket:</translation>
 <translation id="4545759655004063573">Nem lehet menteni, mert nincs elegendő jogosultság. Kérjük, mentse másik helyre.</translation>
 <translation id="4549791035683739768">A biztonsági kulcs nem tárol ujjlenyomatokat</translation>
@@ -3280,6 +3292,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4562155266774382038">Javaslat elvetése</translation>
 <translation id="4563883094055457792">Osztott néz&amp;et visszaállítása</translation>
 <translation id="456449593072900590">Törlés kilépéskor</translation>
+<translation id="4564636746145660922">Ellenőrizze a kapcsolatot, majd próbálkozzon újra.</translation>
 <translation id="4565377596337484307">Jelszó elrejtése</translation>
 <translation id="4565465014351935093">Csak az Új lap oldalon jelenjen meg</translation>
 <translation id="4566417217121906555">Mikrofon némítása</translation>
@@ -3318,6 +3331,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4602776638371779614">Ez a lap aktívan keresi a Bluetooth-eszközöket</translation>
 <translation id="4605026046465576953">Ez az alkalmazás nem nyitható meg, mert Önnek nincs engedélye izolált internetes alkalmazások futtatására</translation>
 <translation id="4606551464649945562">A webhelyek nem készíthetnek 3D-s térképet az Ön környezetéről, valamint nem követhetik a kamera pozícióját</translation>
+<translation id="4606965546067937011">sebesség, RAM, késés, lefagyás, összeomlás, erőforrás, használat, akkumulátor, optimalizáló, lassú, memória, memóriatakarékos mód</translation>
 <translation id="4607297000182742106">{GROUP_COUNT,plural, =1{Törli a lapcsoportot?}other{Törli a lapcsoportokat?}}</translation>
 <translation id="4607763915939540711">{FILE_LIMIT,plural, =1{Legfeljebb 1 fájlt tölthet fel a kérdéséhez}other{Legfeljebb # fájlt tölthet fel a kérdéséhez}}</translation>
 <translation id="4608500690299898628">&amp;Keresés...</translation>
@@ -3370,6 +3384,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4665035764476941598">Kattintson ide a többi lap visszahozásához</translation>
 <translation id="4665446389743427678">A(z) <ph name="SITE" /> által tárolt összes adat törlődik.</translation>
 <translation id="4666483368282673356">A Gemini-előzmények kezelése</translation>
+<translation id="4667646546186544608">kicsinyítés, zsugorítás, kisebb, csökkentés, csökkent, kicsinyít, oldal nagyítása</translation>
 <translation id="4668929960204016307">,</translation>
 <translation id="4670909875730475086">Gratulálunk! Sikerült a(z) <ph name="APP_NAME" /> telepítése az eszközre</translation>
 <translation id="4672759829555593783"><ph name="FILE_NAME" /> jelenleg meg van nyitva</translation>
@@ -3417,6 +3432,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4712404868219726379">Windows Hello</translation>
 <translation id="4713409221649555176">Törlés az összes ablak bezárásakor</translation>
 <translation id="4714414859110184926">Azonosítókulcsok használata</translation>
+<translation id="4715398813921022332">Számos feladatot kezel, így egy letöltés több funkciót is lefed</translation>
 <translation id="4715631922189108923">Felhasználónév szerkesztése</translation>
 <translation id="47158868804223727">Kattintson a csoport nevére a kibontásához vagy összecsukásához</translation>
 <translation id="471759229191973607">Téma módosítása</translation>
@@ -3450,6 +3466,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="475088594373173692">Első felhasználó</translation>
 <translation id="4751925628341802838">Ha a többi eszközén lévő előzményeihez is szeretne hozzáférni, jelentkezzen be, majd szinkronizálja az előzményeit és a lapjait a(z) <ph name="EMAIL" /> fiókkal. Egyebek mellett a bővítményeihez is hozzáférhet bármely eszközén. A beállítások között bármikor leállíthatja a szinkronizálást. A Google az Ön előzményei alapján személyre szabhatja a Keresőt és más szolgáltatásokat.</translation>
 <translation id="4754590344707355551">Tegye hasznosabbá böngészőjét a bővítményekkel</translation>
+<translation id="4754903312643763797">Eltérő adatvédelmi feltételek lehetnek érvényben</translation>
 <translation id="4756130875344525429">Ha a(z) <ph name="DEVICE" /> eszközén lévő előzményeihez is szeretne hozzáférni, jelentkezzen be, majd szinkronizálja az előzményeit és a lapjait a(z) <ph name="EMAIL" /> fiókkal. Egyebek mellett a mentett adataihoz is hozzáférhet bármely eszközén. A beállítások között bármikor leállíthatja a szinkronizálást. A Google az Ön előzményei alapján személyre szabhatja a Keresőt és más szolgáltatásokat.</translation>
 <translation id="4756378406049221019">Leállítás/Újratöltés</translation>
 <translation id="4756388243121344051">&amp;Előzmények</translation>
@@ -3574,6 +3591,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4876273079589074638">Segítse mérnökeinket az összeomlás kivizsgálásában és kijavításában. Ha lehet, adja meg a pontos lépéseket. Nem létezik túl apró részlet!</translation>
 <translation id="4876305945144899064">Nincs felhasználónév</translation>
 <translation id="4876327226315760474">Ez azt jelenti, hogy a webhely funkcióinak a várt módon kell működniük, de előfordulhat, hogy kevésbé lesz hatékony a böngészési védelem.</translation>
+<translation id="4876867869589423092">Ellenőrzi a helyesírást és a nyelvtant</translation>
 <translation id="4877276003880815204">Elemek vizsgálata</translation>
 <translation id="4878634973244289103">A visszajelzés elküldése nem sikerült. Kérjük, próbálkozzon később.</translation>
 <translation id="4878718769565915065">Nem sikerült hozzáadni ujjlenyomatot ehhez a biztonsági kulcshoz</translation>
@@ -3618,6 +3636,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="4922104989726031751">Ha az operációs rendszerrel szeretné használni a Jelszókezelőt, indítsa újra a Chromiumot, és engedélyezze a számítógép jelszókezelőjéhez való hozzáférést. Megnyitott lapjai az újraindítás után újra meg fognak nyílni.</translation>
 <translation id="4923561999941435531">{0,plural, =1{1 elem mentése a fiókba}other{# elem mentése a fiókba}}</translation>
 <translation id="4923977675318667854">Lapcsoportok megjelenítése</translation>
+<translation id="4924283156756356309">Az eszközön</translation>
 <translation id="49265687513387605">Nem sikerült átküldeni a képernyő tartalmát. Ellenőrizze, hogy megerősítette-e a képernyő megosztásának megkezdésére vonatkozó kérdést.</translation>
 <translation id="4927753642311223124">Itt nincs semmi, továbbmehet.</translation>
 <translation id="4928488083257788101">A funkció továbbfejlesztése érdekében előfordulhat, hogy felülvizsgálatot végző emberek is átnézik a Google-nak elküldött adatokat</translation>
@@ -3644,7 +3663,6 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="495170559598752135">Műveletek</translation>
 <translation id="4951966678293618079">Soha ne mentsen jelszavakat ehhez a webhelyhez</translation>
 <translation id="4952628481830269193">Könyvjelzősáv megjelenítése</translation>
-<translation id="4953808748584563296">Alapértelmezett narancssárga avatar</translation>
 <translation id="4954652437333037880">Fájl</translation>
 <translation id="4954831709600868883">Kérdés feltevése a következőről: <ph name="TEXT" /></translation>
 <translation id="4956593309300508411">Leállítja a megosztást?</translation>
@@ -3694,7 +3712,6 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="5012016139642806466">Bármely eszközéről hozzáférhet jelszavaihoz és egyebekhez</translation>
 <translation id="5012523644916800014">Jelszavak és azonosítókulcsok kezelése</translation>
 <translation id="5015344424288992913">Proxy azonosítása folyamatban...</translation>
-<translation id="5017250179386090956">Fő csomóponti annotációs fájlok letöltése…</translation>
 <translation id="5017529052065664584">Elmúlt 15 perc</translation>
 <translation id="5018207570537526145">Bővítmény webhelyének megnyitása</translation>
 <translation id="5020008942039547742">Válasszon másik ablakot</translation>
@@ -3705,6 +3722,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="5026572062076949786">vezérlők, személyre szabás, nyelv, adatvédelem, alapértelmezések, speciális</translation>
 <translation id="5026874946691314267">Ez ne jelenjen meg többé</translation>
 <translation id="5027550639139316293">E-mail tanúsítvány</translation>
+<translation id="5027821222544962995">A beszédet szöveggé alakítja, például feliratokká</translation>
 <translation id="502811790397568978">Kérjük, oldja fel a(z) <ph name="TOKEN_NAME" /> eszközt, hogy importálhassa a klienstanúsítványt a(z) <ph name="HOST_NAME" /> webhelyről.</translation>
 <translation id="5031769842769721381">{SELECTED_ITEMS,plural, =0{Címek}=1{Címek ({SELECTED_ITEMS})}other{Címek ({SELECTED_ITEMS})}}</translation>
 <translation id="5032430150487044192">Nem lehet létrehozni a QR-kódot.</translation>
@@ -3880,7 +3898,6 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="5225463052809312700">Kamera bekapcsolása</translation>
 <translation id="5226253862147382094">Logó és URL módosításainak áttekintése</translation>
 <translation id="5226514125747186">A webhelyikonok körül szaggatott kör jelenik meg. <ph name="BEGIN_LINK" />További információ az inaktív lapokról<ph name="END_LINK" />.</translation>
-<translation id="5227679487546032910">Alapértelmezett kékeszöld avatar</translation>
 <translation id="5228704301508740018">{GROUP_COUNT,plural, =1{Megszünteti a lapcsoport csoportosítását?}other{Megszünteti a lapcsoportok csoportosítását?}}</translation>
 <translation id="5230516054153933099">Ablak</translation>
 <translation id="5231255476752743708">A Chrome-nak segítségre van szüksége az Ön jelszavának módosításához</translation>
@@ -3892,6 +3909,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="5234764350956374838">Elvetés</translation>
 <translation id="5235050375939235066">Eltávolítja az alkalmazást?</translation>
 <translation id="5235750401727657667">Új lap megnyitásakor látható oldal cseréje</translation>
+<translation id="5235961530490811036">Gépelés közben javításokat javasol a helyesírásra, a nyelvhelyességre és a központozásra vonatkozóan</translation>
 <translation id="5238301240406177137">Mentés a fiókba</translation>
 <translation id="523862956770478816">Webhelyengedélyek</translation>
 <translation id="5240247138804326767">Osztott nézet elrendezése</translation>
@@ -3923,7 +3941,6 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="527335345740023523">Jelenleg a következőkkel rendelkezik: <ph name="NUMBERED_ITEM_1" />, <ph name="NUMBERED_ITEM_2" />, <ph name="NUMBERED_ITEM_3" /> és egyebek. A szervezete (<ph name="ACCOUNT_MANAGER" />) láthatja és kezelheti ezeket az adatokat.</translation>
 <translation id="5273806377963980154">Webhely URL-jének módosítása</translation>
 <translation id="5275338516105640560">Mentett lapcsoport gomb</translation>
-<translation id="5275352920323889391">Kutya</translation>
 <translation id="5275946508817197540">A biztonsági beállításai nem teszik lehetővé az izolált internetes alkalmazások telepítését. <ph name="CHANGE_PREFERENCE" />.</translation>
 <translation id="527605719918376753">Lap némítása</translation>
 <translation id="527605982717517565">Mindig engedélyezze a JavaScriptet itt: <ph name="HOST" /></translation>
@@ -4015,6 +4032,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="5395353843367783642">Mentés a fiókba…</translation>
 <translation id="5397656531674854099">Lapcsoportok használata a telefonon</translation>
 <translation id="5397794290049113714">Ön</translation>
+<translation id="5397922003973770546"><ph name="MODEL_NAME" /> · kb. <ph name="SIZE" /></translation>
 <translation id="5398497406011404839">Rejtett könyvjelzők</translation>
 <translation id="5398572795982417028">Tartományon kívüli oldalra való hivatkozás; a maximális érték <ph name="MAXIMUM_PAGE" />.</translation>
 <translation id="539882584649709174">Segítségével rövid formátumú szövegeket, például véleményeket írhat az interneten.</translation>
@@ -4131,6 +4149,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="5509914365760201064">Kiállító: <ph name="CERTIFICATE_AUTHORITY" /></translation>
 <translation id="5510775624736435856">Képleírások lekérése a Google-tól</translation>
 <translation id="5512739112435045339">Szabadítson fel tárhelyet az eszközön. Ezt követően próbálja meg ismét letölteni.</translation>
+<translation id="5513121759801003159">A csevegési előzmények nem kerülnek átvitelre</translation>
 <translation id="5514315914873062345">Tab</translation>
 <translation id="5515048886012998157">A bővítményhez (<ph name="EXTENSION_NAME" />) kapcsolódó további lehetőségek</translation>
 <translation id="5521078259930077036">Erre a kezdőoldalra számított?</translation>
@@ -4147,6 +4166,7 @@ Elindítja a következőt: <ph name="CONTROL_PANEL_APPLET_NAME" />?</translation
 <translation id="5535769176698670170">Csere a felső nézettel</translation>
 <translation id="5536642445914063887">Profilváltás</translation>
 <translation id="5537725057119320332">Küldés</translation>
+<translation id="553876896781261711">törlés, eltávolítás, biztonság, adatvédelem, tisztítás, tárhely, visszaállítás, gyorsítótár, cookie-k, lassú, sebesség, előzmények</translation>
 <translation id="5541091577812545428">A jelszó nem lett módosítva</translation>
 <translation id="5542132724887566711">Profil</translation>
 <translation id="5543983818738093899">Állapot ellenőrzése…</translation>
@@ -4250,7 +4270,6 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="5643191124441701136">A biztonsági kód a kártya elején található.</translation>
 <translation id="5645369002069651355">E-mail-cím ellenőrzése</translation>
 <translation id="5646376287012673985">Tartózkodási hely</translation>
-<translation id="5646558797914161501">Üzletember</translation>
 <translation id="5647989922796038257">Az összes hangkimenet is legyen megosztva</translation>
 <translation id="5648166631817621825">Az elmúlt 7 napból</translation>
 <translation id="5654226590297731684">{NUM_SITES,plural, =1{Engedélyek eltávolítva 1 webhelynél}other{Engedélyek eltávolítva {NUM_SITES} webhelynél}}</translation>
@@ -4275,6 +4294,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="5683916195767086779">Lapcsoport</translation>
 <translation id="5684110242705861346">A(z) „<ph name="NAME" />” bővítményt a szervezete házirendje adta hozzá, és ez a bővítmény szabályozza ezt a beállítást. <ph name="BEGIN_LINK" />Részletek megtekintése<ph name="END_LINK" /></translation>
 <translation id="5687340364605915800">A webhelyek saját mérlegelési szabadságuk szerint reagálnak erre a kérelemre</translation>
+<translation id="5688905504429733599">Segít szövegek írásában, átírásában és összefoglalásában</translation>
 <translation id="5689516760719285838">Tartózkodási hely</translation>
 <translation id="568984110402742489">Nem sikerült elküldeni a visszajelzést</translation>
 <translation id="5691772641933328258">Ujjlenyomat felismerése sikertelen</translation>
@@ -4536,6 +4556,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="5992652489368666106">Nincs szegély</translation>
 <translation id="5996490984199062729">A profilja még nincs beállítva</translation>
 <translation id="5997337190805127100">További információ a webhelyekhez való hozzáférésről</translation>
+<translation id="5997562608469198702">A(z) <ph name="MODEL_CATEGORY" /> részleteinek megjelenítése</translation>
 <translation id="5997802678829218272">Ha ugyanazzal a fiókkal van bejelentkezve a Chrome-ba, gyorsan küldhet linkeket az eszközei között.</translation>
 <translation id="5998458948782718639">Segítsen az Automatikus kitöltés fejlesztésében</translation>
 <translation id="6000758707621254961"><ph name="RESULT_COUNT" /> találat a következőre: <ph name="SEARCH_TEXT" /></translation>
@@ -4606,7 +4627,6 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6086418630711763366">Az oldalakon szövegkurzorral navigálhat. A kikapcsoláshoz nyomja meg a Ctrl + <ph name="KEY" /> billentyűkombinációt.</translation>
 <translation id="6086846494333236931">A rendszergazda telepítette</translation>
 <translation id="6087286598828478206">Letiltja a csoportot, és kilép belőle?</translation>
-<translation id="6087960857463881712">Menő arc</translation>
 <translation id="608819668983150122">Igazolja személyazonosságát, hogy menthesse és használhassa az azonosítókulcsait ezen az eszközön</translation>
 <translation id="6088475950266477163">Beá&amp;llítások</translation>
 <translation id="608912389580139775">Ha szeretne oldalakat felvenni az olvasási listájára, kattintson a Könyvjelző ikonra</translation>
@@ -4739,6 +4759,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6214157047210274853">Szerkesztés a Google Walletben</translation>
 <translation id="621470880408090483">A webhelyek nem csatlakozhatnak Bluetooth-eszközökhöz</translation>
 <translation id="6215039389782910006">{1,plural, =1{Jelszavai biztonságának megőrzése érdekében a(z) <ph name="BRAND" /> 1 perc tétlenség után zárolódik}other{Jelszavai biztonságának megőrzése érdekében a(z) <ph name="BRAND" /> # perc tétlenség után zárolódik}}</translation>
+<translation id="6215427500141060726">A csevegéseket átnézzük és felhasználjuk a generatív AI-modellek betanításához. A Gemini egy mesterséges intelligencia, amely hibázhat. <ph name="BEGIN_LINK_MANAGE_HISTORY" />Kezelheti az előzményeit<ph name="END_LINK_MANAGE_HISTORY" />, beleértve a <ph name="BEGIN_LINK_LOCATION_INFO" />tartózkodási helyére vonatkozó adatokat<ph name="END_LINK_LOCATION_INFO" /> is. <ph name="BEGIN_LINK_LEARN_MORE" />További információ a választási lehetőségekről<ph name="END_LINK_LEARN_MORE" />.</translation>
 <translation id="6216239400972191926">Elutasított webhelyek és alkalmazások</translation>
 <translation id="6216696360484424239">Automatikus bejelentkezés</translation>
 <translation id="6218961554829577610">Nem tetszett a hang</translation>
@@ -4774,6 +4795,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6255253900817321392">Gyorsabban kereshet bárhol a Mac számítógépén anélkül, hogy új lapot kellene nyitnia</translation>
 <translation id="6257602895346497974">Szinkronizálás bekapcsolása…</translation>
 <translation id="6258818697161346451">Használhatja azonosítókulcsait ezen az eszközön</translation>
+<translation id="6259429507754648364">{NUM_TABS,plural, =1{Link másolása}other{Linkek másolása}}</translation>
 <translation id="6261688934280090835">ChromeOS-kioszkalkalmazás naplói</translation>
 <translation id="6263082573641595914">Microsoft CA verzió</translation>
 <translation id="6264060420924719834">Ebben az alkalmazásban más webhelyekről származó webes tartalmak szerepelnek</translation>
@@ -4781,6 +4803,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6264376385120300461">Letöltés mindenképpen</translation>
 <translation id="6264636978858465832">A Jelszókezelőnek további hozzáférésre van szüksége</translation>
 <translation id="626495329434552273">A következők felülbírálhatják a billentyűzetbeviteleket</translation>
+<translation id="6265472496386910894">Kérdezzen a képernyőn látható tartalomról a Google Lens segítségével</translation>
 <translation id="6266984048393265562">Profil személyre szabása</translation>
 <translation id="6267166720438879315">Válasszon tanúsítványt a <ph name="HOST_NAME" /> hitelesítéséhez</translation>
 <translation id="6269392226729599142">Osztott nézet visszaállítása</translation>
@@ -4854,7 +4877,6 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6356893102071098867">Ellenőrizze, hogy a megfelelő fiókot választotta-e ki</translation>
 <translation id="6357305427698525450">Egyes támogatott linkek továbbra is a(z) <ph name="APP_NAME" /> vagy a(z) <ph name="APP_NAME_2" /> alkalmazásban nyílnak meg.</translation>
 <translation id="6357750620525943720">Egyéb stabil azonosítók (pl. kivonatok vagy UUID-k).</translation>
-<translation id="6357830294871526418">Lapok más eszközökön</translation>
 <translation id="6358884629796491903">Sárkány</translation>
 <translation id="6362853299801475928">&amp;Hibabejelentés...</translation>
 <translation id="6365069501305898914">Facebook</translation>
@@ -4887,9 +4909,9 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6395423953133416962"><ph name="BEGIN_LINK1" />Rendszer-információk<ph name="END_LINK1" /> és <ph name="BEGIN_LINK2" />mutatószámok<ph name="END_LINK2" /> küldése</translation>
 <translation id="6398765197997659313">Kilépés a teljes képernyős módból</translation>
 <translation id="639880411171387127">A Google Lensben kiválasztott kép. A Google Lensben kiválasztott kép törléséhez nyomja le az Enter vagy a Backspace billentyűt.</translation>
-<translation id="6399774419735315745">Kém</translation>
 <translation id="6400360390396538896">Mindig itt: <ph name="ORIGIN" /></translation>
 <translation id="6400714103322134861">Lapcsoport fókuszának megszüntetése</translation>
+<translation id="6401522392962817913">A folytatással elfogadja a Google Payments Általános Szerződési Feltételeit. Az adatkezelés gyakorlatát az Adatvédelmi közlemény ismerteti. Kártyáját mentettük Google-fiókjába (<ph name="ACCOUNT" />).</translation>
 <translation id="6402042774506839496">Ha szeretné megtudni, hogy miért, forduljon az alkalmazás fejlesztőjéhez</translation>
 <translation id="6402921224457714577">A webhelyek engedélyt kérhetnek a MIDI-eszközök vezérlésére és átprogramozására</translation>
 <translation id="6404511346730675251">Könyvjelző szerkesztése</translation>
@@ -4902,6 +4924,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="640980925764810750"><ph name="MENU_ITEM" />…</translation>
 <translation id="6410257289063177456">Képfájlok</translation>
 <translation id="6410390304316730527">A Biztonságos Böngészés megvédi azoktól a támadóktól, akik megpróbálják csellel rávenni Önt valamilyen kockázatos dologra, például arra, hogy rosszindulatú szoftvert telepítsen, vagy felfedje személyes adatait (jelszavakat, telefonszámokat, bankkártyaadatokat stb). Ha kikapcsolja, legyen óvatos, amikor ismeretlen vagy kétes hírű webhelyeket keres fel.</translation>
+<translation id="6411490324917773403">Szöveg kicsinyítése</translation>
 <translation id="6416743254476733475">Engedélyezze vagy tiltsa le a számítógépen.</translation>
 <translation id="6416856063840710198">A webhelyek gyakran mentik a tevékenységeit a látogatások során tapasztalt élmény javítása érdekében – gyakran az eszközére is. <ph name="SETTINGS" /></translation>
 <translation id="6417468503703810114">Alapértelmezett viselkedés</translation>
@@ -4936,6 +4959,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6451861213630784801">Nincs bejelentkezve</translation>
 <translation id="6453191633103419909">Lap-/képernyővetítési minőség</translation>
 <translation id="6453306703004115497">Lefordítva <ph name="LANGUAGE" /> nyelvre</translation>
+<translation id="6454212815056355439">Eszközalapú AI keresése</translation>
 <translation id="645433497989692531">Ezzel az eszközön lévő összes böngészési adat véglegesen törlődik. Az adatok visszaállításához jelentkezzen be a következő fiókkal:</translation>
 <translation id="6455264371803474013">Megadott webhelyeken</translation>
 <translation id="6455521402703088376">Ki • A fejlesztője megszüntette a bővítmény közzétételét</translation>
@@ -4977,6 +5001,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6499143127267478107">A proxyszkriptben lévő gazdagép feloldása...</translation>
 <translation id="6503077044568424649">Gyakori</translation>
 <translation id="6504601948739128893">Nem használhatják az eszközre telepített betűtípusokat</translation>
+<translation id="6505525633061207363">hitelesítési adatok, bejelentkezés, azonosítókulcs, zárolás, széf, kulcsok, bejelentkezés, bejelentkezés, belépés</translation>
 <translation id="6507194767856842483">{NUM_SUB_APP_INSTALLS,plural, =1{A(z) „<ph name="APP_NAME" />” telepíteni szeretné a következő alkalmazást erre az eszközre:}other{A(z) „<ph name="APP_NAME" />” telepíteni szeretné a következő alkalmazásokat erre az eszközre:}}</translation>
 <translation id="6508248480704296122">Kapcsolódik a következőhöz: <ph name="NAME_PH" /></translation>
 <translation id="6508261954199872201">Alkalmazás: <ph name="APP_NAME" /></translation>
@@ -5035,6 +5060,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6571178651832779742">Ha szeretne rendet rakni az ismétlődő könyvjelzők között, mentse őket a Google-fiókjába.</translation>
 <translation id="6571533309669248172">Szövegformázás</translation>
 <translation id="6571772921213691236">Bejelentkezési adatok szerkesztése</translation>
+<translation id="657215700875716805">A hosszú szöveges oldalakat fontos pontokká alakítja</translation>
 <translation id="657229725818377235">Hatékonyabb védelmet kaphat a veszélyes webhelyekkel és letöltésekkel szemben</translation>
 <translation id="6573096386450695060">Engedélyezés mindig</translation>
 <translation id="657402800789773160">Az oldal új&amp;ratöltése</translation>
@@ -5104,6 +5130,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="663569763553406962">Megtekintheti, hogy mely bővítmények olvashatják és módosíthatják a webhelyeket</translation>
 <translation id="6636258750460740634">Előzmények</translation>
 <translation id="6636623428211296678">Felfedezheti alább a többi beállítást, vagy befejezheti most az áttekintést</translation>
+<translation id="6638255874883623697">Gemini Enterprise</translation>
 <translation id="6639405694338292402">A Készségek funkció jelenleg le van tiltva. A kezdéshez frissítse a Chrome beállításait.</translation>
 <translation id="6639554308659482635">SQLite memória</translation>
 <translation id="6640268266988685324">Lap megnyitása</translation>
@@ -5207,6 +5234,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6746834324024491643">Ha az összes eszközén szeretne hozzáférni jelszavaihoz és egyéb tartalmaihoz, jelentkezzen be a következő fiókkal: <ph name="EMAIL" /></translation>
 <translation id="6749077623962119521">Visszaállítja az engedélyeket?</translation>
 <translation id="6751344591405861699"><ph name="WINDOW_TITLE" /> (Inkognitó mód)</translation>
+<translation id="6754302065638000088">Lektorálás</translation>
 <translation id="6754359471209693699">Új keresés indítása</translation>
 <translation id="6756882635793733911">Kérdezzen bármiről, ami a képernyőjén van</translation>
 <translation id="6757615605516049275">Kérjük, oldja fel <ph name="TOKEN_NAME" /> eszközét.</translation>
@@ -5236,6 +5264,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6785779729084003225">A(z) <ph name="FOCUS_TOGGLE_HOTKEY" /> billentyűparanccsal megnyithatja a Gemini a Chrome-ban szolgáltatást</translation>
 <translation id="67862343314499040">Ibolyaszín</translation>
 <translation id="6786480815699355166">Csak az Élő feliratozás által támogatott nyelvek fordítása lehetséges.</translation>
+<translation id="6786498102134843646">A válaszok nem a(z) <ph name="DOMAIN" /> által kezelt fájlokon vagy szolgáltatásokon fognak alapulni</translation>
 <translation id="6786747875388722282">Bővítmények</translation>
 <translation id="6786804673213172567">3. szint: MAGAS</translation>
 <translation id="6787531944787756058">a felhasználónév (<ph name="USER_EMAIL" />) csak ezen az eszközön kerül mentésre. Részletek megtekintése</translation>
@@ -5311,6 +5340,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6853118789186721762">Emlékeztető elküldve az Ön <ph name="DEVICE_TYPE" /> eszközére</translation>
 <translation id="6853767770825049629"><ph name="DROPDOWN_NAME" /> év</translation>
 <translation id="68541483639528434">A többi lap bezárása</translation>
+<translation id="6855569790346583403"><ph name="MODEL_CATEGORY" /> törlése</translation>
 <translation id="6856348640027512653">Nem használhatják a virtuálisvalóság-eszközöket és -adatokat</translation>
 <translation id="6856607887871564638">Állítson be munkaprofilt, hogy menthesse és használhassa a jelszavait és egyéb adatait a fiókjában</translation>
 <translation id="68601584151169673">&amp;Mentés és megosztás</translation>
@@ -5397,6 +5427,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6941514251635934269">Kérdezzen erről a dokumentumról</translation>
 <translation id="694168622559714949">A rendszergazda alapértelmezett nyelvet adott meg, amely nem módosítható.</translation>
 <translation id="6941953303876950920">A Geminivel való böngészés folytatásához újraindítás szükséges</translation>
+<translation id="6943803108751887058">A bezáráshoz nyomja meg az Esc billentyűt.</translation>
 <translation id="6944854424004126054">Ablak visszaállítása</translation>
 <translation id="6945221475159498467">Kiválasztás</translation>
 <translation id="694592694773692225">Átirányítás letiltva ezen az oldalon.</translation>
@@ -5410,7 +5441,6 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6959882218873172284">POST-kérés</translation>
 <translation id="6961327401577924850">A webhelyek általában olyan funkciók használatához keresnek Bluetooth-eszközöket, mint például a kevés energiát fogyasztó jelzők, az egészségügyi vagy sportsegédeszközök, illetve az okosizzók beállítása és szinkronizálása.</translation>
 <translation id="6964239097707154771">a Chrome kiegészítői, amelyek segítségével több mindent elvégezhet.</translation>
-<translation id="6964390816189577014">Hős</translation>
 <translation id="6964760285928603117">Eltávolítás a csoportból</translation>
 <translation id="6965382102122355670">OK</translation>
 <translation id="6965607054907047032">Memória felszabadítása a lapok inaktivitása alapján</translation>
@@ -5432,6 +5462,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="6979440798594660689">Némítás (alapértelmezett)</translation>
 <translation id="6979557074007409812">Igen, legyenek elkülönítve az adataim a munkahelyi adatoktól</translation>
 <translation id="6979737339423435258">Mindenkori</translation>
+<translation id="6981951388037216929">A képernyő megosztásával kérdezhet bármit a képernyőn látható tartalomról.</translation>
 <translation id="6981982820502123353">Kisegítő lehetőségek</translation>
 <translation id="698428203349952091">Webhely felvétele a nem engedélyezett webhelyek listájára</translation>
 <translation id="6985235333261347343">Microsoft kulcshelyreállító ügynök</translation>
@@ -5723,6 +5754,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="7293774463163321848">A keresési előzmények, a Gemini-előzmények és a jelszavak a kezelési beállításokban törölhetők.</translation>
 <translation id="7296503797589217366">Mappa (<ph name="FOLDER_TITLE" />) kijelölése</translation>
 <translation id="7297228218361240128">Információk mentése a Google Walletbe a megtekintett oldalakról</translation>
+<translation id="7297535265731442945">A Gemini Enterprise frissítve lett</translation>
 <translation id="7297726121602187087">Sötétzöld</translation>
 <translation id="7298195798382681320">Ajánlott</translation>
 <translation id="7299515639584427954">Módosítja a támogatott linkekhez tartozó alapértelmezett alkalmazást?</translation>
@@ -5744,6 +5776,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="731827437403763009">AI-innovációk</translation>
 <translation id="7319983568955948908">Megosztás leállítása</translation>
 <translation id="7321545336522791733">A szerver nem áll rendelkezésre</translation>
+<translation id="7321838786611890851">Előfordulhat, hogy a Geminivel végzett interakcióira nem vonatkoznak a(z) <ph name="DOMAIN" /> által beállított védelmi intézkedések, és eltérő adatvédelmi feltételek lehetnek érvényben</translation>
 <translation id="7322515217754205362">Webhelyengedélyek</translation>
 <translation id="7324020307732396723">Nyelvi beállítások megnyitása</translation>
 <translation id="7325209047678309347">A papír elakadt</translation>
@@ -5766,6 +5799,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="7341834142292923918">Hozzáférést kér ehhez a webhelyhez</translation>
 <translation id="7343372807593926528">Visszajelzés küldése előtt ismertesse a problémát.</translation>
 <translation id="7344585835349671209">Az eszközön lévő HTTPS-/SSL-tanúsítványok kezelése</translation>
+<translation id="734576882396032500">Egyszer kell letölteni az összes használt nyelvhez</translation>
 <translation id="7346909386216857016">Rendben, értem</translation>
 <translation id="7347751611463936647">A kifejezés használatához írja be a következőt: "<ph name="EXTENSION_KEYWORD" />", ezután nyomja meg a TAB-ot, majd parancsát vagy keresését.</translation>
 <translation id="7347943691222276892">Rákattintva elhagyhatja a következő oldalt: <ph name="SUBPAGE_TITLE" />.</translation>
@@ -6039,6 +6073,7 @@ Győződjön meg arról, hogy nem ad ki bizalmas adatokat.</translation>
 <translation id="7653354650639364202">{0,plural, =1{Izolált ablak bezárása}other{Izolált ablakok bezárása (# ablak)}}</translation>
 <translation id="7654941827281939388">Ezt a fiókot már használják ezen a számítógépen.</translation>
 <translation id="7655411746932645568">A webhelyek engedélyt kérhetnek a soros portokhoz való csatlakozásra</translation>
+<translation id="7656674791025857763">Jelentkezzen be a(z) <ph name="ASSISTANT_NAME" /> használatához</translation>
 <translation id="7657090467145778067">Kis megtakarítás</translation>
 <translation id="7657218410916651670">Amikor be van jelentkezve, a <ph name="BEGIN_LINK_GOOGLE" />további tevékenységtípusokat<ph name="END_LINK_GOOGLE" /> a rendszer elmentheti a Google-fiókjába. Bármikor törölheti őket.</translation>
 <translation id="7658239707568436148">Mégse</translation>
@@ -6164,6 +6199,7 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="7793098747275782155">Sötétkék</translation>
 <translation id="7798504574384119986">Internetes engedélyek megtekintése</translation>
 <translation id="7798559336183476274">További műveletek a következőhöz: <ph name="BUTTON_TITLE" /></translation>
+<translation id="7798702742851934390">Csak javításokat javasol, nem írja át a szöveget</translation>
 <translation id="7798844538707273832"><ph name="PERMISSION" /> automatikusan letiltva</translation>
 <translation id="7800518121066352902">Forgatás &amp;balra</translation>
 <translation id="780254490276923052">2. szint: KÖZEPES</translation>
@@ -6171,7 +6207,6 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="7804072833593604762">Lap bezárva</translation>
 <translation id="7805768142964895445">Állapot</translation>
 <translation id="7805906048382884326">Tipp bezárása</translation>
-<translation id="7806659658565827531">Fő csomópont jelölése</translation>
 <translation id="7807711621188256451">A(z) <ph name="HOST" /> mindig hozzáférhet az Ön kamerájához</translation>
 <translation id="7810202088502699111">Az előugró ablakok le vannak tiltva ezen az oldalon.</translation>
 <translation id="7810951505946824824">A Chrome a Chromium nyílt forráskódú projektnek és további <ph name="BEGIN_HIGHLIGHT" />nyílt forráskódú<ph name="END_HIGHLIGHT" /> szoftvereknek köszönhetően jött létre.</translation>
@@ -6250,13 +6285,13 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="7904492297081735975">&amp;Könyvjelzőkezelő megnyitása</translation>
 <translation id="7907312522152480478">Ha a többi eszközén lévő lapokhoz is szeretne hozzáférni, igazolja személyazonosságát, majd szinkronizálja az előzményeit és a lapjait. A beállítások között bármikor leállíthatja a szinkronizálást. A Google az Ön előzményei alapján személyre szabhatja a Keresőt és más szolgáltatásokat.</translation>
 <translation id="7907837847548254634">A fókuszba kerülő elemek rövid kiemelése</translation>
+<translation id="7908205867885088429">További információ a beállítások alapértelmezett értékre való visszaállításáról.</translation>
 <translation id="7908835530772972485">Adatok törlése az összes ablak bezárásakor</translation>
 <translation id="7909324225945368569">Profil átnevezése</translation>
 <translation id="7909969815743704077">Letöltve inkognitó módban</translation>
 <translation id="7910768399700579500">&amp;Új mappa</translation>
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7913805372428124107">Ha a(z) <ph name="DEVICE" /> eszközén lévő lapokhoz is szeretne hozzáférni, jelentkezzen be, majd szinkronizálja az előzményeit. Egyebek mellett a jelszavaihoz is hozzáférhet bármely eszközén. A beállítások között bármikor leállíthatja a szinkronizálást. A Google az Ön előzményei alapján személyre szabhatja a Keresőt és más szolgáltatásokat.</translation>
-<translation id="7915478442339169507">Webhely-hozzáférés engedélyezése</translation>
 <translation id="7918928051723770926">Feladat befejezve</translation>
 <translation id="7919123827536834358">Automatikus fordítás ezekről a nyelvekről</translation>
 <translation id="7920363873148656176">A(z) <ph name="ORIGIN" /> megtekintheti a következő fájlt: <ph name="FILENAME" /></translation>
@@ -6321,6 +6356,7 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="7974713334845253259">Alapértelmezett szín</translation>
 <translation id="7977029776654598145">Használatkor</translation>
 <translation id="7978100757563451333">A lapok meg lesznek osztva, hogy relevánsabb válaszokat kaphasson. A Google felhasználja a megosztott lapok tartalmát és URL-jét. Az aktuális lap meg lesz osztva az új csevegésekben. Ezt a beállítást bármikor módosíthatja.</translation>
+<translation id="7978324202327430335">Az élő hangátírást támogató webhelyeken működik</translation>
 <translation id="7978412674231730200">Privát kulcs</translation>
 <translation id="7978450511781612192">Ezzel kijelentkezik Google-fiókjaiból. Könyvjelzőinek, előzményeinek, jelszavainak és egyéb adatainak szinkronizálása megszűnik.</translation>
 <translation id="7980066177668669492">Base64-kódolású ASCII, több tanúsítvány</translation>
@@ -6392,11 +6428,11 @@ A kulcsfájlt tartsa biztonságos helyen. Szüksége lesz rá ahhoz, hogy új ve
 <translation id="8041093619605951337">Boldog</translation>
 <translation id="8042142357103597104">Szöveg átlátszatlansága</translation>
 <translation id="8042331986490021244">Jelszavai titkosításra kerülnek az eszközön, mielőtt elmenti őket a rendszer a Google Jelszókezelőbe</translation>
+<translation id="8042441076562098746">nagyítás, felnagyítás, nagyobb, növelés, felnagyít, oldal nagyítása</translation>
 <translation id="8045253504249021590">A szinkronizálást a Google Irányítópulton keresztül leállították.</translation>
 <translation id="8045752459073395242">További információ a generatív AI munkahelyi használatáról</translation>
 <translation id="8045923671629973368">Adja meg az alkalmazás azonosítóját vagy internetes áruházi URL-jét</translation>
 <translation id="804786196054284061">Végfelhasználói licencszerződés</translation>
-<translation id="8048596485169033655">Fő csomóponti annotációs fájlok letöltése… <ph name="PERCENT" />%</translation>
 <translation id="8048977114738515028">Hozzon létre asztali parancsikont az eszközén, hogy közvetlen hozzáférhessen ehhez a profilhoz</translation>
 <translation id="8049122382261047457">Bármilyen képet használhat a Google Lens szolgáltatással való kereséshez</translation>
 <translation id="8050038245906040378">Microsoft kereskedelmi kódaláírás</translation>
@@ -6415,7 +6451,6 @@ A kulcsfájlt tartsa biztonságos helyen. Szüksége lesz rá ahhoz, hogy új ve
 <translation id="8061244502316511332">Ez a lap használja a mikrofont</translation>
 <translation id="8061464966246066292">Kontrasztos megjelenítés</translation>
 <translation id="8062844841289846053">{COUNT,plural, =1{1 papírlap}other{{COUNT} papírlap}}</translation>
-<translation id="8063235345342641131">Alapértelmezett zöld avatar</translation>
 <translation id="8071432093239591881">Nyomtatás képként</translation>
 <translation id="8075044377771022666">Lábléc</translation>
 <translation id="8076835018653442223">A rendszergazda letiltotta a helyi fájlok elérését az eszközön</translation>
@@ -6466,7 +6501,6 @@ A kulcsfájlt tartsa biztonságos helyen. Szüksége lesz rá ahhoz, hogy új ve
 <translation id="8118860139461251237">A letöltések kezelése</translation>
 <translation id="8121537075864592453">A teljes képernyős mód le van tiltva</translation>
 <translation id="8123087650856503231">Biztonsági mentést készíthet jelszavairól, könyvjelzőiről és egyebekről, így könnyen hozzájuk férhet majd bármely eszközén</translation>
-<translation id="81238879832906896">Sárga és fehér virág</translation>
 <translation id="8123975449645947908">Görgetés visszafelé</translation>
 <translation id="8125651784723647184">A jelszómegosztást rendszergazdája kezeli</translation>
 <translation id="8126498026310640675">Ha a(z) <ph name="DEVICE" /> eszközén lévő előzményeihez is szeretne hozzáférni, jelentkezzen be, majd szinkronizálja az előzményeit és a lapjait a(z) <ph name="EMAIL" /> fiókkal. Egyebek mellett a könyvjelzőihez is hozzáférhet bármely eszközén. A beállítások között bármikor leállíthatja a szinkronizálást. A Google az Ön előzményei alapján személyre szabhatja a Keresőt és más szolgáltatásokat.</translation>
@@ -6643,6 +6677,7 @@ A kulcsfájlt tartsa biztonságos helyen. Szüksége lesz rá ahhoz, hogy új ve
 <translation id="8323317289166663449">A számítógépén és az összes webhelyen lévő adatainak olvasása és módosítása</translation>
 <translation id="8323518750352551353">Különválasztja a böngészést?</translation>
 <translation id="8323744572398547859">Ha a többi eszközén lévő lapokhoz is szeretne hozzáférni, jelentkezzen be, majd szinkronizálja az előzményeit. Egyebek mellett a jelszavaihoz is hozzáférhet bármely eszközén. A beállítások között bármikor leállíthatja a szinkronizálást. A Google az Ön előzményei alapján személyre szabhatja a Keresőt és más szolgáltatásokat.</translation>
+<translation id="8324035203198677529">Szervezete kikapcsolta a Gemini Enterprise-t a Chrome-ban. Továbbra is használhatja a Gemini a Chrome-ban szolgáltatást, de az a továbbiakban nem fogja megtalálni az Ön szervezete által kezelt információkat, illetve nem fog hivatkozni rájuk. Előfordulhat, hogy a csevegési előzmények nem kerülnek átvitelre.</translation>
 <translation id="8325413836429495820">Nem használhatják a vágólapot</translation>
 <translation id="8326478304147373412">PKCS #7, tanúsítványlánc</translation>
 <translation id="8327386430364625757">Matematikai betűtípus</translation>
@@ -6746,6 +6781,7 @@ A kulcsfájlt tartsa biztonságos helyen. Szüksége lesz rá ahhoz, hogy új ve
 <translation id="844059392176531372">„<ph name="GROUP_NAME" />” lapcsoport megosztása</translation>
 <translation id="844063558976952706">Ezen a webhelyen mindig</translation>
 <translation id="8442599250002885105">{COUNT,plural, =1{Van megnyitott inkognitó vagy izolált ablak. Nem fog újra megnyílni.}other{# inkognitó és izolált ablak van megnyitva a profilokban. Nem fognak újra megnyílni.}}</translation>
+<translation id="84426883520448311">téma, szín, háttér, háttérkép, világos, sötét, mód, világos mód, sötét mód, személyes, stílus, esztétika</translation>
 <translation id="8443986842926457191">Az URL több mint 2048 karakterből áll</translation>
 <translation id="8445281870900174108">Ez a lap használja a kamerát</translation>
 <translation id="8446884382197647889">További információ</translation>
@@ -6848,6 +6884,7 @@ A kulcsfájlt tartsa biztonságos helyen. Szüksége lesz rá ahhoz, hogy új ve
 <translation id="8551388862522347954">Licencek</translation>
 <translation id="8552102814346875916">Mentés az „Ezek a webhelyek mindig legyenek aktívak” listára</translation>
 <translation id="8552947739661397736">Feladat átvétele, jelenleg a Gemini irányít</translation>
+<translation id="8555042096950728024">Az átrendezéshez húzza az egérrel, vagy használja a nyílbillentyűket</translation>
 <translation id="8555069853078399592"><ph name="ACTION_TOOLTIP" /> – kibontott tartalom megjelenítve</translation>
 <translation id="8557022314818157177">Érintse meg többször a biztonsági kulcsot, amíg meg nem történik az ujjlenyomat rögzítése.</translation>
 <translation id="8557100046150195444">Használja a Touch ID-t a folytatáshoz</translation>
@@ -6940,6 +6977,7 @@ A kulcsfájlt tartsa biztonságos helyen. Szüksége lesz rá ahhoz, hogy új ve
 <translation id="8651806635673244884">Visszahelyezheti a lapokat felülre, ha jobb egérgombbal rákattint bármelyik lapra, és kiválasztja a „Lapok megjelenítése vízszintesen” lehetőséget.</translation>
 <translation id="8652400352452647993">Csomagbővítmény-hiba</translation>
 <translation id="8654151524613148204">A fájl túl nagy ahhoz, hogy a számítógép kezelni tudja. Elnézést kérünk!</translation>
+<translation id="8654872240409864765">Szervezete beállította a Gemini Enterprise-t a Chrome-ban. Böngészés közben bármit kérdezhet a Geminitől, és a szervezet fájljain és szolgáltatásain alapuló válaszokat kaphat.</translation>
 <translation id="8657393004602556571">Elveti a visszajelzést?</translation>
 <translation id="865857184419171576">Feliratok fordítása a következő nyelvre:</translation>
 <translation id="865936634714975126">Adjon meg lekérdezési paramétert az URL-címben az oldalbetöltési típusok kiválasztásához. Példa: chrome://device-log/?types=Bluetooth,USB</translation>
@@ -7103,6 +7141,7 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="8813937837706331325">Közepes megtakarítás</translation>
 <translation id="8815742860876889867">Link megnyitása k&amp;ülönálló ablakban</translation>
 <translation id="881799181680267069">Többi elrejtése</translation>
+<translation id="8820301999480837183">Fókuszban lévő csoport: <ph name="GROUP_NAME" /></translation>
 <translation id="8820817407110198400">Könyvjelzők</translation>
 <translation id="8821206216942230957">A fiókja nem fér hozzá a Gemini a Chrome-ban funkcióhoz</translation>
 <translation id="8823514049557262177">Link szövegének má&amp;solása</translation>
@@ -7119,7 +7158,6 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="8837072669197607689">Engedélyezés Izolált módban</translation>
 <translation id="8837573527470979311">Csere az alsó nézettel</translation>
 <translation id="8838601485495657486">Átlátszatlan</translation>
-<translation id="8838770651474809439">Hamburger</translation>
 <translation id="883924185304953854">Képalapú keresés</translation>
 <translation id="8839975272851327869">{ITEM_COUNT,plural, =1{1 elemet csak erre az eszközre ment a rendszer. Ha szeretné más eszközökön is használni, mentse Google-fiókjába. Ezzel az esetleges ismétlődéseket is eltávolítja.}other{{ITEM_COUNT} elemet csak erre az eszközre ment a rendszer. Ha a többi eszközén is használni szeretné őket, mentse őket Google-fiókjába. Ezzel az esetleges ismétlődéseket is eltávolítja.}}</translation>
 <translation id="8841843049738266382">Engedélyezőlistára tett felhasználók megtekintése és módosítása</translation>
@@ -7143,6 +7181,7 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="8863753581171631212">Link megnyitása új <ph name="APP" />-ablakban</translation>
 <translation id="8864055848767439877"><ph name="TAB_NAME" /> megosztása a következővel: <ph name="APP_NAME" /></translation>
 <translation id="8864104359314908853">Sikerült a jelszó mentése</translation>
+<translation id="8865924457197342642">A Gemini Enterprise már nem áll rendelkezésre</translation>
 <translation id="8866424952450451412">A következő által működtetett egyéni munkafolyamatok kezelése:</translation>
 <translation id="8867102760244540173">Keresés a lapokon…</translation>
 <translation id="8867568208303837180">Küldés...</translation>
@@ -7336,6 +7375,7 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="9076821103818989526">Oldalsó panel</translation>
 <translation id="907779190626433918">Minden webhelyen és alkalmazásban egyedi jelszót használjon. Ha valaki újrafelhasznált jelszóhoz jut hozzá, a többi Ön által használt fiókhoz is hozzáférhet.</translation>
 <translation id="9078546160009814724">Felhasználónév: <ph name="USERNAME" /></translation>
+<translation id="9078700412066082407">{NUM_TABS,plural, =1{Link másolása}other{Linkek másolása}}</translation>
 <translation id="907972398081911688">Az adatvédelmi incidensben érintett jelszó automatikus módosítása</translation>
 <translation id="9081543426177426948">A rendszer inkognitó módban nem menti a meglátogatott webhelyeket</translation>
 <translation id="9082750838489080452">Alkalmazás: <ph name="APP_NAME" /></translation>
@@ -7354,6 +7394,7 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="9096776523567481218">nincs helyileg telepítve</translation>
 <translation id="9099383880226822604">Esőerdő</translation>
 <translation id="9100765901046053179">Speciális beállítások</translation>
+<translation id="9100928301185810363">Fókuszban: név nélküli csoport – <ph name="GROUP_CONTENTS" /></translation>
 <translation id="9103341231213089378">Az átküldéshez adjon hozzáférést a Chrome-nak itt: <ph name="IDS_MEDIA_ROUTER_LOCAL_DISCOVERY_PERMISSION_REJECTED_LINK" /> &gt; Helyi hálózat &gt; Chrome</translation>
 <translation id="9103868373786083162">Nyomja meg a visszalépéshez, illetve választhatja a helyi menüt az előzmények megtekintéséshez</translation>
 <translation id="9107096627210171112">Fordítás…</translation>
@@ -7403,6 +7444,7 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="9154194610265714752">Frissítve</translation>
 <translation id="9155344700756733162">Szín kiválasztásának megszüntetése</translation>
 <translation id="9155515662479003830">A beállításokban bármikor visszaválthat a klasszikus stílusra</translation>
+<translation id="9157129135366432684">Nincs hozzáadva eszközalapú AI</translation>
 <translation id="9157915340203975005">A nyomtató fedele nyitva van</translation>
 <translation id="9165856803582999927">Olvassa be ezt a QR-kódot annak az eszköznek a kamerájával, amelyen azonosítókulcsot szeretne létrehozni és menteni a(z) <ph name="APP_NAME" /> alkalmazáshoz.</translation>
 <translation id="916607977885256133">Kép a képben</translation>
@@ -7431,7 +7473,6 @@ Ide tartozhatnak a telepített szoftverekkel, valamint a fájlokkal, a böngész
 <translation id="9207434080086272167">Napos</translation>
 <translation id="9207990187617864000">mesterséges, intelligencia, írás, segítség, segítő, keresés, asszisztens, csevegés, lekérdezés, utasítás, Gemini, AI</translation>
 <translation id="9212565256020141627">Nem sikerült megosztani a képet a Geminivel. Próbálja meg újra, vagy próbálkozzon másik képpel.</translation>
-<translation id="9214695392875603905">Muffin</translation>
 <translation id="9215293857209265904">„<ph name="EXTENSION_NAME" />” hozzáadva</translation>
 <translation id="9218430445555521422">Alapbeállítás</translation>
 <translation id="9218842937876577955"><ph name="APP_NAME" /> (nem támogatott alkalmazás)</translation>

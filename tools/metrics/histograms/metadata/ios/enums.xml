@@ -1938,6 +1938,34 @@ chromium-metrics-reviews@google.com.
   <int value="6" label="Success"/>
 </enum>
 
+<!-- LINT.IfChange(IOSRemoteActorPreconditionFailure) -->
+
+<enum name="IOSRemoteActorPreconditionFailure">
+  <int value="0" label="First Run incomplete"/>
+  <int value="1" label="Not signed in"/>
+  <int value="2" label="Profile mismatch"/>
+</enum>
+
+<!-- LINT.ThenChange(/ios/chrome/browser/passwords/model/remote_actor/remote_actor_metrics.h:IOSRemoteActorPreconditionFailure) -->
+
+<!-- LINT.IfChange(IOSRemoteActorRequestParsingResult) -->
+
+<enum name="IOSRemoteActorRequestParsingResult">
+  <int value="0" label="Success"/>
+  <int value="1" label="Missing query parameters"/>
+  <int value="2" label="Payload too large"/>
+  <int value="3" label="Nonce too large"/>
+  <int value="4" label="Invalid base64 payload"/>
+  <int value="5" label="Invalid base64 nonce"/>
+  <int value="6" label="Missing key in Keychain"/>
+  <int value="7" label="Invalid key length"/>
+  <int value="8" label="Decryption failed"/>
+  <int value="9" label="Invalid protobuf"/>
+  <int value="10" label="Missing required field"/>
+</enum>
+
+<!-- LINT.ThenChange(/ios/chrome/browser/passwords/model/remote_actor/remote_actor_metrics.h:IOSRemoteActorRequestParsingResult) -->
+
 <enum name="IOSSafetyCheckHiddenReason">
   <int value="0" label="Manually disabled"/>
   <int value="1" label="No issues"/>
@@ -2657,6 +2685,22 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//ios/chrome/browser/passwords/bottom_sheet/coordinator/passkey_creation_bottom_sheet_exit_reason.h:PasskeyCreationBottomSheetExitReason) -->
 
+<!-- LINT.IfChange(PasskeySuggestionBottomSheetExitReason) -->
+
+<enum name="PasskeySuggestionBottomSheetExitReason">
+  <int value="0" label="Bottom Sheet dismissed"/>
+  <int value="1" label="Used passkey suggestion"/>
+  <int value="2" label="Tapped More Passkeys (deferred to OS)"/>
+  <int value="3" label="Accessed Password Manager through the long press menu"/>
+  <int value="4" label="Accessed Passkey Details through the long press menu"/>
+  <int value="5"
+      label="Bottom Sheet couldn't be presented for various reasons"/>
+</enum>
+
+<!-- LINT.ThenChange(//ios/chrome/browser/passwords/bottom_sheet/coordinator/passkey_suggestion_bottom_sheet_exit_reason.h:PasskeySuggestionBottomSheetExitReason) -->
+
+<!-- LINT.IfChange(PasswordSuggestionBottomSheetExitReason) -->
+
 <enum name="PasswordSuggestionBottomSheetExitReason">
   <int value="0" label="Bottom Sheet dismissed"/>
   <int value="1" label="Used password suggestion"/>
@@ -2665,7 +2709,10 @@ chromium-metrics-reviews@google.com.
   <int value="4" label="The suggestion provider's type was incorrect"/>
   <int value="5"
       label="Bottom Sheet couldn't be presented for various reasons"/>
+  <int value="6" label="Used passkey suggestion"/>
 </enum>
+
+<!-- LINT.ThenChange(//ios/chrome/browser/passwords/bottom_sheet/coordinator/password_suggestion_bottom_sheet_exit_reason.h:PasswordSuggestionBottomSheetExitReason) -->
 
 <!-- LINT.IfChange(PaymentsBottomSheetUserGestureStatus) -->
 

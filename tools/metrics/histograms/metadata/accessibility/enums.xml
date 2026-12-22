@@ -1781,7 +1781,7 @@ Unknown properties are collapsed to zero. -->
   <int value="33" label="Bookmark page"/>
   <int value="34" label="Bookmark all tabs"/>
   <int value="35" label="Show or hide the bookmarks bar"/>
-  <int value="36" label="Toggle immersive mode (not implemented)"/>
+  <int value="36" label="Toggle immersive mode"/>
   <int value="37" label="Exit immersive mode (not implemented)"/>
   <int value="38" label="Open developer tools"/>
   <int value="39" label="Open developer tools console"/>
@@ -2192,6 +2192,12 @@ Unknown properties are collapsed to zero. -->
   <int value="18" label="CanTranslate: Unsupported device"/>
   <int value="19" label="CreateTranslator: Unsupported device"/>
   <int value="20" label="CreateTranslator: Data Saver enabled"/>
+  <int value="21"
+      label="CreateTranslator: Exceeded language pack count limitation"/>
+  <int value="22" label="CreateTranslator: Metered connection blocked"/>
+  <int value="23" label="CanTranslate: Not enough disk space"/>
+  <int value="24" label="CanTranslate: Data Saver enabled"/>
+  <int value="25" label="CanTranslate: Metered connection blocked"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/live_caption/translation_dispatcher_on_device.h:OnDeviceTranslationErrorReason) -->
@@ -2345,7 +2351,7 @@ Unknown properties are collapsed to zero. -->
   <int value="3" label="Very Wide"/>
 </enum>
 
-<!-- LINT.ThenChange(//chrome/common/read_anything/read_anything.mojom:LetterSpacing) -->
+<!-- LINT.ThenChange(//chrome/common/read_anything/read_anything_webui_enums.mojom:LetterSpacing) -->
 
 <!-- LINT.IfChange(ReadAnythingLineFocus) -->
 
@@ -2458,6 +2464,7 @@ Unknown properties are collapsed to zero. -->
   <int value="0" label="Allowed"/>
   <int value="1" label="Failed: Not from observed tree"/>
   <int value="2" label="Failed: Disallowed on page type"/>
+  <int value="3" label="Failed: Disallowed on node"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/ui/webui/side_panel/read_anything/read_anything_untrusted_page_handler.h:ReadAnythingRendererRequestResult) -->

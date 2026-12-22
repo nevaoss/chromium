@@ -20,8 +20,10 @@ import org.chromium.chrome.browser.app.tabwindow.TabWindowManagerSingleton;
 import org.chromium.chrome.browser.crash.ChromePureJavaExceptionReporter;
 import org.chromium.chrome.browser.document.ChromeLauncherActivity;
 import org.chromium.chrome.browser.tab.Tab;
+import org.chromium.chrome.browser.tabmodel.AsyncTabParams;
 import org.chromium.chrome.browser.tabmodel.TabGroupMetadata;
 import org.chromium.chrome.browser.tabmodel.TabReparentingParams;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.base.WindowAndroid;
 
 import java.util.List;
@@ -124,7 +126,7 @@ public class ReparentingTabGroupTask {
                 TabWindowManagerSingleton.getInstance()
                         .getGroupedTabsByWindow(
                                 mTabGroupMetadata.sourceWindowId,
-                                mTabGroupMetadata.tabGroupId,
+                                TabGroupId.fromRawToken(mTabGroupMetadata.tabGroupId),
                                 mTabGroupMetadata.isIncognito);
         if (groupedTabs == null || groupedTabs.isEmpty()) return;
         mTabs = groupedTabs;
@@ -137,7 +139,8 @@ public class ReparentingTabGroupTask {
                                     tab,
                                     /* sourceSelector= */ null,
                                     /* shouldReload= */ false,
-                                    finalizeCallback));
+                                    finalizeCallback,
+                                    /* recreationToken= */ AsyncTabParams.NO_RECREATION_TOKEN));
             ReparentingTask.from(tab).detach();
         }
 

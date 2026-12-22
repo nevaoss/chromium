@@ -63,6 +63,7 @@ class TestSyncUserSettings : public SyncUserSettings {
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
   bool IsCustomPassphraseAllowed() const override;
+  bool IsTrustedVaultPassphraseAllowed() const override;
   bool IsEncryptEverythingEnabled() const override;
 
   syncer::DataTypeSet GetAllEncryptedDataTypes() const override;
@@ -71,7 +72,8 @@ class TestSyncUserSettings : public SyncUserSettings {
   bool IsPassphrasePromptMutedForCurrentProductVersion() const override;
   void MarkPassphrasePromptMutedForCurrentProductVersion() override;
   void IsTrustedVaultEnrollmentPossible(
-      base::OnceCallback<void(bool)> callback) const override;
+      base::OnceCallback<void(bool)> callback) override;
+  void EnrollInTrustedVault(base::OnceCallback<void(bool)> callback) override;
   bool IsTrustedVaultKeyRequired() const override;
   bool IsKeystoreKeyRequiredForTesting() const override;
   bool IsTrustedVaultKeyRequiredForPreferredDataTypes() const override;
@@ -91,6 +93,7 @@ class TestSyncUserSettings : public SyncUserSettings {
   void SetOsTypeIsManaged(UserSelectableOsType type, bool managed);
 #endif
   void SetCustomPassphraseAllowed(bool allowed);
+  void SetTrustedVaultPassphraseAllowed(bool allowed);
   void SetPassphraseRequired();
   void SetPassphraseRequired(const std::string& required_passphrase);
   void SetTrustedVaultEnrollmentPossible(bool possible);
@@ -134,6 +137,7 @@ class TestSyncUserSettings : public SyncUserSettings {
 #endif
 
   bool custom_passphrase_allowed_ = true;
+  bool trusted_vault_passphrase_allowed_ = true;
   bool passphrase_required_ = false;
   bool trusted_vault_enrollment_possible_ = false;
   bool trusted_vault_key_required_ = false;

@@ -45,6 +45,7 @@
 #include "net/base/url_util.h"
 #include "pdf/buildflags.h"
 #include "url/gurl.h"
+#include "url/origin.h"
 
 #if BUILDFLAG(IS_ANDROID)
 #include "components/guest_view/common/guest_view_features.h"  // nogncheck
@@ -183,6 +184,9 @@ class GeminiGlicProviderSpec final : public GlicProviderSpec {
     GURL url = GetUnlocalizedGuestUrl(profile);
     return url.is_empty() ? url : GetLocalizedGuestURL(url);
   }
+  GURL CanonicalizeGuestNavigationUrl(const GURL& url) const override {
+    return url.is_valid() ? url : GURL();
+  }
   const GeicSpec* GetGeicSpec() const override { return nullptr; }
   bool SupportsAnchoredEntryPoint() const override { return true; }
   const GlicFreStore& GetFreStore() const override { return *fre_store_; }
@@ -211,9 +215,7 @@ class GeminiGlicProviderSpec final : public GlicProviderSpec {
         // callers that skip the flag are updated.
         return true;
       case GlicFeature::kShareImage:
-        // TODO(crbug.com/578498098): Return features::kGlicShareImage once
-        // share_image_allowed checks the flag.
-        return true;
+        return base::FeatureList::IsEnabled(features::kGlicShareImage);
       case GlicFeature::kOsEntryPoints:
         // No flag: OS entry points are controlled by prefs.
         return true;
@@ -249,6 +251,7 @@ class GeminiGlicProviderSpec final : public GlicProviderSpec {
       case GlicFeature::kAutofill:
       case GlicFeature::kAiOverlay:
       case GlicFeature::kPersonalContext:
+      case GlicFeature::kGeminiAppsActivity:
         return true;
       case GlicFeature::kTextSelectionContextMenu:
         return base::FeatureList::IsEnabled(
@@ -389,6 +392,40 @@ class GeminiEnterpriseGlicProviderSpec final : public GlicProviderSpec,
     GURL url = GetUnlocalizedGuestUrl(profile);
     return url.is_empty() ? url : GetLocalizedGuestURL(url);
   }
+  GURL CanonicalizeGuestNavigationUrl(const GURL& url) const override {
+    if (!url.is_valid()) {
+      return GURL();
+    }
+    const url::Origin url_origin = url::Origin::Create(url);
+    const bool is_same_origin_as_guest =
+        guest_url_ &&
+        url_origin.IsSameOriginWith(url::Origin::Create(guest_url_->url()));
+    if (!geic::IsAllowedGeminiEnterpriseHost(url) &&
+        !geic::IsAllowedGeminiEnterprisePreProductionHost(url) &&
+        !is_same_origin_as_guest) {
+      return url;
+    }
+    GURL canonical = geic::CanonicalizeGuestUrl(url);
+    if (!canonical.is_valid() || canonical == url) {
+      return canonical;
+    }
+    // Restore `idp` from `guest_url_` if the server redirect stripped it.
+    if (is_same_origin_as_guest) {
+      std::string guest_idp;
+      std::string existing_idp;
+      if (net::GetValueForKeyInQuery(guest_url_->url(),
+                                     geic::kWorkforceProviderQueryParam,
+                                     &guest_idp) &&
+          !guest_idp.empty() &&
+          (!net::GetValueForKeyInQuery(
+               canonical, geic::kWorkforceProviderQueryParam, &existing_idp) ||
+           existing_idp.empty())) {
+        canonical = net::AppendOrReplaceQueryParameter(
+            canonical, geic::kWorkforceProviderQueryParam, guest_idp);
+      }
+    }
+    return canonical;
+  }
   const GeicSpec* GetGeicSpec() const override { return this; }
   // Without `features::kGeicFre`, every GEiC profile reads as consented (see
   // `GeminiEnterpriseGlicFreStore::GetStatus()`), so anchoring would also show
@@ -442,6 +479,7 @@ class GeminiEnterpriseGlicProviderSpec final : public GlicProviderSpec,
       case GlicFeature::kTextSelectionContextMenu:
       case GlicFeature::kDrivePicker:
       case GlicFeature::kSmartSuggestionContextMenu:
+      case GlicFeature::kGeminiAppsActivity:
         return false;
     }
     NOTREACHED();
@@ -477,10 +515,12 @@ class GeminiEnterpriseGlicProviderSpec final : public GlicProviderSpec,
     return base::FeatureList::IsEnabled(features::kGeicApiBundleResource) ||
            base::FeatureList::IsEnabled(features::kGlicCic);
   }
-  // GEiC uses explicit single-tab attachment; tabs created via CreateTab or
-  // link clicks (e.g. Send feedback, Help, citations) should not be auto-pinned
-  // as shared tab context.
-  bool PinOnBindEnabled() const override { return false; }
+  // Whether tabs created via `CreateTab()` or link clicks are auto-pinned as
+  // shared tab context. Gated by `kGeicPinOnBind` for rollout parity with
+  // consumer Gemini.
+  bool PinOnBindEnabled() const override {
+    return base::FeatureList::IsEnabled(features::kGeicPinOnBind);
+  }
   bool CanSwitchToProvider(Profile& profile,
                            GlicProvider target) const override {
     return target == GlicProvider::kGemini &&

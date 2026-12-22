@@ -11,6 +11,7 @@
 
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/i18n/language_tag.h"
 #include "base/logging.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/strings/string_util.h"
@@ -193,6 +194,12 @@ void PaymentRequest::Init(
     return;
   }
 
+  if (!web_contents() || web_contents()->WasDiscarded()) {
+    RecordFirstAbortReason(JourneyLogger::ABORT_REASON_OTHER);
+    ResetAndDeleteThis();
+    return;
+  }
+
   journey_logger_.RecordCheckoutStep(
       JourneyLogger::CheckoutFunnelStep::kInitiated);
   content::RenderFrameHost* rfh = delegate_->GetRenderFrameHost();
@@ -266,7 +273,7 @@ void PaymentRequest::Init(
     SecurePaymentConfirmationRequestValidationError validation_result =
         ValidateSecurePaymentConfirmationRequest(
             method_data, options, frame_security_origin_,
-            delegate_->GetApplicationLocale());
+            std::string(delegate_->GetApplicationLocale().tag_string()));
     if (validation_result !=
         SecurePaymentConfirmationRequestValidationError::kOk) {
       std::string error_message =
@@ -313,7 +320,7 @@ void PaymentRequest::Init(
   spec_ = std::make_unique<PaymentRequestSpec>(
       std::move(options), std::move(details), std::move(method_data),
       /*observer=*/weak_ptr_factory_.GetWeakPtr(),
-      delegate_->GetApplicationLocale());
+      std::string(delegate_->GetApplicationLocale().tag_string()));
   state_ = std::make_unique<PaymentRequestState>(
       std::make_unique<PaymentAppService>(
           render_frame_host().GetBrowserContext()),
@@ -968,8 +975,16 @@ void PaymentRequest::OnPaymentResponseAvailable(
   // apps request a CVC, so they are always interactive at this point. A payment
   // handler may elect to be non-interactive by not showing a confirmation page
   // to the user.
-  if (delegate_->IsInteractive())
+  if (delegate_->IsInteractive()) {
+    // ShowProcessingSpinner() can synchronously change view visibility and
+    // trigger re-entrant teardown of the document or WebContents, deleting
+    // `this`.
+    auto weak_this = weak_ptr_factory_.GetWeakPtr();
     delegate_->ShowProcessingSpinner();
+    if (!weak_this) {
+      return;
+    }
+  }
 
   client_->OnPaymentResponse(std::move(response));
 }
@@ -1123,6 +1138,21 @@ void PaymentRequest::ReadyToCommitNavigation(
   RecordFirstAbortReason(is_user_initiated
                              ? JourneyLogger::ABORT_REASON_USER_NAVIGATION
                              : JourneyLogger::ABORT_REASON_MERCHANT_NAVIGATION);
+}
+
+void PaymentRequest::WasDiscarded() {
+  // WebContentsImpl::Discard() notifies observers even when
+  // FrameTree::Discard() declines the discard (e.g., pending-commit
+  // navigation), leaving WebContents::WasDiscarded() false.
+  if (!web_contents() || !web_contents()->WasDiscarded()) {
+    return;
+  }
+  // Under kWebContentsDiscard, discarding a tab preserves the RenderFrameHost
+  // and its DocumentServices until the next reload. Tear down the
+  // PaymentRequest immediately so it and its dialog cannot outlive the
+  // discarded document.
+  RecordFirstAbortReason(JourneyLogger::ABORT_REASON_OTHER);
+  ResetAndDeleteThis();
 }
 
 void PaymentRequest::WillBeDestroyed(

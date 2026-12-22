@@ -203,6 +203,11 @@
     "expiry_milestone": 160
   },
   {
+    "name": "aim-as-mvt-debug-reactivate",
+    "owners": [ "ericekey@google.com", "bling-pandamonium@google.com" ],
+    "expiry_milestone": 163
+  },
+  {
     "name": "aim-button-refactor",
     "owners": [ "ericekey@google.com", "bling-pandamonium@google.com" ],
     "expiry_milestone": 160
@@ -468,6 +473,11 @@
     "expiry_milestone": 152
   },
   {
+    "name": "android-desktop-webui-downloads",
+    "owners": [ "bjfong@google.com", "clank-webui-team@google.com" ],
+    "expiry_milestone": 168
+  },
+  {
     "name": "android-desktop-webui-history",
     "owners": [ "wylieb@google.com", "clank-webui-team@google.com" ],
     "expiry_milestone": 165
@@ -481,6 +491,15 @@
     "name": "android-device-signals-disclaimer",
     "owners": [ "ssolarewicz@google.com", "cec-growth@google.com" ],
     "expiry_milestone": 165
+  },
+  {
+    "name": "android-devtools-inspect",
+    "owners": [
+      "massan@google.com",
+      "lokeric@google.com",
+      "dsv@chromium.org"
+    ],
+    "expiry_milestone": 170
   },
   {
     "name": "android-elegant-text-height",
@@ -528,11 +547,6 @@
   {
     "name": "android-multiprofile",
     "owners": [ "lokeric@google.com", "sideyilmaz@google.com" ],
-    "expiry_milestone": 165
-  },
-  {
-    "name": "android-multiprofile-startup-data",
-    "owners": [ "hanxi@google.com", "clank-start@google.com" ],
     "expiry_milestone": 175
   },
   {
@@ -733,7 +747,7 @@
   {
     "name": "antivirus-telemetry-for-downloads",
     "owners": [ "yawfrempong@google.com", "chrome-counter-abuse-alerts@google.com" ],
-    "expiry_milestone": 160
+    "expiry_milestone": 166
   },
   {
     "name": "apb144-patch1",
@@ -953,6 +967,11 @@
     "expiry_milestone": 170
   },
   {
+    "name": "assistant-aim-large-state",
+    "owners": [ "alionadangla@google.com", "bling-flags@google.com" ],
+    "expiry_milestone": 165
+  },
+  {
     "name": "assistant-aim-minimized-state",
     "owners": [ "alionadangla@google.com", "bling-flags@google.com" ],
     "expiry_milestone": 163
@@ -965,17 +984,12 @@
   {
     "name": "assistant-container",
     "owners": [ "ewannpv@chromium.org", "bling-meridian@google.com" ],
-    "expiry_milestone": 160
+    "expiry_milestone": 170
   },
   {
     "name": "assistant-side-panel",
     "owners": [ "ewannpv@google.com", "bling-meridian@google.com" ],
-    "expiry_milestone": 160
-  },
-  {
-    "name": "atmemory-context-menu-entry-point",
-    "owners": [ "novakovica@google.com", "leozhao@google.com", "tmartino@google.com", "bling-transactions@google.com" ],
-    "expiry_milestone": 165
+    "expiry_milestone": 170
   },
   {
     "name": "audio-flexible-loopback-for-system-loopback",
@@ -1397,6 +1411,11 @@
     "expiry_milestone": 150
   },
   {
+    "name": "autofill-regionalized-private-passes-ux-refine",
+    "owners": [ "taminob@google.com", "yungyichen@google.com" ],
+    "expiry_milestone": 170
+  },
+  {
     "name": "autofill-reject-form-submissions-without-user-gesture",
     "owners": [
       "sugoi@chromium.org",
@@ -1715,7 +1734,7 @@
   {
     "name": "browsing-history-filter-by-actor",
     "owners": [
-      "rainhard@google.com",
+      "dullweber@chromium.org",
       "azamatmz@google.com",
       "aisulu@google.com",
       "chrome-browser-privacy-team@google.com"
@@ -1725,7 +1744,8 @@
   {
     "name": "browsing-history-filter-by-device",
     "owners": [
-      "rainhard@google.com",
+      "dullweber@chromium.org",
+      "azamatmz@google.com",
       "aisulu@google.com",
       "chrome-browser-privacy-team@google.com"
     ],
@@ -1735,7 +1755,7 @@
     "name": "browsing-history-filter-by-domain",
     "owners": [
       "dullweber@chromium.org",
-      "rainhard@google.com",
+      "azamatmz@google.com",
       "aisulu@google.com",
       "chrome-browser-privacy-team@google.com"
     ],
@@ -1744,8 +1764,8 @@
   {
     "name": "browsing-history-filter-by-time",
     "owners": [
-      "zalmashni@google.com",
-      "rainhard@google.com",
+      "dullweber@chromium.org",
+      "azamatmz@google.com",
       "aisulu@google.com",
       "chrome-browser-privacy-team@google.com"
     ],
@@ -1754,10 +1774,12 @@
   {
     "name": "browsing-history-similar-visits-grouping",
     "owners": [
-      "rainhard@google.com",
+      "dullweber@chromium.org",
+      "azamatmz@google.com",
+      "aisulu@google.com",
       "alimariam@google.com",
-      "zalmashni@google.com",
-      "chrome-browser-privacy-team@google.com"],
+      "chrome-browser-privacy-team@google.com"
+    ],
     "expiry_milestone": 166
   },
   {
@@ -1966,7 +1988,7 @@
   {
     "name": "cct-reset-timeout-skip-configuration-changes",
     "owners": ["mawieczorek@google.com", "tivi@google.com"],
-    "expiry_milestone": 160
+    "expiry_milestone": 165
   },
   {
     "name": "cct-resizable-for-third-parties",
@@ -2361,11 +2383,6 @@
     "expiry_milestone": 160
   },
   {
-    "name": "contextual-cueing-v2-multi-source",
-    "owners": [ "iwells@chromium.org", "sophiechang@chromium.org", "benedictwong@google.com" ],
-    "expiry_milestone": 160
-  },
-  {
     "name": "contextual-panel-close-button",
     "owners": ["clhager@google.com", "skavuluru@google.com", "twellington@chromium.org"],
     "expiry_milestone": 165
@@ -2738,6 +2755,11 @@
     "name": "cups-ipp-printing-backend",
     "owners": [ "thestig@chromium.org", "//printing/OWNERS" ],
     "expiry_milestone": 160
+  },
+  {
+    "name": "customize-chrome-refresh",
+    "owners": [ "ruoxih@google.com", "rtatum@google.com", "chrome-desktop-ntp@google.com" ],
+    "expiry_milestone": 166
   },
   {
     "name": "customize-chrome-side-panel-extensions-card",
@@ -3141,7 +3163,7 @@
   {
     "name": "disable-feedback-for-ineligible-users",
     "owners": [ "jlebel@google.com", "chrome-signin-team@google.com" ],
-    "expiry_milestone": 160
+    "expiry_milestone": 165
   },
   {
     "name": "disable-grid-tab-switcher",
@@ -3253,7 +3275,7 @@
   {
     "name": "download-list-ios",
     "owners": [ "ewannpv@chromium.org","weipengli@microsoft.com", "minxiong@microsoft.com" ],
-    "expiry_milestone": 160
+    "expiry_milestone": 170
   },
   {
     "name": "download-list-pagination-ios",
@@ -3262,7 +3284,7 @@
       "ewannpv@chromium.org",
       "weipengli@microsoft.com"
     ],
-    "expiry_milestone": 160
+    "expiry_milestone": 170
   },
   {
     "name": "download-notification-service-unified-api",
@@ -3299,6 +3321,15 @@
     "expiry_milestone": 165
   },
   {
+    "name": "dynamic-aim-fulfillment-android-omnibox",
+    "owners": [
+      "caitc@google.com",
+      "skym@chromium.org",
+      "chrome-desktop-search@google.com"
+    ],
+    "expiry_milestone": 165
+  },
+  {
     "name": "dynamic-aim-fulfillment-omnibox",
     "owners": [
       "shomizoe@google.com",
@@ -3317,11 +3348,6 @@
       "chrome-desktop-search@google.com"
     ],
     "expiry_milestone": 165
-  },
-  {
-    "name": "dynamic-search-update-animation",
-    "owners": ["yulunwu@chromium.org"],
-    "expiry_milestone": 103
   },
   {
     "name": "eap-gtc-wifi-authentication",
@@ -3957,6 +3983,11 @@
     "expiry_milestone": 160
   },
   {
+    "name": "enable-device-bound-sessions-for-single-sign-on",
+    "owners": [ "jdoerrie@chromium.org", "alexilin@chromium.org", "ahijazi@chromium.org" ],
+    "expiry_milestone": 165
+  },
+  {
     "name": "enable-devtools-deep-link-via-extensibility-api",
     "owners": [ "finnur@chromium.org", "//components/ui_devtools/OWNERS" ],
     "expiry_milestone": 180
@@ -4420,11 +4451,6 @@
       "dfried@chromium.org"
     ],
     "expiry_milestone": 170
-  },
-  {
-    "name": "enable-oauth-ipp",
-    "owners": [ "pawliczek@chromium.org", "project-bolton@google.com" ],
-    "expiry_milestone": 145
   },
   {
     "name": "enable-oauth-multilogin-standard-cookies-binding",
@@ -5214,7 +5240,7 @@
   {
     "name": "feedback-entry-points-require-can-submit-feedback-capability",
     "owners": [ "jlebel@google.com", "chrome-signin-team@google.com" ],
-    "expiry_milestone": 160
+    "expiry_milestone": 165
   },
   {
     "name": "fetch-device-authorization-keys",
@@ -5629,10 +5655,11 @@
   {
     "name": "get-display-media-confers-activation",
     "owners": [
-      "eladalon@chromium.org",
+      "agpalak@chromium.org",
+      "kron@chromium.org",
       "tovep@chromium.org"
     ],
-    "expiry_milestone": 160
+    "expiry_milestone": 190
   },
   {
     "name": "glanceables-time-management-classroom-student-view",
@@ -6170,7 +6197,6 @@
     "name": "history-page-refresh",
     "owners": [
       "azamatmz@google.com",
-      "rainhard@google.com",
       "chrome-browser-privacy-team@google.com"
     ],
     "expiry_milestone": 165
@@ -6480,6 +6506,14 @@
       "bling-flags@google.com"
     ],
     "expiry_milestone": 170
+  },
+  {
+    "name": "ios-geolocation-site-permissions",
+    "owners": [
+      "alexandrasp@google.com",
+      "bling-fundamentals@google.com"
+    ],
+    "expiry_milestone": 180
   },
   {
     "name": "ios-level-up",
@@ -6884,6 +6918,11 @@
     "expiry_milestone": 170
   },
   {
+    "name": "magic-stack-surface-aware-ranking",
+    "owners": [ "pabouchard@google.com", "bling-mony-pod@google.com" ],
+    "expiry_milestone": 165
+  },
+  {
     "name": "magic-stack-tips-notification-tip-ios",
     "owners": [ "erahmaoui@google.com", "bling-flags@google.com" ],
     "expiry_milestone": 170
@@ -6892,11 +6931,6 @@
     "name": "magichrome-passkey-signin",
     "owners": [ "msalama@google.com", "chrome-signin-desktop-team@google.com" ],
     "expiry_milestone": 170
-  },
-  {
-    "name": "main-node-annotations",
-    "owners": [ "abigailbklein@google.com", "//ui/accessibility/OWNERS" ],
-    "expiry_milestone": 145
   },
   {
     "name": "make-identity-manager-source-of-accounts",
@@ -7569,8 +7603,8 @@
     "expiry_milestone": 145
   },
   {
-    "name": "omnibox-everywhere-prehandle-mouse-drag",
-    "owners": [ "alsan@google.com", "chrome-desktop-search@google.com" ],
+    "name": "omnibox-everywhere-new-window-for-all-queries",
+    "owners": [ "alsan@google.com", "julietlevesque@google.com", "chrome-desktop-search@google.com" ],
     "expiry_milestone": 164
   },
   {
@@ -7587,6 +7621,11 @@
     "name": "omnibox-force-allowed-to-be-default",
     "owners": ["manukh@chromium.org", "chrome-desktop-search@google.com" ],
     "expiry_milestone": 130
+  },
+  {
+    "name": "omnibox-fusebox-native-icons",
+    "owners": [ "peterkang@google.com", "chrome-mobile-search@google.com" ],
+    "expiry_milestone": 175
   },
   {
     "name": "omnibox-fusebox-popup-variations",
@@ -8181,11 +8220,6 @@
     "expiry_milestone": 162
   },
   {
-    "name": "pdf-oopif",
-    "owners": [ "andyphan@chromium.org", "//pdf/OWNERS" ],
-    "expiry_milestone": 180
-  },
-  {
     "name": "pdf-portfolio",
     "owners": [ "thestig@chromium.org", "//pdf/OWNERS" ],
     "expiry_milestone": 140
@@ -8646,6 +8680,16 @@
       "anki-team@google.com"
     ],
     "expiry_milestone": 166
+  },
+  {
+    "name": "remote-actor-credential-sharing-no-passwords-ui",
+    "owners": [
+      "novakovica@google.com",
+      "sugoi@chromium.org",
+      "tmartino@chromium.org",
+      "bling-transactions@google.com"
+    ],
+    "expiry_milestone": 170
   },
   {
     "name": "render-document",
@@ -9589,11 +9633,6 @@
     "expiry_milestone": 166
   },
   {
-    "name": "tls-trust-anchor-ids",
-    "owners": ["trusty-transport@chromium.org"],
-    "expiry_milestone": 155
-  },
-  {
     "name": "toolbar-capture-fix-for-spas",
     "owners": [ "peilinwang@google.com" ],
     "expiry_milestone": 160
@@ -9691,6 +9730,11 @@
   {
     "name": "ttc-get-pointer",
     "owners": [ "jamescook@chromium.org", "//chrome/browser/ttc/OWNERS" ],
+    "expiry_milestone": 166
+  },
+  {
+    "name": "ttc-hold-to-speak",
+    "owners": [ "amyasinghal@google.com", "//chrome/browser/ttc/OWNERS" ],
     "expiry_milestone": 166
   },
   {
@@ -10246,11 +10290,6 @@
     "expiry_milestone": -1
   },
   {
-    "name": "webui-android-theming",
-    "owners": [ "giannich@google.com", "rtatum@google.com", "ruoxih@google.com" ],
-    "expiry_milestone": 160
-  },
-  {
     "name": "webui-omnibox-aim-popup",
     "owners": [ "mahmadi@chromium.org", "kylixrd@chromium.org", "chrome-desktop-search@google.com" ],
     "expiry_milestone": 160
@@ -10420,7 +10459,7 @@
       "tarekmakkouk@google.com",
       "bling-alchemy-eng@google.com"
     ],
-    "expiry_milestone": 160
+    "expiry_milestone": 170
   },
   {
     "name": "zero-state-suggestions-centralization",
@@ -10428,7 +10467,7 @@
       "ogallant@google.com",
       "bling-alchemy-eng@google.com"
     ],
-    "expiry_milestone": 160
+    "expiry_milestone": 170
   },
   {
     "name": "zero-state-suggestions-wcgd",
@@ -10436,6 +10475,6 @@
       "ogallant@google.com",
       "bling-alchemy-eng@google.com"
     ],
-    "expiry_milestone": 160
+    "expiry_milestone": 170
   }
 ]
