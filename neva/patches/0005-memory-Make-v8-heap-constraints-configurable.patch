@@ -51,11 +51,11 @@ Reviewed-on: http://gpro.lge.com/c/webosose/chromium-v8/+/284058
  include/v8-isolate.h         | 36 +++++++++++++++++
  src/api/api.cc               | 22 +++++++++++
  src/flags/flag-definitions.h | 14 +++++++
- src/heap/heap-controller.cc  | 37 ++++++++++++++++-
+ src/heap/heap-controller.cc  | 33 ++++++++++++++++-
  src/heap/heap-controller.h   | 58 ++++++++++++++++++++++++++-
  src/heap/heap.cc             | 77 ++++++++++++++++++++++++++++++++++++
  src/heap/heap.h              |  7 ++++
- 7 files changed, 249 insertions(+), 2 deletions(-)
+ 7 files changed, 245 insertions(+), 2 deletions(-)
 
 diff --git a/include/v8-isolate.h b/include/v8-isolate.h
 index 44bde532a62..c3b924315cb 100644
@@ -239,18 +239,6 @@ index c14a858883b..5434e4c9fd4 100644
          dict.Add("max_old_generation_size", max_old_generation_size());
          dict.Add("max_global_memory_size", max_global_memory_size());
          dict.Add("boundary_min_old_gen_allocation_limit",
-@@ -395,7 +426,11 @@ void HeapLimits::ShrinkAllocationLimitIfNotConfigured(
-     return;
-   }
-   size_t new_old_generation_allocation_limit = std::max(
-+#if defined(USE_NEVA_APPRUNTIME)
-+      old_generation_consumed + V8HeapTrait::MinimumAllocationLimitGrowingStep(heap_),
-+#else   // defined(USE_NEVA_APPRUNTIME)
-       old_generation_consumed + V8HeapTrait::kMinimumAllocationLimitGrowingStep,
-+#endif  // !defined(USE_NEVA_APPRUNTIME)
-       static_cast<size_t>(
-           static_cast<double>(old_generation_allocation_limit()) *
-           (tracer()->AverageSurvivalRatio() / 100)));
 diff --git a/src/heap/heap-controller.h b/src/heap/heap-controller.h
 index dacc271244a..478b372840a 100644
 --- a/src/heap/heap-controller.h
@@ -270,8 +258,9 @@ index dacc271244a..478b372840a 100644
                                       size_t min_size, size_t max_size,
                                       size_t new_space_capacity);
  };
-@@ -215,6 +220,48 @@ class V8_EXPORT_PRIVATE HeapLimits {
-     using_initial_limit_.store(value, std::memory_order_relaxed);
+@@ -203,7 +208,49 @@ class V8_EXPORT_PRIVATE HeapLimits {
+   uint64_t external_memory_limit_for_interrupt() const {
+     return external_memory_limit_for_interrupt_.load(std::memory_order_relaxed);
    }
  
 +#if defined(USE_NEVA_APPRUNTIME)
