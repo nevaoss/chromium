@@ -30,7 +30,6 @@
 #include "components/performance_manager/freezing/freezing_policy.h"
 #include "components/performance_manager/graph/policies/process_priority_policy.h"
 #include "components/performance_manager/performance_manager_feature_observer_client.h"
-#include "components/performance_manager/public/decorators/page_load_tracker_decorator_helper.h"
 #include "components/performance_manager/public/decorators/process_metrics_decorator.h"
 #include "components/performance_manager/public/features.h"
 #include "components/performance_manager/public/graph/graph.h"
@@ -110,19 +109,17 @@ AppRuntimeBrowserMainExtraPartsPerformanceManager::GetFeatureObserverClient() {
 int AppRuntimeBrowserMainExtraPartsPerformanceManager::PostCreateThreads() {
   performance_manager_lifetime_ =
       std::make_unique<performance_manager::PerformanceManagerLifetime>(
-          performance_manager::GraphFeatures::WithMinimal(),
+          // PageLoadTrackerDecorator is needed to maintain
+          // PageNode::GetLoadingState() used by MemorySaverModePolicy.
+          performance_manager::GraphFeatures::WithMinimal()
+              .EnablePageLoadTrackerDecorator(),
           base::BindOnce(&AppRuntimeBrowserMainExtraPartsPerformanceManager::
                              CreatePoliciesAndDecorators));
-
-  page_load_tracker_decorator_helper_ =
-      std::make_unique<performance_manager::PageLoadTrackerDecoratorHelper>();
   return content::RESULT_CODE_NORMAL_EXIT;
 }
 
 void AppRuntimeBrowserMainExtraPartsPerformanceManager::
     PostMainMessageLoopRun() {
-  page_load_tracker_decorator_helper_.reset();
-
   // Releasing `performance_manager_lifetime_` will tear down the registry and
   // graph safely.
   performance_manager_lifetime_.reset();
