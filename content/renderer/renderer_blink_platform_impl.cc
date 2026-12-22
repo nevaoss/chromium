@@ -306,7 +306,15 @@ RendererBlinkPlatformImpl::GetWebUIBundledCodeCacheResourceId(
   // Bundled V8 bytecode is only valid in renderer processes that disallow
   // runtime V8 feature flag overrides so `FlagList::Hash()` matches the
   // build-time `code_cache_generator`.
+  // NOTE(neva): Using features:: conflicts with Neva's content::features which
+  // is included by
+  // //content/common/neva/user_level_memory_pressure_signal_features.h.
+  // So, refer to features:: via global namespace :: instead.
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+  if (!base::FeatureList::IsEnabled(::features::kWebUIBundledCodeCache) ||
+#else   // !BUILDFLAG(IS_NEVA_APPRUNTIME)
   if (!base::FeatureList::IsEnabled(features::kWebUIBundledCodeCache) ||
+#endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
       !DisallowV8FeatureFlagOverrides()) {
     return std::nullopt;
   }
