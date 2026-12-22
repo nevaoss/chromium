@@ -44,6 +44,7 @@ class AppDRMFileDataSource : public mojo::DataPipeProducer::DataSource {
   // DataPipeProducer::DataSource:
   uint64_t GetLength() const override;
   ReadResult Read(uint64_t offset, base::span<char> buffer) override;
+  bool MayInspectReadBuffer() const override;
 
   raw_ptr<AppDRMFileManager> appdrm_ = nullptr;
   std::unique_ptr<mojo::DataPipeProducer::DataSource> file_data_source_;
