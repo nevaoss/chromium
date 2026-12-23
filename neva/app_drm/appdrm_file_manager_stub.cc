@@ -46,6 +46,10 @@ mojo::DataPipeProducer::DataSource::ReadResult AppDRMFileDataSource::Read(
   return file_data_source_->Read(offset, std::move(buffer));
 }
 
+bool AppDRMFileDataSource::MayInspectReadBuffer() const {
+  return file_data_source_->MayInspectReadBuffer();
+}
+
 AppDRMFileManagerWrapper::AppDRMFileManagerWrapper(const std::string url_str)
     : url_(url_str) {}
 
