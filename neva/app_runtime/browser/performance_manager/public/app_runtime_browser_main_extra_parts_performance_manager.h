@@ -27,7 +27,6 @@ class FeatureObserverClient;
 
 namespace performance_manager {
 class Graph;
-class PageLoadTrackerDecoratorHelper;
 class PerformanceManagerFeatureObserverClient;
 class PerformanceManagerLifetime;
 }  // namespace performance_manager
@@ -70,10 +69,6 @@ class AppRuntimeBrowserMainExtraPartsPerformanceManager
   const std::unique_ptr<
       performance_manager::PerformanceManagerFeatureObserverClient>
       feature_observer_client_;
-
-  // Needed to maintain the PageNode::IsLoading() property.
-  std::unique_ptr<performance_manager::PageLoadTrackerDecoratorHelper>
-      page_load_tracker_decorator_helper_;
 };
 
 #endif  // NEVA_APP_RUNTIME_BROWSER_PERFORMANCE_MANAGER_PUBLIC_CHROME_BROWSER_MAIN_EXTRA_PARTS_PERFORMANCE_MANAGER_H_
