@@ -8,7 +8,6 @@
 #include <memory>
 
 #include "base/notimplemented.h"
-#include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
 #include "chrome/browser/ui/webui/new_tab_page/ntp_promo/ntp_promo.mojom-forward.h"
@@ -17,6 +16,7 @@
 #include "chrome/browser/user_education/user_education_service_factory.h"
 #include "components/user_education/common/ntp_promo/ntp_promo_controller.h"
 #include "components/user_education/common/user_education_context.h"
+#include "components/user_education/common/user_education_features.h"
 #include "content/public/browser/web_contents.h"
 #include "ui/base/l10n/l10n_util.h"
 
@@ -51,6 +51,26 @@ NtpPromoHandler::NtpPromoHandler(
       promo_controller_(promo_controller) {}
 
 NtpPromoHandler::~NtpPromoHandler() = default;
+
+void NtpPromoHandler::GetBrowserPromoType(
+    GetBrowserPromoTypeCallback callback) {
+  using ntp_promo::mojom::BrowserPromoType;
+  BrowserPromoType type = BrowserPromoType::kDisabled;
+  if (promo_controller_) {
+    if (const user_education::UserEducationContextPtr context = GetContext()) {
+      switch (user_education::features::GetNtpBrowserPromoType()) {
+        case user_education::features::NtpBrowserPromoType::kSimple:
+          type = promo_controller_->HasShowablePromo(context)
+                     ? BrowserPromoType::kSimple
+                     : BrowserPromoType::kEmpty;
+          break;
+        case user_education::features::NtpBrowserPromoType::kNone:
+          break;
+      }
+    }
+  }
+  std::move(callback).Run(type);
+}
 
 user_education::UserEducationContextPtr NtpPromoHandler::GetContext() const {
   if (auto* user_education =

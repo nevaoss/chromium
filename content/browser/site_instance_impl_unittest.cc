@@ -7,7 +7,9 @@
 #include <stddef.h>
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 #include "base/command_line.h"
@@ -21,6 +23,7 @@
 #include "base/test/scoped_command_line.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/unguessable_token.h"
+#include "build/build_config.h"
 #include "content/browser/browser_context_impl.h"
 #include "content/browser/browsing_instance.h"
 #include "content/browser/embedder_isolation_info.h"
@@ -37,12 +40,12 @@
 #include "content/browser/web_contents/web_contents_impl.h"
 #include "content/browser/web_exposed_isolation_info.h"
 #include "content/browser/webui/url_data_manager_backend.h"
-#include "content/browser/webui/web_ui_controller_factory_registry.h"
 #include "content/common/content_navigation_policy.h"
 #include "content/public/browser/security_principal.h"
 #include "content/public/browser/site_isolation_policy.h"
 #include "content/public/browser/web_exposed_isolation_level.h"
 #include "content/public/browser/web_ui_controller.h"
+#include "content/public/browser/webui_config.h"
 #include "content/public/common/content_client.h"
 #include "content/public/common/content_constants.h"
 #include "content/public/common/content_features.h"
@@ -2249,54 +2252,74 @@ TEST_F(SiteInstanceTest, DoesSiteRequireDedicatedProcess) {
   URLDataManagerBackend::SetDisallowWebUISchemeCachingForTesting(false);
 }
 
-TEST_F(SiteInstanceTest, DoWebUIURLsWithSubdomainsUseTLDForProcessLock) {
-  class CustomWebUIWebUIControllerFactory : public WebUIControllerFactory {
+TEST_F(SiteInstanceTest, WebUIConfigProcessLockHost) {
+  class TestProcessLockWebUIConfig : public WebUIConfig {
    public:
-    std::unique_ptr<WebUIController> CreateWebUIControllerForURL(
+    TestProcessLockWebUIConfig(
+        std::string_view scheme,
+        std::string_view host,
+        std::optional<std::string_view> process_lock_host = std::nullopt)
+        : WebUIConfig(scheme, host, process_lock_host) {}
+
+    std::unique_ptr<WebUIController> CreateWebUIController(
         WebUI* web_ui,
         const GURL& url) override {
       return nullptr;
     }
-    WebUI::TypeID GetWebUIType(BrowserContext* browser_context,
-                               const GURL& url) override {
-      return WebUI::kNoWebUI;
-    }
-    bool UseWebUIForURL(BrowserContext* browser_context,
-                        const GURL& url) override {
-      return HasWebUIScheme(url);
-    }
   };
-  CustomWebUIWebUIControllerFactory factory;
-  content::ScopedWebUIControllerFactoryRegistration factory_registration(
-      &factory);
 
-  const GURL webui_tld_url = GetWebUIURL("foo");
+  ScopedWebUIConfigRegistration bar_registration(
+      std::make_unique<TestProcessLockWebUIConfig>(kChromeUIScheme, "bar.foo",
+                                                   "foo"));
+  ScopedWebUIConfigRegistration baz_registration(
+      std::make_unique<TestProcessLockWebUIConfig>(kChromeUIScheme, "baz",
+                                                   "foo"));
+  ScopedWebUIConfigRegistration standalone_registration(
+      std::make_unique<TestProcessLockWebUIConfig>(kChromeUIScheme,
+                                                   "standalone.foo"));
+  ScopedWebUIConfigRegistration untrusted_registration(
+      std::make_unique<TestProcessLockWebUIConfig>(kChromeUIUntrustedScheme,
+                                                   "bar.foo"));
+
+  const GURL webui_shared_lock_url = GetWebUIURL("foo");
   const GURL webui_host_bar_url = GetWebUIURL("bar.foo");
-  const GURL webui_host_baz_url = GetWebUIURL("baz.foo");
+  const GURL webui_host_baz_url = GetWebUIURL("baz");
+  const GURL webui_standalone_url = GetWebUIURL("standalone.foo");
+  const GURL untrusted_url("chrome-untrusted://bar.foo/");
 
-  const SiteInfo webui_tld_site_info = GetSiteInfoForURL(webui_tld_url);
   const SiteInfo webui_host_bar_site_info =
       GetSiteInfoForURL(webui_host_bar_url);
   const SiteInfo webui_host_baz_site_info =
       GetSiteInfoForURL(webui_host_baz_url);
+  const SiteInfo webui_standalone_site_info =
+      GetSiteInfoForURL(webui_standalone_url);
+  const SiteInfo untrusted_site_info = GetSiteInfoForURL(untrusted_url);
 
   // WebUI URLs should result in SiteURLs with the full scheme and hostname
   // of the WebUI URL.
-  EXPECT_EQ(webui_tld_url, webui_tld_site_info.site_url());
   EXPECT_EQ(webui_host_bar_url, webui_host_bar_site_info.site_url());
   EXPECT_EQ(webui_host_baz_url, webui_host_baz_site_info.site_url());
+  EXPECT_EQ(webui_standalone_url, webui_standalone_site_info.site_url());
+  EXPECT_EQ(untrusted_url, untrusted_site_info.site_url());
 
-  // WebUI URLs should use their TLD for ProcessLockURLs.
-  EXPECT_EQ(webui_tld_url, webui_tld_site_info.GetProcessLockURL());
-  EXPECT_EQ(webui_tld_url, webui_host_bar_site_info.GetProcessLockURL());
-  EXPECT_EQ(webui_tld_url, webui_host_baz_site_info.GetProcessLockURL());
+  // WebUIs whose WebUIConfig specifies a `process_lock_host()` should use that
+  // shared host for ProcessLockURLs, regardless of whether their host has a
+  // subdomain suffix. WebUIs without one and chrome-untrusted:// WebUIs should
+  // use their own site URL.
+  EXPECT_EQ(webui_shared_lock_url,
+            webui_host_bar_site_info.GetProcessLockURL());
+  EXPECT_EQ(webui_shared_lock_url,
+            webui_host_baz_site_info.GetProcessLockURL());
+  EXPECT_EQ(webui_standalone_url,
+            webui_standalone_site_info.GetProcessLockURL());
+  EXPECT_EQ(untrusted_url, untrusted_site_info.GetProcessLockURL());
 }
 
 TEST_F(SiteInstanceTest, ErrorPage) {
   const GURL non_error_page_url("http://foo.com");
   const GURL error_page_url(kUnreachableWebDataURL);
 
-  // Verify that error SiteInfos are marked by is_error_page() set to true and
+  // Verify that error SiteInfos return true from IsErrorPage() and
   // are not cross origin isolated.
   const auto error_site_info = SiteInfo::CreateForErrorPage(
       CreateStoragePartitionConfigForTesting(),
@@ -2304,7 +2327,7 @@ TEST_F(SiteInstanceTest, ErrorPage) {
       WebExposedIsolationInfo::CreateNonIsolated(),
       WebExposedIsolationLevel::kNotIsolated,
       /*cross_origin_isolation_key=*/std::nullopt, context()->UniqueToken());
-  EXPECT_TRUE(error_site_info.is_error_page());
+  EXPECT_TRUE(error_site_info.IsErrorPage());
   EXPECT_FALSE(error_site_info.web_exposed_isolation_info().is_isolated());
   EXPECT_FALSE(error_site_info.IsGuest());
 
@@ -2434,12 +2457,9 @@ TEST_F(SiteInstanceTest, SiteInfoDetermineProcessLock_OriginAgentCluster) {
       OriginAgentClusterIsolationState::CreateForOriginAgentCluster(
           /*had_oac_request=*/true,
           /*requires_origin_keyed_process=*/false);
+  auto site_instance = SiteInstanceImpl::Create(context());
   SiteInfo site_info_for_a_foo = SiteInfo::Create(
-      IsolationContext(
-          BrowsingInstanceId::FromUnsafeValue(42), context(),
-          /*is_guest=*/false, /*is_fenced=*/false,
-          OriginAgentClusterIsolationState::CreateForDefaultIsolation(
-              context())),
+      site_instance->GetIsolationContext(),
       UrlInfo(UrlInfoInit(a_foo_url).WithOACHeaderRequest(oac_header_request)));
   EXPECT_TRUE(
       SiteIsolationPolicy::IsProcessIsolationForOriginAgentClusterEnabled());
@@ -2535,13 +2555,6 @@ class JitPolicyScopeTest : public SiteInstanceTest {
     return GURL(base::StrCat({"https://", kJitBlockedHost, "/"}));
   }
 
-  IsolationContext CreateIsolationContext() {
-    return IsolationContext(
-        BrowsingInstanceId::FromUnsafeValue(42), context(),
-        /*is_guest=*/false, /*is_fenced=*/false,
-        OriginAgentClusterIsolationState::CreateForDefaultIsolation(context()));
-  }
-
   JitPolicyScopeContentBrowserClient jit_policy_client_;
 
  private:
@@ -2576,8 +2589,9 @@ TEST_F(JitPolicyScopeTest, PolicyScopeUrlFollowsOriginAgentClusterHeader) {
                  << static_cast<int>(test_case.oac_header_state));
 
     jit_policy_client_.last_jit_url_ = GURL("https://unset.test/");
+    auto site_instance = SiteInstanceImpl::Create(context());
     SiteInfo site_info =
-        SiteInfo::Create(CreateIsolationContext(),
+        SiteInfo::Create(site_instance->GetIsolationContext(),
                          CreateUrlInfoWithOacHeader(
                              jit_blocked_url(), test_case.oac_header_state));
 
@@ -2609,8 +2623,9 @@ TEST_F(JitPolicyScopeTest, JitlessExceptionAppliesRegardlessOfOacHeader) {
                  << "OacHeaderState: " << static_cast<int>(oac_header_state));
 
     jit_policy_client_.last_jit_url_ = GURL("https://unset.test/");
+    auto site_instance = SiteInstanceImpl::Create(context());
     SiteInfo site_info = SiteInfo::Create(
-        CreateIsolationContext(),
+        site_instance->GetIsolationContext(),
         CreateUrlInfoWithOacHeader(jit_blocked_url(), oac_header_state));
 
     EXPECT_EQ(jit_blocked_url(), jit_policy_client_.last_jit_url_);

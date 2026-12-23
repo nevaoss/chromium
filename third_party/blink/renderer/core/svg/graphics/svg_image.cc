@@ -29,6 +29,7 @@
 
 #include "base/check.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/no_destructor.h"
 #include "third_party/blink/renderer/core/animation/document_animations.h"
 #include "third_party/blink/renderer/core/animation/document_timeline.h"
 #include "third_party/blink/renderer/core/css/document_style_environment_variables.h"
@@ -63,8 +64,10 @@
 #include "third_party/blink/renderer/platform/graphics/paint/paint_record_builder.h"
 #include "third_party/blink/renderer/platform/graphics/paint/paint_shader.h"
 #include "third_party/blink/renderer/platform/instrumentation/tracing/trace_event.h"
+#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 #include "third_party/blink/renderer/platform/scheduler/public/main_thread.h"
 #include "third_party/blink/renderer/platform/scheduler/public/main_thread_scheduler.h"
+#include "third_party/blink/renderer/platform/scheduler/public/thread_scheduler.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_conversions.h"
@@ -109,14 +112,25 @@ SVGImage::SVGImage(ImageObserver* observer,
       has_pending_timeline_rewind_(false) {}
 
 SVGImage::~SVGImage() {
+  if (chrome_client_) {
+    chrome_client_->DetachImage();
+  }
   if (document_host_) {
-    // Store `document_host_` in a local variable and clear it so that
-    // SVGImageChromeClient knows we're destructed.
+    // Clear `document_host_` before shutdown so re-entrant queries observe
+    // that teardown has started.
     auto* document_host = document_host_.Release();
-    document_host->Shutdown();
+    // Avoid synchronous page/frame teardown in ~SVGImage(), as cancelling
+    // inner loads or detaching frames can re-enter image/resource code or
+    // allocate on the Oilpan heap mid-sweep.
+    if (!RuntimeEnabledFeatures::SvgImageDeferShutdownEnabled() ||
+        !ThreadScheduler::Current()->CleanupTaskRunner()->PostTask(
+            FROM_HERE, BindOnce(&IsolatedSVGDocumentHost::Shutdown,
+                                WrapPersistent(document_host)))) {
+      document_host->Shutdown();
+    }
   }
 
-  // Verify that page teardown destroyed the Chrome
+  // Verify that `chrome_client_` does not retain a dangling pointer to `this`.
   DCHECK(!chrome_client_ || !chrome_client_->GetImage());
 }
 
@@ -955,9 +969,9 @@ String SVGImage::FilenameExtension() const {
 }
 
 const AtomicString& SVGImage::MimeType() const {
-  DEFINE_STATIC_LOCAL(const AtomicString, svg_mime_type,
-                      (AtomicString::FromLiteral<"image/svg+xml">()));
-  return svg_mime_type;
+  static const base::NoDestructor<AtomicString> svg_mime_type(
+      AtomicString::FromLiteral<"image/svg+xml">());
+  return *svg_mime_type;
 }
 
 }  // namespace blink

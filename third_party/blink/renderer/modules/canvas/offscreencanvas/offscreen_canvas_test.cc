@@ -6,6 +6,10 @@
 
 #include "base/test/bind.h"
 #include "base/test/scoped_feature_list.h"
+#include "components/viz/test/test_context_provider.h"
+#include "components/viz/test/test_raster_interface.h"
+#include "gpu/command_buffer/client/client_shared_image.h"
+#include "gpu/command_buffer/client/shared_image_interface.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "services/viz/public/mojom/hit_test/hit_test_region_list.mojom-blink.h"
 #include "testing/gmock/include/gmock/gmock.h"
@@ -24,13 +28,13 @@
 #include "third_party/blink/renderer/core/html/canvas/html_canvas_element.h"
 #include "third_party/blink/renderer/core/html/canvas/unique_font_selector.h"
 #include "third_party/blink/renderer/core/imagebitmap/image_bitmap.h"
+#include "third_party/blink/renderer/modules/canvas/canvas2d/base_rendering_context_2d.h"
 #include "third_party/blink/renderer/modules/canvas/htmlcanvas/html_canvas_element_module.h"
 #include "third_party/blink/renderer/modules/canvas/imagebitmap/image_bitmap_rendering_context.h"
 #include "third_party/blink/renderer/modules/canvas/offscreencanvas2d/offscreen_canvas_rendering_context_2d.h"
-#include "third_party/blink/renderer/platform/graphics/canvas_resource.h"
+#include "third_party/blink/renderer/platform/graphics/exported_canvas_resource.h"
 #include "third_party/blink/renderer/platform/graphics/gpu/shared_gpu_context.h"
-#include "third_party/blink/renderer/platform/graphics/test/fake_gles2_interface.h"
-#include "third_party/blink/renderer/platform/graphics/test/fake_web_graphics_context_3d_provider.h"
+#include "third_party/blink/renderer/platform/graphics/test/gpu_test_utils.h"
 #include "third_party/blink/renderer/platform/graphics/test/mock_compositor_frame_sink.h"
 #include "third_party/blink/renderer/platform/graphics/test/mock_embedded_frame_sink_provider.h"
 #include "third_party/blink/renderer/platform/graphics/test/test_webgraphics_shared_image_interface_provider.h"
@@ -85,6 +89,7 @@ class OffscreenCanvasTest : public ::testing::Test,
   void TearDown() override;
 
   OffscreenCanvas& offscreen_canvas() const { return *offscreen_canvas_; }
+  BaseRenderingContext2D* Context() const { return context_.Get(); }
   CanvasResourceDispatcher* Dispatcher() const {
     return offscreen_canvas_->GetOrCreateResourceDispatcher();
   }
@@ -108,7 +113,9 @@ class OffscreenCanvasTest : public ::testing::Test,
 
   HTMLCanvasElement* GetCanvasElement() const { return canvas_element_; }
 
-  FakeGLES2Interface* GetGLInterface() { return &gl_; }
+  viz::TestRasterInterface* GetRasterInterface() {
+    return test_context_provider_->GetTestRasterInterface();
+  }
 
   static uint32_t FrameGenerationOf(const UniqueFontSelector& selector) {
     return selector.frame_generation_;
@@ -120,7 +127,7 @@ class OffscreenCanvasTest : public ::testing::Test,
   Persistent<OffscreenCanvas> offscreen_canvas_;
   Persistent<OffscreenCanvasRenderingContext2D> context_;
   Persistent<HTMLCanvasElement> canvas_element_;
-  FakeGLES2Interface gl_;
+  scoped_refptr<viz::TestContextProvider> test_context_provider_;
   std::unique_ptr<
       ScopedTestingPlatformSupport<AcceleratedCompositingTestPlatform>>
       accelerated_compositing_scope_;
@@ -131,13 +138,9 @@ class OffscreenCanvasTest : public ::testing::Test,
 OffscreenCanvasTest::OffscreenCanvasTest() = default;
 
 void OffscreenCanvasTest::SetUp() {
-  auto factory = [](FakeGLES2Interface* gl)
-      -> std::unique_ptr<WebGraphicsContext3DProvider> {
-    gl->SetIsContextLost(false);
-    return std::make_unique<FakeWebGraphicsContext3DProvider>(gl);
-  };
-  SharedGpuContext::SetContextProviderFactoryForTesting(
-      BindRepeating(factory, Unretained(&gl_)));
+  test_context_provider_ = viz::TestContextProvider::CreateRaster();
+  InitializeSharedGpuContext(test_context_provider_.get(),
+                             /*cache=*/nullptr, SetIsContextLost::kSetToFalse);
 
   web_view_helper_ = std::make_unique<frame_test_helpers::WebViewHelper>();
   web_view_helper_->Initialize();
@@ -173,6 +176,7 @@ void OffscreenCanvasTest::SetUp() {
 
 void OffscreenCanvasTest::TearDown() {
   SharedGpuContext::Reset();
+  test_context_provider_.reset();
   // destruction order matters due to nested TestPlatformSupport instance.
   accelerated_compositing_scope_ = nullptr;
   web_view_helper_ = nullptr;
@@ -268,17 +272,21 @@ TEST_P(OffscreenCanvasTest, CompositorFrameOpacity) {
               CreateCompositorFrameSink_(viz::FrameSinkId(kClientId, kSinkId)));
   offscreen_canvas().DidDraw();
   platform->RunUntilIdle();
+  // `PushFrame()` below bypasses `GetResourceForPushFrame()`, so initialize
+  // the 2D backing explicitly just as a real draw/frame flush would.
+  ASSERT_TRUE(Context()->InitializeBacking());
 
   const bool context_alpha = GetParam().alpha;
 
-  auto resource = CanvasResourceSharedImage::CreateForTesting(
-      offscreen_canvas().Size(), viz::SinglePlaneFormat::kBGRA_8888,
-      kPremul_SkAlphaType, gfx::ColorSpace::CreateSRGB(),
-      gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY,
-      /*is_software=*/true,
-      /*is_accelerated=*/false, /*provider=*/nullptr,
-      /*context_provider_wrapper=*/nullptr, shared_image_interface_provider());
-  EXPECT_TRUE(!!resource);
+  auto* sii = shared_image_interface_provider()->SharedImageInterface();
+  auto shared_image = sii->CreateSharedImageForSoftwareCompositor(
+      {viz::SinglePlaneFormat::kBGRA_8888, offscreen_canvas().Size(),
+       gfx::ColorSpace::CreateSRGB(), kTopLeft_GrSurfaceOrigin,
+       kPremul_SkAlphaType, gpu::SHARED_IMAGE_USAGE_CPU_WRITE_ONLY,
+       "OffscreenCanvasTest"});
+  ASSERT_TRUE(shared_image);
+  gpu::SyncToken sync_token = shared_image->creation_sync_token();
+  sii->VerifySyncToken(sync_token);
 
   EXPECT_CALL(mock_embedded_frame_sink_provider.mock_compositor_frame_sink(),
               SubmitCompositorFrame_(_))
@@ -298,16 +306,17 @@ TEST_P(OffscreenCanvasTest, CompositorFrameOpacity) {
           }));
 
   offscreen_canvas().PushFrame(base::MakeRefCounted<ExportedCanvasResource>(
-      resource, resource->GetSharedImage(), resource->sync_token(),
+      std::move(shared_image), sync_token,
       viz::TransferableResource::ResourceSource::kCanvas, gfx::HDRMetadata(),
-      nullptr, false));
+      nullptr, false, base::NullCallback(), base::NullCallback(),
+      /*use_legacy_external_canvas_resource_bitmap_path=*/false));
   platform->RunUntilIdle();
 }
 
 TEST_P(OffscreenCanvasTest, GetRasterModeAutoRecovery) {
   // Verifies that after a context loss, getting the raster mode from the
   // canvas will restore the context and succeed.
-  GetGLInterface()->SetIsContextLost(true);
+  GetRasterInterface()->set_context_lost(true);
   EXPECT_FALSE(SharedGpuContext::IsValidWithoutRestoringForTesting());
   offscreen_canvas().SetPreferred2DRasterMode(RasterModeHint::kPreferGPU);
   EXPECT_EQ(offscreen_canvas().GetRasterModeForCanvas2D(), RasterMode::kGPU);

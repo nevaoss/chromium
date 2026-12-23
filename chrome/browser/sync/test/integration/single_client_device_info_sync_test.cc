@@ -11,6 +11,7 @@
 #include "base/test/protobuf_matchers.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/time/time.h"
 #include "build/build_config.h"
 #include "chrome/browser/metrics/chrome_metrics_service_accessor.h"
 #include "chrome/browser/metrics/testing/metrics_consent_override.h"
@@ -72,6 +73,7 @@ using syncer::DataTypeSet;
 using testing::AllOf;
 using testing::Contains;
 using testing::ElementsAre;
+using testing::ExplainMatchResult;
 using testing::IsEmpty;
 using testing::IsSupersetOf;
 using testing::Not;
@@ -103,9 +105,21 @@ MATCHER_P(HasInterestedDataType, expected_data_type, "") {
 }
 
 MATCHER_P(HasPersonalContextFields, matcher, "") {
-  return testing::ExplainMatchResult(
+  return ExplainMatchResult(
       matcher, arg.specifics().device_info().personal_context_fields(),
       result_listener);
+}
+
+MATCHER_P(HasSendTabToSelfReceivingEnabled, expected_enabled, "") {
+  const sync_pb::FeatureSpecificFields& feature_fields =
+      arg.specifics().device_info().feature_fields();
+  if (!feature_fields.has_send_tab_to_self_receiving_enabled()) {
+    *result_listener << "which does not set send_tab_to_self_receiving_enabled";
+    return false;
+  }
+  return ExplainMatchResult(expected_enabled,
+                            feature_fields.send_tab_to_self_receiving_enabled(),
+                            result_listener);
 }
 
 std::string CacheGuidForSuffix(int suffix) {
@@ -234,7 +248,7 @@ class SingleClientDeviceInfoSyncTest
     // Wait for committing DeviceInfo with sharing_fields, it may happen
     // asynchronously due to FCM token registration.
     return device_info_helper::WaitForFullDeviceInfoCommitted(
-        GetLocalCacheGuid());
+        GetFakeServer(), GetLocalCacheGuid());
   }
 
   SyncTest::SetupSyncMode GetSetupSyncMode() const override {
@@ -252,13 +266,18 @@ class SingleClientDeviceInfoSyncTest
 
   // Injects a test DeviceInfo entity to the fake server with disabled sync
   // standalone invalidations, given |suffix|.
-  void InjectDeviceInfoEntityToServer(int suffix) {
-    InjectDeviceInfoSpecificsToServer(CreateSpecifics(suffix));
+  void InjectDeviceInfoEntityToServer(int suffix,
+                                      int64_t creation_time = 0,
+                                      int64_t last_modified_time = 0) {
+    InjectDeviceInfoSpecificsToServer(CreateSpecifics(suffix), creation_time,
+                                      last_modified_time);
   }
 
   // Injects an arbitrary test DeviceInfo entity to the fake server.
   void InjectDeviceInfoSpecificsToServer(
-      const sync_pb::DeviceInfoSpecifics& device_info_specifics) {
+      const sync_pb::DeviceInfoSpecifics& device_info_specifics,
+      int64_t creation_time = 0,
+      int64_t last_modified_time = 0) {
     sync_pb::EntitySpecifics specifics;
     *specifics.mutable_device_info() = device_info_specifics;
     GetFakeServer()->InjectEntity(
@@ -266,8 +285,7 @@ class SingleClientDeviceInfoSyncTest
             /*non_unique_name=*/"",
             /*client_tag=*/
             syncer::DeviceInfoUtil::SpecificsToTag(specifics.device_info()),
-            specifics,
-            /*creation_time=*/0, /*last_modified_time=*/0));
+            specifics, creation_time, last_modified_time));
   }
 
   StoreType GetStoreType() const {
@@ -326,12 +344,16 @@ IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTest,
 }
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
+// Verifies that the local Chrome browser commits its `DeviceInfo` entity to the
+// server with `send_tab_to_self_receiving_enabled` set to `true`.
 IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTest, CommitLocalDevice) {
   ASSERT_TRUE(SetupSync());
 
   // The local device should eventually be committed to the server.
   EXPECT_TRUE(ServerDeviceInfoMatchChecker(
-                  ElementsAre(HasCacheGuid(GetLocalCacheGuid())))
+                  GetFakeServer(),
+                  ElementsAre(AllOf(HasCacheGuid(GetLocalCacheGuid()),
+                                    HasSendTabToSelfReceivingEnabled(true))))
                   .Wait());
 }
 
@@ -342,16 +364,17 @@ IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTest,
   ASSERT_TRUE(SetupSync());
 
   // The local device should eventually be committed to the server.
-  ASSERT_TRUE(ServerDeviceInfoMatchChecker(
-                  ElementsAre(HasCacheGuid(GetLocalCacheGuid())))
-                  .Wait());
+  ASSERT_TRUE(
+      ServerDeviceInfoMatchChecker(
+          GetFakeServer(), ElementsAre(HasCacheGuid(GetLocalCacheGuid())))
+          .Wait());
 
   // Sign out. This should trigger a SyncDisabledEvent to the server.
   GetClient(0)->SignOutPrimaryAccount();
 
   // The FakeServer should receive a SyncDisabledEvent and generate a tombstone,
   // leaving 0 normal DeviceInfo entities. Wait for it.
-  EXPECT_TRUE(ServerDeviceInfoMatchChecker(IsEmpty()).Wait());
+  EXPECT_TRUE(ServerDeviceInfoMatchChecker(GetFakeServer(), IsEmpty()).Wait());
 }
 #endif  // !BUILDFLAG(IS_CHROMEOS)
 
@@ -413,7 +436,9 @@ class SingleClientDeviceInfoSyncTestWithPersonalContext
   SingleClientDeviceInfoSyncTestWithPersonalContext() {
     feature_list_.InitWithFeatures(
         {personal_context::features::kPersonalContext,
-         personal_context::features::kPersonalContextHandleEncryptedPayloads},
+         personal_context::features::kPersonalContextHandleEncryptedPayloads,
+         personal_context::features::kAutofillAmbientAutofillPassport,
+         personal_context::features::kAutofillAmbientAutofillDriversLicense},
         {});
   }
 
@@ -476,16 +501,16 @@ IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTestWithPersonalContext,
   sync_pb::PersonalContextSpecificFields expected_personal_context_fields;
   expected_personal_context_fields.set_serialized_tink_keyset(
       expected_public_key.data(), expected_public_key.size());
-  expected_personal_context_fields.set_eligible_for_spii(false);
+  expected_personal_context_fields.set_eligible_for_spii(true);
 
   // The local device with the personal context public key should be committed
   // to the server.
-  EXPECT_TRUE(
-      ServerDeviceInfoMatchChecker(ElementsAre(AllOf(
-          HasCacheGuid(GetLocalCacheGuid()),
-          HasPersonalContextFields(
-              EqualsProto(expected_personal_context_fields)))))
-          .Wait());
+  EXPECT_TRUE(ServerDeviceInfoMatchChecker(
+                  GetFakeServer(),
+                  ElementsAre(AllOf(HasCacheGuid(GetLocalCacheGuid()),
+                                    HasPersonalContextFields(EqualsProto(
+                                        expected_personal_context_fields)))))
+                  .Wait());
 
   // Verify that the local DeviceInfo in the tracker contains the personal
   // context info.
@@ -524,16 +549,16 @@ IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTestWithPersonalContext,
   sync_pb::PersonalContextSpecificFields expected_personal_context_fields;
   expected_personal_context_fields.set_serialized_tink_keyset(
       expected_public_key.data(), expected_public_key.size());
-  expected_personal_context_fields.set_eligible_for_spii(false);
+  expected_personal_context_fields.set_eligible_for_spii(true);
 
   // Verify that RefreshLocalDeviceInfo() was called and immediately triggered
   // a commit to the server with the new public key.
-  EXPECT_TRUE(
-      ServerDeviceInfoMatchChecker(ElementsAre(AllOf(
-          HasCacheGuid(GetLocalCacheGuid()),
-          HasPersonalContextFields(
-              EqualsProto(expected_personal_context_fields)))))
-          .Wait());
+  EXPECT_TRUE(ServerDeviceInfoMatchChecker(
+                  GetFakeServer(),
+                  ElementsAre(AllOf(HasCacheGuid(GetLocalCacheGuid()),
+                                    HasPersonalContextFields(EqualsProto(
+                                        expected_personal_context_fields)))))
+                  .Wait());
 }
 
 IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTestWithPersonalContext,
@@ -647,9 +672,10 @@ IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTest,
   ASSERT_TRUE(GetSyncService(0)->GetActiveDataTypes().Has(syncer::DEVICE_INFO));
 
   // The local device should eventually be committed to the server.
-  EXPECT_TRUE(ServerDeviceInfoMatchChecker(
-                  ElementsAre(HasCacheGuid(GetLocalCacheGuid())))
-                  .Wait());
+  EXPECT_TRUE(
+      ServerDeviceInfoMatchChecker(
+          GetFakeServer(), ElementsAre(HasCacheGuid(GetLocalCacheGuid())))
+          .Wait());
 }
 
 // TODO(crbug.com/40756482): Flaky on Android.
@@ -867,6 +893,7 @@ IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTest,
 
   // Waiting for a local DeviceInfo reupload.
   ASSERT_TRUE(ServerDeviceInfoMatchChecker(
+                  GetFakeServer(),
                   UnorderedElementsAre(HasCacheGuid(GetLocalCacheGuid()),
                                        HasCacheGuid(CacheGuidForSuffix(1))))
                   .Wait());
@@ -898,9 +925,10 @@ IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTest,
           server_device_infos.front()));
 
   // On receiving the tombstone, the client should reupload its own device info.
-  EXPECT_TRUE(ServerDeviceInfoMatchChecker(
-                  ElementsAre(HasCacheGuid(GetLocalCacheGuid())))
-                  .Wait());
+  EXPECT_TRUE(
+      ServerDeviceInfoMatchChecker(
+          GetFakeServer(), ElementsAre(HasCacheGuid(GetLocalCacheGuid())))
+          .Wait());
 }
 
 IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTest,
@@ -921,6 +949,7 @@ IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoSyncTest,
 
   // Wait for the DeviceInfo to be committed to the fake server again.
   EXPECT_TRUE(ServerDeviceInfoMatchChecker(
+                  GetFakeServer(),
                   ElementsAre(Not(HasInterestedDataType(syncer::BOOKMARKS))))
                   .Wait());
 }
@@ -1046,14 +1075,23 @@ IN_PROC_BROWSER_TEST_P(
                                FROM_HERE);
   histograms_.ExpectTotalCount("Sync.DeviceStatistics.Outcome.Overall2", 0,
                                FROM_HERE);
+  histograms_.ExpectTotalCount("Sync.DeviceStatistics.Outcome.Overall3", 0,
+                               FROM_HERE);
 }
 
 IN_PROC_BROWSER_TEST_P(
     SingleClientDeviceInfoWithDeviceStatisticsSyncTest,
     PRE_ShouldRecordDeviceStatisticsMetricsWithPrimaryAccount) {
-  // Simulate that the primary account has two other devices.
-  InjectDeviceInfoEntityToServer(1);
-  InjectDeviceInfoEntityToServer(2);
+  // Simulate that the primary account has two other active devices. Set
+  // `last_modified_time` in the future so their activity ranges still overlap
+  // the local DeviceInfo entity created during `SetupSync()` (avoiding
+  // deduplication as pre-reset local entities).
+  const base::Time now = base::Time::Now();
+  const int64_t creation_time = syncer::TimeToProtoTime(now);
+  const int64_t last_modified_time =
+      syncer::TimeToProtoTime(now + base::Hours(1));
+  InjectDeviceInfoEntityToServer(1, creation_time, last_modified_time);
+  InjectDeviceInfoEntityToServer(2, creation_time, last_modified_time);
 
   // Sign in, to ensure that during startup of the following test, there is
   // already a primary account.
@@ -1106,9 +1144,18 @@ IN_PROC_BROWSER_TEST_P(SingleClientDeviceInfoWithDeviceStatisticsSyncTest,
       syncer::DeviceStatisticsTracker::AccountsHaveOtherDevicesSummary::
           kPrimaryYesNonPrimaryNA,
       /*expected_count=*/1, FROM_HERE);
+  histograms_.ExpectBucketCount(
+      "Sync.DeviceStatistics.Outcome.Overall3",
+      syncer::DeviceStatisticsTracker::AccountsHaveOtherDevicesSummary::
+          kPrimaryYesNonPrimaryNA,
+      /*expected_count=*/1, FROM_HERE);
 
   histograms_.ExpectUniqueSample(
       "Sync.DeviceStatistics.Outcome.PrimaryAccount.NumberOfAdditionalClients2",
+      /*sample=*/2,
+      /*expected_bucket_count=*/1, FROM_HERE);
+  histograms_.ExpectUniqueSample(
+      "Sync.DeviceStatistics.Outcome.PrimaryAccount.NumberOfAdditionalClients3",
       /*sample=*/2,
       /*expected_bucket_count=*/1, FROM_HERE);
 }
@@ -1198,10 +1245,20 @@ IN_PROC_BROWSER_TEST_P(
       syncer::DeviceStatisticsTracker::AccountsHaveOtherDevicesSummary::
           kPrimaryNANonPrimaryYes,
       /*expected_count=*/1, FROM_HERE);
+  histograms_.ExpectBucketCount(
+      "Sync.DeviceStatistics.Outcome.Overall3",
+      syncer::DeviceStatisticsTracker::AccountsHaveOtherDevicesSummary::
+          kPrimaryNANonPrimaryYes,
+      /*expected_count=*/1, FROM_HERE);
 
   histograms_.ExpectUniqueSample(
       "Sync.DeviceStatistics.Outcome.NonPrimaryAccount."
       "NumberOfAdditionalClients2",
+      /*sample=*/2,
+      /*expected_bucket_count=*/1, FROM_HERE);
+  histograms_.ExpectUniqueSample(
+      "Sync.DeviceStatistics.Outcome.NonPrimaryAccount."
+      "NumberOfAdditionalClients3",
       /*sample=*/2,
       /*expected_bucket_count=*/1, FROM_HERE);
 }

@@ -117,7 +117,7 @@ class VIEWS_EXPORT HWNDMessageHandler : public gfx::WindowImpl,
 
   void DestroyHandler();
 
-  // Delete `this` if `in_wnd_proc_depth_` is 0.
+  // Delete `this` if `message_handling_depth_` is 0.
   void DeleteIfStackUnwound();
 
   virtual gfx::Rect GetWindowBoundsInScreen() const;
@@ -294,7 +294,7 @@ class VIEWS_EXPORT HWNDMessageHandler : public gfx::WindowImpl,
  private:
   friend class ::views::test::DesktopWindowTreeHostWinTestApi;
 
-  class ScopedWndProcDepth;
+  class ScopedMessageHandlingDepth;
 
   using TouchIDs = std::set<DWORD>;
   enum class DwmFrameState { kOff, kOn };
@@ -367,6 +367,8 @@ class VIEWS_EXPORT HWNDMessageHandler : public gfx::WindowImpl,
   gfx::NativeViewAccessible GetChildOfAXFragmentRoot() override;
   gfx::NativeViewAccessible GetParentOfAXFragmentRoot() override;
   bool IsAXFragmentRootAControlElement() override;
+
+  bool CanDispatchEvent() const;
 
   void ApplyPanGestureEvent(int scroll_x,
                             int scroll_y,
@@ -479,6 +481,7 @@ class VIEWS_EXPORT HWNDMessageHandler : public gfx::WindowImpl,
 
     // Pointer events.
     CR_MESSAGE_HANDLER_EX(WM_POINTERACTIVATE, OnPointerActivate)
+    CR_MESSAGE_HANDLER_EX(WM_POINTERCAPTURECHANGED, OnPointerEvent)
     CR_MESSAGE_HANDLER_EX(WM_POINTERDOWN, OnPointerEvent)
     CR_MESSAGE_HANDLER_EX(WM_POINTERUP, OnPointerEvent)
     CR_MESSAGE_HANDLER_EX(WM_POINTERUPDATE, OnPointerEvent)
@@ -646,6 +649,14 @@ class VIEWS_EXPORT HWNDMessageHandler : public gfx::WindowImpl,
   LRESULT HandlePointerEventTypeTouchOrNonClient(UINT message,
                                                  WPARAM w_param,
                                                  LPARAM l_param);
+
+  // Helper for HandlePointerEventTypeTouchOrNonClient() once the
+  // POINTER_TOUCH_INFO has been retrieved.
+  LRESULT HandlePointerEventTypeTouch(
+      UINT message,
+      UINT32 pointer_id,
+      LPARAM l_param,
+      const POINTER_TOUCH_INFO& pointer_touch_info);
 
   // Helper to handle client area events of PT_PEN.
   LRESULT HandlePointerEventTypePenClient(UINT message,
@@ -972,8 +983,9 @@ class VIEWS_EXPORT HWNDMessageHandler : public gfx::WindowImpl,
 
   bool delete_pending_ = false;
 
-  // Tracks how many instances of OnWndProc are on the stack.
-  int in_wnd_proc_depth_ = 0;
+  // Tracks how many instances of OnWndProc or WindowEventTarget methods are on
+  // the stack.
+  int message_handling_depth_ = 0;
 
   // Returns true if the message handler is pending deletion.
   bool IsDestroyed() const;

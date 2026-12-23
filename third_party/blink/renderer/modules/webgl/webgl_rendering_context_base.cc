@@ -37,6 +37,7 @@
 #include "base/memory/scoped_refptr.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/histogram_macros.h"
+#include "base/no_destructor.h"
 #include "base/notimplemented.h"
 #include "base/numerics/checked_math.h"
 #include "base/strings/stringprintf.h"
@@ -140,9 +141,7 @@
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
 #include "third_party/blink/renderer/platform/bindings/script_state.h"
 #include "third_party/blink/renderer/platform/graphics/accelerated_static_bitmap_image.h"
-#include "third_party/blink/renderer/platform/graphics/canvas_2d_resource_provider.h"
 #include "third_party/blink/renderer/platform/graphics/canvas_non_2d_resource_provider.h"
-#include "third_party/blink/renderer/platform/graphics/canvas_resource.h"
 #include "third_party/blink/renderer/platform/graphics/gpu/canvas_utils.h"
 #include "third_party/blink/renderer/platform/graphics/gpu/image_extractor.h"
 #include "third_party/blink/renderer/platform/graphics/gpu/shared_gpu_context.h"
@@ -163,6 +162,7 @@
 #include "third_party/blink/renderer/platform/scheduler/public/thread_scheduler.h"
 #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
+#include "third_party/blink/renderer/platform/wtf/leak_annotations.h"
 #include "third_party/blink/renderer/platform/wtf/text/format.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_utf8_adaptor.h"
@@ -364,43 +364,58 @@ constexpr base::TimeDelta kDurationBetweenRestoreAttempts = base::Seconds(1);
 const int kMaxGLErrorsAllowedToConsole = 256;
 
 base::Lock& WebGLContextLimitLock() {
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(base::Lock, lock, ());
-  return lock;
+  static base::NoDestructor<base::Lock> lock;
+  return *lock;
 }
 
 using WebGLRenderingContextBaseSet =
     HeapHashSet<WeakMember<WebGLRenderingContextBase>>;
-WebGLRenderingContextBaseSet& ActiveContexts() {
+WebGLRenderingContextBaseSet* TryActiveContexts(bool create_if_absent = false) {
   using WebGLRenderingContextBaseSetHolder =
       DisallowNewWrapper<WebGLRenderingContextBaseSet>;
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(
-      ThreadSpecific<Persistent<WebGLRenderingContextBaseSetHolder>>,
-      active_contexts, ());
+  static base::NoDestructor<
+      ThreadSpecific<Persistent<WebGLRenderingContextBaseSetHolder>>>
+      active_contexts;
   Persistent<WebGLRenderingContextBaseSetHolder>& active_contexts_persistent =
-      *active_contexts;
+      **active_contexts;
   if (!active_contexts_persistent) {
+    if (!create_if_absent) {
+      return nullptr;
+    }
     active_contexts_persistent =
         MakeGarbageCollected<WebGLRenderingContextBaseSetHolder>();
     LEAK_SANITIZER_IGNORE_OBJECT(&active_contexts_persistent);
   }
-  return active_contexts_persistent->Value();
+  return &active_contexts_persistent->Value();
+}
+
+WebGLRenderingContextBaseSet& ActiveContexts() {
+  return *TryActiveContexts(/*create_if_absent=*/true);
 }
 
 using WebGLRenderingContextBaseMap =
     HeapHashMap<WeakMember<WebGLRenderingContextBase>, int>;
-WebGLRenderingContextBaseMap& ForciblyEvictedContexts() {
+WebGLRenderingContextBaseMap* TryForciblyEvictedContexts(
+    bool create_if_absent = false) {
   using WebGLRenderingContextBaseMapHolder =
       DisallowNewWrapper<WebGLRenderingContextBaseMap>;
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(
-      ThreadSpecific<Persistent<WebGLRenderingContextBaseMapHolder>>, holder,
-      ());
-  Persistent<WebGLRenderingContextBaseMapHolder>& holder_persistent = *holder;
+  static base::NoDestructor<
+      ThreadSpecific<Persistent<WebGLRenderingContextBaseMapHolder>>>
+      holder;
+  Persistent<WebGLRenderingContextBaseMapHolder>& holder_persistent = **holder;
   if (!holder_persistent) {
+    if (!create_if_absent) {
+      return nullptr;
+    }
     holder_persistent =
         MakeGarbageCollected<WebGLRenderingContextBaseMapHolder>();
     LEAK_SANITIZER_IGNORE_OBJECT(&holder_persistent);
   }
-  return holder_persistent->Value();
+  return &holder_persistent->Value();
+}
+
+WebGLRenderingContextBaseMap& ForciblyEvictedContexts() {
+  return *TryForciblyEvictedContexts(/*create_if_absent=*/true);
 }
 
 }  // namespace
@@ -498,12 +513,14 @@ void WebGLRenderingContextBase::ForciblyLoseOldestContext(
 }
 
 WebGLRenderingContextBase* WebGLRenderingContextBase::OldestContext() {
-  if (ActiveContexts().empty())
+  auto* active_contexts = TryActiveContexts();
+  if (!active_contexts || active_contexts->empty()) {
     return nullptr;
+  }
 
-  WebGLRenderingContextBase* candidate = *(ActiveContexts().begin());
+  WebGLRenderingContextBase* candidate = *(active_contexts->begin());
   DCHECK(!candidate->isContextLost());
-  for (WebGLRenderingContextBase* context : ActiveContexts()) {
+  for (WebGLRenderingContextBase* context : *active_contexts) {
     DCHECK(!context->isContextLost());
     if (context->ContextGL()->GetLastFlushIdCHROMIUM() <
         candidate->ContextGL()->GetLastFlushIdCHROMIUM()) {
@@ -515,15 +532,17 @@ WebGLRenderingContextBase* WebGLRenderingContextBase::OldestContext() {
 }
 
 WebGLRenderingContextBase* WebGLRenderingContextBase::OldestEvictedContext() {
-  if (ForciblyEvictedContexts().empty())
+  auto* evicted_contexts = TryForciblyEvictedContexts();
+  if (!evicted_contexts || evicted_contexts->empty()) {
     return nullptr;
+  }
 
   WebGLRenderingContextBase* candidate = nullptr;
   int generation = -1;
-  for (WebGLRenderingContextBase* context : ForciblyEvictedContexts().Keys()) {
-    if (!candidate || ForciblyEvictedContexts().at(context) < generation) {
-      candidate = context;
-      generation = ForciblyEvictedContexts().at(context);
+  for (const auto& entry : *evicted_contexts) {
+    if (!candidate || entry.value < generation) {
+      candidate = entry.key.Get();
+      generation = entry.value;
     }
   }
 
@@ -543,12 +562,15 @@ void WebGLRenderingContextBase::ActivateContext(
   }
 
   DCHECK(!context->isContextLost());
+  context->was_activated_ = true;
   ActiveContexts().insert(context);
 }
 
 void WebGLRenderingContextBase::DeactivateContext(
     WebGLRenderingContextBase* context) {
-  ActiveContexts().erase(context);
+  if (auto* active_contexts = TryActiveContexts()) {
+    active_contexts->erase(context);
+  }
 }
 
 void WebGLRenderingContextBase::AddToEvictedList(
@@ -559,23 +581,31 @@ void WebGLRenderingContextBase::AddToEvictedList(
 
 void WebGLRenderingContextBase::RemoveFromEvictedList(
     WebGLRenderingContextBase* context) {
-  ForciblyEvictedContexts().erase(context);
+  if (auto* evicted_contexts = TryForciblyEvictedContexts()) {
+    evicted_contexts->erase(context);
+  }
 }
 
 void WebGLRenderingContextBase::RestoreEvictedContext(
     WebGLRenderingContextBase* context) {
+  auto* evicted_contexts = TryForciblyEvictedContexts();
+  auto* active_contexts = TryActiveContexts();
   // These two sets keep weak references to their contexts;
-  // verify that the GC already removed the |context| entries.
-  DCHECK(!ForciblyEvictedContexts().Contains(context));
-  DCHECK(!ActiveContexts().Contains(context));
+  // verify that GC or Dispose() already removed the |context| entries.
+  DCHECK(!evicted_contexts || !evicted_contexts->Contains(context));
+  DCHECK(!active_contexts || !active_contexts->Contains(context));
+  if (!evicted_contexts || evicted_contexts->empty()) {
+    return;
+  }
 
   unsigned max_gl_contexts = CurrentMaxGLContexts();
   // Try to re-enable the oldest inactive contexts.
-  while (ActiveContexts().size() < max_gl_contexts &&
-         ForciblyEvictedContexts().size()) {
+  while (((active_contexts ? active_contexts->size() : 0u) < max_gl_contexts) &&
+         !evicted_contexts->empty()) {
     WebGLRenderingContextBase* evicted_context = OldestEvictedContext();
-    if (!evicted_context->restore_allowed_) {
-      ForciblyEvictedContexts().erase(evicted_context);
+    if (!evicted_context->isContextLost() ||
+        !evicted_context->restore_allowed_ || !evicted_context->Host()) {
+      evicted_contexts->erase(evicted_context);
       continue;
     }
 
@@ -585,7 +615,7 @@ void WebGLRenderingContextBase::RestoreEvictedContext(
 
     // If there's room in the pixel budget for this context, restore it.
     if (!desired_size.IsEmpty()) {
-      ForciblyEvictedContexts().erase(evicted_context);
+      evicted_contexts->erase(evicted_context);
       evicted_context->ForceRestoreContext();
     }
     break;
@@ -985,7 +1015,6 @@ scoped_refptr<StaticBitmapImage> WebGLRenderingContextBase::GetImage() {
         SharedGpuContext::ContextProviderWrapper();
 
     if (!shared_context_wrapper ||
-        !shared_context_wrapper->ContextProvider().RasterInterface() ||
         shared_context_wrapper->ContextProvider().IsContextLost()) {
       return nullptr;
     }
@@ -1525,7 +1554,7 @@ void WebGLRenderingContextBase::InitializeNewContext() {
   DCHECK(GetDrawingBuffer());
 
   marked_canvas_dirty_ = false;
-  must_paint_to_canvas_ = false;
+  copied_contents_are_stale_ = false;
   active_texture_unit_ = 0;
   pack_alignment_ = 4;
   unpack_alignment_ = 4;
@@ -1693,31 +1722,13 @@ unsigned WebGLRenderingContextBase::GetWebGLVersion(
 }
 
 WebGLRenderingContextBase::~WebGLRenderingContextBase() {
-  // It's forbidden to refer to other GC'd objects in a GC'd object's
-  // destructor. It's useful for DrawingBuffer to guarantee that it
-  // calls its DrawingBufferClient during its own destruction, but if
-  // the WebGL context is also being destroyed, then it's essential
-  // that the DrawingBufferClient methods not try to touch other
-  // objects like WebGLTextures that were previously hooked into the
-  // context state.
+  // Dispose() normally tears down the underlying context and triggers evicted
+  // context restoration during Oilpan pre-finalization before sweeping begins
+  // (touching other GC'd objects in a destructor is forbidden). Keep an
+  // idempotent off-heap fallback here in case an object is destroyed without
+  // Dispose().
   destruction_in_progress_ = true;
-
-  // Now that the context and context group no longer hold on to the
-  // objects they create, and now that the objects are eagerly finalized
-  // rather than the context, there is very little useful work that this
-  // destructor can do, since it's not allowed to touch other on-heap
-  // objects. All it can do is destroy its underlying context, which, if
-  // there are no other contexts in the same share group, will cause all of
-  // the underlying graphics resources to be deleted. (Currently, it's
-  // always the case that there are no other contexts in the same share
-  // group -- resource sharing between WebGL contexts is not yet
-  // implemented, and due to its complex semantics, it's doubtful that it
-  // ever will be.)
   DestroyContext();
-
-  // Now that this context is destroyed, see if there's a
-  // previously-evicted one that should be restored.
-  RestoreEvictedContext(this);
 }
 
 HTMLCanvasElement* WebGLRenderingContextBase::canvas() const {
@@ -1768,10 +1779,10 @@ void WebGLRenderingContextBase::MarkContextChanged(
     return;
   }
 
-  // Regardless of whether dirty propagations are optimized away, the back
-  // buffer is now out of sync with respect to the canvas's internal backing
-  // store -- which is only used for certain purposes, like printing.
-  must_paint_to_canvas_ = true;
+  // Regardless of whether dirty propagations are optimized away, any contents
+  // previously copied into `resource_provider_` or `cached_snapshot_` are now
+  // stale.
+  copied_contents_are_stale_ = true;
 
   if (!GetDrawingBuffer()->MarkContentsChanged() && marked_canvas_dirty_) {
     return;
@@ -1839,6 +1850,32 @@ WebGLRenderingContextBase::GetResourceForPushFrame(
 
 void WebGLRenderingContextBase::Dispose() {
   TRACE_EVENT("gpu", __PRETTY_FUNCTION__);
+  if (!destruction_in_progress_) {
+    // Tear down the DrawingBuffer and detach its cc::TextureLayer during Oilpan
+    // pre-finalization before sweeping begins, while avoiding access to dead
+    // on-heap WebGL child objects.
+    destruction_in_progress_ = true;
+    if (!isContextLost()) {
+      context_lost_mode_ = kCanvasDisposed;
+    }
+    restore_allowed_ = false;
+    auto_recovery_method_ = kManual;
+    dispatch_context_lost_event_timer_.Stop();
+    restore_timer_.Stop();
+    DeactivateContext(this);
+    RemoveFromEvictedList(this);
+    DestroyContext();
+    // Only restore an evicted context if this context was previously activated
+    // by ActivateContext(). If CreateDrawingBuffer() fails in the constructor,
+    // WebGLContextFactory::CreateInternal() immediately calls Dispose() before
+    // InitializeNewContext() and ActivateContext() are reached; such a context
+    // never occupied a slot in ActiveContexts() and should not trigger
+    // restoration of a previously evicted context.
+    if (was_activated_) {
+      RestoreEvictedContext(this);
+    }
+  }
+
   base::trace_event::MemoryDumpManager::GetInstance()->UnregisterDumpProvider(
       this);
   resource_provider_.reset();
@@ -1953,6 +1990,7 @@ WebGLRenderingContextBase::ClearIfComposited(
   }
 
   GetDrawingBuffer()->SetBufferClearNeeded(false);
+  copied_contents_are_stale_ = true;
 
   return combined_clear ? kCombinedClear : kJustClear;
 }
@@ -2105,16 +2143,10 @@ WebGLRenderingContextBase::PaintRenderingResultsToSnapshot(
     return nullptr;
   }
 
-  bool cleared_content = ClearIfComposited(kClearCallerOther) != kSkipped;
+  ClearIfComposited(kClearCallerOther);
 
   if (Host()->LowLatencyEnabled() &&
       GetDrawingBuffer()->SupportsNoCopyExportForLowLatency()) {
-    // Given that we are in low-latency mode and directly writing to the
-    // SharedImage that we will export below, at this point we have successfully
-    // painted the canvas' contents by doing any necessary clearing in the above
-    // call.
-    must_paint_to_canvas_ = false;
-
     return GetDrawingBuffer()->ExportLowLatencyBitmap();
   }
 
@@ -2133,7 +2165,7 @@ WebGLRenderingContextBase::PaintRenderingResultsToSnapshot(
   // The host's ResourceProvider is purged to save memory when the tab
   // is backgrounded.
 
-  if (!must_paint_to_canvas_ && !cleared_content) {
+  if (!copied_contents_are_stale_) {
     if (resource_provider_.get()) {
       // `resource_provider_` already has the current contents.
       return resource_provider_->Snapshot();
@@ -2154,15 +2186,13 @@ WebGLRenderingContextBase::PaintRenderingResultsToSnapshot(
     // top-left origin (the orientation that is used by
     // `CanvasNon2DResourceProvider::Snapshot()` when it is not passed an
     // orientation explicitly).
-    if (!cached_snapshot_) {
-      cached_snapshot_ = CopyRenderingResultsToUnacceleratedStaticBitmapImage(
-          source_buffer, viz::SharedImageFormat::N32Format(),
-          kPremul_SkAlphaType, kTopLeft_GrSurfaceOrigin);
-    }
+    cached_snapshot_ = CopyRenderingResultsToUnacceleratedStaticBitmapImage(
+        source_buffer, viz::SharedImageFormat::N32Format(), kPremul_SkAlphaType,
+        kTopLeft_GrSurfaceOrigin);
 
     if (cached_snapshot_) {
       // We successfully painted the canvas' contents.
-      must_paint_to_canvas_ = false;
+      copied_contents_are_stale_ = false;
     }
 
     // Whether the snapshot was successfully created or not, there is nothing
@@ -2211,7 +2241,7 @@ WebGLRenderingContextBase::PaintRenderingResultsToSnapshot(
   }
 
   // We successfully painted the canvas' contents.
-  must_paint_to_canvas_ = false;
+  copied_contents_are_stale_ = false;
   return snapshot;
 }
 
@@ -2223,19 +2253,12 @@ WebGLRenderingContextBase::PaintRenderingResultsToResource(
     return nullptr;
   }
 
-  bool cleared_content = ClearIfComposited(kClearCallerOther) != kSkipped;
+  ClearIfComposited(kClearCallerOther);
 
   if (Host()->LowLatencyEnabled() &&
       GetDrawingBuffer()->SupportsNoCopyExportForLowLatency()) {
-
-    // Given that we are in low-latency mode and directly writing to the
-    // SharedImage that we will export below, at this point we have successfully
-    // painted the canvas' contents by doing any necessary clearing in the above
-    // call.
-    must_paint_to_canvas_ = false;
     return GetDrawingBuffer()->ExportLowLatencyCanvasResource();
   }
-
 
   if (resource_provider_.get() &&
       resource_provider_.get()->Size() != GetDrawingBuffer()->Size()) {
@@ -2243,7 +2266,7 @@ WebGLRenderingContextBase::PaintRenderingResultsToResource(
     Host()->DiscardResources();
   }
 
-  if (!must_paint_to_canvas_ && !cleared_content && resource_provider_.get()) {
+  if (!copied_contents_are_stale_ && resource_provider_.get()) {
     // `resource_provider_` already has the current contents.
     return resource_provider_->ProduceCanvasResource();
   }
@@ -2293,7 +2316,7 @@ WebGLRenderingContextBase::GetSharedImageResourceProvider() {
     }
     resource_provider_ = CanvasNon2DResourceProvider::Create(
         size, format, alpha_type, color_space, hdr_metadata,
-        SharedGpuContext::ContextProviderWrapper(), shared_image_usage_flags,
+        shared_image_usage_flags,
         blink::BindOnce(&CanvasRenderingContextHost::NotifyGpuContextLost,
                         WrapWeakPersistent(Host())));
   } else {
@@ -2310,11 +2333,6 @@ WebGLRenderingContextBase::GetSharedImageResourceProvider() {
     did_fail_to_create_resource_provider_ = true;
     return nullptr;
   }
-
-  base::UmaHistogramBoolean("Blink.Canvas.ResourceProviderIsAccelerated",
-                            !resource_provider_->IsSoftware());
-  base::UmaHistogramEnumeration("Blink.Canvas.ResourceProviderType",
-                                CanvasResourceProviderType::kSharedImage);
 
   return resource_provider_.get();
 }
@@ -2373,7 +2391,7 @@ WebGLRenderingContextBase::CopyRenderingResultsFromDrawingBufferToResource(
   }
 
   // We successfully painted the contents to the resource provider.
-  must_paint_to_canvas_ = false;
+  copied_contents_are_stale_ = false;
   return resource;
 }
 
@@ -3357,7 +3375,12 @@ void WebGLRenderingContextBase::deleteFramebuffer(
 }
 
 void WebGLRenderingContextBase::deleteProgram(WebGLProgram* program) {
-  DeleteObject(program);
+  if (!DeleteObject(program)) {
+    return;
+  }
+  if (!program->HasObject()) {
+    removeProgramCompletionQuery(program);
+  }
   // We don't reset m_currentProgram to 0 here because the deletion of the
   // current program is delayed.
 }
@@ -5187,6 +5210,8 @@ void WebGLRenderingContextBase::linkProgram(WebGLProgram* program) {
     return;
   }
 
+  removeProgramCompletionQuery(program);
+
   GLuint query = 0u;
   if (ExtensionEnabled(kKHRParallelShaderCompileName)) {
     ContextGL()->GenQueriesEXT(1, &query);
@@ -5987,19 +6012,16 @@ bool WebGLRenderingContextBase::ValidateValueFitNonNegInt32(
     const char* function_name,
     const char* param_name,
     int64_t value) {
-  if (value < 0) {
-    String error_msg = StrCat({param_name, " < 0"});
-    SynthesizeGLError(GL_INVALID_VALUE, function_name,
-                      error_msg.Ascii().c_str());
-    return false;
+  if (value >= 0 &&
+      value <= static_cast<int64_t>(std::numeric_limits<int>::max())) {
+    return true;
   }
-  if (value > static_cast<int64_t>(std::numeric_limits<int>::max())) {
-    String error_msg = StrCat({param_name, " more than 32-bit"});
-    SynthesizeGLError(GL_INVALID_OPERATION, function_name,
-                      error_msg.Ascii().c_str());
-    return false;
-  }
-  return true;
+  StringBuilder builder;
+  builder.Append(param_name);
+  builder.Append(value < 0 ? " < 0" : " more than 32-bit");
+  SynthesizeGLError(value < 0 ? GL_INVALID_VALUE : GL_INVALID_OPERATION,
+                    function_name, builder);
+  return false;
 }
 
 // TODO(fmalita): figure why ImageExtractor can't handle
@@ -6090,7 +6112,18 @@ gfx::Rect WebGLRenderingContextBase::SafeGetImageSize(Image* image) {
 }
 
 bool WebGLRenderingContextBase::IsOpaque() const {
-  return !CreationAttributes().alpha;
+  if (CreationAttributes().alpha) {
+    return false;
+  }
+  if (isContextLost() || !GetDrawingBuffer()) {
+    return false;
+  }
+  const CanvasRenderingContextHost* host = Host();
+  if (!host || drawingBufferWidth() != host->Size().width() ||
+      drawingBufferHeight() != host->Size().height()) {
+    return false;
+  }
+  return true;
 }
 
 SkAlphaType WebGLRenderingContextBase::GetAlphaType() const {
@@ -7603,8 +7636,12 @@ void WebGLRenderingContextBase::useProgram(WebGLProgram* program) {
   }
 
   if (current_program_ != program) {
-    if (current_program_)
+    if (current_program_) {
       current_program_->OnDetached(ContextGL());
+      if (!current_program_->HasObject()) {
+        removeProgramCompletionQuery(current_program_);
+      }
+    }
     current_program_ = program;
     ContextGL()->UseProgram(ObjectOrZero(program));
     if (program)
@@ -7860,7 +7897,9 @@ void WebGLRenderingContextBase::ForceRestoreContext() {
 }
 
 cc::Layer* WebGLRenderingContextBase::CcLayer() const {
-  return isContextLost() ? nullptr : GetDrawingBuffer()->CcLayer();
+  return (isContextLost() || !GetDrawingBuffer())
+             ? nullptr
+             : GetDrawingBuffer()->CcLayer();
 }
 
 void WebGLRenderingContextBase::SetHdrMetadata(
@@ -8257,8 +8296,7 @@ bool WebGLRenderingContextBase::ValidateLocationLength(
     StringBuilder builder;
     builder.Append("location length > ");
     builder.AppendNumber(max_web_gl_location_length);
-    SynthesizeGLError(GL_INVALID_VALUE, function_name,
-                      builder.ToString().Ascii().c_str());
+    SynthesizeGLError(GL_INVALID_VALUE, function_name, builder);
     return false;
   }
   return true;
@@ -9329,10 +9367,18 @@ String GetErrorString(GLenum error) {
 
 }  // namespace
 
-void WebGLRenderingContextBase::SynthesizeGLError(
+NOINLINE void WebGLRenderingContextBase::SynthesizeGLError(
     GLenum error,
     const char* function_name,
     const char* description,
+    ConsoleDisplayPreference display) {
+  SynthesizeGLError(error, function_name, StringView(description), display);
+}
+
+void WebGLRenderingContextBase::SynthesizeGLError(
+    GLenum error,
+    const char* function_name,
+    const StringView& description,
     ConsoleDisplayPreference display) {
   String error_type = GetErrorString(error);
   if (synthesized_errors_to_console_ && display == kDisplayInConsole) {
@@ -9558,16 +9604,7 @@ WebGLRenderingContextBase::getHTMLOrOffscreenCanvas(
 
 void WebGLRenderingContextBase::addProgramCompletionQuery(WebGLProgram* program,
                                                           GLuint query) {
-  auto old_query = program_completion_query_map_.find(program);
-  if (old_query != program_completion_query_map_.end()) {
-    ContextGL()->DeleteQueriesEXT(1, &old_query->value);
-    // If this program's been inserted into the map already, then it
-    // exists in the list, too. Clear it out from there so that its
-    // new addition doesn't introduce a duplicate.
-    wtf_size_t old_index = program_completion_query_list_.Find(program);
-    DCHECK_NE(old_index, kNotFound);
-    program_completion_query_list_.EraseAt(old_index);
-  }
+  removeProgramCompletionQuery(program);
   program_completion_query_map_.Set(program, query);
   program_completion_query_list_.push_back(program);
   if (program_completion_query_map_.size() > kMaxProgramCompletionQueries) {
@@ -9578,6 +9615,21 @@ void WebGLRenderingContextBase::addProgramCompletionQuery(WebGLProgram* program,
     ContextGL()->DeleteQueriesEXT(1, &program_iter->value);
     program_completion_query_map_.erase(program_iter);
     program_completion_query_list_.EraseAt(0);
+  }
+}
+
+void WebGLRenderingContextBase::removeProgramCompletionQuery(
+    WebGLProgram* program) {
+  auto old_query = program_completion_query_map_.find(program);
+  if (old_query != program_completion_query_map_.end()) {
+    ContextGL()->DeleteQueriesEXT(1, &old_query->value);
+    program_completion_query_map_.erase(old_query);
+    // If this program's been inserted into the map already, then it
+    // exists in the list, too. Clear it out from there so that its
+    // new addition doesn't introduce a duplicate.
+    wtf_size_t old_index = program_completion_query_list_.Find(program);
+    DCHECK_NE(old_index, kNotFound);
+    program_completion_query_list_.EraseAt(old_index);
   }
 }
 

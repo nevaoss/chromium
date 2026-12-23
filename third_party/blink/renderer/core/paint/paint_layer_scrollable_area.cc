@@ -47,6 +47,8 @@
 #include <optional>
 #include <utility>
 
+#include "base/check.h"
+#include "base/no_destructor.h"
 #include "base/numerics/checked_math.h"
 #include "base/task/single_thread_task_runner.h"
 #include "cc/animation/animation_timeline.h"
@@ -131,6 +133,7 @@
 #include "third_party/blink/renderer/platform/graphics/paint/drawing_recorder.h"
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+#include "third_party/blink/renderer/platform/wtf/wtf.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/gfx/geometry/point_conversions.h"
 #include "ui/gfx/geometry/point_f.h"
@@ -2109,37 +2112,30 @@ void PaintLayerScrollableArea::SetImplSnapStrategy(
 
 std::optional<cc::SnapPositionData> PaintLayerScrollableArea::GetSnapPosition(
     const cc::SnapSelectionStrategy& strategy) const {
-  if (!RareData() || !RareData()->snap_container_data_)
+  const auto* data = GetSnapContainerData();
+  if (!data || data->size() == 0) {
     return std::nullopt;
-
-  const cc::SnapContainerData& data = RareData()->snap_container_data_.value();
-  if (!data.size())
-    return std::nullopt;
-
-  cc::SnapPositionData snap = data.FindSnapPosition(strategy);
-  return std::make_optional(snap);
+  }
+  return data->FindSnapPosition(strategy);
 }
 
 std::optional<gfx::PointF>
 PaintLayerScrollableArea::GetSnapPositionAndSetTarget(
     const cc::SnapSelectionStrategy& strategy) {
-  std::optional<cc::SnapPositionData> snap = GetSnapPosition(strategy);
-  if (!snap.has_value()) {
+  const auto& snap = GetSnapPosition(strategy);
+  if (!snap) {
     return std::nullopt;
   }
 
-  // Update the target element ids whether we found a snap position or not -
-  // as we may have to clear them if we are no longer snapped.
-  cc::SnapContainerData& data = RareData()->snap_container_data_.value();
-  if (data.SetTargetSnapAreaElementIds(snap->target_element_ids)) {
-    GetLayoutBox()->SetNeedsPaintPropertyUpdate();
-  }
+  // Apply IDs even for kNone: they may clear stale targets or preserve
+  // a target on the other axis.
+  SetTargetSnapAreaElementIds(snap->target_element_ids);
 
   if (snap->type == cc::SnapPositionData::Type::kNone) {
     return std::nullopt;
   }
 
-  return std::make_optional<gfx::PointF>(snap->position);
+  return snap->position;
 }
 
 bool PaintLayerScrollableArea::HasOverflowControls() const {
@@ -3078,11 +3074,12 @@ void PaintLayerScrollableArea::DelayScrollOffsetClampScope::
 
 HeapVector<Member<PaintLayerScrollableArea>>&
 PaintLayerScrollableArea::DelayScrollOffsetClampScope::NeedsClampList() {
+  DCHECK(IsMainThread());
   using Holder =
       DisallowNewWrapper<HeapVector<Member<PaintLayerScrollableArea>>>;
-  DEFINE_STATIC_LOCAL(Persistent<Holder>, needs_clamp_list,
-                      (MakeGarbageCollected<Holder>()));
-  return needs_clamp_list->Value();
+  static base::NoDestructor<Persistent<Holder>> needs_clamp_list(
+      MakeGarbageCollected<Holder>());
+  return (*needs_clamp_list)->Value();
 }
 
 ScrollbarTheme& PaintLayerScrollableArea::GetPageScrollbarTheme() const {
@@ -3679,6 +3676,7 @@ void PaintLayerScrollableArea::EnqueueOverscrollStartEventIfNeeded() {
   Element& overscroll_element = To<PseudoElement>(GetLayoutBox()->GetNode())
                                     ->UltimateOriginatingElement();
   Element* overscroll_container = overscroll_element.GetOverscrollContainer();
+  CHECK(overscroll_container);
 
   EnsureRareData().in_active_overscroll_ = true;
   GetLayoutBox()->GetDocument().EnqueueOverscrollEvent(
@@ -3695,6 +3693,7 @@ void PaintLayerScrollableArea::EnqueueOverscrollChangingEventIfNeeded() {
   Element& overscroll_element = To<PseudoElement>(GetLayoutBox()->GetNode())
                                     ->UltimateOriginatingElement();
   Element* overscroll_container = overscroll_element.GetOverscrollContainer();
+  CHECK(overscroll_container);
 
   bool was_overscrolling = RareData()->is_currently_overscrolling_;
   // We should update the overscrolling value now, so that this and the "end"
@@ -3714,8 +3713,7 @@ void PaintLayerScrollableArea::EnqueueOverscrollChangingEventIfNeeded() {
            target_snap_areas.y != first_target.element_id;
   }();
 
-  if (was_overscrolling != RareData()->is_currently_overscrolling_ &&
-      overscroll_container) {
+  if (was_overscrolling != RareData()->is_currently_overscrolling_) {
     overscroll_container->GetOverscrollAreaTracker()->UpdateOpenState(
         overscroll_element);
   }
@@ -3735,6 +3733,7 @@ void PaintLayerScrollableArea::EnqueueOverscrollFinishedEventIfNeeded(
   Element& overscroll_element = To<PseudoElement>(GetLayoutBox()->GetNode())
                                     ->UltimateOriginatingElement();
   Element* overscroll_container = overscroll_element.GetOverscrollContainer();
+  CHECK(overscroll_container);
 
   RareData()->in_active_overscroll_ = false;
   GetLayoutBox()->GetDocument().EnqueueOverscrollEvent(

@@ -1648,8 +1648,7 @@ ci.thin_tester(
         # only be running 'gpu_noop_sleep_telemetry_test'. Otherwise, this
         # should be running the same tests as 'Linux FYI Release (NVIDIA)'.
         targets = [
-            "gpu_all_linux_release_gtests",
-            "gpu_all_linux_release_telemetry_tests",
+            "gpu_noop_sleep_telemetry_test",
         ],
         mixins = [
             "limited_capacity_bot",
@@ -1661,10 +1660,10 @@ ci.thin_tester(
         os_type = targets.os_type.LINUX,
     ),
     # Uncomment this entry when this experimental tester is actually in use.
-    console_view_entry = consoles.console_view_entry(
-        category = "Linux|Nvidia",
-        short_name = "exp",
-    ),
+    # console_view_entry = consoles.console_view_entry(
+    #     category = "Linux|Nvidia",
+    #     short_name = "exp",
+    # ),
     list_view = "chromium.gpu.experimental",
 )
 
@@ -2919,31 +2918,29 @@ ci.thin_tester(
         # should be running the same test_suites as
         # 'Win10 FYI x64 Release (NVIDIA)' and "Win10 x64 Release (NVIDIA)".
         targets = [
-            "gpu_all_win_release_gtests",
-            "gpu_all_win_release_telemetry_tests",
-            "gpu_all_win_release_isolated_scripts",
+            "gpu_noop_sleep_telemetry_test",
         ],
         mixins = [
             "limited_capacity_bot",
             "win10_nvidia_gtx_1660_experimental",
         ],
-        per_test_modifications = {
-            "gl_unittests": targets.mixin(
-                args = [
-                    "--test-launcher-filter-file=../../testing/buildbot/filters/win.nvidia.gtx.1660.gl_unittests.filter",
-                ],
-            ),
-        },
+        # per_test_modifications = {
+        #     "gl_unittests": targets.mixin(
+        #         args = [
+        #             "--test-launcher-filter-file=../../testing/buildbot/filters/win.nvidia.gtx.1660.gl_unittests.filter",
+        #         ],
+        #     ),
+        # },
     ),
     targets_settings = targets.settings(
         browser_config = targets.browser_config.RELEASE_X64,
         os_type = targets.os_type.WINDOWS,
     ),
     # Uncomment this entry when this experimental tester is actually in use.
-    console_view_entry = consoles.console_view_entry(
-        category = "Windows|10|x64|Nvidia",
-        short_name = "exp",
-    ),
+    # console_view_entry = consoles.console_view_entry(
+    #     category = "Windows|10|x64|Nvidia",
+    #     short_name = "exp",
+    # ),
     list_view = "chromium.gpu.experimental",
 )
 
@@ -3730,6 +3727,9 @@ ci.thin_tester(
                     },
                 ),
             ),
+            "xr_browser_tests": targets.remove(
+                reason = "crbug.com/570690123",
+            ),
         },
     ),
     targets_settings = targets.settings(
@@ -3765,11 +3765,30 @@ ci.thin_tester(
         targets = [
             "gpu_all_win_release_gtests",
             "gpu_all_win_release_telemetry_tests",
+            # Default suites exercise the Graphite field trial. Keep explicit
+            # Ganesh coverage alongside them.
+            # TODO(crbug.com/40275700): Remove these local additions after
+            # Graphite launches on Windows ARM64 and coverage is provided by
+            # the gpu_all_win_release_* bundles.
+            "context_lost_passthrough_ganesh_tests",
+            "expected_color_pixel_passthrough_ganesh_test",
+            "pixel_skia_gold_passthrough_ganesh_test",
+            "screenshot_sync_passthrough_ganesh_tests",
+            "webgl2_conformance_d3d11_passthrough_ganesh_tests",
+            "webgl_conformance_d3d11_passthrough_ganesh_tests",
         ],
         mixins = [
             "win11_qualcomm_snapdragon_x_elite_stable",
         ],
         per_test_modifications = {
+            # The default suites already exercise Graphite through the field
+            # trial, so omit the inherited forced Graphite duplicates.
+            "context_lost_passthrough_graphite_tests": targets.remove(
+                reason = "Use the default suite to exercise the Graphite field trial.",
+            ),
+            "expected_color_pixel_passthrough_graphite_test": targets.remove(
+                reason = "Use the default suite to exercise the Graphite field trial.",
+            ),
             "gl_tests_passthrough": targets.mixin(
                 args = [
                     "--test-launcher-filter-file=../../testing/buildbot/filters/win.qualcomm.snapdragon_x_elite.gl_tests_passthrough.filter",
@@ -3779,6 +3798,12 @@ ci.thin_tester(
                 args = [
                     "--test-launcher-filter-file=../../testing/buildbot/filters/win.qualcomm.snapdragon_x_elite.gl_unittests.filter",
                 ],
+            ),
+            "pixel_skia_gold_passthrough_graphite_test": targets.remove(
+                reason = "Use the default suite to exercise the Graphite field trial.",
+            ),
+            "screenshot_sync_passthrough_graphite_tests": targets.remove(
+                reason = "Use the default suite to exercise the Graphite field trial.",
             ),
             "services_webnn_unittests": targets.mixin(
                 args = [

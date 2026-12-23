@@ -18,6 +18,7 @@
 #include "chrome/browser/search_engines/ai_mode_button_service_factory.h"
 #include "chrome/browser/ui/chrome_pages.h"
 #include "chrome/browser/ui/omnibox/clipboard_utils.h"
+#include "chrome/browser/ui/omnibox/omnibox_everywhere/omnibox_everywhere_feedback.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere/omnibox_everywhere_prefs.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service_factory.h"
@@ -31,6 +32,7 @@
 #include "components/search_engines/ai_mode_button_service.h"
 #include "components/search_engines/search_engines_switches.h"
 #include "components/url_formatter/elide_url.h"
+#include "components/vector_icons/vector_icons.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/render_widget_host.h"
 #include "content/public/browser/web_contents.h"
@@ -41,8 +43,10 @@
 #include "ui/base/clipboard/clipboard.h"
 #include "ui/base/emoji/emoji_panel_helper.h"
 #include "ui/base/l10n/l10n_util.h"
+#include "ui/base/models/image_model.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
+#include "ui/color/color_id.h"
 #include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/rect.h"
@@ -55,6 +59,7 @@
 #include "ui/views/widget/widget.h"
 
 #if BUILDFLAG(IS_MAC)
+#include "chrome/browser/ui/omnibox/omnibox_everywhere/mac_window_util.h"
 #include "ui/base/cocoa/appkit_utils.h"
 #endif
 
@@ -106,9 +111,8 @@ void OmniboxEverywhereContextMenuController::Cancel() {
   if (is_open_ && context_menu_runner_) {
     context_menu_runner_->Cancel();
     is_open_ = false;
-  } else {
-    weak_factory_.InvalidateWeakPtrs();
   }
+  weak_factory_.InvalidateWeakPtrs();
 }
 
 void OmniboxEverywhereContextMenuController::Reset() {
@@ -149,6 +153,13 @@ void OmniboxEverywhereContextMenuController::ShowOverflowMenu(
   last_params_ = content::ContextMenuParams();
   context_menu_model_ = std::make_unique<ui::SimpleMenuModel>(this);
   AppendSettingsContextMenu();
+  if (ShouldShowFeedback(profile())) {
+    context_menu_model_->AddItemWithStringIdAndIcon(
+        kSendFeedback, IDS_CHROMELABS_SEND_FEEDBACK,
+        ui::ImageModel::FromVectorIcon(vector_icons::kPetsIcon,
+                                       ui::kColorMenuIcon,
+                                       ui::SimpleMenuModel::kDefaultIconSize));
+  }
 #if BUILDFLAG(IS_WIN)
   AppendWindowControlsContextMenu();
 #endif  // BUILDFLAG(IS_WIN)
@@ -462,9 +473,29 @@ void OmniboxEverywhereContextMenuController::ExecuteCommand(int command_id,
   web_contents()->Focus();
   switch (command_id) {
     case kEmoji:
-      if (views::Widget* host_widget = widget()) {
-        host_widget->ShowEmojiPanel();
-      }
+      // Defer invoking the OS emoji panel until after the context menu runner
+      // finishes unwinding (`[NSMenu popUpContextMenu:...]` / `OnMenuClosed()`),
+      // and on macOS activate the host app so CharacterPalette.app attaches to
+      // the non-activating Loomnibox panel without resigning key window status.
+      base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE,
+          base::BindOnce(
+              [](base::WeakPtr<OmniboxEverywhereContextMenuController> self) {
+                if (!self || !self->web_contents()) {
+                  return;
+                }
+                views::Widget* host_widget = self->widget();
+                if (!host_widget) {
+                  return;
+                }
+#if BUILDFLAG(IS_MAC)
+                ActivatePopupForEmojiPanelOnMac(
+                    host_widget->GetNativeWindow());
+#endif
+                self->web_contents()->Focus();
+                host_widget->ShowEmojiPanel();
+              },
+              weak_factory_.GetWeakPtr()));
       break;
     case kUndo:
       web_contents()->Undo();
@@ -506,9 +537,9 @@ void OmniboxEverywhereContextMenuController::ExecuteCommand(int command_id,
                   if (auto* service =
                           OmniboxEverywhereServiceFactory::GetForProfile(
                               profile)) {
-                    service->OpenUrl(
+                    service->OpenQueryUrl(
                         match.destination_url,
-                        ui::mojom::WindowOpenDisposition::kNewForegroundTab,
+                        ui::mojom::WindowOpenDisposition::kCurrentTab,
                         ui::PAGE_TRANSITION_GENERATED);
                   }
                 }
@@ -566,6 +597,12 @@ void OmniboxEverywhereContextMenuController::ExecuteCommand(int command_id,
                            ui::mojom::WindowOpenDisposition::kNewForegroundTab,
                            ui::PAGE_TRANSITION_AUTO_BOOKMARK);
         }
+      }
+      break;
+    }
+    case kSendFeedback: {
+      if (Profile* current_profile = profile()) {
+        ShowFeedbackForm(current_profile);
       }
       break;
     }
@@ -657,6 +694,8 @@ bool OmniboxEverywhereContextMenuController::IsCommandIdEnabled(
       return true;
     case kSettings:
       return true;
+    case kSendFeedback:
+      return ShouldShowFeedback(current_profile);
 #if BUILDFLAG(IS_MAC)
     case kWritingDirectionMenu:
       return true;

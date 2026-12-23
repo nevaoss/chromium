@@ -9,6 +9,7 @@
 #include "base/functional/bind.h"
 #include "build/build_config.h"
 #include "components/autofill/core/browser/foundations/autofill_client.h"
+#include "components/autofill/core/browser/foundations/autofill_manager.h"
 #include "components/autofill/core/browser/logging/log_manager.h"
 #include "components/autofill/core/common/autofill_internals/log_message.h"
 #include "components/autofill/core/common/autofill_internals/logging_scope.h"
@@ -63,6 +64,11 @@ void LogSuppressedDecision(LogManager* log_manager,
                       << OtpDeliveryPolicy::SkipReasonToStringView(reason);
 }
 
+bool DocumentUsedWebOtp(AutofillClient& client) {
+  AutofillManager* manager = client.GetAutofillManagerForPrimaryMainFrame();
+  return manager && manager->DocumentUsedWebOtp();
+}
+
 }  // namespace
 
 OtpSecurityGateway::OtpSecurityGateway(AutofillClient& client)
@@ -103,7 +109,7 @@ OtpDeliveryPolicy::Decision OtpSecurityGateway::EvaluateProactiveTrigger(
   // `OneTimeTokensPhishGuardVerdict`). `EffectiveVerdictForVerifiedCandidate`
   // supplies `kNotPhishing` only when `candidate.verified_frame ==
   // target.frame`, failing closed with `kPhishing` otherwise.
-  const bool web_otp_used = client_->DocumentUsedWebOTP();
+  const bool web_otp_used = DocumentUsedWebOtp(*client_);
   OtpDeliveryPolicy::Decision decision =
       (!web_otp_used && HasMismatchedBoundSmsOrigin(target, candidate))
           ? OtpDeliveryPolicy::Decision{
@@ -122,8 +128,6 @@ OtpDeliveryPolicy::Decision OtpSecurityGateway::EvaluateProactiveTrigger(
                     context.has_non_otp_focus_anywhere,
                 .any_otp_field_has_typed_input =
                     context.any_otp_field_has_typed_input,
-                .typed_in_any_field_after_detection =
-                    context.typed_in_any_field_after_detection,
                 .is_android = kIsAndroid,
                 .is_otp_field_focused = context.is_otp_field_focused,
                 .is_keyboard_visible = context.is_keyboard_visible,
@@ -173,7 +177,7 @@ OtpDeliveryPolicy::Decision OtpSecurityGateway::EvaluateVerificationPolicy(
     const OtpTarget& target,
     const OtpCandidate& candidate,
     OneTimeTokensPhishGuardVerdict verdict) const {
-  const bool web_otp_used = client_->DocumentUsedWebOTP();
+  const bool web_otp_used = DocumentUsedWebOtp(*client_);
   OtpDeliveryPolicy::Decision decision =
       (!web_otp_used && HasMismatchedBoundSmsOrigin(target, candidate))
           ? OtpDeliveryPolicy::Decision{

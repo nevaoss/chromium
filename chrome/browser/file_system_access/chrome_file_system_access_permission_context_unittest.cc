@@ -6,6 +6,7 @@
 
 #include <memory>
 #include <string>
+#include <vector>
 
 #include "base/base_paths.h"
 #include "base/files/file_path.h"
@@ -13,6 +14,7 @@
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/callback_helpers.h"
 #include "base/json/values_util.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/strings/strcat.h"
 #include "base/task/current_thread.h"
 #include "base/test/bind.h"
@@ -1977,6 +1979,71 @@ TEST_F(ChromeFileSystemAccessPermissionContextNoSymbolicLinkCheckTest,
   }
 }
 
+// Verifies that remote-desktop client-drive UNC paths (RDP/Horizon `\\tsclient`
+// and Citrix HDX `\\Client`) are blocked across handle types and triggers,
+// while multi-label remote FQDNs remain allowed.
+TEST_F(ChromeFileSystemAccessPermissionContextNoSymbolicLinkCheckTest,
+       ConfirmSensitiveEntryAccess_RemoteDesktopClientUNC) {
+  static constexpr const base::FilePath::CharType* kBlockedDirPaths[] = {
+      FILE_PATH_LITERAL("\\\\tsclient"),
+      FILE_PATH_LITERAL("\\\\tsclient\\C\\Users\\user"),
+      FILE_PATH_LITERAL("\\\\TSCLIENT\\C\\Users\\user"),
+      FILE_PATH_LITERAL("\\\\TsClient\\home\\user"),
+      FILE_PATH_LITERAL("\\\\tsclient.\\C\\Users\\user"),
+      FILE_PATH_LITERAL("//tsclient/home/user/.ssh"),
+      FILE_PATH_LITERAL("\\\\Client"),
+      FILE_PATH_LITERAL("\\\\Client\\C\\Users\\user"),
+      FILE_PATH_LITERAL("\\\\client\\home\\user"),
+      FILE_PATH_LITERAL("\\\\CLIENT\\C\\Users\\user"),
+      FILE_PATH_LITERAL("\\\\Client.\\C\\Users\\user"),
+      FILE_PATH_LITERAL("\\\\client.\\home\\user"),
+      FILE_PATH_LITERAL("//Client/C/Users/user/.ssh"),
+  };
+  for (const auto* path : kBlockedDirPaths) {
+    EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                  permission_context(), PathInfo(path), HandleType::kDirectory,
+                  AccessTrigger::kOpen),
+              SensitiveDirectoryResult::kAbort)
+        << "Expected blocked directory path: " << path;
+  }
+
+  static constexpr const base::FilePath::CharType* kBlockedFilePaths[] = {
+      FILE_PATH_LITERAL("\\\\tsclient\\C\\Users\\user\\.ssh\\id_rsa"),
+      FILE_PATH_LITERAL("\\\\tsclient\\home\\user\\.bashrc"),
+      FILE_PATH_LITERAL("\\\\TSCLIENT.\\home\\user\\.bashrc"),
+      FILE_PATH_LITERAL("//tsclient/home/user/.bashrc"),
+      FILE_PATH_LITERAL("\\\\Client\\C\\Users\\user\\.ssh\\id_rsa"),
+      FILE_PATH_LITERAL("\\\\client\\home\\user\\.bashrc"),
+      FILE_PATH_LITERAL("\\\\Client.\\home\\user\\.bashrc"),
+  };
+  for (const auto* path : kBlockedFilePaths) {
+    for (AccessTrigger trigger : {AccessTrigger::kOpen, AccessTrigger::kSave,
+                                  AccessTrigger::kProgrammaticRead,
+                                  AccessTrigger::kProgrammaticWrite}) {
+      EXPECT_EQ(
+          ConfirmSensitiveEntryAccessSync(permission_context(), PathInfo(path),
+                                          HandleType::kFile, trigger),
+          SensitiveDirectoryResult::kAbort)
+          << "Expected blocked file path: " << path;
+    }
+  }
+
+  // Multi-label FQDNs and distinct server names must remain allowed.
+  static constexpr const base::FilePath::CharType* kAllowedPaths[] = {
+      FILE_PATH_LITERAL("\\\\client.corp.domain.com\\share\\foo"),
+      FILE_PATH_LITERAL("\\\\tsclient.corp.domain.com\\share\\foo"),
+      FILE_PATH_LITERAL("\\\\tsclient-prod\\share\\foo"),
+      FILE_PATH_LITERAL("\\\\myclient\\share\\foo"),
+  };
+  for (const auto* path : kAllowedPaths) {
+    EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
+                  permission_context(), PathInfo(path), HandleType::kDirectory,
+                  AccessTrigger::kOpen),
+              SensitiveDirectoryResult::kAllowed)
+        << "Expected allowed remote UNC path: " << path;
+  }
+}
+
 #endif  // BUILDFLAG(IS_WIN)
 
 // Testing that writes to */.git and non-allowlisted descendants are blocked,
@@ -2397,7 +2464,7 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest,
 
 // Testing that allowlisted repository data, ref, and index paths under an
 // existing */.git directory remain writable for web-based Git clients, without
-// weakening stricter ancestor rules or nested .git/.mvn blocks.
+// weakening stricter ancestor rules or nested .git blocks.
 TEST_F(ChromeFileSystemAccessPermissionContextTest,
        ConfirmSensitiveEntryAccess_GitSafeDataPathsWriteAllowed) {
 #if defined(FILE_PATH_USES_DRIVE_LETTERS)
@@ -2513,8 +2580,8 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest,
                 HandleType::kFile, AccessTrigger::kProgrammaticWrite),
             SensitiveDirectoryResult::kAbort);
 
-  // Nested .git or .mvn entries inside `.git` (including under `.git/modules`
-  // or `.git/refs`) stay blocked for write.
+  // Nested .git entries inside `.git` (including under `.git/modules` or
+  // `.git/refs`) stay blocked for write.
   EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
                 permission_context(),
                 PathInfo(git_dir.Append(FILE_PATH_LITERAL("modules"))
@@ -2546,14 +2613,6 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest,
                              .Append(FILE_PATH_LITERAL("config"))),
                 HandleType::kFile, AccessTrigger::kProgrammaticWrite),
             SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(),
-                PathInfo(git_dir.Append(FILE_PATH_LITERAL("refs"))
-                             .Append(FILE_PATH_LITERAL("evil"))
-                             .Append(FILE_PATH_LITERAL(".mvn"))
-                             .Append(FILE_PATH_LITERAL("jvm.config"))),
-                HandleType::kFile, AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAbort);
 
   // `ShouldBlockAccessToGitPath()` must never unblock paths inside a
   // `kBlockAllChildren` ancestor (such as `~/.ssh` or `DIR_EXE`).
@@ -2571,135 +2630,6 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest,
                                               HandleType::kFile, trigger),
               SensitiveDirectoryResult::kAbort);
   }
-}
-
-// Testing that writes to */.mvn and its descendants (such as .mvn/jvm.config)
-// are blocked, while reads and non-.mvn workspace paths stay allowed.
-TEST_F(ChromeFileSystemAccessPermissionContextTest,
-       ConfirmSensitiveEntryAccess_MvnWriteBlock) {
-#if defined(FILE_PATH_USES_DRIVE_LETTERS)
-  base::FilePath root(FILE_PATH_LITERAL("c:\\"));
-#else
-  base::FilePath root(FILE_PATH_LITERAL("/"));
-#endif
-  const base::FilePath workspace_dir = root.Append(FILE_PATH_LITERAL("a"));
-  const base::FilePath mvn_dir =
-      workspace_dir.Append(FILE_PATH_LITERAL(".mvn"));
-  const base::FilePath jvm_config =
-      mvn_dir.Append(FILE_PATH_LITERAL("jvm.config"));
-  const base::FilePath maven_config =
-      mvn_dir.Append(FILE_PATH_LITERAL("maven.config"));
-  const base::FilePath extensions_xml =
-      mvn_dir.Append(FILE_PATH_LITERAL("extensions.xml"));
-  const base::FilePath wrapper_dir =
-      mvn_dir.Append(FILE_PATH_LITERAL("wrapper"));
-  const base::FilePath wrapper_props =
-      wrapper_dir.Append(FILE_PATH_LITERAL("maven-wrapper.properties"));
-
-  // .mvn directory is blocked for save and programmatic write, but allowed for
-  // read.
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(mvn_dir), HandleType::kDirectory,
-                AccessTrigger::kSave),
-            SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(mvn_dir), HandleType::kDirectory,
-                AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(mvn_dir), HandleType::kDirectory,
-                AccessTrigger::kOpen),
-            SensitiveDirectoryResult::kAllowed);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(mvn_dir), HandleType::kDirectory,
-                AccessTrigger::kProgrammaticRead),
-            SensitiveDirectoryResult::kAllowed);
-
-  // .mvn/jvm.config and other files/subdirectories inside .mvn are blocked for
-  // save and programmatic write, but allowed for read.
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(jvm_config), HandleType::kFile,
-                AccessTrigger::kSave),
-            SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(jvm_config), HandleType::kFile,
-                AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(jvm_config), HandleType::kFile,
-                AccessTrigger::kOpen),
-            SensitiveDirectoryResult::kAllowed);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(jvm_config), HandleType::kFile,
-                AccessTrigger::kProgrammaticRead),
-            SensitiveDirectoryResult::kAllowed);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(maven_config), HandleType::kFile,
-                AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(extensions_xml),
-                HandleType::kFile, AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(wrapper_dir),
-                HandleType::kDirectory, AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(wrapper_props),
-                HandleType::kFile, AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAbort);
-
-  // Case variations of .mvn and .mvn/jvm.config are blocked for save and
-  // programmatic write.
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(),
-                PathInfo(workspace_dir.Append(FILE_PATH_LITERAL(".MVN"))),
-                HandleType::kDirectory, AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(),
-                PathInfo(workspace_dir.Append(FILE_PATH_LITERAL(".MVN"))
-                             .Append(FILE_PATH_LITERAL("JVM.CONFIG"))),
-                HandleType::kFile, AccessTrigger::kSave),
-            SensitiveDirectoryResult::kAbort);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(),
-                PathInfo(workspace_dir.Append(FILE_PATH_LITERAL(".Mvn"))
-                             .Append(FILE_PATH_LITERAL("Jvm.Config"))),
-                HandleType::kFile, AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAbort);
-
-  // Parent workspace directory, child project files, and files named
-  // jvm.config outside of .mvn remain allowed for save and programmatic write.
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(), PathInfo(workspace_dir),
-                HandleType::kDirectory, AccessTrigger::kSave),
-            SensitiveDirectoryResult::kAllowed);
-  EXPECT_EQ(
-      ConfirmSensitiveEntryAccessSync(
-          permission_context(),
-          PathInfo(workspace_dir.Append(FILE_PATH_LITERAL("child-project"))
-                       .Append(FILE_PATH_LITERAL("pom.xml"))),
-          HandleType::kFile, AccessTrigger::kProgrammaticWrite),
-      SensitiveDirectoryResult::kAllowed);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(),
-                PathInfo(workspace_dir.Append(FILE_PATH_LITERAL("jvm.config"))),
-                HandleType::kFile, AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAllowed);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(),
-                PathInfo(workspace_dir.Append(FILE_PATH_LITERAL(".mvn2"))
-                             .Append(FILE_PATH_LITERAL("jvm.config"))),
-                HandleType::kFile, AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAllowed);
-  EXPECT_EQ(ConfirmSensitiveEntryAccessSync(
-                permission_context(),
-                PathInfo(workspace_dir.Append(FILE_PATH_LITERAL(".mvn_other"))
-                             .Append(FILE_PATH_LITERAL("jvm.config"))),
-                HandleType::kFile, AccessTrigger::kProgrammaticWrite),
-            SensitiveDirectoryResult::kAllowed);
 }
 
 #if BUILDFLAG(IS_ANDROID)
@@ -6069,6 +5999,347 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest,
   EXPECT_EQ(old_file2_write_grant->GetStatus(), PermissionStatus::ASK);
 }
 
+// An overwrite must revoke every spelling of the destination, not just the
+// spelling passed to move(). A revoked source must not regain read permission.
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       NotifyEntryMoved_RevokesCaseAliases) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kFileSystemAccessMoveWithOverwrite,
+       features::kFileSystemAccessPersistentPermissions,
+       blink::features::kFileSystemAccessRevokeReadOnRemove},
+      {});
+  permission_context()->SetOriginHasExtendedPermissionForTesting(kTestOrigin);
+  const PathInfo source(kTestPathInfo.path.AppendASCII("source.txt"));
+  const PathInfo destination(kTestPathInfo.path.AppendASCII("DECOY.TXT"));
+  const PathInfo lower(kTestPathInfo.path.AppendASCII("decoy.txt"));
+  const PathInfo mixed(kTestPathInfo.path.AppendASCII("Decoy.txt"));
+  const PathInfo unrelated(kTestPathInfo.path.AppendASCII("decoy.txt.other"));
+  auto source_read = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, source, HandleType::kFile, AccessTrigger::kSave);
+  auto source_write = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, source, HandleType::kFile, AccessTrigger::kSave);
+  permission_context()->NotifyEntryRemoved(kTestOrigin, source);
+  ASSERT_EQ(source_read->GetStatus(), PermissionStatus::DENIED);
+  ASSERT_EQ(source_write->GetStatus(), PermissionStatus::GRANTED);
+
+  std::vector<scoped_refptr<content::FileSystemAccessPermissionGrant>> aliases;
+  for (const auto& path : {destination, lower, mixed}) {
+    aliases.push_back(permission_context()->GetReadPermissionGrant(
+        kTestOrigin, path, HandleType::kFile, AccessTrigger::kSave));
+    aliases.push_back(permission_context()->GetWritePermissionGrant(
+        kTestOrigin, path, HandleType::kFile, AccessTrigger::kSave));
+  }
+  for (const auto& grant : aliases) {
+    ASSERT_EQ(grant->GetStatus(), PermissionStatus::GRANTED);
+  }
+  auto unrelated_read = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, unrelated, HandleType::kFile, AccessTrigger::kSave);
+  auto unrelated_write = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, unrelated, HandleType::kFile, AccessTrigger::kSave);
+
+  permission_context()->NotifyEntryMoved(kTestOrigin, source, destination);
+
+  for (const auto& grant : aliases) {
+    EXPECT_EQ(grant->GetStatus(), PermissionStatus::DENIED);
+  }
+  EXPECT_EQ(source_read->GetPath(), destination.path);
+  EXPECT_EQ(source_read->GetStatus(), PermissionStatus::DENIED);
+  EXPECT_EQ(source_write->GetPath(), destination.path);
+  EXPECT_EQ(source_write->GetStatus(), PermissionStatus::GRANTED);
+  EXPECT_EQ(unrelated_read->GetStatus(), PermissionStatus::GRANTED);
+  EXPECT_EQ(unrelated_write->GetStatus(), PermissionStatus::GRANTED);
+  for (const auto& path : {lower, mixed}) {
+    for (auto type : {GrantType::kRead, GrantType::kWrite}) {
+      EXPECT_FALSE(permission_context()->HasExtendedPermissionForTesting(
+          kTestOrigin, path, HandleType::kFile, type));
+    }
+  }
+  EXPECT_FALSE(permission_context()->HasExtendedPermissionForTesting(
+      kTestOrigin, destination, HandleType::kFile, GrantType::kRead));
+  EXPECT_TRUE(permission_context()->HasExtendedPermissionForTesting(
+      kTestOrigin, destination, HandleType::kFile, GrantType::kWrite));
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+// Overwriting an entry must discard its restoration bookkeeping and retain
+// only the source entry's read state.
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       NotifyEntryMoved_ClearsDowngradedDestinationAliases) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kFileSystemAccessMoveWithOverwrite,
+       features::kFileSystemAccessPersistentPermissions,
+       blink::features::kFileSystemAccessRevokeReadOnRemove},
+      {});
+  permission_context()->SetOriginHasExtendedPermissionForTesting(kTestOrigin);
+  for (bool downgrade_source : {false, true}) {
+    SCOPED_TRACE(downgrade_source);
+    const auto directory = kTestPathInfo.path.AppendASCII(
+        downgrade_source ? "revoked" : "readable");
+    const PathInfo source(directory.AppendASCII("source.txt"));
+    const PathInfo destination(directory.AppendASCII("DECOY.TXT"));
+    const PathInfo alias(directory.AppendASCII("decoy.txt"));
+    const PathInfo unrelated(directory.AppendASCII("decoy.txt.other"));
+    auto source_read = permission_context()->GetReadPermissionGrant(
+        kTestOrigin, source, HandleType::kFile, AccessTrigger::kSave);
+    auto source_write = permission_context()->GetWritePermissionGrant(
+        kTestOrigin, source, HandleType::kFile, AccessTrigger::kSave);
+    auto destination_read = permission_context()->GetReadPermissionGrant(
+        kTestOrigin, destination, HandleType::kFile, AccessTrigger::kSave);
+    auto alias_read = permission_context()->GetReadPermissionGrant(
+        kTestOrigin, alias, HandleType::kFile, AccessTrigger::kSave);
+    permission_context()->NotifyEntryRemoved(kTestOrigin, destination);
+    permission_context()->NotifyEntryRemoved(kTestOrigin, unrelated);
+    if (downgrade_source) {
+      permission_context()->NotifyEntryRemoved(kTestOrigin, source);
+    }
+    for (const auto& path : {destination, alias, unrelated}) {
+      ASSERT_TRUE(permission_context()->IsPathInDowngradedReadPathsForTesting(
+          kTestOrigin, path.path));
+    }
+
+    permission_context()->NotifyEntryMoved(kTestOrigin, source, destination);
+
+    EXPECT_FALSE(permission_context()->IsPathInDowngradedReadPathsForTesting(
+        kTestOrigin, source.path));
+    EXPECT_FALSE(permission_context()->IsPathInDowngradedReadPathsForTesting(
+        kTestOrigin, alias.path));
+    EXPECT_EQ(permission_context()->IsPathInDowngradedReadPathsForTesting(
+                  kTestOrigin, destination.path),
+              downgrade_source);
+    EXPECT_TRUE(permission_context()->IsPathInDowngradedReadPathsForTesting(
+        kTestOrigin, unrelated.path));
+    EXPECT_EQ(source_read->GetStatus(), downgrade_source
+                                            ? PermissionStatus::DENIED
+                                            : PermissionStatus::GRANTED);
+    EXPECT_EQ(destination_read->GetStatus(), PermissionStatus::DENIED);
+    EXPECT_EQ(alias_read->GetStatus(), PermissionStatus::DENIED);
+    // Persisted grants must migrate even with active read and write grants.
+    for (auto type : {GrantType::kRead, GrantType::kWrite}) {
+      EXPECT_FALSE(permission_context()->HasExtendedPermissionForTesting(
+          kTestOrigin, source, HandleType::kFile, type));
+    }
+    EXPECT_TRUE(permission_context()->HasExtendedPermissionForTesting(
+        kTestOrigin, destination, HandleType::kFile, GrantType::kWrite));
+    EXPECT_EQ(
+        permission_context()->HasExtendedPermissionForTesting(
+            kTestOrigin, destination, HandleType::kFile, GrantType::kRead),
+        !downgrade_source);
+
+    permission_context()->NotifyEntryModified(kTestOrigin, destination);
+    EXPECT_EQ(source_read->GetStatus(), PermissionStatus::GRANTED);
+    EXPECT_FALSE(permission_context()->IsPathInDowngradedReadPathsForTesting(
+        kTestOrigin, destination.path));
+    EXPECT_EQ(alias_read->GetStatus(), PermissionStatus::DENIED);
+  }
+}
+
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       NotifyEntryMoved_CaseOnlyRenamePreservesDowngradedSource) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kFileSystemAccessMoveWithOverwrite,
+       blink::features::kFileSystemAccessRevokeReadOnRemove},
+      {});
+  const PathInfo source(kTestPathInfo.path.AppendASCII("source.txt"));
+  const PathInfo destination(kTestPathInfo.path.AppendASCII("SOURCE.TXT"));
+  const PathInfo alias(kTestPathInfo.path.AppendASCII("Source.txt"));
+  auto source_read = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, source, HandleType::kFile, AccessTrigger::kSave);
+  auto alias_read = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, alias, HandleType::kFile, AccessTrigger::kSave);
+  permission_context()->NotifyEntryRemoved(kTestOrigin, source);
+  ASSERT_TRUE(permission_context()->IsPathInDowngradedReadPathsForTesting(
+      kTestOrigin, alias.path));
+
+  permission_context()->NotifyEntryMoved(kTestOrigin, source, destination);
+
+  EXPECT_FALSE(permission_context()->IsPathInDowngradedReadPathsForTesting(
+      kTestOrigin, source.path));
+  EXPECT_FALSE(permission_context()->IsPathInDowngradedReadPathsForTesting(
+      kTestOrigin, alias.path));
+  EXPECT_TRUE(permission_context()->IsPathInDowngradedReadPathsForTesting(
+      kTestOrigin, destination.path));
+  EXPECT_EQ(source_read->GetStatus(), PermissionStatus::DENIED);
+  permission_context()->NotifyEntryModified(kTestOrigin, destination);
+  EXPECT_EQ(source_read->GetStatus(), PermissionStatus::GRANTED);
+  EXPECT_EQ(alias_read->GetStatus(), PermissionStatus::DENIED);
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+// Destination invalidation must not depend on an explicit source grant: a
+// source can inherit its permission from a directory grant.
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       NotifyEntryMoved_RevokesAliasesWithoutSourceGrant) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(
+      features::kFileSystemAccessMoveWithOverwrite);
+  const PathInfo source(kTestPathInfo.path.AppendASCII("source.txt"));
+  const PathInfo destination(kTestPathInfo.path.AppendASCII("DECOY.TXT"));
+  const PathInfo alias(kTestPathInfo.path.AppendASCII("decoy.txt"));
+  auto read = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, alias, HandleType::kFile, AccessTrigger::kSave);
+  auto write = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, alias, HandleType::kFile, AccessTrigger::kSave);
+  ASSERT_EQ(read->GetStatus(), PermissionStatus::GRANTED);
+  ASSERT_EQ(write->GetStatus(), PermissionStatus::GRANTED);
+
+  permission_context()->NotifyEntryMoved(kTestOrigin, source, destination);
+
+  EXPECT_EQ(read->GetStatus(), PermissionStatus::DENIED);
+  EXPECT_EQ(write->GetStatus(), PermissionStatus::DENIED);
+}
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       NotifyEntryMoved_RevokesPersistedOnlyAliases) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kFileSystemAccessMoveWithOverwrite,
+       features::kFileSystemAccessPersistentPermissions},
+      {});
+  permission_context()->SetOriginHasExtendedPermissionForTesting(kTestOrigin);
+  const PathInfo source(kTestPathInfo.path.AppendASCII("source.txt"));
+  const PathInfo destination(kTestPathInfo.path.AppendASCII("DECOY.TXT"));
+  const PathInfo alias(kTestPathInfo.path.AppendASCII("decoy.txt"));
+  {
+    auto read = permission_context()->GetReadPermissionGrant(
+        kTestOrigin, alias, HandleType::kFile, AccessTrigger::kSave);
+    auto write = permission_context()->GetWritePermissionGrant(
+        kTestOrigin, alias, HandleType::kFile, AccessTrigger::kSave);
+    ASSERT_EQ(read->GetStatus(), PermissionStatus::GRANTED);
+    ASSERT_EQ(write->GetStatus(), PermissionStatus::GRANTED);
+  }
+  for (auto type : {GrantType::kRead, GrantType::kWrite}) {
+    ASSERT_TRUE(permission_context()->HasExtendedPermissionForTesting(
+        kTestOrigin, alias, HandleType::kFile, type));
+  }
+
+  permission_context()->NotifyEntryMoved(kTestOrigin, source, destination);
+
+  for (auto type : {GrantType::kRead, GrantType::kWrite}) {
+    EXPECT_FALSE(permission_context()->HasExtendedPermissionForTesting(
+        kTestOrigin, alias, HandleType::kFile, type));
+  }
+  auto read = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, alias, HandleType::kFile, AccessTrigger::kProgrammaticRead);
+  auto write = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, alias, HandleType::kFile, AccessTrigger::kProgrammaticWrite);
+  EXPECT_EQ(read->GetStatus(), PermissionStatus::ASK);
+  EXPECT_EQ(write->GetStatus(), PermissionStatus::ASK);
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       NotifyEntryMoved_CaseOnlyRenamePreservesSource) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kFileSystemAccessMoveWithOverwrite,
+       features::kFileSystemAccessPersistentPermissions},
+      {});
+  permission_context()->SetOriginHasExtendedPermissionForTesting(kTestOrigin);
+  const PathInfo source(kTestPathInfo.path.AppendASCII("source.txt"));
+  const PathInfo destination(kTestPathInfo.path.AppendASCII("SOURCE.TXT"));
+  auto read = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, source, HandleType::kFile, AccessTrigger::kSave);
+  auto write = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, source, HandleType::kFile, AccessTrigger::kSave);
+
+  permission_context()->NotifyEntryMoved(kTestOrigin, source, destination);
+
+  EXPECT_EQ(read->GetPath(), destination.path);
+  EXPECT_EQ(write->GetPath(), destination.path);
+  EXPECT_EQ(read->GetStatus(), PermissionStatus::GRANTED);
+  EXPECT_EQ(write->GetStatus(), PermissionStatus::GRANTED);
+  for (auto type : {GrantType::kRead, GrantType::kWrite}) {
+    EXPECT_FALSE(permission_context()->HasExtendedPermissionForTesting(
+        kTestOrigin, source, HandleType::kFile, type));
+    EXPECT_TRUE(permission_context()->HasExtendedPermissionForTesting(
+        kTestOrigin, destination, HandleType::kFile, type));
+  }
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       NotifyEntryMoved_RevokesDormantDestinationGrants) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kFileSystemAccessMoveWithOverwrite,
+       features::kFileSystemAccessPersistentPermissions},
+      {});
+  const PathInfo source(kTestPathInfo.path.AppendASCII("source.txt"));
+  const PathInfo destination(kTestPathInfo.path.AppendASCII("DECOY.TXT"));
+  const PathInfo alias(kTestPathInfo.path.AppendASCII("decoy.txt"));
+  for (const auto& path : {source, destination, alias}) {
+    auto read = permission_context()->GetReadPermissionGrant(
+        kTestOrigin, path, HandleType::kFile, AccessTrigger::kSave);
+    auto write = permission_context()->GetWritePermissionGrant(
+        kTestOrigin, path, HandleType::kFile, AccessTrigger::kSave);
+    ASSERT_EQ(read->GetStatus(), PermissionStatus::GRANTED);
+    ASSERT_EQ(write->GetStatus(), PermissionStatus::GRANTED);
+  }
+  ASSERT_EQ(permission_context()->GetPersistedGrantTypeForTesting(kTestOrigin),
+            PersistedGrantType::kDormant);
+  // The UI-facing list excludes dormant grants. Check the backing store too.
+  ASSERT_THAT(permission_context()->GetGrantedObjects(kTestOrigin),
+              testing::IsEmpty());
+  ASSERT_THAT(
+      permission_context()->ObjectPermissionContextBase::GetGrantedObjects(
+          kTestOrigin),
+      testing::SizeIs(3));
+
+  permission_context()->NotifyEntryMoved(kTestOrigin, source, destination);
+
+  EXPECT_THAT(
+      permission_context()->ObjectPermissionContextBase::GetGrantedObjects(
+          kTestOrigin),
+      testing::SizeIs(1));
+  permission_context()->SetOriginHasExtendedPermissionForTesting(kTestOrigin);
+  for (auto type : {GrantType::kRead, GrantType::kWrite}) {
+    EXPECT_FALSE(permission_context()->HasExtendedPermissionForTesting(
+        kTestOrigin, source, HandleType::kFile, type));
+    EXPECT_FALSE(permission_context()->HasExtendedPermissionForTesting(
+        kTestOrigin, alias, HandleType::kFile, type));
+    EXPECT_TRUE(permission_context()->HasExtendedPermissionForTesting(
+        kTestOrigin, destination, HandleType::kFile, type));
+  }
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       NotifyEntryMoved_CaseAliasObserversReleaseGrants) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(
+      features::kFileSystemAccessMoveWithOverwrite);
+  const PathInfo source(kTestPathInfo.path.AppendASCII("source.txt"));
+  const PathInfo destination(kTestPathInfo.path.AppendASCII("DECOY.TXT"));
+  const PathInfo lower(kTestPathInfo.path.AppendASCII("decoy.txt"));
+  const PathInfo mixed(kTestPathInfo.path.AppendASCII("Decoy.txt"));
+  auto source_grant = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, source, HandleType::kFile, AccessTrigger::kSave);
+  auto lower_grant = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, lower, HandleType::kFile, AccessTrigger::kSave);
+  auto mixed_grant = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, mixed, HandleType::kFile, AccessTrigger::kSave);
+  auto source_observer =
+      SelfDestructingPermissionGrantObserver::Create(std::move(source_grant));
+  auto lower_observer =
+      SelfDestructingPermissionGrantObserver::Create(std::move(lower_grant));
+  auto mixed_observer =
+      SelfDestructingPermissionGrantObserver::Create(std::move(mixed_grant));
+
+  permission_context()->NotifyEntryMoved(kTestOrigin, source, destination);
+
+  EXPECT_FALSE(source_observer);
+  EXPECT_FALSE(lower_observer);
+  EXPECT_FALSE(mixed_observer);
+}
+
 // Regression test for crbug.com/499078161.
 TEST_F(ChromeFileSystemAccessPermissionContextTest,
        RevokeActiveGrants_ClearsDowngradedReadPaths) {
@@ -6940,3 +7211,69 @@ TEST_F(ChromeFileSystemAccessPermissionContextTest,
   TestingBrowserProcess::GetGlobal()->SetSafeBrowsingService(nullptr);
 }
 #endif  // BUILDFLAG(SAFE_BROWSING_DOWNLOAD_PROTECTION)
+
+TEST_F(ChromeFileSystemAccessPermissionContextTest,
+       UserGuardContentSettingAllowDowngradedToAsk) {
+  SetContentSettingValueForOrigin(kTestOrigin,
+                                  ContentSettingsType::FILE_SYSTEM_READ_GUARD,
+                                  CONTENT_SETTING_ALLOW);
+  SetContentSettingValueForOrigin(kTestOrigin,
+                                  ContentSettingsType::FILE_SYSTEM_WRITE_GUARD,
+                                  CONTENT_SETTING_ALLOW);
+  EXPECT_TRUE(permission_context()->CanRequestObjectPermission(kTestOrigin));
+
+  auto read_grant = permission_context()->GetReadPermissionGrant(
+      kTestOrigin, kTestPathInfo, HandleType::kFile,
+      AccessTrigger::kLoadFromStorage);
+  EXPECT_EQ(read_grant->GetStatus(), PermissionStatus::ASK);
+
+  auto write_grant = permission_context()->GetWritePermissionGrant(
+      kTestOrigin, kTestPathInfo, HandleType::kFile,
+      AccessTrigger::kLoadFromStorage);
+  EXPECT_EQ(write_grant->GetStatus(), PermissionStatus::ASK);
+
+#if !BUILDFLAG(IS_ANDROID)
+  // Persisted grants on `kTestOrigin` remain visible via
+  // `ObjectPermissionContextBase` even when user `WRITE_GUARD` is `ALLOW`.
+  permission_context()->SetOriginHasExtendedPermissionForTesting(kTestOrigin);
+  {
+    auto saved_grant = permission_context()->GetWritePermissionGrant(
+        kTestOrigin, kTestPathInfo2, HandleType::kFile, AccessTrigger::kSave);
+    EXPECT_EQ(saved_grant->GetStatus(), PermissionStatus::GRANTED);
+  }
+  EXPECT_THAT(permission_context()->GetGrantedPaths(kTestOrigin),
+              testing::ElementsAre(kTestPathInfo2.path));
+#endif
+
+  // Blocking `WRITE_GUARD` still disables persisted-object requests.
+  SetContentSettingValueForOrigin(kTestOrigin2,
+                                  ContentSettingsType::FILE_SYSTEM_WRITE_GUARD,
+                                  CONTENT_SETTING_BLOCK);
+  EXPECT_FALSE(permission_context()->CanRequestObjectPermission(kTestOrigin2));
+
+  // Allowlist providers (`WebUIAllowlist` and `devtools://` scheme allowlist)
+  // retain `ALLOW` and disable persisted-object requests.
+  auto* allowlist = WebUIAllowlist::GetOrCreate(browser_context());
+  allowlist->RegisterAutoGrantedPermission(
+      kChromeOrigin, ContentSettingsType::FILE_SYSTEM_READ_GUARD);
+  allowlist->RegisterAutoGrantedPermission(
+      kChromeOrigin, ContentSettingsType::FILE_SYSTEM_WRITE_GUARD);
+  EXPECT_FALSE(permission_context()->CanRequestObjectPermission(kChromeOrigin));
+  auto webui_read = permission_context()->GetReadPermissionGrant(
+      kChromeOrigin, kTestPathInfo, HandleType::kFile,
+      AccessTrigger::kLoadFromStorage);
+  auto webui_write = permission_context()->GetWritePermissionGrant(
+      kChromeOrigin, kTestPathInfo, HandleType::kFile,
+      AccessTrigger::kLoadFromStorage);
+  EXPECT_EQ(webui_read->GetStatus(), PermissionStatus::GRANTED);
+  EXPECT_EQ(webui_write->GetStatus(), PermissionStatus::GRANTED);
+
+  const url::Origin kDevToolsOrigin =
+      url::Origin::Create(GURL("devtools://devtools"));
+  EXPECT_FALSE(
+      permission_context()->CanRequestObjectPermission(kDevToolsOrigin));
+  auto devtools_write = permission_context()->GetWritePermissionGrant(
+      kDevToolsOrigin, kTestPathInfo, HandleType::kFile,
+      AccessTrigger::kLoadFromStorage);
+  EXPECT_EQ(devtools_write->GetStatus(), PermissionStatus::GRANTED);
+}

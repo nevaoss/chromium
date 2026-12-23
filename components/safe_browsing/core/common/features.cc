@@ -14,6 +14,7 @@
 #include "base/metrics/field_trial_params.h"
 #include "base/metrics/user_metrics_action.h"
 #include "base/system/sys_info.h"
+#include "base/time/time.h"
 #include "base/values.h"
 #include "build/build_config.h"
 #include "build/buildflag.h"
@@ -62,9 +63,6 @@ constexpr base::FeatureParam<int>
 BASE_FEATURE(kBundledSecuritySettings, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kBundledSecuritySettingsAskBeforeHttp,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
-BASE_FEATURE(kBundledSecuritySettingsSecureDnsV2,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kClientSideDetectionBypassTiers,
@@ -119,6 +117,10 @@ const base::FeatureParam<bool> kCSDClipboardCopyApiSuspiciousTokenFilter{
 
 BASE_FEATURE(kClientSideDetectionCopyFromSurface,
              base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE_PARAM(base::TimeDelta,
+                   kCsdCopyFromSurfaceTimeout,
+                   &kClientSideDetectionCopyFromSurface,
+                   base::Seconds(1));
 
 BASE_FEATURE(kClientSideDetectionCreditCardForm,
              base::FEATURE_DISABLED_BY_DEFAULT);
@@ -215,7 +217,7 @@ constexpr base::FeatureParam<int> kClientSideDetectionRetryLimitTime{
     /*default_value=*/15};
 
 BASE_FEATURE(kClientSideDetectionScamDetectionRequestWithUrl,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kClientSideDetectionScamScore, base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -226,7 +228,7 @@ constexpr base::FeatureParam<int> kCsdForceRequestDelayMs{
 
 #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
 BASE_FEATURE(kClientSideDetectionServerModelForScamDetectionDesktop,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 constexpr base::FeatureParam<int>
     kClientSideDetectionServerModelMaxScansPerDayDesktop{
         &kClientSideDetectionServerModelForScamDetectionDesktop,
@@ -250,6 +252,14 @@ constexpr base::FeatureParam<bool>
     kClientSideDetectionServerModelMultimodalExcludeLowEndDevices{
         &kClientSideDetectionServerModelMultimodal, "ExcludeLowEndDevices",
         /*default_value=*/true};
+constexpr base::FeatureParam<int>
+    kClientSideDetectionServerModelMultimodalMaxScreenshotBytes{
+        &kClientSideDetectionServerModelMultimodal, "MaxScreenshotBytes",
+        /*default_value=*/2 * 1024 * 1024};
+constexpr base::FeatureParam<base::TimeDelta>
+    kClientSideDetectionServerModelMultimodalCopyFromSurfaceTimeout{
+        &kClientSideDetectionServerModelMultimodal, "CopyFromSurfaceTimeout",
+        /*default_value=*/base::Seconds(1)};
 
 #if BUILDFLAG(IS_ANDROID)
 BASE_FEATURE(kClientSideDetectionServerModelRolloutAndroid,
@@ -283,8 +293,7 @@ BASE_FEATURE(kClientSideDetectionSkipErrorPage,
 
 BASE_FEATURE(kClientSideDetectionTierSystem, base::FEATURE_ENABLED_BY_DEFAULT);
 
-BASE_FEATURE(kClientSideDetectionTrickToBill,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kClientSideDetectionTrickToBill, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kConditionalImageResize, base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -293,16 +302,6 @@ BASE_FEATURE(kCreateNotificationsAcceptedClientSafeBrowsingReports,
 
 BASE_FEATURE(kCreateWarningShownClientSafeBrowsingReports,
              base::FEATURE_ENABLED_BY_DEFAULT);
-
-BASE_FEATURE(kDelayedWarnings,
-             "SafeBrowsingDelayedWarnings",
-             base::FEATURE_DISABLED_BY_DEFAULT);
-// If true, a delayed warning will be shown when the user clicks on the page.
-// If false, the warning won't be shown, but a metric will be recorded on the
-// first click.
-constexpr base::FeatureParam<bool> kDelayedWarningsEnableMouseClicks{
-    &kDelayedWarnings, "mouse",
-    /*default_value=*/false};
 
 BASE_FEATURE(kDlpRegionalizedEndpoints, base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -353,7 +352,7 @@ BASE_FEATURE(kEnterpriseRealTimeUrlCheckNewUrl,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kEnterpriseRealTimeUrlCheckUrlSkiplist,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kEsbAsASyncedSetting, base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -446,7 +445,7 @@ BASE_FEATURE(kLocalListsUseSBv5,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 #if BUILDFLAG(IS_ANDROID)
-BASE_FEATURE(kMaliciousApkDownloadCheck, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kMaliciousApkDownloadCheck, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE_PARAM(bool,
                    kMaliciousApkDownloadCheckTelemetryOnly,
                    &kMaliciousApkDownloadCheck,
@@ -548,11 +547,12 @@ constexpr base::FeatureParam<int>
 
 BASE_FEATURE(kSafeBrowsingRustDmgParser, base::FEATURE_DISABLED_BY_DEFAULT);
 
-BASE_FEATURE(kSafeBrowsingSkipRealTimeLookupIfOffline,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
 BASE_FEATURE(kSafeBrowsingWaitForDnsForRealTimeLookup,
              base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE_PARAM(base::TimeDelta,
+                   kSafeBrowsingWaitForDnsTimeout,
+                   &kSafeBrowsingWaitForDnsForRealTimeLookup,
+                   base::Milliseconds(500));
 
 BASE_FEATURE(kSavePasswordHashFromProfilePicker,
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -648,7 +648,6 @@ base::ListValue GetFeatureStatusList() {
       &kClientSideDetectionRedirectChainKillswitch,
       &kClientSideDetectionSecondForceRequestWithDelay,
       &kCreateNotificationsAcceptedClientSafeBrowsingReports,
-      &kDelayedWarnings,
       &kDlpRegionalizedEndpoints,
       &kEnhancedFieldsForSecOps,
       &kEnhancedSafeBrowsingPromo,
@@ -667,7 +666,6 @@ base::ListValue GetFeatureStatusList() {
       &kSafeBrowsingNoProtectionSuppressWarnings,
       &kSafeBrowsingNoProtectionTemporary,
       &kSafeBrowsingRustDmgParser,
-      &kSafeBrowsingSkipRealTimeLookupIfOffline,
       &kSafeBrowsingWaitForDnsForRealTimeLookup,
       &kShowManualNotificationRevocationsSafetyHub,
       &kShowUrlsInV5GetHashLookupsWebUI,

@@ -31,18 +31,18 @@
 #import "ios/chrome/browser/omnibox/ui/omnibox_text_view_ios.h"
 #import "ios/chrome/browser/popup_menu/public/popup_menu_constants.h"
 #import "ios/chrome/browser/recent_tabs/public/recent_tabs_constants.h"
-#import "ios/chrome/browser/settings/autofill/autofill_and_passwords/ui/autofill_and_passwords_table_view_controller.h"
+#import "ios/chrome/browser/settings/autofill/autofill_and_passwords/public/autofill_and_passwords_constants.h"
 #import "ios/chrome/browser/settings/autofill/payments/ui/autofill_add_credit_card_view_controller.h"
 #import "ios/chrome/browser/settings/clear_browsing_data/public/quick_delete_constants.h"
 #import "ios/chrome/browser/settings/google_services/public/google_services_settings_constants.h"
 #import "ios/chrome/browser/settings/manage_accounts/public/manage_accounts_table_view_controller_constants.h"
+#import "ios/chrome/browser/settings/password/public/passwords_table_view_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/autofill/autofill_credit_card_table_view_controller.h"
 #import "ios/chrome/browser/settings/ui_bundled/autofill/autofill_profile_table_view_controller.h"
 #import "ios/chrome/browser/settings/ui_bundled/autofill/autofill_settings_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/notifications/notifications_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/notifications/tracking_price/tracking_price_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/password_settings/password_settings_constants.h"
-#import "ios/chrome/browser/settings/ui_bundled/password/passwords_table_view_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/privacy/privacy_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/privacy/privacy_table_view_controller.h"
 #import "ios/chrome/browser/settings/ui_bundled/safety_check/ui_swift.h"
@@ -761,21 +761,6 @@ UIWindow* WindowWithAccessibilityIdentifier(NSString* accessibility_id) {
       grey_not([self tabShareButton]), grey_sufficientlyVisible(), nil);
 }
 
-+ (id<GREYMatcher>)contextMenuButtonContainingText:(NSString*)text {
-  GREYElementMatcherBlock* matcher = [GREYElementMatcherBlock
-      matcherWithMatchesBlock:^BOOL(UILabel* element) {
-        return [element.text containsString:text];
-      }
-      descriptionBlock:^void(id<GREYDescription> description) {
-        [description
-            appendText:[NSString
-                           stringWithFormat:@"Label contains text '%@'", text]];
-      }];
-
-  return grey_allOf(grey_kindOfClassName(@"UILabel"), matcher,
-                    grey_sufficientlyVisible(), nil);
-}
-
 + (id<GREYMatcher>)tabShareButton {
   return grey_allOf(
       grey_anyOf(grey_accessibilityID(kLegacyToolbarShareButtonIdentifier),
@@ -995,11 +980,11 @@ UIWindow* WindowWithAccessibilityIdentifier(NSString* accessibility_id) {
 }
 
 + (id<GREYMatcher>)addressesAndMoreButton {
-  return grey_accessibilityID(kSettingsAddressesAndMoreCellId);
+  return grey_accessibilityID(kAutofillAndPasswordsContactInfoCellId);
 }
 
 + (id<GREYMatcher>)paymentMethodsButton {
-  return grey_accessibilityID(kSettingsPaymentMethodsCellId);
+  return grey_accessibilityID(kAutofillAndPasswordsPaymentMethodsCellId);
 }
 
 + (id<GREYMatcher>)languagesButton {
@@ -1199,7 +1184,7 @@ UIWindow* WindowWithAccessibilityIdentifier(NSString* accessibility_id) {
 }
 
 + (id<GREYMatcher>)settingsMenuPasswordsButton {
-  return grey_accessibilityID(kSettingsPasswordsCellId);
+  return grey_accessibilityID(kAutofillAndPasswordsPasswordsCellId);
 }
 
 + (id<GREYMatcher>)settingsMenuSafetyCheckButton {

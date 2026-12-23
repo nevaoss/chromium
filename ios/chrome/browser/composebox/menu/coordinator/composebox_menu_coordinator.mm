@@ -13,11 +13,11 @@
 #import "base/unguessable_token.h"
 #import "components/contextual_search/contextual_search_service.h"
 #import "components/contextual_search/contextual_search_session_handle.h"
+#import "components/contextual_search/footprints/public/drive_disclaimer_controller.h"
 #import "components/contextual_tasks/public/features.h"
 #import "components/omnibox/browser/aim_eligibility_service.h"
 #import "ios/chrome/browser/aim/model/ios_chrome_aim_eligibility_service_factory.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_input_state_manager.h"
-#import "ios/chrome/browser/composebox/coordinator/composebox_mode_holder.h"
 #import "ios/chrome/browser/composebox/menu/coordinator/composebox_menu_mediator.h"
 #import "ios/chrome/browser/composebox/menu/ui/composebox_menu_context_menu_builder.h"
 #import "ios/chrome/browser/composebox/menu/ui/composebox_menu_shared_tabs_view_controller.h"
@@ -26,6 +26,7 @@
 #import "ios/chrome/browser/composebox/public/composebox_attachment_selection.h"
 #import "ios/chrome/browser/composebox/public/composebox_focus_params.h"
 #import "ios/chrome/browser/composebox/shared/coordinator/composebox_attachment_diff.h"
+#import "ios/chrome/browser/composebox/shared/coordinator/composebox_drive_disclaimer_util.h"
 #import "ios/chrome/browser/composebox/shared/coordinator/composebox_picker_drive_result.h"
 #import "ios/chrome/browser/composebox/shared/coordinator/composebox_picker_presenter.h"
 #import "ios/chrome/browser/composebox/shared/metrics/composebox_metrics_recorder.h"
@@ -148,8 +149,6 @@ CGFloat const kSheetPresentationCornerRadius = 38.0f;
           _sessionHandle->GetMetricsRecorder();
     }
 
-    ComposeboxModeHolder* modeHolder = [[ComposeboxModeHolder alloc] init];
-
     AimEligibilityService* aimEligibilityService =
         IOSChromeAimEligibilityServiceFactory::GetForProfile(profile);
 
@@ -161,15 +160,13 @@ CGFloat const kSheetPresentationCornerRadius = 38.0f;
 
     _stateManager = [[ComposeboxInputStateManager alloc]
          initWithWebStateList:self.browser->GetWebStateList()
-                   modeHolder:modeHolder
                   prefService:profile->GetPrefs()
         aimEligibilityService:aimEligibilityService
               identityManager:identityManager
            templateURLService:templateURLService
                 sessionHandle:_sessionHandle.get()
                    entrypoint:_entrypoint
-                  isIncognito:profile->IsOffTheRecord()
-             urlLoaderFactory:profile->GetSharedURLLoaderFactory()];
+                  isIncognito:profile->IsOffTheRecord()];
     _stateManager.delegate = self;
     _stateManager.metricsRecorder = _metricsRecorder;
 
@@ -247,13 +244,13 @@ CGFloat const kSheetPresentationCornerRadius = 38.0f;
 #pragma mark - ComposeboxMenuMediatorDelegate
 
 - (void)composeboxMenuMediator:(ComposeboxMenuMediator*)mediator
-                    didTapTool:(ComposeboxMode)toolMode {
+                didTapToolMode:(omnibox::ToolMode)toolMode {
   _successfulActionPerformed = YES;
 
   __weak __typeof(self) weakSelf = self;
   if (_isStandaloneMenu) {
     [_metricsRecorder recordToolSelected:toolMode];
-    if (toolMode == ComposeboxMode::kAIM) {
+    if (toolMode == omnibox::ToolMode::TOOL_MODE_AIM) {
       [_metricsRecorder
           recordAiModeActivationSource:AiModeActivationSource::kToolMenu];
     }
@@ -270,7 +267,7 @@ CGFloat const kSheetPresentationCornerRadius = 38.0f;
     }];
   } else {
     [self.inputPlateDelegate composeboxMenuCoordinator:self
-                                            didTapTool:toolMode];
+                                        didTapToolMode:toolMode];
     [self dismissUIWithCompletion:^{
       [weakSelf requestMenuDismissal];
     }];
@@ -287,7 +284,7 @@ CGFloat const kSheetPresentationCornerRadius = 38.0f;
     ComposeboxFocusParams* focusParams = [[ComposeboxFocusParams alloc]
         initWithEntrypoint:_entrypoint
                      query:nil
-                  toolMode:ComposeboxMode::kRegularSearch
+                  toolMode:omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
                  modelMode:model
             attachmentList:nil];
     [self dismissUIWithCompletion:^{
@@ -309,7 +306,7 @@ CGFloat const kSheetPresentationCornerRadius = 38.0f;
     ComposeboxFocusParams* focusParams = [[ComposeboxFocusParams alloc]
         initWithEntrypoint:_entrypoint
                      query:nil
-                  toolMode:ComposeboxMode::kRegularSearch
+                  toolMode:omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
                  modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
             attachmentList:attachments];
     [self dismissUIWithCompletion:^{
@@ -620,11 +617,16 @@ CGFloat const kSheetPresentationCornerRadius = 38.0f;
 
 // Builds the picker presenter.
 - (void)createPickerPresenter {
+  if (!self.browser) {
+    return;
+  }
   UIViewController* baseViewController =
       _viewController ?: self.baseViewController;
   _pickerPresenter = [[ComposeboxPickerPresenter alloc]
       initWithBaseViewController:baseViewController
-                         browser:self.browser];
+                         browser:self.browser
+       driveDisclaimerController:composebox::CreateDriveDisclaimerController(
+                                     self.browser)];
   _pickerPresenter.delegate = self;
   _pickerPresenter.dataSource = self;
   _pickerPresenter.metricsRecorder = _metricsRecorder;

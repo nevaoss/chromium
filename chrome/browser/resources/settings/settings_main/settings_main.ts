@@ -13,6 +13,7 @@ import '../about_page/about_page.js';
 import '../ai_page/ai_page_index.js';
 import '../appearance_page/appearance_page_index.js';
 import '../autofill_page/autofill_page_index.js';
+import '../home_page/home_page_index.js';
 import '../on_startup_page/on_startup_page.js';
 import '../people_page/people_page_index.js';
 import '../performance_page/performance_page_index.js';
@@ -115,6 +116,8 @@ export class SettingsMainElement extends SettingsMainElementBase {
   private pendingViewSwitching_: PromiseResolver<void> = new PromiseResolver();
   private topLevelEquivalentRoute_: Route = getTopLevelRoute();
   private currentQuery_: string = '';
+  private hasSearched_: boolean = false;
+  private renderedRoutes_: Set<Route> = new Set();
 
   override connectedCallback() {
     super.connectedCallback();
@@ -128,6 +131,21 @@ export class SettingsMainElement extends SettingsMainElementBase {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.eventTracker_.removeAll();
+  }
+
+  override willUpdate(changedProperties: PropertyValues<this>) {
+    super.willUpdate(changedProperties);
+
+    const changedPrivateProperties =
+        changedProperties as Map<PropertyKey, unknown>;
+    if (changedPrivateProperties.has('inSearchMode_')) {
+      this.hasSearched_ ||= this.inSearchMode_;
+    }
+    if (changedPrivateProperties.has('lastRoute_') && this.lastRoute_) {
+      for (let r: Route|null = this.lastRoute_; r !== null; r = r.parent) {
+        this.renderedRoutes_.add(r);
+      }
+    }
   }
 
   override updated(changedProperties: PropertyValues<this>) {
@@ -278,8 +296,7 @@ export class SettingsMainElement extends SettingsMainElementBase {
   }
 
   protected renderPlugin_(route: Route): boolean {
-    return this.inSearchMode_ ||
-        (!!this.lastRoute_ && route.contains(this.lastRoute_));
+    return this.hasSearched_ || this.renderedRoutes_.has(route);
   }
 
   protected showPage_(
@@ -293,8 +310,9 @@ export class SettingsMainElement extends SettingsMainElementBase {
   }
 
   protected showManagedHeader_(): boolean {
-    return !this.inSearchMode_ && !!this.lastRoute_ &&
-        this.lastRoute_ !== routes.ABOUT && !this.lastRoute_.isSubpage();
+    return !this.settingsRefresh2026Enabled_ && !this.inSearchMode_ &&
+        !!this.lastRoute_ && this.lastRoute_ !== routes.ABOUT &&
+        !this.lastRoute_.isSubpage();
   }
 
   protected shouldShowAll_(): boolean {

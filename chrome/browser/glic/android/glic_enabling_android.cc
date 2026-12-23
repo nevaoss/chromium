@@ -40,14 +40,15 @@ bool JNI_GlicEnabling_IsEnabledAndConsentForProfile(JNIEnv* env,
                                                     Profile* profile) {
   return GlicEnabling::IsEnabledAndConsentForProfile(profile);
 }
-bool JNI_GlicEnabling_WasPreviouslyNotAllowed(JNIEnv* env, Profile* profile) {
-  return GlicEnabling::WasPreviouslyNotAllowed(profile);
-}
 bool JNI_GlicEnabling_ShouldShowSettingsPage(JNIEnv* env, Profile* profile) {
   return GlicEnabling::ShouldShowSettingsPage(profile);
 }
 bool JNI_GlicEnabling_IsReadyForProfile(JNIEnv* env, Profile* profile) {
   return GlicEnabling::IsReadyForProfile(profile);
+}
+bool JNI_GlicEnabling_IsShareImageEnabledForProfile(JNIEnv* env,
+                                                    Profile* profile) {
+  return GlicEnabling::IsShareImageEnabledForProfile(profile);
 }
 bool JNI_GlicEnabling_ShouldShowWebActuationToggle(JNIEnv* env,
                                                    Profile* profile) {
@@ -67,6 +68,11 @@ bool JNI_GlicEnabling_ShouldShowExperimentalTriggeringToggle(JNIEnv* env,
 
 bool JNI_GlicEnabling_IsDisabledByPolicy(JNIEnv* env, Profile* profile) {
   return GlicEnabling::EnablementForProfile(profile).DisallowedByAdmin();
+}
+
+bool JNI_GlicEnabling_ShouldUseWebActuationDisclosureCountryVariant(
+    JNIEnv* env) {
+  return GlicEnabling::ShouldUseWebActuationDisclosureCountryVariant();
 }
 
 bool JNI_GlicEnabling_IsProfileManaged(JNIEnv* env, Profile* profile) {

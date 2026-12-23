@@ -828,7 +828,7 @@ TEST_F(PassthroughTouchEventQueueTest, SynchronousAcksInOrder) {
                                ui::EventTimeForNow());
   followup_event.touches_length = 1;
   followup_event.touches[0].id = 0;
-  followup_event.unique_touch_event_id = ui::GetNextTouchEventId();
+  followup_event.unique_touch_event_id = ui::GetNextEventId();
   followup_event.touches[0].state = WebTouchPoint::State::kStateMoved;
   SetFollowupEvent(followup_event);
   SetSyncAckResult(blink::mojom::InputEventResultState::kConsumed);
@@ -2077,6 +2077,29 @@ TEST_F(PassthroughTouchEventQueueTest, SynchronousDestructionDuringAck) {
 
   destroy_queue_on_ack_ = true;
   SendTouchEventAck(blink::mojom::InputEventResultState::kConsumed);
+
+  EXPECT_EQ(nullptr, queue_);
+}
+
+TEST_F(PassthroughTouchEventQueueTest,
+       SynchronousDestructionDuringFilteredDispatchCallback) {
+  PassthroughTouchEventQueue::Config config;
+  config.skip_touch_filter = false;
+  queue_ = std::make_unique<PassthroughTouchEventQueue>(this, config);
+  queue_->OnHasTouchEventHandlers(false);
+
+  blink::SyntheticWebTouchEvent touch;
+  touch.PressPoint(1, 1);
+
+  ScopedDispatchToRendererCallback dispatch_callback(base::BindOnce(
+      [](std::unique_ptr<PassthroughTouchEventQueue>* queue,
+         const blink::WebInputEvent&, DispatchToRendererResult result) {
+        EXPECT_EQ(DispatchToRendererResult::kNotDispatched, result);
+        queue->reset();
+      },
+      base::Unretained(&queue_)));
+  queue_->QueueEvent(TouchEventWithLatencyInfo(touch),
+                     dispatch_callback.callback);
 
   EXPECT_EQ(nullptr, queue_);
 }

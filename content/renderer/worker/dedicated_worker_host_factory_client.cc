@@ -14,6 +14,7 @@
 #include "content/renderer/service_worker/service_worker_provider_context.h"
 #include "content/renderer/worker/fetch_client_settings_object_helpers.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
+#include "services/network/public/cpp/permissions_policy/permissions_policy_declaration.h"
 #include "third_party/blink/public/common/loader/worker_main_script_load_parameters.h"
 #include "third_party/blink/public/common/tokens/tokens.h"
 #include "third_party/blink/public/common/tokens/tokens_mojom_traits.h"
@@ -48,11 +49,13 @@ void DedicatedWorkerHostFactoryClient::CreateWorkerHost(
     network::mojom::CredentialsMode credentials_mode,
     const blink::WebFetchClientSettingsObject& fetch_client_settings_object,
     blink::CrossVariantMojoRemote<blink::mojom::BlobURLTokenInterfaceBase>
-        blob_url_token) {
+        blob_url_token,
+    const network::ParsedPermissionsPolicy& allow_parameter) {
   factory_->CreateWorkerHostAndStartScriptLoad(
       dedicated_worker_token, script_url, credentials_mode,
       FetchClientSettingsObjectFromWebToMojom(fetch_client_settings_object),
-      std::move(blob_url_token), receiver_.BindNewPipeAndPassRemote());
+      std::move(blob_url_token), receiver_.BindNewPipeAndPassRemote(),
+      allow_parameter);
 }
 
 scoped_refptr<blink::WebWorkerFetchContext>
@@ -122,7 +125,8 @@ void DedicatedWorkerHostFactoryClient::OnScriptLoadStarted(
     mojo::PendingReceiver<blink::mojom::ReportingObserver>
         coep_reporting_observer,
     mojo::PendingReceiver<blink::mojom::ReportingObserver>
-        dip_reporting_observer) {
+        dip_reporting_observer,
+    const std::optional<url::Origin>& updated_origin) {
   DCHECK(main_script_load_params);
   DCHECK(pending_subresource_loader_factory_bundle);
 
@@ -166,7 +170,10 @@ void DedicatedWorkerHostFactoryClient::OnScriptLoadStarted(
       std::move(worker_main_script_load_params),
       std::move(back_forward_cache_controller_host),
       ToWebPolicyContainer(std::move(policy_container)),
-      std::move(coep_reporting_observer), std::move(dip_reporting_observer));
+      std::move(coep_reporting_observer), std::move(dip_reporting_observer),
+      updated_origin
+          ? std::make_optional<blink::WebSecurityOrigin>(*updated_origin)
+          : std::nullopt);
 }
 
 void DedicatedWorkerHostFactoryClient::OnScriptLoadStartFailed() {

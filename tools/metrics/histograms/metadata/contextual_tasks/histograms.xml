@@ -26,13 +26,33 @@ chromium-metrics-reviews@google.com.
 <variants name="AbaSearchJourneyCueInteraction">
   <variant name="Clicked"
       summary="clicked to restore the journey in the side panel"/>
+  <variant name="Dismissed" summary="dismissed from its menu"/>
   <variant name="Eligible"
       summary="eligible on the first qualifying return to the source tab"/>
+  <variant name="SettingsOpened"
+      summary="used to open the suggestions settings from its menu"/>
   <variant name="Shown" summary="shown on the source tab"/>
 </variants>
 
+<variants name="AbaSearchJourneyType">
+  <variant name="ContextMenuSearch"
+      summary="journeys whose query matched text selected for a context-menu
+               search on the source tab"/>
+  <variant name="CopyMatch"
+      summary="journeys whose query matched text copied or selected for a
+               context-menu search on the source tab"/>
+  <variant name="EduConceptual"
+      summary="journeys labeled EduConceptual by the search results page"/>
+  <variant name="EduHomework"
+      summary="journeys labeled EduHomework by the search results page"/>
+  <variant name="HowToWebApp"
+      summary="journeys labeled HowToWebApp by the search results page"/>
+  <variant name="NoQueryHint"
+      summary="journeys without a label from the search results page"/>
+</variants>
+
 <histogram name="ContextualTasks.ActiveTab.UserAction.LinkClicked"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>sophiechang@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -42,7 +62,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.ActiveTasksCount" units="count"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>sophiechang@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -77,7 +97,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="ContextualTasks.AiResponse.UserAction.LinkClicked.{ContextualTasksUiSurface}"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>sophiechang@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -187,7 +207,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.Context.ContextCalculationLatency" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>sophiechang@chromium.org</owner>
   <owner>abhayprakash@google.com</owner>
   <summary>
@@ -198,7 +218,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.Context.ContextDeterminationStatus"
-    enum="ContextualTasksContextDeterminationStatus" expires_after="2027-03-07">
+    enum="ContextualTasksContextDeterminationStatus" expires_after="2027-05-09">
   <owner>sophiechang@chromium.org</owner>
   <owner>abhayprakash@google.com</owner>
   <summary>
@@ -415,7 +435,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.EphemeralToolbarButton.Shown{PanelState}"
-    enum="Boolean" expires_after="2027-03-07">
+    enum="Boolean" expires_after="2027-05-09">
   <owner>dianaou@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -545,7 +565,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.FileUpload.HttpStatus" enum="HttpResponseCode"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>hujasonx@google.com</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -579,7 +599,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.InnerFrameContents.HttpResponseCode"
-    enum="HttpResponseCode" expires_after="2027-03-21">
+    enum="HttpResponseCode" expires_after="2027-05-23">
   <owner>juanmojica@google.com</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -591,7 +611,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="ContextualTasks.InnerFrameContents.HttpResponseCode.ExcludeZeroStateLoads"
-    enum="HttpResponseCode" expires_after="2027-03-21">
+    enum="HttpResponseCode" expires_after="2027-05-23">
   <owner>juanmojica@google.com</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -677,7 +697,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.OAuth.Latency.{OAuthTrigger}" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mercerd@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -695,7 +715,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.OAuth.Start.{OAuthTrigger}" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mercerd@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -712,7 +732,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.OAuth.StartToCommitLatency" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mercerd@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -725,7 +745,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.OAuth.Success.{OAuthTrigger}" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mercerd@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -743,7 +763,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.OAuth.TriesCount.{OAuthTrigger}" units="count"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mercerd@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -761,7 +781,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.OAuth.TriesCountBeforeFailure.{OAuthTrigger}"
-    units="count" expires_after="2027-03-07">
+    units="count" expires_after="2027-05-09">
   <owner>mercerd@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -780,7 +800,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.OAuth.TriesCountBeforeSuccess.{OAuthTrigger}"
-    units="count" expires_after="2027-03-07">
+    units="count" expires_after="2027-05-09">
   <owner>mercerd@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -798,7 +818,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.OAuth.WasCached.{OAuthTrigger}" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>mercerd@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -1024,8 +1044,51 @@ chromium-metrics-reviews@google.com.
   <token key="Interaction" variants="AbaSearchJourneyCueInteraction"/>
 </histogram>
 
+<histogram name="ContextualTasks.SearchJourney.CueOutcome"
+    enum="SearchJourneyCueOutcome" expires_after="2027-06-18">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <summary>
+    Recorded once when an ABA search journey ends, if the journey's contextual
+    cue was eligible to show on the first qualifying return to the source tab.
+    Records whether the cue showed, whether it first showed as the expanded
+    anchored message or the collapsed chip, and whether the user clicked it,
+    dismissed it, opened settings from it, or ignored it.
+  </summary>
+</histogram>
+
+<histogram name="ContextualTasks.SearchJourney.CueOutcome.{JourneyType}"
+    enum="SearchJourneyCueOutcome" expires_after="2027-06-18">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <summary>
+    Recorded once when an ABA search journey ends, for {JourneyType}, if the
+    journey's contextual cue was eligible to show on the first qualifying return
+    to the source tab. Records whether the cue showed, whether it first showed
+    as the expanded anchored message or the collapsed chip, and whether the user
+    clicked it, dismissed it, opened settings from it, or ignored it. A journey
+    labeled with several hints is recorded once for each.
+  </summary>
+  <token key="JourneyType" variants="AbaSearchJourneyType"/>
+</histogram>
+
+<histogram name="ContextualTasks.SearchJourney.EndReason"
+    enum="SearchJourneyEndReason" expires_after="2027-06-18">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <summary>
+    Recorded once when an armed ABA search journey ends. Records why it ended:
+    it was restored in the side panel; it expired; the user returned to the
+    source tab on a different page; the source tab was closed or discarded
+    (including when its window closed); the search tab committed a different
+    search, or a new journey started for the source tab; the user switched to
+    another tab; all journeys were cleared, usually because the default search
+    provider changed; or the user dismissed the cue or opened settings from it.
+  </summary>
+</histogram>
+
 <histogram name="ContextualTasks.Session.Completed" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>sophiechang@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -1093,6 +1156,21 @@ chromium-metrics-reviews@google.com.
     panel is closed, its associated tabs are closed or expire from the cache, or
     the browser window is closed). Records the number of links clicked inside
     the side panel during that open session.
+  </summary>
+</histogram>
+
+<histogram name="ContextualTasks.Session.QuerySubmitCount.AbaOnRamp"
+    units="queries" expires_after="2027-06-18">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <summary>
+    Recorded when a contextual tasks side panel session opened via the ABA
+    search journey contextual cue ends (when the side panel is closed, its
+    associated tabs are closed or expire from the cache, or the browser window
+    is closed). Records the number of queries the user submitted from the side
+    panel composebox during that open session. The restored AI Overview turn
+    isn't a submitted query, so 0 means the side panel was closed without a
+    follow-up query.
   </summary>
 </histogram>
 
@@ -1248,7 +1326,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.TabAffiliationCount" units="count"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>sophiechang@chromium.org</owner>
   <owner>nyquist@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
@@ -1462,7 +1540,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.VoiceSearch.StateV2" enum="VoiceSearchState"
-    expires_after="2027-03-14">
+    expires_after="2027-05-23">
   <owner>jamesleung@google.com</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>
@@ -1493,7 +1571,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="ContextualTasks.WebUI.UserAction{ActionType}" enum="Boolean"
-    expires_after="2027-03-07">
+    expires_after="2027-05-09">
   <owner>sophiechang@chromium.org</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
   <summary>

@@ -20,7 +20,9 @@
 #include "chrome/browser/ui/views/tab_contents/chrome_web_contents_view_focus_helper.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/user_browser_context.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/browser/web_contents_guard.h"
 #include "content/public/common/drop_data.h"
 #include "third_party/blink/public/common/context_menu_data/edit_flags.h"
 #include "ui/base/base_window.h"
@@ -105,6 +107,9 @@ void ChromeWebContentsViewDelegateViews::ShowMenu(
 void ChromeWebContentsViewDelegateViews::ShowContextMenu(
     content::RenderFrameHost& render_frame_host,
     const content::ContextMenuParams& params) {
+  // Prevents callbacks and re-entrancy from destroying the contents (and
+  // therefore this object) underneath the call.
+  content::WebContentsGuard guard(*web_contents_);
   BuildMenuAsync(render_frame_host, params,
                  base::BindOnce(&ChromeWebContentsViewDelegateViews::ShowMenu,
                                 weak_ptr_factory_.GetWeakPtr()));
@@ -132,8 +137,8 @@ void ChromeWebContentsViewDelegateViews::BuildMenuAsync(
         params.page_url,
         ui::DataTransferEndpointOptions{
             .notify_if_restricted = false,
-            .off_the_record =
-                web_contents_->GetBrowserContext()->IsOffTheRecord(),
+            .off_the_record = content::GetUserBrowserContext(*web_contents_)
+                                  ->IsOffTheRecord(),
         });
   }
   ui::Clipboard::GetForCurrentThread()->ReadAvailableTypes(

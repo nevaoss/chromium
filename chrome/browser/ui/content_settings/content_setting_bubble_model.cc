@@ -942,8 +942,10 @@ class ContentSettingPopupBubbleModel
   // ContentSettingBubbleModel:
   void CommitChanges() override;
 
-  // PopupBlockerTabHelper::Observer:
+  // UrlListManager::Observer:
   void BlockedUrlAdded(int32_t id, const GURL& url) override;
+  void OnUrlListManagerDestroying(
+      blocked_content::UrlListManager* manager) override;
 
  private:
   void OnListItemClicked(int index, const ui::Event& event) override;
@@ -983,10 +985,18 @@ void ContentSettingPopupBubbleModel::BlockedUrlAdded(int32_t id,
   AddListItem(CreateUrlListItem(id, url));
 }
 
+void ContentSettingPopupBubbleModel::OnUrlListManagerDestroying(
+    blocked_content::UrlListManager* manager) {
+  url_list_observation_.Reset();
+}
+
 void ContentSettingPopupBubbleModel::OnListItemClicked(int index,
                                                        const ui::Event& event) {
   auto* helper =
       blocked_content::PopupBlockerTabHelper::FromWebContents(web_contents());
+  if (!helper) {
+    return;
+  }
   helper->ShowBlockedPopup(item_id_from_item_index(index),
                            ui::DispositionFromEventFlags(event.flags()));
   RemoveListItem(index);
@@ -1522,7 +1532,16 @@ ContentSettingNotificationsBubbleModel::ContentSettingNotificationsBubbleModel(
   set_done_button_text(l10n_util::GetStringUTF16(
       should_request_system_permission_ ? IDS_PERMISSION_ALLOW
                                         : IDS_OPEN_SETTINGS_LINK));
-  set_cancel_button_text(l10n_util::GetStringUTF16(IDS_PERMISSION_DONT_ALLOW));
+  // Omit the "Don't allow" button when the Chrome NOTIFICATIONS setting cannot
+  // be modified by the user (e.g. force-allowed by policy). Keep
+  // `is_user_modifiable` true so `ContentSettingBubbleContents` does not
+  // relabel the primary "Allow" / "System settings" button to "Got it".
+  if (GetSettingManagedByUser(GetPage().GetMainDocument().GetLastCommittedURL(),
+                              ContentSettingsType::NOTIFICATIONS, GetProfile(),
+                              nullptr)) {
+    set_cancel_button_text(
+        l10n_util::GetStringUTF16(IDS_PERMISSION_DONT_ALLOW));
+  }
 }
 
 ContentSettingNotificationsBubbleModel::
@@ -1782,9 +1801,17 @@ ContentSettingFramebustBlockBubbleModel::
 void ContentSettingFramebustBlockBubbleModel::OnListItemClicked(
     int index,
     const ui::Event& event) {
-  FramebustBlockTabHelper::From(
-      tabs::TabInterface::GetFromContents(web_contents()))
-      ->OnBlockedUrlClicked(index);
+  auto* tab = tabs::TabInterface::MaybeGetFromContents(web_contents());
+  auto* helper = tab ? FramebustBlockTabHelper::From(tab) : nullptr;
+  if (!helper) {
+    return;
+  }
+  helper->OnBlockedUrlClicked(index);
+}
+
+void ContentSettingFramebustBlockBubbleModel::OnUrlListManagerDestroying(
+    blocked_content::UrlListManager* manager) {
+  url_list_observation_.Reset();
 }
 
 ContentSettingFramebustBlockBubbleModel*

@@ -7,13 +7,14 @@ import 'chrome://resources/cr_components/composebox/composebox_tab_favicon.js';
 import 'chrome://resources/cr_components/composebox/icons.html.js';
 import 'chrome://resources/cr_elements/cr_action_menu/cr_action_menu.js';
 import 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
+import 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
 import 'chrome://resources/cr_elements/icons.html.js';
 
 import type {SmartTabSharingState} from 'chrome://contextual-tasks/contextual_tasks.mojom-webui.js';
 import {ExtensionBrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_browser_proxy.js';
 import {recordEnumerationValue, recordSingleTabMenuItemAction, recordTabPickerTabSelected, SingleTabMenuItemAction, SmartTabSharingSurface, TabPickerSurface} from 'chrome://resources/cr_components/composebox/common.js';
 import {AnchorAlignment} from 'chrome://resources/cr_elements/cr_action_menu/cr_action_menu.js';
-import type {CrActionMenuElement, ShowAtConfig} from 'chrome://resources/cr_elements/cr_action_menu/cr_action_menu.js';
+import type {CrActionMenuElement} from 'chrome://resources/cr_elements/cr_action_menu/cr_action_menu.js';
 import {I18nMixinLit} from 'chrome://resources/cr_elements/i18n_mixin_lit.js';
 import {assert} from 'chrome://resources/js/assert.js';
 import {FocusOutlineManager} from 'chrome://resources/js/focus_outline_manager.js';
@@ -82,6 +83,12 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
         reflect: true,
       },
       inputState: {type: Object},
+      // Set through the `dogfood-feedback-enabled` attribute by
+      // tab_picker.html.
+      dogfoodFeedbackEnabled: {
+        type: Boolean,
+        reflect: true,
+      },
     };
   }
 
@@ -94,6 +101,7 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
   accessor useUnbounded: boolean = true;
   accessor darkMode: boolean = false;
   accessor inputState: InputState|null = null;
+  accessor dogfoodFeedbackEnabled: boolean = false;
 
   protected accessor sharingTabsText_: string = '';
   protected accessor singleTabIndex_: number = -1;
@@ -103,7 +111,6 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
       this.isSingleTabMenuItemEnabled_();
   private resizeObserver_: ResizeObserver|null = null;
   private closeTimer_: number|null = null;
-  private frameScreenOffset_: {x: number, y: number}|null = null;
   private pointerDownOnTrigger_: boolean = false;
   private shouldOpenMenu_: boolean = false;
   // Tracks the latest open request so an in-flight async fetch does not open
@@ -198,7 +205,8 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
     }
   }
 
-  override firstUpdated() {
+  override firstUpdated(changedProperties: PropertyValues<this>) {
+    super.firstUpdated(changedProperties);
     this.$.tabMenu.addEventListener(
         'keydown', this.onMenuKeydown_.bind(this), true);
     this.recordLatencyMetric_(
@@ -338,16 +346,16 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
     return this.smartTabSharingVisible && this.smartTabSharingActive;
   }
 
-  protected isUnboundedMenuEnabled_(): boolean {
+  private isUnboundedMenuEnabled_(): boolean {
     return this.useUnbounded;
   }
 
-  protected isDarkModeEnabled_(): boolean {
+  private isDarkModeEnabled_(): boolean {
     const params = new URLSearchParams(window.location.search);
     return params.get('cs') === '1';
   }
 
-  protected get hasTabSuggestions_(): boolean {
+  private get hasTabSuggestions_(): boolean {
     return this.tabSuggestions.length > 0;
   }
 
@@ -482,8 +490,7 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
     }
   }
 
-  protected onShareTabsRowPointerenter_(e: PointerEvent) {
-    this.updateFrameScreenOffset_(e);
+  protected onShareTabsRowPointerenter_() {
     this.pointerDownOnTrigger_ = false;
     this.setFocusOutlineVisible_(false);
     if (this.smartTabSharingVisible && this.smartTabSharingActive) {
@@ -517,8 +524,7 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
     }
   }
 
-  protected onShareTabsRowClick_(e: MouseEvent) {
-    this.updateFrameScreenOffset_(e);
+  protected onShareTabsRowClick_() {
     this.setFocusOutlineVisible_(false);
     this.cancelCloseTimer_();
     if (this.smartTabSharingVisible && this.smartTabSharingActive) {
@@ -709,14 +715,47 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
     this.fire('tab-selected', {tab, selected: !isSelected});
   }
 
-  private updateFrameScreenOffset_(e: MouseEvent) {
-    if (e.screenX !== 0 || e.clientX !== 0 || e.screenY !== 0 ||
-        e.clientY !== 0) {
-      this.frameScreenOffset_ = {
-        x: e.screenX - e.clientX,
-        y: e.screenY - e.clientY,
-      };
+  private cancelAndCloseTabMenu_() {
+    this.shouldOpenMenu_ = false;
+    ++this.openMenuRequestId_;
+    this.cancelCloseTimer_();
+    if (this.$.tabMenu.open) {
+      this.$.tabMenu.close();
     }
+  }
+
+  protected onDogfoodFeedbackPointerenter_() {
+    this.pointerDownOnTrigger_ = false;
+    this.setFocusOutlineVisible_(false);
+    this.cancelAndCloseTabMenu_();
+  }
+
+  protected onDogfoodFeedbackPointermove_() {
+    this.setFocusOutlineVisible_(false);
+  }
+
+  protected onDogfoodFeedbackPointerdown_() {
+    this.pointerDownOnTrigger_ = true;
+    this.setFocusOutlineVisible_(false);
+    this.cancelAndCloseTabMenu_();
+  }
+
+  protected onDogfoodFeedbackPointerleave_() {
+    this.pointerDownOnTrigger_ = false;
+  }
+
+  protected onDogfoodFeedbackFocus_() {
+    if (!this.pointerDownOnTrigger_) {
+      this.setFocusOutlineVisible_(true);
+    }
+    this.cancelAndCloseTabMenu_();
+  }
+
+  protected onDogfoodFeedbackClick_() {
+    this.pointerDownOnTrigger_ = false;
+    this.setFocusOutlineVisible_(false);
+    this.cancelAndCloseTabMenu_();
+    ExtensionBrowserProxyImpl.getInstance().handler.openDogfoodFeedback();
   }
 
   private async openTabMenu_(focusFirstItem: boolean = false) {
@@ -756,28 +795,11 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
 
     this.menuOpenStartTime_ = startTime;
     this.tabMenuOpen = true;
-    const config: ShowAtConfig = {
+    this.$.tabMenu.showAt(this.$.shareTabsTrigger, {
       anchorAlignmentX: AnchorAlignment.AFTER_END,
       anchorAlignmentY: AnchorAlignment.AFTER_START,
       noOffset: true,
-    };
-    if (this.isUnboundedMenuEnabled_() && this.frameScreenOffset_) {
-      // window.screenX/screenY reports the top-level browser window origin
-      // rather than the extension iframe's screen origin. Compute screen
-      // bounds relative to the iframe viewport so cr-action-menu flips the
-      // flyout when the side panel is docked near the right screen edge.
-      const availLeft =
-          (window.screen as Screen & {availLeft?: number}).availLeft ?? 0;
-      const availTop =
-          (window.screen as Screen & {availTop?: number}).availTop ?? 0;
-      config.minX = availLeft - this.frameScreenOffset_.x;
-      config.minY = availTop - this.frameScreenOffset_.y;
-      config.maxX =
-          availLeft + window.screen.availWidth - this.frameScreenOffset_.x;
-      config.maxY =
-          availTop + window.screen.availHeight - this.frameScreenOffset_.y;
-    }
-    this.$.tabMenu.showAt(this.$.shareTabsTrigger, config);
+    });
     if (focusFirstItem) {
       this.focusFirstTabItem_();
       requestAnimationFrame(() => {

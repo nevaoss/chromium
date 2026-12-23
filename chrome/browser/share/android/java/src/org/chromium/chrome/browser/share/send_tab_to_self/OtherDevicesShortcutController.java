@@ -143,6 +143,9 @@ public class OtherDevicesShortcutController implements Destroyable {
 
         Intent forwardIntent = new Intent(intent);
         forwardIntent.setClass(activity, SendTabToSelfShareTargetActivity.class);
+        // A new task was just started for ChromeLauncherActivity, so no need to create another one.
+        forwardIntent.setFlags(forwardIntent.getFlags() & ~Intent.FLAG_ACTIVITY_NEW_TASK);
+        forwardIntent.setFlags(forwardIntent.getFlags() & ~Intent.FLAG_ACTIVITY_NEW_DOCUMENT);
         activity.startActivity(forwardIntent);
         return true;
     }
@@ -280,7 +283,13 @@ public class OtherDevicesShortcutController implements Destroyable {
 
         @Override
         public void onModelReady() {
-            run();
+            if (mHasRun) return;
+            mHasRun = true;
+            SendTabToSelfAndroidBridge.removeModelObserver(mObserverPtr);
+            // Post a task rather than running synchronously: SendTabToSelfModel::observers_
+            // disallows re-entrant iteration, and mCallback calls SendEntry() which notifies
+            // OnEntryAddedLocally().
+            PostTask.postTask(TaskTraits.UI_DEFAULT, mCallback);
         }
 
         @Override

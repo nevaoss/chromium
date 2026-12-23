@@ -84,6 +84,7 @@
 #include "components/omnibox/browser/search_provider.h"
 #include "components/omnibox/browser/searchbox_utils.h"
 #include "components/omnibox/browser/vector_icons.h"  // nogncheck
+#include "components/omnibox/common/composebox_features.h"
 #include "components/omnibox/common/omnibox_feature_configs.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/omnibox/common/omnibox_focus_state.h"
@@ -261,6 +262,10 @@ OmniboxEditModel::State::~State() = default;
 
 // OmniboxEditModel -----------------------------------------------------------
 
+void OmniboxEditModel::Observer::OnMatchRichImageUpdated(size_t index) {
+  OnContentsChanged();
+}
+
 OmniboxEditModel::OmniboxEditModel(OmniboxController* controller)
     : controller_(controller) {}
 
@@ -428,8 +433,8 @@ bool OmniboxEditModel::ResetDisplayTexts() {
   // URL" (which sounds as if it might be persistent) from seeing just that URL
   // forever afterwards.
   return (GetPermanentDisplayText() != old_display_text) &&
-         (!user_interacting ||
-          (!user_input_in_progress_ && !controller_->IsPopupOpen()));
+         (!user_interacting || (!user_input_in_progress_ &&
+                                !controller_->IsPopupShowingSuggestions()));
 }
 
 std::u16string OmniboxEditModel::GetPermanentDisplayText() const {
@@ -692,6 +697,30 @@ void OmniboxEditModel::Revert() {
   controller_->client()->OnRevert();
 }
 
+void OmniboxEditModel::RevertUneditedText() {
+  // Keyword mode is an uncommitted draft even when the user text is empty,
+  // e.g. on the NTP after entering keyword mode via the keyword chip, so
+  // reverting unedited text should never exit keyword mode (see
+  // `OmniboxViewViews::OnBlur()`).
+  if (is_keyword_selected()) {
+    return;
+  }
+
+  // If the view is showing text that's not user-text, revert the text to the
+  // permanent display text. This usually occurs if Steady State Elisions is on
+  // and the user has unelided, but not edited the URL.
+  // Also revert if the text has been edited but currently exactly matches
+  // the permanent text. An example of this scenario is someone typing on the
+  // new tab page and then deleting everything using backspace/delete.
+  if ((!user_input_in_progress() &&
+       (user_text() != GetPermanentDisplayText() || has_temporary_text())) ||
+      (user_input_in_progress() &&
+       (user_text() == GetPermanentDisplayText() ||
+        user_text() == controller_->client()->GetFormattedFullURL()))) {
+    Revert();
+  }
+}
+
 void OmniboxEditModel::StartAutocomplete(bool prevent_inline_autocomplete) {
   const std::u16string input_text = MaybePrependKeyword(user_text_);
 
@@ -800,6 +829,7 @@ void OmniboxEditModel::EnterKeywordModeForDefaultSearchProvider(
 }
 
 void OmniboxEditModel::OpenComposeboxForAskG() {
+  enter_aim_mode_ = false;
   PopulateActiveTabContext();
   controller_->popup_state_manager()->SetPopupState(OmniboxPopupState::kAim);
 }
@@ -864,6 +894,10 @@ void OmniboxEditModel::OpenAiMode(AimActivation activation) {
   }
 
   if (ShouldOpenAimPopup(activation, current_match.type)) {
+    // The AI Mode button opens the compose box in AI Mode; the "+" menu
+    // doesn't.
+    enter_aim_mode_ = activation != AimActivation::kContextMenu &&
+                      omnibox::IsDynamicAimFulfillmentEnabledForOmnibox();
     controller_->popup_state_manager()->SetPopupState(OmniboxPopupState::kAim);
     return;
   }
@@ -1262,6 +1296,34 @@ void OmniboxEditModel::ClearAdditionalText() {
   if (view_) {
     view_->SetAdditionalText(std::u16string());
   }
+}
+
+bool OmniboxEditModel::AcceptAdditionalText() {
+  if (!view_) {
+    return false;
+  }
+
+  // If moving the cursor within the text or accepting inline autocompletion,
+  // then don't also accept additional text.
+  const gfx::Range selection = view_->GetSelectionBounds();
+  if (has_temporary_text_ || !inline_autocompletion_.empty() ||
+      !selection.is_empty() || selection.end() != user_text_.size() ||
+      current_match_.additional_text.empty() ||
+      current_match_.fill_into_edit.empty()) {
+    return false;
+  }
+
+  // Stop running autocompletion to avoid updating the matches.
+  controller_->StopAutocomplete(/*clear_result=*/false);
+  // Replace the omnibox text with the `fill_into_edit`. That's similar to the
+  // `additional_text`, but it's unelided and consistent with arrowing through
+  // matches.
+  const std::u16string text = current_match_.fill_into_edit;
+  InternalSetUserText(text);
+  view_->SetWindowTextAndCaretPos(text, text.size(), /*update_popup=*/false,
+                                  /*notify_text_changed=*/true);
+  // Don't rerun autocompletion, so the matches don't change.
+  return true;
 }
 
 void OmniboxEditModel::OnSetFocus(bool control_down) {
@@ -2356,7 +2418,7 @@ void OmniboxEditModel::SetPopupRichSuggestionBitmap(int result_index,
                                                     const SkBitmap& bitmap) {
   DCHECK(popup_view_);
   rich_suggestion_bitmaps_[result_index] = bitmap;
-  observers_.Notify(&Observer::OnContentsChanged);
+  observers_.Notify(&Observer::OnMatchRichImageUpdated, result_index);
 }
 
 void OmniboxEditModel::SetIconBitmap(const GURL& icon_url,
@@ -3086,11 +3148,18 @@ void OmniboxEditModel::SetFocusState(OmniboxFocusState state,
     return;
   }
 
-  // Update state and notify view if the omnibox caret visibility changed.
+  // Update state and notify view if the omnibox focus or caret visibility
+  // changed.
+  const bool had_focus = has_focus();
   const bool was_caret_visible = is_caret_visible();
   focus_state_ = state;
-  if (is_caret_visible() != was_caret_visible && view_) {
-    view_->ApplyCaretVisibility();
+  if (view_) {
+    if (has_focus() != had_focus) {
+      view_->OnFocusChanged();
+    }
+    if (is_caret_visible() != was_caret_visible) {
+      view_->ApplyCaretVisibility();
+    }
   }
 
   controller_->client()->OnFocusChanged(focus_state_, reason);

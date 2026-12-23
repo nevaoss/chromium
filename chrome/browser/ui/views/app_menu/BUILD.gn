@@ -35,6 +35,7 @@ source_set("app_menu") {
   public_deps = [
     "//base",
     "//chrome/browser/bookmarks",
+    "//chrome/browser/ui:browser_element_identifiers",
     "//chrome/browser/ui/actions:actions_headers",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/color:color_headers",
@@ -117,6 +118,7 @@ source_set("impl") {
     "//chrome/browser/ui:browser_actions",
     "//chrome/browser/ui:browser_element_identifiers",
     "//chrome/browser/ui:browser_live_tab_context",
+    "//chrome/browser/ui:chrome_pages",
     "//chrome/browser/ui:managed_ui",
     "//chrome/browser/ui:ui_features",
     "//chrome/browser/ui/actions",
@@ -125,6 +127,7 @@ source_set("impl") {
     "//chrome/browser/ui/bookmarks",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/color:color_headers",
+    "//chrome/browser/ui/interaction",
     "//chrome/browser/ui/lens",
     "//chrome/browser/ui/profiles",
     "//chrome/browser/ui/safety_hub",
@@ -142,6 +145,7 @@ source_set("impl") {
     "//chrome/browser/ui/webui/side_panel/customize_chrome:customize_chrome_ui",
     "//chrome/browser/ui/webui/whats_new",
     "//chrome/browser/user_education",
+    "//chrome/browser/webauthn",
     "//chrome/common:chrome_features",
     "//components/bookmarks/browser",
     "//components/bookmarks/common",
@@ -167,6 +171,7 @@ source_set("impl") {
     "//components/sync_sessions",
     "//components/tab_groups",
     "//components/tabs:public",
+    "//components/url_formatter",
     "//components/user_education/common",
     "//components/vector_icons",
     "//components/zoom",
@@ -179,6 +184,7 @@ source_set("impl") {
     "//ui/gfx",
     "//ui/views",
     "//ui/views/controls/webview",
+    "//url",
   ]
 
   if (use_aura) {
@@ -186,13 +192,23 @@ source_set("impl") {
   }
 
   if (enable_extensions) {
-    deps += [ "//chrome/browser/extensions" ]
+    deps += [
+      "//chrome/browser/extensions",
+      "//chrome/browser/ui/extensions",
+    ]
   }
 
   if (!is_chromeos) {
     deps += [
       "//chrome/browser/ui/webui/signin:signin_ui_error",
       "//chrome/browser/ui/webui/signin:signin_utils",
+    ]
+  }
+
+  if (is_chromeos) {
+    deps += [
+      "//chromeos/resources:strings",
+      "//chromeos/ui/frame",
     ]
   }
 
@@ -253,15 +269,19 @@ if (toolkit_views) {
       "//components/bookmarks/browser",
       "//components/bookmarks/common",
       "//components/bookmarks/test",
-      "//components/enterprise/isolated_mode",
+      "//components/enterprise/isolated_mode:test_support",
       "//components/favicon/core/test:test_support",
+      "//components/history/core/common",
+      "//components/prefs",
       "//components/saved_tab_groups/public",
       "//components/saved_tab_groups/test_support",
       "//components/send_tab_to_self:test_support",
+      "//components/signin/public/base",
       "//components/signin/public/identity_manager",
       "//components/signin/public/identity_manager:test_support",
       "//components/skills:features",
       "//components/sync:test_support",
+      "//components/sync/base",
       "//components/tabs:test_support",
       "//content/public/browser",
       "//content/test:test_support",
@@ -277,6 +297,7 @@ if (toolkit_views) {
       "//ui/views",
       "//ui/views:test_support",
       "//ui/views/controls/webview",
+      "//url",
     ]
   }
 
@@ -291,6 +312,7 @@ if (toolkit_views) {
       "//base",
       "//chrome/browser:flags",
       "//chrome/browser/bookmarks",
+      "//chrome/browser/signin",
       "//chrome/browser/sync",
       "//chrome/browser/ui:browser_actions",
       "//chrome/browser/ui:ui_features",
@@ -300,8 +322,14 @@ if (toolkit_views) {
       "//chrome/test:test_support",
       "//components/bookmarks/browser",
       "//components/bookmarks/test",
+      "//components/enterprise/isolated_mode:test_support",
+      "//components/history/core/common",
       "//components/prefs",
+      "//components/signin/public/base",
+      "//components/signin/public/identity_manager",
+      "//components/signin/public/identity_manager:test_support",
       "//components/sync:test_support",
+      "//components/sync/base",
       "//components/sync_sessions",
       "//components/zoom",
       "//content/test:test_support",

@@ -31,6 +31,7 @@ import org.junit.runner.RunWith;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
+import org.robolectric.shadows.ShadowLooper;
 
 import org.chromium.base.ContextUtils;
 import org.chromium.base.test.BaseRobolectricTestRunner;
@@ -40,20 +41,25 @@ import org.chromium.chrome.browser.glic.R;
 import org.chromium.chrome.browser.glic.settings.GlicNavigationUtils;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.tab_bottom_sheet.TabBottomSheetContent;
-import org.chromium.components.browser_ui.settings.SettingsCustomTabLauncher;
+import org.chromium.components.browser_ui.util.CustomTabLauncher;
+
+import java.util.concurrent.TimeUnit;
 
 /** Unit tests for {@link GlicBottomSheetComponentProvider}. */
 @RunWith(BaseRobolectricTestRunner.class)
 public class GlicBottomSheetComponentProviderUnitTest {
+    private static final long CROSSFADE_ADVANCE_MS =
+            GlicBottomSheetFreTransitionController.CROSSFADE_DURATION_MS + 50;
+
     @Rule public final MockitoRule mMockitoRule = MockitoJUnit.rule();
 
     @Mock private Profile mProfile;
     @Mock private GlicBottomSheetComponentProvider.Natives mNativesMock;
     @Mock private GlicEnabling.Natives mGlicEnablingJniMock;
-    @Mock private SettingsCustomTabLauncher mCustomTabLauncher;
+    @Mock private CustomTabLauncher mCustomTabLauncher;
 
-    private JniRawPtr<GlicBottomSheetComponentProvider.NativeGlicSidePanelCoordinatorAndroid>
-            mNativeCoordinator;
+    private JniRawPtr<GlicBottomSheetComponentProvider.NativeGlicCoBrowseViews>
+            mNativeCoBrowseViews;
     private Context mContext;
 
     @Before
@@ -67,26 +73,26 @@ public class GlicBottomSheetComponentProviderUnitTest {
 
     @After
     public void tearDown() {
-        if (mNativeCoordinator != null) {
-            mNativeCoordinator.release();
-            mNativeCoordinator = null;
+        if (mNativeCoBrowseViews != null) {
+            mNativeCoBrowseViews.release();
+            mNativeCoBrowseViews = null;
         }
     }
 
     @Test
     public void testNotifyCallsNativeOnlyWithLivePointer() {
-        mNativeCoordinator = spy(JniRawPtr.createForTesting(100L));
+        mNativeCoBrowseViews = spy(JniRawPtr.createForTesting(100L));
         GlicBottomSheetComponentProvider provider =
-                new GlicBottomSheetComponentProvider(mProfile, mNativeCoordinator);
+                new GlicBottomSheetComponentProvider(mProfile, mNativeCoBrowseViews);
 
         provider.configureNativeFre(/* showNativeFre= */ true);
         assertTrue(provider.mShowNativeFre);
         provider.notifyNativeFreAccepted();
         assertFalse(provider.mShowNativeFre);
-        verify(mNativesMock).onNativeFreAccepted(mNativeCoordinator);
+        verify(mNativesMock).onNativeFreAccepted(mNativeCoBrowseViews);
 
         provider.destroy();
-        verify(mNativeCoordinator).release();
+        verify(mNativeCoBrowseViews).release();
 
         provider.notifyNativeFreAccepted();
         verifyNoMoreInteractions(mNativesMock);
@@ -95,7 +101,7 @@ public class GlicBottomSheetComponentProviderUnitTest {
     @Test
     public void testNotifyWithNullCoordinatorIsNoOp() {
         GlicBottomSheetComponentProvider provider =
-                new GlicBottomSheetComponentProvider(mProfile, /* nativeCoordinator= */ null);
+                new GlicBottomSheetComponentProvider(mProfile, /* nativeCoBrowseViews= */ null);
 
         provider.configureNativeFre(/* showNativeFre= */ true);
         provider.notifyNativeFreAccepted();
@@ -157,9 +163,9 @@ public class GlicBottomSheetComponentProviderUnitTest {
 
     @Test
     public void testAcceptButton_notifiesNativeAndTearsDown() {
-        mNativeCoordinator = spy(JniRawPtr.createForTesting(100L));
+        mNativeCoBrowseViews = spy(JniRawPtr.createForTesting(100L));
         GlicBottomSheetComponentProvider provider =
-                new GlicBottomSheetComponentProvider(mProfile, mNativeCoordinator);
+                new GlicBottomSheetComponentProvider(mProfile, mNativeCoBrowseViews);
 
         provider.configureNativeFre(/* showNativeFre= */ true);
 
@@ -173,15 +179,18 @@ public class GlicBottomSheetComponentProviderUnitTest {
         assertNotNull(acceptButton);
         doAnswer(
                         invocation -> {
-                            assertFalse(glicContent.isNativeFreShowingForTesting());
+                            assertTrue(glicContent.isNativeFreShowingForTesting());
                             return null;
                         })
                 .when(mNativesMock)
-                .onNativeFreAccepted(mNativeCoordinator);
+                .onNativeFreAccepted(mNativeCoBrowseViews);
         acceptButton.performClick();
 
-        verify(mNativesMock).onNativeFreAccepted(mNativeCoordinator);
+        verify(mNativesMock).onNativeFreAccepted(mNativeCoBrowseViews);
         assertFalse(provider.mShowNativeFre);
+        assertTrue(glicContent.isNativeFreShowingForTesting());
+
+        ShadowLooper.idleMainLooper(CROSSFADE_ADVANCE_MS, TimeUnit.MILLISECONDS);
         assertFalse(glicContent.isNativeFreShowingForTesting());
     }
 

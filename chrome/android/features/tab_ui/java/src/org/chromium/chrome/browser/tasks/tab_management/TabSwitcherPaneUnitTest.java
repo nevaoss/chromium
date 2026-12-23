@@ -15,6 +15,7 @@ import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
@@ -43,6 +44,7 @@ import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatcher;
 import org.mockito.Captor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
@@ -110,6 +112,7 @@ import org.chromium.components.sensitive_content.SensitiveContentFeatures;
 import org.chromium.components.tab_group_sync.LocalTabGroupId;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.components.user_prefs.UserPrefsJni;
 import org.chromium.ui.base.WindowAndroid;
@@ -484,17 +487,97 @@ public class TabSwitcherPaneUnitTest {
     }
 
     @Test
-    public void testPrepareForSwipeReveal() {
+    public void testLoadHintPreview_showsTabsWithoutBecomingVisible() {
+        mTabModel.setActive(true);
+
+        mTabSwitcherPane.notifyLoadHint(LoadHint.PREVIEW);
+
+        TabSwitcherPaneCoordinator coordinator = mTabSwitcherPane.getTabSwitcherPaneCoordinator();
+        assertNotNull(coordinator);
+        verify(coordinator).showPreviewTabs(mTabList);
+        verify(coordinator, never()).resetWithListOfTabs(any());
+        verify(coordinator).setInitialScrollIndexOffset();
+        verify(coordinator, never()).requestAccessibilityFocusOnCurrentTab();
+    }
+
+    @Test
+    public void testLoadHintPreview_cancelsPendingCleanup() {
         mTabSwitcherPane.notifyLoadHint(LoadHint.WARM);
         // Once the coordinator exists, a warm pane schedules a soft cleanup.
         mTabSwitcherPane.notifyLoadHint(LoadHint.WARM);
         TabSwitcherPaneCoordinator coordinator = mTabSwitcherPane.getTabSwitcherPaneCoordinator();
 
-        mTabSwitcherPane.prepareForSwipeReveal();
+        mTabSwitcherPane.notifyLoadHint(LoadHint.PREVIEW);
         RobolectricUtil.runAllBackgroundAndUiIncludingDelayed();
 
-        verify(coordinator).setInitialScrollIndexOffset();
         verify(coordinator, never()).softCleanup();
+    }
+
+    @Test
+    public void testLoadHintPreview_tabStateNotInitialized_recordsNoTiming() {
+        when(mTabModel.isTabStateInitialized()).thenReturn(false);
+        mTabSwitcherPane.notifyLoadHint(LoadHint.PREVIEW);
+        TabSwitcherPaneCoordinator coordinator = mTabSwitcherPane.getTabSwitcherPaneCoordinator();
+        var watcher =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords(
+                                "Android.GridTabSwitcher.TimeToTabStateInitializedFromShown")
+                        .build();
+
+        when(mTabModel.isTabStateInitialized()).thenReturn(true);
+        mTabSwitcherPane.showAllTabs();
+
+        verify(coordinator).showPreviewTabs(mTabList);
+        watcher.assertExpected();
+    }
+
+    @Test
+    public void testLoadHintPreview_inactiveModel_showsTabs() {
+        mTabModel.setActive(false);
+
+        mTabSwitcherPane.notifyLoadHint(LoadHint.PREVIEW);
+
+        verify(mTabSwitcherPane.getTabSwitcherPaneCoordinator()).showPreviewTabs(mTabList);
+    }
+
+    @Test
+    public void testLoadHintPreviewThenWarm_stopsTrackingBeforeCleanup() {
+        mTabSwitcherPane.notifyLoadHint(LoadHint.PREVIEW);
+        TabSwitcherPaneCoordinator coordinator = mTabSwitcherPane.getTabSwitcherPaneCoordinator();
+
+        mTabSwitcherPane.notifyLoadHint(LoadHint.WARM);
+        RobolectricUtil.runAllBackgroundAndUiIncludingDelayed();
+
+        InOrder inOrder = inOrder(coordinator);
+        inOrder.verify(coordinator).prepareHiding();
+        inOrder.verify(coordinator).softCleanup();
+    }
+
+    @Test
+    public void testLoadHintPreviewThenHot_keepsTracking() {
+        mTabModel.setActive(true);
+        mTabSwitcherPane.notifyLoadHint(LoadHint.PREVIEW);
+        TabSwitcherPaneCoordinator coordinator = mTabSwitcherPane.getTabSwitcherPaneCoordinator();
+
+        mTabSwitcherPane.notifyLoadHint(LoadHint.HOT);
+
+        verify(coordinator, never()).prepareHiding();
+        verify(coordinator).resetWithListOfTabs(mTabList);
+        verify(coordinator).requestAccessibilityFocusOnCurrentTab();
+    }
+
+    @Test
+    public void testLoadHintPreviewThenCold_stopsTrackingBeforeCleanup() {
+        mTabSwitcherPane.notifyLoadHint(LoadHint.PREVIEW);
+        TabSwitcherPaneCoordinator coordinator = mTabSwitcherPane.getTabSwitcherPaneCoordinator();
+
+        mTabSwitcherPane.notifyLoadHint(LoadHint.COLD);
+        RobolectricUtil.runAllBackgroundAndUiIncludingDelayed();
+
+        InOrder inOrder = inOrder(coordinator);
+        inOrder.verify(coordinator).prepareHiding();
+        inOrder.verify(coordinator).softCleanup();
+        assertNull(mTabSwitcherPane.getTabSwitcherPaneCoordinator());
     }
 
     @Test
@@ -894,7 +977,7 @@ public class TabSwitcherPaneUnitTest {
         verify(mTabModel).addTabGroupObserver(mTabGroupObserverCaptor.capture());
 
         Token groupId = Token.createRandom();
-        when(mTabModel.isTabGroupHiding(groupId)).thenReturn(true);
+        when(mTabModel.isTabGroupHiding(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
         mTabSwitcherPane.setPaneHubController(mPaneHubController);
         when(mPaneHubController.getPaneButton(anyInt())).thenReturn(mAnchorView);
 
@@ -910,7 +993,7 @@ public class TabSwitcherPaneUnitTest {
         verify(mTabModel).addTabGroupObserver(mTabGroupObserverCaptor.capture());
 
         Token groupId = Token.createRandom();
-        when(mTabModel.isTabGroupHiding(groupId)).thenReturn(true);
+        when(mTabModel.isTabGroupHiding(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
         mTabSwitcherPane.setPaneHubController(mPaneHubController);
         when(mPaneHubController.getPaneButton(anyInt())).thenReturn(null);
 
@@ -926,7 +1009,7 @@ public class TabSwitcherPaneUnitTest {
         verify(mTabModel).addTabGroupObserver(mTabGroupObserverCaptor.capture());
 
         Token groupId = Token.createRandom();
-        when(mTabModel.isTabGroupHiding(groupId)).thenReturn(true);
+        when(mTabModel.isTabGroupHiding(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
         mTabSwitcherPane.setPaneHubController(null);
         when(mPaneHubController.getPaneButton(anyInt())).thenReturn(mAnchorView);
 
@@ -942,7 +1025,7 @@ public class TabSwitcherPaneUnitTest {
         verify(mTabModel).addTabGroupObserver(mTabGroupObserverCaptor.capture());
 
         Token groupId = Token.createRandom();
-        when(mTabModel.isTabGroupHiding(groupId)).thenReturn(false);
+        when(mTabModel.isTabGroupHiding(TabGroupId.fromOptionalToken(groupId))).thenReturn(false);
         mTabSwitcherPane.setPaneHubController(mPaneHubController);
         when(mPaneHubController.getPaneButton(anyInt())).thenReturn(mAnchorView);
 
@@ -958,7 +1041,7 @@ public class TabSwitcherPaneUnitTest {
         verify(mTabModel).addTabGroupObserver(mTabGroupObserverCaptor.capture());
 
         Token groupId = Token.createRandom();
-        when(mTabModel.isTabGroupHiding(groupId)).thenReturn(true);
+        when(mTabModel.isTabGroupHiding(TabGroupId.fromOptionalToken(groupId))).thenReturn(true);
         mTabSwitcherPane.setPaneHubController(mPaneHubController);
         when(mPaneHubController.getPaneButton(anyInt())).thenReturn(null);
 
@@ -1160,7 +1243,8 @@ public class TabSwitcherPaneUnitTest {
         mTabSwitcherPane.setPaneHubController(mPaneHubController);
         when(mTabSwitcherPaneCoordinator.getVisibleRange()).thenReturn(new Pair<>(0, 1));
         when(mTabSwitcherPaneCoordinator.getTabGroupIdForIndex(0)).thenReturn(mToken);
-        when(mTabGroupSyncService.getGroup(new LocalTabGroupId(mToken))).thenReturn(mSavedTabGroup);
+        when(mTabGroupSyncService.getGroup(new LocalTabGroupId(TabGroupId.fromRawToken(mToken))))
+                .thenReturn(mSavedTabGroup);
         mSavedTabGroup.creatorCacheGuid = "creatorCacheGuid";
         when(mTabGroupSyncService.isRemoteDevice("creatorCacheGuid")).thenReturn(true);
         when(mTabSwitcherPaneCoordinator.getViewByIndex(0)).thenReturn(mAnchorView);
@@ -1178,7 +1262,7 @@ public class TabSwitcherPaneUnitTest {
 
         // Case 2: token not in saved tab group.
         Token tabGroupId = new Token(3789L, 3478L);
-        LocalTabGroupId localTabGroupId = new LocalTabGroupId(tabGroupId);
+        LocalTabGroupId localTabGroupId = new LocalTabGroupId(TabGroupId.fromRawToken(tabGroupId));
         when(mTabSwitcherPaneCoordinator.getTabGroupIdForIndex(1)).thenReturn(tabGroupId);
         when(mTabGroupSyncService.getGroup(localTabGroupId)).thenReturn(null);
         observer.onTabGroupCreated(mToken);

@@ -24,11 +24,13 @@
 #import "ios/chrome/browser/intents/model/intents_donation_helper.h"
 #import "ios/chrome/browser/ntp/shared/metrics/home_metrics.h"
 #import "ios/chrome/browser/shared/coordinator/scene/state/scene_layout_state.h"
+#import "ios/chrome/browser/shared/public/commands/actor_overlay_commands.h"
 #import "ios/chrome/browser/shared/public/commands/gemini_commands.h"
 #import "ios/chrome/browser/shared/public/commands/scene_commands.h"
 #import "ios/chrome/browser/shared/public/commands/tab_grid_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/shared/ui/symbols/symbols.h"
+#import "ios/chrome/browser/shared/ui/util/disabled_buttons_tap_gesture_recognizer.h"
 #import "ios/chrome/browser/shared/ui/util/layout_constants.h"
 #import "ios/chrome/browser/shared/ui/util/layout_guide_names.h"
 #import "ios/chrome/browser/shared/ui/util/uikit_ui_util.h"
@@ -78,7 +80,10 @@ constexpr CGFloat kStackViewHorizontalMargin = 8;
 constexpr CGFloat kFiveButtonStackViewLandscapeHorizontalMargin = 4;
 // The vertical offset of the stack view in portrait.
 constexpr CGFloat kStackViewPortraitVerticalOffset = 2;
-constexpr CGFloat kFiveButtonStackViewPortraitVerticalOffset = 24;
+// Bottom inset reserved for the iOS Home Indicator (5 pt height + 8 pt bottom
+// margin) in the five-button portrait layout so icons sit equidistant from the
+// top of the App Bar and the Home Indicator.
+constexpr CGFloat kFiveButtonHomeIndicatorBottomInset = 13;
 
 // The inner padding of the buttons.
 constexpr CGFloat kButtonHorizontalPadding = 4;
@@ -167,6 +172,34 @@ UIColor* AssistantHighlightBackgroundColor() {
   return [color colorWithAlphaComponent:0.15];
 }
 
+// Returns `avatar` cropped into a circle of `kButtonImageSize` and centered on
+// a transparent canvas matching `reference_size` so its label aligns with SF
+// Symbol buttons.
+UIImage* CircularAvatarImageMatchingSize(UIImage* avatar,
+                                         CGSize reference_size) {
+  UIImage* circular_avatar = CircularImageFromImage(avatar, kButtonImageSize);
+  CGFloat circular_avatar_height = circular_avatar.size.height;
+  CGFloat circular_avatar_width = circular_avatar.size.width;
+
+  CGSize canvas_size =
+      CGSizeMake(std::max(reference_size.width, circular_avatar_height),
+                 std::max(reference_size.height, circular_avatar_height));
+  UIGraphicsImageRendererFormat* format =
+      [UIGraphicsImageRendererFormat preferredFormat];
+  format.opaque = NO;
+  UIGraphicsImageRenderer* renderer =
+      [[UIGraphicsImageRenderer alloc] initWithSize:canvas_size format:format];
+  UIImage* image =
+      [renderer imageWithActions:^(UIGraphicsImageRendererContext* context) {
+        CGFloat origin_x = (canvas_size.width - circular_avatar_width) / 2.0;
+        CGFloat origin_y = (canvas_size.height - circular_avatar_height) / 2.0;
+        [circular_avatar
+            drawInRect:CGRectMake(origin_x, origin_y, circular_avatar_width,
+                                  circular_avatar_height)];
+      }];
+  return [image imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+}
+
 }  // namespace
 
 @interface AppBarViewController () <AppBarViewDelegate,
@@ -198,6 +231,10 @@ UIColor* AssistantHighlightBackgroundColor() {
   // Whether forward/backward navigations are currently allowed.
   BOOL _canNavigateBack;
   BOOL _canNavigateForward;
+  // Whether the active tab is currently controlled by the actor.
+  BOOL _actorControlled;
+  // Tap recognizer for disabled back/forward buttons while actor-controlled.
+  DisabledButtonsTapGestureRecognizer* _disabledNavigationTapRecognizer;
   // Context menus for the App Bar buttons.
   UIMenu* _backButtonMenu;
   UIMenu* _forwardButtonMenu;
@@ -387,12 +424,9 @@ UIColor* AssistantHighlightBackgroundColor() {
     _leadingSpacer.hidden = YES;
     _trailingSpacer.hidden = YES;
     _heightConstraint.constant = [self currentAppBarHeightPortrait];
-    if (IsFiveButtonAppBarLayoutEnabled()) {
-      _stackViewBottomConstraint.constant =
-          -kFiveButtonStackViewPortraitVerticalOffset;
-    } else {
-      _stackViewBottomConstraint.constant = 0;
-    }
+    _stackViewBottomConstraint.constant =
+        IsFiveButtonAppBarLayoutEnabled() ? -kFiveButtonHomeIndicatorBottomInset
+                                          : 0;
     _stackViewLeadingConstraint.constant = kStackViewHorizontalMargin;
     _stackViewTrailingConstraint.constant = -kStackViewHorizontalMargin;
     if (IsGlassToolbarEnabled()) {
@@ -481,6 +515,7 @@ UIColor* AssistantHighlightBackgroundColor() {
     _backButton = [self createBackButton];
     _forwardButton = [self createForwardButton];
     [self updateNavigationButtons];
+    [self updateNavigationButtonsAccessibilityHints];
   }
   [self updateTabGridButtonForTabGridVisibility];
   [self updateNewTabButtonAccessibilityLabel];
@@ -513,6 +548,15 @@ UIColor* AssistantHighlightBackgroundColor() {
       _leadingSpacer, _assistantButton, _openNewTabButton, _tabGridButton,
       _trailingSpacer
     ]];
+  }
+  if (IsActorEnabled() && _backButton && _forwardButton) {
+    _disabledNavigationTapRecognizer =
+        [[DisabledButtonsTapGestureRecognizer alloc]
+            initWithTarget:self
+                    action:@selector(didTapDisabledNavigationButton)
+                   buttons:@[ _backButton, _forwardButton ]];
+    _disabledNavigationTapRecognizer.enabled = _actorControlled;
+    [_stackView addGestureRecognizer:_disabledNavigationTapRecognizer];
   }
   _stackView.translatesAutoresizingMaskIntoConstraints = NO;
   _stackView.distribution = UIStackViewDistributionFillEqually;
@@ -558,14 +602,11 @@ UIColor* AssistantHighlightBackgroundColor() {
 
   [_buttonsContainerView addSubview:_stackView];
 
-  if (IsFiveButtonAppBarLayoutEnabled()) {
-    _stackViewBottomConstraint = [_stackView.bottomAnchor
-        constraintEqualToAnchor:_buttonsContainerView.bottomAnchor
-                       constant:-kFiveButtonStackViewPortraitVerticalOffset];
-  } else {
-    _stackViewBottomConstraint = [_stackView.bottomAnchor
-        constraintEqualToAnchor:_buttonsContainerView.bottomAnchor];
-  }
+  _stackViewBottomConstraint = [_stackView.bottomAnchor
+      constraintEqualToAnchor:_buttonsContainerView.bottomAnchor
+                     constant:IsFiveButtonAppBarLayoutEnabled()
+                                  ? -kFiveButtonHomeIndicatorBottomInset
+                                  : 0];
   _stackViewLeadingConstraint = [_stackView.leadingAnchor
       constraintEqualToAnchor:_buttonsContainerView.leadingAnchor
                      constant:kStackViewHorizontalMargin];
@@ -595,7 +636,7 @@ UIColor* AssistantHighlightBackgroundColor() {
   [self registerForTraitChanges:@[ UITraitUserInterfaceStyle.class ]
                      withAction:@selector(updateForUserInterfaceStyle)];
 
-  [self.layoutGuideCenter referenceView:_stackView underName:kAppBarGuide];
+  [self.layoutGuideCenter referenceView:view underName:kAppBarGuide];
   [self updateAssistantButtonGuide];
 }
 
@@ -699,6 +740,15 @@ UIColor* AssistantHighlightBackgroundColor() {
   _canNavigateBack = canNavigateBack;
   _canNavigateForward = canNavigateForward;
   [self updateNavigationButtons];
+}
+
+- (void)setActorControlled:(BOOL)actorControlled {
+  if (_actorControlled == actorControlled) {
+    return;
+  }
+  _actorControlled = actorControlled;
+  _disabledNavigationTapRecognizer.enabled = _actorControlled;
+  [self updateNavigationButtonsAccessibilityHints];
 }
 
 - (void)setAssistantButtonState:(AppBarAssistantButtonState)state
@@ -921,8 +971,9 @@ UIColor* AssistantHighlightBackgroundColor() {
                     truncatedTitle:l10n_util::GetNSString(
                                        IDS_IOS_LENS_PRODUCT_NAME_TRUNCATED)];
     case AppBarAssistantButtonState::kAccount:
-      return _signedIn ? l10n_util::GetNSString(IDS_IOS_APP_BAR_ACCOUNT)
-                       : l10n_util::GetNSString(IDS_IOS_APP_BAR_SIGN_IN);
+      return (_signedIn || _incognito)
+                 ? l10n_util::GetNSString(IDS_IOS_APP_BAR_ACCOUNT)
+                 : l10n_util::GetNSString(IDS_IOS_APP_BAR_SIGN_IN);
   }
 }
 
@@ -1003,8 +1054,7 @@ UIColor* AssistantHighlightBackgroundColor() {
   // The avatar of the signed-in identity replaces the generic Account symbol.
   if (_assistantButtonState == AppBarAssistantButtonState::kAccount &&
       _assistantButtonAvatar) {
-    image = [CircularImageFromImage(_assistantButtonAvatar, kButtonImageSize)
-        imageWithRenderingMode:UIImageRenderingModeAlwaysOriginal];
+    image = CircularAvatarImageMatchingSize(_assistantButtonAvatar, image.size);
   }
 
   UIButtonConfiguration* configuration = _assistantButton.configuration;
@@ -1094,7 +1144,14 @@ UIColor* AssistantHighlightBackgroundColor() {
   CGFloat topInset = kButtonVerticalPadding;
   CGFloat bottomInset = kButtonVerticalPadding;
   if (portrait) {
-    if ([self shouldHideButtonLabels]) {
+    if (IsFiveButtonAppBarLayoutEnabled()) {
+      // Keep vertical insets symmetric at zero because bottom clearance is
+      // reserved on `_stackViewBottomConstraint`; asymmetric insets or the
+      // 3-button fullscreen formula cause UIKit to clamp
+      // `SymbolPlusCircleFill` downward relative to the other four icons.
+      topInset = 0;
+      bottomInset = 0;
+    } else if ([self shouldHideButtonLabels]) {
       topInset = (kAppBarHeightFullscreen - kButtonImageSize) / 2.0;
       bottomInset = topInset;
     } else {
@@ -1170,8 +1227,20 @@ UIColor* AssistantHighlightBackgroundColor() {
     button.alpha = activeAlpha;
   }
 
-  config.baseForegroundColor =
+  UIColor* foregroundColor =
       [ButtonsForegroundColor() colorWithAlphaComponent:activeAlpha];
+  config.baseForegroundColor = foregroundColor;
+  if (IsFiveButtonAppBarLayoutEnabled() && !IsLightAppBarEnabled() &&
+      (button == _backButton || button == _forwardButton)) {
+    // `plainButtonConfiguration` ignores `baseForegroundColor` when disabled
+    // and substitutes `tertiaryLabelColor` for the button's trait collection,
+    // which renders dark-on-dark when the device is in Light Mode and
+    // `kLightAppBar` is off. Applying `foregroundColor` via
+    // `imageColorTransformer` preserves the intended 50% dimmed symbol color.
+    config.imageColorTransformer = ^UIColor*(UIColor*) {
+      return foregroundColor;
+    };
+  }
 
   [self updateVerticalInsetsForButtonConfiguration:config];
 
@@ -1265,10 +1334,6 @@ UIColor* AssistantHighlightBackgroundColor() {
   UIButton* button = [self buttonWithTitle:nil image:AppBarSymbol(SymbolBack)];
   button.accessibilityIdentifier = kAppBarBackButtonIdentifier;
   button.accessibilityLabel = l10n_util::GetNSString(IDS_ACCNAME_BACK);
-  button.accessibilityHint =
-      IsAppBarDisableLongPressEnabled()
-          ? nil
-          : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_BACK);
   [button addTarget:self
                 action:@selector(didTapBackButton)
       forControlEvents:UIControlEventTouchUpInside];
@@ -1286,10 +1351,6 @@ UIColor* AssistantHighlightBackgroundColor() {
                                      image:AppBarSymbol(SymbolForward)];
   button.accessibilityIdentifier = kAppBarForwardButtonIdentifier;
   button.accessibilityLabel = l10n_util::GetNSString(IDS_ACCNAME_FORWARD);
-  button.accessibilityHint =
-      IsAppBarDisableLongPressEnabled()
-          ? nil
-          : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_FORWARD);
   [button addTarget:self
                 action:@selector(didTapForwardButton)
       forControlEvents:UIControlEventTouchUpInside];
@@ -1389,8 +1450,9 @@ UIColor* AssistantHighlightBackgroundColor() {
       label = l10n_util::GetNSString(IDS_IOS_LENS_PRODUCT_NAME);
       break;
     case AppBarAssistantButtonState::kAccount:
-      label = _signedIn ? l10n_util::GetNSString(IDS_IOS_APP_BAR_ACCOUNT)
-                        : l10n_util::GetNSString(IDS_IOS_APP_BAR_SIGN_IN);
+      label = (_signedIn || _incognito)
+                  ? l10n_util::GetNSString(IDS_IOS_APP_BAR_ACCOUNT)
+                  : l10n_util::GetNSString(IDS_IOS_APP_BAR_SIGN_IN);
       break;
   }
   _assistantButton.accessibilityLabel = label;
@@ -1425,6 +1487,31 @@ UIColor* AssistantHighlightBackgroundColor() {
       (_isTabGridVisible || IsAppBarDisableLongPressEnabled())
           ? nil
           : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_NEW_TAB);
+}
+
+// Updates the VoiceOver accessibility hints for the back and forward buttons
+// based on `_actorControlled`.
+- (void)updateNavigationButtonsAccessibilityHints {
+  // Navigation buttons are only created in `-viewDidLoad` when the five-button
+  // App Bar layout is enabled.
+  if (!_backButton && !_forwardButton) {
+    return;
+  }
+  if (_actorControlled) {
+    NSString* actorHint = l10n_util::GetNSString(
+        IDS_IOS_ACTOR_OVERLAY_INTERACTION_LIMITED_SNACKBAR);
+    _backButton.accessibilityHint = actorHint;
+    _forwardButton.accessibilityHint = actorHint;
+    return;
+  }
+  _backButton.accessibilityHint =
+      IsAppBarDisableLongPressEnabled()
+          ? nil
+          : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_BACK);
+  _forwardButton.accessibilityHint =
+      IsAppBarDisableLongPressEnabled()
+          ? nil
+          : l10n_util::GetNSString(IDS_IOS_TOOLBAR_ACCESSIBILITY_HINT_FORWARD);
 }
 
 // Returns whether the App Bar can currently be seen by the user, i.e. it has a
@@ -1592,6 +1679,14 @@ UIColor* AssistantHighlightBackgroundColor() {
   }
   base::RecordAction(base::UserMetricsAction("MobileToolbarForward"));
   [self.mutator navigateForward];
+}
+
+// Called when a disabled back or forward navigation button is tapped.
+- (void)didTapDisabledNavigationButton {
+  if (!_actorControlled) {
+    return;
+  }
+  [self.actorOverlayHandler showActorInteractionLimitedSnackbar];
 }
 
 // Called when the Assistant button is tapped.

@@ -387,8 +387,14 @@ HeapVector<HighlightLayer> HighlightOverlay::ComputeLayers(
     unsigned max_custom_layers =
         std::numeric_limits<uint16_t>::max() -
         static_cast<unsigned>(HighlightLayerType::kSelection);
-    const HashSet<AtomicString>& active_highlights =
-        registry->GetActiveHighlights(*text_node);
+    // Editing can move markers before highlight validation rebuilds the
+    // per-node registry. Use the markers being painted to keep layers and
+    // edges consistent even during synchronous SVG resource painting.
+    HashSet<AtomicString> active_highlights;
+    for (const auto& marker : custom) {
+      active_highlights.insert(
+          To<CustomHighlightMarker>(*marker).GetHighlightName());
+    }
     auto highlight_iter = active_highlights.begin();
     unsigned layer_count = 0;
     while (highlight_iter != active_highlights.end() &&
@@ -406,8 +412,7 @@ HeapVector<HighlightLayer> HighlightOverlay::ComputeLayers(
     layers.emplace_back(HighlightLayerType::kSpelling);
   if (!target.empty())
     layers.emplace_back(HighlightLayerType::kTargetText);
-  if (!search.empty() &&
-      RuntimeEnabledFeatures::SearchTextHighlightPseudoEnabled()) {
+  if (!search.empty()) {
     layers.emplace_back(HighlightLayerType::kSearchText);
     layers.emplace_back(HighlightLayerType::kSearchTextActiveMatch);
   }
@@ -591,8 +596,7 @@ Vector<HighlightEdge> HighlightOverlay::ComputeEdges(
                             HighlightEdgeType::kEnd);
       }
     }
-    if (!search.empty() &&
-        RuntimeEnabledFeatures::SearchTextHighlightPseudoEnabled()) {
+    if (!search.empty()) {
       mapping_context.Reset();
       uint16_t layer_index_not_current =
           HighlightLayerIndex(layers, HighlightLayerType::kSearchText);

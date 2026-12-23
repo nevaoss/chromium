@@ -177,9 +177,13 @@ class HistorySyncOptinHelper {
     // after the history sync optin screen (e.g. opening of the browser in the
     // profile picker flow).
     virtual void FinishFlowWithoutHistorySyncOptin() = 0;
-    // Displays the sign in celebration screen.
-    virtual void ShowSignInCelebration(
-        base::OnceClosure celebration_finished) = 0;
+    // Called only once the account is known to be unmanaged. Displays the sign
+    // in celebration screen if this flow has one, and runs
+    // `celebration_finished` once complete (or immediately if no celebration is
+    // shown). The default implementation shows nothing and runs
+    // `celebration_finished` immediately.
+    virtual void MaybeShowSignInCelebration(
+        base::OnceClosure celebration_finished);
   };
 
   static std::unique_ptr<HistorySyncOptinHelper> Create(
@@ -250,8 +254,6 @@ class HistorySyncOptinHelper {
       HistorySyncSkipReason skip_reason);
 
   void AwaitSyncStartupAndShowHistorySyncScreen();
-
-  void MaybeShowSignInCelebration(signin::Tribool maybe_managed_account);
 
   // Accessors.
   Profile* profile() { return profile_.get(); }

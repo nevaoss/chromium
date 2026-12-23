@@ -47,7 +47,6 @@ export class ComposeboxFileThumbnailElement extends CrLitElement {
         type: Boolean,
         reflect: true,
       },
-      tabFaviconChipsToCoinsEnabled_: {type: Boolean},
     };
   }
 
@@ -74,7 +73,7 @@ export class ComposeboxFileThumbnailElement extends CrLitElement {
   private lensSendRawFileMediaTypesEnabled_: boolean =
       loadTimeData.getBoolean('lensSendRawFileMediaTypesEnabled');
 
-  protected accessor tabFaviconChipsToCoinsEnabled_: boolean =
+  protected readonly tabFaviconChipsToCoinsEnabled_: boolean =
       loadTimeData.getBoolean('tabFaviconChipsToCoinsEnabled');
 
   protected accessor isAndroid_: boolean =
@@ -87,14 +86,14 @@ export class ComposeboxFileThumbnailElement extends CrLitElement {
         this.file.type === 'pdf' || this.file.type === 'application/pdf';
   }
 
-  protected isVideo_(): boolean {
+  private isVideo_(): boolean {
     return Boolean(
         this.file?.type &&
         (this.file.type.startsWith('video/') ||
          this.file.type.includes('video')));
   }
 
-  protected isImage_(): boolean {
+  private isImage_(): boolean {
     return Boolean(
         this.file?.type &&
         (this.file.type.startsWith('image/') ||
@@ -120,7 +119,7 @@ export class ComposeboxFileThumbnailElement extends CrLitElement {
     if (this.file && isHeifImage(this.file)) {
       return Boolean(this.file.thumbnailUrl);
     }
-    return this.isImage_() ||
+    return Boolean(this.isImage_() && this.file?.objectUrl) ||
         Boolean(this.file?.dataUrl || this.file?.thumbnailUrl) ||
         Boolean(this.isSupportedVideo_() && this.file?.objectUrl);
   }

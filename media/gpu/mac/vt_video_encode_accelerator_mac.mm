@@ -23,6 +23,7 @@
 #include "base/logging.h"
 #include "base/mac/mac_util.h"
 #include "base/memory/ref_counted_delete_on_sequence.h"
+#include "base/memory/safety_checks.h"
 #include "base/memory/shared_memory_mapping.h"
 #include "base/memory/unsafe_shared_memory_region.h"
 #include "base/no_destructor.h"
@@ -538,6 +539,12 @@ CreateCompressionSession(
   // are guaranteed that the output callback will not execute again.
   video_toolbox::ScopedVTCompressionSessionRef session;
   auto create_session = [&] {
+    // On Apple Silicon, the first low-latency VTCompressionSessionCreate call
+    // triggers synchronous code-signing verification of Google Chrome Framework
+    // inside Security.framework, which performs tens of thousands of
+    // valloc/free iterations in a single task and can exhaust PartitionAlloc's
+    // pool when Scheduler-Loop Quarantine is enabled (crbug.com/584749151).
+    base::ScopedSafetyChecksExclusion excluded;
     return VTCompressionSessionCreate(
         kCFAllocatorDefault, input_size.width(), input_size.height(),
         VideoCodecToCMVideoCodec(VideoCodecProfileToVideoCodec(profile)),
@@ -2057,16 +2064,18 @@ bool VTVideoEncodeAccelerator::CanEncodeOpaqueSharedImage(
           kVTVideoEncodeAcceleratorOpaqueSharedImageEncode)) {
     return false;
   }
-  // SharedImages must have SCANOUT (e.g. WebGL, WebGPU) or
-  // MACOS_VIDEO_TOOLBOX (e.g. canvas, camera capture, video decoders) usage so
-  // that they are IOSurface-backed and ProduceVideo succeeds on the GPU thread.
+  // SharedImages must have SCANOUT (e.g. WebGL, WebGPU), VIDEO_DECODE (video
+  // decoders) or VIDEO_ENCODE_ACCELERATOR (e.g. canvas, camera capture) usage
+  // so that they are IOSurface-backed and ProduceVideo succeeds on the GPU
+  // thread.
   //
   // Note: For CPU memory sessions (such as I420),
   // `gpu_supported_pixel_formats_` is left empty in `Initialize()`, ensuring
   // this always returns false.
   return frame.shared_image()->usage().HasAny(
              gpu::SHARED_IMAGE_USAGE_SCANOUT |
-             gpu::SHARED_IMAGE_USAGE_MACOS_VIDEO_TOOLBOX) &&
+             gpu::SHARED_IMAGE_USAGE_VIDEO_DECODE |
+             gpu::SHARED_IMAGE_USAGE_VIDEO_ENCODE_ACCELERATOR) &&
          std::ranges::contains(gpu_supported_pixel_formats_, frame.format());
 }
 

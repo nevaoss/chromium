@@ -6,6 +6,7 @@
 #define CHROME_BROWSER_UI_VIEWS_TABS_COMMON_TAB_STRIP_COLLECTION_CONTROLLER_H_
 
 #include <optional>
+#include <string_view>
 
 #include "base/auto_reset.h"
 #include "base/callback_list.h"
@@ -25,6 +26,7 @@
 class BrowserAnimationController;
 class BrowserFrameView;
 class BrowserView;
+class BrowserWindowInterface;
 class ExpandOnHoverLock;
 class HorizontalTabClosingHelper;
 class RootTabCollectionNode;
@@ -47,7 +49,9 @@ class View;
 
 // TabStripCollectionController provides APIs for the views to integrate with
 // rest of the browser.
-class TabStripCollectionController : public TabContextMenuController::Delegate {
+class TabStripCollectionController
+    : public TabContextMenuController::Delegate,
+      public TabCollectionAnimatingLayoutManager::Controller {
  public:
   TabStripCollectionController(TabStripModel* model,
                                BrowserView* browser_view,
@@ -120,6 +124,7 @@ class TabStripCollectionController : public TabContextMenuController::Delegate {
   }
 
   BrowserView* GetBrowserView() const { return browser_view_; }
+  BrowserWindowInterface* GetBrowserWindowInterface() const;
   BrowserFrameView* GetBrowserFrameView() const;
   BrowserAnimationController* GetBrowserAnimationController() const;
   bool IsGlassFrame() const { return is_glass_frame_; }
@@ -161,8 +166,9 @@ class TabStripCollectionController : public TabContextMenuController::Delegate {
 
   // Updates the browser theme when focus mode is active for a tab group.
   // Only updates themes for permanent tab groups; non-group focus mode does not
-  // theme the browser. Triggered when tab group focus changes or when the color
-  // of the currently focused tab group changes.
+  // theme the browser. Triggered when tab group focus changes, when the color
+  // of the currently focused tab group changes, or when the focused ephemeral
+  // group is promoted to a permanent one.
   void UpdateFocusModeTheme(std::optional<tab_groups::TabGroupId> group_id);
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -171,7 +177,11 @@ class TabStripCollectionController : public TabContextMenuController::Delegate {
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
   [[nodiscard]] base::AutoReset<bool> ScopedAnimateLayout();
-  bool ShouldAnimateLayout() const;
+
+  // TabCollectionAnimatingLayoutManager::Controller:
+  bool IsDragging() const override;
+  bool IsViewDragging(const views::View& child_view) const override;
+  bool ShouldAnimateLayout() const override;
 
  private:
   // TabContextMenuController::Delegate:
@@ -208,6 +218,8 @@ class TabStripCollectionController : public TabContextMenuController::Delegate {
   void OnFocusAnimationUpdated(const BrowserAnimationController* controller,
                                BrowserAnimationUpdate status);
   void EndFocusTransition();
+
+  std::string_view GetFocusAnimationHistogramGroupPrefix() const;
 
   std::unique_ptr<TabContextMenuController> context_menu_controller_;
   std::unique_ptr<ExpandOnHoverLock> expand_on_hover_lock_;

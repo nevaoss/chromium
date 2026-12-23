@@ -7,21 +7,31 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
+#include "base/strings/string_number_conversions.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
+#include "chrome/browser/enterprise/connectors/reporting/download_extension_actor_data.h"
+#include "chrome/browser/enterprise/connectors/reporting/extension_actor_attribution_metrics.h"
 #include "chrome/browser/policy/dm_token_utils.h"
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"
 #include "chrome/test/base/testing_profile.h"
+#include "components/download/public/common/download_source.h"
+#include "components/download/public/common/mock_download_item.h"
 #include "components/enterprise/connectors/core/connectors_prefs.h"
 #include "components/enterprise/connectors/core/features.h"
 #include "components/enterprise/connectors/core/reporting_constants.h"
 #include "components/enterprise/connectors/core/reporting_test_utils.h"
 #include "components/policy/core/common/policy_types.h"
 #include "components/prefs/pref_service.h"
+#include "content/public/browser/download_item_utils.h"
 #include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/referrer.h"
 #include "content/public/test/mock_navigation_handle.h"
+#include "extensions/common/constants.h"
+#include "extensions/common/extension.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/common/input/web_gesture_event.h"
@@ -37,6 +47,21 @@ namespace {
 
 using ::testing::NiceMock;
 using ::testing::Return;
+using ::testing::ReturnRef;
+
+// A download item whose URL chain and download source can be set.
+// `content::FakeDownloadItem` cannot set the download source.
+class TestDownloadItem : public NiceMock<download::MockDownloadItem> {
+ public:
+  TestDownloadItem(std::vector<GURL> url_chain, download::DownloadSource source)
+      : url_chain_(std::move(url_chain)) {
+    ON_CALL(*this, GetUrlChain()).WillByDefault(ReturnRef(url_chain_));
+    ON_CALL(*this, GetDownloadSource()).WillByDefault(Return(source));
+  }
+
+ private:
+  std::vector<GURL> url_chain_;
+};
 
 class ExtensionActorTrackerTest : public ChromeRenderViewHostTestHarness {
  public:
@@ -58,11 +83,25 @@ class ExtensionActorTrackerTest : public ChromeRenderViewHostTestHarness {
     return ExtensionActorTracker::FromWebContents(web_contents());
   }
 
+  // Creates the item of a download that `web_contents()` started, and tags it.
+  std::unique_ptr<TestDownloadItem> CreateTaggedDownload(
+      std::vector<GURL> url_chain,
+      download::DownloadSource source =
+          download::DownloadSource::FROM_RENDERER) {
+    auto download =
+        std::make_unique<TestDownloadItem>(std::move(url_chain), source);
+    content::DownloadItemUtils::AttachInfoForTesting(download.get(), profile(),
+                                                     web_contents());
+    ExtensionActorTracker::TagDownload(download.get());
+    return download;
+  }
+
  protected:
   base::test::ScopedFeatureList scoped_feature_list_;
 };
 
 TEST_F(ExtensionActorTrackerTest, SetAndClearActiveActorLifecycle) {
+  base::HistogramTester histogram_tester;
   EXPECT_EQ(std::nullopt,
             ExtensionActorTracker::GetActiveActor(web_contents()));
 
@@ -99,13 +138,65 @@ TEST_F(ExtensionActorTrackerTest, SetAndClearActiveActorLifecycle) {
   EXPECT_EQ("extension_beta",
             ExtensionActorTracker::GetActiveActor(web_contents()));
 
+  // Replacing the actor is not a clear.
+  histogram_tester.ExpectTotalCount(kExtensionActorTrackerClearedHistogram, 0);
+
   ExtensionActorTracker::ClearActiveActor(web_contents());
+  EXPECT_EQ(std::nullopt,
+            ExtensionActorTracker::GetActiveActor(web_contents()));
+  histogram_tester.ExpectUniqueSample(kExtensionActorTrackerClearedHistogram,
+                                      ExtensionActorClearReason::kExplicit, 1);
+
+  // Clearing an already-cleared tab records nothing.
+  ExtensionActorTracker::ClearActiveActor(web_contents());
+  histogram_tester.ExpectTotalCount(kExtensionActorTrackerClearedHistogram, 1);
+}
+
+TEST_F(ExtensionActorTrackerTest, ScriptInjectionSetsActor) {
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "scripting.executeScript");
+  EXPECT_EQ("extension_alpha",
+            ExtensionActorTracker::GetActiveActor(web_contents()));
+}
+
+// The built-in PDF Viewer navigates the links a user clicks in a PDF, so
+// neither its commands nor its navigations make it the actor.
+TEST_F(ExtensionActorTrackerTest, PdfViewerIsNotAnActor) {
+  ExtensionActorTracker::SetActiveActor(
+      web_contents(), extension_misc::kPdfExtensionId, "tabs.update");
+  EXPECT_EQ(std::nullopt,
+            ExtensionActorTracker::GetActiveActor(web_contents()));
+
+  // `chrome.tabs.update()` makes the calling extension the initiator of the
+  // navigation.
+  NiceMock<content::MockNavigationHandle> pdf_link_nav(web_contents());
+  pdf_link_nav.set_url(GURL("https://example.com/target"));
+  pdf_link_nav.set_has_committed(true);
+  pdf_link_nav.set_is_in_primary_main_frame(true);
+  pdf_link_nav.set_initiator_origin(
+      extensions::Extension::CreateOriginFromExtensionId(
+          extension_misc::kPdfExtensionId));
+  tracker()->DidFinishNavigation(&pdf_link_nav);
+  EXPECT_EQ(std::nullopt,
+            ExtensionActorTracker::GetActiveActor(web_contents()));
+
+  // The PDF Viewer does not replace another extension's actor, and its
+  // navigation clears that actor like any navigation not started by an
+  // extension.
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "Runtime.evaluate");
+  ExtensionActorTracker::SetActiveActor(
+      web_contents(), extension_misc::kPdfExtensionId, "tabs.update");
+  EXPECT_EQ("extension_alpha",
+            ExtensionActorTracker::GetActiveActor(web_contents()));
+  tracker()->DidFinishNavigation(&pdf_link_nav);
   EXPECT_EQ(std::nullopt,
             ExtensionActorTracker::GetActiveActor(web_contents()));
 }
 
 TEST_F(ExtensionActorTrackerTest,
        UserInteractionClearsActorUnlessDebuggerOrScroll) {
+  base::HistogramTester histogram_tester;
   ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
                                         "Runtime.evaluate");
 
@@ -121,15 +212,24 @@ TEST_F(ExtensionActorTrackerTest,
   tracker()->DidGetUserInteraction(scroll_event);
   EXPECT_EQ("extension_alpha",
             ExtensionActorTracker::GetActiveActor(web_contents()));
+  histogram_tester.ExpectTotalCount(kExtensionActorTrackerClearedHistogram, 0);
 
   blink::WebMouseEvent mouse_down_event;
   mouse_down_event.SetType(blink::WebInputEvent::Type::kMouseDown);
   tracker()->DidGetUserInteraction(mouse_down_event);
   EXPECT_EQ(std::nullopt,
             ExtensionActorTracker::GetActiveActor(web_contents()));
+  histogram_tester.ExpectUniqueSample(
+      kExtensionActorTrackerClearedHistogram,
+      ExtensionActorClearReason::kUserInteraction, 1);
+
+  // Further interactions without an actor record nothing.
+  tracker()->DidGetUserInteraction(mouse_down_event);
+  histogram_tester.ExpectTotalCount(kExtensionActorTrackerClearedHistogram, 1);
 }
 
 TEST_F(ExtensionActorTrackerTest, DidFinishNavigationClearsCrossDocumentOnly) {
+  base::HistogramTester histogram_tester;
   ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
                                         "Runtime.evaluate");
 
@@ -140,6 +240,7 @@ TEST_F(ExtensionActorTrackerTest, DidFinishNavigationClearsCrossDocumentOnly) {
   tracker()->DidFinishNavigation(&same_doc_nav);
   EXPECT_EQ("extension_alpha",
             ExtensionActorTracker::GetActiveActor(web_contents()));
+  histogram_tester.ExpectTotalCount(kExtensionActorTrackerClearedHistogram, 0);
 
   NiceMock<content::MockNavigationHandle> cross_doc_nav(web_contents());
   cross_doc_nav.set_has_committed(true);
@@ -148,6 +249,13 @@ TEST_F(ExtensionActorTrackerTest, DidFinishNavigationClearsCrossDocumentOnly) {
   tracker()->DidFinishNavigation(&cross_doc_nav);
   EXPECT_EQ(std::nullopt,
             ExtensionActorTracker::GetActiveActor(web_contents()));
+  histogram_tester.ExpectUniqueSample(
+      kExtensionActorTrackerClearedHistogram,
+      ExtensionActorClearReason::kNonExtensionNavigation, 1);
+
+  // A second non-extension navigation without an actor records nothing.
+  tracker()->DidFinishNavigation(&cross_doc_nav);
+  histogram_tester.ExpectTotalCount(kExtensionActorTrackerClearedHistogram, 1);
 }
 
 TEST_F(ExtensionActorTrackerTest, BrowserInitiatedNavigationClearsActor) {
@@ -160,6 +268,7 @@ TEST_F(ExtensionActorTrackerTest, BrowserInitiatedNavigationClearsActor) {
         ui::PageTransitionFromInt(ui::PAGE_TRANSITION_LINK |
                                   ui::PAGE_TRANSITION_FORWARD_BACK)}) {
     SCOPED_TRACE(transition);
+    base::HistogramTester histogram_tester;
     ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
                                           "Runtime.evaluate");
 
@@ -170,6 +279,14 @@ TEST_F(ExtensionActorTrackerTest, BrowserInitiatedNavigationClearsActor) {
     tracker()->DidStartNavigation(&user_nav);
     EXPECT_EQ(std::nullopt,
               ExtensionActorTracker::GetActiveActor(web_contents()));
+    histogram_tester.ExpectUniqueSample(
+        kExtensionActorTrackerClearedHistogram,
+        ExtensionActorClearReason::kBrowserInitiatedNavigation, 1);
+
+    // A second browser-initiated navigation with no actor records nothing.
+    tracker()->DidStartNavigation(&user_nav);
+    histogram_tester.ExpectTotalCount(kExtensionActorTrackerClearedHistogram,
+                                      1);
   }
 }
 
@@ -288,6 +405,33 @@ TEST_F(ExtensionActorTrackerTest, FailedExtensionNavigationDoesNotKeepActor) {
   tracker()->DidFinishNavigation(&typed_nav);
   EXPECT_EQ(std::nullopt,
             ExtensionActorTracker::GetActiveActor(web_contents()));
+}
+
+TEST_F(ExtensionActorTrackerTest,
+       UserReloadOfExtensionNavigationDoesNotRestoreActor) {
+  // The reload after an interstitial bypass, the Reload button and Back keep
+  // the extension as the initiator of the original navigation.
+  for (ui::PageTransition transition :
+       {ui::PAGE_TRANSITION_RELOAD,
+        ui::PageTransitionFromInt(ui::PAGE_TRANSITION_LINK |
+                                  ui::PAGE_TRANSITION_FORWARD_BACK)}) {
+    SCOPED_TRACE(transition);
+    ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                          "tabs.update");
+
+    NiceMock<content::MockNavigationHandle> user_nav(web_contents());
+    user_nav.set_url(GURL("https://example.com/target"));
+    user_nav.set_is_in_primary_main_frame(true);
+    user_nav.set_is_renderer_initiated(false);
+    user_nav.set_page_transition(transition);
+    user_nav.set_initiator_origin(
+        url::Origin::Create(GURL("chrome-extension://extension_alpha")));
+    tracker()->DidStartNavigation(&user_nav);
+    user_nav.set_has_committed(true);
+    tracker()->DidFinishNavigation(&user_nav);
+    EXPECT_EQ(std::nullopt,
+              ExtensionActorTracker::GetActiveActor(web_contents()));
+  }
 }
 
 TEST_F(ExtensionActorTrackerTest,
@@ -412,6 +556,199 @@ TEST_F(ExtensionActorTrackerTest,
 
   EXPECT_EQ("extension_alpha",
             ExtensionActorTracker::GetActiveActor(child_wc.get()));
+}
+
+// A download keeps the actor that the tab had when it started, whatever
+// happens to the tab's actor before the `DownloadItem` is created.
+TEST_F(ExtensionActorTrackerTest, DownloadIsTaggedWithActorAtStart) {
+  const GURL url("https://example.com/file.zip");
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "Runtime.evaluate");
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), url,
+                                               /*content_initiated=*/true);
+
+  // The user takes over, then another extension acts on the tab.
+  ExtensionActorTracker::ClearActiveActor(web_contents());
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_beta",
+                                        "Runtime.evaluate");
+
+  std::unique_ptr<TestDownloadItem> download = CreateTaggedDownload({url});
+  EXPECT_EQ("extension_alpha", DownloadExtensionActorData::Get(download.get()));
+
+  // The saved actor is used for one download only.
+  std::unique_ptr<TestDownloadItem> next_download = CreateTaggedDownload({url});
+  EXPECT_EQ(std::nullopt, DownloadExtensionActorData::Get(next_download.get()));
+}
+
+// A download that started without an actor is not tagged with an extension
+// that acts on the tab later, or that an earlier download of the same URL
+// left behind.
+TEST_F(ExtensionActorTrackerTest, DownloadStartedWithoutActorIsNotTagged) {
+  const GURL url("https://example.com/file.zip");
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), url,
+                                               /*content_initiated=*/true);
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "Runtime.evaluate");
+  std::unique_ptr<TestDownloadItem> download = CreateTaggedDownload({url});
+  EXPECT_EQ(std::nullopt, DownloadExtensionActorData::Get(download.get()));
+
+  // This download never gets a `DownloadItem`, e.g. because it is not allowed.
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), url,
+                                               /*content_initiated=*/true);
+  // The user then starts a download of the same URL.
+  ExtensionActorTracker::ClearActiveActor(web_contents());
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), url,
+                                               /*content_initiated=*/true);
+  std::unique_ptr<TestDownloadItem> user_download = CreateTaggedDownload({url});
+  EXPECT_EQ(std::nullopt, DownloadExtensionActorData::Get(user_download.get()));
+}
+
+// A renderer-initiated download is checked before its redirects, so its actor
+// is saved under the first URL of the item's URL chain. A navigation is
+// checked after them, so its actor is saved under the last one.
+TEST_F(ExtensionActorTrackerTest, RedirectedDownloadIsTagged) {
+  const GURL requested_url("https://example.com/download");
+  const GURL final_url("https://cdn.example.com/file.zip");
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "Runtime.evaluate");
+
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), requested_url,
+                                               /*content_initiated=*/true);
+  std::unique_ptr<TestDownloadItem> download = CreateTaggedDownload(
+      {requested_url, final_url}, download::DownloadSource::FROM_RENDERER);
+  EXPECT_EQ("extension_alpha", DownloadExtensionActorData::Get(download.get()));
+
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), final_url,
+                                               /*content_initiated=*/false);
+  std::unique_ptr<TestDownloadItem> navigation = CreateTaggedDownload(
+      {requested_url, final_url}, download::DownloadSource::NAVIGATION);
+  EXPECT_EQ("extension_alpha",
+            DownloadExtensionActorData::Get(navigation.get()));
+}
+
+// A saved actor is only used by a download that was checked with the same URL,
+// not by one that redirects to or from that URL.
+TEST_F(ExtensionActorTrackerTest, DownloadIsMatchedByCheckedUrl) {
+  const GURL requested_url("https://example.com/download");
+  const GURL final_url("https://example.com/file.zip");
+
+  // A renderer-initiated download of `final_url` that an extension starts
+  // never gets a `DownloadItem`, e.g. because it is not allowed.
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "Runtime.evaluate");
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), final_url,
+                                               /*content_initiated=*/true);
+  // The user then starts one of `requested_url`, which redirects to
+  // `final_url`.
+  ExtensionActorTracker::ClearActiveActor(web_contents());
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), requested_url,
+                                               /*content_initiated=*/true);
+  std::unique_ptr<TestDownloadItem> user_download = CreateTaggedDownload(
+      {requested_url, final_url}, download::DownloadSource::FROM_RENDERER);
+  EXPECT_EQ(std::nullopt, DownloadExtensionActorData::Get(user_download.get()));
+
+  // A navigation uses what was saved for it, under its last URL, rather than
+  // what a renderer-initiated download of its first URL left behind.
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "Runtime.evaluate");
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), requested_url,
+                                               /*content_initiated=*/true);
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_beta",
+                                        "Runtime.evaluate");
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), final_url,
+                                               /*content_initiated=*/false);
+  std::unique_ptr<TestDownloadItem> navigation = CreateTaggedDownload(
+      {requested_url, final_url}, download::DownloadSource::NAVIGATION);
+  EXPECT_EQ("extension_beta",
+            DownloadExtensionActorData::Get(navigation.get()));
+}
+
+// A renderer-initiated download that redirects cross-origin restarts as a
+// navigation, which is checked again. Nothing is saved for that check: the
+// download keeps what was saved when it started.
+TEST_F(ExtensionActorTrackerTest, CrossOriginRedirectIsNotRecordedAgain) {
+  const GURL requested_url("https://example.com/download");
+  const GURL redirect_url("https://cdn.example.com/file.zip");
+
+  // The user starts the download, and an extension acts on the tab during the
+  // redirect.
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), requested_url,
+                                               /*content_initiated=*/true);
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "Runtime.evaluate");
+  ExtensionActorTracker::RecordPendingDownload(
+      web_contents(), redirect_url, /*content_initiated=*/false,
+      /*from_download_cross_origin_redirect=*/true);
+  std::unique_ptr<TestDownloadItem> user_download = CreateTaggedDownload(
+      {requested_url, redirect_url}, download::DownloadSource::NAVIGATION);
+  EXPECT_EQ(std::nullopt, DownloadExtensionActorData::Get(user_download.get()));
+
+  // The extension starts the download. Its actor is saved once.
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), requested_url,
+                                               /*content_initiated=*/true);
+  ExtensionActorTracker::RecordPendingDownload(
+      web_contents(), redirect_url, /*content_initiated=*/false,
+      /*from_download_cross_origin_redirect=*/true);
+  std::unique_ptr<TestDownloadItem> download = CreateTaggedDownload(
+      {requested_url, redirect_url}, download::DownloadSource::NAVIGATION);
+  EXPECT_EQ("extension_alpha", DownloadExtensionActorData::Get(download.get()));
+
+  // Nothing is left behind for the redirect target.
+  std::unique_ptr<TestDownloadItem> next_download = CreateTaggedDownload(
+      {redirect_url}, download::DownloadSource::NAVIGATION);
+  EXPECT_EQ(std::nullopt, DownloadExtensionActorData::Get(next_download.get()));
+
+  // The redirect can lead back to the URL that the download started with. The
+  // second check keeps what the first one saved.
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), requested_url,
+                                               /*content_initiated=*/true);
+  ExtensionActorTracker::RecordPendingDownload(
+      web_contents(), requested_url, /*content_initiated=*/false,
+      /*from_download_cross_origin_redirect=*/true);
+  std::unique_ptr<TestDownloadItem> returning_download =
+      CreateTaggedDownload({requested_url, redirect_url, requested_url},
+                           download::DownloadSource::NAVIGATION);
+  EXPECT_EQ("extension_alpha",
+            DownloadExtensionActorData::Get(returning_download.get()));
+}
+
+// The user starts a download from browser UI, e.g. with "Save link as", so it
+// does not take the actor saved for a download of the same URL.
+TEST_F(ExtensionActorTrackerTest, BrowserUiDownloadIsNotTagged) {
+  const GURL url("https://example.com/file.zip");
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "Runtime.evaluate");
+  ExtensionActorTracker::RecordPendingDownload(web_contents(), url,
+                                               /*content_initiated=*/false);
+
+  std::unique_ptr<TestDownloadItem> saved_link =
+      CreateTaggedDownload({url}, download::DownloadSource::CONTEXT_MENU);
+  EXPECT_EQ(std::nullopt, DownloadExtensionActorData::Get(saved_link.get()));
+
+  std::unique_ptr<TestDownloadItem> download =
+      CreateTaggedDownload({url}, download::DownloadSource::NAVIGATION);
+  EXPECT_EQ("extension_alpha", DownloadExtensionActorData::Get(download.get()));
+}
+
+// Downloads that never get a `DownloadItem` do not accumulate: the oldest saved
+// actors are dropped.
+TEST_F(ExtensionActorTrackerTest, PendingDownloadsAreBounded) {
+  auto url = [](size_t i) {
+    return GURL("https://example.com/file" + base::NumberToString(i));
+  };
+  ExtensionActorTracker::SetActiveActor(web_contents(), "extension_alpha",
+                                        "Runtime.evaluate");
+  for (size_t i = 0; i <= ExtensionActorTracker::kMaxPendingDownloads; ++i) {
+    ExtensionActorTracker::RecordPendingDownload(web_contents(), url(i),
+                                                 /*content_initiated=*/true);
+  }
+
+  std::unique_ptr<TestDownloadItem> oldest = CreateTaggedDownload({url(0)});
+  EXPECT_EQ(std::nullopt, DownloadExtensionActorData::Get(oldest.get()));
+  std::unique_ptr<TestDownloadItem> second_oldest =
+      CreateTaggedDownload({url(1)});
+  EXPECT_EQ("extension_alpha",
+            DownloadExtensionActorData::Get(second_oldest.get()));
 }
 
 TEST_F(ExtensionActorTrackerTest, DisabledWhenFeatureOrEnterprisePolicyOff) {

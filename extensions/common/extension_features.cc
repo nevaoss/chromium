@@ -99,7 +99,9 @@ BASE_FEATURE(kApiDesktopAndroidNativeMessaging,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kApiDesktopAndroidNativeMessagingBypassExtensionAllowlist,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
+BASE_FEATURE(kApiSidebar, base::FEATURE_DISABLED_BY_DEFAULT);
 
 ///////////////////////////////////////////////////////////////////////////////
 // Other Features
@@ -149,6 +151,9 @@ BASE_FEATURE(kExtensionDebuggerStrictPolicyRestrictions,
 BASE_FEATURE(kExtensionDownloaderPublisherProofByUpdateUrl,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
+BASE_FEATURE(kExtensionGetDynamicRulesOffThread,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE(kExtensionLocalizationGuid, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kExtensionIconVariants, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -174,6 +179,9 @@ BASE_FEATURE_PARAM(size_t,
                    "max_script_size",
                    0);
 
+BASE_FEATURE(kExtensionOpenTabSetInitiatorOrigin,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 BASE_FEATURE(kExtensionProtocolHandlers, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kExtensionTabContextMenu, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -196,6 +204,8 @@ BASE_FEATURE(kExtensionsServiceWorkerStartRetry,
 BASE_FEATURE(kExtensionsToolbarZeroState, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kForceWebRequestProxyForTest, base::FEATURE_DISABLED_BY_DEFAULT);
+
+BASE_FEATURE(kInitialWebUIWithoutExtensions, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kLaunchWindowsNativeHostsDirectly,
              base::FEATURE_DISABLED_BY_DEFAULT);
@@ -266,6 +276,9 @@ BASE_FEATURE(kExtensionBrowserNamespaceOnWebPages,
 BASE_FEATURE(kExtensionContentVerificationUsesExtensionRoot,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
+BASE_FEATURE(kExtensionContentVerificationReportsMissingManifest,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 BASE_FEATURE(kEnableShouldShowPromotion, base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kSearchEngineExplicitChoiceDialog,
@@ -276,12 +289,6 @@ BASE_FEATURE_PARAM(bool,
                    &kSearchEngineExplicitChoiceDialog,
                    "escapable",
                    false);
-
-BASE_FEATURE_PARAM(bool,
-                   kSearchEngineExplicitChoiceDialogUnlimitedShows,
-                   &kSearchEngineExplicitChoiceDialog,
-                   "unlimited_shows",
-                   true);
 
 BASE_FEATURE(kSearchEngineUnconditionalDialog,
              base::FEATURE_DISABLED_BY_DEFAULT);

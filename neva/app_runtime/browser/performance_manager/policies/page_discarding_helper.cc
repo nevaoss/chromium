@@ -177,9 +177,11 @@ void PageDiscardingHelper::DiscardMultiplePages(
     if (!discard_protected_tabs && is_protected) {
       continue;
     }
-    candidates.emplace_back(page_node, false, page_node->IsVisible(),
-                            is_protected, page_node->IsFocused(),
-                            page_node->GetLastVisibilityChangeTime());
+    auto [is_visible, last_visibility_change_time] =
+        page_node->GetVisibilityState();
+    candidates.emplace_back(page_node, false, is_visible, is_protected,
+                            page_node->IsFocused(),
+                            last_visibility_change_time);
   }
 
   // Sorts with ascending importance.
@@ -328,14 +330,17 @@ PageDiscardingHelper::CanDiscardResult PageDiscardingHelper::CanDiscard(
     return CanDiscardResult::kProtected;
   }
   // Don't discard tabs that are playing or have recently played audio.
-  if (page_node->IsAudible()) {
+  auto [is_audible, audible_change_time] = page_node->GetAudibleState();
+  if (is_audible) {
     return CanDiscardResult::kProtected;
-  } else if (page_node->GetTimeSinceLastAudibleChange().value_or(
-                 base::TimeDelta::Max()) < kTabAudioProtectionTime) {
+  } else if (audible_change_time.has_value() &&
+             (base::TimeTicks::Now() - audible_change_time.value()) <
+                 kTabAudioProtectionTime) {
     return CanDiscardResult::kProtected;
   }
 
-  if (base::TimeTicks::Now() - page_node->GetLastVisibilityChangeTime() <
+  if (base::TimeTicks::Now() -
+          page_node->GetVisibilityState().last_change_time <
       minimum_time_in_background) {
     return CanDiscardResult::kProtected;
   }

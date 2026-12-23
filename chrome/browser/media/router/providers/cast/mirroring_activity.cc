@@ -135,8 +135,7 @@ constexpr std::array kHistograms = std::to_array<HistogramStatistic>({
 std::string_view GetMirroringNamespace(const base::DictValue& message) {
   const std::string* type = message.FindString("type");
   if (type &&
-      *type == cast_util::EnumToString<cast_channel::CastMessageType,
-                                       cast_channel::CastMessageType::kRpc>()) {
+      *type == cast_util::EnumToString<cast_channel::CastMessageType::kRpc>()) {
     return mirroring::mojom::kRemotingNamespace;
   } else {
     return mirroring::mojom::kWebRtcNamespace;
@@ -809,13 +808,10 @@ void MirroringActivity::OnSessionSet(const CastSession& session) {
     return;
   }
   will_start_mirroring_timestamp_ = base::Time::Now();
-  // We use unretained here because weak pointers may be passed safely between
-  // sequences, but must always be dereferenced and invalidated on the same
-  // SequencedTaskRunner otherwise checking the pointer would be racey. See more
-  // at base/memory/weak_ptr.h.
+
   debugger_.get()->ShouldFetchMirroringStats(
-      base::BindOnce(&MirroringActivity::StartSession, base::Unretained(this),
-                     session.destination_id()));
+      base::BindOnce(&MirroringActivity::StartSession,
+                     weak_ptr_factory_.GetWeakPtr(), session.destination_id()));
 }
 void MirroringActivity::StartSession(const std::string& destination_id,
                                      bool enable_rtcp_reporting) {

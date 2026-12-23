@@ -23,6 +23,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_collection_observer.h"
 #include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere/omnibox_everywhere_context_menu_controller.h"
+#include "chrome/browser/ui/omnibox/omnibox_everywhere/omnibox_everywhere_window_drag_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service.h"
 #include "chrome/browser/ui/views/permissions/permission_prompt_observer.h"
 #include "chrome/browser/ui/webui/top_chrome/webui_contents_wrapper.h"
@@ -48,15 +49,16 @@ class Profile;
 class ScopedKeepAlive;
 class SkBitmap;
 
+namespace blink {
+class WebMouseEvent;
+}  // namespace blink
+
 namespace views {
 class UnhandledKeyboardEventHandler;
 }  // namespace views
 
 namespace omnibox_everywhere {
 
-#if defined(USE_AURA)
-class OmniboxEverywhereEventHandlerAura;
-#endif
 class OmniboxEverywhereRegionSelectOverlay;
 class OmniboxEverywhereWidgetDelegate;
 
@@ -67,6 +69,7 @@ class OmniboxEverywhereUIManager
       public WebUIContentsWrapper::Host,
       public BrowserCollectionObserver,
       public OmniboxEverywhereContextMenuController::Delegate,
+      public OmniboxEverywhereWindowDragController::Delegate,
       public PermissionPromptObserver::Observer {
  public:
   // Modal surfaces owned by the widget that keep it from being dismissed on
@@ -85,20 +88,20 @@ class OmniboxEverywhereUIManager
   DECLARE_CLASS_ELEMENT_IDENTIFIER_VALUE(kOmniboxEverywhereElementId);
 
   // Fixed popup window width:
-  //   680px (Loomnibox searchbox content width; 480px when smallLoomnibox param
+  //   680px (Loomnibox searchbox content width; 408px when smallLoomnibox param
   //          is enabled)
   // +  48px (24px left + 24px right body padding in omnibox_everywhere.html to
   //          accommodate the drop shadow without clipping).
-  // = 728px total window width (528px when smallLoomnibox is enabled).
+  // = 728px total window width (456px when smallLoomnibox is enabled).
   static constexpr int kPopupFixedWidth = 728;
-  static constexpr int kPopupSmallFixedWidth = 528;
+  static constexpr int kPopupSmallFixedWidth = 456;
   // Dynamic sizing popup window widths (32px left + 32px right body padding):
   // - Expanded: 680px (Large) or 600px (Medium) content width + 64px = 744px /
   //             664px.
-  // - Resting (persistent mode): 480px (Small) content width + 64px = 544px.
+  // - Resting (persistent mode): 408px (Small) content width + 64px = 472px.
   static constexpr int kDynamicPopupLargeFixedWidth = 744;
   static constexpr int kDynamicPopupMediumFixedWidth = 664;
-  static constexpr int kDynamicPopupSmallFixedWidth = 544;
+  static constexpr int kDynamicPopupSmallFixedWidth = 472;
   static int GetPopupFixedWidth();
   static int GetPopupExpandedFixedWidth();
   static constexpr int kDefaultRestingHeight = 152;
@@ -235,8 +238,14 @@ class OmniboxEverywhereUIManager
   void ShowRegionSelectOverlay(const SkBitmap& screenshot,
                                const RegionCaptureSource& source,
                                RegionSelectedCallback callback);
-  void OnRegionSelectOverlayClosed(RegionSelectedCallback callback,
-                                   const SkBitmap& result_bitmap);
+  using RegionSelectDisplaysParams =
+      OmniboxEverywhereService::RegionSelectDisplaysParams;
+  // Like `ShowRegionSelectOverlay()`, but takes one screenshot per display
+  // rather than one screenshot that spans the displays. `callback` must be
+  // non-null and is always invoked once (synchronously or asynchronously) with
+  // either the selected region or an empty `SkBitmap` if cancelled.
+  void ShowRegionSelectOverlayForDisplays(RegionSelectDisplaysParams params,
+                                          RegionSelectedCallback callback);
 
   // BrowserCollectionObserver:
   void OnBrowserCreated(BrowserWindowInterface* browser) override {}
@@ -252,7 +261,12 @@ class OmniboxEverywhereUIManager
   OmniboxEverywhereWidgetDelegate* widget_delegate();
   const OmniboxEverywhereWidgetDelegate* widget_delegate() const;
 
-  bool IsPointInDraggableRegion(const gfx::Point& point) const;
+  // OmniboxEverywhereWindowDragController::Delegate:
+  bool IsPointInDraggableRegion(const gfx::Point& point) const override;
+
+  // Called from the WebContents delegate before mouse events reach the
+  // renderer. Returns true if `event` should not reach the renderer.
+  bool PreHandleMouseEvent(const blink::WebMouseEvent& event);
 
 #if BUILDFLAG(IS_WIN)
   // Creates the Start Menu shortcut the Shell requires for taskbar pinning,
@@ -305,11 +319,6 @@ class OmniboxEverywhereUIManager
     return context_menu_controller_.get();
   }
   bool is_dragging_for_testing() const { return is_dragging_; }
-#if defined(USE_AURA)
-  OmniboxEverywhereEventHandlerAura* event_handler_for_testing() {
-    return event_handler_.get();
-  }
-#endif
   bool is_demoted() const { return is_demoted_; }
 
  private:
@@ -387,12 +396,18 @@ class OmniboxEverywhereUIManager
   void OnScreenshotDisclosureClosed(base::OnceClosure on_accepted,
                                     base::OnceClosure on_cancelled,
                                     views::Widget::ClosedReason reason);
+  void OnRegionSelectOverlayClosed(RegionSelectedCallback callback,
+                                   const SkBitmap& result_bitmap);
   void SetModalOpen(Modal modal, bool open);
   void UpdateModalInteractionState();
 
-#if defined(USE_AURA)
-  std::unique_ptr<OmniboxEverywhereEventHandlerAura> event_handler_;
-#endif
+  // OmniboxEverywhereWindowDragController::Delegate:
+  views::Widget* GetWindowDragWidget() override;
+  bool CanStartWindowDrag() const override;
+  bool IsWindowDragging() const override;
+  void OnWindowDragStarted() override;
+  void OnWindowDragEnded() override;
+  void ForwardMouseEventToRenderer(const blink::WebMouseEvent& event) override;
 
   // The native window hosting the Omnibox Everywhere UI.
   raw_ptr<Profile> profile_ = nullptr;
@@ -466,6 +481,8 @@ class OmniboxEverywhereUIManager
   // See DisableTaskbarPinning().
   bool taskbar_pinning_disabled_ = false;
 #endif
+
+  OmniboxEverywhereWindowDragController window_drag_controller_{*this};
 
   base::WeakPtrFactory<OmniboxEverywhereUIManager> weak_factory_{this};
 };

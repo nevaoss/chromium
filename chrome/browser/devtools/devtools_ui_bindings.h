@@ -35,6 +35,8 @@
 #include "content/public/browser/devtools_frontend_host.h"
 #include "extensions/buildflags/buildflags.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/native_theme/native_theme.h"
+#include "ui/native_theme/native_theme_observer.h"
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/themes/theme_service_observer.h"
@@ -79,6 +81,7 @@ class DevToolsUIBindings : public DevToolsEmbedderMessageDispatcher::Delegate,
                            public DevToolsAndroidBridge::DeviceCountListener,
                            public content::DevToolsAgentHostClient,
                            public TemplateURLServiceObserver,
+                           public ui::NativeThemeObserver,
 #if !BUILDFLAG(IS_ANDROID)
                            public ThemeServiceObserver,
 #endif
@@ -352,6 +355,7 @@ class DevToolsUIBindings : public DevToolsEmbedderMessageDispatcher::Delegate,
   // - `body`: The optional request payload.
   // - `queryParams`: An optional dictionary of URL query parameters. Keys are
   //   strings, and values can be either a string or an array of strings.
+  // - `headers`: An optional dictionary of HTTP request headers.
   //
   // Successful Response:
   // The callback will be invoked with a dictionary containing:
@@ -365,7 +369,8 @@ class DevToolsUIBindings : public DevToolsEmbedderMessageDispatcher::Delegate,
   //
   // Possible error scenarios:
   // 1. Service not found: `{"error": "Service not found"}`
-  // 2. Disallowed path or method: `{"error": "Disallowed path or method"}`
+  // 2. Disallowed path, method, or header:
+  //    `{"error": "Disallowed path, method, or header"}`
   // 3. Pre-request validation failed: `{"error": "Request validation
   // failed"}`
   // 4. Token fetch failure: `{"error": "Token fetch error", "detail":
@@ -409,8 +414,10 @@ class DevToolsUIBindings : public DevToolsEmbedderMessageDispatcher::Delegate,
                         const std::vector<std::string>& removed_paths) override;
 
   // DevToolsFileHelper callbacks.
-  void FileSavedAs(const std::string& url, const std::string& file_system_path);
-  void CanceledFileSaveAs(const std::string& url);
+  void FileSavedAs(const std::string& url,
+                   bool is_remote,
+                   const std::string& file_system_path);
+  void CanceledFileSaveAs(const std::string& url, bool is_remote);
   void AppendedTo(const std::string& url);
   void ConnectAutomaticFileSystemDone(DispatchCallback callback, bool success);
   void IndexingTotalWorkCalculated(int request_id,
@@ -453,7 +460,6 @@ class DevToolsUIBindings : public DevToolsEmbedderMessageDispatcher::Delegate,
       base::TimeDelta delay,
       std::variant<network::ResourceRequest, std::string>
           resource_request_or_error,
-      base::TimeTicks start_time,
       const base::Value* response);
   void OnAidaRequest(const GURL& url,
                      const std::string& response_histogram_name,
@@ -479,6 +485,9 @@ class DevToolsUIBindings : public DevToolsEmbedderMessageDispatcher::Delegate,
   // TemplateURLServiceObserver:
   void OnTemplateURLServiceChanged() override;
   void OnTemplateURLServiceShuttingDown() override;
+
+  // ui::NativeThemeObserver:
+  void OnNativeThemeUpdated(ui::NativeTheme* observed_theme) override;
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
   // extensions::ExtensionRegistryObserver:
@@ -551,6 +560,10 @@ class DevToolsUIBindings : public DevToolsEmbedderMessageDispatcher::Delegate,
   base::UnguessableToken session_id_for_logging_;
   bool is_local_frontend_ = false;
   bool has_previous_frontend_host_ = false;
+  bool pending_remote_save_dialog_ = false;
+  std::optional<int> last_sent_caret_blink_interval_ms_;
+  base::ScopedObservation<ui::NativeTheme, ui::NativeThemeObserver>
+      native_theme_observation_{this};
   base::WeakPtrFactory<DevToolsUIBindings> weak_factory_{this};
 };
 

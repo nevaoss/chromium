@@ -7,7 +7,6 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
-#include <cstdint>
 #include <cstdlib>
 #include <cstring>
 #include <iterator>
@@ -27,7 +26,6 @@
 #include "base/memory/raw_ref.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/metrics/histogram_functions.h"
-#include "base/metrics/histogram_macros.h"
 #include "base/notreached.h"
 #include "base/numerics/angle_conversions.h"
 #include "base/numerics/safe_conversions.h"
@@ -103,7 +101,6 @@
 #include "third_party/blink/renderer/platform/geometry/stroke_data.h"
 #include "third_party/blink/renderer/platform/graphics/bitmap_image.h"
 #include "third_party/blink/renderer/platform/graphics/blend_mode.h"
-#include "third_party/blink/renderer/platform/graphics/canvas_2d_resource_provider.h"
 #include "third_party/blink/renderer/platform/graphics/color.h"
 #include "third_party/blink/renderer/platform/graphics/filters/filter_effect.h"
 #include "third_party/blink/renderer/platform/graphics/filters/paint_filter_builder.h"
@@ -388,10 +385,7 @@ Canvas2DRecorderContext::Canvas2DRecorderContext(float effective_zoom)
   state_stack_.push_back(MakeGarbageCollected<CanvasRenderingContext2DState>());
 }
 
-Canvas2DRecorderContext::~Canvas2DRecorderContext() {
-  UMA_HISTOGRAM_CUSTOM_COUNTS("Blink.Canvas.MaximumStateStackDepth",
-                              max_state_stack_depth_, 1, 33, 32);
-}
+Canvas2DRecorderContext::~Canvas2DRecorderContext() = default;
 
 void Canvas2DRecorderContext::save() {
   if (isContextLost()) [[unlikely]] {
@@ -408,8 +402,6 @@ void Canvas2DRecorderContext::save() {
   state_stack_.push_back(MakeGarbageCollected<CanvasRenderingContext2DState>(
       GetState(), CanvasRenderingContext2DState::kDontCopyClipList,
       CanvasRenderingContext2DState::SaveType::kSaveRestore));
-  max_state_stack_depth_ =
-      std::max(state_stack_.size(), max_state_stack_depth_);
 
   if (canvas) {
     canvas->save();
@@ -453,7 +445,7 @@ void Canvas2DRecorderContext::beginLayerImpl(ScriptState* script_state,
     return;
   }
 
-  sk_sp<PaintFilter> filter;
+  std::optional<FilterOperations> filter_operations;
   if (options != nullptr) {
     CHECK(exception_state != nullptr);
     if (const V8CanvasFilterInput* filter_input = options->filter();
@@ -461,29 +453,12 @@ void Canvas2DRecorderContext::beginLayerImpl(ScriptState* script_state,
       AddLayerFilterUserCount(filter_input);
 
       HTMLCanvasElement* canvas_for_filter = HostAsHTMLCanvasElement();
-      FilterOperations filter_operations = CanvasFilter::CreateFilterOperations(
+      filter_operations = CanvasFilter::CreateFilterOperations(
           *filter_input, AccessFont(canvas_for_filter), canvas_for_filter,
           CHECK_DEREF(ExecutionContext::From(script_state)), *exception_state);
       if (exception_state->HadException()) {
         return;
       }
-
-      const gfx::SizeF canvas_viewport(Width(), Height());
-      FilterEffectBuilder filter_effect_builder(
-          gfx::RectF(canvas_viewport), canvas_viewport,
-          1.0f,  // Deliberately ignore zoom on the canvas element.
-          Color::kBlack, mojom::blink::ColorScheme::kLight,
-          // 2D context filters rely on origin tainting, not subtree scoping.
-          /*is_in_canvas_subtree=*/false);
-
-      FilterEffect* filter_effect = filter_effect_builder.BuildFilterEffect(
-          std::move(filter_operations), !OriginClean());
-      if (filter_effect && filter_effect->OriginTainted() &&
-          !origin_tainted_by_content_) {
-        SetOriginTaintedByContent();
-      }
-      filter =
-          paint_filter_builder::Build(filter_effect, kInterpolationSpaceSRGB);
     }
   }
 
@@ -491,6 +466,27 @@ void Canvas2DRecorderContext::beginLayerImpl(ScriptState* script_state,
   // and layout updates), which may reset the canvas recorder or state stack.
   // Do this before acquiring `layer_canvas` and `state`.
   ResolveFilterIfNeeded();
+
+  sk_sp<PaintFilter> filter;
+  if (filter_operations) {
+    const gfx::SizeF canvas_viewport(Width(), Height());
+    FilterEffectBuilder filter_effect_builder(
+        gfx::RectF(canvas_viewport), canvas_viewport,
+        1.0f,  // Deliberately ignore zoom on the canvas element.
+        Color::kBlack, mojom::blink::ColorScheme::kLight,
+        // 2D context filters rely on origin tainting, not subtree scoping.
+        /*is_in_canvas_subtree=*/false);
+
+    FilterEffect* filter_effect = filter_effect_builder.BuildFilterEffect(
+        *filter_operations, !OriginClean());
+    if (filter_effect && filter_effect->OriginTainted() &&
+        !origin_tainted_by_content_) {
+      SetOriginTaintedByContent();
+      EnsureStateFilterResolved();
+    }
+    filter =
+        paint_filter_builder::Build(filter_effect, kInterpolationSpaceSRGB);
+  }
 
   // Create the `PaintCanvas` AFTER parsing the filter. It's possible for
   // filters to reset the canvas, using a custom object property getter for
@@ -523,8 +519,6 @@ void Canvas2DRecorderContext::beginLayerImpl(ScriptState* script_state,
       SaveLayerForState(state, filter, layer_canvas);
   state_stack_.push_back(MakeGarbageCollected<CanvasRenderingContext2DState>(
       state, CanvasRenderingContext2DState::kDontCopyClipList, save_type));
-  max_state_stack_depth_ =
-      std::max(state_stack_.size(), max_state_stack_depth_);
 
   ValidateStateStack();
 
@@ -999,11 +993,15 @@ void Canvas2DRecorderContext::setStrokeStyle(v8::Isolate* isolate,
 ColorParseResult Canvas2DRecorderContext::ParseColorOrCurrentColor(
     const String& color_string,
     Color& color) const {
+  const HTMLCanvasElement* canvas = HostAsHTMLCanvasElement();
+  const bool in_forced_colors =
+      canvas && canvas->GetDocument().InForcedColorsMode();
   const ColorParseResult parse_result = ParseCanvasColorString(
       color_string, color,
       /*theme_info=*/
       {.color_provider = GetColorProvider(),
        .color_scheme = color_scheme_,
+       .in_forced_colors = in_forced_colors,
        .can_expose_system_accent_color = CanExposeSystemAccentColor()},
       /*has_style_context=*/HostAsHTMLCanvasElement() != nullptr);
   if (parse_result == ColorParseResult::kCurrentColor) {
@@ -1030,6 +1028,7 @@ ColorParseResult Canvas2DRecorderContext::ParseColorOrCurrentColor(
         .theme_info = {
             .color_provider = GetColorProvider(),
             .color_scheme = color_scheme_,
+            .in_forced_colors = in_forced_colors,
             .can_expose_system_accent_color = CanExposeSystemAccentColor()}};
     const StyleColor style_color = ResolveColorValue(*color_value, context);
     color = style_color.Resolve(GetCurrentColor(), color_scheme_);
@@ -1380,7 +1379,7 @@ void Canvas2DRecorderContext::scale(double sx, double sy) {
   // TODO(crbug.com/40153853): Investigate the performance impact of simply
   // calling the 3d version of this function
   cc::PaintCanvas* c = GetOrCreatePaintCanvas();
-  if (!c) {
+  if (!c && !CanRunPathOpsWithoutCanvas()) {
     return;
   }
 
@@ -1398,7 +1397,9 @@ void Canvas2DRecorderContext::scale(double sx, double sy) {
   }
 
   SetTransform(new_transform);
-  c->scale(fsx, fsy);
+  if (c) {
+    c->scale(fsx, fsy);
+  }
 
   if (IsTransformInvertible()) [[likely]] {
     GetModifiablePath().Transform(
@@ -1408,7 +1409,7 @@ void Canvas2DRecorderContext::scale(double sx, double sy) {
 
 void Canvas2DRecorderContext::rotate(double angle_in_radians) {
   cc::PaintCanvas* c = GetOrCreatePaintCanvas();
-  if (!c) {
+  if (!c && !CanRunPathOpsWithoutCanvas()) {
     return;
   }
 
@@ -1424,7 +1425,9 @@ void Canvas2DRecorderContext::rotate(double angle_in_radians) {
   }
 
   SetTransform(new_transform);
-  c->rotate(ClampTo<float>(base::RadToDeg(angle_in_radians)));
+  if (c) {
+    c->rotate(ClampTo<float>(base::RadToDeg(angle_in_radians)));
+  }
 
   if (IsTransformInvertible()) [[likely]] {
     GetModifiablePath().Transform(
@@ -1436,7 +1439,7 @@ void Canvas2DRecorderContext::translate(double tx, double ty) {
   // TODO(crbug.com/40153853): Investigate the performance impact of simply
   // calling the 3d version of this function
   cc::PaintCanvas* c = GetOrCreatePaintCanvas();
-  if (!c) {
+  if (!c && !CanRunPathOpsWithoutCanvas()) {
     return;
   }
 
@@ -1459,7 +1462,9 @@ void Canvas2DRecorderContext::translate(double tx, double ty) {
   }
 
   SetTransform(new_transform);
-  c->translate(ftx, fty);
+  if (c) {
+    c->translate(ftx, fty);
+  }
 
   if (IsTransformInvertible()) [[likely]] {
     GetModifiablePath().Transform(AffineTransform().Translate(-ftx, -fty));
@@ -1473,7 +1478,7 @@ void Canvas2DRecorderContext::transform(double m11,
                                         double dx,
                                         double dy) {
   cc::PaintCanvas* c = GetOrCreatePaintCanvas();
-  if (!c) {
+  if (!c && !CanRunPathOpsWithoutCanvas()) {
     return;
   }
 
@@ -1498,7 +1503,9 @@ void Canvas2DRecorderContext::transform(double m11,
   }
 
   SetTransform(new_transform);
-  c->concat(transform.ToSkM44());
+  if (c) {
+    c->concat(transform.ToSkM44());
+  }
 
   if (IsTransformInvertible()) [[likely]] {
     GetModifiablePath().Transform(transform.Inverse());
@@ -1515,7 +1522,7 @@ void Canvas2DRecorderContext::transform(double m11,
 // integrating it twice if we have resetTransform and setTransform API calls.
 void Canvas2DRecorderContext::resetTransform() {
   cc::PaintCanvas* c = GetOrCreatePaintCanvas();
-  if (!c) {
+  if (!c && !CanRunPathOpsWithoutCanvas()) {
     return;
   }
 
@@ -1535,7 +1542,9 @@ void Canvas2DRecorderContext::resetTransform() {
   state.ResetTransform();
   SetIsTransformInvertible(true);
   // Set the SkCanvas' matrix to identity.
-  c->setMatrix(SkM44());
+  if (c) {
+    c->setMatrix(SkM44());
+  }
 
   if (invertible_ctm) {
     GetModifiablePath().Transform(ctm);
@@ -1881,13 +1890,18 @@ bool Canvas2DRecorderContext::isPointInPath(
   return IsPointInPathInternal(dom_path->GetPath(), x, y, winding_rule);
 }
 
+bool Canvas2DRecorderContext::CanRunPathOpsWithoutCanvas() const {
+  return RuntimeEnabledFeatures::Canvas2dPathOpsWithoutBitmapEnabled() &&
+         !isContextLost();
+}
+
 bool Canvas2DRecorderContext::IsPointInPathInternal(
     const Path& path,
     const double x,
     const double y,
     const V8CanvasFillRule& winding_rule) {
   cc::PaintCanvas* c = GetOrCreatePaintCanvas();
-  if (!c) {
+  if (!c && !CanRunPathOpsWithoutCanvas()) {
     return false;
   }
   if (!IsTransformInvertible()) [[unlikely]] {
@@ -1920,7 +1934,7 @@ bool Canvas2DRecorderContext::IsPointInStrokeInternal(const Path& path,
                                                       const double x,
                                                       const double y) {
   cc::PaintCanvas* c = GetOrCreatePaintCanvas();
-  if (!c) {
+  if (!c && !CanRunPathOpsWithoutCanvas()) {
     return false;
   }
   if (!IsTransformInvertible()) [[unlikely]] {
@@ -2102,9 +2116,6 @@ void Canvas2DRecorderContext::drawImage(const V8CanvasImageSource* image_source,
 
 bool Canvas2DRecorderContext::ShouldDrawImageAntialiased(
     const gfx::RectF& dest_rect) const {
-  if (!GetState().ShouldAntialias()) {
-    return false;
-  }
   const cc::PaintCanvas* c = GetPaintCanvas();
   DCHECK(c);
 
@@ -2236,6 +2247,31 @@ void Canvas2DRecorderContext::SetOriginTaintedByContent() {
   }
 }
 
+void Canvas2DRecorderContext::EnsureStateFilterResolved() {
+  if (IsTransformInvertible() && GetState().IsFilterUnresolved()) {
+    StateGetFilter();
+  }
+}
+
+void Canvas2DRecorderContext::ResolveFilterAndEnsureOriginTaintedByContent(
+    CanvasImageSource* image_source) {
+  const bool would_taint_origin = WouldTaintCanvasOrigin(image_source);
+  if (!origin_tainted_by_content_ && would_taint_origin) {
+    SetOriginTaintedByContent();
+  }
+
+  // Resolving or updating a filter can synchronously execute script (via style
+  // and layout updates), which may reset the canvas recorder, state stack, or
+  // origin-clean flag. The image was captured before filter resolution, so
+  // re-apply the taint decided above if a reset cleared it.
+  ResolveFilterIfNeeded();
+
+  if (would_taint_origin && !origin_tainted_by_content_) {
+    SetOriginTaintedByContent();
+    EnsureStateFilterResolved();
+  }
+}
+
 void Canvas2DRecorderContext::drawImage(CanvasImageSource* image_source,
                                         double sx,
                                         double sy,
@@ -2340,9 +2376,8 @@ void Canvas2DRecorderContext::drawImage(CanvasImageSource* image_source,
 
   WillDrawImage(image_source, image && image->IsTextureBacked());
 
-  if (!origin_tainted_by_content_ && WouldTaintCanvasOrigin(image_source)) {
-    SetOriginTaintedByContent();
-  }
+  const bool is_opaque = image_source->IsOpaque();
+  ResolveFilterAndEnsureOriginTaintedByContent(image_source);
 
   Draw<OverdrawOp::kDrawImage>(
       /*draw_func=*/
@@ -2360,9 +2395,9 @@ void Canvas2DRecorderContext::drawImage(CanvasImageSource* image_source,
         return RectContainsTransformedRect(dst_rect, clip_bounds);
       },
       /*bounds=*/dst_rect, CanvasRenderingContext2DState::kImagePaintType,
-      image_source->IsOpaque() ? CanvasRenderingContext2DState::kOpaqueImage
-                               : CanvasRenderingContext2DState::kNonOpaqueImage,
-      CanvasPerformanceMonitor::DrawType::kImage, /*resolve_filter=*/true);
+      is_opaque ? CanvasRenderingContext2DState::kOpaqueImage
+                : CanvasRenderingContext2DState::kNonOpaqueImage,
+      CanvasPerformanceMonitor::DrawType::kImage, /*resolve_filter=*/false);
 }
 
 bool Canvas2DRecorderContext::RectContainsTransformedRect(
@@ -2638,9 +2673,8 @@ void Canvas2DRecorderContext::drawMesh(
 
   WillDrawImage(image_source, image && image->IsTextureBacked());
 
-  if (!origin_tainted_by_content_ && WouldTaintCanvasOrigin(image_source)) {
-    SetOriginTaintedByContent();
-  }
+  const bool is_opaque = image_source->IsOpaque();
+  ResolveFilterAndEnsureOriginTaintedByContent(image_source);
 
   SkRect bounds = SkRect::BoundsOrEmpty(vertex_data->data());
 
@@ -2660,9 +2694,9 @@ void Canvas2DRecorderContext::drawMesh(
       NoOverdraw,
       gfx::RectF(bounds.x(), bounds.y(), bounds.width(), bounds.height()),
       CanvasRenderingContext2DState::PaintType::kFillPaintType,
-      image_source->IsOpaque() ? CanvasRenderingContext2DState::kOpaqueImage
-                               : CanvasRenderingContext2DState::kNonOpaqueImage,
-      CanvasPerformanceMonitor::DrawType::kOther, /*resolve_filter=*/true);
+      is_opaque ? CanvasRenderingContext2DState::kOpaqueImage
+                : CanvasRenderingContext2DState::kNonOpaqueImage,
+      CanvasPerformanceMonitor::DrawType::kOther, /*resolve_filter=*/false);
 }
 
 bool Canvas2DRecorderContext::ComputeDirtyRect(const gfx::RectF& local_rect,

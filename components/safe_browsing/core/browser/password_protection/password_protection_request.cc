@@ -9,6 +9,7 @@
 #include <string>
 
 #include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/strings/escape.h"
 #include "base/strings/strcat.h"
@@ -110,8 +111,6 @@ PasswordProtectionRequest::PasswordProtectionRequest(
          password_type_ != PasswordType::SAVED_PASSWORD ||
          !matching_reused_credentials_.empty());
   request_proto_->set_trigger_type(trigger_type_);
-  *request_proto_->mutable_url_display_experiment() =
-      pps->GetUrlDisplayExperiment();
 }
 
 PasswordProtectionRequest::~PasswordProtectionRequest() = default;
@@ -352,6 +351,7 @@ void PasswordProtectionRequest::SendRequestWithToken(
             "URL and referrer of the current page, password form action, and "
             "iframe structure."
           destination: GOOGLE_OWNED_SERVICE
+          legacy_api_url: "https://sb-ssl.google.com/safebrowsing/clientreport/login"
         }
         policy {
           cookies_allowed: YES
@@ -466,8 +466,35 @@ void PasswordProtectionRequest::Finish(
                                    response->verdict_type());
     }
   }
+
+  base::OnceClosure run_otp_callback;
+  // A CSD allowlist match means the site is trusted. On cancellation, the tab
+  // or the service is going away, so nobody waits for the verdict.
+  if (otp_phishing_verdict_callback_ && outcome != RequestOutcome::CANCELED) {
+    bool is_phishing =
+        response &&
+        (response->verdict_type() == LoginReputationClientResponse::PHISHING ||
+         response->verdict_type() ==
+             LoginReputationClientResponse::LOW_REPUTATION);
+    OtpPhishingVerdict verdict = OtpPhishingVerdict::kCheckFailed;
+    if (is_phishing) {
+      verdict = OtpPhishingVerdict::kPhishing;
+    } else if ((response && response->verdict_type() ==
+                                LoginReputationClientResponse::SAFE) ||
+               outcome == RequestOutcome::MATCHED_ALLOWLIST) {
+      verdict = OtpPhishingVerdict::kNotPhishing;
+    }
+    run_otp_callback =
+        base::BindOnce(std::move(*otp_phishing_verdict_callback_), verdict);
+    otp_phishing_verdict_callback_.reset();
+  }
+
   password_protection_service_->RequestFinished(this, outcome,
                                                 std::move(response));
+  // Run last: RequestFinished() caches the verdict and may delete `this`.
+  if (run_otp_callback) {
+    std::move(run_otp_callback).Run();
+  }
 }
 
 void PasswordProtectionRequest::Cancel(bool timed_out) {

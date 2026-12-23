@@ -5,6 +5,7 @@
 #include "content/browser/worker_host/dedicated_worker_service_impl.h"
 
 #include <memory>
+#include <tuple>
 #include <utility>
 
 #include "base/command_line.h"
@@ -38,9 +39,12 @@
 #include "net/base/isolation_info.h"
 #include "net/storage_access_api/status.h"
 #include "services/network/public/cpp/constants.h"
+#include "services/network/public/cpp/permissions_policy/permissions_policy_declaration.h"
 #include "services/network/public/mojom/client_security_state.mojom.h"
 #include "services/network/public/mojom/parsed_headers.mojom.h"
+#include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
+#include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/storage_key/storage_key.h"
 #include "third_party/blink/public/common/tokens/tokens.h"
 #include "third_party/blink/public/common/tokens/tokens_mojom_traits.h"
@@ -85,7 +89,9 @@ class MockDedicatedWorker
         *ancestor_rfh, factory_.BindNewPipeAndPassReceiver(), worker_process_id,
         creator, ancestor_rfh->GetWeakDocumentPtr(),
         blink::StorageKey::CreateFirstParty(origin),
-        net::IsolationInfo::CreateTransient(/*nonce=*/std::nullopt),
+        origin.opaque()
+            ? net::IsolationInfo::CreateTransient(/*nonce=*/std::nullopt)
+            : net::IsolationInfo::CreateForInternalRequest(origin),
         network::mojom::ClientSecurityState::New(), PolicyContainerPolicies(),
         coep_reporter_->GetWeakPtr(), network::GetTestNetworkRestrictionsId());
 
@@ -100,7 +106,7 @@ class MockDedicatedWorker
         network::mojom::CredentialsMode::kSameOrigin,
         std::move(fetch_client_settings_object),
         mojo::PendingRemote<blink::mojom::BlobURLToken>(),
-        receiver_.BindNewPipeAndPassRemote());
+        receiver_.BindNewPipeAndPassRemote(), /*allow_parameter=*/{});
   }
 
   MockDedicatedWorker(
@@ -118,7 +124,7 @@ class MockDedicatedWorker
         network::mojom::CredentialsMode::kSameOrigin,
         std::move(fetch_client_settings_object),
         mojo::PendingRemote<blink::mojom::BlobURLToken>(),
-        receiver_.BindNewPipeAndPassRemote());
+        receiver_.BindNewPipeAndPassRemote(), /*allow_parameter=*/{});
   }
 
   ~MockDedicatedWorker() override = default;
@@ -144,6 +150,15 @@ class MockDedicatedWorker
   mojo::AssociatedRemote<blink::mojom::ServiceWorkerContainerHost>&
   service_worker_container_host() {
     return service_worker_container_host_;
+  }
+
+  const blink::mojom::WorkerMainScriptLoadParamsPtr& main_script_load_params()
+      const {
+    return main_script_load_params_;
+  }
+
+  const std::optional<url::Origin>& updated_origin() const {
+    return updated_origin_;
   }
 
   void FlushForTesting() { receiver_.FlushForTesting(); }
@@ -172,14 +187,18 @@ class MockDedicatedWorker
       mojo::PendingReceiver<blink::mojom::ReportingObserver>
           coep_reporting_observer,
       mojo::PendingReceiver<blink::mojom::ReportingObserver>
-          dip_reporting_observer) override {
+          dip_reporting_observer,
+      const std::optional<url::Origin>& updated_origin) override {
     if (service_worker_container_info) {
       service_worker_container_host_.Bind(
           std::move(service_worker_container_info->host_remote));
     }
+    main_script_load_params_ = std::move(main_script_load_params);
     policy_container_policies_ = std::move(policy_container->policies);
     policy_container_host_.Bind(std::move(policy_container->remote));
+    updated_origin_ = updated_origin;
   }
+
   void OnScriptLoadStartFailed() override {}
 
  private:
@@ -195,8 +214,10 @@ class MockDedicatedWorker
   mojo::AssociatedRemote<blink::mojom::ServiceWorkerContainerHost>
       service_worker_container_host_;
   blink::mojom::PolicyContainerPoliciesPtr policy_container_policies_;
+  blink::mojom::WorkerMainScriptLoadParamsPtr main_script_load_params_;
   mojo::AssociatedRemote<blink::mojom::PolicyContainerHost>
       policy_container_host_;
+  std::optional<url::Origin> updated_origin_;
 };
 
 class DedicatedWorkerServiceImplTest : public RenderViewHostImplTestHarness {
@@ -271,6 +292,10 @@ class DedicatedWorkerServiceImplTest : public RenderViewHostImplTestHarness {
 
   bool HasServiceWorkerHandle(DedicatedWorkerHost* host) const {
     return host->service_worker_handle_ != nullptr;
+  }
+
+  const net::IsolationInfo& GetIsolationInfo(DedicatedWorkerHost* host) const {
+    return host->isolation_info_;
   }
 
  private:
@@ -705,7 +730,7 @@ TEST_F(DedicatedWorkerHostFactoryImplTest, CrossOriginScriptOriginCheck) {
             network::mojom::CredentialsMode::kSameOrigin,
             std::move(fetch_client_settings_object),
             mojo::PendingRemote<blink::mojom::BlobURLToken>(),
-            std::move(client_remote));
+            std::move(client_remote), /*allow_parameter=*/{});
       };
 
   // Flag OFF: Cross-origin script URL should NOT cause a bad message.
@@ -992,6 +1017,8 @@ TEST_F(DedicatedWorkerServiceImplTest,
   const GURL kUrl("https://example.com/");
   std::unique_ptr<TestWebContents> web_contents = CreateWebContents(kUrl);
   TestRenderFrameHost* render_frame_host = web_contents->GetPrimaryMainFrame();
+  render_frame_host->SetStorageAccessApiStatus(
+      net::StorageAccessApiStatus::kAccessViaAPI);
   const ChildProcessId render_process_host_id =
       render_frame_host->GetProcess()->GetID();
   const auto origin = url::Origin::Create(kUrl);
@@ -1006,9 +1033,14 @@ TEST_F(DedicatedWorkerServiceImplTest,
           worker_token);
   ASSERT_TRUE(host);
   EXPECT_TRUE(HasServiceWorkerHandle(host));
+  EXPECT_FALSE(host->GetWorkerStorageKey().origin().opaque());
+  EXPECT_FALSE(GetIsolationInfo(host).site_for_cookies().IsNull());
+  EXPECT_EQ(host->storage_access_api_status(),
+            net::StorageAccessApiStatus::kAccessViaAPI);
 
   // Simulate receiving a worker script response with `Content-Security-Policy:
-  // sandbox` (which sets `WebSandboxFlags::kOrigin`).
+  // sandbox` (which sets `WebSandboxFlags::kOrigin`) and a valid
+  // `cache_storage_side_data_writer` capability.
   auto response_head = network::mojom::URLResponseHead::New();
   response_head->parsed_headers = network::mojom::ParsedHeaders::New();
   auto csp = network::mojom::ContentSecurityPolicy::New();
@@ -1017,12 +1049,172 @@ TEST_F(DedicatedWorkerServiceImplTest,
   csp->sandbox = network::mojom::WebSandboxFlags::kOrigin;
   response_head->parsed_headers->content_security_policy.push_back(
       std::move(csp));
+  std::ignore = response_head->cache_storage_side_data_writer
+                    .InitWithNewPipeAndPassReceiver();
 
-  // Verify that the service worker handle is dropped when script load starts.
+  // Verify that the service worker handle and side data writer are dropped and
+  // the worker's storage key, renderer origin, isolation info, and storage
+  // access status reflect an opaque origin shared with the renderer.
+  DidStartScriptLoad(host, GURL("https://example.com/worker.js"),
+                     std::move(response_head));
+  mock_dedicated_worker->FlushForTesting();
+  EXPECT_FALSE(HasServiceWorkerHandle(host));
+  EXPECT_FALSE(host->GetServiceWorkerClient());
+  ASSERT_TRUE(mock_dedicated_worker->main_script_load_params());
+  ASSERT_TRUE(mock_dedicated_worker->main_script_load_params()->response_head);
+  EXPECT_FALSE(mock_dedicated_worker->main_script_load_params()
+                   ->response_head->cache_storage_side_data_writer.is_valid());
+  EXPECT_TRUE(host->GetWorkerStorageKey().origin().opaque());
+  EXPECT_EQ(
+      origin.GetTupleOrPrecursorTupleIfOpaque(),
+      host->GetWorkerStorageKey().origin().GetTupleOrPrecursorTupleIfOpaque());
+  EXPECT_TRUE(host->GetWorkerStorageKey().IsThirdPartyContext());
+  EXPECT_EQ(host->GetWorkerStorageKey().origin(),
+            GetIsolationInfo(host).frame_origin());
+  EXPECT_TRUE(GetIsolationInfo(host).site_for_cookies().IsNull());
+  EXPECT_EQ(host->storage_access_api_status(),
+            net::StorageAccessApiStatus::kNone);
+  ASSERT_TRUE(mock_dedicated_worker->updated_origin().has_value());
+  EXPECT_EQ(host->GetWorkerStorageKey().origin(),
+            *mock_dedicated_worker->updated_origin());
+}
+
+// Tests that DedicatedWorkerHost::DidStartScriptLoad() drops both the
+// ServiceWorkerMainResourceHandle and the CacheStorageSideDataWriter when the
+// worker's StorageKey origin is opaque (e.g. created by a sandboxed frame),
+// even though the script response itself carries no CSP sandbox header.
+TEST_F(DedicatedWorkerServiceImplTest,
+       ServiceWorkerHandleDroppedWhenCreatorHasOpaqueOrigin) {
+  TestDedicatedWorkerServiceObserver observer;
+  base::ScopedObservation<DedicatedWorkerService,
+                          DedicatedWorkerService::Observer>
+      scoped_observation(&observer);
+  scoped_observation.Observe(GetDedicatedWorkerService());
+
+  const GURL kUrl("https://example.com/");
+  std::unique_ptr<TestWebContents> web_contents = CreateWebContents(kUrl);
+  TestRenderFrameHost* render_frame_host = web_contents->GetPrimaryMainFrame();
+  const ChildProcessId render_process_host_id =
+      render_frame_host->GetProcess()->GetID();
+  const url::Origin opaque_origin;
+  auto mock_dedicated_worker = std::make_unique<MockDedicatedWorker>(
+      render_process_host_id, render_frame_host->GetGlobalId(), opaque_origin);
+  observer.RunUntilWorkerEvent();
+  ASSERT_EQ(observer.dedicated_worker_infos().size(), 1u);
+  const blink::DedicatedWorkerToken worker_token =
+      observer.dedicated_worker_infos().begin()->first;
+  DedicatedWorkerHost* host =
+      GetDedicatedWorkerServiceImpl()->GetDedicatedWorkerHostFromToken(
+          worker_token);
+  ASSERT_TRUE(host);
+
+  auto response_head = network::mojom::URLResponseHead::New();
+  response_head->parsed_headers = network::mojom::ParsedHeaders::New();
+  std::ignore = response_head->cache_storage_side_data_writer
+                    .InitWithNewPipeAndPassReceiver();
+
   DidStartScriptLoad(host, GURL("https://example.com/worker.js"),
                      std::move(response_head));
   EXPECT_FALSE(HasServiceWorkerHandle(host));
   EXPECT_FALSE(host->GetServiceWorkerClient());
+  mock_dedicated_worker->FlushForTesting();
+  ASSERT_TRUE(mock_dedicated_worker->main_script_load_params());
+  ASSERT_TRUE(mock_dedicated_worker->main_script_load_params()->response_head);
+  EXPECT_FALSE(mock_dedicated_worker->main_script_load_params()
+                   ->response_head->cache_storage_side_data_writer.is_valid());
+}
+
+// Tests that a dedicated worker with a non-opaque origin and no CSP sandbox
+// keeps both its ServiceWorkerMainResourceHandle and the
+// CacheStorageSideDataWriter on its main script response.
+TEST_F(DedicatedWorkerServiceImplTest,
+       SideDataWriterRetainedForUnsandboxedWorker) {
+  TestDedicatedWorkerServiceObserver observer;
+  base::ScopedObservation<DedicatedWorkerService,
+                          DedicatedWorkerService::Observer>
+      scoped_observation(&observer);
+  scoped_observation.Observe(GetDedicatedWorkerService());
+
+  const GURL kUrl("https://example.com/");
+  std::unique_ptr<TestWebContents> web_contents = CreateWebContents(kUrl);
+  TestRenderFrameHost* render_frame_host = web_contents->GetPrimaryMainFrame();
+  const ChildProcessId render_process_host_id =
+      render_frame_host->GetProcess()->GetID();
+  const auto origin = url::Origin::Create(kUrl);
+  auto mock_dedicated_worker = std::make_unique<MockDedicatedWorker>(
+      render_process_host_id, render_frame_host->GetGlobalId(), origin);
+  observer.RunUntilWorkerEvent();
+  ASSERT_EQ(observer.dedicated_worker_infos().size(), 1u);
+  const blink::DedicatedWorkerToken worker_token =
+      observer.dedicated_worker_infos().begin()->first;
+  DedicatedWorkerHost* host =
+      GetDedicatedWorkerServiceImpl()->GetDedicatedWorkerHostFromToken(
+          worker_token);
+  ASSERT_TRUE(host);
+
+  auto response_head = network::mojom::URLResponseHead::New();
+  std::ignore = response_head->cache_storage_side_data_writer
+                    .InitWithNewPipeAndPassReceiver();
+  DidStartScriptLoad(host, GURL("https://example.com/worker.js"),
+                     std::move(response_head));
+  EXPECT_TRUE(HasServiceWorkerHandle(host));
+  mock_dedicated_worker->FlushForTesting();
+  ASSERT_TRUE(mock_dedicated_worker->main_script_load_params());
+  ASSERT_TRUE(mock_dedicated_worker->main_script_load_params()->response_head);
+  EXPECT_TRUE(mock_dedicated_worker->main_script_load_params()
+                  ->response_head->cache_storage_side_data_writer.is_valid());
+}
+
+// Tests that DedicatedWorkerHost::DidStartScriptLoad preserves the non-opaque
+// origin when the worker script response has a CSP sandbox directive with
+// allow-same-origin.
+TEST_F(DedicatedWorkerServiceImplTest,
+       OriginPreservedWhenCSPSandboxedAllowSameOrigin) {
+  TestDedicatedWorkerServiceObserver observer;
+  base::ScopedObservation<DedicatedWorkerService,
+                          DedicatedWorkerService::Observer>
+      scoped_observation(&observer);
+  scoped_observation.Observe(GetDedicatedWorkerService());
+
+  const GURL kUrl("https://example.com/");
+  std::unique_ptr<TestWebContents> web_contents = CreateWebContents(kUrl);
+  TestRenderFrameHost* render_frame_host = web_contents->GetPrimaryMainFrame();
+  render_frame_host->SetStorageAccessApiStatus(
+      net::StorageAccessApiStatus::kAccessViaAPI);
+  const ChildProcessId render_process_host_id =
+      render_frame_host->GetProcess()->GetID();
+  const auto origin = url::Origin::Create(kUrl);
+  auto mock_dedicated_worker = std::make_unique<MockDedicatedWorker>(
+      render_process_host_id, render_frame_host->GetGlobalId(), origin);
+  observer.RunUntilWorkerEvent();
+  ASSERT_EQ(observer.dedicated_worker_infos().size(), 1u);
+  const blink::DedicatedWorkerToken worker_token =
+      observer.dedicated_worker_infos().begin()->first;
+  DedicatedWorkerHost* host =
+      GetDedicatedWorkerServiceImpl()->GetDedicatedWorkerHostFromToken(
+          worker_token);
+  ASSERT_TRUE(host);
+
+  auto response_head = network::mojom::URLResponseHead::New();
+  response_head->parsed_headers = network::mojom::ParsedHeaders::New();
+  auto csp = network::mojom::ContentSecurityPolicy::New();
+  csp->self_origin = network::mojom::CSPSource::New();
+  csp->header = network::mojom::ContentSecurityPolicyHeader::New();
+  csp->sandbox = network::mojom::WebSandboxFlags::kDownloads;
+  response_head->parsed_headers->content_security_policy.push_back(
+      std::move(csp));
+
+  DidStartScriptLoad(host, GURL("https://example.com/worker.js"),
+                     std::move(response_head));
+  mock_dedicated_worker->FlushForTesting();
+  EXPECT_TRUE(HasServiceWorkerHandle(host));
+  EXPECT_FALSE(host->GetWorkerStorageKey().origin().opaque());
+  EXPECT_EQ(origin, host->GetWorkerStorageKey().origin());
+  EXPECT_TRUE(host->GetWorkerStorageKey().IsFirstPartyContext());
+  EXPECT_FALSE(GetIsolationInfo(host).site_for_cookies().IsNull());
+  EXPECT_EQ(host->storage_access_api_status(),
+            net::StorageAccessApiStatus::kAccessViaAPI);
+  EXPECT_FALSE(mock_dedicated_worker->updated_origin().has_value());
 }
 
 // Tests that when `kServiceWorkerDropHandleForCSPSandboxedWorker` is disabled,
@@ -1069,11 +1261,19 @@ TEST_F(DedicatedWorkerServiceImplTest,
   response_head->parsed_headers->content_security_policy.push_back(
       std::move(csp));
 
+  std::ignore = response_head->cache_storage_side_data_writer
+                    .InitWithNewPipeAndPassReceiver();
+
   DidStartScriptLoad(host, GURL("https://example.com/worker.js"),
                      std::move(response_head));
   mock_dedicated_worker->FlushForTesting();
   EXPECT_TRUE(HasServiceWorkerHandle(host));
   EXPECT_TRUE(host->GetServiceWorkerClient());
+  // The side-data writer is stripped even with the kill switch disabled.
+  ASSERT_TRUE(mock_dedicated_worker->main_script_load_params());
+  ASSERT_TRUE(mock_dedicated_worker->main_script_load_params()->response_head);
+  EXPECT_FALSE(mock_dedicated_worker->main_script_load_params()
+                   ->response_head->cache_storage_side_data_writer.is_valid());
   ASSERT_TRUE(mock_dedicated_worker->policy_container_policies());
   EXPECT_EQ(network::mojom::WebSandboxFlags::kOrigin,
             mock_dedicated_worker->policy_container_policies()->sandbox_flags);
@@ -1119,6 +1319,158 @@ TEST_F(DedicatedWorkerServiceImplTest,
       "CreateNestedDedicatedWorker called before policy_container_host_ was "
       "set",
       bad_message_observer.WaitForBadMessage());
+}
+
+// Tests that a CSP-sandboxed dedicated worker creates nested workers with an
+// opaque StorageKey origin whose precursor is the sandboxed worker's origin, so
+// that nested workers cannot match the precursor origin's service workers or
+// receive a CacheStorageSideDataWriter for its CacheStorage entries.
+TEST_F(DedicatedWorkerServiceImplTest,
+       NestedWorkerOfCSPSandboxedWorkerHasOpaqueStorageKey) {
+  TestDedicatedWorkerServiceObserver observer;
+  base::ScopedObservation<DedicatedWorkerService,
+                          DedicatedWorkerService::Observer>
+      scoped_observation(&observer);
+  scoped_observation.Observe(GetDedicatedWorkerService());
+
+  const GURL kUrl("https://example.com/");
+  std::unique_ptr<TestWebContents> web_contents = CreateWebContents(kUrl);
+  TestRenderFrameHost* render_frame_host = web_contents->GetPrimaryMainFrame();
+  const ChildProcessId render_process_host_id =
+      render_frame_host->GetProcess()->GetID();
+  const auto origin = url::Origin::Create(kUrl);
+
+  // 1. Create Worker 1 from the frame, and load its script with
+  // `Content-Security-Policy: sandbox` (`WebSandboxFlags::kOrigin`).
+  auto worker1 = std::make_unique<MockDedicatedWorker>(
+      render_process_host_id, render_frame_host->GetGlobalId(), origin);
+  observer.RunUntilWorkerEvent();
+  ASSERT_EQ(observer.dedicated_worker_infos().size(), 1u);
+  const blink::DedicatedWorkerToken token1 =
+      observer.dedicated_worker_infos().begin()->first;
+  DedicatedWorkerHost* host1 =
+      GetDedicatedWorkerServiceImpl()->GetDedicatedWorkerHostFromToken(token1);
+  ASSERT_TRUE(host1);
+  EXPECT_FALSE(host1->GetWorkerStorageKey().origin().opaque());
+
+  {
+    auto response_head = network::mojom::URLResponseHead::New();
+    response_head->parsed_headers = network::mojom::ParsedHeaders::New();
+    auto csp = network::mojom::ContentSecurityPolicy::New();
+    csp->self_origin = network::mojom::CSPSource::New();
+    csp->header = network::mojom::ContentSecurityPolicyHeader::New();
+    csp->sandbox = network::mojom::WebSandboxFlags::kOrigin;
+    response_head->parsed_headers->content_security_policy.push_back(
+        std::move(csp));
+    DidStartScriptLoad(host1, GURL("https://example.com/worker1.js"),
+                       std::move(response_head));
+  }
+
+  // 2. Worker 1 creates nested Worker 2. Its StorageKey origin must be opaque
+  // with Worker 1's origin as precursor.
+  mojo::Remote<blink::mojom::DedicatedWorkerHostFactory> factory2;
+  host1->CreateNestedDedicatedWorker(factory2.BindNewPipeAndPassReceiver());
+  auto worker2 =
+      std::make_unique<MockDedicatedWorker>(std::move(factory2), origin);
+  observer.RunUntilWorkerEvent();
+  ASSERT_EQ(observer.dedicated_worker_infos().size(), 2u);
+  const blink::DedicatedWorkerToken token2 =
+      std::ranges::find_if(observer.dedicated_worker_infos(),
+                           [&](const auto& pair) {
+                             const auto& [token, info] = pair;
+                             return token != token1;
+                           })
+          ->first;
+  DedicatedWorkerHost* host2 =
+      GetDedicatedWorkerServiceImpl()->GetDedicatedWorkerHostFromToken(token2);
+  ASSERT_TRUE(host2);
+  const blink::StorageKey& nested_storage_key = host2->GetWorkerStorageKey();
+  EXPECT_TRUE(nested_storage_key.origin().opaque());
+  EXPECT_EQ(nested_storage_key.origin().GetTupleOrPrecursorTupleIfOpaque(),
+            origin.GetTupleOrPrecursorTupleIfOpaque());
+
+  // A sibling nested worker shares the same opaque StorageKey.
+  mojo::Remote<blink::mojom::DedicatedWorkerHostFactory> factory3;
+  host1->CreateNestedDedicatedWorker(factory3.BindNewPipeAndPassReceiver());
+  auto worker3 =
+      std::make_unique<MockDedicatedWorker>(std::move(factory3), origin);
+  observer.RunUntilWorkerEvent();
+  ASSERT_EQ(observer.dedicated_worker_infos().size(), 3u);
+  const blink::DedicatedWorkerToken token3 =
+      std::ranges::find_if(observer.dedicated_worker_infos(),
+                           [&](const auto& pair) {
+                             const auto& [token, info] = pair;
+                             return token != token1 && token != token2;
+                           })
+          ->first;
+  DedicatedWorkerHost* host3 =
+      GetDedicatedWorkerServiceImpl()->GetDedicatedWorkerHostFromToken(token3);
+  ASSERT_TRUE(host3);
+  EXPECT_EQ(host3->GetWorkerStorageKey(), nested_storage_key);
+
+  // 3. Even though Worker 2's own script response is not CSP-sandboxed, its
+  // opaque StorageKey origin drops the service worker handle and strips the
+  // side data writer.
+  auto response_head = network::mojom::URLResponseHead::New();
+  std::ignore = response_head->cache_storage_side_data_writer
+                    .InitWithNewPipeAndPassReceiver();
+  DidStartScriptLoad(host2, GURL("https://example.com/worker2.js"),
+                     std::move(response_head));
+  EXPECT_FALSE(HasServiceWorkerHandle(host2));
+  worker2->FlushForTesting();
+  ASSERT_TRUE(worker2->main_script_load_params());
+  ASSERT_TRUE(worker2->main_script_load_params()->response_head);
+  EXPECT_FALSE(worker2->main_script_load_params()
+                   ->response_head->cache_storage_side_data_writer.is_valid());
+}
+
+// Tests that a nested worker of a dedicated worker that is not CSP-sandboxed
+// keeps its creator's StorageKey.
+TEST_F(DedicatedWorkerServiceImplTest,
+       NestedWorkerOfUnsandboxedWorkerKeepsStorageKey) {
+  TestDedicatedWorkerServiceObserver observer;
+  base::ScopedObservation<DedicatedWorkerService,
+                          DedicatedWorkerService::Observer>
+      scoped_observation(&observer);
+  scoped_observation.Observe(GetDedicatedWorkerService());
+
+  const GURL kUrl("https://example.com/");
+  std::unique_ptr<TestWebContents> web_contents = CreateWebContents(kUrl);
+  TestRenderFrameHost* render_frame_host = web_contents->GetPrimaryMainFrame();
+  const ChildProcessId render_process_host_id =
+      render_frame_host->GetProcess()->GetID();
+  const auto origin = url::Origin::Create(kUrl);
+
+  auto worker1 = std::make_unique<MockDedicatedWorker>(
+      render_process_host_id, render_frame_host->GetGlobalId(), origin);
+  observer.RunUntilWorkerEvent();
+  ASSERT_EQ(observer.dedicated_worker_infos().size(), 1u);
+  const blink::DedicatedWorkerToken token1 =
+      observer.dedicated_worker_infos().begin()->first;
+  DedicatedWorkerHost* host1 =
+      GetDedicatedWorkerServiceImpl()->GetDedicatedWorkerHostFromToken(token1);
+  ASSERT_TRUE(host1);
+  DidStartScriptLoad(host1, GURL("https://example.com/worker1.js"),
+                     /*response_head=*/nullptr);
+
+  mojo::Remote<blink::mojom::DedicatedWorkerHostFactory> factory2;
+  host1->CreateNestedDedicatedWorker(factory2.BindNewPipeAndPassReceiver());
+  auto worker2 =
+      std::make_unique<MockDedicatedWorker>(std::move(factory2), origin);
+  observer.RunUntilWorkerEvent();
+  ASSERT_EQ(observer.dedicated_worker_infos().size(), 2u);
+  const blink::DedicatedWorkerToken token2 =
+      std::ranges::find_if(observer.dedicated_worker_infos(),
+                           [&](const auto& pair) {
+                             const auto& [token, info] = pair;
+                             return token != token1;
+                           })
+          ->first;
+  DedicatedWorkerHost* host2 =
+      GetDedicatedWorkerServiceImpl()->GetDedicatedWorkerHostFromToken(token2);
+  ASSERT_TRUE(host2);
+  EXPECT_FALSE(host2->GetWorkerStorageKey().origin().opaque());
+  EXPECT_EQ(host2->GetWorkerStorageKey(), host1->GetWorkerStorageKey());
 }
 
 // Tests that nested dedicated workers loaded from local schemes inherit CSP
@@ -1300,6 +1652,254 @@ TEST_F(DedicatedWorkerServiceImplTest,
   EXPECT_EQ("default-src 'self'", worker2->policy_container_policies()
                                       ->content_security_policies[0]
                                       ->header->header_value);
+}
+
+TEST_F(DedicatedWorkerServiceImplTest,
+       CSPSandboxedOpaqueOriginFeatureDisabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(
+      blink::features::kCSPSandboxedWorkerOpaqueOrigin);
+
+  TestDedicatedWorkerServiceObserver observer;
+  base::ScopedObservation<DedicatedWorkerService,
+                          DedicatedWorkerService::Observer>
+      scoped_observation(&observer);
+  scoped_observation.Observe(GetDedicatedWorkerService());
+
+  const GURL kUrl("https://example.com/");
+  std::unique_ptr<TestWebContents> web_contents = CreateWebContents(kUrl);
+  TestRenderFrameHost* render_frame_host = web_contents->GetPrimaryMainFrame();
+  const ChildProcessId render_process_host_id =
+      render_frame_host->GetProcess()->GetID();
+  const auto origin = url::Origin::Create(kUrl);
+  auto mock_dedicated_worker = std::make_unique<MockDedicatedWorker>(
+      render_process_host_id, render_frame_host->GetGlobalId(), origin);
+  observer.RunUntilWorkerEvent();
+  ASSERT_EQ(observer.dedicated_worker_infos().size(), 1u);
+  const blink::DedicatedWorkerToken worker_token =
+      observer.dedicated_worker_infos().begin()->first;
+  DedicatedWorkerHost* host =
+      GetDedicatedWorkerServiceImpl()->GetDedicatedWorkerHostFromToken(
+          worker_token);
+  ASSERT_TRUE(host);
+
+  auto response_head = network::mojom::URLResponseHead::New();
+  response_head->parsed_headers = network::mojom::ParsedHeaders::New();
+  auto csp = network::mojom::ContentSecurityPolicy::New();
+  csp->self_origin = network::mojom::CSPSource::New();
+  csp->header = network::mojom::ContentSecurityPolicyHeader::New();
+  csp->sandbox = network::mojom::WebSandboxFlags::kOrigin;
+  response_head->parsed_headers->content_security_policy.push_back(
+      std::move(csp));
+
+  DidStartScriptLoad(host, GURL("https://example.com/worker.js"),
+                     std::move(response_head));
+  mock_dedicated_worker->FlushForTesting();
+
+  // With the feature disabled, the worker will inherit the origin from the
+  // creator frame.
+  EXPECT_FALSE(host->GetWorkerStorageKey().origin().opaque());
+  EXPECT_EQ(origin, host->GetWorkerStorageKey().origin());
+  EXPECT_FALSE(mock_dedicated_worker->updated_origin().has_value());
+}
+
+namespace {
+
+void CreateWorkerWithPermissionsPolicy(
+    TestRenderFrameHost* render_frame_host,
+    const url::Origin& creator_origin,
+    const GURL& worker_url,
+    const network::ParsedPermissionsPolicy& allow_parameter,
+    mojo::PendingRemote<blink::mojom::BlobURLToken> blob_url_token =
+        mojo::NullRemote()) {
+  auto coep_reporter = std::make_unique<CrossOriginEmbedderPolicyReporter>(
+      static_cast<StoragePartitionImpl*>(
+          render_frame_host->GetStoragePartition())
+          ->GetWeakPtr(),
+      GURL(), std::nullopt, std::nullopt, base::UnguessableToken::Create(),
+      net::NetworkAnonymizationKey());
+
+  mojo::Remote<blink::mojom::DedicatedWorkerHostFactory> factory;
+  DedicatedWorkerHostFactoryImpl::Create(
+      *render_frame_host, factory.BindNewPipeAndPassReceiver(),
+      render_frame_host->GetProcess()->GetID(),
+      render_frame_host->GetGlobalId(), render_frame_host->GetWeakDocumentPtr(),
+      blink::StorageKey::CreateFirstParty(creator_origin),
+      net::IsolationInfo::CreateTransient(std::nullopt),
+      network::mojom::ClientSecurityState::New(), PolicyContainerPolicies(),
+      coep_reporter->GetWeakPtr(), network::GetTestNetworkRestrictionsId());
+
+  auto fetch_client_settings_object =
+      blink::mojom::FetchClientSettingsObject::New();
+  fetch_client_settings_object->policy_container_policies =
+      blink::mojom::PolicyContainerPolicies::New();
+
+  mojo::PendingRemote<blink::mojom::DedicatedWorkerHostFactoryClient>
+      client_remote;
+  std::ignore = client_remote.InitWithNewPipeAndPassReceiver();
+
+  factory->CreateWorkerHostAndStartScriptLoad(
+      blink::DedicatedWorkerToken(), worker_url,
+      network::mojom::CredentialsMode::kSameOrigin,
+      std::move(fetch_client_settings_object), std::move(blob_url_token),
+      std::move(client_remote), allow_parameter);
+  factory.FlushForTesting();
+}
+
+}  // namespace
+
+TEST_F(DedicatedWorkerServiceImplTest,
+       InvalidPermissionsPolicyTriggersBadMessage) {
+  base::test::ScopedFeatureList feature_list(
+      blink::features::kPermissionsPolicyForDedicatedWorkers);
+
+  const GURL kUrl("https://example.com/");
+  const GURL kWorkerUrl("https://example.com/worker.js");
+  const url::Origin kOrigin = url::Origin::Create(kUrl);
+
+  std::unique_ptr<TestWebContents> web_contents = CreateWebContents(kUrl);
+  TestRenderFrameHost* render_frame_host = web_contents->GetPrimaryMainFrame();
+
+  // Navigate with a Permissions-Policy header that disables kUsb and restricts
+  // kHid to 'self', while leaving kSerial without a declared policy (enabled
+  // for 'self' by default).
+  network::ParsedPermissionsPolicy header_policy(2);
+  header_policy[0].feature = network::mojom::PermissionsPolicyFeature::kUsb;
+  header_policy[1].feature = network::mojom::PermissionsPolicyFeature::kHid;
+  header_policy[1].self_if_matches = kOrigin;
+  auto navigation_simulator =
+      NavigationSimulator::CreateRendererInitiated(kUrl, render_frame_host);
+  navigation_simulator->SetPermissionsPolicyHeader(header_policy);
+  navigation_simulator->Commit();
+  render_frame_host = web_contents->GetPrimaryMainFrame();
+
+  // 1. Requesting an allowed feature (kSerial) should NOT trigger a bad
+  // message.
+  {
+    network::ParsedPermissionsPolicy valid_policy(1);
+    valid_policy[0].feature = network::mojom::PermissionsPolicyFeature::kSerial;
+    valid_policy[0].self_if_matches = kOrigin;
+
+    mojo::test::BadMessageObserver bad_message_observer;
+    CreateWorkerWithPermissionsPolicy(render_frame_host, kOrigin, kWorkerUrl,
+                                      valid_policy);
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+
+  // 2. Requesting a feature disabled in the creator context (kUsb) MUST trigger
+  // DWH_INVALID_PERMISSIONS_POLICY.
+  {
+    network::ParsedPermissionsPolicy disallowed_policy(1);
+    disallowed_policy[0].feature =
+        network::mojom::PermissionsPolicyFeature::kUsb;
+    disallowed_policy[0].self_if_matches = kOrigin;
+
+    mojo::test::BadMessageObserver bad_message_observer;
+    CreateWorkerWithPermissionsPolicy(render_frame_host, kOrigin, kWorkerUrl,
+                                      disallowed_policy);
+    EXPECT_EQ("DWH_INVALID_PERMISSIONS_POLICY",
+              bad_message_observer.WaitForBadMessage());
+  }
+
+  // 3. Explicitly disabling (`'none'`) a feature that is disabled in the
+  // creator context (kUsb) should NOT trigger a bad message.
+  {
+    network::ParsedPermissionsPolicy disabled_policy(1);
+    disabled_policy[0].feature = network::mojom::PermissionsPolicyFeature::kUsb;
+
+    mojo::test::BadMessageObserver bad_message_observer;
+    CreateWorkerWithPermissionsPolicy(render_frame_host, kOrigin, kWorkerUrl,
+                                      disabled_policy);
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+
+  // 4. Requesting a feature with a default allowlist of 'self' (kSerial) and no
+  // declared policy in the creator context for a data: URL worker (which has an
+  // opaque origin) should NOT trigger a bad message.
+  {
+    network::ParsedPermissionsPolicy valid_policy(1);
+    valid_policy[0].feature = network::mojom::PermissionsPolicyFeature::kSerial;
+    valid_policy[0].matches_opaque_src = true;
+
+    mojo::test::BadMessageObserver bad_message_observer;
+    CreateWorkerWithPermissionsPolicy(render_frame_host, kOrigin,
+                                      GURL("data:text/javascript,"),
+                                      valid_policy);
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+
+  // 5. Requesting a feature with a declared policy of 'self' (kHid) for a
+  // data: URL worker (which has an opaque origin) MUST trigger
+  // DWH_INVALID_PERMISSIONS_POLICY.
+  {
+    network::ParsedPermissionsPolicy disallowed_policy(1);
+    disallowed_policy[0].feature =
+        network::mojom::PermissionsPolicyFeature::kHid;
+    disallowed_policy[0].matches_opaque_src = true;
+
+    mojo::test::BadMessageObserver bad_message_observer;
+    CreateWorkerWithPermissionsPolicy(render_frame_host, kOrigin,
+                                      GURL("data:text/javascript,"),
+                                      disallowed_policy);
+    EXPECT_EQ("DWH_INVALID_PERMISSIONS_POLICY",
+              bad_message_observer.WaitForBadMessage());
+  }
+
+  // 6. Requesting a feature which is not in the creator context's feature list
+  // (kNotFound) MUST trigger DWH_INVALID_PERMISSIONS_POLICY.
+  {
+    ASSERT_FALSE(
+        render_frame_host->GetPermissionsPolicy()->GetFeatureList().contains(
+            network::mojom::PermissionsPolicyFeature::kNotFound));
+    network::ParsedPermissionsPolicy unknown_policy(1);
+    unknown_policy[0].feature =
+        network::mojom::PermissionsPolicyFeature::kNotFound;
+    unknown_policy[0].self_if_matches = kOrigin;
+
+    mojo::test::BadMessageObserver bad_message_observer;
+    CreateWorkerWithPermissionsPolicy(render_frame_host, kOrigin, kWorkerUrl,
+                                      unknown_policy);
+    EXPECT_EQ("DWH_INVALID_PERMISSIONS_POLICY",
+              bad_message_observer.WaitForBadMessage());
+  }
+}
+
+TEST_F(DedicatedWorkerServiceImplTest,
+       PermissionsPolicyUsesCreatorOriginForNonDataUrl) {
+  base::test::ScopedFeatureList feature_list(
+      blink::features::kPermissionsPolicyForDedicatedWorkers);
+
+  const GURL kUrl("https://example.com/");
+  const url::Origin kOrigin = url::Origin::Create(kUrl);
+
+  std::unique_ptr<TestWebContents> web_contents = CreateWebContents(kUrl);
+  TestRenderFrameHost* render_frame_host = web_contents->GetPrimaryMainFrame();
+
+  // Navigate with `Permissions-Policy: hid=(self)`.
+  network::ParsedPermissionsPolicy header_policy(1);
+  header_policy[0].feature = network::mojom::PermissionsPolicyFeature::kHid;
+  header_policy[0].self_if_matches = kOrigin;
+  auto navigation_simulator =
+      NavigationSimulator::CreateRendererInitiated(kUrl, render_frame_host);
+  navigation_simulator->SetPermissionsPolicyHeader(header_policy);
+  navigation_simulator->Commit();
+  render_frame_host = web_contents->GetPrimaryMainFrame();
+
+  // Because a non-data: worker runs in the creator's origin
+  // (`creator_storage_key_.origin()`), delegating `kHid` must be allowed even
+  // when `url::Origin::Create(script_url)` would differ (e.g. `blob:null/...`).
+  network::ParsedPermissionsPolicy allow_parameter(1);
+  allow_parameter[0].feature = network::mojom::PermissionsPolicyFeature::kHid;
+  allow_parameter[0].self_if_matches = kOrigin;
+
+  mojo::PendingRemote<blink::mojom::BlobURLToken> blob_url_token;
+  std::ignore = blob_url_token.InitWithNewPipeAndPassReceiver();
+
+  mojo::test::BadMessageObserver bad_message_observer;
+  CreateWorkerWithPermissionsPolicy(render_frame_host, kOrigin,
+                                    GURL("blob:null/1234"), allow_parameter,
+                                    std::move(blob_url_token));
+  EXPECT_FALSE(bad_message_observer.got_bad_message());
 }
 
 }  // namespace content

@@ -12,13 +12,16 @@ namespace views {
 enum class OverflowIndicatorAlignment;
 }
 
-// Draws an overflow indicator gradient over the edge of the horizontal tab
-// strip when content overflows the viewport.
+// Draws an inner shadow gradient over the edge of a horizontal tab strip
+// scroll view when content overflows, inset past any clipped viewport overlap
+// (`overlap_`).
 class HorizontalTabStripOverflowIndicatorView : public views::View {
   METADATA_HEADER(HorizontalTabStripOverflowIndicatorView, views::View)
 
  public:
-  static constexpr int kTotalThickness = 6;
+  static constexpr int kShadowThickness = 6;
+  static int GetMaxOverlap();
+  static int GetMaxTotalThickness();
 
   explicit HorizontalTabStripOverflowIndicatorView(
       views::OverflowIndicatorAlignment side);
@@ -28,12 +31,16 @@ class HorizontalTabStripOverflowIndicatorView : public views::View {
       const HorizontalTabStripOverflowIndicatorView&) = delete;
   ~HorizontalTabStripOverflowIndicatorView() override;
 
+  int overlap() const { return overlap_; }
+  void SetOverlap(int overlap);
+
   // views::View:
   void OnPaint(gfx::Canvas* canvas) override;
   void OnThemeChanged() override;
 
  private:
   const views::OverflowIndicatorAlignment side_;
+  int overlap_ = 0;
 };
 
 #endif  // CHROME_BROWSER_UI_VIEWS_TABS_HORIZONTAL_HORIZONTAL_TAB_STRIP_OVERFLOW_INDICATOR_VIEW_H_

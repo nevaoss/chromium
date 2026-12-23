@@ -11,6 +11,7 @@ import android.graphics.drawable.Drawable;
 import androidx.annotation.ColorInt;
 import androidx.annotation.DrawableRes;
 import androidx.annotation.IntDef;
+import androidx.annotation.Px;
 import androidx.annotation.VisibleForTesting;
 
 import org.chromium.build.annotations.NullMarked;
@@ -121,6 +122,24 @@ public class OmniboxDrawableState {
     }
 
     /**
+     * Create OmniboxDrawableState representing a natively rasterized vector icon. The icon is
+     * rendered in a single color, tinted with the secondary icon tint, and displayed as a medium
+     * icon: native vector icon glyphs carry more internal padding than Android drawables, so the
+     * larger edge size brings their optical size in line with small XML icons.
+     *
+     * @param drawable Drawable of the rasterized vector icon
+     * @return newly created OmniboxDrawableState
+     */
+    public static OmniboxDrawableState forVectorIcon(Drawable drawable) {
+        return new OmniboxDrawableState(
+                drawable,
+                /* useRoundedCorners= */ false,
+                IconSize.MEDIUM,
+                /* allowTint= */ true,
+                Resources.ID_NULL);
+    }
+
+    /**
      * Create OmniboxDrawableState with dedicated image decoration.
      *
      * @param drawable dedicated drawable
@@ -169,5 +188,19 @@ public class OmniboxDrawableState {
     public OmniboxDrawableState(
             Drawable drawable, boolean useRoundedCorners, @IconSize int size, boolean allowTint) {
         this(drawable, useRoundedCorners, size, allowTint, Resources.ID_NULL);
+    }
+
+    /**
+     * Returns a copy of this state with {@code badge} drawn on the top-right corner of the icon.
+     *
+     * @param badge The badge to draw. It keeps its own colors when the icon is tinted.
+     * @param badgeBorder The width of the border around the badge, which sits outside the icon.
+     */
+    public OmniboxDrawableState withBadge(Drawable badge, @Px int badgeBorder) {
+        return new OmniboxDrawableState(
+                new BadgedIconDrawable(drawable, badge, badgeBorder),
+                useRoundedCorners,
+                size,
+                allowTint);
     }
 }

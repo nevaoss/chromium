@@ -16,7 +16,6 @@ source_set("coordinator") {
     ":common_deps",
     ":input_plate",
     ":lens_deps",
-    ":mode_holder",
     ":ntp_deps",
     ":omnibox_deps",
     ":search_deps",
@@ -70,7 +69,7 @@ source_set("input_plate") {
   ]
   public_deps = [
     ":availability",
-    ":mode_holder",
+    ":constants",
     "//third_party/omnibox_proto",
   ]
   deps = [
@@ -266,24 +265,6 @@ group("bookmarks_deps") {
   ]
 }
 
-source_set("mode_holder") {
-  visibility = [
-    ":*",
-    "//ios/chrome/browser/composebox/menu/coordinator:*",
-    "//ios/chrome/browser/ntp/ui_bundled:*",
-  ]
-  sources = [
-    "composebox_mode_holder.h",
-    "composebox_mode_holder.mm",
-  ]
-  public_deps = [ ":constants" ]
-  deps = [
-    "//base",
-    "//ios/chrome/browser/shared/public/commands",
-    "//ios/chrome/browser/shared/public/features",
-  ]
-}
-
 source_set("constants") {
   sources = [
     "composebox_constants.h",
@@ -304,10 +285,7 @@ source_set("input_state_manager") {
   deps = [
     ":intelligence_deps",
     "//base",
-    "//components/contextual_search:prefs",
     "//components/contextual_search:public",
-    "//components/contextual_search/footprints/internal",
-    "//components/contextual_search/footprints/public",
     "//components/omnibox/browser",
     "//components/omnibox/common",
     "//components/prefs",
@@ -317,7 +295,6 @@ source_set("input_state_manager") {
     "//components/signin/public/identity_manager/objc",
     "//components/strings",
     "//ios/chrome/browser/composebox/coordinator:constants",
-    "//ios/chrome/browser/composebox/coordinator:mode_holder",
     "//ios/chrome/browser/composebox/menu/coordinator:shared_tab",
     "//ios/chrome/browser/composebox/public:attachment_options",
     "//ios/chrome/browser/composebox/public:composebox_mode",
@@ -335,7 +312,6 @@ source_set("input_state_manager") {
     "//ios/chrome/browser/shared/ui/symbols",
     "//ios/chrome/common:string_conversions",
     "//ios/web/public",
-    "//services/network/public/cpp",
   ]
 }
 
@@ -347,16 +323,15 @@ source_set("unit_tests") {
     "composebox_input_state_manager_unittest.mm",
   ]
   deps = [
+    ":constants",
     ":coordinator",
     ":input_plate",
     ":input_state_manager",
     ":lens_deps",
-    ":mode_holder",
     ":ntp_deps",
     ":url_loading_deps",
     "//base",
     "//base/test:test_support",
-    "//components/contextual_search:prefs",
     "//components/contextual_search:public",
     "//components/contextual_search:test_support",
     "//components/contextual_search/footprints/public",
@@ -367,6 +342,7 @@ source_set("unit_tests") {
     "//components/feature_engagement/test:test_support",
     "//components/omnibox/browser",
     "//components/omnibox/browser:test_support",
+    "//components/omnibox/common:features",
     "//components/optimization_guide/proto:optimization_guide_proto",
     "//components/search_engines",
     "//components/search_engines:test_support",
@@ -381,6 +357,7 @@ source_set("unit_tests") {
     "//ios/chrome/browser/composebox/debugger",
     "//ios/chrome/browser/composebox/menu/coordinator:shared_tab",
     "//ios/chrome/browser/composebox/public",
+    "//ios/chrome/browser/composebox/shared/metrics",
     "//ios/chrome/browser/composebox/shared/metrics:unit_tests",
     "//ios/chrome/browser/composebox/ui",
     "//ios/chrome/browser/composebox/ui:state",

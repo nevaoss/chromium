@@ -62,6 +62,20 @@ class AccountPreviewDataServiceImpl : public AccountPreviewDataService,
   };
   // LINT.ThenChange(//tools/metrics/histograms/metadata/signin/enums.xml:AccountPreviewFetchTriggerCause)
 
+  // These values are persisted to logs. Entries should not be renumbered and
+  // numeric values should never be reused.
+  //
+  // LINT.IfChange(AsyncPreferredAccountResult)
+  enum class AsyncPreferredAccountResult {
+    kCached = 0,
+    kFetchedWithResult = 1,
+    kFetchedWithoutResult = 2,
+    kTimeout = 3,
+    kCancelled = 4,
+    kMaxValue = kCancelled,
+  };
+  // LINT.ThenChange(//tools/metrics/histograms/metadata/signin/enums.xml:AccountPreviewAsyncPreferredAccountResult)
+
   AccountPreviewDataServiceImpl(
       SigninClient* signin_client,
       IdentityManager* identity_manager,
@@ -88,6 +102,10 @@ class AccountPreviewDataServiceImpl : public AccountPreviewDataService,
       const GaiaId& gaia_id,
       base::OnceCallback<void(std::optional<AccountPreviewPreference>)>
           callback) override;
+  void GetPreviewDataForAccount(
+      const GaiaId& gaia_id,
+      base::OnceCallback<void(std::optional<AccountPreviewData>)> callback)
+      override;
 #if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_IOS)
   void GetPreferredAccountForSigninAsync(
       base::OnceCallback<void(std::optional<AccountPreviewPreference>)>
@@ -148,7 +166,8 @@ class AccountPreviewDataServiceImpl : public AccountPreviewDataService,
   void RecordAccountsUsedForLastFetch();
   void OnAllFetchesCompleted(bool should_reset_periodic_timer);
   void OnAllAccountsFetchCanceled();
-  void FinalizeAllAccountsFetch();
+  void FinalizeAllAccountsFetch(bool fetch_completed);
+  bool IsSigninAllowed() const;
   void OnSigninAllowedPrefChanged();
   void CreateAndStartRepeatingTimer();
   void ResetTimer();
@@ -157,6 +176,15 @@ class AccountPreviewDataServiceImpl : public AccountPreviewDataService,
       base::span<const AccountPreviewHeuristicContext> contexts);
   void ComputeAndStoreSwitchingAccount(
       base::span<const AccountPreviewHeuristicContext> contexts);
+
+  std::optional<CoreAccountId> GetValidAccountIdForSingleRequest(
+      const GaiaId& gaia_id) const;
+  std::optional<AccountPreviewPreference>
+  FindMatchingStoredPreviewPreferenceForAccount(const GaiaId& gaia_id) const;
+  void EnqueueSinglePreviewDataRequest(
+      const CoreAccountId& account_id,
+      const GaiaId& gaia_id,
+      base::OnceCallback<void(std::optional<AccountPreviewData>)> callback);
 
   void NotifyBatchBarrierOnFetchCompleted(const GaiaId& gaia_id);
   void MaybeNotifySinglePendingRequests(const GaiaId& gaia_id);
@@ -216,11 +244,11 @@ class AccountPreviewDataServiceImpl : public AccountPreviewDataService,
                       GaiaId::Hash>
       active_fetchers_;
   // Used to track single account requests - originating from
-  // `GetPreviewPreferenceForAccount()`.
-  absl::flat_hash_map<GaiaId,
-                      std::vector<base::OnceCallback<void(
-                          std::optional<AccountPreviewPreference>)>>,
-                      GaiaId::Hash>
+  // `GetPreviewDataForAccount()` or `GetPreviewPreferenceForAccount()`.
+  absl::flat_hash_map<
+      GaiaId,
+      std::vector<base::OnceCallback<void(std::optional<AccountPreviewData>)>>,
+      GaiaId::Hash>
       single_pending_requests_;
   // Used to track batch requests - originating from any source that requires
   // to compute the overall preferred account.
@@ -236,6 +264,9 @@ class AccountPreviewDataServiceImpl : public AccountPreviewDataService,
   bool waiting_for_primary_account_token_ = false;
 
   PrefChangeRegistrar pref_change_registrar_;
+#if BUILDFLAG(IS_IOS)
+  PrefChangeRegistrar local_state_pref_change_registrar_;
+#endif
   base::ScopedObservation<IdentityManager, IdentityManager::Observer>
       identity_manager_observation_{this};
 
@@ -245,7 +276,8 @@ class AccountPreviewDataServiceImpl : public AccountPreviewDataService,
   void OnPendingPreferredAccountRequestTimedOut(
       PendingPreferredAccountRequest* request);
   void ResolvePendingPreferredAccountRequests(
-      std::optional<AccountPreviewPreference> preference);
+      std::optional<AccountPreviewPreference> preference,
+      AsyncPreferredAccountResult result);
   // Requests originating from `GetPreferredAccountForSigninAsync()` that
   // wait for the preferred account computation to complete.
   std::vector<std::unique_ptr<PendingPreferredAccountRequest>>

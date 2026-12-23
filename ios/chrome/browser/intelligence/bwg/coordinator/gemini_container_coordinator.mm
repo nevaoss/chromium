@@ -5,13 +5,15 @@
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_coordinator.h"
 
 #import <set>
+#import <utility>
 #import <vector>
 
 #import "base/barrier_closure.h"
+#import "base/cancelable_callback.h"
 #import "base/check.h"
 #import "base/functional/bind.h"
+#import "base/functional/callback.h"
 #import "base/functional/callback_helpers.h"
-#import "base/ios/block_types.h"
 #import "base/memory/weak_ptr.h"
 #import "base/not_fatal_until.h"
 #import "ios/chrome/browser/assistant/coordinator/assistant_container_commands.h"
@@ -20,11 +22,15 @@
 #import "ios/chrome/browser/intelligence/actor/coordinator/actuation_worklog_coordinator.h"
 #import "ios/chrome/browser/intelligence/actor/model/actor_service.h"
 #import "ios/chrome/browser/intelligence/actor/model/actor_service_factory.h"
+#import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_confirmation_card_view_provider.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_mediator.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_mediator_delegate.h"
+#import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_snackbar_manager.h"
+#import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_inline_worklog_view_provider.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_web_modal_coordinator.h"
 #import "ios/chrome/browser/intelligence/bwg/metrics/gemini_session_metrics_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_browser_agent.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_custom_ui_handler.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_gateway_manager.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_page_state_change_handler.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_session_handler.h"
@@ -57,16 +63,31 @@
   __weak id<AssistantContainerCommands> _containerHandler;
   // Mediator for the Gemini container.
   GeminiContainerMediator* _mediator;
+  // Manager for Chrome-presented snackbars in the container flow.
+  GeminiContainerSnackbarManager* _snackbarManager;
   // Manager for tracking and recording Gemini session metrics.
   GeminiSessionMetricsManager* _sessionMetricsManager;
   // The zero-state suggestions view controller.
   GeminiZeroStateViewController* _geminiZeroStateViewController;
   // Child coordinator managing the actuation worklog.
   ActuationWorklogCoordinator* _actuationWorklogCoordinator;
+  // Renders the worklog of agent tasks inside Gemini responses.
+  GeminiInlineWorklogViewProvider* _inlineWorklogViewProvider;
+  // Renders the start-task confirmation cards inside Gemini responses.
+  GeminiConfirmationCardViewProvider* _confirmationCardViewProvider;
   // Child coordinator presenting a URL in a web modal over the container.
   GeminiWebModalCoordinator* _webModalCoordinator;
+  // Cancelable callback for starting the container once other windows dismiss
+  // their Gemini sessions.
+  base::CancelableOnceClosure _pendingStartContainer;
 }
 
+// Starts the Gemini session. When presenting a new container, the async
+// presentation flow is:
+// `start` -> `[_mediator prepareForPresentation]` (waits for page context when
+// auto-submitting) -> `geminiContainerMediatorReadyForPresentation:` ->
+// `dismissGeminiFromOtherWindowsWithCompletion:` -> `startContainer` ->
+// `[_mediator didPresentContainer]`.
 - (void)start {
   CHECK(_startupState, base::NotFatalUntil::M160);
   if (!_sessionMetricsManager) {
@@ -85,13 +106,22 @@
     return;
   }
 
-  __weak __typeof(self) weakSelf = self;
-  [self dismissGeminiFromOtherWindowsWithCompletion:^{
-    [weakSelf startContainer];
-  }];
+  // `start` may be called again while a previous presentation is still pending
+  // (in `prepareForPresentation` or waiting for other windows to dismiss). In
+  // that case, cancel any pending container presentation, reuse `_mediator`,
+  // update its `startupState`, and let `prepareForPresentation` cancel any
+  // ongoing preparation.
+  _pendingStartContainer.Cancel();
+  if (!_mediator) {
+    [self createMediator];
+  }
+
+  _mediator.startupState = _startupState;
+  [_mediator prepareForPresentation];
 }
 
 - (void)dismissWithCompletion:(void (^)(void))completion {
+  _pendingStartContainer.Cancel();
   [_containerHandler dismissAssistantContainerAnimated:YES
                                             completion:completion];
 }
@@ -103,6 +133,7 @@
 }
 
 - (void)stop {
+  _pendingStartContainer.Cancel();
   if (self.browser) {
     if (GeminiBrowserAgent* geminiBrowserAgent =
             GeminiBrowserAgent::FromBrowser(self.browser)) {
@@ -114,10 +145,26 @@
                            kAssistantContainerMinimizedDetentHeight];
     [_actuationWorklogCoordinator stop];
     _actuationWorklogCoordinator = nil;
+    // Nil if stopped before `-startContainer`. Removing a nil provider crashes.
+    if (_inlineWorklogViewProvider) {
+      // On close, the store manager disconnects its store without notifying
+      // its observers, so the running task's view is unbound here.
+      [_inlineWorklogViewProvider stopObservingDataSource];
+      [_mediator.gatewayManager.customUIHandler
+          removeViewProvider:_inlineWorklogViewProvider];
+      _inlineWorklogViewProvider = nil;
+    }
+    if (_confirmationCardViewProvider) {
+      [_mediator.gatewayManager.customUIHandler
+          removeViewProvider:_confirmationCardViewProvider];
+      _confirmationCardViewProvider = nil;
+    }
   }
   [self dismissWebModal];
   [_mediator disconnect];
   _mediator = nil;
+  [_snackbarManager disconnect];
+  _snackbarManager = nil;
   _sessionMetricsManager = nil;
   _viewController = nil;
   _containerHandler = nil;
@@ -147,23 +194,35 @@
 
 #pragma mark - GeminiContainerMediatorDelegate
 
-- (void)geminiContainerMediator:(GeminiContainerMediator*)mediator
-    didStartActuationTaskWithID:(actor::ActorTaskId)taskID
-                     dataSource:(id<ActorTaskDataSource>)dataSource
-                  actionHandler:(id<ActorTaskActionHandler>)actionHandler {
-  [_actuationWorklogCoordinator startObservingDataSource:dataSource
-                                           actionHandler:actionHandler];
+- (void)geminiContainerMediatorReadyForPresentation:
+    (GeminiContainerMediator*)mediator {
+  __weak __typeof(self) weakSelf = self;
+  _pendingStartContainer.Reset(base::BindOnce(
+      [](__typeof(self) strongSelf) { [strongSelf startContainer]; },
+      weakSelf));
+  [self dismissGeminiFromOtherWindowsWithCompletion:_pendingStartContainer
+                                                        .callback()];
 }
 
 - (void)geminiContainerMediator:(GeminiContainerMediator*)mediator
-     didStopActuationTaskWithID:(actor::ActorTaskId)taskID {
-  [_actuationWorklogCoordinator stopObservingTask];
+    didStartActuationTaskWithDataSource:(id<ActorTaskDataSource>)dataSource
+                          actionHandler:
+                              (id<ActorTaskActionHandler>)actionHandler {
+  [_actuationWorklogCoordinator startObservingDataSource:dataSource
+                                           actionHandler:actionHandler];
+  [_inlineWorklogViewProvider startObservingDataSource:dataSource];
+}
+
+- (void)geminiContainerMediatorDidStopActuationTask:
+    (GeminiContainerMediator*)mediator {
+  [_actuationWorklogCoordinator stopObservingDataSource];
+  [_inlineWorklogViewProvider stopObservingDataSource];
 }
 
 #pragma mark - Private
 
-// Starts and presents the Gemini container.
-- (void)startContainer {
+// Creates and configures `_mediator`.
+- (void)createMediator {
   actor::ActorService* actorService = nullptr;
   if (IsGeminiActorEnabled()) {
     actorService =
@@ -172,22 +231,25 @@
 
   GeminiBrowserAgent* geminiBrowserAgent =
       GeminiBrowserAgent::FromBrowser(self.browser);
-  CHECK(!_mediator, base::NotFatalUntil::M160);
+  AuthenticationService* authService =
+      AuthenticationServiceFactory::GetForProfile(self.profile);
+  _snackbarManager =
+      [[GeminiContainerSnackbarManager alloc] initWithBrowser:self.browser
+                                        authenticationService:authService];
   // TODO(crbug.com/535579970): After bottom sheet migration, the startup state
   // can be added to the init params.
   // TODO(crbug.com/571295640): Don't pass the browser instance to mediator.
   _mediator = [[GeminiContainerMediator alloc]
             initWithBrowser:self.browser
                actorService:actorService
-      authenticationService:AuthenticationServiceFactory::GetForProfile(
-                                self.browser->GetProfile())
+      authenticationService:authService
                eventHandler:geminiBrowserAgent
           sharedTabsManager:geminiBrowserAgent
                                 ? geminiBrowserAgent->GetSharedTabsManager()
                                 : nullptr
       sessionMetricsManager:_sessionMetricsManager];
   _mediator.delegate = self;
-  _mediator.startupState = _startupState;
+  _mediator.snackbarManager = _snackbarManager;
   // TODO(crbug.com/537730178): Delegate the permission prompt request up to
   // a delegate protocol implemented by GeminiContainerCoordinator, which will
   // present the UIAlertController using its own baseViewController.
@@ -195,18 +257,35 @@
       setBaseViewController:self.baseViewController];
 
   [self setSessionCommandHandlers];
+}
 
+// Starts and presents the Gemini container.
+- (void)startContainer {
   ActuationWorklogViewController* worklogViewController = nil;
+  ActuationInterventionViewController* interventionViewController = nil;
   if (IsGeminiActorEnabled()) {
     _actuationWorklogCoordinator = [[ActuationWorklogCoordinator alloc]
         initWithBaseViewController:self.baseViewController
                            browser:self.browser];
     [_actuationWorklogCoordinator start];
     worklogViewController = _actuationWorklogCoordinator.viewController;
+    interventionViewController =
+        _actuationWorklogCoordinator.interventionViewController;
+    // The SDK decides whether Chrome renders a block when the block is first
+    // shown, so the provider must be in place before the first response.
+    _inlineWorklogViewProvider = [[GeminiInlineWorklogViewProvider alloc]
+        initWithSuggestionsPresenter:_actuationWorklogCoordinator];
+    [_mediator.gatewayManager.customUIHandler
+        addViewProvider:_inlineWorklogViewProvider];
+    _confirmationCardViewProvider =
+        [[GeminiConfirmationCardViewProvider alloc] init];
+    [_mediator.gatewayManager.customUIHandler
+        addViewProvider:_confirmationCardViewProvider];
   }
 
   _viewController = [[GeminiContainerViewController alloc]
-      initWithWorklogViewController:worklogViewController];
+      initWithWorklogViewController:worklogViewController
+         interventionViewController:interventionViewController];
   _viewController.mutator = _mediator;
   _mediator.consumer = _viewController;
 
@@ -218,13 +297,14 @@
 
   [_containerHandler showAssistantContainerWithContent:_viewController
                                               delegate:_mediator];
-  if (geminiBrowserAgent) {
+  if (GeminiBrowserAgent* geminiBrowserAgent =
+          GeminiBrowserAgent::FromBrowser(self.browser)) {
     geminiBrowserAgent->SetContainerInvoked(true);
   }
 
-  // Calling connect will result in setting the initial detent
-  // which only works after assistant container is presenting.
-  [_mediator connect];
+  // After container is presenting mediator will proceed to set properties such
+  // as detent which only work after the assistant container is presenting.
+  [_mediator didPresentContainer];
   [_sessionMetricsManager geminiStarted:_startupState.isFirstSession];
 }
 
@@ -249,12 +329,16 @@
     _mediator.fullscreenController =
         FullscreenController::FromBrowser(self.browser);
   }
-  _mediator.snackbarHandler = HandlerForProtocol(dispatcher, SnackbarCommands);
+  id<SnackbarCommands> snackbarHandler =
+      HandlerForProtocol(dispatcher, SnackbarCommands);
+  _mediator.gatewayManager.sessionHandler.snackbarHandler = snackbarHandler;
+  _mediator.snackbarHandler = snackbarHandler;
+  _snackbarManager.snackbarHandler = snackbarHandler;
 }
 
 // Dismisses Gemini from all other windows and executes `completion`.
 - (void)dismissGeminiFromOtherWindowsWithCompletion:
-    (ProceduralBlock)completion {
+    (base::OnceClosure)completion {
   // Collect all browsers (excluding the current one) for all profiles.
   std::vector<base::WeakPtr<Browser>> otherBrowsers;
   for (ProfileIOS* profile :
@@ -271,16 +355,14 @@
   }
 
   if (otherBrowsers.empty()) {
-    if (completion) {
-      completion();
-    }
+    std::move(completion).Run();
     return;
   }
 
   // Gate the completion behind this barrier closure which executes it when all
   // other browsers have dismissed their Gemini sessions.
   base::RepeatingClosure barrier =
-      base::BarrierClosure(otherBrowsers.size(), base::BindOnce(completion));
+      base::BarrierClosure(otherBrowsers.size(), std::move(completion));
 
   // Dismiss Gemini in all the other browsers for all profiles.
   for (base::WeakPtr<Browser> browser : otherBrowsers) {

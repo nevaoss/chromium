@@ -16,6 +16,7 @@
 #include "base/strings/strcat.h"
 #include "base/strings/stringprintf.h"
 #include "base/strings/to_string.h"
+#include "base/task/bind_post_task.h"
 #include "base/time/time.h"
 #include "base/timer/elapsed_timer.h"
 #include "base/token.h"
@@ -27,6 +28,7 @@
 #include "components/optimization_guide/core/model_execution/on_device_features.h"
 #include "components/optimization_guide/core/model_execution/on_device_model_access_controller.h"
 #include "components/optimization_guide/core/model_execution/on_device_model_feature_adapter.h"
+#include "components/optimization_guide/core/model_execution/on_device_telemetry_logger.h"
 #include "components/optimization_guide/core/model_execution/repetition_checker.h"
 #include "components/optimization_guide/core/model_execution/response_parser.h"
 #include "components/optimization_guide/core/model_execution/substitution.h"
@@ -125,11 +127,14 @@ const TokenLimits& SessionImpl::GetTokenLimits() const {
 
 void SessionImpl::SetInput(MultimodalMessage request,
                            SetInputCallback callback) {
+  // `AddContextImpl()` may destroy `this` synchronously (e.g., via
+  // `on_device_execution_->Cancel()`, or if `BindPostTask` fails at shutdown).
+  const mojom::OnDeviceFeature feature = feature_;
   const auto result = AddContextImpl(std::move(request), std::move(callback));
   base::UmaHistogramEnumeration(
       base::StrCat(
           {"OptimizationGuide.ModelExecution.OnDeviceAddContextResult.",
-           GetVariantName(feature_)}),
+           GetVariantName(feature)}),
       result);
 }
 
@@ -142,8 +147,10 @@ SessionImpl::AddContextResult SessionImpl::AddContextImpl(
     MultimodalMessage request,
     SetInputCallback callback) {
   if (callback) {
-    callback = mojo::WrapCallbackWithDefaultInvokeIfNotRun(
-        std::move(callback), base::unexpected(OnDeviceError::kCancelled));
+    // Never run or destroy `callback` on this stack, as it may own `this`.
+    callback = base::BindPostTaskToCurrentDefault(
+        mojo::WrapCallbackWithDefaultInvokeIfNotRun(
+            std::move(callback), base::unexpected(OnDeviceError::kCancelled)));
   }
   context_ = std::move(request);
   context_start_time_ = base::TimeTicks::Now();
@@ -196,7 +203,7 @@ void SessionImpl::ExecuteModelWithResponseConstraint(
     optimization_guide::OptimizationGuideModelExecutionResultStreamingCallback
         callback) {
   auto logger =
-      std::make_unique<OnDeviceExecution::ResultLogger>(feature_, base_model_);
+      std::make_unique<OnDeviceRequestTelemetryLogger>(feature_, base_model_);
 
   // Compute the amount of time context would have for processing assuming
   // on-device execution.
@@ -302,6 +309,10 @@ const SamplingParams SessionImpl::GetSamplingParams() const {
 
 on_device_model::Capabilities SessionImpl::GetCapabilities() const {
   return capabilities_;
+}
+
+OnDeviceBaseModel SessionImpl::GetBaseModel() const {
+  return base_model_;
 }
 
 std::unique_ptr<OnDeviceSession> SessionImpl::Clone() {

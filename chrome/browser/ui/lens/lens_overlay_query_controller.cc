@@ -126,6 +126,7 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotationTag =
             "viewport (image bytes) and user interaction data (coordinates of "
             "a box within the screenshot or tapped object-id) are sent."
           destination: GOOGLE_OWNED_SERVICE
+          api_service_name: "lensfrontend-pa.googleapis.com"
           internal {
             contacts {
               email: "hujasonx@google.com"
@@ -376,7 +377,8 @@ void LensOverlayQueryController::StartQueryFlow(
   page_url_ = page_url;
   page_title_ = page_title;
   significant_region_boxes_ = std::move(significant_region_boxes);
-  underlying_page_contents_ = underlying_page_contents;
+  underlying_page_contents_.assign(underlying_page_contents.begin(),
+                                   underlying_page_contents.end());
   primary_content_type_ = primary_content_type;
   pdf_current_page_ = pdf_current_page;
   ui_scale_factor_ = ui_scale_factor;
@@ -456,13 +458,14 @@ void LensOverlayQueryController::SendEndTranslateModeQuery() {
 }
 
 void LensOverlayQueryController::ResetPageContentData() {
-  underlying_page_contents_ = base::span<const lens::PageContent>();
+  underlying_page_contents_.clear();
   primary_content_type_ = lens::MimeType::kUnknown;
   pdf_current_page_ = std::nullopt;
   page_url_ = GURL();
   page_title_ = std::nullopt;
-  partial_content_ = base::span<const std::u16string>();
+  partial_content_.clear();
   page_content_request_in_progress_ = false;
+  chunk_upload_access_token_fetcher_.reset();
   upload_chunker_.reset();
 }
 
@@ -478,7 +481,8 @@ void LensOverlayQueryController::SendUpdatedPageContent(
   }
 
   if (underlying_page_content.has_value()) {
-    underlying_page_contents_ = underlying_page_content.value();
+    underlying_page_contents_.assign(underlying_page_content->begin(),
+                                     underlying_page_content->end());
     primary_content_type_ = primary_content_type.value();
     page_url_ = new_page_url.value();
     page_title_ = new_page_title;
@@ -513,7 +517,7 @@ void LensOverlayQueryController::SendPartialPageContentRequest(
   if (IsOff()) {
     return;
   }
-  partial_content_ = partial_content;
+  partial_content_.assign(partial_content.begin(), partial_content.end());
 
   PrepareAndFetchPartialPageContentRequest();
 }
@@ -1376,6 +1380,10 @@ void LensOverlayQueryController::StartChunkedUpload(
     lens::LensOverlayRequestId request_id,
     std::vector<std::string> headers) {
   chunk_upload_access_token_fetcher_.reset();
+  if (underlying_page_contents_.empty() ||
+      underlying_page_contents_.front().bytes_.empty()) {
+    return;
+  }
   pending_upload_chunk_headers_ = headers;
   total_chunk_progress_ = 0;
   total_chunk_upload_size_ = 0;
@@ -2172,15 +2180,10 @@ void LensOverlayQueryController::OnFetchResponseReceived(
 lens::LensOverlayClientContext
 LensOverlayQueryController::CreateClientContext() {
   lens::LensOverlayClientContext context;
-  if (lens::features::IsUpdatedClientContextEnabled()) {
-    context.set_surface(lens::SURFACE_LENS_OVERLAY);
-    context.set_platform(lens::PLATFORM_LENS_OVERLAY);
-  } else {
-    context.set_surface(lens::SURFACE_CHROMIUM);
-    context.set_platform(lens::PLATFORM_WEB);
-    context.mutable_rendering_context()->set_rendering_environment(
-        lens::RENDERING_ENV_LENS_OVERLAY);
-  }
+  context.set_surface(lens::SURFACE_CHROMIUM);
+  context.set_platform(lens::PLATFORM_WEB);
+  context.mutable_rendering_context()->set_rendering_environment(
+      lens::RENDERING_ENV_LENS_OVERLAY);
   context.mutable_client_filters()->add_filter()->set_filter_type(
       lens::AUTO_FILTER);
   context.mutable_locale_context()->set_language(
@@ -2325,11 +2328,8 @@ std::string LensOverlayQueryController::EncodeVisualSearchInteractionLogData(
   parent_query_sent_ = true;
   std::string serialized_proto;
   CHECK(interaction_data.SerializeToString(&serialized_proto));
-  std::string encoded_proto;
-  base::Base64UrlEncode(serialized_proto,
-                        base::Base64UrlEncodePolicy::OMIT_PADDING,
-                        &encoded_proto);
-  return encoded_proto;
+  return base::Base64UrlEncode(serialized_proto,
+                               base::Base64UrlEncodePolicy::OMIT_PADDING);
 }
 
 lens::LensOverlayServerRequest

@@ -11,11 +11,16 @@
 #include <utility>
 #include <vector>
 
+#include "base/compiler_specific.h"
 #include "base/functional/callback.h"
+#include "base/scoped_observation.h"
+#include "base/strings/strcat.h"
+#include "base/strings/to_string.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
 #include "base/test/test_future.h"
 #include "base/time/time.h"
+#include "base/values.h"
 #include "components/autofill/core/browser/autofill_field.h"
 #include "components/autofill/core/browser/autofill_trigger_source.h"
 #include "components/autofill/core/browser/filling/filling_product.h"
@@ -30,6 +35,9 @@
 #include "components/autofill/core/browser/integrators/one_time_tokens/otp_coordinator.h"
 #include "components/autofill/core/browser/integrators/one_time_tokens/otp_phish_guard_delegate.h"
 #include "components/autofill/core/browser/integrators/one_time_tokens/otp_suggestion.h"
+#include "components/autofill/core/browser/logging/log_receiver.h"
+#include "components/autofill/core/browser/logging/log_router.h"
+#include "components/autofill/core/browser/logging/text_log_receiver.h"
 #include "components/autofill/core/browser/suggestions/suggestion.h"
 #include "components/autofill/core/browser/suggestions/suggestion_type.h"
 #include "components/autofill/core/browser/test_utils/autofill_form_test_util.h"
@@ -54,6 +62,7 @@ using ::autofill::test::FormDescription;
 using ::autofill::test::GetServerTypes;
 using ::one_time_tokens::OneTimeToken;
 using ::one_time_tokens::OneTimeTokenType;
+using ::testing::Contains;
 using ::testing::ElementsAre;
 using ::testing::IsEmpty;
 using ::testing::Property;
@@ -89,11 +98,29 @@ class RecordingAutofillDriver : public TestAutofillDriver {
 
 class FakeOtpPhishGuardDelegate : public OtpPhishGuardDelegate {
  public:
-  void StartOtpPhishGuardCheck(
-      LocalFrameToken,
-      base::OnceCallback<void(bool is_phishing)> callback) override {
-    std::move(callback).Run(/*is_phishing=*/false);
+  void StartOtpPhishGuardCheck(LocalFrameToken,
+                               VerdictCallback callback) override {
+    std::move(callback).Run(OneTimeTokensPhishGuardVerdict::kNotPhishing);
   }
+};
+
+class RecordingLogReceiver : public LogReceiver {
+ public:
+  explicit RecordingLogReceiver(LogRouter& log_router) {
+    observation_.Observe(&log_router);
+  }
+
+  void LogEntry(const base::DictValue& entry) override {
+    entries_.push_back(TextLogReceiver().LogEntryToText(entry));
+  }
+
+  const std::vector<std::string>& entries() const LIFETIME_BOUND {
+    return entries_;
+  }
+
+ private:
+  std::vector<std::string> entries_;
+  base::ScopedObservation<LogRouter, LogReceiver> observation_{this};
 };
 
 class OtpTabToFrameOrchestratorTest
@@ -111,7 +138,7 @@ class OtpTabToFrameOrchestratorTest
     autofill_client().set_otp_phish_guard_delegate(
         std::make_unique<FakeOtpPhishGuardDelegate>());
 
-    CreateAutofillDriver();
+    CreateAndActivateAutofillDriver();
   }
 
   void TearDown() override {
@@ -239,27 +266,44 @@ TEST_F(OtpTabToFrameOrchestratorTest, SuppressesProactiveTriggerOnNonOtpFocus) {
   EXPECT_THAT(QuerySuggestions(form, *field), HasValue("111111"));
 }
 
-// Tests that submitting an OTP form consumes the submitted value and resets
-// typing state, allowing subsequent forms to receive proactive triggers.
+// Tests that typing into a non-OTP field does not suppress a later proactive
+// trigger once an OTP field has focus.
 TEST_F(OtpTabToFrameOrchestratorTest,
-       OnBeforeFormSubmittedConsumesSubmittedCodeAndResetsTypingState) {
+       TypingInNonOtpFieldDoesNotSuppressProactiveTrigger) {
   const FormStructure& form = AddOtpForm();
   const AutofillField* field = form.field(0);
 
   FieldGlobalId non_otp_field(autofill_driver().GetFrameToken(),
                               FieldRendererId(999));
   autofill_manager().NotifyObservers(
+      &AutofillManager::Observer::OnBeforeFocusOnFormField, form.global_id(),
+      non_otp_field);
+  autofill_manager().NotifyObservers(
       &AutofillManager::Observer::OnBeforeTextFieldValueChanged,
       form.global_id(), non_otp_field);
   autofill_manager().NotifyObservers(
       &AutofillManager::Observer::OnAfterTextFieldValueChanged,
       form.global_id(), non_otp_field);
+  autofill_manager().NotifyObservers(
+      &AutofillManager::Observer::OnBeforeFocusOnFormField, form.global_id(),
+      field->global_id());
+
+  SendSmsOtp("444444");
+  EXPECT_THAT(autofill_driver().triggered_fields(),
+              ElementsAre(field->global_id()));
+  EXPECT_THAT(QuerySuggestions(form, *field), HasValue("444444"));
+}
+
+// Tests that submitting an OTP form consumes the submitted value and that a
+// newer OTP is still offered and proactively triggered on a new OTP form.
+TEST_F(OtpTabToFrameOrchestratorTest,
+       OnBeforeFormSubmittedConsumesSubmittedCode) {
+  const FormStructure& form = AddOtpForm();
+  const AutofillField* field = form.field(0);
+
   SendSmsOtp("222222");
-  EXPECT_THAT(autofill_driver().triggered_fields(), IsEmpty());
   EXPECT_THAT(QuerySuggestions(form, *field), HasValue("222222"));
 
-  // Submitting `form` consumes its typed OTP value and clears typing state,
-  // allowing a proactive trigger on `form2` when a new OTP arrives.
   FormData submitted_form = form.ToFormData();
   test_api(submitted_form).field(0).set_value(u"222222");
   autofill_manager().NotifyObservers(
@@ -272,6 +316,9 @@ TEST_F(OtpTabToFrameOrchestratorTest,
   SendSmsOtp("222222");
   EXPECT_THAT(QuerySuggestions(form2, *form2.field(0)), IsEmpty());
 
+  // A fresh OTP arriving after submission is offered on `form2` and
+  // proactively triggers on its focused OTP field.
+  autofill_driver().clear_triggered_fields();
   autofill_manager().NotifyObservers(
       &AutofillManager::Observer::OnBeforeFocusOnFormField, form2.global_id(),
       form2.field(0)->global_id());
@@ -279,6 +326,41 @@ TEST_F(OtpTabToFrameOrchestratorTest,
   EXPECT_THAT(autofill_driver().triggered_fields(),
               ElementsAre(form2.field(0)->global_id()));
   EXPECT_THAT(QuerySuggestions(form2, *form2.field(0)), HasValue("333333"));
+}
+
+// Tests that submitting an OTP form that stays in the DOM unchanged (e.g. a
+// single-page app rejecting an incorrect code via XHR, so the form is not
+// re-classified) keeps listening, so that a resent OTP is offered and
+// proactively triggered, and that listening stops once the form is removed.
+TEST_F(OtpTabToFrameOrchestratorTest,
+       KeepsListeningAfterSubmissionUntilFormIsRemoved) {
+  const FormStructure& form = AddOtpForm();
+  const AutofillField* field = form.field(0);
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 1u);
+
+  FormData submitted_form = form.ToFormData();
+  test_api(submitted_form).field(0).set_value(u"000000");
+  autofill_manager().NotifyObservers(
+      &AutofillManager::Observer::OnBeforeFormSubmitted, submitted_form);
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 1u);
+
+  autofill_manager().NotifyObservers(
+      &AutofillManager::Observer::OnBeforeFocusOnFormField, form.global_id(),
+      field->global_id());
+  SendSmsOtp("123456");
+  EXPECT_THAT(autofill_driver().triggered_fields(),
+              ElementsAre(field->global_id()));
+  EXPECT_THAT(QuerySuggestions(form, *field), HasValue("123456"));
+
+  autofill_manager().NotifyObservers(
+      &AutofillManager::Observer::OnBeforeFormsSeen,
+      /*updated_forms=*/std::vector<FormGlobalId>{},
+      /*removed_forms=*/std::vector<FormGlobalId>{form.global_id()});
+  autofill_manager().NotifyObservers(
+      &AutofillManager::Observer::OnAfterFormsSeen,
+      /*updated_forms=*/std::vector<FormGlobalId>{},
+      /*removed_forms=*/std::vector<FormGlobalId>{form.global_id()});
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 0u);
 }
 
 TEST_F(OtpTabToFrameOrchestratorTest,
@@ -305,6 +387,7 @@ TEST_F(OtpTabToFrameOrchestratorTest,
       FillingProduct::kOneTimePassword, &fill_data,
       AutofillTriggerSource::kPopup, /*require_user_confirmation=*/false,
       /*blocked_fields=*/{field0->global_id(), field1->global_id()});
+  test_api(autofill_manager()).RunPendingPostFillTasks();
   EXPECT_THAT(QuerySuggestions(form, *field0), HasValue("42"));
   EXPECT_THAT(QuerySuggestions(form, *field1), HasValue("42"));
 
@@ -313,6 +396,7 @@ TEST_F(OtpTabToFrameOrchestratorTest,
       FillingProduct::kOneTimePassword, &fill_data,
       AutofillTriggerSource::kPopup, /*require_user_confirmation=*/false,
       /*blocked_fields=*/{});
+  test_api(autofill_manager()).RunPendingPostFillTasks();
 
   EXPECT_THAT(QuerySuggestions(form, *field0), IsEmpty());
   EXPECT_THAT(QuerySuggestions(form, *field1), IsEmpty());
@@ -339,18 +423,13 @@ TEST_F(OtpTabToFrameOrchestratorTest,
   SendSmsOtp("333333");
   EXPECT_THAT(QuerySuggestions(form, *form.field(0)), HasValue("333333"));
 
-  autofill_driver().SetIsActive(false);
-  autofill_manager().NotifyObservers(
-      &AutofillManager::Observer::OnAutofillManagerStateChanged,
-      AutofillManager::LifecycleState::kActive,
-      AutofillManager::LifecycleState::kInactive);
+  // Simulate BFCache deactivation of the sole driver without creating a
+  // replacement primary main frame.
+  autofill_client().GetAutofillDriverFactory().RequirePrimaryMainFrame(false);
+  DeactivateAutofillDriver(autofill_driver());
   EXPECT_THAT(QuerySuggestions(form, *form.field(0)), IsEmpty());
 
-  autofill_driver().SetIsActive(true);
-  autofill_manager().NotifyObservers(
-      &AutofillManager::Observer::OnAutofillManagerStateChanged,
-      AutofillManager::LifecycleState::kInactive,
-      AutofillManager::LifecycleState::kActive);
+  ActivateAutofillDriver(autofill_driver());
   EXPECT_THAT(QuerySuggestions(form, *form.field(0)), HasValue("333333"));
 }
 
@@ -379,6 +458,48 @@ TEST_F(OtpTabToFrameOrchestratorTest,
       /*updated_forms=*/std::vector<FormGlobalId>{},
       /*removed_forms=*/std::vector<FormGlobalId>{form2.global_id()});
   EXPECT_EQ(sms_otp_service_->num_subscribers(), 0u);
+}
+
+// Verifies that `GetOtpSuggestions()` returns `{}` immediately when no OTP is
+// cached, renews the underlying source subscription, and proactively triggers
+// the OTP popup once an SMS OTP arrives asynchronously.
+TEST_F(OtpTabToFrameOrchestratorTest,
+       GetOtpSuggestionsReturnsImmediatelyAndRenewsSubscription) {
+  const FormStructure& form = AddOtpForm();
+  const AutofillField* field = form.field(0);
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 1u);
+
+  // Expire the initial SMS subscription before any OTP arrives.
+  task_environment_.FastForwardBy(base::Minutes(1) + base::Seconds(1));
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 0u);
+
+  // Querying suggestions returns `{}` immediately and renews the subscription.
+  EXPECT_THAT(QuerySuggestions(form, *field), IsEmpty());
+  EXPECT_EQ(sms_otp_service_->num_subscribers(), 1u);
+
+  // When an SMS OTP arrives asynchronously, it triggers a proactive popup on
+  // the focused OTP field.
+  autofill_manager().NotifyObservers(
+      &AutofillManager::Observer::OnBeforeFocusOnFormField, form.global_id(),
+      field->global_id());
+  SendSmsOtp("654321");
+  EXPECT_THAT(autofill_driver().triggered_fields(),
+              ElementsAre(field->global_id()));
+  EXPECT_THAT(QuerySuggestions(form, *field), HasValue("654321"));
+}
+
+// Tests that detecting an OTP form logs to chrome://autofill-internals that the
+// form is handled by `OtpCoordinator`.
+TEST_F(OtpTabToFrameOrchestratorTest,
+       LogsOtpCoordinatorStatusOnOtpFormDetection) {
+  RecordingLogReceiver log_receiver(autofill_client().log_router());
+  const FormStructure& form = AddOtpForm();
+
+  EXPECT_THAT(
+      log_receiver.entries(),
+      Contains(base::StrCat({"OTP field detected in web form.\nForm ID: ",
+                             base::ToString(form.global_id()),
+                             "\nHandled by OtpCoordinator.\n"})));
 }
 
 }  // namespace

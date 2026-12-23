@@ -102,12 +102,12 @@ CrossOriginOpenerPolicyStatus::CrossOriginOpenerPolicyStatus(
           frame_tree_node_->current_frame_host()->GetLastCommittedOrigin()),
       current_url_(
           frame_tree_node_->current_frame_host()->GetLastCommittedURL()),
+      // Disclose a cross-origin `nextResponseURL` only if it was supplied by a
+      // new renderer-initiated navigation from a document same-origin with the
+      // current document, matching COEP reporting.
       is_navigation_source_(
-          navigation_request->common_params().initiator_origin.has_value() &&
-          navigation_request->common_params()
-              .initiator_origin->IsSameOriginWith(
-                  frame_tree_node_->current_frame_host()
-                      ->GetLastCommittedOrigin())) {
+          navigation_request->IsNewRendererInitiatedNavigationFromOrigin(
+              current_origin_)) {
   // Use the URL of the opener for reporting purposes when doing an initial
   // navigation in a popup.
   // Note: the origin check is there to avoid leaking the URL of an opener that
@@ -358,18 +358,16 @@ void CrossOriginOpenerPolicyStatus::SetReportingEndpoints(
     return;
   if (!navigation_request_->response())
     return;
-  if (!navigation_request_->response()->parsed_headers->reporting_endpoints)
+  const base::flat_map<std::string, std::string>& reporting_endpoints =
+      navigation_request_->response()->parsed_headers->reporting_endpoints;
+  if (reporting_endpoints.empty()) {
     return;
+  }
+
   // Process Reporting-Endpoints header immediately before the document is
   // loaded so COOP reports can be sent to response origin's configured
   // endpoint. The configured endpoints should only be used to send COOP reports
   // for this navigation and will be removed when the navigation finishes.
-  base::flat_map<std::string, std::string>& reporting_endpoints =
-      *(navigation_request_->response()->parsed_headers->reporting_endpoints);
-
-  if (reporting_endpoints.empty())
-    return;
-
   storage_partition->GetNetworkContext()->SetDocumentReportingEndpoints(
       reporting_source, response_origin, isolation_info, reporting_endpoints);
   // Record the new reporting source.

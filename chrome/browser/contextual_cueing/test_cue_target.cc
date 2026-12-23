@@ -67,12 +67,6 @@ void TestCueTarget::CheckEligibility(
   }
 }
 
-bool TestCueTarget::IsPageEligible(
-    const page_content_annotations::PageContentAnnotationsResult& result,
-    content::WebContents* active_web_contents) const {
-  return page_eligible;
-}
-
 void TestCueTarget::OnChipShown() {
   chip_shown = true;
 }
@@ -92,6 +86,14 @@ void TestCueTarget::OnAnchoredMessageClicked(CueActionData data) {
 
 void TestCueTarget::OnEditPrompt(CueActionData data) {
   edit_prompt_data = std::move(data);
+}
+
+void TestCueTarget::OnDismissed() {
+  dismissed = true;
+}
+
+void TestCueTarget::OnSuggestionsSettingsOpened() {
+  suggestions_settings_opened = true;
 }
 
 ui::ImageModel TestCueTarget::GetAnchoredMessageIcon() const {

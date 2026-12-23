@@ -40,10 +40,13 @@
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service.h"
 #include "chrome/browser/ui/omnibox/omnibox_everywhere_service_factory.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/profiles/profile_picker.h"
+#include "chrome/browser/ui/startup/startup_browser_creator.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.h"
 #include "chrome/browser/ui/webui/omnibox_everywhere/omnibox_everywhere_ui.h"
 #include "chrome/common/chrome_switches.h"
+#include "chrome/common/pref_names.h"
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/ui_test_utils.h"
@@ -52,12 +55,18 @@
 #include "components/keep_alive_registry/keep_alive_types.h"
 #include "components/keyed_service/core/keyed_service.h"
 #include "components/permissions/permission_request_manager.h"
+#include "components/policy/core/browser/browser_policy_connector.h"
+#include "components/policy/core/common/mock_configuration_policy_provider.h"
+#include "components/policy/core/common/policy_map.h"
+#include "components/policy/core/common/policy_types.h"
+#include "components/policy/policy_constants.h"
 #include "components/prefs/pref_service.h"
 #include "content/public/browser/web_ui.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "extensions/buildflags/buildflags.h"
 #include "services/network/public/cpp/shared_url_loader_factory.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "third_party/blink/public/mojom/page/draggable_region.mojom.h"
 #include "ui/base/accelerators/accelerator.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
@@ -78,6 +87,7 @@
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 #include "extensions/browser/view_type_utils.h"
+#include "extensions/common/mojom/view_type.mojom-shared.h"
 #endif
 
 #if BUILDFLAG(IS_OZONE)
@@ -96,6 +106,18 @@
 #endif
 
 namespace omnibox_everywhere {
+
+namespace {
+
+OmniboxEverywhereController* GetController() {
+  return g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+}
+
+OmniboxEverywhereUIManager* GetUIManager() {
+  return GetController()->ui_manager();
+}
+
+}  // namespace
 
 class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
  public:
@@ -138,8 +160,7 @@ class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
   // Everywhere widget.
   auto InvokeViaHotkey() {
     return Do([]() {
-      OmniboxEverywhereController* controller =
-          g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+      OmniboxEverywhereController* controller = GetController();
       controller->OnKeyPressed(
           ui::Accelerator(ui::VKEY_SPACE, ui::EF_ALT_DOWN));
     });
@@ -162,8 +183,7 @@ class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
   auto CheckWidgetVisible(bool expected_visible) {
     return CheckResult(
         []() {
-          OmniboxEverywhereController* controller =
-              g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+          OmniboxEverywhereController* controller = GetController();
           views::Widget* widget = controller->ui_manager()->widget();
           return controller->IsVisible() && widget && widget->IsVisible();
         },
@@ -173,8 +193,7 @@ class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
   // Waits for the Omnibox Everywhere widget to reach `active` activation state.
   auto WaitForWidgetActiveState(bool active) {
     return Do([active]() {
-      OmniboxEverywhereController* controller =
-          g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+      OmniboxEverywhereController* controller = GetController();
       if (controller && controller->ui_manager()->widget()) {
         views::test::WaitForWidgetActive(controller->ui_manager()->widget(),
                                          active);
@@ -187,8 +206,7 @@ class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
   auto NameOmniboxContentsView(std::string_view name) {
     return NameView(
         name, base::BindOnce([]() -> views::View* {
-          OmniboxEverywhereController* controller =
-              g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+          OmniboxEverywhereController* controller = GetController();
           return controller->ui_manager()->widget_delegate()->GetContentsView();
         }));
   }
@@ -207,8 +225,7 @@ class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
     return Steps(InstrumentNonTabWebView(
                      web_contents_id, base::BindOnce([]() -> views::View* {
                        OmniboxEverywhereController* controller =
-                           g_browser_process->GetFeatures()
-                               ->omnibox_everywhere_controller();
+                           GetController();
                        return controller->ui_manager()
                            ->widget_delegate()
                            ->GetContentsView();
@@ -221,8 +238,7 @@ class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
   auto WaitForDraggableRegions() {
     return CheckResult(
         []() {
-          OmniboxEverywhereController* controller =
-              g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+          OmniboxEverywhereController* controller = GetController();
           return base::test::RunUntil([controller]() {
             return controller && controller->ui_manager() &&
                    controller->ui_manager()
@@ -236,6 +252,44 @@ class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
         true);
   }
 
+  // Moves the cursor to `query` in `web_contents_id` and waits until the
+  // browser's cached draggable region reports `expected_draggable` at that
+  // point.
+  auto WaitForPointDraggable(ui::ElementIdentifier web_contents_id,
+                             const DeepQuery& query,
+                             bool expected_draggable) {
+    return Steps(
+        MoveMouseTo(web_contents_id, query),
+        CheckResult(
+            [expected_draggable]() {
+              OmniboxEverywhereController* controller = GetController();
+              views::View* contents_view = controller->ui_manager()
+                                               ->widget_delegate()
+                                               ->GetContentsView();
+              gfx::Point point_in_contents =
+                  display::Screen::Get()->GetCursorScreenPoint();
+              views::View::ConvertPointFromScreen(contents_view,
+                                                  &point_in_contents);
+              return base::test::RunUntil(
+                  [controller, point_in_contents, expected_draggable]() {
+                    return controller && controller->ui_manager() &&
+                           controller->ui_manager()->IsPointInDraggableRegion(
+                               point_in_contents) == expected_draggable;
+                  });
+            },
+            true));
+  }
+
+  // Dismisses the widget with the hotkey: hides it in the ephemeral model, and
+  // demotes (deactivates) it in the persistent model.
+  auto DismissViaHotkey() {
+    if (prefs::IsEphemeralModelEnabled()) {
+      return Steps(InvokeViaHotkey(), CheckWidgetVisible(false));
+    }
+    return Steps(InvokeViaHotkey(), CheckWidgetVisible(true),
+                 WaitForWidgetActiveState(false));
+  }
+
   // Simulates dragging the mouse from `start_point` to `end_point` within
   // `view`. Crosses the drag threshold to ensure window drag handlers are
   // triggered.
@@ -244,10 +298,10 @@ class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
                        gfx::Point end_point) {
     const gfx::Point threshold_point = start_point + gfx::Vector2d(15, 15);
     return Steps(MoveMouseInView(view, start_point),
-                 ClickMouse(ui_controls::LEFT, /*release=*/false),
-                 MoveMouseInView(view, threshold_point),
-                 MoveMouseInView(view, end_point),
-                 ReleaseMouse(ui_controls::LEFT));
+                 InSameContext(ClickMouse(ui_controls::LEFT, /*release=*/false),
+                               MoveMouseInView(view, threshold_point),
+                               MoveMouseInView(view, end_point),
+                               ReleaseMouse(ui_controls::LEFT)));
   }
 
   // Tests that OpenUrl creates a browser window when no other browsers are
@@ -256,9 +310,7 @@ class OmniboxEverywhereBrowserTest : public InteractiveBrowserTest {
     Profile* profile = browser()->GetProfile();
     set_exit_when_last_browser_closes(false);
 
-    GlobalFeatures* features = g_browser_process->GetFeatures();
-    ASSERT_TRUE(features);
-    auto* controller = features->omnibox_everywhere_controller();
+    auto* controller = GetController();
     ASSERT_TRUE(controller);
 
     // Show the Omnibox Everywhere widget.
@@ -451,8 +503,7 @@ class OmniboxEverywhereAimEligibleBrowserTest
 #endif
 IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
                        MAYBE_ShowAndDismissViaHotkey) {
-  OmniboxEverywhereController* controller =
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  OmniboxEverywhereController* controller = GetController();
   ASSERT_TRUE(controller);
 
   EXPECT_FALSE(controller->IsVisible());
@@ -471,8 +522,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
 #endif
 IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
                        MAYBE_CopyPasteSupportInQueryBox) {
-  OmniboxEverywhereController* controller =
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  OmniboxEverywhereController* controller = GetController();
   ASSERT_TRUE(controller);
 
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOmniboxWebContentsId);
@@ -528,13 +578,13 @@ class OmniboxEverywherePersistentBrowserTest
   }
 };
 
-#if BUILDFLAG(IS_WIN)
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
 #define MAYBE_IgnoreDragToMoveInNoDragRegion IgnoreDragToMoveInNoDragRegion
 #else
 #define MAYBE_IgnoreDragToMoveInNoDragRegion \
   DISABLED_IgnoreDragToMoveInNoDragRegion
 #endif
-IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
+IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
                        MAYBE_IgnoreDragToMoveInNoDragRegion) {
 #if BUILDFLAG(IS_OZONE)
   if (ui::OzonePlatform::RunningOnWaylandForTest()) {
@@ -543,8 +593,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
   }
 #endif
 
-  OmniboxEverywhereController* controller =
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  OmniboxEverywhereController* controller = GetController();
   ASSERT_TRUE(controller);
 
   gfx::Point initial_origin;
@@ -562,8 +611,13 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
       InvokeViaHotkey(), CheckWidgetVisible(true),
       WaitForWidgetActiveState(true),
       WaitForOmniboxWebUIReady(kOmniboxWebContentsId),
-      WaitForDraggableRegions(),
-      MoveMouseTo(kOmniboxWebContentsId, kSearchInputElement), Do([&]() {
+      // Empty input is draggable; typing text must turn it non-draggable so
+      // pointer drags select text instead of moving the window.
+      ExecuteJsAt(kOmniboxWebContentsId, kSearchInputElement,
+                  "el => { el.focus(); el.value = 'query'; "
+                  "el.dispatchEvent(new Event('input', {bubbles: true})); }"),
+      WaitForPointDraggable(kOmniboxWebContentsId, kSearchInputElement, false),
+      Do([&]() {
         initial_origin = controller->ui_manager()
                              ->widget()
                              ->GetWindowBoundsInScreen()
@@ -572,24 +626,136 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
                       gfx::Vector2d(50, 0);
       }),
       // Drag horizontally within the non-draggable search input element.
-      ClickMouse(ui_controls::LEFT, /*release=*/false),
-      MoveMouseTo(std::ref(drag_target)), ReleaseMouse(ui_controls::LEFT),
+      InSameContextAs(kOmniboxWebContentsId,
+                      ClickMouse(ui_controls::LEFT, /*release=*/false),
+                      MoveMouseTo(std::ref(drag_target)),
+                      ReleaseMouse(ui_controls::LEFT)),
       Check([&]() {
         views::Widget* widget = controller->ui_manager()->widget();
         return widget->GetWindowBoundsInScreen().origin() == initial_origin;
       }),
-      InvokeViaHotkey(), CheckWidgetVisible(true),
-      WaitForWidgetActiveState(false));
+      DismissViaHotkey());
 }
 
-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN)
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
+#define MAYBE_DragToMoveWindowFromEmptySearchInput \
+  DragToMoveWindowFromEmptySearchInput
+#else
+#define MAYBE_DragToMoveWindowFromEmptySearchInput \
+  DISABLED_DragToMoveWindowFromEmptySearchInput
+#endif
+IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
+                       MAYBE_DragToMoveWindowFromEmptySearchInput) {
+  OmniboxEverywhereController* controller = GetController();
+  ASSERT_TRUE(controller);
+
+  gfx::Point initial_origin;
+  gfx::Point threshold_target;
+  gfx::Point drag_target;
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOmniboxWebContentsId);
+
+  const DeepQuery kSearchInputElement = {
+      "omnibox-everywhere-app",
+      "omnibox-everywhere-omnibox",
+      "cr-searchbox-input",
+      "#input",
+  };
+  const DeepQuery kOmniboxElement = {
+      "omnibox-everywhere-app",
+      "omnibox-everywhere-omnibox",
+  };
+
+  RunTestSequence(
+      InvokeViaHotkey(), CheckWidgetVisible(true),
+      WaitForWidgetActiveState(true),
+      WaitForOmniboxWebUIReady(kOmniboxWebContentsId),
+      WaitForPointDraggable(kOmniboxWebContentsId, kSearchInputElement, true),
+      Do([&]() {
+        initial_origin = controller->ui_manager()
+                             ->widget()
+                             ->GetWindowBoundsInScreen()
+                             .origin();
+        const gfx::Point start = display::Screen::Get()->GetCursorScreenPoint();
+        threshold_target = start + gfx::Vector2d(15, 0);
+        drag_target = start + gfx::Vector2d(50, 0);
+      }),
+      // Cross the drag threshold first, so the move loop sees the rest of the
+      // drag.
+      InSameContextAs(kOmniboxWebContentsId,
+                      ClickMouse(ui_controls::LEFT, /*release=*/false),
+                      MoveMouseTo(std::ref(threshold_target)),
+                      MoveMouseTo(std::ref(drag_target)),
+                      ReleaseMouse(ui_controls::LEFT)),
+      Check([&]() {
+        views::Widget* widget = controller->ui_manager()->widget();
+        return widget->GetWindowBoundsInScreen().origin() != initial_origin;
+      }),
+      // Dragging from empty input must not open zero-suggest dropdown.
+      CheckJsResultAt(kOmniboxWebContentsId, kOmniboxElement,
+                      "el => el.dropdownIsVisible", false),
+      DismissViaHotkey());
+}
+
+// A click on the empty, draggable search input is held in the browser until
+// release, then still reaches the page and focuses the input.
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
+#define MAYBE_ClickFocusesEmptySearchInput ClickFocusesEmptySearchInput
+#else
+#define MAYBE_ClickFocusesEmptySearchInput DISABLED_ClickFocusesEmptySearchInput
+#endif
+IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
+                       MAYBE_ClickFocusesEmptySearchInput) {
+  OmniboxEverywhereController* controller = GetController();
+  ASSERT_TRUE(controller);
+
+  gfx::Point initial_origin;
+  DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOmniboxWebContentsId);
+
+  const DeepQuery kSearchInputElement = {
+      "omnibox-everywhere-app",
+      "omnibox-everywhere-omnibox",
+      "cr-searchbox-input",
+      "#input",
+  };
+
+  RunTestSequence(
+      InvokeViaHotkey(), CheckWidgetVisible(true),
+      WaitForWidgetActiveState(true),
+      WaitForOmniboxWebUIReady(kOmniboxWebContentsId),
+      // Blur the input and record whether the next click focuses it.
+      ExecuteJsAt(
+          kOmniboxWebContentsId, kSearchInputElement,
+          "el => { el.blur(); window.clickFocusedInput = new Promise("
+          "    resolve => el.addEventListener('click', "
+          "        () => resolve(el.getRootNode().activeElement === el),"
+          "        {once: true})); }"),
+      WaitForPointDraggable(kOmniboxWebContentsId, kSearchInputElement, true),
+      Do([&]() {
+        initial_origin = controller->ui_manager()
+                             ->widget()
+                             ->GetWindowBoundsInScreen()
+                             .origin();
+      }),
+      InSameContextAs(kOmniboxWebContentsId, ClickMouse(ui_controls::LEFT)),
+      CheckJsResultAt(kOmniboxWebContentsId, kSearchInputElement,
+                      "el => window.clickFocusedInput", true),
+      Check([&]() {
+        return controller->ui_manager()
+                   ->widget()
+                   ->GetWindowBoundsInScreen()
+                   .origin() == initial_origin;
+      }),
+      DismissViaHotkey());
+}
+
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
 #define MAYBE_DragToMoveWindowInDraggableRegion \
   DragToMoveWindowInDraggableRegion
 #else
 #define MAYBE_DragToMoveWindowInDraggableRegion \
   DISABLED_DragToMoveWindowInDraggableRegion
 #endif
-IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
+IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
                        MAYBE_DragToMoveWindowInDraggableRegion) {
 #if BUILDFLAG(IS_OZONE)
   if (ui::OzonePlatform::RunningOnWaylandForTest()) {
@@ -598,8 +764,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
   }
 #endif
 
-  OmniboxEverywhereController* controller =
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  OmniboxEverywhereController* controller = GetController();
   ASSERT_TRUE(controller);
 
   gfx::Point initial_origin;
@@ -622,8 +787,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
         views::Widget* widget = controller->ui_manager()->widget();
         return widget->GetWindowBoundsInScreen().origin() != initial_origin;
       }),
-      InvokeViaHotkey(), CheckWidgetVisible(true),
-      WaitForWidgetActiveState(false));
+      DismissViaHotkey());
 }
 
 IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest, VoicePermissionState) {
@@ -662,25 +826,12 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
   }
 #endif
 
-  OmniboxEverywhereController* controller =
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  OmniboxEverywhereController* controller = GetController();
   ASSERT_TRUE(controller);
 
   gfx::Point dragged_origin;
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOmniboxWebContentsId);
 
-#if BUILDFLAG(IS_MAC)
-  // On Mac, dragging triggers a native window move loop, which is not
-  // supported in tests. Manually set widget bounds to test position retention
-  // across re-invocations.
-  auto reposition_step = Steps(Do([&]() {
-    views::Widget* widget = controller->ui_manager()->widget();
-    gfx::Rect target_bounds = widget->GetWindowBoundsInScreen();
-    target_bounds.Offset(100, 100);
-    widget->SetBounds(target_bounds);
-    dragged_origin = target_bounds.origin();
-  }));
-#else
   const char kContentsView[] = "OmniboxContentsView";
   auto reposition_step = Steps(
       WaitForDraggableRegions(), NameOmniboxContentsView(kContentsView),
@@ -691,7 +842,6 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
                              ->GetWindowBoundsInScreen()
                              .origin();
       }));
-#endif
 
   RunTestSequence(InvokeViaHotkey(), CheckWidgetVisible(true),
                   WaitForOmniboxWebUIReady(kOmniboxWebContentsId),
@@ -715,8 +865,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
 #endif
 IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
                        MAYBE_RetainInputTextOnReinvoke) {
-  OmniboxEverywhereController* controller =
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  OmniboxEverywhereController* controller = GetController();
   ASSERT_TRUE(controller);
 
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOmniboxWebContentsId);
@@ -759,8 +908,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
 #endif
 IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
                        MAYBE_ShowAndDemoteViaHotkey) {
-  OmniboxEverywhereController* controller =
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  OmniboxEverywhereController* controller = GetController();
   ASSERT_TRUE(controller);
 
   EXPECT_FALSE(controller->IsVisible());
@@ -782,8 +930,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
 
 IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
                        DemoteOnQuerySubmitInPersistentMode) {
-  OmniboxEverywhereController* controller =
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  OmniboxEverywhereController* controller = GetController();
   ASSERT_TRUE(controller);
 
   EXPECT_FALSE(controller->IsVisible());
@@ -811,8 +958,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywherePersistentBrowserTest,
 
 IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
                        CloseOnQuerySubmitInEphemeralMode) {
-  OmniboxEverywhereController* controller =
-      g_browser_process->GetFeatures()->omnibox_everywhere_controller();
+  OmniboxEverywhereController* controller = GetController();
   ASSERT_TRUE(controller);
 
   EXPECT_FALSE(controller->IsVisible());
@@ -938,9 +1084,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
   PrefService* local_state = g_browser_process->local_state();
   ASSERT_TRUE(local_state);
 
-  GlobalFeatures* features = g_browser_process->GetFeatures();
-  ASSERT_TRUE(features);
-  auto* controller = features->omnibox_everywhere_controller();
+  auto* controller = GetController();
   ASSERT_TRUE(controller);
 
   // Enable background mode so background_mode_manager is active.
@@ -986,9 +1130,7 @@ IN_PROC_BROWSER_TEST_F(
   PrefService* local_state = g_browser_process->local_state();
   ASSERT_TRUE(local_state);
 
-  GlobalFeatures* features = g_browser_process->GetFeatures();
-  ASSERT_TRUE(features);
-  auto* controller = features->omnibox_everywhere_controller();
+  auto* controller = GetController();
   ASSERT_TRUE(controller);
 
   // Enable background mode so background_mode_manager is active.
@@ -1030,9 +1172,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
   Profile* profile1 = browser()->GetProfile();
   ASSERT_TRUE(profile1);
 
-  GlobalFeatures* features = g_browser_process->GetFeatures();
-  ASSERT_TRUE(features);
-  auto* controller = features->omnibox_everywhere_controller();
+  auto* controller = GetController();
   ASSERT_TRUE(controller);
 
   // Activating the first browser window sets controller's target profile to
@@ -1068,9 +1208,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
   ASSERT_TRUE(profile);
   ASSERT_TRUE(local_state);
 
-  GlobalFeatures* features = g_browser_process->GetFeatures();
-  ASSERT_TRUE(features);
-  auto* controller = features->omnibox_everywhere_controller();
+  auto* controller = GetController();
   ASSERT_TRUE(controller);
 
   // Set target profile to profile1 in initial session.
@@ -1088,9 +1226,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
   ASSERT_TRUE(profile);
   ASSERT_TRUE(local_state);
 
-  GlobalFeatures* features = g_browser_process->GetFeatures();
-  ASSERT_TRUE(features);
-  auto* controller = features->omnibox_everywhere_controller();
+  auto* controller = GetController();
   ASSERT_TRUE(controller);
 
   // Verify local state persisted profile1 path across restart.
@@ -1183,9 +1319,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
   SessionStartupPref::SetStartupPref(
       profile, SessionStartupPref(SessionStartupPref::LAST));
 
-  GlobalFeatures* features = g_browser_process->GetFeatures();
-  ASSERT_TRUE(features);
-  auto* controller = features->omnibox_everywhere_controller();
+  auto* controller = GetController();
   ASSERT_TRUE(controller);
 
   // Show the Omnibox Everywhere widget.
@@ -1227,9 +1361,7 @@ class OmniboxEverywhereCommandLineBrowserTest
 #endif
 IN_PROC_BROWSER_TEST_F(OmniboxEverywhereCommandLineBrowserTest,
                        MAYBE_LaunchesWidgetOnStartup) {
-  GlobalFeatures* features = g_browser_process->GetFeatures();
-  ASSERT_TRUE(features);
-  auto* controller = features->omnibox_everywhere_controller();
+  auto* controller = GetController();
   ASSERT_TRUE(controller);
 
   // Verify that the Omnibox Everywhere widget is visible on startup when
@@ -1237,6 +1369,128 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereCommandLineBrowserTest,
   EXPECT_TRUE(controller->IsVisible());
   ASSERT_TRUE(controller->target_profile());
   EXPECT_FALSE(controller->target_profile()->IsOffTheRecord());
+}
+
+// Provides the SearchFromDesktopEnabled policy through a mock policy provider.
+class OmniboxEverywherePolicyBrowserTest : public OmniboxEverywhereBrowserTest {
+ public:
+  void SetUpInProcessBrowserTestFixture() override {
+    OmniboxEverywhereBrowserTest::SetUpInProcessBrowserTestFixture();
+    policy_provider_.SetDefaultReturns(
+        /*is_initialization_complete_return=*/true,
+        /*is_first_policy_load_complete_return=*/true);
+    policy::BrowserPolicyConnector::SetPolicyProviderForTesting(
+        &policy_provider_);
+  }
+
+  // Sets the SearchFromDesktopEnabled policy to `enabled`.
+  void SetSearchFromDesktopPolicy(bool enabled) {
+    policy::PolicyMap policies;
+    policies.Set(policy::key::kSearchFromDesktopEnabled,
+                 policy::POLICY_LEVEL_MANDATORY, policy::POLICY_SCOPE_MACHINE,
+                 policy::POLICY_SOURCE_CLOUD, base::Value(enabled), nullptr);
+    policy_provider_.UpdateChromePolicy(policies);
+  }
+
+ private:
+  testing::NiceMock<policy::MockConfigurationPolicyProvider> policy_provider_;
+};
+
+// Launches with --omnibox-everywhere while SearchFromDesktopEnabled is false,
+// like an existing Start Menu or pinned taskbar shortcut would.
+class OmniboxEverywhereDisabledByPolicyCommandLineBrowserTest
+    : public OmniboxEverywherePolicyBrowserTest {
+ public:
+  OmniboxEverywhereDisabledByPolicyCommandLineBrowserTest() {
+    // Launch with only --omnibox-everywhere, without the about:blank URL that
+    // `InProcessBrowserTest` appends by default.
+    set_open_about_blank_on_browser_launch(false);
+  }
+
+  void SetUpInProcessBrowserTestFixture() override {
+    OmniboxEverywherePolicyBrowserTest::SetUpInProcessBrowserTestFixture();
+    SetSearchFromDesktopPolicy(false);
+  }
+
+  void SetUpCommandLine(base::CommandLine* command_line) override {
+    OmniboxEverywherePolicyBrowserTest::SetUpCommandLine(command_line);
+    command_line->AppendSwitch(switches::kOmniboxEverywhere);
+  }
+};
+
+IN_PROC_BROWSER_TEST_F(OmniboxEverywhereDisabledByPolicyCommandLineBrowserTest,
+                       FallsBackToBrowserWindowWhenDisabledByPolicy) {
+  PrefService* local_state = g_browser_process->local_state();
+  ASSERT_TRUE(local_state);
+  EXPECT_TRUE(
+      local_state->IsManagedPreference(prefs::kOmniboxEverywhereEnabled));
+  EXPECT_FALSE(local_state->GetBoolean(prefs::kOmniboxEverywhereEnabled));
+
+  auto* controller = GetController();
+  ASSERT_TRUE(controller);
+  EXPECT_FALSE(controller->IsEnabled());
+  EXPECT_FALSE(controller->IsVisible());
+
+  // Launching with --omnibox-everywhere while disabled by policy should fall
+  // back to opening a standard browser window instead of silently exiting.
+  EXPECT_EQ(1u, GlobalBrowserCollection::GetInstance()->GetSize());
+}
+
+IN_PROC_BROWSER_TEST_F(OmniboxEverywherePolicyBrowserTest,
+                       StartupProfilePickerOnlySkippedWhenEnabled) {
+  PrefService* local_state = g_browser_process->local_state();
+  ASSERT_TRUE(local_state);
+  local_state->SetInteger(
+      ::prefs::kBrowserProfilePickerAvailabilityOnStartup,
+      static_cast<int>(ProfilePicker::AvailabilityOnStartup::kForced));
+
+  base::CommandLine command_line(base::CommandLine::NO_PROGRAM);
+  command_line.AppendSwitch(switches::kOmniboxEverywhere);
+
+  // While enabled, --omnibox-everywhere skips the startup Profile Picker
+  // because `OmniboxEverywhereController` picks the profile.
+  EXPECT_EQ(StartupProfileMode::kBrowserWindow,
+            GetStartupProfilePath(base::FilePath(), command_line,
+                                  /*ignore_profile_picker=*/false)
+                .mode);
+
+  // While disabled by policy, the switch is ignored and the Profile Picker is
+  // shown as for a normal launch.
+  SetSearchFromDesktopPolicy(false);
+  EXPECT_EQ(StartupProfileMode::kProfilePicker,
+            GetStartupProfilePath(base::FilePath(), command_line,
+                                  /*ignore_profile_picker=*/false)
+                .mode);
+
+  local_state->ClearPref(::prefs::kBrowserProfilePickerAvailabilityOnStartup);
+}
+
+IN_PROC_BROWSER_TEST_F(OmniboxEverywherePolicyBrowserTest,
+                       DynamicRefreshClosesWidgetAndBlocksInvocation) {
+  auto* controller = GetController();
+  ASSERT_TRUE(controller);
+  EXPECT_TRUE(controller->IsEnabled());
+  controller->OnInvoke(InvocationSource::kGlobalHotkey, browser()->GetProfile(),
+                       browser()->GetWindow()->GetNativeWindow());
+  ASSERT_TRUE(controller->IsVisible());
+
+  // Disabling via dynamic policy refresh destroys the open widget and blocks
+  // subsequent invocations.
+  SetSearchFromDesktopPolicy(false);
+  EXPECT_FALSE(controller->IsEnabled());
+  EXPECT_FALSE(controller->IsVisible());
+  EXPECT_FALSE(controller->ui_manager()->widget());
+  controller->OnInvoke(InvocationSource::kGlobalHotkey, browser()->GetProfile(),
+                       browser()->GetWindow()->GetNativeWindow());
+  EXPECT_FALSE(controller->IsVisible());
+
+  // Re-enabling via dynamic policy refresh allows invoking again.
+  SetSearchFromDesktopPolicy(true);
+  EXPECT_TRUE(controller->IsEnabled());
+  controller->OnInvoke(InvocationSource::kGlobalHotkey, browser()->GetProfile(),
+                       browser()->GetWindow()->GetNativeWindow());
+  EXPECT_TRUE(controller->IsVisible());
+  controller->Hide();
 }
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -1260,9 +1514,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
   entry->SetIsUsingGAIAPicture(true);
   entry->SetGAIAPicture(std::string(), gfx::Image());
 
-  GlobalFeatures* features = g_browser_process->GetFeatures();
-  ASSERT_TRUE(features);
-  auto* controller = features->omnibox_everywhere_controller();
+  auto* controller = GetController();
   ASSERT_TRUE(controller);
 
   DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kOmniboxWebContentsId);
@@ -1316,9 +1568,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereBrowserTest,
 
 IN_PROC_BROWSER_TEST_F(OmniboxEverywhereAimEligibleBrowserTest,
                        ScreenshotSharingDisclosureFlow) {
-  GlobalFeatures* features = g_browser_process->GetFeatures();
-  ASSERT_TRUE(features);
-  auto* controller = features->omnibox_everywhere_controller();
+  auto* controller = GetController();
   ASSERT_TRUE(controller);
 
   Profile* profile = browser()->GetProfile();
@@ -1417,10 +1667,7 @@ IN_PROC_BROWSER_TEST_F(OmniboxEverywhereEphemeralBrowserTest,
   RunTestSequence(InvokeViaHotkey(), CheckWidgetVisible(true),
                   WaitForOmniboxWebUIReady(kOmniboxWebContentsId), Check([&]() {
                     content::WebContents* web_contents =
-                        g_browser_process->GetFeatures()
-                            ->omnibox_everywhere_controller()
-                            ->ui_manager()
-                            ->web_contents();
+                        GetUIManager()->web_contents();
                     if (!web_contents || !web_contents->GetWebUI()) {
                       return false;
                     }

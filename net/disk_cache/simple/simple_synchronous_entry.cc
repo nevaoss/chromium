@@ -615,21 +615,6 @@ int SimpleSynchronousEntry::TruncateEntryFiles(
   return deleted_well ? net::OK : net::ERR_FAILED;
 }
 
-// static
-int SimpleSynchronousEntry::DeleteEntrySetFiles(
-    const std::vector<uint64_t>* key_hashes,
-    const FilePath& path,
-    std::unique_ptr<UnboundBackendFileOperations> unbound_file_operations) {
-  auto file_operations = unbound_file_operations->Bind(
-      base::SequencedTaskRunner::GetCurrentDefault());
-  const size_t did_delete_count = std::ranges::count_if(
-      *key_hashes, [&path, &file_operations](const uint64_t& key_hash) {
-        return SimpleSynchronousEntry::DeleteFilesForEntryHash(
-            path, key_hash, file_operations.get());
-      });
-  return (did_delete_count == key_hashes->size()) ? net::OK : net::ERR_FAILED;
-}
-
 void SimpleSynchronousEntry::ReadData(const ReadRequest& in_entry_op,
                                       SimpleEntryStat* entry_stat,
                                       net::IOBuffer* out_buf,
@@ -1214,6 +1199,9 @@ void SimpleSynchronousEntry::Close(
       break;
     }
   }
+
+  // Check to see if there is a problem with file keys which suggests we should
+  // delete them to avoid trouble.
   for (int i = 0; i < kSimpleEntryNormalFileCount; ++i) {
     if (empty_file_omitted_[i])
       continue;
@@ -1221,9 +1209,21 @@ void SimpleSynchronousEntry::Close(
     if (header_and_key_check_needed_[i]) {
       SimpleFileTracker::FileHandle file = file_tracker_->Acquire(
           file_operations.get(), this, SubFileForFileIndex(i));
-      if (!file.IsOK() || !CheckHeaderAndKey(file.get(), i))
+      if (!file.IsOK() || !CheckHeaderAndKey(file.get(), i)) {
         DoomInternal(file_operations.get());
+      }
     }
+  }
+
+  // Now close the files. This is done as a separate loop to ensure that if
+  // DoomInternal() got called above all files get cleaned up.
+  // SimpleFileTracker will keep the hash + doom generation combination marked
+  // as in use until everything is closed.
+  for (int i = 0; i < kSimpleEntryNormalFileCount; ++i) {
+    if (empty_file_omitted_[i]) {
+      continue;
+    }
+
     CloseFile(file_operations.get(), i);
   }
 

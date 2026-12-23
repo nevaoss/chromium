@@ -60,10 +60,11 @@ BrowserAccessibility* GetUiaTextPatternProvider(BrowserAccessibility& node) {
 }
 
 // Used by the JAWS kSelection workaround (see kWindowActivated handling in
-// FireSourceEvent). Must match View::GetClassName() of `BrowserRootView` and
-// `Tab`.
+// FireSourceEvent). Must match View::GetClassName() of `BrowserRootView`,
+// `Tab`, and `TabView`.
 constexpr char kBrowserRootViewClassName[] = "BrowserRootView";
 constexpr char kTabClassName[] = "Tab";
+constexpr char kTabViewClassName[] = "TabView";
 
 BrowserAccessibilityComWin* ToBrowserAccessibilityComWin(AXPlatformNode* node) {
   if (!node) {
@@ -112,24 +113,7 @@ BrowserAccessibilityManagerWin::BrowserAccessibilityManagerWin(
   Initialize(initial_tree);
 }
 
-BrowserAccessibilityManagerWin::~BrowserAccessibilityManagerWin() {
-  // In some cases, an iframe's HWND is destroyed before the hypertext
-  // on the parent child tree owner is destroyed. In this case, we reset
-  // the parent's hypertext to avoid API calls involving stale hypertext.
-  BrowserAccessibility* parent =
-      GetParentNodeFromParentTreeAsBrowserAccessibility();
-  if (!parent) {
-    return;
-  }
-
-  AXPlatformNode* parent_ax_platform_node = parent->GetAXPlatformNode();
-  if (!parent_ax_platform_node) {
-    return;
-  }
-
-  static_cast<AXPlatformNodeWin*>(parent_ax_platform_node)
-      ->ResetComputedHypertext();
-}
+BrowserAccessibilityManagerWin::~BrowserAccessibilityManagerWin() = default;
 
 // static
 AXTreeUpdate BrowserAccessibilityManagerWin::GetEmptyDocument() {
@@ -595,27 +579,31 @@ void BrowserAccessibilityManagerWin::FireGeneratedEvent(
       HandleAriaPropertiesChangedEvent(*wrapper);
       break;
     case AXEventGenerator::Event::RANGE_VALUE_CHANGED:
-      CHECK(wrapper->GetData().IsRangeValueSupported(),
-            base::NotFatalUntil::M163);
+      // TODO(crbug.com/580063009): CHECK-exclusion: Convert to a CHECK once
+      // we are confident it won't be triggered.
+      DCHECK(wrapper->GetData().IsRangeValueSupported());
       FireWinAccessibilityEvent(EVENT_OBJECT_VALUECHANGE, wrapper);
       FireUiaPropertyChangedEvent(UIA_RangeValueValuePropertyId, wrapper);
       HandleAriaPropertiesChangedEvent(*wrapper);
       break;
     case AXEventGenerator::Event::RANGE_VALUE_MAX_CHANGED:
-      CHECK(wrapper->GetData().IsRangeValueSupported(),
-            base::NotFatalUntil::M163);
+      // TODO(crbug.com/580063009): CHECK-exclusion: Convert to a CHECK once
+      // we are confident it won't be triggered.
+      DCHECK(wrapper->GetData().IsRangeValueSupported());
       FireUiaPropertyChangedEvent(UIA_RangeValueMaximumPropertyId, wrapper);
       HandleAriaPropertiesChangedEvent(*wrapper);
       break;
     case AXEventGenerator::Event::RANGE_VALUE_MIN_CHANGED:
-      CHECK(wrapper->GetData().IsRangeValueSupported(),
-            base::NotFatalUntil::M163);
+      // TODO(crbug.com/580063009): CHECK-exclusion: Convert to a CHECK once
+      // we are confident it won't be triggered.
+      DCHECK(wrapper->GetData().IsRangeValueSupported());
       FireUiaPropertyChangedEvent(UIA_RangeValueMinimumPropertyId, wrapper);
       HandleAriaPropertiesChangedEvent(*wrapper);
       break;
     case AXEventGenerator::Event::RANGE_VALUE_STEP_CHANGED:
-      CHECK(wrapper->GetData().IsRangeValueSupported(),
-            base::NotFatalUntil::M163);
+      // TODO(crbug.com/580063009): CHECK-exclusion: Convert to a CHECK once
+      // we are confident it won't be triggered.
+      DCHECK(wrapper->GetData().IsRangeValueSupported());
       FireUiaPropertyChangedEvent(UIA_RangeValueSmallChangePropertyId, wrapper);
       FireUiaPropertyChangedEvent(UIA_RangeValueLargeChangePropertyId, wrapper);
       HandleAriaPropertiesChangedEvent(*wrapper);
@@ -656,17 +644,19 @@ void BrowserAccessibilityManagerWin::FireGeneratedEvent(
 
       // Cache the last selected tab for the JAWS workaround. See
       // kWindowActivated handling in FireSourceEvent for details.
-      if (wrapper->GetData().GetStringAttribute(
-              ax::mojom::StringAttribute::kClassName) == kTabClassName &&
-          wrapper->GetData().GetBoolAttribute(
+      if (wrapper->GetData().GetBoolAttribute(
               ax::mojom::BoolAttribute::kSelected)) {
-        BrowserAccessibility* root = GetBrowserAccessibilityRoot();
-        const std::string& root_class =
-            root ? root->GetData().GetStringAttribute(
-                       ax::mojom::StringAttribute::kClassName)
-                 : "";
-        if (root_class == kBrowserRootViewClassName) {
-          last_selected_tab_id_ = node->id();
+        const std::string& class_name = wrapper->GetData().GetStringAttribute(
+            ax::mojom::StringAttribute::kClassName);
+        if (class_name == kTabClassName || class_name == kTabViewClassName) {
+          BrowserAccessibility* root = GetBrowserAccessibilityRoot();
+          const std::string& root_class =
+              root ? root->GetData().GetStringAttribute(
+                         ax::mojom::StringAttribute::kClassName)
+                   : "";
+          if (root_class == kBrowserRootViewClassName) {
+            last_selected_tab_id_ = node->id();
+          }
         }
       }
       break;

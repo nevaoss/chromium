@@ -290,12 +290,20 @@ class CONTENT_EXPORT TextInputManager {
   // remains registered, so its cached state can be reused on restore.
   void DidEnterBackForwardCache(RenderWidgetHostViewBase* view);
 
+  // Idempotently resyncs |active_view_| with the current focus state (called
+  // from a coalesced task after focus changes). Deactivates |active_view_| if
+  // it is no longer focused, and promotes |focused_view| to |active_view_| if
+  // it is focused and has a cached non-NONE TextInputState.
+  void SyncActiveViewWithFocus(RenderWidgetHostViewBase* focused_view);
+
   // Returns true if |view| is already registered.
   bool IsRegistered(RenderWidgetHostViewBase* view) const;
 
   // Returns true if |view| is currently the focused view. For popup widgets,
   // popups do not hold frame focus directly, so this check is performed
-  // against the focus state of the frame that created the popup.
+  // against the focus state of the frame that created the popup. Views whose
+  // root is not the primary main frame's widget (e.g. pages in the
+  // back-forward cache, prerendering, or pending deletion) are never focused.
   bool IsViewFocused(RenderWidgetHostViewBase* view) const;
 
   // Add and remove observers for notifications regarding updates in the

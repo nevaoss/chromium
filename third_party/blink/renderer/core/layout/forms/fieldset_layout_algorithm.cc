@@ -236,12 +236,14 @@ BreakStatus FieldsetLayoutAlgorithm::LayoutChildren() {
   // all live inside an anonymous child box of the fieldset container.
   if (content_break_token || !has_seen_all_children) {
     BlockNode fieldset_content = Node().GetFieldsetContent();
-    DCHECK(fieldset_content);
-    BreakStatus break_status =
-        LayoutFieldsetContent(fieldset_content, content_break_token,
-                              adjusted_padding_box_size, !!legend);
-    if (break_status == BreakStatus::kNeedsEarlierBreak) {
-      return break_status;
+    DCHECK(fieldset_content || Node().ChildLayoutBlockedByDisplayLock());
+    if (fieldset_content) {
+      BreakStatus break_status =
+          LayoutFieldsetContent(fieldset_content, content_break_token,
+                                adjusted_padding_box_size, !!legend);
+      if (break_status == BreakStatus::kNeedsEarlierBreak) {
+        return break_status;
+      }
     }
   }
 
@@ -321,7 +323,7 @@ void FieldsetLayoutAlgorithm::LayoutLegend(BlockNode& legend) {
 
   LogicalOffset legend_offset = {legend_inline_start, block_offset};
 
-  container_builder_.AddResult(*result, legend_offset);
+  container_builder_.AddResult(*result, legend_offset, legend_margins);
 }
 
 BreakStatus FieldsetLayoutAlgorithm::LayoutFieldsetContent(
@@ -409,7 +411,7 @@ BreakStatus FieldsetLayoutAlgorithm::LayoutFieldsetContent(
   if (break_status == BreakStatus::kContinue) {
     DCHECK_EQ(result->Status(), LayoutResult::kSuccess);
     LogicalOffset offset(Borders().inline_start, intrinsic_block_size_);
-    container_builder_.AddResult(*result, offset);
+    container_builder_.AddResult(*result, offset, /*margins=*/BoxStrut());
 
     const auto& fragment =
         To<PhysicalBoxFragment>(result->GetPhysicalFragment());

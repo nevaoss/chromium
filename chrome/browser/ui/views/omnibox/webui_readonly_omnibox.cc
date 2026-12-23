@@ -19,6 +19,7 @@
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_edit_model.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_state_manager.h"
 #include "chrome/browser/ui/omnibox/omnibox_tab_helper.h"
 #include "chrome/browser/ui/views/chrome_typography.h"
 #include "chrome/browser/ui/views/location_bar/webui_location_bar.h"
@@ -184,6 +185,19 @@ void WebUIReadOnlyOmnibox::Update() {
     if (controller()->edit_model()->has_focus()) {
       SelectAll(true);
     }
+
+    // In Full WebUI mode while kFull is open, the popup's WebUI input is what
+    // the user sees, and reverting this view doesn't reach it so also perform
+    // a sync.
+    if (IsFullWebUIOmnibox() &&
+        controller()->popup_state_manager()->popup_state() ==
+            OmniboxPopupState::kFull &&
+        location_bar_) {
+      if (auto* popup_view = location_bar_->GetOmniboxPopupView()) {
+        popup_view->SyncNativeStateToWebUI(/*query_zps=*/false,
+                                           /*show_full_url=*/false);
+      }
+    }
   } else {
     // If the text is unchanged, we still need to re-emphasize the text, as the
     // security state may be different from before the Update.
@@ -318,6 +332,11 @@ bool WebUIReadOnlyOmnibox::AimButtonVisible() const {
 
 void WebUIReadOnlyOmnibox::ApplyCaretVisibility() {
   RequestUpdateWebUI();
+}
+
+void WebUIReadOnlyOmnibox::OnFocusChanged() {
+  update_propagator_->OnOmniboxFocusChanged(
+      controller()->edit_model()->has_focus());
 }
 
 void WebUIReadOnlyOmnibox::SetAccessibilityLabel(
@@ -570,25 +589,26 @@ WebUIReadOnlyOmnibox::ComputeMojoState() {
   // TODO(crbug.com/507045398): Pay attention to this.
   std::optional<std::u16string> maybe_a11y_placeholder;
 
-  omnibox::ComputePlaceholderText(location_bar_, placeholder_text,
+  omnibox::ComputePlaceholderText(*controller(), placeholder_text,
                                   maybe_a11y_placeholder);
-  if (has_focus_ && !aim_hint_currently_shown_ &&
-      omnibox::IsAimPlaceholderText(location_bar_, placeholder_text)) {
-    omnibox::RecordAimHintImpression(location_bar_);
+  // With the full WebUI omnibox, its popup records the impressions instead.
+  if (has_focus_ && !aim_hint_currently_shown_ && !IsFullWebUIOmnibox() &&
+      omnibox::IsAimPlaceholderText(*controller(), placeholder_text)) {
+    omnibox::RecordAimHintImpression(*controller());
     aim_hint_currently_shown_ = true;
   }
 
   if (!placeholder_text.empty() &&
       omnibox::ShouldShowPlaceholderText(
-          location_bar_,
+          *controller(),
           /*in_popup_state_transition=*/
-          location_bar_->in_popup_state_transition(),
+          location_bar_ && location_bar_->in_popup_state_transition(),
           /*aim_button_visible=*/AimButtonVisible(),
           /*aim_hint_currently_shown=*/aim_hint_currently_shown_)) {
     state->placeholder = toolbar_ui_api::mojom::OmniboxTextPortion::New(
         placeholder_text,
         /*strikethrough=*/false,
-        omnibox::ShouldUseDimPlaceholderColor(location_bar_)
+        omnibox::ShouldUseDimPlaceholderColor(*controller())
             ? toolbar_ui_api::mojom::OmniboxTextColor::
                   kOmniboxForegroundDisabled
             : toolbar_ui_api::mojom::OmniboxTextColor::kOmniboxText);
@@ -840,7 +860,9 @@ WebUIReadOnlyOmnibox::OnTextInput(
     // Let the edit model unelide as well to match what we did on the
     // WebUI side.
     bool unelide_ok = controller()->edit_model()->Unelide();
-    CHECK(unelide_ok, base::NotFatalUntil::M162);
+    // TODO(crbug.com/591365443): CHECK-exclusion: Convert to a CHECK once we
+    // are confident it won't be triggered.
+    DCHECK(unelide_ok);
     // It should produce the same text (the 'formatted full URL').
     // TODO(crbug.com/574837774): CHECK-exclusion: Convert to a CHECK once we
     // are confident it won't be triggered.
@@ -1048,12 +1070,15 @@ WebUIReadOnlyOmnibox::OnPointer(
     if (start_zero_suggest) {
       controller()->edit_model()->StartZeroSuggestRequest();
     }
+    const bool popup_was_open =
+        controller()->popup_state_manager()->popup_state() ==
+        OmniboxPopupState::kFull;
     update_propagator_->OpenOmniboxIfFullPopup(start_zero_suggest);
-    if (base::FeatureList::IsEnabled(
-            omnibox::kWebUIOmniboxFullPopupDoubleClick) &&
-        location_bar_) {
-      location_bar_->GetOmniboxPopupView()->SyncNativeStateToWebUI(
-          start_zero_suggest, /*show_full_url=*/false);
+    if (popup_was_open && location_bar_ &&
+        base::FeatureList::IsEnabled(
+            omnibox::kWebUIOmniboxFullPopupDoubleClick)) {
+      location_bar_->GetOmniboxPopupView()
+          ->SyncNativeStateToWebUIPreservingMatches();
     }
   }
   return base::ok(std::monostate());

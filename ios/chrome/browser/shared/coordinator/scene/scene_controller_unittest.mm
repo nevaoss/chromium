@@ -4,11 +4,18 @@
 
 #import "ios/chrome/browser/shared/coordinator/scene/scene_controller.h"
 
+#import <cstdint>
+#import <optional>
+#import <string>
+#import <utility>
+#import <vector>
+
 #import "base/ios/ios_util.h"
 #import "base/test/metrics/histogram_tester.h"
 #import "base/test/scoped_feature_list.h"
 #import "base/test/task_environment.h"
 #import "base/threading/thread_restrictions.h"
+#import "components/password_manager/core/browser/remote_actor/remote_actor_credential_sharing_result.h"
 #import "components/signin/public/base/consent_level.h"
 #import "components/signin/public/identity_manager/identity_test_utils.h"
 #import "components/supervised_user/test_support/kids_chrome_management_test_utils.h"
@@ -37,8 +44,10 @@
 #import "ios/chrome/browser/main/ui_bundled/wrangled_browser.h"
 #import "ios/chrome/browser/menu/public/menu_action_type.h"
 #import "ios/chrome/browser/menu/public/menu_histograms.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/proto/remote_actor_password_upload_request.pb.h"
 #import "ios/chrome/browser/passwords/model/remote_actor/remote_actor_constants.h"
 #import "ios/chrome/browser/passwords/model/remote_actor/remote_actor_keychain_util.h"
+#import "ios/chrome/browser/passwords/model/remote_actor/remote_actor_metrics.h"
 #import "ios/chrome/browser/passwords/model/remote_actor/test/remote_actor_test_util.h"
 #import "ios/chrome/browser/passwords/model/remote_actor/test/scoped_keychain_access_group_override.h"
 #import "ios/chrome/browser/saved_tab_groups/model/tab_group_sync_service_factory.h"
@@ -139,8 +148,8 @@ class SceneControllerTest : public PlatformTest {
     TestProfileIOS::Builder builder;
     builder.AddTestingFactory(
         IdentityManagerFactory::GetInstance(),
-        base::BindRepeating(IdentityTestEnvironmentBrowserStateAdaptor::
-                                BuildIdentityManagerForTests));
+        base::BindOnce(&IdentityTestEnvironmentBrowserStateAdaptor::
+                           BuildIdentityManagerForTests));
     builder.AddTestingFactory(
         SendTabToSelfSyncServiceFactory::GetInstance(),
         SendTabToSelfSyncServiceFactory::GetDefaultFactory());
@@ -169,7 +178,7 @@ class SceneControllerTest : public PlatformTest {
         tab_groups::TabGroupSyncServiceFactory::GetInstance(),
         tab_groups::TabGroupSyncServiceFactory::GetDefaultFactory());
     builder.AddTestingFactory(SyncServiceFactory::GetInstance(),
-                              base::BindRepeating(&CreateTestSyncService));
+                              base::BindOnce(&CreateTestSyncService));
     builder.SetSharedURLLoaderFactory(
         test_loader_factory_.GetSafeWeakWrapper());
     profile_ = profile_manager_.AddProfileWithBuilder(std::move(builder));
@@ -182,15 +191,7 @@ class SceneControllerTest : public PlatformTest {
     mock_gemini_handler_ = OCMProtocolMock(@protocol(GeminiCommands));
     mock_scene_sign_in_handler_ =
         OCMProtocolMock(@protocol(SceneSignInCommands));
-    CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
-    [dispatcher startDispatchingToTarget:mock_scene_handler_
-                             forProtocol:@protocol(SceneCommands)];
-    [dispatcher startDispatchingToTarget:mock_settings_handler_
-                             forProtocol:@protocol(SettingsCommands)];
-    [dispatcher startDispatchingToTarget:mock_gemini_handler_
-                             forProtocol:@protocol(GeminiCommands)];
-    [dispatcher startDispatchingToTarget:mock_scene_sign_in_handler_
-                             forProtocol:@protocol(SceneSignInCommands)];
+    RegisterMockSceneHandlers(browser_.get());
 
     LayoutGuideSceneAgent* layout_guide_scene_agent =
         [[LayoutGuideSceneAgent alloc] init];
@@ -200,18 +201,17 @@ class SceneControllerTest : public PlatformTest {
         [[IncognitoReauthSceneAgent alloc] init];
     [scene_state_ addAgent:reauth_agent];
 
-    BrowserCommandEndpoints command_endpoints = {
-        .sceneEndpoint = mock_scene_handler_,
-        .settingsEndpoint = mock_settings_handler_,
-        .geminiEndpoint = mock_gemini_handler_,
-        .sceneSignInEndpoint = mock_scene_sign_in_handler_,
-    };
-    scene_controller_.browserLifecycleManager =
+    BrowserLifecycleManager* browser_lifecycle_manager =
         [[BrowserLifecycleManager alloc] initWithProfile:profile_.get()
-                                              sceneState:scene_state_
-                                        commandEndpoints:command_endpoints];
-    [scene_controller_
-            .browserLifecycleManager createMainCoordinatorAndInterface];
+                                              sceneState:scene_state_];
+    scene_controller_.browserLifecycleManager = browser_lifecycle_manager;
+    // The scene handlers must be registered before the BrowserCoordinators
+    // start, as they resolve them on start.
+    Browser* main_browser = browser_lifecycle_manager.mainBrowser;
+    RegisterMockSceneHandlers(main_browser);
+    RegisterMockSceneHandlers(main_browser->GetInactiveBrowser());
+    RegisterMockSceneHandlers(browser_lifecycle_manager.incognitoBrowser);
+    [browser_lifecycle_manager createMainCoordinatorAndInterface];
 
     scene_controller_.browser = browser_.get();
     scene_controller_.profile = profile_.get();
@@ -230,6 +230,19 @@ class SceneControllerTest : public PlatformTest {
     SetProfileStateInitStage(profile_state, init_stage);
     profile_state.profile = profile_.get();
     return profile_state;
+  }
+
+  // Registers the mock scene-level command handlers on `browser`'s dispatcher.
+  void RegisterMockSceneHandlers(Browser* browser) {
+    CommandDispatcher* dispatcher = browser->GetCommandDispatcher();
+    [dispatcher startDispatchingToTarget:mock_scene_handler_
+                             forProtocol:@protocol(SceneCommands)];
+    [dispatcher startDispatchingToTarget:mock_settings_handler_
+                             forProtocol:@protocol(SettingsCommands)];
+    [dispatcher startDispatchingToTarget:mock_gemini_handler_
+                             forProtocol:@protocol(GeminiCommands)];
+    [dispatcher startDispatchingToTarget:mock_scene_sign_in_handler_
+                             forProtocol:@protocol(SceneSignInCommands)];
   }
 
   // Mock & stub a WrangledBrowser object.
@@ -557,7 +570,23 @@ TEST_F(SceneControllerTest,
   ProceduralBlock action = [scene_controller_
       completionBlockForTriggeringAction:REMOTE_ACTOR_CREDENTIAL_SHARING];
   ASSERT_NE(action, nil);
-  action();
+  {
+    base::HistogramTester histogram_tester;
+    action();
+    histogram_tester.ExpectUniqueSample(
+        kRemoteActorPreconditionFailureHistogram,
+        IOSRemoteActorPreconditionFailure::kNotSignedIn, 1);
+    histogram_tester.ExpectUniqueSample(
+        kRemoteActorCredentialSharingResultHistogram,
+        password_manager::RemoteActorCredentialSharingResult::
+            kUserIdentityOrSyncStateInvalid,
+        1);
+    histogram_tester.ExpectUniqueSample(
+        kRemoteActorCredentialSharingGeminiResultHistogram,
+        password_manager::RemoteActorCredentialSharingResult::
+            kUserIdentityOrSyncStateInvalid,
+        1);
+  }
   EXPECT_OCMOCK_VERIFY(mock_application);
 
   // When signed in with matching GAIA ID, preconditions succeed and the
@@ -574,7 +603,16 @@ TEST_F(SceneControllerTest,
   OCMReject([mock_application openURL:[OCMArg any]
                               options:[OCMArg any]
                     completionHandler:[OCMArg any]]);
-  action();
+  {
+    base::HistogramTester histogram_tester;
+    action();
+    histogram_tester.ExpectTotalCount(kRemoteActorPreconditionFailureHistogram,
+                                      0);
+    histogram_tester.ExpectTotalCount(
+        kRemoteActorCredentialSharingResultHistogram, 0);
+    histogram_tester.ExpectTotalCount(
+        kRemoteActorCredentialSharingGeminiResultHistogram, 0);
+  }
   EXPECT_OCMOCK_VERIFY(mock_application);
   EXPECT_OCMOCK_VERIFY(mock_scene_handler_);
 
@@ -593,7 +631,18 @@ TEST_F(SceneControllerTest,
   OCMExpect([mock_application openURL:expected_failed_url
                               options:@{}
                     completionHandler:[OCMArg any]]);
-  action();
+  {
+    base::HistogramTester histogram_tester;
+    action();
+    histogram_tester.ExpectTotalCount(kRemoteActorPreconditionFailureHistogram,
+                                      0);
+    histogram_tester.ExpectUniqueSample(
+        kRemoteActorCredentialSharingResultHistogram,
+        password_manager::RemoteActorCredentialSharingResult::kOtherError, 1);
+    histogram_tester.ExpectUniqueSample(
+        kRemoteActorCredentialSharingGeminiResultHistogram,
+        password_manager::RemoteActorCredentialSharingResult::kOtherError, 1);
+  }
   EXPECT_OCMOCK_VERIFY(mock_application);
 
   [mock_application stopMocking];
@@ -650,7 +699,7 @@ TEST_F(SceneControllerTest,
   OCMStub([partial_scene_controller
       dismissModalDialogsWithCompletion:[OCMArg invokeBlock]
                          dismissOmnibox:YES
-                          dismissGemini:YES]);
+                geminiDismissalBehavior:GeminiDismissalBehavior::kDefault]);
 
   [[[mock_scene_handler_ expect] ignoringNonObjectArgs]
       showRemoteActorCredentialBottomSheetWithRequest:*actor_request.request];
@@ -751,6 +800,7 @@ TEST_F(SceneControllerTest,
   [[[mock_scene_handler_ expect] ignoringNonObjectArgs]
       showRemoteActorCredentialBottomSheetWithRequest:proto_request];
 
+  base::HistogramTester histogram_tester;
   ProceduralBlock action = [scene_controller_
       completionBlockForTriggeringAction:REMOTE_ACTOR_CREDENTIAL_SHARING];
   ASSERT_NE(action, nil);
@@ -762,9 +812,223 @@ TEST_F(SceneControllerTest,
   task_environment_.RunUntilIdle();
 
   EXPECT_OCMOCK_VERIFY(mock_scene_handler_);
+  histogram_tester.ExpectUniqueSample(
+      kRemoteActorRequestParsingResultHistogram,
+      IOSRemoteActorRequestParsingResult::kSuccess, 1);
+  histogram_tester.ExpectTotalCount(kRemoteActorPreconditionFailureHistogram,
+                                    0);
   DeleteRemoteActorSharedSymmetricKeyForTesting(
       nil, kRemoteActorKeychainAccount, kRemoteActorKeychainService);
   FirstRun::RemoveSentinel();
   FirstRun::ClearStateForTesting();
+}
+
+// Tests that no NTP is opened on activation when the scene was opened with an
+// external intent in the new startup flow.
+TEST_F(SceneControllerTest, NoNTPOnActivationWithExternalIntentInNewFlow) {
+  scoped_feature_list_.Reset();
+  scoped_feature_list_.InitAndEnableFeature(kEnableNewStartupFlow);
+  SaveEnableNewStartupFlowForNextStart();
+  ResetEnableNewStartupFlowEnabledForTesting();
+
+  EXPECT_TRUE(
+      [scene_controller_ shouldOpenNTPTabOnActivationOfBrowser:browser_.get()]);
+  scene_state_.startupHadExternalIntent = YES;
+  EXPECT_FALSE(
+      [scene_controller_ shouldOpenNTPTabOnActivationOfBrowser:browser_.get()]);
+
+  // Restores the legacy startup flow for the next tests.
+  scoped_feature_list_.Reset();
+  scoped_feature_list_.InitAndDisableFeature(kEnableNewStartupFlow);
+  SaveEnableNewStartupFlowForNextStart();
+}
+
+// Tests that `dismissModalsAndMaybeOpenSelectedTabInMode:` uses
+// `GeminiDismissalBehavior::kDefault` by default.
+TEST_F(SceneControllerTest, TestDismissModalsForTabOpeningUsesDefaultGemini) {
+  scene_controller_.simulateTabOpening = YES;
+
+  OCMExpect([mock_scene_handler_
+      dismissModalDialogsWithCompletion:[OCMArg any]
+                         dismissOmnibox:YES
+                       dismissSnackbars:YES
+                geminiDismissalBehavior:GeminiDismissalBehavior::kDefault]);
+  [scene_controller_
+      dismissModalsAndMaybeOpenSelectedTabInMode:ApplicationModeForTabOpening::
+                                                     NORMAL
+                               withUrlLoadParams:UrlLoadParams::InNewTab(GURL(
+                                                     "https://example.com"))
+                                  dismissOmnibox:YES
+                                      completion:nil];
+  EXPECT_OCMOCK_VERIFY(mock_scene_handler_);
+}
+
+// Tests that `dismissModalsAndMaybeOpenSelectedTabInMode:` preserves Gemini
+// (`GeminiDismissalBehavior::kNone`) when opening a tab with
+// `START_GEMINI_AI_SUMMARIZATION`.
+TEST_F(SceneControllerTest,
+       TestDismissModalsForTabOpeningPreservesGeminiForSummarization) {
+  scene_controller_.simulateTabOpening = YES;
+
+  AppStartupParameters* startup_params = [[AppStartupParameters alloc]
+       initWithExternalURL:GURL()
+               completeURL:GURL()
+           applicationMode:ApplicationModeForTabOpening::UNDETERMINED
+      forceApplicationMode:NO];
+  startup_params.postOpeningAction = START_GEMINI_AI_SUMMARIZATION;
+  [connection_information_ setStartupParameters:startup_params];
+
+  OCMExpect([mock_scene_handler_
+      dismissModalDialogsWithCompletion:[OCMArg any]
+                         dismissOmnibox:YES
+                       dismissSnackbars:YES
+                geminiDismissalBehavior:GeminiDismissalBehavior::kNone]);
+  [scene_controller_
+      dismissModalsAndMaybeOpenSelectedTabInMode:ApplicationModeForTabOpening::
+                                                     NORMAL
+                               withUrlLoadParams:UrlLoadParams::InNewTab(GURL(
+                                                     "https://example.com"))
+                                  dismissOmnibox:YES
+                                      completion:nil];
+  EXPECT_OCMOCK_VERIFY(mock_scene_handler_);
+}
+
+// Tests that `dismissModalsAndOpenMultipleTabsWithURLs:` uses
+// `GeminiDismissalBehavior::kDefault` by default.
+TEST_F(SceneControllerTest,
+       TestDismissModalsAndOpenMultipleTabsUsesDefaultGemini) {
+  std::vector<GURL> urls = {GURL("https://example.com")};
+
+  OCMExpect([mock_scene_handler_
+      dismissModalDialogsWithCompletion:[OCMArg any]
+                         dismissOmnibox:YES
+                       dismissSnackbars:YES
+                geminiDismissalBehavior:GeminiDismissalBehavior::kDefault]);
+  [scene_controller_ dismissModalsAndOpenMultipleTabsWithURLs:urls
+                                              inIncognitoMode:NO
+                                               dismissOmnibox:YES
+                                                   completion:nil];
+  EXPECT_OCMOCK_VERIFY(mock_scene_handler_);
+}
+
+// Tests that `REMOTE_ACTOR_CREDENTIAL_SHARING` records a decryption/parsing
+// failure metric when background decryption fails (e.g., missing Keychain key).
+TEST_F(SceneControllerTest,
+       RemoteActorCredentialSharingRecordsDecryptionFailureMetric) {
+  ScopedRemoteActorKeychainAccessGroupOverrideForTesting keychain_override(nil);
+  DeleteRemoteActorSharedSymmetricKeyForTesting(
+      nil, kRemoteActorKeychainAccount, kRemoteActorKeychainService);
+
+  std::vector<uint8_t> key(32, 0xCD);
+  remote_actor::proto::RemoteActorPasswordUploadRequest proto_request;
+  proto_request.set_task_id("task-missing-key");
+  proto_request.set_gaia_id("gaia-id");
+  proto_request.set_domain("example.com");
+
+  std::optional<std::pair<std::string, std::string>> encrypted =
+      CreateEncryptedRemoteActorPayloadForTesting(proto_request, key);
+  ASSERT_TRUE(encrypted.has_value());
+
+  AppStartupParameters* startup_params = [[AppStartupParameters alloc]
+       initWithExternalURL:GURL()
+               completeURL:GURL()
+           applicationMode:ApplicationModeForTabOpening::UNDETERMINED
+      forceApplicationMode:NO];
+  RemoteActorRequest actor_request;
+  actor_request.payload = encrypted->first;
+  actor_request.nonce = encrypted->second;
+  startup_params.remoteActorRequest = actor_request;
+  [connection_information_ setStartupParameters:startup_params];
+
+  [[[mock_scene_handler_ reject] ignoringNonObjectArgs]
+      showRemoteActorCredentialBottomSheetWithRequest:proto_request];
+
+  base::HistogramTester histogram_tester;
+  ProceduralBlock action = [scene_controller_
+      completionBlockForTriggeringAction:REMOTE_ACTOR_CREDENTIAL_SHARING];
+  ASSERT_NE(action, nil);
+  action();
+  task_environment_.RunUntilIdle();
+
+  EXPECT_OCMOCK_VERIFY(mock_scene_handler_);
+  histogram_tester.ExpectUniqueSample(
+      kRemoteActorRequestParsingResultHistogram,
+      IOSRemoteActorRequestParsingResult::kMissingKeyInKeychain, 1);
+  histogram_tester.ExpectTotalCount(kRemoteActorPreconditionFailureHistogram,
+                                    0);
+  histogram_tester.ExpectTotalCount(
+      kRemoteActorCredentialSharingResultHistogram, 0);
+  histogram_tester.ExpectTotalCount(
+      kRemoteActorCredentialSharingGeminiResultHistogram, 0);
+}
+
+// Tests that `REMOTE_ACTOR_CREDENTIAL_SHARING` records a presentation failure
+// and opens the Gemini callback URL with FAILED / UPLOAD_FAILED when
+// the browser is destroyed while decryption is in flight.
+TEST_F(
+    SceneControllerTest,
+    RemoteActorCredentialSharingOpensCallbackWhenBrowserUnavailableAfterDecryption) {
+  ScopedRemoteActorKeychainAccessGroupOverrideForTesting keychain_override(nil);
+  std::vector<uint8_t> key(32, 0xEF);
+  ASSERT_TRUE(SetRemoteActorSharedSymmetricKeyForTesting(
+      key, nil, kRemoteActorKeychainAccount, kRemoteActorKeychainService));
+
+  remote_actor::proto::RemoteActorPasswordUploadRequest proto_request;
+  proto_request.set_task_id("task-no-browser");
+  proto_request.set_gaia_id("gaia-id");
+  proto_request.set_domain("example.com");
+
+  std::optional<std::pair<std::string, std::string>> encrypted =
+      CreateEncryptedRemoteActorPayloadForTesting(proto_request, key);
+  ASSERT_TRUE(encrypted.has_value());
+
+  AppStartupParameters* startup_params = [[AppStartupParameters alloc]
+       initWithExternalURL:GURL()
+               completeURL:GURL()
+           applicationMode:ApplicationModeForTabOpening::UNDETERMINED
+      forceApplicationMode:NO];
+  RemoteActorRequest actor_request;
+  actor_request.payload = encrypted->first;
+  actor_request.nonce = encrypted->second;
+  startup_params.remoteActorRequest = actor_request;
+  [connection_information_ setStartupParameters:startup_params];
+
+  id mock_application = OCMClassMock([UIApplication class]);
+  OCMStub([mock_application sharedApplication]).andReturn(mock_application);
+  NSURL* expected_failed_url = [NSURL
+      URLWithString:[NSString stringWithFormat:
+                                  @"%s?task_id=task-no-browser&status=FAILED&"
+                                  @"reason=UPLOAD_FAILED",
+                                  kRemoteActorGeminiCallbackBaseURL]];
+  OCMExpect([mock_application openURL:expected_failed_url
+                              options:@{}
+                    completionHandler:[OCMArg any]]);
+
+  base::HistogramTester histogram_tester;
+  ProceduralBlock action = [scene_controller_
+      completionBlockForTriggeringAction:REMOTE_ACTOR_CREDENTIAL_SHARING];
+  ASSERT_NE(action, nil);
+  action();
+  scene_controller_.currentInterface = nil;
+  scene_controller_.browser = nullptr;
+  browser_.reset();
+  task_environment_.RunUntilIdle();
+
+  EXPECT_OCMOCK_VERIFY(mock_application);
+  histogram_tester.ExpectUniqueSample(
+      kRemoteActorRequestParsingResultHistogram,
+      IOSRemoteActorRequestParsingResult::kSuccess, 1);
+  histogram_tester.ExpectTotalCount(kRemoteActorPreconditionFailureHistogram,
+                                    0);
+  histogram_tester.ExpectUniqueSample(
+      kRemoteActorCredentialSharingResultHistogram,
+      password_manager::RemoteActorCredentialSharingResult::kOtherError, 1);
+  histogram_tester.ExpectUniqueSample(
+      kRemoteActorCredentialSharingGeminiResultHistogram,
+      password_manager::RemoteActorCredentialSharingResult::kOtherError, 1);
+
+  [mock_application stopMocking];
+  DeleteRemoteActorSharedSymmetricKeyForTesting(
+      nil, kRemoteActorKeychainAccount, kRemoteActorKeychainService);
 }
 }  // namespace

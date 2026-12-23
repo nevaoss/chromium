@@ -6,11 +6,13 @@
 #define CHROME_BROWSER_ACTOR_ACTOR_PROTO_CONVERSION_H_
 
 #include <memory>
+#include <string_view>
 #include <vector>
 
 #include "base/functional/callback_forward.h"
 #include "base/memory/safe_ref.h"
 #include "base/types/expected.h"
+#include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/browser/page_content_annotations/multi_source_page_context_fetcher.h"
 #include "chrome/common/actor.mojom-forward.h"
 #include "chrome/common/actor/action_result.h"
@@ -105,7 +107,7 @@ bool PopulateTabIdsForScriptToolActions(
 void BuildActionsResultWithObservations(
     content::BrowserContext& browser_context,
     base::TimeTicks start_time,
-    std::vector<actor::ActionResultWithLatencyInfo> action_results,
+    std::vector<actor::ToolResultWithLatencyInfo> action_results,
     const ActorTask& task,
     bool skip_async_observation_information,
     std::optional<page_content_annotations::ScreenshotOptions::
@@ -113,7 +115,7 @@ void BuildActionsResultWithObservations(
         screenshot_collection_options,
     base::OnceCallback<
         void(base::TimeTicks start_time,
-             std::vector<actor::ActionResultWithLatencyInfo> action_results,
+             std::vector<actor::ToolResultWithLatencyInfo> action_results,
              actor::TaskId task_id,
              bool skip_async_observation_information,
              std::optional<page_content_annotations::ScreenshotOptions::
@@ -169,9 +171,11 @@ optimization_guide::proto::TabObservation::ScreenshotResult ToScreenshotResult(
 template <typename T>
 void CopyScriptToolResults(
     T& proto,
-    const std::vector<ActionResultWithLatencyInfo>& action_results) {
+    const std::vector<ToolResultWithLatencyInfo>& action_results) {
   for (size_t i = 0; i < action_results.size(); ++i) {
-    const auto& response = action_results[i].result->script_tool_response;
+    const auto& response = action_results[i]
+                               .tool_result.deprecated_action_result()
+                               ->script_tool_response;
     if (response && response->result) {
       auto* script_tool_result = proto.add_script_tool_results();
       script_tool_result->set_index_of_script_tool_action(i);
@@ -180,14 +184,79 @@ void CopyScriptToolResults(
       script_tool_result->set_input_arguments(response->input_arguments);
       auto* tool = script_tool_result->mutable_tool();
       tool->set_name(response->tool->name);
-      tool->set_description(response->tool->description);
-      if (response->tool->input_schema.has_value()) {
-        tool->set_input_schema(response->tool->input_schema.value());
+      if (const auto& natural_language_properties =
+              response->tool->natural_language_properties) {
+        tool->set_description(natural_language_properties->description);
+        if (natural_language_properties->input_schema.has_value()) {
+          tool->set_input_schema(
+              natural_language_properties->input_schema.value());
+        }
+        if (natural_language_properties->annotations) {
+          tool->mutable_annotations()->set_read_only(
+              natural_language_properties->annotations->read_only);
+        }
       }
-      if (response->tool->annotations) {
-        tool->mutable_annotations()->set_read_only(
-            response->tool->annotations->read_only);
-      }
+    }
+  }
+}
+
+// Converts a `JavaScriptDialogType` to the corresponding
+// `ExecuteJsResult::JavaScriptDialog::Type` proto enum.
+optimization_guide::proto::ExecuteJsResult::JavaScriptDialog::Type
+ToProtoJavaScriptDialogType(JavaScriptDialogType type);
+
+// Returns true if `tool_name` identifies an `ExecuteJsToolRequest`.
+bool IsExecuteJsToolName(std::string_view tool_name);
+
+// Copies ExecuteJS action results in `action_results` to the input proto. For a
+// failed action, copies the JavaScript error and/or console output the renderer
+// reported, if any, along with any intercepted JavaScript dialogs. Only
+// ExecuteJsToolHost retains `execute_js_response` (after
+// `ExecuteJsToolHost::SanitizeResponse()`); non-ExecuteJS renderer tool hosts
+// strip it at the IPC boundary.
+template <typename T>
+void CopyExecuteJsResults(
+    T& proto,
+    const std::vector<ToolResultWithLatencyInfo>& action_results) {
+  for (size_t i = 0; i < action_results.size(); ++i) {
+    const mojom::ActionResult& result =
+        *action_results[i].tool_result.deprecated_action_result();
+    const auto& response = result.execute_js_response;
+    const bool is_execute_js_action =
+        action_results[i].tool_name.empty()
+            ? static_cast<bool>(response)
+            : IsExecuteJsToolName(action_results[i].tool_name);
+    if (!is_execute_js_action) {
+      // TODO(b/586645337): Surface dialogs intercepted during non-ExecuteJs
+      // actions (e.g. Click) in ActionsResult.
+      continue;
+    }
+
+    const auto& javascript_dialogs = action_results[i].javascript_dialogs;
+    const bool has_ok_response = IsOk(result) && response;
+    const bool has_js_error = response && response->js_error_message;
+    const bool has_console_logs = response && !response->console_logs.empty();
+    const bool has_dialogs = !javascript_dialogs.empty();
+    if (!has_ok_response && !has_js_error && !has_console_logs &&
+        !has_dialogs) {
+      continue;
+    }
+
+    auto* execute_js_result = proto.add_execute_js_results();
+    execute_js_result->set_index_of_execute_js_action(i);
+    if (has_ok_response) {
+      execute_js_result->set_result(response->result);
+      execute_js_result->set_truncated(response->truncated);
+    } else if (has_js_error) {
+      execute_js_result->set_js_error_message(*response->js_error_message);
+    }
+    if (has_console_logs) {
+      execute_js_result->set_console_logs(response->console_logs);
+    }
+    for (const InterceptedJavaScriptDialog& dialog : javascript_dialogs) {
+      auto* proto_dialog = execute_js_result->add_javascript_dialogs();
+      proto_dialog->set_type(ToProtoJavaScriptDialogType(dialog.type));
+      proto_dialog->set_dialog_message(dialog.dialog_message);
     }
   }
 }

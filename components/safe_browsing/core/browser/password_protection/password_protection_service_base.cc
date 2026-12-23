@@ -183,15 +183,6 @@ void PasswordProtectionServiceBase::RequestFinished(
       request->set_is_modal_warning_showing(true);
       warning_shown = true;
     }
-
-    if (request->trigger_type() ==
-            LoginReputationClientRequest::ONE_TIME_PASSWORD_FIELD_DETECTED &&
-        request->HasOtpPhishingVerdictCallback()) {
-      request->TakeOtpPhishingVerdictCallback().Run(
-          response->verdict_type() == LoginReputationClientResponse::PHISHING ||
-          response->verdict_type() ==
-              LoginReputationClientResponse::LOW_REPUTATION);
-    }
   }
 
   ResumeDeferredNavigationsIfNeeded(request);
@@ -411,18 +402,18 @@ bool PasswordProtectionServiceBase::IsSupportedPasswordTypeForPinging(
 
 bool PasswordProtectionServiceBase::IsSupportedPasswordTypeForModalWarning(
     ReusedPasswordAccountType password_type) const {
-  if (password_type.account_type() == ReusedPasswordAccountType::SAVED_PASSWORD)
+  if (password_type.account_type() ==
+          ReusedPasswordAccountType::SAVED_PASSWORD ||
+      password_type.account_type() ==
+          ReusedPasswordAccountType::NON_GAIA_ENTERPRISE) {
     return true;
+  }
 
-// Currently password reuse warnings are only supported for saved passwords
-// and GAIA passwords on Android.
+// Currently password reuse warnings are only supported for saved passwords,
+// enterprise passwords, and GAIA passwords on Android.
 #if BUILDFLAG(IS_ANDROID)
   return password_type.account_type() == ReusedPasswordAccountType::GMAIL;
 #else
-  if (password_type.account_type() ==
-      ReusedPasswordAccountType::NON_GAIA_ENTERPRISE)
-    return true;
-
   if (password_type.account_type() != ReusedPasswordAccountType::GMAIL &&
       password_type.account_type() != ReusedPasswordAccountType::GSUITE)
     return false;

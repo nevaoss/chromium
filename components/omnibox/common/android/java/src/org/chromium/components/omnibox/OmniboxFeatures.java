@@ -7,6 +7,7 @@ package org.chromium.components.omnibox;
 import android.content.Context;
 import android.os.Build;
 
+import androidx.annotation.ChecksSdkIntAtLeast;
 import androidx.annotation.IntDef;
 
 import org.chromium.base.ResettersForTesting;
@@ -77,6 +78,7 @@ public class OmniboxFeatures {
     // Each flag created via newFlag() will be automatically added to this list.
     private static final List<CachedFlag> sCachedFlags = new ArrayList<>();
     private static final List<CachedFeatureParam<?>> sCachedParams = new ArrayList<>();
+    private static @Nullable Boolean sUrlBarAimNaturalTextImeForTesting;
 
     public static final CachedFlag sTouchDownTriggerForPrefetch =
             newFlag(
@@ -106,6 +108,11 @@ public class OmniboxFeatures {
                     OmniboxFeatureList.URL_BAR_NO_HANDWRITING_BOUNDS_ABOVE,
                     FeatureState.ENABLED_IN_PROD);
 
+    public static final CachedFlag sUrlBarAimNaturalTextIme =
+            newFlag(
+                    OmniboxFeatureList.OMNIBOX_URL_BAR_AIM_NATURAL_TEXT_IME,
+                    FeatureState.DISABLED_IN_PROD);
+
     public static final CachedFlag sXGeoFailClosedOnPreciseLeak =
             newFlag(
                     OmniboxFeatureList.OMNIBOX_X_GEO_FAIL_CLOSED_ON_PRECISE_LEAK,
@@ -116,11 +123,6 @@ public class OmniboxFeatures {
 
     public static final CachedFlag sInlineLocationSignaling =
             newFlag(OmniboxFeatureList.INLINE_LOCATION_SIGNALING, FeatureState.ENABLED_IN_TEST);
-
-    public static final CachedFlag sFuseboxAsyncInflation =
-            newFlag(
-                    OmniboxFeatureList.OMNIBOX_FUSEBOX_ASYNC_INFLATION,
-                    FeatureState.ENABLED_IN_TEST);
 
     public static final CachedFlag sEarlyInflation =
             newFlag(OmniboxFeatureList.OMNIBOX_EARLY_INFLATION, FeatureState.ENABLED_IN_TEST);
@@ -276,11 +278,6 @@ public class OmniboxFeatures {
     public static final CachedFlag sPreviewMatchFavicons =
             newFlag(OmniboxFeatureList.EXACT_MATCH_FAVICONS, FeatureState.ENABLED_IN_PROD);
 
-    public static final CachedFlag sServeJavaCachedZeroSuggest =
-            newFlag(
-                    OmniboxFeatureList.SERVE_JAVA_CACHED_ZERO_SUGGEST,
-                    FeatureState.DISABLED_IN_TEST);
-
     public static final CachedFlag sResetSuggestionsScroll =
             newFlag(OmniboxFeatureList.RESET_SUGGESTIONS_SCROLL, FeatureState.DISABLED_IN_PROD);
 
@@ -317,6 +314,24 @@ public class OmniboxFeatures {
      */
     private static final CachedFlag sOmniboxNativeVectorIcons =
             newFlag(OmniboxFeatureList.OMNIBOX_NATIVE_VECTOR_ICONS, FeatureState.DISABLED_IN_PROD);
+
+    /**
+     * Renders Fusebox icons identified by IconResourceIds from the native OmniboxIconSource,
+     * falling back to bundled Android drawables when an icon is unavailable.
+     */
+    private static final CachedFlag sOmniboxFuseboxNativeIcons =
+            newFlag(
+                    OmniboxFeatureList.OMNIBOX_FUSEBOX_NATIVE_ICONS,
+                    FeatureState.DISABLED_IN_PROD);
+
+    /**
+     * Makes the AI Mode button in the desktop omnibox stateful: it stays visible in AI Mode, and
+     * turns into a send button once there is text or an attachment to submit.
+     */
+    public static final CachedFlag sOmniboxStatefulAiModeButton =
+            newFlag(
+                    OmniboxFeatureList.OMNIBOX_STATEFUL_AI_MODE_BUTTON,
+                    FeatureState.DISABLED_IN_PROD);
 
     public static final IntCachedFeatureParam sTouchDownTriggerMaxPrefetchesPerSession =
             newIntParam(
@@ -416,6 +431,7 @@ public class OmniboxFeatures {
      * Returns whether off-main-thread (OMT) prefetch of search suggestions upon touch down is
      * enabled on Android.
      */
+    @ChecksSdkIntAtLeast(api = Build.VERSION_CODES.BAKLAVA)
     public static boolean isPrefetchSelectedSuggestionsOmtAndroidEnabled() {
         return sPrefetchSelectedSuggestionsOmtAndroid.isEnabled()
                 && Build.VERSION.SDK_INT >= Build.VERSION_CODES.BAKLAVA;
@@ -435,6 +451,11 @@ public class OmniboxFeatures {
         return sOmniboxAimOpenInNewTab.isEnabled();
     }
 
+    /** Returns whether the AI Mode button stays visible in AI Mode and doubles as send button. */
+    public static boolean isStatefulAiModeButtonEnabled() {
+        return OmniboxCapabilities.isDesktopPlatform() && sOmniboxStatefulAiModeButton.isEnabled();
+    }
+
     private static @Nullable Boolean sDebounceKeyboardVisibilityForTesting;
 
     /** Returns whether keyboard visibility transitions should be debounced. */
@@ -449,6 +470,23 @@ public class OmniboxFeatures {
     public static void setDebounceKeyboardVisibilityForTesting(@Nullable Boolean value) {
         sDebounceKeyboardVisibilityForTesting = value;
         ResettersForTesting.register(() -> sDebounceKeyboardVisibilityForTesting = null);
+    }
+
+    /**
+     * Returns whether the UrlBar should switch IME configuration between URL entry and natural text
+     * composition based on the active request type.
+     */
+    public static boolean isUrlBarAimNaturalTextImeEnabled() {
+        if (sUrlBarAimNaturalTextImeForTesting != null) {
+            return sUrlBarAimNaturalTextImeForTesting;
+        }
+        return sUrlBarAimNaturalTextIme.isEnabled();
+    }
+
+    /** Modifies the output of {@link #isUrlBarAimNaturalTextImeEnabled()} for testing. */
+    public static void setUrlBarAimNaturalTextImeForTesting(@Nullable Boolean value) {
+        sUrlBarAimNaturalTextImeForTesting = value;
+        ResettersForTesting.register(() -> sUrlBarAimNaturalTextImeForTesting = null);
     }
 
     /**
@@ -473,6 +511,14 @@ public class OmniboxFeatures {
      */
     public static boolean isNativeVectorIconsEnabled() {
         return sOmniboxNativeVectorIcons.isEnabled();
+    }
+
+    /**
+     * Returns whether Fusebox icons identified by IconResourceIds should be rendered from the
+     * native OmniboxIconSource rather than bundled Android drawables.
+     */
+    public static boolean isFuseboxNativeIconsEnabled() {
+        return sOmniboxFuseboxNativeIcons.isEnabled();
     }
 
     /**

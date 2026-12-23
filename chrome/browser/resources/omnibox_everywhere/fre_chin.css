@@ -23,7 +23,7 @@
 
 .chin-container {
   align-items: center;
-  background-color: var(--color-sys-surface);
+  background-color: var(--color-new-tab-page-background);
   border-radius: 12px;
   box-shadow: var(--cr-elevation-3, 0 1px 3px 0 rgba(0, 0, 0, 0.15),
       0 4px 8px 3px rgba(0, 0, 0, 0.15));
@@ -35,6 +35,14 @@
   min-height: 60px;
   padding: 12px 16px;
   width: 100%;
+}
+
+@media (prefers-color-scheme: dark) {
+  .chin-container {
+    background-color: var(--color-sys-omnibox-container);
+    border: 1px solid
+        color-mix(in srgb, var(--color-sys-outline) 20%, transparent);
+  }
 }
 
 .left-section {

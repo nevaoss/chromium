@@ -20,7 +20,6 @@
 #include "chrome/browser/ui/webui/cr_components/customize_color_scheme_mode/customize_color_scheme_mode_handler.h"
 #include "chrome/browser/ui/webui/cr_components/theme_color_picker/theme_color_picker_handler.h"
 #include "chrome/browser/ui/webui/new_tab_page/composebox/variations/composebox_fieldtrial.h"
-#include "chrome/browser/ui/webui/new_tab_page/new_tab_page_ui.h"
 #include "chrome/browser/ui/webui/sanitized_image/sanitized_image_source.h"
 #include "chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_page_handler.h"
 #include "chrome/browser/ui/webui/side_panel/customize_chrome/customize_chrome_section.h"
@@ -47,7 +46,14 @@
 #include "ui/webui/color_change_listener/color_change_handler.h"
 #include "ui/webui/tracked_element/tracked_element_handler_document_singleton.h"
 #include "ui/webui/webui_util.h"
-#if !BUILDFLAG(IS_ANDROID)
+
+#if BUILDFLAG(IS_ANDROID)
+#include <optional>
+
+#include "third_party/skia/include/core/SkColor.h"
+#include "ui/native_theme/native_theme.h"
+#else
+#include "chrome/browser/ui/tabs/organizer/organizer_panel_utils.h"
 #include "chrome/browser/ui/views/side_panel/customize_chrome/customize_chrome_utils.h"
 #include "chrome/browser/ui/webui/side_panel/customize_chrome/customize_toolbar/customize_toolbar_handler.h"
 #include "chrome/browser/ui/webui/side_panel/customize_chrome/wallpaper_search/wallpaper_search_handler.h"
@@ -82,8 +88,7 @@ CustomizeChromeUI::CustomizeChromeUI(content::WebUI* web_ui)
       profile_(Profile::FromWebUI(web_ui)),
       web_contents_(web_ui->GetWebContents()),
       module_id_details_(
-          ntp::MakeModuleIdDetails(NewTabPageUI::IsManagedProfile(profile_),
-                                   profile_)),
+          ntp::MakeModuleIdDetails(ntp::IsManagedProfile(profile_), profile_)),
       page_factory_receiver_(this),
       id_(RandInt64()) {
 #if BUILDFLAG(IS_ANDROID)
@@ -284,17 +289,29 @@ CustomizeChromeUI::CustomizeChromeUI(content::WebUI* web_ui)
       ntp::HasModulesEnabled(module_id_details_,
                              IdentityManagerFactory::GetForProfile(profile_)));
 
-  source->AddBoolean("showDeviceThemeToggle",
 #if BUILDFLAG(IS_CHROMEOS) || BUILDFLAG(IS_WIN)
-                     true);
+  bool show_device_theme_toggle = true;
+#elif BUILDFLAG(IS_ANDROID)
+  std::optional<SkColor> os_user_color =
+      ui::NativeTheme::GetInstanceForNativeUi()->user_color();
+  bool show_device_theme_toggle =
+      os_user_color.has_value() && *os_user_color != SK_ColorTRANSPARENT;
 #else
-                     false);
+  bool show_device_theme_toggle = false;
 #endif
+  source->AddBoolean("showDeviceThemeToggle", show_device_theme_toggle);
 
   source->AddBoolean(
       "extensionsCardEnabled",
       base::FeatureList::IsEnabled(
           ntp_features::kCustomizeChromeSidePanelExtensionsCard));
+
+  // Inserted into <html> in customize_chrome.html as a boolean attribute.
+  source->AddString(
+      "customizeChromeRefresh",
+      base::FeatureList::IsEnabled(ntp_features::kCustomizeChromeRefresh)
+          ? "customize-chrome-refresh"
+          : "");
 
   bool ntp_next_features_enabled =
       ntp_realbox::IsNtpRealboxNextEnabled(profile_) &&
@@ -350,6 +367,12 @@ CustomizeChromeUI::CustomizeChromeUI(content::WebUI* web_ui)
 
   source->AddBoolean("footerEnabled",
                      base::FeatureList::IsEnabled(ntp_features::kNtpFooter));
+#if !BUILDFLAG(IS_ANDROID)
+  source->AddBoolean("organizerPanelEnabled",
+                     organizer_panel::IsOrganizerPanelFeatureEnabled());
+#else
+  source->AddBoolean("organizerPanelEnabled", false);
+#endif
 
   webui::SetupWebUIDataSource(
       source, kSidePanelCustomizeChromeResources,

@@ -66,6 +66,7 @@
 #include "content/public/common/result_codes.h"
 #include "crypto/hash.h"
 #include "mojo/public/c/system/types.h"
+#include "mojo/public/cpp/bindings/callback_helpers.h"
 #include "net/base/net_errors.h"
 #include "net/cookies/site_for_cookies.h"
 #include "net/http/http_response_headers.h"
@@ -334,7 +335,12 @@ ServiceWorkerVersion::ServiceWorkerVersion(
       creator_network_restrictions_id_(creator_network_restrictions_id),
       creator_policies_(creator_policies.Clone()),
       network_restrictions_id_(
-          network_restrictions_id.value_or(base::UnguessableToken::Create())) {
+          network_restrictions_id.value_or(base::UnguessableToken::Create())),
+      storage_partition_(
+          (context_ && context_->wrapper() &&
+           context_->wrapper()->storage_partition())
+              ? context_->wrapper()->storage_partition()->GetWeakPtr()
+              : nullptr) {
   DCHECK_NE(blink::mojom::kInvalidServiceWorkerVersionId, version_id);
   DCHECK(context_);
   DCHECK(registration);
@@ -365,8 +371,31 @@ ServiceWorkerVersion::~ServiceWorkerVersion() {
     std::move(callback).Run(blink::ServiceWorkerStatusCode::kErrorAbort);
   }
 
+  // StartWorker() requests waiting for the network restrictions registration
+  // are not in `start_callbacks_` yet. Running them here aborts them too.
+  std::vector<base::OnceClosure> pending_network_restrictions_callbacks;
+  pending_network_restrictions_callbacks.swap(
+      pending_network_restrictions_callbacks_);
+  for (auto& callback : pending_network_restrictions_callbacks) {
+    std::move(callback).Run();
+  }
+
   if (context_) {
     context_->RemoveLiveVersion(version_id_);
+  }
+
+  // Note: `ServiceWorkerNewScriptFetcher` and `ServiceWorkerNewScriptLoader`
+  // hold a `scoped_refptr<ServiceWorkerVersion>`, so
+  // `NetworkRestrictionsWorkerThrottle` cannot register
+  // `network_restrictions_id_` after `~ServiceWorkerVersion()`.
+  // TODO(crbug.com/580435305): Guard `NetworkRestrictionsWorkerThrottle`
+  // registration with an owner `WeakPtr` (or ref-counted RAII handle) so
+  // in-flight `WorkerScriptFetcher` loads cannot register restrictions after
+  // `DedicatedWorkerHost` or `SharedWorkerHost` destruction.
+  if (storage_partition_ &&
+      storage_partition_->HasNetworkRestrictions(network_restrictions_id_)) {
+    storage_partition_->ClearNetworkRestrictionsAfterDelay(
+        {network_restrictions_id_});
   }
 
   embedded_worker_->RemoveObserver(this);
@@ -454,6 +483,7 @@ void ServiceWorkerVersion::SetStatus(Status status) {
 
   if (status == INSTALLED) {
     embedded_worker_->OnWorkerVersionInstalled();
+    compared_script_info_map_.clear();
   } else if (status == ACTIVATED) {
     // Notify the hid delegate observer if the active service worker has any hid
     // event handlers.
@@ -475,6 +505,7 @@ void ServiceWorkerVersion::SetStatus(Status status) {
 #endif  // !BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_DESKTOP_ANDROID)
   } else if (status == REDUNDANT) {
     embedded_worker_->OnWorkerVersionDoomed();
+    compared_script_info_map_.clear();
 
     // Drop the remote reference to tell the storage system that the worker
     // script resources can now be deleted.
@@ -1188,6 +1219,9 @@ void ServiceWorkerVersion::Uncontrol(const std::string& client_uuid) {
 void ServiceWorkerVersion::EvictBackForwardCachedControllees(
     BackForwardCacheMetrics::NotRestoredReason reason) {
   DCHECK(IsBackForwardCacheEnabled());
+  // Evicting a controllee can drop the last reference to `this`. See
+  // EvictBackForwardCachedControllee().
+  scoped_refptr<ServiceWorkerVersion> protect(this);
   while (!bfcached_controllee_map_.empty()) {
     auto controllee = bfcached_controllee_map_.begin();
     EvictBackForwardCachedControllee(controllee->second.get(), reason);
@@ -1197,11 +1231,20 @@ void ServiceWorkerVersion::EvictBackForwardCachedControllees(
 void ServiceWorkerVersion::EvictBackForwardCachedControllee(
     ServiceWorkerClient* controllee,
     BackForwardCacheMetrics::NotRestoredReason reason) {
-  controllee->EvictFromBackForwardCache(reason);
-  controllees_to_be_evicted_[controllee->client_uuid()] = reason;
+  // Evicting the controllee can synchronously run arbitrary code (e.g. restart
+  // a navigation that was restoring the evicted page, destroy processes and
+  // start a prerender that activates another version, which re-entrantly calls
+  // EvictBackForwardCachedControllees() on `this` and drops the last reference
+  // to `this`). Keep `this` alive and update the back/forward cache controllee
+  // maps before evicting so re-entrant eviction or controllee destruction sees
+  // consistent state. See https://crbug.com/590071818.
+  scoped_refptr<ServiceWorkerVersion> protect(this);
+  const std::string client_uuid = controllee->client_uuid();
+  controllees_to_be_evicted_[client_uuid] = reason;
   if (controllee->was_controlled_when_entered_back_forward_cache()) {
-    RemoveControlleeFromBackForwardCacheMap(controllee->client_uuid());
+    RemoveControlleeFromBackForwardCacheMap(client_uuid);
   }
+  controllee->EvictFromBackForwardCache(reason);
 }
 
 void ServiceWorkerVersion::AddObserver(Observer* observer) {
@@ -1841,7 +1884,8 @@ void ServiceWorkerVersion::GetClient(const std::string& client_uuid,
   ServiceWorkerClient* service_worker_client =
       context_->service_worker_client_owner().GetServiceWorkerClientByClientID(
           client_uuid);
-  if (!service_worker_client || service_worker_client->key() != key_) {
+  if (!service_worker_client || service_worker_client->key() != key_ ||
+      service_worker_client->disallows_service_worker_control()) {
     // The promise will be resolved to 'undefined'.
     // Note that we don't BadMessage here since Clients#get() can be passed an
     // arbitrary UUID. The BadMessages for the storage key mismatches below are
@@ -1872,6 +1916,7 @@ void ServiceWorkerVersion::GetClientInternal(const std::string& client_uuid,
       context_->service_worker_client_owner().GetServiceWorkerClientByClientID(
           client_uuid);
   if (!service_worker_client || service_worker_client->key() != key_ ||
+      service_worker_client->disallows_service_worker_control() ||
       !service_worker_client->is_execution_ready()) {
     std::move(callback).Run(nullptr);
     return;
@@ -2127,20 +2172,10 @@ void ServiceWorkerVersion::PostMessageToClient(
   ServiceWorkerClient* service_worker_client =
       context_->service_worker_client_owner().GetServiceWorkerClientByClientID(
           client_uuid);
-  if (!service_worker_client) {
+  if (!service_worker_client ||
+      service_worker_client->disallows_service_worker_control()) {
     // The client may already have been closed, just ignore.
     return;
-  }
-
-  if (IsBackForwardCacheEnabled()) {
-    // When |PostMessageToClient| is called on a client that is in bfcache,
-    // evict the bfcache entry.
-    if (service_worker_client->IsInBackForwardCache()) {
-      EvictBackForwardCachedControllee(
-          service_worker_client, BackForwardCacheMetrics::NotRestoredReason::
-                                     kServiceWorkerPostMessage);
-      return;
-    }
   }
 
   if (service_worker_client->key() != key_) {
@@ -2149,6 +2184,31 @@ void ServiceWorkerVersion::PostMessageToClient(
     receiver_.reset();
     return;
   }
+
+  if (IsBackForwardCacheEnabled()) {
+    // When |PostMessageToClient| is called on a client that is in bfcache,
+    // evict the bfcache entry.
+    if (service_worker_client->IsInBackForwardCache()) {
+      // The client may be controlled by another service worker: this one can
+      // hold it from clients.matchAll({includeUncontrolled: true}) or as the
+      // source of a message. Only the controller has the client in its
+      // `bfcached_controllee_map_`, so evict it through the controller.
+      // Without a controller, nothing will Uncontrol() the client later, so
+      // evict it directly like ServiceWorkerRegistration::ClaimClients().
+      if (ServiceWorkerVersion* controller =
+              service_worker_client->controller()) {
+        controller->EvictBackForwardCachedControllee(
+            service_worker_client, BackForwardCacheMetrics::NotRestoredReason::
+                                       kServiceWorkerPostMessage);
+      } else {
+        service_worker_client->EvictFromBackForwardCache(
+            BackForwardCacheMetrics::NotRestoredReason::
+                kServiceWorkerPostMessage);
+      }
+      return;
+    }
+  }
+
   if (!service_worker_client->is_execution_ready()) {
     // It's subtle why this ReportBadMessage is correct. Consider the
     // sequence:
@@ -2208,7 +2268,8 @@ void ServiceWorkerVersion::FocusClient(const std::string& client_uuid,
   ServiceWorkerClient* service_worker_client =
       context_->service_worker_client_owner().GetServiceWorkerClientByClientID(
           client_uuid);
-  if (!service_worker_client) {
+  if (!service_worker_client ||
+      service_worker_client->disallows_service_worker_control()) {
     // The client may already have been closed, just fail.
     auto result = blink::mojom::FocusResult::NewErrorCode(
         blink::mojom::FocusError::CLIENT_NOT_FOUND);
@@ -2293,6 +2354,10 @@ void ServiceWorkerVersion::NavigateClient(const std::string& client_uuid,
     return;
   }
 
+  // Protect `this` across NavigateClient(), which can synchronously activate a
+  // waiting version or run `callback` and drop the last reference to `this`
+  // before NotifyClientNavigated() reads `script_url_`.
+  scoped_refptr<ServiceWorkerVersion> protect(this);
   service_worker_client_utils::NavigateClient(
       url, script_url_, key_, service_worker_client->GetRenderFrameHostId(),
       BuildClientSecurityState(), policy_container_host(), context_,
@@ -2424,6 +2489,10 @@ void ServiceWorkerVersion::OpenWindow(
     return;
   }
 
+  // Protect `this` across OpenWindow(), which can synchronously run `callback`
+  // and drop the last reference to `this` before NotifyWindowOpened() reads
+  // `script_url_`.
+  scoped_refptr<ServiceWorkerVersion> protect(this);
   // TODO(crbug.com/379869738) Remove GetUnsafeValue.
   service_worker_client_utils::OpenWindow(
       url, script_url_, key_, embedded_worker_->embedded_worker_id(),
@@ -2436,7 +2505,8 @@ void ServiceWorkerVersion::OpenWindow(
 
 bool ServiceWorkerVersion::HasWorkInBrowser() const {
   return !inflight_requests_.IsEmpty() || !start_callbacks_.empty() ||
-         !warm_up_callbacks_.empty();
+         !warm_up_callbacks_.empty() ||
+         !pending_network_restrictions_callbacks_.empty();
 }
 
 void ServiceWorkerVersion::OnSimpleEventFinished(
@@ -2655,6 +2725,47 @@ void ServiceWorkerVersion::DidEnsureLiveRegistrationForStartWorker(
         blink::ServiceWorkerStatusCode::kErrorStartWorkerFailed));
     return;
   }
+
+  // Network restrictions (like connection allowlists) must be registered with
+  // the network service before a stopped worker is started, so that even the
+  // initial script evaluation is subject to them. The registration is
+  // asynchronous. Wait for it before touching any start state, so that
+  // StartWorker() requests arriving in the meantime queue up behind it rather
+  // than starting the worker themselves.
+  if (running_status() == blink::EmbeddedWorkerStatus::kStopped) {
+    MaybeRegisterNetworkRestrictions(base::BindOnce(
+        [](base::WeakPtr<ServiceWorkerVersion> self,
+           ServiceWorkerMetrics::EventType purpose, Status prestart_status,
+           bool is_browser_startup_complete, StatusCallback callback,
+           scoped_refptr<ServiceWorkerRegistration> protect) {
+          // Abort if the version is being destroyed, as its destructor runs the
+          // waiting requests, or if an earlier waiting request destroyed it
+          // (see StartWorkerInternal()).
+          if (!self || self->in_dtor_) {
+            std::move(callback).Run(
+                blink::ServiceWorkerStatusCode::kErrorAbort);
+            return;
+          }
+          self->StartWorkerAfterNetworkRestrictions(
+              purpose, prestart_status, is_browser_startup_complete,
+              std::move(callback), std::move(protect));
+        },
+        weak_factory_.GetWeakPtr(), purpose, prestart_status,
+        is_browser_startup_complete, std::move(callback), std::move(protect)));
+    return;
+  }
+
+  StartWorkerAfterNetworkRestrictions(purpose, prestart_status,
+                                      is_browser_startup_complete,
+                                      std::move(callback), std::move(protect));
+}
+
+void ServiceWorkerVersion::StartWorkerAfterNetworkRestrictions(
+    ServiceWorkerMetrics::EventType purpose,
+    Status prestart_status,
+    bool is_browser_startup_complete,
+    StatusCallback callback,
+    scoped_refptr<ServiceWorkerRegistration> protect) {
   if (is_redundant()) {
     RecordStartWorkerResult(purpose, prestart_status, kInvalidTraceId,
                             is_browser_startup_complete,
@@ -2771,13 +2882,7 @@ void ServiceWorkerVersion::DidEnsureLiveRegistrationForStartWorker(
   }
 
   if (running_status() == blink::EmbeddedWorkerStatus::kStopped) {
-    // Ensure that network restrictions (like connection allowlists) are
-    // registered with the network service before the worker is started. This
-    // ensures that even the initial script evaluation is subject to these
-    // restrictions.
-    MaybeRegisterNetworkRestrictions(
-        base::BindOnce(&ServiceWorkerVersion::StartWorkerInternal,
-                       weak_factory_.GetWeakPtr()));
+    StartWorkerInternal();
   }
   // Warning: StartWorkerInternal() might have deleted `this` on failure.
 }
@@ -3218,10 +3323,6 @@ ServiceWorkerVersion::DeduceStartWorkerFailureReason(
   return default_code;
 }
 
-net::Error ServiceWorkerVersion::GetMainScriptNetError() {
-  return net::Error(script_cache_map()->main_script_net_error());
-}
-
 void ServiceWorkerVersion::MarkIfStale() {
   if (!context_) {
     return;
@@ -3422,6 +3523,10 @@ void ServiceWorkerVersion::OnNoWorkInBrowser() {
     }
   }
   if (context_ && worker_is_idle_on_renderer_) {
+    // Protect `this` because ServiceWorkerRegistration::OnNoWork() can
+    // synchronously activate a waiting version and drop the registration's
+    // reference to `this` before `observers_` are notified.
+    scoped_refptr<ServiceWorkerVersion> protect(this);
     scoped_refptr<ServiceWorkerRegistration> registration =
         context_->GetLiveRegistration(registration_id());
     if (registration) {
@@ -3541,7 +3646,7 @@ void ServiceWorkerVersion::PrepareForUpdate(
   if (!GetContentClient()
            ->browser()
            ->ShouldServiceWorkerInheritPolicyContainerFromCreator(
-               updated_script_url)) {
+               script_url_)) {
     SetPolicyContainerHost(policy_container_host);
   }
 }
@@ -3816,13 +3921,36 @@ void ServiceWorkerVersion::MaybeRegisterNetworkRestrictions(
     return;
   }
 
-  network_restrictions_registered_ = true;
+  // `network_restrictions_registered_` is only set once the network service
+  // has replied. Callers arriving before that wait for the registration that
+  // is already in flight.
+  pending_network_restrictions_callbacks_.push_back(std::move(callback));
+  if (pending_network_restrictions_callbacks_.size() > 1) {
+    return;
+  }
+
+  // The reply is dropped if the network context is disconnected first. Proceed
+  // in that case too: StoragePartitionImpl re-sends the restrictions to the
+  // network context it creates next.
   context_->wrapper()
       ->storage_partition()
       ->RestrictNetworkForIdsInNetworkContext(
           {{network_restrictions_id_,
             policy_container_host_->policies().connection_allowlists}},
-          std::move(callback));
+          mojo::WrapCallbackWithDefaultInvokeIfNotRun(base::BindOnce(
+              &ServiceWorkerVersion::OnNetworkRestrictionsRegistered,
+              weak_factory_.GetWeakPtr())));
+}
+
+void ServiceWorkerVersion::OnNetworkRestrictionsRegistered() {
+  network_restrictions_registered_ = true;
+  // The callbacks can call MaybeRegisterNetworkRestrictions() again or delete
+  // `this` (see StartWorkerInternal()), so run them from the stack.
+  std::vector<base::OnceClosure> callbacks;
+  callbacks.swap(pending_network_restrictions_callbacks_);
+  for (auto& callback : callbacks) {
+    std::move(callback).Run();
+  }
 }
 
 }  // namespace content

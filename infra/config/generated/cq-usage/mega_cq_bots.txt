@@ -17,6 +17,7 @@ chromium/try/android-15-x64-rel
 chromium/try/android-16-x64-dbg
 chromium/try/android-16-x64-leakcanary-rel
 chromium/try/android-16-x64-rel
+chromium/try/android-17-x64-rel
 chromium/try/android-arm-compile-dbg
 chromium/try/android-arm64-compile-dbg
 chromium/try/android-arm64-rel
@@ -53,6 +54,7 @@ chromium/try/android-desktop-arm64-official
 chromium/try/android-desktop-x64-clobber-rel
 chromium/try/android-desktop-x64-official
 chromium/try/android-desktop-x64-rel
+chromium/try/android-desktop-x64-rel-17-tests
 chromium/try/android-official
 chromium/try/android-webview-10-x86-rel-tests
 chromium/try/android-webview-13-x64-hostside-rel

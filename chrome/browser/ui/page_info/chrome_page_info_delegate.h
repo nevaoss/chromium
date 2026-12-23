@@ -79,8 +79,6 @@ class ChromePageInfoDelegate : public PageInfoDelegate {
       const url::Origin& origin,
       const std::optional<url::Origin>& requesting_origin) override;
 #if !BUILDFLAG(IS_ANDROID)
-  std::optional<std::u16string> GetRwsOwner(const GURL& site_url) override;
-  bool IsRwsManaged(const GURL& site_url) override;
   bool CreateInfoBarDelegate() override;
   std::unique_ptr<content_settings::CookieControlsController>
   CreateCookieControlsController() override;
@@ -91,8 +89,6 @@ class ChromePageInfoDelegate : public PageInfoDelegate {
   // page, depending on context.
   void ShowSiteSettings(const GURL& site_url) override;
   void ShowCookiesSettings() override;
-  void ShowAllSitesSettingsFilteredByRwsOwner(
-      const std::u16string& rws_owner) override;
   void ShowSyncSettings() override;
   void OpenCookiesDialog() override;
   void OpenCertificateDialog(net::X509Certificate* certificate) override;
@@ -148,9 +144,7 @@ class ChromePageInfoDelegate : public PageInfoDelegate {
   // Focus the window and tab for the web contents.
   void FocusWebContents();
 
-  // The sentiment service is owned by the profile and will outlive this. The
-  // service cannot be retrieved via |web_contents_| as that may be destroyed
-  // before this is.
+  // The sentiment service is owned by the profile and will outlive this.
   raw_ptr<TrustSafetySentimentService> sentiment_service_;
 #endif
 
@@ -160,7 +154,7 @@ class ChromePageInfoDelegate : public PageInfoDelegate {
   // but can be overridden by callers for WebContents not directly hosted as
   // browser tabs (e.g. payment handler dialogs or modal web dialogs).
   GetBrowserCallback get_browser_callback_;
-  raw_ptr<content::WebContents, AcrossTasksDanglingUntriaged> web_contents_;
+  raw_ptr<content::WebContents> web_contents_;
   security_state::SecurityLevel security_level_for_tests_;
   security_state::VisibleSecurityState visible_security_state_for_tests_;
   bool security_state_for_tests_set_ = false;

@@ -11,12 +11,14 @@ import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
 import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 
+import static org.junit.Assert.assertFalse;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
+import android.view.View;
 import android.widget.CompoundButton;
 
 import androidx.test.espresso.Espresso;
@@ -34,10 +36,10 @@ import org.chromium.base.Callback;
 import org.chromium.base.ThreadUtils;
 import org.chromium.base.test.util.CommandLineFlags;
 import org.chromium.base.test.util.CriteriaHelper;
-import org.chromium.base.test.util.DisableIf;
 import org.chromium.base.test.util.DisabledTest;
 import org.chromium.base.test.util.DoNotBatch;
 import org.chromium.base.test.util.Feature;
+import org.chromium.base.test.util.Features.EnableFeatures;
 import org.chromium.chrome.R;
 import org.chromium.chrome.browser.ChromeTabbedActivity;
 import org.chromium.chrome.browser.commerce.PriceTrackingUtils;
@@ -48,10 +50,13 @@ import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.profiles.ProfileManager;
 import org.chromium.chrome.browser.sync.SyncTestRule;
 import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
+import org.chromium.chrome.test.transit.ChromeTransitTestRules;
+import org.chromium.chrome.test.transit.FreshCtaTransitTestRule;
 import org.chromium.chrome.test.util.BookmarkTestUtil;
 import org.chromium.chrome.test.util.ChromeRenderTestRule;
 import org.chromium.components.bookmarks.BookmarkId;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
+import org.chromium.components.browser_ui.bottomsheet.BottomSheetFeatureMap;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetTestSupport;
 import org.chromium.components.commerce.core.CommerceSubscription;
 import org.chromium.components.commerce.core.ShoppingService;
@@ -70,7 +75,12 @@ import java.util.concurrent.ExecutionException;
 // TODO(crbug.com/40743432): Once SyncTestRule supports batching, investigate batching this suite.
 @DoNotBatch(reason = "SyncTestRule doesn't support batching.")
 public class BookmarkSaveFlowTest {
-    @Rule public final SyncTestRule mSyncTestRule = new SyncTestRule();
+    @Rule(order = 0)
+    public final SyncTestRule mSyncTestRule = new SyncTestRule();
+
+    @Rule(order = 1)
+    public final FreshCtaTransitTestRule mCtaTestRule =
+            ChromeTransitTestRules.freshChromeTabbedActivityRule();
 
     @Rule
     public final ChromeRenderTestRule mRenderTestRule =
@@ -94,8 +104,9 @@ public class BookmarkSaveFlowTest {
 
     @Before
     public void setUp() throws ExecutionException {
+        mCtaTestRule.startOnBlankPage();
         mSyncTestRule.setUpAccountAndSignInForTesting();
-        mActivity = mSyncTestRule.getActivity();
+        mActivity = mCtaTestRule.getActivity();
 
         // Setup mocks.
         PriceTrackingUtilsJni.setInstanceForTesting(mMockPriceTrackingUtilsJni);
@@ -150,14 +161,16 @@ public class BookmarkSaveFlowTest {
     @MediumTest
     @Feature({"RenderTest"})
     public void testBookmarkSaveFlow() throws IOException {
-        ThreadUtils.runOnUiThreadBlocking(
-                () -> {
-                    BookmarkId id = addBookmark("Test bookmark", new GURL("http://a.com"));
-                    mBookmarkSaveFlowCoordinator.show(id);
-                    return null;
-                });
-        mRenderTestRule.render(
-                mBookmarkSaveFlowCoordinator.getViewForTesting(), "bookmark_save_flow");
+        View view =
+                ThreadUtils.runOnUiThreadBlocking(
+                        () -> {
+                            BookmarkId id = addBookmark("Test bookmark", new GURL("http://a.com"));
+                            mBookmarkSaveFlowCoordinator.show(id);
+                            return mBookmarkSaveFlowCoordinator
+                                    .getViewForTesting()
+                                    .findViewById(R.id.container);
+                        });
+        mRenderTestRule.render(view, "bookmark_save_flow");
     }
 
     @Test
@@ -214,32 +227,29 @@ public class BookmarkSaveFlowTest {
     @Test
     @MediumTest
     @Feature({"RenderTest"})
-    @DisableIf.Build(
-            sdk_is_greater_than = 35,
-            sdk_is_less_than = 37,
-            message = "https://crbug.com/576703594")
     public void testBookmarkSaveFlow_WithShoppingListItem() throws IOException {
-        ThreadUtils.runOnUiThreadBlocking(
-                () -> {
-                    BookmarkId id = addBookmark("Test bookmark", new GURL("http://a.com"));
-                    PowerBookmarkMeta.Builder meta =
-                            PowerBookmarkMeta.newBuilder()
-                                    .setShoppingSpecifics(
-                                            ShoppingSpecifics.newBuilder()
-                                                    .setProductClusterId(1234L)
-                                                    .build());
-                    mBookmarkModel.setPowerBookmarkMeta(id, meta.build());
-                    mBookmarkSaveFlowCoordinator.show(
-                            id,
-                            /* fromExplicitTrackUi= */ false,
-                            /* wasBookmarkMoved= */ false,
-                            /* isNewBookmark= */ true,
-                            meta.build());
-                    return null;
-                });
-        mRenderTestRule.render(
-                mBookmarkSaveFlowCoordinator.getViewForTesting(),
-                "bookmark_save_flow_shopping_list_item");
+        View view =
+                ThreadUtils.runOnUiThreadBlocking(
+                        () -> {
+                            BookmarkId id = addBookmark("Test bookmark", new GURL("http://a.com"));
+                            PowerBookmarkMeta.Builder meta =
+                                    PowerBookmarkMeta.newBuilder()
+                                            .setShoppingSpecifics(
+                                                    ShoppingSpecifics.newBuilder()
+                                                            .setProductClusterId(1234L)
+                                                            .build());
+                            mBookmarkModel.setPowerBookmarkMeta(id, meta.build());
+                            mBookmarkSaveFlowCoordinator.show(
+                                    id,
+                                    /* fromExplicitTrackUi= */ false,
+                                    /* wasBookmarkMoved= */ false,
+                                    /* isNewBookmark= */ true,
+                                    meta.build());
+                            return mBookmarkSaveFlowCoordinator
+                                    .getViewForTesting()
+                                    .findViewById(R.id.container);
+                        });
+        mRenderTestRule.render(view, "bookmark_save_flow_shopping_list_item");
     }
 
     @Test
@@ -359,6 +369,29 @@ public class BookmarkSaveFlowTest {
 
     @Test
     @MediumTest
+    @EnableFeatures(BottomSheetFeatureMap.BOTTOM_SHEET_TYPES)
+    public void testBookmarkSaveFlow_DoesNotShowScrim() {
+        ThreadUtils.runOnUiThreadBlocking(
+                () -> {
+                    BookmarkId id = addBookmark("Test bookmark", new GURL("http://a.com"));
+                    mBookmarkSaveFlowCoordinator.show(id);
+                    return null;
+                });
+        BottomSheetTestSupport.waitForOpen(mBottomSheetController);
+
+        // The scrim is shown in onSheetOpened() for modal sheets, so it would be visible by now.
+        boolean isShowingScrim =
+                ThreadUtils.runOnUiThreadBlocking(
+                        () ->
+                                mBottomSheetController
+                                        .getScrimManager()
+                                        .getScrimVisibilitySupplier()
+                                        .get());
+        assertFalse("The save flow should not dim the page behind it.", isShowingScrim);
+    }
+
+    @Test
+    @MediumTest
     public void testBookmarkSaveFlowEdit() throws IOException {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
@@ -381,7 +414,7 @@ public class BookmarkSaveFlowTest {
 
     private void loadBookmarkModel() {
         // Do not read partner bookmarks in setUp(), so that the lazy reading is covered.
-        BookmarkTestUtil.readPartnerBookmarks(mSyncTestRule);
+        BookmarkTestUtil.readPartnerBookmarks(mCtaTestRule.getActivityTestRule());
         BookmarkTestUtil.waitForBookmarkModelLoaded();
     }
 

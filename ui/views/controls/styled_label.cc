@@ -88,7 +88,7 @@ auto StyledLabel::StyleRange::operator<=>(
 
 struct StyledLabel::LayoutViews {
   // All views to be added as children, line by line.
-  std::vector<std::vector<raw_ptr<View, VectorExperimental>>> views_per_line;
+  std::vector<std::vector<raw_ptr<View, DanglingUntriaged>>> views_per_line;
 
   // The subset of |views| that are created by StyledLabel itself.  Basically,
   // this is all non-custom views;  These appear in the same order as |views|.
@@ -481,7 +481,9 @@ void StyledLabel::CalculateLayout(int width) const {
           CHECK(custom_view->GetProperty(kStyledLabelCustomViewKey),
                 base::NotFatalUntil::M163);
           // Do not allow wrap in custom view.
-          CHECK_EQ(position, range.start(), base::NotFatalUntil::M163);
+          // TODO(crbug.com/586449447): CHECK-exclusion: Convert to a CHECK
+          // once we are confident it won't be triggered.
+          DCHECK_EQ(position, range.start());
           chunk = remaining_string.substr(0, range.end() - position);
         } else {
           chunk = substrings[0];

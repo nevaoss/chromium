@@ -12,7 +12,6 @@
 #include "chrome/browser/contextual_search/contextual_search_service_factory.h"
 #include "chrome/browser/contextual_search/contextual_search_web_contents_helper.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_eligibility_manager.h"
-#include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
@@ -246,7 +245,6 @@ void LensSearchController::OpenLensOverlay(
     return;
   }
 
-
   // If the overlay is already active, don't start a new session. This can
   // happen if the side panel is open and the user reinvokes the overlay.
   if (IsOff()) {
@@ -258,6 +256,7 @@ void LensSearchController::OpenLensOverlay(
   }
 
   should_show_csb_ = should_show_csb;
+  will_open_callbacks_.Notify();
   lens_overlay_controller_->ShowUI(invocation_source);
 }
 
@@ -293,6 +292,7 @@ void LensSearchController::OpenLensOverlayWithPendingRegion(
   StartLensSession(invocation_source);
 
   should_show_csb_ = false;
+  will_open_callbacks_.Notify();
   lens_overlay_controller_->ShowUIWithPendingRegion(
       invocation_source, std::move(region), region_bitmap);
 }
@@ -325,6 +325,7 @@ void LensSearchController::OpenLensOverlayInCurrentSession() {
   }
 
   // Otherwise, the overlay must be fully closed. Open the overlay as normal.
+  will_open_callbacks_.Notify();
   lens_overlay_controller_->ShowUI(invocation_source);
 }
 
@@ -742,6 +743,11 @@ void LensSearchController::ClearVisualSelectionThumbnail() {
 void LensSearchController::SetThumbnailCreatedCallback(
     base::RepeatingCallback<void(const std::string&)> callback) {
   thumbnail_created_callback_ = std::move(callback);
+}
+
+base::CallbackListSubscription LensSearchController::RegisterWillOpenCallback(
+    base::RepeatingClosure callback) {
+  return will_open_callbacks_.Add(std::move(callback));
 }
 
 base::WeakPtr<LensSearchController> LensSearchController::GetWeakPtr() {
@@ -1248,8 +1254,7 @@ void LensSearchController::HandlePageContentUploadProgress(uint64_t position,
 
 void LensSearchController::HandleThumbnailCreatedBitmap(
     const SkBitmap& thumbnail) {
-  if (!lens::features::GetVisualSelectionUpdatesEnableCsbThumbnail() ||
-      thumbnail.drawsNothing() || !IsCurrentTabSameOrigin()) {
+  if (thumbnail.drawsNothing() || !IsCurrentTabSameOrigin()) {
     return;
   }
 
@@ -1315,34 +1320,6 @@ void LensSearchController::TabWillEnterBackground(tabs::TabInterface* tab) {
     return;
   }
 
-  // Dismisses the Lens session and closes the side panel if the tab is
-  // backgrounded in the contextual tasks flow while waiting for results.
-  // This prevents a broken state where the overlay or a blank panel might be
-  // left open on a background tab.
-  if (should_route_to_contextual_tasks() && IsShowingUI()) {
-    auto* panel_controller =
-        contextual_tasks::ContextualTasksPanelController::From(
-            tab_->GetBrowserWindowInterface());
-    if (panel_controller) {
-      content::WebContents* panel_contents =
-          panel_controller->GetActiveWebContents();
-      if (panel_contents) {
-        GURL url = panel_contents->GetVisibleURL();
-        base::Uuid task_id =
-            contextual_tasks::ContextualTasksUiService::GetTaskIdFromUrl(url);
-
-        auto* ui_service = contextual_tasks::ContextualTasksUiServiceFactory::
-            GetForBrowserContext(tab_->GetContents()->GetBrowserContext());
-        if (ui_service && ui_service->IsTaskWaitingForUrl(task_id)) {
-          panel_controller->Close();
-          CloseLensSync(lens::LensOverlayDismissalSource::
-                            kTabBackgroundedWhileInitializing);
-          return;
-        }
-      }
-    }
-  }
-
   // If no Lens UI is showing when the tab is backgrounded, then the entire Lens
   // session should be closed.
   if (!IsShowingUI()) {
@@ -1381,7 +1358,6 @@ void LensSearchController::WillDetach(tabs::TabInterface* tab,
       return;
   }
 }
-
 
 Profile* LensSearchController::GetProfile() {
   return Profile::FromBrowserContext(tab_->GetContents()->GetBrowserContext());

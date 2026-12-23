@@ -10,11 +10,13 @@
 #include "chrome/browser/ui/views/tabs/common/pinned_tab_container_view.h"
 #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
 #include "chrome/browser/ui/views/tabs/common/tab_drag_handler.h"
-#include "chrome/browser/ui/views/tabs/common/tab_strip_collection_controller.h"
+#include "chrome/browser/ui/views/tabs/common/tab_strip_view.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/size.h"
+#include "ui/views/controls/scroll_view.h"
 #include "ui/views/layout/proposed_layout.h"
 #include "ui/views/view.h"
+#include "ui/views/view_utils.h"
 
 PinnedTabContainerViewHorizontalLayout::
     PinnedTabContainerViewHorizontalLayout() = default;
@@ -25,7 +27,7 @@ gfx::Size PinnedTabContainerViewHorizontalLayout::GetMinimumSize(
     const views::View* host) const {
   if (!PinnedTabContainerView().collection_node_ ||
       PinnedTabContainerView().collection_node_->GetDirectChildren().empty()) {
-    return gfx::Size();
+    return gfx::Size(0, TabStyle::Get()->GetStandardHeight());
   }
 
   int min_width = 0;
@@ -54,7 +56,9 @@ gfx::Size PinnedTabContainerViewHorizontalLayout::GetMinimumSize(
 views::ProposedLayout
 PinnedTabContainerViewHorizontalLayout::CalculateProposedLayout(
     const views::SizeBounds& size_bounds) const {
+  const int container_height = TabStyle::Get()->GetStandardHeight();
   views::ProposedLayout layouts;
+  layouts.host_size.set_height(container_height);
   const auto children =
       PinnedTabContainerView().collection_node_
           ? PinnedTabContainerView().collection_node_->GetDirectChildren()
@@ -67,7 +71,6 @@ PinnedTabContainerViewHorizontalLayout::CalculateProposedLayout(
     x = std::min(x, std::max(0, size_bounds.width().value() -
                                     static_cast<int>(detached_range.length())));
   }
-  const int container_height = TabStyle::Get()->GetStandardHeight();
   size_t visible_count = 0;
 
   for (auto* child : children) {
@@ -97,8 +100,22 @@ PinnedTabContainerViewHorizontalLayout::CalculateProposedLayout(
     layouts.child_layouts.emplace_back(child, true, bounds);
   }
 
-  const int host_width = visible_count > 0 ? (x + tab_overlap) : 0;
-  layouts.host_size = gfx::Size(host_width, container_height);
+  int host_width = visible_count > 0 ? (x + tab_overlap) : 0;
+  if (size_bounds.width().is_bounded() &&
+      host_width > size_bounds.width().value()) {
+    const views::ScrollView* scroll_view =
+        PinnedTabContainerView().GetScrollViewForContainer();
+    const auto* tab_strip_view =
+        scroll_view ? views::AsViewClass<TabStripView>(scroll_view->parent())
+                    : nullptr;
+    if (tab_strip_view && tab_strip_view->unpinned_tabs_scroll_view() &&
+        tab_strip_view->unpinned_tabs_scroll_view()
+                ->GetPreferredSize({})
+                .width() > 0) {
+      host_width += tab_overlap / 2;
+    }
+  }
+  layouts.host_size.set_width(host_width);
   return layouts;
 }
 

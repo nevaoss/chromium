@@ -15,7 +15,9 @@
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_timeouts.h"
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
+#include "chrome/browser/ui/omnibox/omnibox_next_features.h"
 #include "chrome/browser/ui/omnibox/omnibox_popup_webui_creation.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_content_delegate.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_delegate.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_webui_base_content.h"
 #include "chrome/browser/ui/views/omnibox/rounded_omnibox_results_frame.h"
@@ -73,6 +75,7 @@ class TestOmniboxPopupPresenter : public OmniboxPopupPresenterBase {
   std::string_view GetPopupMetricPrefix() const override {
     return "TestPrefix";
   }
+  void DeactivateAndKillFocus() override {}
 };
 
 // Presenter whose popup paints its own drop shadow in the page, so the Views
@@ -142,6 +145,7 @@ class TestDeferredOmniboxPopupPresenter : public OmniboxPopupPresenterBase {
   std::string_view GetPopupMetricPrefix() const override {
     return "TestPrefix";
   }
+  void DeactivateAndKillFocus() override {}
 };
 
 class DummyOmniboxPopupPresenterDelegate
@@ -399,6 +403,26 @@ TEST_F(OmniboxPopupPresenterBaseTest, PermissionPromptShowingStateAndReset) {
 }
 
 TEST_F(OmniboxPopupPresenterBaseTest,
+       IsClosePreventedByDeactivationBlockerOrPermissionPrompt) {
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kOmniboxKeepOpenOnFileSelection);
+  ShowWidget();
+  EXPECT_FALSE(presenter_->IsClosePrevented());
+
+  std::unique_ptr<OmniboxPopupDeactivationBlocker> blocker =
+      presenter_->CreateDeactivationBlocker();
+  ASSERT_TRUE(blocker);
+  EXPECT_TRUE(presenter_->IsClosePrevented());
+  blocker.reset();
+  EXPECT_FALSE(presenter_->IsClosePrevented());
+
+  presenter_->SetPermissionPromptShowing(true);
+  EXPECT_TRUE(presenter_->IsClosePrevented());
+  presenter_->ResetPermissionPromptShowingState();
+  EXPECT_FALSE(presenter_->IsClosePrevented());
+}
+
+TEST_F(OmniboxPopupPresenterBaseTest,
        MetricsLoggedOnGraphicsPipelinePreemption) {
   auto deferred_presenter = std::make_unique<TestDeferredOmniboxPopupPresenter>(
       nullptr, dummy_delegate_, controller_.get());
@@ -526,6 +550,30 @@ TEST_F(OmniboxPopupPresenterBaseTest, ContentHeightClampedBelowShadowMargin) {
   presenter->OnContentHeightChanged(1);
 
   EXPECT_EQ(GetContentHeight(presenter.get()), 1);
+}
+
+TEST_F(OmniboxPopupPresenterBaseTest,
+       ResetContentHeightForTabSwitchWithHeightWorkarounds) {
+  auto presenter = std::make_unique<TestOmniboxPopupPresenter>(
+      nullptr, dummy_delegate_, controller_.get(), TestConfig());
+  presenter->OnContentHeightChanged(400);
+
+  presenter->ResetContentHeightForTabSwitch();
+
+  EXPECT_EQ(GetContentHeight(presenter.get()), 1);
+}
+
+TEST_F(OmniboxPopupPresenterBaseTest,
+       ResetContentHeightForTabSwitchWithoutHeightWorkarounds) {
+  OmniboxPopupContentConfig config = TestConfig();
+  config.height_workarounds = false;
+  auto presenter = std::make_unique<TestOmniboxPopupPresenter>(
+      nullptr, dummy_delegate_, controller_.get(), config);
+  presenter->OnContentHeightChanged(400);
+
+  presenter->ResetContentHeightForTabSwitch();
+
+  EXPECT_EQ(GetContentHeight(presenter.get()), 400);
 }
 
 // When ash hides the popup on switching users, and the omnibox closes the popup

@@ -22,6 +22,7 @@
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/null_task_runner.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/test/test_future.h"
 #include "base/time/time.h"
 #include "base/timer/timer.h"
 #include "base/values.h"
@@ -30,7 +31,7 @@
 #include "components/content_settings/core/common/content_settings_utils.h"
 #include "components/password_manager/core/browser/password_manager_metrics_util.h"
 #include "components/password_manager/core/browser/password_reuse_detector.h"
-#include "components/safe_browsing/content/browser/client_side_detection_feature_cache.h"
+#include "components/safe_browsing/content/browser/client_side_detection/client_side_detection_feature_cache.h"
 #include "components/safe_browsing/content/browser/password_protection/mock_password_protection_service.h"
 #include "components/safe_browsing/content/browser/password_protection/password_protection_commit_deferring_condition.h"
 #include "components/safe_browsing/content/browser/password_protection/password_protection_request_content.h"
@@ -208,14 +209,6 @@ class TestPasswordProtectionService : public MockPasswordProtectionService {
       PasswordProtectionRequest* request,
       RequestOutcome outcome,
       std::unique_ptr<LoginReputationClientResponse> response) override {
-    if (request->HasOtpPhishingVerdictCallback()) {
-      bool is_phishing =
-          response && (response->verdict_type() ==
-                           LoginReputationClientResponse::PHISHING ||
-                       response->verdict_type() ==
-                           LoginReputationClientResponse::LOW_REPUTATION);
-      request->TakeOtpPhishingVerdictCallback().Run(is_phishing);
-    }
     latest_request_ = request;
     latest_response_ = std::move(response);
     run_loop_.Quit();
@@ -383,7 +376,7 @@ TEST_F(PasswordProtectionServiceTest,
   base::RunLoop run_loop;
   password_protection_service_->MaybeStartOtpPhishingRequest(
       web_contents_.get(), GURL(kTargetUrl),
-      base::BindLambdaForTesting([&](bool verdict) { run_loop.Quit(); }));
+      base::BindLambdaForTesting([&](OtpPhishingVerdict) { run_loop.Quit(); }));
   run_loop.Run();
 }
 
@@ -396,7 +389,10 @@ TEST_F(PasswordProtectionServiceTest,
   base::RunLoop run_loop;
   password_protection_service_->MaybeStartOtpPhishingRequest(
       web_contents_.get(), GURL(kTargetUrl),
-      base::BindLambdaForTesting([&](bool verdict) { run_loop.Quit(); }));
+      base::BindLambdaForTesting([&](OtpPhishingVerdict verdict) {
+        EXPECT_EQ(verdict, OtpPhishingVerdict::kCheckFailed);
+        run_loop.Quit();
+      }));
   run_loop.Run();
 }
 
@@ -415,8 +411,8 @@ TEST_F(PasswordProtectionServiceTest,
   base::RunLoop run_loop;
   password_protection_service_->MaybeStartOtpPhishingRequest(
       web_contents_.get(), GURL(kTargetUrl),
-      base::BindLambdaForTesting([&](bool verdict) {
-        EXPECT_FALSE(verdict);
+      base::BindLambdaForTesting([&](OtpPhishingVerdict verdict) {
+        EXPECT_EQ(verdict, OtpPhishingVerdict::kNotPhishing);
         run_loop.Quit();
       }));
   run_loop.Run();
@@ -437,8 +433,8 @@ TEST_F(PasswordProtectionServiceTest,
   base::RunLoop run_loop;
   password_protection_service_->MaybeStartOtpPhishingRequest(
       web_contents_.get(), GURL(kTargetUrl),
-      base::BindLambdaForTesting([&](bool verdict) {
-        EXPECT_FALSE(verdict);
+      base::BindLambdaForTesting([&](OtpPhishingVerdict verdict) {
+        EXPECT_EQ(verdict, OtpPhishingVerdict::kNotPhishing);
         run_loop.Quit();
       }));
   run_loop.Run();
@@ -1436,7 +1432,7 @@ TEST_P(PasswordProtectionServiceBaseTest, TestOtpRequestAndResponseSuccessful) {
   InitializeAndStartOtpRequest(
       /*match_allowlist=*/false, /*timeout_in_ms=*/10000, web_contents.get(),
       base::BindLambdaForTesting(
-          [&](bool verdict) { callback_called = true; }));
+          [&](OtpPhishingVerdict) { callback_called = true; }));
   password_protection_service_->WaitForResponse();
   EXPECT_TRUE(callback_called);
 
@@ -1464,9 +1460,63 @@ TEST_P(PasswordProtectionServiceBaseTest, TestOtpRequestCallbackIsCalled) {
   InitializeAndStartOtpRequest(
       /*match_allowlist=*/false, /*timeout_in_ms=*/10000, web_contents.get(),
       base::BindLambdaForTesting(
-          [&](bool verdict) { callback_called = true; }));
+          [&](OtpPhishingVerdict) { callback_called = true; }));
   password_protection_service_->WaitForResponse();
   EXPECT_TRUE(callback_called);
+}
+
+TEST_P(PasswordProtectionServiceBaseTest, OtpRequestAllowlistMatchIsSafe) {
+  std::unique_ptr<content::WebContents> web_contents = GetWebContents();
+  base::test::TestFuture<OtpPhishingVerdict> verdict;
+  InitializeAndStartOtpRequest(
+      /*match_allowlist=*/true, /*timeout_in_ms=*/10000, web_contents.get(),
+      verdict.GetCallback());
+  EXPECT_EQ(verdict.Get(), OtpPhishingVerdict::kNotPhishing);
+}
+
+TEST_P(PasswordProtectionServiceBaseTest, OtpRequestTimeoutIsCheckFailed) {
+  std::unique_ptr<content::WebContents> web_contents = GetWebContents();
+  base::test::TestFuture<OtpPhishingVerdict> verdict;
+  InitializeAndStartOtpRequest(
+      /*match_allowlist=*/false, /*timeout_in_ms=*/0, web_contents.get(),
+      verdict.GetCallback());
+  EXPECT_EQ(verdict.Get(), OtpPhishingVerdict::kCheckFailed);
+}
+
+TEST_P(PasswordProtectionServiceBaseTest,
+       OtpRequestEmptyResponseIsCheckFailed) {
+  test_url_loader_factory_.AddResponse(url_.spec(), std::string());
+  std::unique_ptr<content::WebContents> web_contents = GetWebContents();
+  base::test::TestFuture<OtpPhishingVerdict> verdict;
+  InitializeAndStartOtpRequest(
+      /*match_allowlist=*/false, /*timeout_in_ms=*/10000, web_contents.get(),
+      verdict.GetCallback());
+  EXPECT_EQ(verdict.Get(), OtpPhishingVerdict::kCheckFailed);
+  // Rules out the request timeout, which also reports `kCheckFailed`.
+  EXPECT_THAT(histograms_.GetAllSamples(
+                  kOneTimePasswordFieldDetectedRequestOutcomeHistogram),
+              ElementsAre(base::Bucket(1 /* SUCCEEDED */, 1)));
+}
+
+TEST_P(PasswordProtectionServiceBaseTest, OtpCallbackRunsAfterRequestFinished) {
+  test_url_loader_factory_.AddResponse(url_.spec(), std::string());
+  std::unique_ptr<content::WebContents> web_contents = GetWebContents();
+  base::test::TestFuture<bool> request_finished;
+  InitializeAndStartOtpRequest(
+      /*match_allowlist=*/false, /*timeout_in_ms=*/10000, web_contents.get(),
+      base::BindLambdaForTesting([&](OtpPhishingVerdict) {
+        request_finished.SetValue(
+            password_protection_service_->latest_response() != nullptr);
+      }));
+  EXPECT_TRUE(request_finished.Get());
+}
+
+TEST_P(PasswordProtectionServiceBaseTest, OtpRequestCancelDoesNotRunCallback) {
+  std::unique_ptr<content::WebContents> web_contents = GetWebContents();
+  InitializeAndStartOtpRequest(
+      /*match_allowlist=*/false, /*timeout_in_ms=*/10000, web_contents.get(),
+      base::BindOnce([](OtpPhishingVerdict) { ADD_FAILURE(); }));
+  request_->Cancel(/*timed_out=*/false);
 }
 
 TEST_P(PasswordProtectionServiceBaseTest, TestTearDownWithPendingRequests) {
@@ -1758,13 +1808,7 @@ TEST_P(PasswordProtectionServiceBaseTest, VerifyShouldShowModalWarning) {
   EXPECT_CALL(*password_protection_service_,
               GetPasswordProtectionWarningTriggerPref(_))
       .WillRepeatedly(Return(PHISHING_REUSE));
-// Currently password reuse warnings are not supported for enterprise passwords
-// on Android.
-#if BUILDFLAG(IS_ANDROID)
-  EXPECT_FALSE(password_protection_service_->ShouldShowModalWarning(
-#else
   EXPECT_TRUE(password_protection_service_->ShouldShowModalWarning(
-#endif
       LoginReputationClientRequest::PASSWORD_REUSE_EVENT,
       reused_password_account_type, LoginReputationClientResponse::PHISHING));
 }

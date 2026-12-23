@@ -57,11 +57,12 @@ export enum ProcessFilesError {
   NONE = 0,
   INVALID_TYPE = 1,
   FILE_TOO_LARGE = 2,
-  FILE_EMPTY = 3,
-  MAX_FILES_EXCEEDED = 4,
-  MAX_IMAGES_EXCEEDED = 5,
-  MAX_PDFS_EXCEEDED = 6,
-  FILE_UPLOAD_NOT_ALLOWED = 7,
+  IMAGE_TOO_LARGE = 3,
+  FILE_EMPTY = 4,
+  MAX_FILES_EXCEEDED = 5,
+  MAX_IMAGES_EXCEEDED = 6,
+  MAX_PDFS_EXCEEDED = 7,
+  FILE_UPLOAD_NOT_ALLOWED = 8,
 }
 
 export enum TabSuggestionsState {
@@ -136,11 +137,6 @@ export class ComposeboxFile {
   origin?: TabAttachmentSource;
   delayUpload?: boolean;
   singleTabType?: SingleTabType;
-  // True if this is a placeholder ("ghost") entry created from an upload
-  // status update for a token the frontend does not know about yet. Its
-  // metadata, including `inputType`, is not yet known and must not be relied
-  // on until the entry is replaced by a fully hydrated one.
-  isGhost?: boolean;
 
   constructor(
       uuid: UnguessableToken, name: string, type: string, inputType: InputType,
@@ -162,7 +158,6 @@ export class ComposeboxFile {
     this.origin = options?.origin;
     this.delayUpload = options?.delayUpload ?? false;
     this.singleTabType = options?.singleTabType;
-    this.isGhost = options?.isGhost ?? false;
   }
 
   static createFromFile(
@@ -539,7 +534,7 @@ function getContextTypeString(type: ContextType): string {
     case ContextType.UNKNOWN:
       return 'Unknown';
     default:
-      return 'Unknown';
+      assertNotReachedCase(type);
   }
 }
 // LINT.ThenChange(//components/omnibox/common/omnibox_metrics_utils.cc:GetContextTypeString)
@@ -572,8 +567,19 @@ export function recordToolModeSelection(
     case ToolMode.kCanvas:
       contextType = ContextType.CANVAS;
       break;
-    default:
+    case ToolMode.kUnspecified:
+    case ToolMode.kGeminiPro:
+    case ToolMode.kDeepBrowse:
+    case ToolMode.kImageGenSelfie:
+    case ToolMode.kImageGenUpload:
+    case ToolMode.kDisableSuggest:
+    case ToolMode.kAim:
+    case ToolMode.kAimGenPrompt:
+    case ToolMode.kAgentTask:
+    case ToolMode.kSearchMore:
       break;
+    default:
+      assertNotReachedCase(mode);
   }
   recordContextualElementClickedMetric(
       composeboxSource, popupType, contextType);
@@ -592,8 +598,19 @@ export function recordToolModeShown(
     case ToolMode.kCanvas:
       contextType = ContextType.CANVAS;
       break;
-    default:
+    case ToolMode.kUnspecified:
+    case ToolMode.kGeminiPro:
+    case ToolMode.kDeepBrowse:
+    case ToolMode.kImageGenSelfie:
+    case ToolMode.kImageGenUpload:
+    case ToolMode.kDisableSuggest:
+    case ToolMode.kAim:
+    case ToolMode.kAimGenPrompt:
+    case ToolMode.kAgentTask:
+    case ToolMode.kSearchMore:
       break;
+    default:
+      assertNotReachedCase(mode);
   }
   recordContextualElementShownMetric(composeboxSource, popupType, contextType);
 }
@@ -614,8 +631,23 @@ export function recordModelModeSelection(
     case ModelMode.kGeminiProNoGenUi:
       contextType = ContextType.PRO_NO_GEN_UI_MODEL;
       break;
-    default:
+    case ModelMode.kUnspecified:
+    case ModelMode.kGeminiFlashLatest:
+    case ModelMode.kGeminiProLatest:
+    case ModelMode.kGeminiPreview:
+    case ModelMode.kAimModelAlfa:
+    case ModelMode.kAimModelBravo:
+    case ModelMode.kAimModelCharlie:
+    case ModelMode.kAimModelDelta:
+    case ModelMode.kAimModelEcho:
+    case ModelMode.kAimModelFoxtrot:
+    case ModelMode.kAimModelGolf:
+    case ModelMode.kAimModelHotel:
+    case ModelMode.kAimModelIndia:
+    case ModelMode.kAimModelJuliett:
       break;
+    default:
+      assertNotReachedCase(model);
   }
   recordContextualElementClickedMetric(
       composeboxSource, popupType, contextType);
@@ -637,8 +669,23 @@ export function recordModelModeShown(
     case ModelMode.kGeminiProNoGenUi:
       contextType = ContextType.PRO_NO_GEN_UI_MODEL;
       break;
-    default:
+    case ModelMode.kUnspecified:
+    case ModelMode.kGeminiFlashLatest:
+    case ModelMode.kGeminiProLatest:
+    case ModelMode.kGeminiPreview:
+    case ModelMode.kAimModelAlfa:
+    case ModelMode.kAimModelBravo:
+    case ModelMode.kAimModelCharlie:
+    case ModelMode.kAimModelDelta:
+    case ModelMode.kAimModelEcho:
+    case ModelMode.kAimModelFoxtrot:
+    case ModelMode.kAimModelGolf:
+    case ModelMode.kAimModelHotel:
+    case ModelMode.kAimModelIndia:
+    case ModelMode.kAimModelJuliett:
       break;
+    default:
+      assertNotReachedCase(model);
   }
   recordContextualElementShownMetric(composeboxSource, popupType, contextType);
 }
@@ -659,8 +706,10 @@ export function recordInputTypeShown(
     case InputType.kDrive:
       contextType = ContextType.DRIVE;
       break;
-    default:
+    case InputType.kUnspecified:
       break;
+    default:
+      assertNotReachedCase(type);
   }
   recordContextualElementShownMetric(composeboxSource, popupType, contextType);
 }
@@ -687,6 +736,11 @@ export function hasAllowedInputs(
 // instead.
 export function getLoadTimeBoolean(id: string, defaultValue: boolean): boolean {
   return loadTimeData.valueExists(id) ? loadTimeData.getBoolean(id) :
+                                        defaultValue;
+}
+
+export function getLoadTimeInteger(id: string, defaultValue: number): number {
+  return loadTimeData.valueExists(id) ? loadTimeData.getInteger(id) :
                                         defaultValue;
 }
 
@@ -759,8 +813,16 @@ export function mapUploadErrorToProcessFilesError(errorType: ContextUploadErrorT
       return ProcessFilesError.MAX_IMAGES_EXCEEDED;
     case ContextUploadErrorType.kBrowserProcessingMaxPdfsExceededError:
       return ProcessFilesError.MAX_PDFS_EXCEEDED;
-    default:
+    case ContextUploadErrorType.kUnknown:
+    case ContextUploadErrorType.kBrowserProcessingError:
+    case ContextUploadErrorType.kNetworkError:
+    case ContextUploadErrorType.kServerError:
+    case ContextUploadErrorType.kServerSizeLimitExceeded:
+    case ContextUploadErrorType.kAborted:
+    case ContextUploadErrorType.kImageProcessingError:
       return ProcessFilesError.NONE;
+    default:
+      assertNotReachedCase(errorType);
   }
 }
 

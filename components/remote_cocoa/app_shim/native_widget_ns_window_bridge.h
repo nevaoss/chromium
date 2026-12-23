@@ -196,6 +196,12 @@ class REMOTE_COCOA_APP_SHIM_EXPORT NativeWidgetNSWindowBridge
   // Called by the NSWindowDelegate when the window becomes or resigns key.
   void OnWindowKeyStatusChangedTo(bool is_key);
 
+  // Called when a descendant window that opted in through
+  // -ancestorsUpdateCursorWhileKey became key. AppKit resets the cursor on a
+  // key window change, so if this window holds mouse capture, e.g. mid-press
+  // on a resize handle, its cursor is applied again.
+  void OnCursorDelegatingWindowBecameKey();
+
   // Called by the window show animation when it completes and wants to destroy
   // itself.
   void OnShowAnimationComplete();
@@ -404,11 +410,21 @@ class REMOTE_COCOA_APP_SHIM_EXPORT NativeWidgetNSWindowBridge
   bool SendWindowFrameChangeToHost(
       std::optional<NSRect> pending_window_frame = std::nullopt);
 
+  // Returns whether a compositor frame for an in-progress or recently ended
+  // live-resize is currently pending application to the NSWindow.
+  bool HasPendingLiveResizeFrame() const;
+
  private:
   friend class views::test::BridgedNativeWidgetTestApi;
 
   // Attach child windows, if the window is visible (see comment inline).
   void OrderChildren();
+
+  // Returns true if this is a child window, other than a window-modal sheet,
+  // that isn't attached to its parent `NSWindow`, e.g. while it's hidden or
+  // while `OrderChildren()` defers attaching it. Ordering such a window puts it
+  // on the active space.
+  bool IsUnattachedChildWindow() const;
 
   // Closes all child windows. NativeWidgetNSWindowBridge children will be
   // destroyed.

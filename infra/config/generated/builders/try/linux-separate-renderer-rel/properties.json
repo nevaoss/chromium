@@ -15,6 +15,7 @@
             "builder_spec": {
               "builder_group": "chromium.fyi",
               "execution_mode": "COMPILE_AND_TEST",
+              "gn_check_generated": true,
               "legacy_chromium_config": {
                 "apply_configs": [
                   "mb"
@@ -27,7 +28,8 @@
               "legacy_gclient_config": {
                 "apply_configs": [
                   "use_clang_coverage",
-                  "chromium_with_telemetry_dependencies"
+                  "chromium_with_telemetry_dependencies",
+                  "checkout_snap_runtime"
                 ],
                 "config": "chromium"
               }

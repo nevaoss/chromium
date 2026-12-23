@@ -9,7 +9,6 @@
 
 #include <algorithm>
 #include <optional>
-#include <string_view>
 #include <utility>
 
 #include "base/check.h"
@@ -277,6 +276,11 @@ class ResponseResolver final : public GarbageCollected<ResponseResolver> {
   void Reject(v8::Local<v8::Value> error);
   void Reject(DOMException*);
 
+  // Replaces the pre-created TypeError with one carrying `error_message`
+  // without executing script. Does nothing if the execution context has already
+  // been destroyed.
+  void OverrideTypeErrorMessage(const String& error_message);
+
   // Rejects the promise with the TypeError exception created at construction
   // time. Also optionally passes `devtools_request_id`, `issue_id`, and
   // `issue_summary` to DevTools if they are set; this happens via a side
@@ -329,6 +333,18 @@ void ResponseResolver::Reject(DOMException* dom_exception) {
   CHECK(resolver_);
   resolver_->Reject(dom_exception);
   Clear();
+}
+
+void ResponseResolver::OverrideTypeErrorMessage(const String& error_message) {
+  CHECK(resolver_);
+  auto* script_state = resolver_->GetScriptState();
+  if (!script_state->ContextIsValid()) {
+    return;
+  }
+  ScriptState::Scope scope(script_state);
+  v8::Isolate* isolate = script_state->GetIsolate();
+  exception_.Reset(isolate,
+                   V8ThrowException::CreateTypeError(isolate, error_message));
 }
 
 void ResponseResolver::RejectBecauseFailed(
@@ -469,8 +485,6 @@ class FetchManager::Loader final
   void Trace(Visitor*) const override;
 
   void Dispose() override;
-
-  void LogIfKeepalive(std::string_view request_state) const;
 
   // ThreadableLoaderClient implementation.
   bool WillFollowRedirect(uint64_t,
@@ -636,7 +650,6 @@ class FetchManager::Loader final
   Member<IntegrityVerifier> integrity_verifier_;
   Vector<KURL> url_list_;
   Member<ScriptCachedMetadataHandler> cached_metadata_handler_;
-  base::TimeTicks request_started_time_;
 };
 
 FetchManager::Loader::Loader(ExecutionContext* execution_context,
@@ -654,8 +667,7 @@ FetchManager::Loader::Loader(ExecutionContext* execution_context,
       failed_(false),
       finished_(false),
       response_http_status_code_(0),
-      integrity_verifier_(nullptr),
-      request_started_time_(base::TimeTicks::Now()) {
+      integrity_verifier_(nullptr) {
   DCHECK(World());
   url_list_.push_back(fetch_request_data->Url());
 }
@@ -752,8 +764,6 @@ void FetchManager::Loader::DidReceiveResponse(
     Dispose();
     return;
   }
-
-  LogIfKeepalive("Succeeded");
 
   ScriptState::Scope scope(GetScriptState());
 
@@ -901,6 +911,14 @@ void FetchManager::Loader::DidFail(uint64_t identifier,
   }
 
   if (GetExecutionContext()) {
+    // Query for a context-specific TypeError message before
+    // `MaybeRecordFetchError()` erases any per-request loader state.
+    std::optional<String> custom_error_message =
+        GetExecutionContext()->GetCustomFetchErrorMessage(
+            error.ErrorCode(), GetFetchRequestData());
+    if (custom_error_message && response_resolver_) {
+      response_resolver_->OverrideTypeErrorMessage(*custom_error_message);
+    }
     GetExecutionContext()->MaybeRecordFetchError(error.ErrorCode(),
                                                  GetFetchRequestData());
   }
@@ -1353,7 +1371,6 @@ void FetchManager::Loader::Failed(
     } else {
       response_resolver_->RejectBecauseFailed(devtools_request_id, issue_id,
                                               issue_summary);
-      LogIfKeepalive("Failed");
     }
     response_resolver_.Clear();
   }
@@ -1445,21 +1462,6 @@ void FetchManager::Loader::RecordFetchCompletion(int net_error) {
 
 bool FetchManager::Loader::IsDeferred() const {
   return false;
-}
-
-void FetchManager::Loader::LogIfKeepalive(
-    std::string_view request_state) const {
-  return;
-  CHECK(request_state == "Succeeded" || request_state == "Failed");
-  if (!GetFetchRequestData()->Keepalive()) {
-    return;
-  }
-
-  base::TimeDelta duration = base::TimeTicks::Now() - request_started_time_;
-  base::UmaHistogramMediumTimes("FetchKeepAlive.RequestDuration", duration);
-  base::UmaHistogramMediumTimes(
-      base::StrCat({"FetchKeepAlive.RequestDuration.", request_state}),
-      duration);
 }
 
 // A subtype of FetchLoader to handle the deferred fetching algorithm [1].

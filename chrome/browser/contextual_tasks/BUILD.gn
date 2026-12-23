@@ -161,7 +161,6 @@ source_set("impl") {
   if (is_android) {
     sources += [
       "android/contextual_tasks_bridge.cc",
-      "android/contextual_tasks_bridge.h",
       "android/contextual_tasks_ui_service_delegate_android.cc",
       "android/contextual_tasks_ui_service_delegate_android.h",
       "android/contextual_tasks_utils_android.cc",
@@ -197,9 +196,11 @@ source_set("impl") {
     "//chrome/browser/sync",
     "//chrome/browser/tab_list",
     "//chrome/browser/themes",
+    "//chrome/browser/ui:ui_features",
     "//chrome/browser/ui/browser_window",
     "//chrome/browser/ui/contextual_search",
     "//chrome/browser/ui/omnibox",
+    "//chrome/browser/ui/tabs:page_context_eligibility_helper",
     "//chrome/browser/ui/tabs:tabs_public",
     "//chrome/browser/ui/webui/new_tab_page/composebox/variations",
     "//chrome/common:channel_info",
@@ -213,10 +214,12 @@ source_set("impl") {
     "//components/omnibox/browser",
     "//components/omnibox/common",
     "//components/omnibox/common:features",
+    "//components/optimization_guide/content/browser:page_context_eligibility",
     "//components/optimization_guide/core:model_execution",
     "//components/optimization_guide/proto:optimization_guide_proto",
     "//components/page_content_annotations/core",
     "//components/search",
+    "//components/search_engines",
     "//components/sessions",
     "//components/sessions:session_id",
     "//components/sync/base",
@@ -242,6 +245,7 @@ source_set("impl") {
       ":jni_headers",
       ":utils_jni_headers",
       "//chrome/browser/ui/webui:webui_util",
+      "//components/browser_ui/util/android",
       "//ui/android",
     ]
   } else {
@@ -256,6 +260,7 @@ source_set("impl") {
       "//chrome/browser/ui/views/permissions:permission_prompt_observer",
       "//chrome/browser/ui/webui:webui_util",
       "//chrome/browser/ui/webui/cr_components/searchbox",
+      "//chrome/browser/ui/webui/omnibox_popup:dogfood_feedback",
       "//components/policy/core/browser",
       "//components/strings:components_strings",
       "//ui/webui/tracked_element",
@@ -284,6 +289,8 @@ source_set("ui") {
 
   if (is_android) {
     sources += [
+      "android/contextual_tasks_bridge.h",
+      "android/contextual_tasks_omnibox_query_helper.h",
       "android/contextual_tasks_panel_host_android.h",
       "android/contextual_tasks_panel_host_desktop_android.h",
       "android/contextual_tasks_toast.h",
@@ -385,6 +392,7 @@ source_set("user_data") {
     "//base",
     "//chrome/browser/autocomplete:aim_eligibility_service",
     "//chrome/browser/contextual_search",
+    "//chrome/browser/media/webrtc",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/signin",
     "//chrome/browser/tab_list",
@@ -398,6 +406,7 @@ source_set("user_data") {
     "//components/omnibox/browser",
     "//components/omnibox/common",
     "//components/omnibox/common:features",
+    "//components/permissions",
     "//components/sessions",
     "//components/signin/public/identity_manager",
     "//components/tabs:public",
@@ -431,10 +440,6 @@ source_set("tab_restore") {
   ]
 }
 
-proto_library("list_accounts_proto") {
-  sources = [ "list_accounts_response.proto" ]
-}
-
 source_set("ui_impl") {
   sources = [
     "contextual_search_session_finder.cc",
@@ -464,7 +469,6 @@ source_set("ui_impl") {
   ]
   deps = [
     ":impl",
-    ":list_accounts_proto",
     ":tab_restore",
     ":ui",
     ":user_data",
@@ -506,6 +510,7 @@ source_set("ui_impl") {
     "//chrome/browser/ui/webui/cr_components/searchbox:searchbox_impl",
     "//chrome/browser/ui/webui/new_tab_page/composebox/variations",
     "//chrome/browser/ui/webui/sanitized_image:sanitized_image_source",
+    "//chrome/common:channel_info",
     "//components/application_locale_storage",
     "//components/content_settings/browser",
     "//components/contextual_search:prefs",
@@ -526,6 +531,7 @@ source_set("ui_impl") {
     "//components/shared_highlighting/core/common",
     "//components/tabs:public",
     "//components/url_deduplication",
+    "//components/version_info:channel",
     "//components/zoom",
     "//content/public/browser",
     "//extensions/buildflags",
@@ -541,6 +547,7 @@ source_set("ui_impl") {
     sources += [
       "android/contextual_tasks_control_coordinator_android.cc",
       "android/contextual_tasks_control_coordinator_android.h",
+      "android/contextual_tasks_omnibox_query_helper.cc",
       "android/contextual_tasks_panel_host_android.cc",
       "android/contextual_tasks_panel_host_desktop_android.cc",
       "android/contextual_tasks_toast.cc",
@@ -563,15 +570,19 @@ source_set("ui_impl") {
       "location_bar_stub.cc",
     ]
     deps += [
+      "//chrome/app:command_ids",
       "//chrome/browser:file_select_helper",
       "//chrome/browser/pdf",
       "//chrome/browser/resources/contextual_tasks:resources",
       "//chrome/browser/resources/webui_toolbar_shared:resources",
       "//chrome/browser/tab_list",
+      "//chrome/browser/ui:accelerator_table",
       "//chrome/browser/ui:browser_actions",
+      "//chrome/browser/ui:browser_content_setting_bubble_model_delegate",
       "//chrome/browser/ui/interaction",
       "//chrome/browser/ui/lens",
       "//chrome/browser/ui/tabs:tab_strip",
+      "//chrome/browser/ui/toasts",
       "//chrome/browser/ui/user_education",
       "//chrome/browser/ui/views:bubble_anchor_util_views",
       "//chrome/browser/ui/views/bubble",
@@ -586,11 +597,14 @@ source_set("ui_impl") {
       "//components/contextual_tasks/public:feature_list",
       "//components/embedder_support:user_agent",
       "//components/feature_engagement/public",
+      "//components/page_info",
+      "//components/subresource_filter/core/browser",
       "//services/network/public/cpp",
       "//services/network/public/mojom",
       "//third_party/blink/public/common:headers",
       "//third_party/lens_server_proto:lens_overlay_proto",
       "//third_party/protobuf:protobuf_lite",
+      "//ui/content_accelerators",
       "//ui/views/controls/webview",
       "//url",
     ]
@@ -611,6 +625,7 @@ source_set("ui_impl") {
     deps += [
       "//chrome/browser/extensions",
       "//chrome/browser/resources/contextual_tasks/extension:resources",
+      "//extensions/common",
     ]
     if (!is_android) {
       sources += [
@@ -662,6 +677,13 @@ mojom("mojo_bindings") {
     "contextual_tasks_types.mojom",
   ]
   webui_module_path = "/"
+
+  # The Contextual Tasks component extension bundles generated MojoJS bindings
+  # into its MV3 service worker (background.js), which //content persists across
+  # browser updates. Disable message ID scrambling so method ordinals remain
+  # consistent across Chrome builds if a cached worker outlives an update.
+  scramble_message_ids = false
+
   public_deps = [
     "//components/browser_apis/ui_controllers/toolbar:mojom_data_model",
     "//components/omnibox/browser:mojo_bindings",
@@ -712,6 +734,7 @@ if (!is_android) {
     deps = [
       ":contextual_tasks",
       ":impl",
+      ":search_journey_cue",
       ":test_support",
       ":ui",
       ":ui_impl",
@@ -734,13 +757,16 @@ if (!is_android) {
       "//chrome/browser/ui:browser_tabstrip",
       "//chrome/browser/ui/actions:actions_headers",
       "//chrome/browser/ui/browser_window:create_browser_window",
+      "//chrome/browser/ui/browser_window/test:test_support",
       "//chrome/browser/ui/hats:test_support",
       "//chrome/browser/ui/interaction",
       "//chrome/browser/ui/lens",
       "//chrome/browser/ui/lens:test_support",
       "//chrome/browser/ui/page_action",
       "//chrome/browser/ui/side_panel",
+      "//chrome/browser/ui/tabs:page_context_eligibility_helper",
       "//chrome/browser/ui/test:dialog",
+      "//chrome/browser/ui/toasts",
       "//chrome/browser/ui/views:bubble_anchor_util_views",
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/browser/ui/views/permissions",
@@ -748,14 +774,19 @@ if (!is_android) {
       "//chrome/browser/ui/webui:webui_util",
       "//chrome/browser/ui/webui/searchbox:searchbox_test_utils",
       "//chrome/test:test_support",
+      "//chrome/test/base:browser_test_waiters",
+      "//chrome/test/permissions",
       "//components/content_settings/browser",
       "//components/contextual_search:test_support",
       "//components/contextual_tasks/public:feature_list",
       "//components/contextual_tasks/public:test_support",
+      "//components/lens:features",
       "//components/omnibox/browser:test_support",
       "//components/omnibox/common:features",
+      "//components/optimization_guide/content/browser:page_context_eligibility",
       "//components/optimization_guide/core:test_support",
       "//components/optimization_guide/proto:optimization_guide_proto",
+      "//components/page_content_annotations/content",
       "//components/page_content_annotations/core",
       "//components/page_content_annotations/core:test_support",
       "//components/passage_embeddings/core",
@@ -769,6 +800,7 @@ if (!is_android) {
       "//content/test:test_support",
       "//google_apis",
       "//net",
+      "//net:test_support",
       "//testing/gmock",
       "//testing/gtest",
       "//third_party/lens_server_proto:lens_overlay_proto",
@@ -820,7 +852,10 @@ source_set("unit_tests") {
   ]
 
   if (is_android) {
-    sources += [ "android/contextual_tasks_bridge_unittest.cc" ]
+    sources += [
+      "android/contextual_tasks_bridge_unittest.cc",
+      "android/contextual_tasks_omnibox_query_helper_unittest.cc",
+    ]
   } else {
     sources += [
       "contextual_tasks_onboarding_tooltip_controller_unittest.cc",
@@ -845,7 +880,6 @@ source_set("unit_tests") {
   deps = [
     ":contextual_tasks",
     ":impl",
-    ":list_accounts_proto",
     ":tab_restore",
     ":test_support",
     ":ui",
@@ -857,8 +891,10 @@ source_set("unit_tests") {
     "//chrome/browser/autocomplete:aim_eligibility_service",
     "//chrome/browser/content_settings",
     "//chrome/browser/contextual_search",
+    "//chrome/browser/media/webrtc",
     "//chrome/browser/optimization_guide",
     "//chrome/browser/optimization_guide:test_support",
+    "//chrome/browser/permissions",
     "//chrome/browser/search_engines",
     "//chrome/browser/sync",
     "//chrome/browser/tab_list",
@@ -871,6 +907,7 @@ source_set("unit_tests") {
     "//chrome/browser/ui/contextual_search",
     "//chrome/browser/ui/hats",
     "//chrome/browser/ui/side_panel:test_support",
+    "//chrome/browser/ui/tabs:page_context_eligibility_helper",
     "//chrome/browser/ui/toolbar/pinned_toolbar",
     "//chrome/browser/ui/webui:webui_util",
     "//chrome/browser/ui/webui/cr_components/searchbox",
@@ -887,18 +924,23 @@ source_set("unit_tests") {
     "//components/omnibox/browser:test_support",
     "//components/omnibox/common",
     "//components/omnibox/common:features",
+    "//components/optimization_guide/content/browser:page_context_eligibility",
     "//components/optimization_guide/core:test_support",
     "//components/optimization_guide/proto:optimization_guide_proto",
     "//components/page_content_annotations/content:page_embeddings",
+    "//components/permissions",
     "//components/permissions:test_support",
     "//components/search_engines:test_support",
     "//components/tabs:test_support",
     "//components/variations:test_support",
+    "//components/vector_icons",
     "//content/test:test_support",
+    "//google_apis:test_support",
     "//services/network:test_support",
     "//services/network/public/cpp",
     "//testing/gmock",
     "//testing/gtest",
+    "//third_party/blink/public/common",
     "//third_party/lens_server_proto:lens_overlay_proto",
     "//ui/actions:actions_headers",
     "//ui/base/interaction:test_support",
@@ -911,8 +953,10 @@ source_set("unit_tests") {
   if (!is_android) {
     deps += [
       "//chrome/app:branded_strings",
+      "//chrome/app:generated_resources",
       "//chrome/browser/feature_engagement",
       "//chrome/browser/ui:browser_actions",
+      "//chrome/browser/ui:browser_content_setting_bubble_model_delegate",
       "//chrome/browser/ui/hats:test_support",
       "//chrome/browser/ui/lens",
       "//chrome/browser/ui/lens:test_support",
@@ -935,7 +979,10 @@ source_set("unit_tests") {
   }
 
   if (enable_extensions_core) {
-    deps += [ "//chrome/browser/extensions" ]
+    deps += [
+      "//chrome/browser/extensions",
+      "//extensions/common",
+    ]
     if (!is_android) {
       deps += [ "//chrome/browser/ui/views/extensions:extension_view_utils" ]
     }
@@ -958,8 +1005,9 @@ if (!is_android) {
     ]
     deps = [
       ":contextual_tasks",
-      "//chrome/app/vector_icons",
+      "//chrome/browser/profiles:profile",
       "//components/omnibox/browser:vector_icons",
+      "//components/sessions",
       "//components/strings:components_strings",
       "//components/tabs:public",
       "//content/public/browser",
@@ -970,6 +1018,8 @@ if (!is_android) {
   source_set("interactive_ui_test_support") {
     testonly = true
     sources = [
+      "contextual_tasks_context_management_interactive_test_base.cc",
+      "contextual_tasks_context_management_interactive_test_base.h",
       "contextual_tasks_interactive_test_base.cc",
       "contextual_tasks_interactive_test_base.h",
     ]
@@ -978,12 +1028,18 @@ if (!is_android) {
       ":test_support",
       ":ui",
       "//chrome/browser/signin:identity_test_support",
+      "//chrome/browser/ui:browser_element_identifiers",
       "//chrome/browser/ui/lens:interactive_ui_test_support",
+      "//chrome/common:constants",
       "//components/contextual_tasks/public",
       "//components/omnibox/browser:test_support",
       "//content/test:test_support",
+      "//mojo/public/cpp/bindings",
+      "//services/network/public/mojom",
       "//testing/gmock",
       "//testing/gtest",
+      "//ui/base/interaction",
+      "//ui/views/controls/webview",
     ]
     deps = [
       ":impl",
@@ -991,19 +1047,30 @@ if (!is_android) {
       "//base/test:test_support",
       "//chrome/browser",
       "//chrome/browser/autocomplete:aim_eligibility_service",
+      "//chrome/browser/glic/browser_ui:glow",
+      "//chrome/browser/profiles:profile",
       "//chrome/browser/search_engines",
       "//chrome/browser/signin",
       "//chrome/browser/signin:test_support",
       "//chrome/browser/sync",
+      "//chrome/browser/tab_list",
       "//chrome/browser/ui/browser_window",
       "//chrome/browser/ui/contextual_search",
+      "//chrome/browser/ui/lens",
+      "//chrome/browser/ui/side_panel:side_panel_views_dependent",
       "//chrome/browser/ui/tabs:tabs_public",
+      "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/test/base:browser_test_waiters",
+      "//components/lens",
       "//components/lens:enterprise_policy",
+      "//components/omnibox/common:features",
+      "//components/sessions",
       "//components/signin/public/identity_manager:test_support",
       "//net:test_support",
       "//skia",
       "//third_party/lens_server_proto:lens_overlay_proto",
+      "//third_party/omnibox_proto",
+      "//ui/views",
     ]
   }
 }
@@ -1045,15 +1112,21 @@ source_set("interactive_ui_tests") {
     sources += [
       "contextual_tasks_context_management_interactive_uitest.cc",
       "contextual_tasks_interactive_uitest.cc",
+      "contextual_tasks_ntp_realbox_context_management_interactive_uitest.cc",
+      "contextual_tasks_omnibox_context_management_interactive_uitest.cc",
       "contextual_tasks_side_panel_coordinator_interactive_uitest.cc",
       "contextual_tasks_ui_service_interactive_uitest.cc",
+      "search_journey_interactive_uitest.cc",
     ]
     deps += [
       ":interactive_ui_test_support",
       ":ui",
       ":user_data",
+      "//chrome/browser/contextual_cueing",
       "//chrome/browser/extensions",
       "//chrome/browser/infobars",
+      "//chrome/browser/signin",
+      "//chrome/browser/signin:test_support",
       "//chrome/browser/ui/omnibox",
       "//chrome/browser/ui/tabs:tab_menu",
 
@@ -1068,10 +1141,13 @@ source_set("interactive_ui_tests") {
       "//chrome/browser/ui/contextual_search",
       "//chrome/browser/ui/lens",
       "//chrome/browser/ui/lens:test_support",
+      "//chrome/browser/ui/omnibox/omnibox_everywhere:prefs",
       "//chrome/browser/ui/toolbar/pinned_toolbar",
       "//chrome/browser/ui/views/contextual_tasks:onboarding_bubble",
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/browser/ui/views/infobars",
+      "//chrome/browser/ui/views/page_action",
+      "//chrome/browser/ui/views/page_action:interactive_test_support",
       "//chrome/browser/ui/views/page_info",
       "//chrome/browser/ui/views/site_data",
       "//chrome/browser/ui/views/toolbar",
@@ -1084,11 +1160,16 @@ source_set("interactive_ui_tests") {
       "//components/infobars/content",
       "//components/infobars/core",
       "//components/lens:enterprise_policy",
+      "//components/page_info/core",
+      "//components/search_engines",
+      "//components/sessions",
       "//components/strings:components_strings",
       "//extensions/common",
+      "//services/network:test_support",
       "//third_party/lens_server_proto:lens_overlay_proto",
       "//ui/base/interaction:test_support",
       "//ui/views",
+      "//ui/views/controls/webview",
     ]
   }
 
@@ -1120,9 +1201,14 @@ if (is_android) {
     srcjar_deps = [ ":utils_jni_headers" ]
     sources = [ "android/java/src/org/chromium/chrome/browser/contextual_tasks/ContextualTasksUtils.java" ]
     deps = [
+      "//base:base_java",
+      "//base:build_info_java",
       "//base:features_java",
       "//chrome/browser/flags:java",
+      "//chrome/browser/tab:java",
+      "//chrome/browser/ui/android/lens:java",
       "//components/embedder_support/android:util_java",
+      "//content/public/android:content_java",
       "//third_party/jni_zero:jni_zero_java",
       "//url:gurl_java",
     ]
@@ -1133,6 +1219,7 @@ if (is_android) {
     resources_package = "org.chromium.chrome.browser.contextual_tasks"
 
     sources = [
+      "android/java/src/org/chromium/chrome/browser/contextual_tasks/AskGoogleToolbarButtonController.java",
       "android/java/src/org/chromium/chrome/browser/contextual_tasks/ContextualTaskBottomSheetComponentProvider.java",
       "android/java/src/org/chromium/chrome/browser/contextual_tasks/ContextualTaskBottomSheetContent.java",
       "android/java/src/org/chromium/chrome/browser/contextual_tasks/ContextualTasksBridge.java",
@@ -1155,8 +1242,12 @@ if (is_android) {
       "//chrome/browser/profiles/android:java",
       "//chrome/browser/tab:java",
       "//chrome/browser/tabmodel:java",
+      "//chrome/browser/ui/android/lens:java",
       "//chrome/browser/ui/android/omnibox:java",
       "//chrome/browser/ui/android/strings:ui_strings_grd",
+      "//chrome/browser/ui/android/toolbar:adaptive_features_java",
+      "//chrome/browser/ui/android/toolbar:optional_button_java",
+      "//chrome/browser/ui/browser_window/public/android:browser_window_interface_java",
       "//chrome/browser/ui/browser_window/public/android:java",
       "//chrome/browser/ui/messages/android:java",
       "//components/browser_ui/bottomsheet/android:java",
@@ -1185,6 +1276,7 @@ if (is_android) {
 
   robolectric_library("junit") {
     sources = [
+      "android/java/src/org/chromium/chrome/browser/contextual_tasks/AskGoogleToolbarButtonControllerUnitTest.java",
       "android/java/src/org/chromium/chrome/browser/contextual_tasks/ContextualTasksBridgeRegistrarUnitTest.java",
       "android/java/src/org/chromium/chrome/browser/contextual_tasks/ContextualTasksBridgeUnitTest.java",
       "android/java/src/org/chromium/chrome/browser/contextual_tasks/ContextualTasksUtilsUnitTest.java",
@@ -1205,7 +1297,11 @@ if (is_android) {
       "//chrome/browser/profiles/android:java",
       "//chrome/browser/tab:java",
       "//chrome/browser/tabmodel:java",
+      "//chrome/browser/ui/android/lens:java",
       "//chrome/browser/ui/android/omnibox:java",
+      "//chrome/browser/ui/android/toolbar:adaptive_features_java",
+      "//chrome/browser/ui/android/toolbar:optional_button_java",
+      "//chrome/browser/ui/browser_window/public/android:browser_window_interface_java",
       "//chrome/browser/ui/browser_window/public/android:java",
       "//chrome/browser/ui/messages/android:java",
       "//components/browser_ui/styles/android:java",
@@ -1225,6 +1321,7 @@ source_set("test_support") {
   testonly = true
   sources = [
     "contextual_tasks_test_user_variation.h",
+    "contextual_tasks_test_utils.h",
     "mock_contextual_tasks_page.cc",
     "mock_contextual_tasks_page.h",
     "mock_contextual_tasks_panel_controller.cc",

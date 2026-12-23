@@ -104,6 +104,7 @@ import org.chromium.components.autofill.AutofillSelectionMenuItemHelper;
 import org.chromium.components.content_capture.OnscreenContentProvider;
 import org.chromium.components.embedder_support.application.ClassLoaderContextWrapperFactory;
 import org.chromium.components.embedder_support.util.TouchEventFilter;
+import org.chromium.components.embedder_support.util.UrlUtilities;
 import org.chromium.components.embedder_support.util.WebResourceResponseInfo;
 import org.chromium.components.navigation_interception.InterceptNavigationDelegate;
 import org.chromium.components.origin_matcher.OriginMatcher;
@@ -156,6 +157,7 @@ import org.chromium.ui.base.ViewUtils;
 import org.chromium.ui.base.WindowAndroid;
 import org.chromium.ui.display.DisplayAndroid;
 import org.chromium.ui.display.DisplayAndroid.DisplayAndroidObserver;
+import org.chromium.ui.dragdrop.DragAndDropPermissionsUtils;
 import org.chromium.url.GURL;
 
 import java.io.File;
@@ -303,6 +305,7 @@ public class AwContents implements SmartClipProvider {
         int SUCCESS = 0;
         int DESTROYED = 1;
         int OLD_CONTAINER_ATTACHED = 2;
+        // Obsolete: new container may already be attached (e.g. when startup is deferred).
         int NEW_CONTAINER_ATTACHED = 3;
         int COUNT = 4;
     }
@@ -423,6 +426,7 @@ public class AwContents implements SmartClipProvider {
     // Owned by mDestroyConsumer, which destroys it on destroyNatives() or when this is GC'ed.
     private @Nullable JniUniquePtr<NativeAwContents> mNativeAwContents;
     private AwBrowserContext mBrowserContext;
+    private @Nullable AwDownloadHandler mDownloadHandler;
     private ViewGroup mContainerView;
     private volatile ViewGroup mPrimaryContainerView;
     private AwDrawFnImpl mDrawFunctor;
@@ -443,6 +447,7 @@ public class AwContents implements SmartClipProvider {
     private final AwWebContentsDelegateAdapter mWebContentsDelegate;
     private AwActionModeCallback mAwActionModeCallback;
     private @Nullable Consumer<GoogleAccountsEvent> mGoogleAccountsCallback;
+    private String mGoogleAccountsGaiaId = "";
     private final ShouldInterceptRequestMediator mShouldInterceptRequestMediator;
     private final AwContentsIoThreadClient mIoThreadClient;
     private final InterceptNavigationDelegateImpl mInterceptNavigationDelegate;
@@ -454,6 +459,7 @@ public class AwContents implements SmartClipProvider {
     private final AwScrollOffsetManager mScrollOffsetManager;
     private final AwOverScrollHelper mOverScrollHelper;
     private final DisplayAndroidObserver mDisplayObserver;
+    private @Nullable DisplayAndroid mObservedDisplay;
     private final AwPasswordEchoSettingController mPasswordEchoSettingController;
     // This can be accessed on any thread after construction. See AwContentsIoThreadClient.
     private final AwSettings mSettings;
@@ -652,6 +658,12 @@ public class AwContents implements SmartClipProvider {
     void registerSafePointer(@Nullable JniRawPtr<?> ptr) {
         if (ptr != null && mSafePointers != null) {
             mSafePointers.add(ptr);
+        }
+    }
+
+    void unregisterSafePointer(@Nullable JniRawPtr<?> ptr) {
+        if (ptr != null && mSafePointers != null) {
+            mSafePointers.remove(ptr);
         }
     }
 
@@ -982,7 +994,28 @@ public class AwContents implements SmartClipProvider {
             AwContentsJni.get().setDipScale(mNativeAwContents, dipScale);
             mLayoutSizer.setDipScale(dipScale);
             mSettings.setDipScale(dipScale);
+            if (AwFeatureMap.isEnabled(
+                    AwFeatures.WEBVIEW_UPDATE_DISPLAY_OBSERVER_ON_DISPLAY_CHANGES)) {
+                postInvalidate(false);
+            }
         }
+    }
+
+    private void updateDisplayObserver() {
+        if (!AwFeatureMap.isEnabled(
+                AwFeatures.WEBVIEW_UPDATE_DISPLAY_OBSERVER_ON_DISPLAY_CHANGES)) {
+            return;
+        }
+        if (!mIsAttachedToWindow || mWindowAndroid == null) return;
+        DisplayAndroid display = mWindowAndroid.getWindowAndroid().getDisplay();
+        if (display == mObservedDisplay) return;
+
+        if (mObservedDisplay != null) {
+            mObservedDisplay.removeObserver(mDisplayObserver);
+        }
+        mObservedDisplay = display;
+        mObservedDisplay.addObserver(mDisplayObserver);
+        mDisplayObserver.onDIPScaleChanged(display.getDipScale());
     }
 
     // --------------------------------------------------------------------------------------------
@@ -1012,10 +1045,17 @@ public class AwContents implements SmartClipProvider {
     }
 
     /**
+     * This version of the constructor is used in test code to inject test versions of the classes
+     * that this class depends on.
+     *
+     * @param browserContext the browsing context to associate this view contents with.
+     * @param containerView the view-hierarchy item this object will be bound to.
+     * @param context the context to use, usually containerView.getContext().
+     * @param internalAccessAdapter to access private methods on containerView.
+     * @param drawFnAccess to access the draw functor provided by the WebView.
+     * @param clientFactory will create the AwContentsClient which receives callbacks.
      * @param dependencyFactory an instance of the DependencyFactory used to provide instances of
      *     classes that this class depends on.
-     *     <p>This version of the constructor is used in test code to inject test versions of the
-     *     above documented classes.
      */
     public AwContents(
             AwBrowserContext browserContext,
@@ -1357,6 +1397,7 @@ public class AwContents implements SmartClipProvider {
      * reinitialize. All Exception messages should be developer friendly and refer to the browser
      * context as a "Profile".
      *
+     * @param browserContext The new browser context (profile) to use.
      * @throws IllegalStateException if the WebView has been destroyed via. {@link
      *     AwContents#destroy()}.
      * @throws IllegalStateException if the browser context has been accessed via. {@link
@@ -1465,29 +1506,35 @@ public class AwContents implements SmartClipProvider {
             throw new IllegalStateException(
                     "AwContents must be detached from the window before adopting.");
         }
-        if (newContainerView.isAttachedToWindow()) {
-            recordAdoptResult(AdoptResult.NEW_CONTAINER_ATTACHED);
-            throw new IllegalStateException(
-                    "The new container view must be detached from the window before adopting.");
-        }
         recordAdoptResult(AdoptResult.SUCCESS);
+        // Clear mOnscreenContentProvider so the old provider's ContentCaptureSession doesn't keep
+        // the previous Activity alive. This is safe because mOnscreenContentProvider is already
+        // nullable until WebViewChromium#onProvideContentCaptureStructure() creates a new one when
+        // the new WebView is attached.
+        // TODO(crbug.com/567873021): Move OnscreenContentProvider over to the ViewHost abstraction
+        // once it lands so it stays tied to the View lifecycle instead of AwContents.
+        setOnscreenContentProvider(null);
+        // Cancel any open JS dialogs so that dialogs shown in the previous Activity don't leave the
+        // page blocked if that Activity is destroyed.
+        mContentsClientBridge.cancelPendingJsDialogs();
+        cancelPendingIntents();
         updateContext(newContainerView.getContext());
         mPrimaryInternalAccessAdapter = internalAccessAdapter;
         setInternalAccessAdapter(internalAccessAdapter);
         mPrimaryContainerView = newContainerView;
         mDisplayCutoutController.unregisterContainerView(mContainerView);
+        mDisplayCutoutController.registerContainerView(newContainerView);
 
-        // A new container is created detached, so it is still 0x0 unless it has been laid out.
-        // Keep the page at its current size until the new container is laid out and passes its real
-        // size down through onSizeChanged(). If we don't do this, we accidentally trigger a
-        // relayout.
+        // A newly constructed container is detached and 0x0 unless it has already been attached
+        // (e.g. when startup is deferred and adopt() drains from the run queue after the view was
+        // added to a window) or explicitly laid out. Keep the page at its current size while
+        // detached so we don't trigger a spurious 0x0 relayout before the new container lays out.
         boolean keepCurrentSize =
-                !newContainerView.isLaidOut()
+                !newContainerView.isAttachedToWindow()
+                        && !newContainerView.isLaidOut()
                         && newContainerView.getWidth() == 0
                         && newContainerView.getHeight() == 0;
         setContainerView(newContainerView, keepCurrentSize);
-
-        mDisplayCutoutController.registerContainerView(newContainerView);
     }
 
     private static void recordAdoptResult(@AdoptResult int result) {
@@ -1496,6 +1543,7 @@ public class AwContents implements SmartClipProvider {
     }
 
     /**
+     * @param newContainerView The new container view to bind to.
      * @param keepCurrentSize Whether to keep the current size instead of passing down the size of
      *     {@code newContainerView}, which hasn't been laid out yet.
      */
@@ -1579,10 +1627,10 @@ public class AwContents implements SmartClipProvider {
             mSettings.updateContext();
         }
 
-        WindowAndroidWrapper newWindowAndroid = getWindowAndroid(newContext);
+        WindowAndroidWrapper newWindowAndroid = getWindowAndroid(mContext);
         if (newWindowAndroid != mWindowAndroid) {
             mWindowAndroid = newWindowAndroid;
-            if (ContextUtils.activityFromContext(newContext) != null) {
+            if (ContextUtils.activityFromContext(mContext) != null) {
                 mWebContents.setTopLevelNativeWindow(mWindowAndroid.getWindowAndroid());
             } else {
                 mWebContents.setTopLevelNativeWindow(null);
@@ -1590,7 +1638,7 @@ public class AwContents implements SmartClipProvider {
             mDestroyConsumer.updateWindowAndroid(newWindowAndroid);
         }
         if (mAutofillProvider != null) {
-            mAutofillProvider.switchToContext(new WeakReference<>(newContext));
+            mAutofillProvider.switchToContext(new WeakReference<>(mContext));
         }
     }
 
@@ -1771,6 +1819,8 @@ public class AwContents implements SmartClipProvider {
         // Move the TextClassifier to the new WebContents.
         TextClassifier textClassifier = mWebContents != null ? getTextClassifier() : null;
         if (mNativeAwContents != null) {
+            AwContentsJni.get()
+                    .moveHeaderInterceptorsToNewAwContents(mNativeAwContents, newAwContentsPtr);
             destroyNatives();
             mWebContents = null;
             mWebContentsInternalsHolder = null;
@@ -1824,6 +1874,13 @@ public class AwContents implements SmartClipProvider {
         installWebContentsObservers();
         mSettings.setWebContents(mWebContents);
         mAwDarkMode.setWebContents(mWebContents);
+
+        if (mGoogleAccountsCallback != null
+                && AwFeatureMap.isEnabled(AwFeatures.WEBVIEW_PRESERVE_GOOGLE_ACCOUNT_MIRRORING)) {
+            AwContentsJni.get()
+                    .setGoogleAccountMirroringEnabled(
+                            mNativeAwContents, true, mGoogleAccountsGaiaId);
+        }
 
         if (SafeModeController.getInstance()
                 .isActionEnabled(SafeModeActionIds.DISABLE_ANDROID_AUTOFILL)) {
@@ -2138,7 +2195,7 @@ public class AwContents implements SmartClipProvider {
         if (mIsAttachedToWindow) {
             Log.w(TAG, "WebView.destroy() called while WebView is still attached to window.");
             // Need to call detach to avoid leaks because the real detach later will be ignored.
-            getViewMethods().onDetachedFromWindow();
+            mPrimaryAwViewMethods.onDetachedFromWindow();
         }
         mIsDestroyed = true;
         PostTask.postTask(TaskTraits.UI_DEFAULT, () -> destroyNatives());
@@ -2287,7 +2344,8 @@ public class AwContents implements SmartClipProvider {
         return sLocalGlobalVisibleRect;
     }
 
-    public void setOnscreenContentProvider(OnscreenContentProvider onscreenContentProvider) {
+    public void setOnscreenContentProvider(
+            @Nullable OnscreenContentProvider onscreenContentProvider) {
         if (mOnscreenContentProvider != null) {
             mOnscreenContentProvider.destroy();
         }
@@ -2400,9 +2458,7 @@ public class AwContents implements SmartClipProvider {
         }
     }
 
-    /**
-     * @return load progress of the WebContents, on a scale of 0-100.
-     */
+    /** Returns the load progress of the WebContents, on a scale of 0-100. */
     public int getMostRecentProgress() {
         if (isDestroyed(WARN)) return 0;
         if (!mWebContents.isLoading()) return 100;
@@ -2598,6 +2654,15 @@ public class AwContents implements SmartClipProvider {
             throw headerException;
         }
 
+        if (params.referrer != null) {
+            GURL referrerUrl = new GURL(params.referrer);
+            // Only http(s) URLs can be sent as a referrer.
+            if (!referrerUrl.isValid() || !UrlUtilities.isHttpOrHttps(referrerUrl)) {
+                throw new IllegalArgumentException(
+                        "Referrer must be a valid http or https URL: " + params.referrer);
+            }
+        }
+
         if (AwFeatureMap.isEnabled(AwFeatures.WEBVIEW_NAVIGATE_DRAIN_PREFETCH)) {
             // Drain any pending prefetch requests from the queue.
             // TODO (crbug.com/363939616) Clean this up once prefetch infra supports bg thread.
@@ -2614,6 +2679,10 @@ public class AwContents implements SmartClipProvider {
         // crbug.com/40051073
         loadUrlParams.setRemoveExtraHeadersOnCrossOriginRedirect(true);
         loadUrlParams.setOverrideUserAgent(UserAgentOverrideOption.TRUE);
+        if (params.referrer != null) {
+            // Like loadUrl, use the default referrer policy (strict-origin-when-cross-origin).
+            loadUrlParams.setReferrer(new Referrer(params.referrer, ReferrerPolicy.DEFAULT));
+        }
 
         NavigationResult result = mNavigationController.loadUrl(loadUrlParams);
         NavigationHandle handle = result.getNavigationHandle();
@@ -3334,9 +3403,9 @@ public class AwContents implements SmartClipProvider {
      * @param script The JavaScript snippet to be run.
      * @param allowedOriginRules The JavaScript snippet will run on every frame whose origin matches
      *     any one of the allowedOriginRules.
+     * @return A {@link ScriptHandler} for removing the script.
      * @throws IllegalArgumentException if one of the allowedOriginRules is invalid or one of
      *     jsObjectName and allowedOriginRules is {@code null}.
-     * @return A {@link ScriptHandler} for removing the script.
      */
     public ScriptHandler addDocumentStartJavaScript(String script, String[] allowedOriginRules) {
         return addJavaScriptOnEvent(
@@ -3359,11 +3428,11 @@ public class AwContents implements SmartClipProvider {
      * @param injectionEvent The event to inject scripts on: documentstart or documentend.
      * @param allowedOriginRules The JavaScript snippet will run on every frame whose origin matches
      *     any one of the allowedOriginRules.
-     * @param world The world that this script should run in.
+     * @param worldName The world that this script should run in.
+     * @return A {@link ScriptHandler} for removing the script.
      * @throws IllegalArgumentException if one of the allowedOriginRules is invalid or one of
      *     jsObjectName and allowedOriginRules is {@code null}, or the world is an isolated world
      *     and has not been previously registered.
-     * @return A {@link ScriptHandler} for removing the script.
      */
     public ScriptHandler addJavaScriptOnEvent(
             String script,
@@ -3436,7 +3505,7 @@ public class AwContents implements SmartClipProvider {
      *     object will be injected when the frame's origin matches any one of the allowed origins.
      *     If a wildcard "*" is provided, it will inject JavaScript object to all frames.
      * @param listener The {@link WebMessageListener} to be called when received onPostMessage().
-     * @param world The name of the world to execute the listener in.
+     * @param worldName The name of the world to execute the listener in.
      * @throws IllegalArgumentException if one of the allowedOriginRules is invalid or one of
      *     jsObjectName and allowedOriginRules is {@code null} or if the world is not previously
      *     registered.
@@ -3527,8 +3596,10 @@ public class AwContents implements SmartClipProvider {
         if (TRACE) Log.i(TAG, "%s configureGoogleAccountMirroring", this);
         if (isDestroyed(WARN)) return;
         mGoogleAccountsCallback = callback;
+        mGoogleAccountsGaiaId = gaiaId != null ? gaiaId : "";
         AwContentsJni.get()
-                .setGoogleAccountMirroringEnabled(mNativeAwContents, callback != null, gaiaId);
+                .setGoogleAccountMirroringEnabled(
+                        mNativeAwContents, callback != null, mGoogleAccountsGaiaId);
     }
 
     @CalledByNative
@@ -3551,6 +3622,8 @@ public class AwContents implements SmartClipProvider {
      *
      * <p>If the same world has been created before, it will return the previously created world.
      *
+     * @param name The name of the world to register.
+     * @return The id of the registered world.
      * @throws IllegalStateException if there are too many worlds created.
      */
     public int registerJavaScriptWorld(String name) {
@@ -3745,6 +3818,7 @@ public class AwContents implements SmartClipProvider {
     /**
      * Send a MessageEvent to main frame.
      *
+     * @param messagePayload The message payload to send.
      * @param targetOrigin The expected target frame's origin.
      * @param sentPorts ports for the JavaScript MessageEvent.
      */
@@ -3886,6 +3960,12 @@ public class AwContents implements SmartClipProvider {
         }
 
         Log.e(TAG, "Received activity result for an unknown request code %d", requestCode);
+    }
+
+    private void cancelPendingIntents() {
+        for (int i = mOutstandingIntents.size() - 1; i >= 0; i--) {
+            onActivityResult(mOutstandingIntents.keyAt(i), Activity.RESULT_CANCELED, null);
+        }
     }
 
     private static void recordIfAttachedToPopupWindow(View view) {
@@ -4059,26 +4139,40 @@ public class AwContents implements SmartClipProvider {
     /**
      * Save the state of this AwContents into provided Bundle.
      *
+     * @param outState The Bundle to save the state into.
      * @param maxSize a limit on the size of the state.
      * @param includeForwardState whether to include state accessible through goForward (not
      *     necessary for embedders without a forward button).
      * @return False if saving state failed.
      */
     public boolean saveState(Bundle outState, int maxSize, boolean includeForwardState) {
-        if (TRACE) Log.i(TAG, "%s saveState", this);
         if (isDestroyed(WARN) || outState == null) return false;
-        if (maxSize < 0) {
-            throw new IllegalArgumentException("maxSize can't be less than zero.");
-        }
 
-        byte[] state =
-                AwContentsJni.get().getOpaqueState(mNativeAwContents, maxSize, includeForwardState);
+        byte[] state = serializeState(maxSize, includeForwardState);
         if (state == null) return false;
 
         int stateSizeKb = state.length / 1024;
         RecordHistogram.recordCount1000Histogram("Android.WebView.SaveState.Size", stateSizeKb);
         outState.putByteArray(SAVE_RESTORE_STATE_KEY, state);
         return true;
+    }
+
+    /**
+     * Save the state of this AwContents into a byte array.
+     *
+     * @param maxSize a limit on the size of the state.
+     * @param includeForwardState whether to include state accessible through goForward (not
+     *     necessary for embedders without a forward button).
+     * @return The state, or null if saving state failed.
+     */
+    public @Nullable byte[] serializeState(int maxSize, boolean includeForwardState) {
+        if (TRACE) Log.i(TAG, "%s serializeState", this);
+        if (isDestroyed(WARN)) return null;
+        if (maxSize < 0) {
+            throw new IllegalArgumentException("maxSize can't be less than zero.");
+        }
+
+        return AwContentsJni.get().getOpaqueState(mNativeAwContents, maxSize, includeForwardState);
     }
 
     /** See {@link AwContents#saveState(Bundle, int, boolean)}. */
@@ -4093,11 +4187,24 @@ public class AwContents implements SmartClipProvider {
      * @return False if restoring state failed.
      */
     public boolean restoreState(Bundle inState) {
-        if (TRACE) Log.i(TAG, "%s restoreState", this);
         if (isDestroyed(WARN) || inState == null) return false;
 
         byte[] state = inState.getByteArray(SAVE_RESTORE_STATE_KEY);
         if (state == null) return false;
+
+        return restoreState(state);
+    }
+
+    /**
+     * Restore the state of this AwContents from a byte array.
+     *
+     * @param state The state to restore. It may come from an older WebView version. The state must
+     *     come from a byte array returned by {@link #serializeState(int, boolean)}.
+     * @return False if restoring state failed.
+     */
+    public boolean restoreState(byte[] state) {
+        if (TRACE) Log.i(TAG, "%s restoreState(byte[])", this);
+        if (isDestroyed(WARN) || state == null) return false;
 
         boolean result = AwContentsJni.get().restoreFromOpaqueState(mNativeAwContents, state);
 
@@ -4206,6 +4313,36 @@ public class AwContents implements SmartClipProvider {
     }
 
     /**
+     * Sets the handler for downloads started in this AwContents. While a handler is set, WebView
+     * runs the Chromium download engine for these downloads and hands each one to the handler as an
+     * {@link AwWebDownload}, which the handler saves with {@link AwWebDownload#saveTo} or rejects
+     * with {@link AwWebDownload#cancel()}. The legacy {@code DownloadListener} is not notified for
+     * downloads in this AwContents. Replaces any previously set handler.
+     *
+     * @see #clearDownloadHandler()
+     */
+    public void setDownloadHandler(AwDownloadHandler handler) {
+        ThreadUtils.assertOnUiThread();
+        if (TRACE) Log.i(TAG, "%s setDownloadHandler=%s", this, handler);
+        mDownloadHandler = handler;
+    }
+
+    /**
+     * Clears the handler set by {@link #setDownloadHandler}, restoring the legacy {@code
+     * DownloadListener} behavior for downloads started afterwards in this AwContents.
+     */
+    public void clearDownloadHandler() {
+        ThreadUtils.assertOnUiThread();
+        if (TRACE) Log.i(TAG, "%s clearDownloadHandler", this);
+        mDownloadHandler = null;
+    }
+
+    @CalledByNative
+    private boolean hasDownloadHandler() {
+        return mDownloadHandler != null;
+    }
+
+    /**
      * Inserts a {@link VisualStateCallback}.
      *
      * <p>The {@link VisualStateCallback} will be inserted in Blink and will be invoked when the
@@ -4274,16 +4411,19 @@ public class AwContents implements SmartClipProvider {
     }
 
     public void setAudioMuted(boolean mute) {
+        if (isDestroyed(WARN)) return;
         mWebContents.setAudioMuted(mute);
     }
 
     public boolean isAudioMuted() {
+        if (isDestroyed(WARN)) return false;
         return mWebContents.isAudioMuted();
     }
 
     public void setRendererPriorityPolicy(
             @RendererPriority int rendererRequestedPriority, boolean waivedWhenNotVisible) {
         if (TRACE) Log.i(TAG, "%s setRendererPriorityPolicy", this);
+        if (isDestroyed(WARN)) return;
         mRendererPriority = rendererRequestedPriority;
         mRendererPriorityWaivedWhenNotVisible = waivedWhenNotVisible;
         updateChildProcessImportance();
@@ -4291,12 +4431,14 @@ public class AwContents implements SmartClipProvider {
 
     public void setTextClassifier(TextClassifier textClassifier) {
         if (TRACE) Log.i(TAG, "%s setTextClassifier", this);
+        if (isDestroyed(WARN)) return;
         assert mWebContents != null;
         SelectionPopupController.fromWebContents(mWebContents).setTextClassifier(textClassifier);
     }
 
     public TextClassifier getTextClassifier() {
         if (TRACE) Log.i(TAG, "%s getTextClassifier", this);
+        if (isDestroyed(WARN)) return TextClassifier.NO_OP;
         assert mWebContents != null;
         return SelectionPopupController.fromWebContents(mWebContents).getTextClassifier();
     }
@@ -4343,11 +4485,8 @@ public class AwContents implements SmartClipProvider {
     }
 
     @CalledByNative
-    private long onCreateTouchHandle() {
-        PopupTouchHandleDrawable drawable =
-                PopupTouchHandleDrawable.create(
-                        mTouchHandleDrawables, mWebContents, mContainerView);
-        return drawable.getNativeDrawable();
+    private PopupTouchHandleDrawable onCreateTouchHandle() {
+        return PopupTouchHandleDrawable.create(mTouchHandleDrawables, mWebContents, mContainerView);
     }
 
     /** Callback for generateMHTML. */
@@ -4356,6 +4495,36 @@ public class AwContents implements SmartClipProvider {
             @JniType("std::string") String path, long size, Callback<String> callback) {
         if (callback == null) return;
         AwThreadUtils.postToUiThreadLooper(callback.bind(size < 0 ? null : path));
+    }
+
+    @CalledByNative
+    private void onDownloadRequested(
+            JniUniquePtr<AwWebDownload.NativeAwWebDownload> nativeAwWebDownload,
+            @JniType("std::string") String url,
+            @JniType("std::string") String mimeType,
+            long contentLength,
+            @JniType("std::string") String suggestedFilename,
+            boolean isExplicitDownload,
+            boolean isForMainFrame,
+            boolean hasGesture) {
+        AwWebDownload download =
+                new AwWebDownload(
+                        nativeAwWebDownload,
+                        url,
+                        mimeType,
+                        contentLength,
+                        suggestedFilename,
+                        isExplicitDownload,
+                        isForMainFrame,
+                        hasGesture);
+        AwDownloadHandler handler = mDownloadHandler;
+        if (handler == null) {
+            download.cancel();
+            return;
+        }
+        // TODO(crbug.com/41474845): Block dangerous downloads by default instead of routing them
+        // to the embedder's handler.
+        handler.onDownloadRequested(download);
     }
 
     @CalledByNative
@@ -4645,7 +4814,7 @@ public class AwContents implements SmartClipProvider {
         return AwContentsJni.get().getSafeBrowsingLocaleForTesting();
     }
 
-    /** Returns the AwContents instance associated with |webContents|, or NULL */
+    /** Returns the AwContents instance associated with {@code webContents}, or null. */
     public static AwContents fromWebContents(WebContents webContents) {
         return AwContentsJni.get().fromWebContents(webContents);
     }
@@ -4861,14 +5030,16 @@ public class AwContents implements SmartClipProvider {
                 return;
             }
 
+            boolean isHardwareAccelerated = mIsAttachedToWindow && canvas.isHardwareAccelerated();
+
             // For hardware draws, the clip at onDraw time could be different
             // from the clip during DrawGL.
-            if (!canvas.isHardwareAccelerated() && !canvas.getClipBounds(mClipBoundsTemporary)) {
+            if (!isHardwareAccelerated && !canvas.getClipBounds(mClipBoundsTemporary)) {
                 TraceEvent.instant("EarlyOut_software_empty_clip");
                 return;
             }
 
-            if (canvas.isHardwareAccelerated() && mDrawFunctor == null) {
+            if (isHardwareAccelerated && mDrawFunctor == null) {
                 setFunctor(new AwDrawFnImpl(mDrawFnAccess));
             }
 
@@ -4911,7 +5082,7 @@ public class AwContents implements SmartClipProvider {
                             .onDraw(
                                     mNativeAwContents,
                                     canvas,
-                                    canvas.isHardwareAccelerated(),
+                                    isHardwareAccelerated,
                                     scrollX,
                                     scrollY,
                                     globalVisibleRect.left,
@@ -4919,15 +5090,13 @@ public class AwContents implements SmartClipProvider {
                                     globalVisibleRect.right,
                                     globalVisibleRect.bottom,
                                     ForceAuxiliaryBitmapRendering.sResult);
-            if (canvas.isHardwareAccelerated()
+            if (isHardwareAccelerated
                     && !ForceAuxiliaryBitmapRendering.sResult
                     && AwContentsJni.get().needToDrawBackgroundColor(mNativeAwContents)) {
                 TraceEvent.instant("DrawBackgroundColor");
                 canvas.drawColor(getEffectiveBackgroundColor());
             }
-            if (didDraw
-                    && canvas.isHardwareAccelerated()
-                    && !ForceAuxiliaryBitmapRendering.sResult) {
+            if (didDraw && isHardwareAccelerated && !ForceAuxiliaryBitmapRendering.sResult) {
                 didDraw = mDrawFunctor.requestDraw(canvas);
             }
             if (didDraw) {
@@ -4994,8 +5163,13 @@ public class AwContents implements SmartClipProvider {
             } else if (event.getAction() == DragEvent.ACTION_DROP) {
                 Activity activity = ContextUtils.activityFromContext(mContext);
                 if (activity != null) {
-                    mDragAndDropPermissions = activity.requestDragAndDropPermissions(event);
+                    mDragAndDropPermissions =
+                            DragAndDropPermissionsUtils.requestPermissions(activity, event);
                 }
+                // Content URIs in the drop are only used if this drop granted permissions for them.
+                mWebContents
+                        .getEventForwarder()
+                        .setDropUriPermissionsGranted(mDragAndDropPermissions != null);
             }
             return mWebContents.getEventForwarder().onDragEvent(event, mContainerView);
         }
@@ -5073,6 +5247,10 @@ public class AwContents implements SmartClipProvider {
             if (TRACE) Log.i(TAG, "%s onConfigurationChanged", AwContents.this);
 
             if (!isDestroyed(NO_WARN)) {
+                if (AwFeatureMap.isEnabled(
+                        AwFeatures.WEBVIEW_UPDATE_DISPLAY_OBSERVER_ON_DISPLAY_CHANGES)) {
+                    updateDisplayObserver();
+                }
                 mViewEventSink.onConfigurationChanged(newConfig);
                 mCurrentInternalAccessAdapter.super_onConfigurationChanged(newConfig);
                 mWebContents.notifyRendererPreferenceUpdate();
@@ -5091,9 +5269,7 @@ public class AwContents implements SmartClipProvider {
             mIsAttachedToWindow = true;
             mTemporarilyDetached = false;
 
-            DisplayAndroid display = mWindowAndroid.getWindowAndroid().getDisplay();
-            mDisplayObserver.onDIPScaleChanged(display.getDipScale());
-            display.addObserver(mDisplayObserver);
+            updateDisplayObserver();
 
             mPasswordEchoSettingController.onAttachedToWindow();
 
@@ -5145,7 +5321,10 @@ public class AwContents implements SmartClipProvider {
 
             mPasswordEchoSettingController.onDetachedFromWindow();
 
-            mWindowAndroid.getWindowAndroid().getDisplay().removeObserver(mDisplayObserver);
+            if (mObservedDisplay != null) {
+                mObservedDisplay.removeObserver(mDisplayObserver);
+                mObservedDisplay = null;
+            }
             detachWindowCoverageTracker();
 
             mIsAttachedToWindow = false;
@@ -5343,6 +5522,9 @@ public class AwContents implements SmartClipProvider {
                 AwContentsIoThreadClient ioThreadClient,
                 InterceptNavigationDelegate navigationInterceptionDelegate,
                 AwNavigationClient navigationClient);
+
+        void moveHeaderInterceptorsToNewAwContents(
+                JniPtr<NativeAwContents> self, JniPtr<NativeAwContents> newAwContents);
 
         void initializeAndroidAutofill(JniPtr<NativeAwContents> self);
 

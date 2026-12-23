@@ -4,23 +4,20 @@
 
 import 'chrome://contextual-tasks/toolbar_app.js';
 
-import {BrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_browser_proxy.js';
 import {ToolbarBrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_toolbar_browser_proxy.js';
 import type {ContextualTasksToolbarAppElement} from 'chrome://contextual-tasks/toolbar_app.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
 
-import {TestContextualTasksBrowserProxy, TestToolbarBrowserProxy} from './test_contextual_tasks_browser_proxy.js';
+import {setupTestHandler} from './contextual_tasks_test_utils.js';
+import {TestToolbarBrowserProxy} from './test_contextual_tasks_browser_proxy.js';
 
 suite('ToolbarAppTest', () => {
   let toolbarApp: ContextualTasksToolbarAppElement;
-  let proxy: TestContextualTasksBrowserProxy;
   let toolbarProxy: TestToolbarBrowserProxy;
 
   setup(async () => {
-    proxy = new TestContextualTasksBrowserProxy(
-        'chrome://webui-test/contextual_tasks/test.html');
-    BrowserProxyImpl.setInstance(proxy);
+    setupTestHandler('chrome://webui-test/contextual_tasks/test.html');
     toolbarProxy = new TestToolbarBrowserProxy();
     ToolbarBrowserProxyImpl.setInstance(toolbarProxy);
 
@@ -112,5 +109,80 @@ suite('ToolbarAppTest', () => {
 
     newThreadButton.click();
     await toolbarProxy.handler.whenCalled('createNewThread');
+  });
+
+  test(
+      'suppresses mouse and keyboard contextmenu events when enabled',
+      async () => {
+        const originalSuppressContextMenu =
+            loadTimeData.getBoolean('suppressContextMenu');
+        try {
+          loadTimeData.overrideValues({suppressContextMenu: true});
+          document.body.innerHTML = window.trustedTypes!.emptyHTML;
+          toolbarApp = document.createElement('contextual-tasks-toolbar-app');
+          document.body.appendChild(toolbarApp);
+          await toolbarApp.updateComplete;
+
+          const topToolbar =
+              toolbarApp.shadowRoot.querySelector('top-toolbar')!;
+
+          // Right-click (button 2) bubbling across shadow boundaries.
+          const mouseContextMenuEvent = new MouseEvent('contextmenu', {
+            bubbles: true,
+            button: 2,
+            cancelable: true,
+            composed: true,
+          });
+          assertFalse(topToolbar.dispatchEvent(mouseContextMenuEvent));
+          assertTrue(mouseContextMenuEvent.defaultPrevented);
+
+          // Keyboard ContextMenu / Shift+F10 (button 0).
+          const keyboardContextMenuEvent = new MouseEvent('contextmenu', {
+            bubbles: true,
+            button: 0,
+            cancelable: true,
+            composed: true,
+          });
+          assertFalse(topToolbar.dispatchEvent(keyboardContextMenuEvent));
+          assertTrue(keyboardContextMenuEvent.defaultPrevented);
+
+          toolbarApp.remove();
+          const disconnectedEvent = new MouseEvent('contextmenu', {
+            bubbles: true,
+            button: 0,
+            cancelable: true,
+            composed: true,
+          });
+          assertTrue(toolbarApp.dispatchEvent(disconnectedEvent));
+          assertFalse(disconnectedEvent.defaultPrevented);
+        } finally {
+          loadTimeData.overrideValues(
+              {suppressContextMenu: originalSuppressContextMenu});
+        }
+      });
+
+  test('allows contextmenu events when suppression is disabled', async () => {
+    const originalSuppressContextMenu =
+        loadTimeData.getBoolean('suppressContextMenu');
+    try {
+      loadTimeData.overrideValues({suppressContextMenu: false});
+      document.body.innerHTML = window.trustedTypes!.emptyHTML;
+      toolbarApp = document.createElement('contextual-tasks-toolbar-app');
+      document.body.appendChild(toolbarApp);
+      await toolbarApp.updateComplete;
+
+      const topToolbar = toolbarApp.shadowRoot.querySelector('top-toolbar')!;
+      const mouseContextMenuEvent = new MouseEvent('contextmenu', {
+        bubbles: true,
+        button: 2,
+        cancelable: true,
+        composed: true,
+      });
+      assertTrue(topToolbar.dispatchEvent(mouseContextMenuEvent));
+      assertFalse(mouseContextMenuEvent.defaultPrevented);
+    } finally {
+      loadTimeData.overrideValues(
+          {suppressContextMenu: originalSuppressContextMenu});
+    }
   });
 });

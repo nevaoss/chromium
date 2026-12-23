@@ -30,10 +30,6 @@ export interface OptionKeyObject<T> {
 }
 
 export interface SearchOptions<T> {
-  includeScore?: boolean;
-  includeMatches?: boolean;
-  ignoreLocation?: boolean;
-  threshold?: number;
   distance?: number;
   keys: Array<OptionKeyObject<T>>;
 }
@@ -49,7 +45,7 @@ export async function search<T>(
   }
   const searchStartTime = Date.now();
   const result = await exactSearch(input, records, options);
-  chrome.histograms?.recordTime?.(
+  chrome.metricsPrivate?.recordTime?.(
       'Tabs.TabSearch.WebUI.SearchAlgorithmDuration',
       Math.round(Date.now() - searchStartTime));
   return result;

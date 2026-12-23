@@ -65,6 +65,7 @@
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 #include "chrome/browser/ui/views/scheduled_restart/scheduled_restart_bubble_controller.h"
 #endif
+#include "chrome/browser/ui/webui/customize_buttons/customize_buttons_handler.h"
 #include "chrome/browser/ui/webui/new_tab_footer/new_tab_footer_helper.h"
 #include "chrome/browser/ui/webui/new_tab_page/new_tab_page_ui.h"
 #include "chrome/browser/ui/webui/util/webui_util_desktop.h"
@@ -478,6 +479,12 @@ NewTabPageHandler::NewTabPageHandler(
   native_theme_observation_.Observe(ui::NativeTheme::GetInstanceForNativeUi());
   ntp_custom_background_service_observation_.Observe(
       ntp_custom_background_service_.get());
+#if BUILDFLAG(IS_ANDROID)
+  // Observe `OnColorProviderChanged()` so theme colors refresh when the
+  // `WebContents`'s `ColorProvider` updates (e.g. after Activity recreation on
+  // light/dark scheme changes, window reparenting, or OS theme updates).
+  Observe(web_contents_);
+#endif  // BUILDFLAG(IS_ANDROID)
   if (microsoft_auth_service_) {
     microsoft_auth_service_->AddObserver(this);
   }
@@ -558,6 +565,19 @@ NewTabPageHandler::~NewTabPageHandler() {
     microsoft_auth_service_->RemoveObserver(this);
   }
 #endif
+}
+
+// Defined here rather than in new_tab_page_ui.cc so that `:core`, which owns
+// `GetTrackedElementIds()`, links without `:impl`. The identifier keeps its
+// "NewTabPageUI::kRealboxContextualEntrypointElementId" name because the
+// WebUI and user education tutorials reference it by that name.
+DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(NewTabPageUI,
+                                      kRealboxContextualEntrypointElementId);
+
+// static
+std::vector<ui::ElementIdentifier> NewTabPageHandler::GetTrackedElementIds() {
+  return {CustomizeButtonsHandler::kCustomizeChromeButtonElementId,
+          NewTabPageUI::kRealboxContextualEntrypointElementId};
 }
 
 // static
@@ -1108,14 +1128,30 @@ void NewTabPageHandler::OnContextualSearchIPHEngaged() {
 #endif  // !BUILDFLAG(IS_ANDROID)
 }
 
+#if BUILDFLAG(IS_ANDROID)
+void NewTabPageHandler::OnColorProviderChanged() {
+  OnThemeChanged();
+}
+#endif  // BUILDFLAG(IS_ANDROID)
+
 void NewTabPageHandler::OnNativeThemeUpdated(ui::NativeTheme* observed_theme) {
   OnThemeChanged();
 }
 
 void NewTabPageHandler::OnThemeChanged() {
-  page_->SetTheme(MakeTheme(web_contents_->GetColorProvider(), theme_provider_,
-                            theme_service_, ntp_custom_background_service_,
-                            web_contents_));
+  auto theme =
+      MakeTheme(web_contents_->GetColorProvider(), theme_provider_,
+                theme_service_, ntp_custom_background_service_, web_contents_);
+#if BUILDFLAG(IS_ANDROID)
+  // On Android, ThemeService / NativeTheme updates trigger both
+  // OnColorProviderChanged() and OnThemeChanged() / OnNativeThemeUpdated().
+  // Skip sending duplicate identical ThemePtr updates.
+  if (last_theme_ && last_theme_->Equals(*theme)) {
+    return;
+  }
+  last_theme_ = theme.Clone();
+#endif  // BUILDFLAG(IS_ANDROID)
+  page_->SetTheme(std::move(theme));
 }
 
 void NewTabPageHandler::OnCustomBackgroundImageUpdated() {

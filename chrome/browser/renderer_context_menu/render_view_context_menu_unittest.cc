@@ -32,6 +32,7 @@
 #include "chrome/browser/extensions/menu_manager_factory.h"
 #include "chrome/browser/extensions/test_extension_environment.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/browser/glic/public/provider_features.h"
 #include "chrome/browser/indigo/indigo_metrics.h"
 #include "chrome/browser/indigo/indigo_page_action_controller.h"
 #include "chrome/browser/navigation_predictor/navigation_predictor_keyed_service.h"
@@ -50,6 +51,7 @@
 #include "chrome/browser/sync/send_tab_to_self_sync_service_factory.h"
 #include "chrome/browser/sync/sync_service_factory.h"
 #include "chrome/browser/translate/chrome_translate_client.h"
+#include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_features.h"
 #include "chrome/browser/ui/browser_window/test/mock_browser_window_interface.h"
 #include "chrome/browser/ui/chrome_pages.h"
@@ -155,6 +157,10 @@
 #include "components/account_id/account_id.h"
 #include "components/user_manager/fake_user_manager.h"
 #include "components/user_manager/scoped_user_manager.h"
+#endif
+
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
+#include "components/signin/public/base/signin_switches.h"
 #endif
 
 using extensions::Extension;
@@ -916,6 +922,21 @@ TEST_F(RenderViewContextMenuPrefsTest, LoadBrokenImage) {
   ASSERT_TRUE(menu->IsItemPresent(IDC_CONTENT_CONTEXT_LOAD_IMAGE));
 }
 
+// "Open video in new tab" must be disabled when the media URL is invalid, e.g.
+// a data: URL too long to be sent over Mojo.
+TEST_F(RenderViewContextMenuPrefsTest, OpenVideoInNewTabInvalidSrcUrl) {
+  content::ContextMenuParams params = CreateParams(MenuItem::VIDEO);
+  params.media_flags |= blink::ContextMenuData::kMediaCanSave;
+  auto menu = std::make_unique<TestRenderViewContextMenu>(
+      *web_contents()->GetPrimaryMainFrame(), params);
+  EXPECT_TRUE(menu->IsCommandIdEnabled(IDC_CONTENT_CONTEXT_OPENAVNEWTAB));
+
+  params.src_url = GURL();
+  menu = std::make_unique<TestRenderViewContextMenu>(
+      *web_contents()->GetPrimaryMainFrame(), params);
+  EXPECT_FALSE(menu->IsCommandIdEnabled(IDC_CONTENT_CONTEXT_OPENAVNEWTAB));
+}
+
 TEST_F(RenderViewContextMenuPrefsTest,
        ContextMenuMenuSimplificationVideoOrderDisabled) {
   base::test::ScopedFeatureList features;
@@ -1196,6 +1217,7 @@ class RenderViewContextMenuUsePasskeyFromAnotherDeviceTest
     field.set_host_frame(autofill_driver()->GetFrameToken());
 
     autofill::FormData form;
+    form.set_host_frame(autofill_driver()->GetFrameToken());
     form.set_renderer_id(autofill::test::MakeFormRendererId());
     form.set_url(get_url());
     form.set_fields({field});
@@ -2634,6 +2656,28 @@ TEST_P(RenderViewContextMenuReadAnythingTest, MAYBE_AppendPageItems) {
   }
 }
 
+TEST_P(RenderViewContextMenuReadAnythingTest,
+       ReadAnythingItemSetsCujElementId) {
+  content::ContextMenuParams menu_params = CreateParams(MenuItem::PAGE);
+  TestRenderViewContextMenu menu(*web_contents()->GetPrimaryMainFrame(),
+                                 menu_params);
+  ASSERT_TRUE(GetBrowser());
+  menu.SetBrowser(GetBrowser());
+  menu.Init();
+
+  const ui::MenuModel& model = menu.menu_model();
+  std::optional<size_t> read_anything_index;
+  for (size_t i = 0; i < model.GetItemCount(); ++i) {
+    if (model.GetCommandIdAt(i) == IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE) {
+      read_anything_index = i;
+      break;
+    }
+  }
+  ASSERT_TRUE(read_anything_index.has_value());
+  EXPECT_EQ(kReadAnythingEntryPointContextMenuElementId,
+            model.GetElementIdentifierAt(*read_anything_index));
+}
+
 TEST_P(RenderViewContextMenuReadAnythingTest, GlicNotPresentInReadingMode) {
   base::test::ScopedFeatureList features;
   features.InitAndEnableFeature(features::kGlicContextMenu);
@@ -2766,6 +2810,25 @@ class RenderViewContextMenuMenuSimplificationTest
     return count;
   }
 
+  bool HasSeparatorBetween(const ui::SimpleMenuModel& model,
+                           int first_command_id,
+                           int second_command_id) {
+    std::optional<size_t> first_index =
+        model.GetIndexOfCommandId(first_command_id);
+    std::optional<size_t> second_index =
+        model.GetIndexOfCommandId(second_command_id);
+    if (!first_index.has_value() || !second_index.has_value() ||
+        first_index.value() >= second_index.value()) {
+      return false;
+    }
+    for (size_t i = first_index.value() + 1; i < second_index.value(); ++i) {
+      if (model.GetTypeAt(i) == ui::MenuModel::TYPE_SEPARATOR) {
+        return true;
+      }
+    }
+    return false;
+  }
+
  private:
   base::test::ScopedFeatureList feature_list_;
 };
@@ -2837,6 +2900,10 @@ TEST_F(RenderViewContextMenuMenuSimplificationTest, EmailFieldSearchHidden) {
 }
 
 TEST_F(RenderViewContextMenuMenuSimplificationTest, PureSelectionLayout) {
+  base::test::ScopedFeatureList features;
+  features.InitAndEnableFeature(features::kGlicContextMenu);
+  glic::GlicEnabling::ScopedBypassEnablementChecksForTesting scoped_glic_bypass;
+
   content::ContextMenuParams params;
   params.selection_text = u"text";
   params.properties[prefs::kDefaultSearchProviderContextMenuAccessAllowed] = "";
@@ -2849,12 +2916,25 @@ TEST_F(RenderViewContextMenuMenuSimplificationTest, PureSelectionLayout) {
 
   EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_COPY));
   EXPECT_TRUE(menu.IsItemPresent(IDC_PRINT));
+  EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_GLIC));
   EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_SEARCHWEBFOR));
   EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE));
+
+  const ui::SimpleMenuModel& model = menu.menu_model();
+  EXPECT_TRUE(HasSeparatorBetween(model, IDC_PRINT, IDC_CONTENT_CONTEXT_GLIC));
+  EXPECT_FALSE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_GLIC,
+                                   IDC_CONTENT_CONTEXT_SEARCHWEBFOR));
+  EXPECT_TRUE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_SEARCHWEBFOR,
+                                  IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE));
 }
 
 TEST_F(RenderViewContextMenuMenuSimplificationTest, PageMenuSeparators) {
+  base::test::ScopedFeatureList features;
+  features.InitAndEnableFeature(features::kGlicContextMenu);
+  glic::GlicEnabling::ScopedBypassEnablementChecksForTesting scoped_glic_bypass;
+
   content::ContextMenuParams params = CreateParams(MenuItem::PAGE);
+  SetUserSelectedDefaultSearchProvider("https://www.google.com", true);
 
   TestRenderViewContextMenu menu(*web_contents()->GetPrimaryMainFrame(),
                                  params);
@@ -2862,45 +2942,104 @@ TEST_F(RenderViewContextMenuMenuSimplificationTest, PageMenuSeparators) {
   ChromeTranslateClient::CreateForWebContents(web_contents());
   menu.Init();
 
-  const ui::MenuModel& model = menu.menu_model();
-
-  std::optional<size_t> print_index;
-  for (size_t i = 0; i < model.GetItemCount(); ++i) {
-    if (model.GetCommandIdAt(i) == IDC_PRINT) {
-      print_index = i;
-      break;
-    }
+  const ui::SimpleMenuModel& model = menu.menu_model();
+  EXPECT_TRUE(HasSeparatorBetween(model, IDC_PRINT, IDC_CONTENT_CONTEXT_GLIC));
+  if (menu.IsItemPresent(IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH)) {
+    EXPECT_FALSE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_GLIC,
+                                     IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH));
+    EXPECT_TRUE(HasSeparatorBetween(model,
+                                    IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH,
+                                    IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE));
+  } else {
+    EXPECT_TRUE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_GLIC,
+                                    IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE));
   }
+}
 
-  ASSERT_TRUE(print_index.has_value());
+TEST_F(RenderViewContextMenuMenuSimplificationTest,
+       PageMenuSeparatorsGlicSearchAboveSaveAndPrint) {
+  base::test::ScopedFeatureList features;
+  features.InitWithFeaturesAndParameters(
+      {{features::kMenuSimplification,
+        {{features::kMenuSimplificationGlicSearchAboveSaveAndPrint.name,
+          "true"}}},
+       {features::kGlicContextMenu, {}}},
+      {});
+  glic::GlicEnabling::ScopedBypassEnablementChecksForTesting scoped_glic_bypass;
 
-  std::optional<size_t> next_item_index;
-  for (size_t i = print_index.value() + 1; i < model.GetItemCount(); ++i) {
-    int command_id = model.GetCommandIdAt(i);
-    if (command_id == IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH ||
-        command_id == IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE) {
-      next_item_index = i;
-      break;
-    }
+  content::ContextMenuParams params = CreateParams(MenuItem::PAGE);
+  SetUserSelectedDefaultSearchProvider("https://www.google.com", true);
+
+  TestRenderViewContextMenu menu(*web_contents()->GetPrimaryMainFrame(),
+                                 params);
+  menu.SetBrowser(GetBrowser());
+  ChromeTranslateClient::CreateForWebContents(web_contents());
+  menu.Init();
+
+  const ui::SimpleMenuModel& model = menu.menu_model();
+  EXPECT_TRUE(HasSeparatorBetween(model, IDC_RELOAD, IDC_CONTENT_CONTEXT_GLIC));
+  if (menu.IsItemPresent(IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH)) {
+    EXPECT_FALSE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_GLIC,
+                                     IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH));
+    EXPECT_TRUE(HasSeparatorBetween(
+        model, IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH, IDC_SAVE_PAGE));
+  } else {
+    EXPECT_TRUE(
+        HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_GLIC, IDC_SAVE_PAGE));
   }
-
-  ASSERT_TRUE(next_item_index.has_value());
-
-  bool found_separator = false;
-  for (size_t i = print_index.value() + 1; i < next_item_index.value(); ++i) {
-    if (model.GetTypeAt(i) == ui::MenuModel::TYPE_SEPARATOR) {
-      found_separator = true;
-      break;
-    }
-  }
-
-  EXPECT_TRUE(found_separator);
+  EXPECT_FALSE(HasSeparatorBetween(model, IDC_SAVE_PAGE, IDC_PRINT));
+  EXPECT_TRUE(HasSeparatorBetween(model, IDC_PRINT,
+                                  IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE));
 }
 
 TEST_F(RenderViewContextMenuMenuSimplificationTest, LinkAndSelectionLayout) {
+  base::test::ScopedFeatureList features;
+  features.InitAndEnableFeature(features::kGlicContextMenu);
+  glic::GlicEnabling::ScopedBypassEnablementChecksForTesting scoped_glic_bypass;
+
+  auto reset_ignore_missing_key = SetUpTranslateClient();
+
   content::ContextMenuParams params;
   params.selection_text = u"text";
   params.link_url = GURL("https://example.com");
+  params.properties[prefs::kDefaultSearchProviderContextMenuAccessAllowed] = "";
+  TestRenderViewContextMenu menu(*web_contents()->GetPrimaryMainFrame(),
+                                 params);
+  menu.SetBrowser(GetBrowser());
+  menu.Init();
+
+  EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_COPY));
+  EXPECT_TRUE(menu.IsItemPresent(IDC_PRINT));
+#if !BUILDFLAG(IS_CHROMEOS)
+  EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE));
+#endif
+  EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_GLIC));
+  EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_SEARCHWEBFOR));
+  EXPECT_FALSE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE));
+
+  const ui::SimpleMenuModel& model = menu.menu_model();
+  EXPECT_FALSE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_COPY, IDC_PRINT));
+#if !BUILDFLAG(IS_CHROMEOS)
+  EXPECT_FALSE(HasSeparatorBetween(model, IDC_PRINT,
+                                   IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE));
+  EXPECT_TRUE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
+                                  IDC_CONTENT_CONTEXT_GLIC));
+#else
+  EXPECT_TRUE(HasSeparatorBetween(model, IDC_PRINT, IDC_CONTENT_CONTEXT_GLIC));
+#endif
+  EXPECT_FALSE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_GLIC,
+                                   IDC_CONTENT_CONTEXT_SEARCHWEBFOR));
+}
+
+TEST_F(RenderViewContextMenuMenuSimplificationTest,
+       EditableWithSelectionLayout) {
+  base::test::ScopedFeatureList features;
+  features.InitAndEnableFeature(features::kGlicContextMenu);
+  glic::GlicEnabling::ScopedBypassEnablementChecksForTesting scoped_glic_bypass;
+
+  content::ContextMenuParams params =
+      CreateParams(MenuItem::SELECTION | MenuItem::EDITABLE);
+  params.selection_text = u"text";
   params.properties[prefs::kDefaultSearchProviderContextMenuAccessAllowed] = "";
   SetUserSelectedDefaultSearchProvider("https://www.google.com", true);
   TestRenderViewContextMenu menu(*web_contents()->GetPrimaryMainFrame(),
@@ -2909,9 +3048,18 @@ TEST_F(RenderViewContextMenuMenuSimplificationTest, LinkAndSelectionLayout) {
   ChromeTranslateClient::CreateForWebContents(web_contents());
   menu.Init();
 
-  EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_COPY));
+  EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_SELECTALL));
+  EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_GLIC));
   EXPECT_TRUE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_SEARCHWEBFOR));
-  EXPECT_FALSE(menu.IsItemPresent(IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE));
+  EXPECT_TRUE(menu.IsItemPresent(IDC_PRINT));
+
+  const ui::SimpleMenuModel& model = menu.menu_model();
+  EXPECT_TRUE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_SELECTALL,
+                                  IDC_CONTENT_CONTEXT_GLIC));
+  EXPECT_FALSE(HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_GLIC,
+                                   IDC_CONTENT_CONTEXT_SEARCHWEBFOR));
+  EXPECT_TRUE(
+      HasSeparatorBetween(model, IDC_CONTENT_CONTEXT_SEARCHWEBFOR, IDC_PRINT));
 }
 
 #if !BUILDFLAG(IS_CHROMEOS)
@@ -3200,7 +3348,7 @@ class RenderViewContextMenuSendTabToSelfPageSigninPromosTest
     feature_list_.InitWithFeatures(
         {send_tab_to_self::kSendTabToSelfSubmenuSigninPromos,
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-         send_tab_to_self::kSendTabToSelfNoTargetDeviceQrCode
+         switches::kCrossDeviceSigninFromDesktopFollowup
 #endif
         },
         {});
@@ -3239,7 +3387,7 @@ TEST_F(RenderViewContextMenuSendTabToSelfPageSigninPromosTest,
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 // Tests that Send Tab to Self is displayed as a submenu for
 // `kInformNoTargetDevice` when both `kSendTabToSelfSubmenuSigninPromos` and
-// `kSendTabToSelfNoTargetDeviceQrCode` are enabled.
+// `switches::kCrossDeviceSigninFromDesktopFollowup` are enabled.
 TEST_F(RenderViewContextMenuSendTabToSelfPageSigninPromosTest,
        SubmenuPresentWhenInformNoTargetDevice) {
   std::unique_ptr<TestRenderViewContextMenu> menu =
@@ -3378,7 +3526,7 @@ class RenderViewContextMenuSendTabToSelfLinkSigninPromosTest
         {send_tab_to_self::kSendTabToSelfEnhancedDesktopUIv2,
          send_tab_to_self::kSendTabToSelfSubmenuSigninPromos,
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-         send_tab_to_self::kSendTabToSelfNoTargetDeviceQrCode
+         switches::kCrossDeviceSigninFromDesktopFollowup
 #endif
         },
         {});
@@ -3419,8 +3567,8 @@ TEST_F(RenderViewContextMenuSendTabToSelfLinkSigninPromosTest,
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
 // Tests that when right-clicking a hyperlink for `kInformNoTargetDevice`, the
 // Send Tab to Self item is appended as a submenu when both
-// `kSendTabToSelfSubmenuSigninPromos` and `kSendTabToSelfNoTargetDeviceQrCode`
-// are enabled.
+// `kSendTabToSelfSubmenuSigninPromos` and
+// `switches::kCrossDeviceSigninFromDesktopFollowup` are enabled.
 TEST_F(RenderViewContextMenuSendTabToSelfLinkSigninPromosTest,
        SubmenuPresentForLinkWhenInformNoTargetDevice) {
   std::unique_ptr<TestRenderViewContextMenu> menu =
@@ -3654,16 +3802,18 @@ class RenderViewContextMenuOrderTest : public RenderViewContextMenuPrefsTest {
 
   RenderViewContextMenuOrderTest() {
     feature_list_.InitWithFeatures(
-        /*enabled_features=*/{lens::features::kLensOverlay,
+        /*enabled_features=*/{features::kGlic, features::kGlicContextMenu,
+                              lens::features::kLensOverlay,
                               media::kContextMenuSearchForVideoFrame},
-        /*disabled_features=*/{
-            lens::features::kLensStandalone, features::kMenuSimplification,
-            features::kReadAnythingImprovedUi, features::kGlic,
-            sharing_hub::kDesktopScreenshots});
+        /*disabled_features=*/{lens::features::kLensStandalone,
+                               features::kMenuSimplification,
+                               features::kReadAnythingImprovedUi,
+                               sharing_hub::kDesktopScreenshots});
   }
 
   void SetUp() override {
     RenderViewContextMenuPrefsTest::SetUp();
+    scoped_glic_bypass_.emplace();
     translate::TranslateManager::SetIgnoreMissingKeyForTesting(true);
     NavigateAndCommit(GURL("https://www.example.com/"));
     SetUserSelectedDefaultSearchProvider("https://www.google.com",
@@ -3679,6 +3829,7 @@ class RenderViewContextMenuOrderTest : public RenderViewContextMenuPrefsTest {
   }
 
   void TearDown() override {
+    scoped_glic_bypass_.reset();
     translate::TranslateManager::SetIgnoreMissingKeyForTesting(false);
     RenderViewContextMenuPrefsTest::TearDown();
   }
@@ -3718,6 +3869,8 @@ class RenderViewContextMenuOrderTest : public RenderViewContextMenuPrefsTest {
 
  private:
   base::test::ScopedFeatureList feature_list_;
+  std::optional<glic::GlicEnabling::ScopedBypassEnablementChecksForTesting>
+      scoped_glic_bypass_;
 };
 
 TEST_F(RenderViewContextMenuOrderTest, PageMenu_Order) {
@@ -3728,8 +3881,9 @@ TEST_F(RenderViewContextMenuOrderTest, PageMenu_Order) {
   EXPECT_THAT(
       GetMenuItemsAndSeparators(menu->menu_model()),
       testing::ElementsAre(
-          IDC_BACK, IDC_FORWARD, IDC_RELOAD, kSeparatorId, IDC_SAVE_PAGE,
-          IDC_PRINT, IDC_ROUTE_MEDIA, IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
+          IDC_BACK, IDC_FORWARD, IDC_RELOAD, kSeparatorId,
+          IDC_CONTENT_CONTEXT_GLIC, kSeparatorId, IDC_SAVE_PAGE, IDC_PRINT,
+          IDC_ROUTE_MEDIA, IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
           kSeparatorId, IDC_CONTENT_CONTEXT_GENERATE_QR_CODE, kSeparatorId,
           IDC_CONTENT_CONTEXT_TRANSLATE, kSeparatorId, IDC_VIEW_SOURCE,
           IDC_CONTENT_CONTEXT_INSPECTELEMENT));
@@ -3743,8 +3897,9 @@ TEST_F(RenderViewContextMenuOrderTest, SubframeMenu_Order) {
   EXPECT_THAT(
       GetMenuItemsAndSeparators(menu->menu_model()),
       testing::ElementsAre(
-          IDC_BACK, IDC_FORWARD, IDC_RELOAD, kSeparatorId, IDC_SAVE_PAGE,
-          IDC_PRINT, IDC_ROUTE_MEDIA, IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
+          IDC_BACK, IDC_FORWARD, IDC_RELOAD, kSeparatorId,
+          IDC_CONTENT_CONTEXT_GLIC, kSeparatorId, IDC_SAVE_PAGE, IDC_PRINT,
+          IDC_ROUTE_MEDIA, IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
           kSeparatorId, IDC_CONTENT_CONTEXT_GENERATE_QR_CODE, kSeparatorId,
           IDC_CONTENT_CONTEXT_TRANSLATE, kSeparatorId, IDC_VIEW_SOURCE,
           IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE, IDC_CONTENT_CONTEXT_RELOADFRAME,
@@ -3858,8 +4013,8 @@ TEST_F(RenderViewContextMenuOrderTest, SelectedTextMenu_SearchTextOrder) {
   EXPECT_THAT(GetMenuItemsAndSeparators(menu->menu_model()),
               testing::ElementsAre(
                   IDC_CONTENT_CONTEXT_COPY, IDC_CONTENT_CONTEXT_COPYLINKTOTEXT,
-                  IDC_CONTENT_CONTEXT_SEARCHWEBFOR, IDC_PRINT,
-                  IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
+                  IDC_CONTENT_CONTEXT_GLIC, IDC_CONTENT_CONTEXT_SEARCHWEBFOR,
+                  IDC_PRINT, IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
 #if !BUILDFLAG(IS_CHROMEOS)
                   IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
 #endif
@@ -3875,8 +4030,8 @@ TEST_F(RenderViewContextMenuOrderTest, SelectedTextMenu_UrlTextOrder) {
   EXPECT_THAT(GetMenuItemsAndSeparators(menu->menu_model()),
               testing::ElementsAre(
                   IDC_CONTENT_CONTEXT_COPY, IDC_CONTENT_CONTEXT_COPYLINKTOTEXT,
-                  IDC_CONTENT_CONTEXT_GOTOURL, IDC_PRINT,
-                  IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
+                  IDC_CONTENT_CONTEXT_GLIC, IDC_CONTENT_CONTEXT_GOTOURL,
+                  IDC_PRINT, IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
 #if !BUILDFLAG(IS_CHROMEOS)
                   IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
 #endif
@@ -3890,20 +4045,21 @@ TEST_F(RenderViewContextMenuOrderTest, LinkAndSelectionMenu_Order) {
   params.selection_text = u"selected link text";
   std::unique_ptr<TestRenderViewContextMenu> menu = CreateAndInitMenu(params);
 
-  EXPECT_THAT(GetMenuItemsAndSeparators(menu->menu_model()),
-              testing::ElementsAre(
-                  IDC_CONTENT_CONTEXT_OPENLINKNEWTAB,
-                  IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW,
-                  IDC_CONTENT_CONTEXT_OPENLINKSPLITVIEW,
-                  IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD, kSeparatorId,
-                  IDC_CONTENT_CONTEXT_SAVELINKAS,
-                  IDC_CONTENT_CONTEXT_COPYLINKLOCATION, kSeparatorId,
-                  IDC_CONTENT_CONTEXT_COPY, IDC_CONTENT_CONTEXT_COPYLINKTOTEXT,
-                  IDC_CONTENT_CONTEXT_SEARCHWEBFOR, IDC_PRINT,
+  EXPECT_THAT(
+      GetMenuItemsAndSeparators(menu->menu_model()),
+      testing::ElementsAre(
+          IDC_CONTENT_CONTEXT_OPENLINKNEWTAB,
+          IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW,
+          IDC_CONTENT_CONTEXT_OPENLINKSPLITVIEW,
+          IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD, kSeparatorId,
+          IDC_CONTENT_CONTEXT_SAVELINKAS, IDC_CONTENT_CONTEXT_COPYLINKLOCATION,
+          kSeparatorId, IDC_CONTENT_CONTEXT_COPY,
+          IDC_CONTENT_CONTEXT_COPYLINKTOTEXT, IDC_CONTENT_CONTEXT_GLIC,
+          IDC_CONTENT_CONTEXT_SEARCHWEBFOR, IDC_PRINT,
 #if !BUILDFLAG(IS_CHROMEOS)
-                  IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
+          IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
 #endif
-                  kSeparatorId, IDC_CONTENT_CONTEXT_INSPECTELEMENT));
+          kSeparatorId, IDC_CONTENT_CONTEXT_INSPECTELEMENT));
 }
 
 TEST_F(RenderViewContextMenuOrderTest, EditableTextMenu_EmptySelectionOrder) {
@@ -3970,6 +4126,7 @@ TEST_F(RenderViewContextMenuOrderTest, EditableTextMenu_WithSelectionOrder) {
   expected.push_back(IDC_CONTENT_CONTEXT_SELECTALL);
   expected.push_back(IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE);
   expected.push_back(kSeparatorId);
+  expected.push_back(IDC_CONTENT_CONTEXT_GLIC);
   expected.push_back(IDC_CONTENT_CONTEXT_SEARCHWEBFOR);
   expected.push_back(IDC_PRINT);
 #if !BUILDFLAG(IS_CHROMEOS)
@@ -4221,7 +4378,31 @@ TEST_F(RenderViewContextMenuSimplifiedOrderTest, PageMenu_Order) {
       GetMenuItemsAndSeparators(menu->menu_model()),
       testing::ElementsAre(
           IDC_BACK, IDC_FORWARD, IDC_RELOAD, kSeparatorId, IDC_SAVE_PAGE,
-          IDC_PRINT, kSeparatorId, IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
+          IDC_PRINT, kSeparatorId, IDC_CONTENT_CONTEXT_GLIC, kSeparatorId,
+          IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE, IDC_ROUTE_MEDIA,
+          IDC_CONTENT_CONTEXT_GENERATE_QR_CODE, IDC_CONTENT_CONTEXT_TRANSLATE,
+          kSeparatorId, IDC_VIEW_SOURCE, IDC_CONTENT_CONTEXT_INSPECTELEMENT));
+}
+
+TEST_F(RenderViewContextMenuSimplifiedOrderTest,
+       PageMenu_GlicSearchAboveSaveAndPrintOrder) {
+  base::test::ScopedFeatureList features;
+  features.InitWithFeaturesAndParameters(
+      {{features::kMenuSimplification,
+        {{features::kMenuSimplificationGlicSearchAboveSaveAndPrint.name,
+          "true"}}}},
+      {});
+
+  content::ContextMenuParams params = CreateParams(0);
+  params.page_url = GURL("https://www.example.com/");
+  std::unique_ptr<TestRenderViewContextMenu> menu = CreateAndInitMenu(params);
+
+  EXPECT_THAT(
+      GetMenuItemsAndSeparators(menu->menu_model()),
+      testing::ElementsAre(
+          IDC_BACK, IDC_FORWARD, IDC_RELOAD, kSeparatorId,
+          IDC_CONTENT_CONTEXT_GLIC, kSeparatorId, IDC_SAVE_PAGE, IDC_PRINT,
+          kSeparatorId, IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
           IDC_ROUTE_MEDIA, IDC_CONTENT_CONTEXT_GENERATE_QR_CODE,
           IDC_CONTENT_CONTEXT_TRANSLATE, kSeparatorId, IDC_VIEW_SOURCE,
           IDC_CONTENT_CONTEXT_INSPECTELEMENT));
@@ -4236,11 +4417,11 @@ TEST_F(RenderViewContextMenuSimplifiedOrderTest, SubframeMenu_Order) {
       GetMenuItemsAndSeparators(menu->menu_model()),
       testing::ElementsAre(
           IDC_BACK, IDC_FORWARD, IDC_RELOAD, kSeparatorId, IDC_SAVE_PAGE,
-          IDC_PRINT, kSeparatorId, IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
-          IDC_ROUTE_MEDIA, IDC_CONTENT_CONTEXT_GENERATE_QR_CODE,
-          IDC_CONTENT_CONTEXT_TRANSLATE, kSeparatorId, IDC_VIEW_SOURCE,
-          IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE, IDC_CONTENT_CONTEXT_RELOADFRAME,
-          IDC_CONTENT_CONTEXT_INSPECTELEMENT));
+          IDC_PRINT, kSeparatorId, IDC_CONTENT_CONTEXT_GLIC, kSeparatorId,
+          IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE, IDC_ROUTE_MEDIA,
+          IDC_CONTENT_CONTEXT_GENERATE_QR_CODE, IDC_CONTENT_CONTEXT_TRANSLATE,
+          kSeparatorId, IDC_VIEW_SOURCE, IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE,
+          IDC_CONTENT_CONTEXT_RELOADFRAME, IDC_CONTENT_CONTEXT_INSPECTELEMENT));
 }
 
 TEST_F(RenderViewContextMenuSimplifiedOrderTest, LinkMenu_Order) {
@@ -4306,7 +4487,8 @@ TEST_F(RenderViewContextMenuSimplifiedOrderTest,
   EXPECT_THAT(GetMenuItemsAndSeparators(menu->menu_model()),
               testing::ElementsAre(
                   IDC_CONTENT_CONTEXT_COPY, IDC_CONTENT_CONTEXT_COPYLINKTOTEXT,
-                  IDC_PRINT, kSeparatorId, IDC_CONTENT_CONTEXT_SEARCHWEBFOR,
+                  IDC_PRINT, kSeparatorId, IDC_CONTENT_CONTEXT_GLIC,
+                  IDC_CONTENT_CONTEXT_SEARCHWEBFOR, kSeparatorId,
                   IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
 #if !BUILDFLAG(IS_CHROMEOS)
                   IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
@@ -4324,7 +4506,8 @@ TEST_F(RenderViewContextMenuSimplifiedOrderTest,
   EXPECT_THAT(GetMenuItemsAndSeparators(menu->menu_model()),
               testing::ElementsAre(
                   IDC_CONTENT_CONTEXT_COPY, IDC_CONTENT_CONTEXT_COPYLINKTOTEXT,
-                  IDC_PRINT, kSeparatorId, IDC_CONTENT_CONTEXT_GOTOURL,
+                  IDC_PRINT, kSeparatorId, IDC_CONTENT_CONTEXT_GLIC,
+                  IDC_CONTENT_CONTEXT_GOTOURL, kSeparatorId,
                   IDC_CONTENT_CONTEXT_OPEN_IN_READING_MODE,
 #if !BUILDFLAG(IS_CHROMEOS)
                   IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
@@ -4341,19 +4524,21 @@ TEST_F(RenderViewContextMenuSimplifiedOrderTest, LinkAndSelectionMenu_Order) {
 
   EXPECT_THAT(
       GetMenuItemsAndSeparators(menu->menu_model()),
-      testing::ElementsAre(
-          IDC_CONTENT_CONTEXT_OPENLINKNEWTAB,
-          IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW,
-          IDC_CONTENT_CONTEXT_OPENLINKSPLITVIEW,
-          IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD, kSeparatorId,
-          IDC_CONTENT_CONTEXT_SAVELINKAS, IDC_CONTENT_CONTEXT_COPYLINKLOCATION,
-          IDC_CONTENT_CONTEXT_ADD_LINK_TO_READING_LIST, kSeparatorId,
-          IDC_CONTENT_CONTEXT_COPY, IDC_CONTENT_CONTEXT_COPYLINKTOTEXT,
-          IDC_CONTENT_CONTEXT_SEARCHWEBFOR, IDC_PRINT,
+      testing::ElementsAre(IDC_CONTENT_CONTEXT_OPENLINKNEWTAB,
+                           IDC_CONTENT_CONTEXT_OPENLINKNEWWINDOW,
+                           IDC_CONTENT_CONTEXT_OPENLINKSPLITVIEW,
+                           IDC_CONTENT_CONTEXT_OPENLINKOFFTHERECORD,
+                           kSeparatorId, IDC_CONTENT_CONTEXT_SAVELINKAS,
+                           IDC_CONTENT_CONTEXT_COPYLINKLOCATION,
+                           IDC_CONTENT_CONTEXT_ADD_LINK_TO_READING_LIST,
+                           kSeparatorId, IDC_CONTENT_CONTEXT_COPY,
+                           IDC_CONTENT_CONTEXT_COPYLINKTOTEXT, IDC_PRINT,
 #if !BUILDFLAG(IS_CHROMEOS)
-          IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
+                           IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE,
 #endif
-          kSeparatorId, IDC_CONTENT_CONTEXT_INSPECTELEMENT));
+                           kSeparatorId, IDC_CONTENT_CONTEXT_GLIC,
+                           IDC_CONTENT_CONTEXT_SEARCHWEBFOR, kSeparatorId,
+                           IDC_CONTENT_CONTEXT_INSPECTELEMENT));
 }
 
 TEST_F(RenderViewContextMenuSimplifiedOrderTest,
@@ -4420,7 +4605,9 @@ TEST_F(RenderViewContextMenuSimplifiedOrderTest,
 #endif
   expected.push_back(IDC_CONTENT_CONTEXT_SELECTALL);
   expected.push_back(kSeparatorId);
+  expected.push_back(IDC_CONTENT_CONTEXT_GLIC);
   expected.push_back(IDC_CONTENT_CONTEXT_SEARCHWEBFOR);
+  expected.push_back(kSeparatorId);
   expected.push_back(IDC_PRINT);
 #if !BUILDFLAG(IS_CHROMEOS)
   expected.push_back(IDC_CONTENT_CONTEXT_PARTIAL_TRANSLATE);
@@ -4529,6 +4716,8 @@ TEST_F(RenderViewContextMenuSimplifiedOrderTest,
   expected.push_back(IDC_CONTENT_PASTE_FROM_CLIPBOARD);
 #endif
   expected.push_back(IDC_CONTENT_CONTEXT_SELECTALL);
+  expected.push_back(kSeparatorId);
+  expected.push_back(IDC_CONTENT_CONTEXT_GLIC);
   expected.push_back(kSeparatorId);
   expected.push_back(IDC_PRINT);
 #if !BUILDFLAG(IS_CHROMEOS)

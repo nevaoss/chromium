@@ -5,12 +5,16 @@
 #ifndef COMPONENTS_VARIATIONS_VARIATIONS_SEED_STORE_H_
 #define COMPONENTS_VARIATIONS_VARIATIONS_SEED_STORE_H_
 
+#include <stdint.h>
+
 #include <memory>
 #include <optional>
 #include <string>
 
 #include "base/component_export.h"
+#include "base/containers/span.h"
 #include "base/functional/callback.h"
+#include "base/functional/callback_helpers.h"
 #include "base/gtest_prod_util.h"
 #include "base/memory/raw_ptr.h"
 #include "base/metrics/field_trial.h"
@@ -42,7 +46,8 @@ struct COMPONENT_EXPORT(VARIATIONS) ValidatedSeed {
 
   // Serialized VariationsSeed.
   std::string seed_data;
-  // A cryptographic signature on the seed_data.
+  // A cryptographic signature on the seed_data (either legacy base64 ECDSA
+  // signature or "<key_id>:<base64_hybrid_signature>").
   std::string base64_seed_signature;
   // The seed data parsed as a proto.
   VariationsSeed parsed;
@@ -81,6 +86,10 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
   // |use_first_run_prefs|, if true (default), facilitates modifying Java
   // SharedPreferences ("first run prefs") on Android. If false,
   // SharedPreferences are not accessed.
+  // |on_initial_seed_consumed|, if not null, is run once |initial_seed| has
+  // been durably stored or discarded (immediately if |initial_seed| is null),
+  // so that the embedder can clear the storage the seed was staged in. If it is
+  // set and a seed is already stored, |initial_seed| is not imported again.
   VariationsSeedStore(PrefService* local_state,
                       std::unique_ptr<SeedResponse> initial_seed,
                       bool signature_verification_enabled_on_load,
@@ -89,7 +98,8 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
                       version_info::Channel channel,
                       const base::FilePath& seed_file_dir,
                       const EntropyProviders* entropy_providers = nullptr,
-                      bool use_first_run_prefs = true);
+                      bool use_first_run_prefs = true,
+                      base::OnceClosure on_initial_seed_consumed = {});
 
   VariationsSeedStore(const VariationsSeedStore&) = delete;
   VariationsSeedStore& operator=(const VariationsSeedStore&) = delete;
@@ -212,7 +222,7 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
   // (A) The server-provided timestamp of when the seed to be used was fetched.
   // (B) The Chrome binary's build time.
   // (C) A client-provided timestamp stored in prefs during the FRE on some
-  //     platforms (in ChromeFeatureListCreator::SetupInitialPrefs()).
+  //     platforms (in first_run::ExtractVariationsSeedFromInitialPrefs()).
   //
   // These are prioritized as follows:
   // (1) The server-provided timestamp (A) is returned when it is available and
@@ -280,6 +290,17 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
       const std::string& seed_bytes,
       const std::string& base64_seed_signature);
 
+  // Overrides a pinned hybrid public key (Key IDs 1, 2, or 3) until the
+  // returned runner is destroyed, allowing tests to generate real ML-DSA-44 +
+  // ECDSA P-256 keys and signatures without modifying the pinned production
+  // keys. Not thread-safe with concurrent verification; install before
+  // spawning background seed processing tasks.
+  [[nodiscard]] static base::ScopedClosureRunner
+  OverridePinnedHybridKeyForTesting(
+      uint32_t key_id,
+      base::span<const uint8_t> mldsa44_public_key,
+      base::span<const uint8_t> ecdsa_p256_public_key);
+
   // Given a serialized VariationsSeed, compress it and base-64 encode it.
   // Fails if gzip encoding fails.
   static std::optional<std::string> SeedBytesToCompressedBase64Seed(
@@ -303,6 +324,14 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
   // persisted to disk. This will cause next reads to potentially have to read
   // from disk.
   void AllowToPurgeSeedsDataFromMemory();
+
+  // Purges the latest seed data and signature from Local State prefs. This may
+  // be called after startup field trial setup by platforms (such as Android
+  // WebView) that store the seed prefs in an in-memory pref store and never
+  // persist or re-read the seed from Local State after startup. Calling
+  // LoadSeed() or LoadSeedSync() after this is not allowed unless a new seed is
+  // stored.
+  void PurgeSeedFromLocalStatePrefs();
 
   // Commits any pending writes to disk immediately.
   void CommitPendingWrite();
@@ -370,9 +399,6 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
       SeedReaderWriter::ReadSeedDataResult /*safe_seed_result*/,
       SeedReaderWriter::ReadSeedDataResult /*latest_seed_result*/)>;
 
-  // Class for reading both latest and safe seeds in parallel.
-  class TwoSeedReader;
-
   // Clears all prefs related to variations seed storage for the specified seed
   // type.
   void ClearPrefs(SeedType seed_type);
@@ -382,7 +408,9 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
   // In Chrome's case, it's important to set the first run seed as soon as
   // possible, because some clients query the seed store prefs directly rather
   // than accessing them via the seed store API: https://crbug.com/829527
-  void ImportInitialSeed(std::unique_ptr<SeedResponse> initial_seed);
+  // See the constructor comment for |on_seed_consumed|, which may be null.
+  void ImportInitialSeed(std::unique_ptr<SeedResponse> initial_seed,
+                         base::OnceClosure on_seed_consumed);
 
   // Reads the variations seed data from SeedReaderWriter into |seed_data|, and
   // returns the result of the load. If a pointer for the signature is provided,
@@ -405,13 +433,21 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
                     SeedType seed_type,
                     bool require_synchronous);
 
+  // Returns the source seed type, resolving asynchronous Latest aliases.
+  SeedType ResolveSourceSeedType(SeedType seed_type,
+                                 bool require_synchronous) const;
+
   // Callback for VariationsSeedStore::ReadSeedData(). If the read was
   // successful, it will call the |done_callback| with the result of the read
   // and the seed data. If the read was unsuccessful, it will clear the prefs
   // associated with the seed and call the |done_callback| with empty seed data.
+  // `source_seed_type` identifies the reader used for an asynchronous read. If
+  // a latest alias changed, resolves its current source before using the
+  // result.
   void CheckReadSeedDataResultAndRunCallback(
       SeedReaderWriter::ReadSeedDataCallback done_callback,
       SeedType seed_type,
+      SeedType source_seed_type,
       bool require_synchronous,
       SeedReaderWriter::ReadSeedDataResult read_result);
 
@@ -430,7 +466,9 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
       SeedProcessingResult result);
 
   // Stores the validated seed and calls `done_callback` with the result of the
-  // store and the validated seed.
+  // store and the validated seed. A non-success `safe_seed_read_result`
+  // disables the optional alias optimization; no Safe read is required to store
+  // the seed.
   void StoreValidatedSeed(
       base::OnceCallback<void(bool, VariationsSeed)> done_callback,
       ValidatedSeed seed,
@@ -438,16 +476,21 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
       std::string geo_level1,
       base::Time seed_date,
       bool require_synchronous,
-      SeedReaderWriter::ReadSeedDataResult read_result);
+      SeedReaderWriter::ReadSeedDataResult safe_seed_read_result);
 
   // Called after the safe seed has been stored. It records the result of the
   // store and calls `done_callback`.
   void OnValidatedSafeSeedStored(base::OnceCallback<void(bool)> done_callback,
                                  StoreSeedResult store_result);
 
-  // Reads both the safe and latest seeds. The callback is called with the
-  // results of each read in that order.
+  // Reads the safe seed, then the latest seed. The callback receives the
+  // results in that order.
   void ReadBothSeedsData(ReadBothSeedsCallback done_callback);
+
+  // Binds the safe read result into the callback and starts reading latest.
+  void OnSafeSeedRead(
+      ReadBothSeedsCallback done_callback,
+      SeedReaderWriter::ReadSeedDataResult safe_seed_read_result);
 
   // Updates the safe seed with validated data.
   void StoreValidatedSafeSeed(
@@ -468,10 +511,13 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
   // a seed on startup.
   [[nodiscard]] static SeedProcessingResult ProcessSeedData(
       bool signature_verification_enabled,
+      bool legacy_key_distrusted,
       SeedData seed_data);
 
   // Validates that |seed_bytes| parses and matches |base64_seed_signature|.
   // Signature checking may be disabled via |signature_verification_enabled|.
+  // When |legacy_key_distrusted| is true, seeds signed only with the legacy
+  // ECDSA P-256 key are rejected.
   // |seed_type| indicates the source of the seed for logging purposes.
   // |result| must be non-null, and will be populated on success.
   // Returns success or some error value.
@@ -480,6 +526,7 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
       const std::string& base64_seed_signature,
       SeedType seed_type,
       bool signature_verification_enabled,
+      bool legacy_key_distrusted,
       ValidatedSeed* result);
 
   // Applies a delta-compressed |patch| to |existing_data|, producing the result
@@ -524,6 +571,10 @@ class COMPONENT_EXPORT(VARIATIONS) VariationsSeedStore {
 
   // Handles reads and writes to seed files.
   std::unique_ptr<SeedReaderWriter> seed_reader_writer_;
+
+  // Whether PurgeSeedFromLocalStatePrefs() has been called without a subsequent
+  // StoreSeedData() call.
+  bool seed_purged_from_local_state_ = false;
 
   // Note: This should remain the last member so it'll be destroyed and
   // invalidate its weak pointers before any other members are destroyed.

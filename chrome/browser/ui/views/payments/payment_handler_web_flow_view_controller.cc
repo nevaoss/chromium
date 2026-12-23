@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <memory>
+#include <optional>
 #include <utility>
 
 #include "base/check_op.h"
@@ -44,6 +45,7 @@
 #include "chrome/grit/generated_resources.h"
 #include "components/omnibox/browser/location_bar_model_impl.h"
 #include "components/payments/content/payment_handler_navigation_throttle.h"
+#include "components/payments/content/payment_request_state.h"
 #include "components/payments/content/ssl_validity_checker.h"
 #include "components/payments/core/features.h"
 #include "components/payments/core/native_error_strings.h"
@@ -71,12 +73,15 @@
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-shared.h"
 #include "third_party/blink/public/mojom/mediastream/media_stream.mojom.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
+#include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
 #include "ui/gfx/animation/animation.h"
 #include "ui/gfx/color_palette.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/views/accessibility/view_accessibility.h"
 #include "ui/views/background.h"
@@ -89,6 +94,7 @@
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_observer.h"
+#include "ui/views/view_utils.h"
 #include "url/origin.h"
 #include "url/url_constants.h"
 
@@ -312,7 +318,11 @@ void PaymentHandlerWebFlowViewController::FillContentView(
           payments::features::kPaymentHandlerDialogUseInitiatorInUrlLoad)) {
     content::NavigationController::LoadURLParams params(target_);
     params.initiator_origin =
-        url::Origin::Create(parent_tab_web_contents->GetLastCommittedURL());
+        base::FeatureList::IsEnabled(
+            payments::features::kPaymentHandlerDialogUseFrameOriginAsInitiator)
+            ? state()->GetFrameSecurityOrigin()
+            : url::Origin::Create(
+                  parent_tab_web_contents->GetLastCommittedURL());
     web_view->GetWebContents()->GetController().LoadURLWithParams(params);
   } else {
     web_view->LoadInitialURL(target_);
@@ -723,7 +733,7 @@ void PaymentHandlerWebFlowViewController::SetHeaderColorsAndOriginLabelText() {
   }
 
   SetHeaderColors(header_view(), origin_label_.get(), progress_bar_.get(),
-                  close_button_.get(), theme_color);
+                  close_button_.get(), location_icon_view(), theme_color);
 
   if (permission_dashboard_view() && header_view() &&
       header_view()->GetWidget()) {
@@ -757,19 +767,21 @@ PaymentHandlerWebFlowViewController::GetActiveWebContents() const {
 
 SkColor PaymentHandlerWebFlowViewController::
     GetIconLabelBubbleSurroundingForegroundColor() const {
-  // TODO(crbug.com/549701781): The payment dialog header supports custom HTML
-  // head theme colors, while this icon view currently ignores them in favor of
-  // default Chrome theme colors.
-  return header_view()->GetColorProvider()->GetColor(kColorOmniboxText);
+  if (std::optional<SkColor> bg = GetLocationIconThemeBackgroundColor()) {
+    return GetContrastingHeaderIconColor(*bg);
+  }
+  ui::ColorId color_id = kColorOmniboxText;
+  if (views::IsViewClass<PaymentHandlerLocationIconView>(
+          location_icon_view_tracker_.view())) {
+    color_id = ui::kColorPrimaryForeground;
+  }
+  return header_view()->GetColorProvider()->GetColor(color_id);
 }
 
 SkColor PaymentHandlerWebFlowViewController::GetIconLabelBubbleBackgroundColor()
     const {
-  // TODO(crbug.com/549701781): The payment dialog header supports custom HTML
-  // head theme colors, while this icon view currently ignores them in favor of
-  // default Chrome theme colors.
-  return header_view()->GetColorProvider()->GetColor(
-      ui::kColorDialogBackground);
+  return GetLocationIconThemeBackgroundColor().value_or(
+      header_view()->GetColorProvider()->GetColor(ui::kColorDialogBackground));
 }
 
 content::WebContents* PaymentHandlerWebFlowViewController::GetWebContents() {
@@ -782,11 +794,33 @@ bool PaymentHandlerWebFlowViewController::IsEditingOrEmpty() const {
 
 SkColor PaymentHandlerWebFlowViewController::GetSecurityChipColor(
     security_state::SecurityLevel security_level) const {
-  ui::ColorId id = kColorOmniboxText;
-  if (security_level == security_state::DANGEROUS) {
-    id = kColorOmniboxSecurityChipDangerous;
+  if (std::optional<SkColor> bg = GetLocationIconThemeBackgroundColor()) {
+    return security_level == security_state::DANGEROUS
+               ? color_utils::PickGoogleColor(
+                     gfx::kGoogleRed600, *bg,
+                     color_utils::kMinimumVisibleContrastRatio)
+               : GetContrastingHeaderIconColor(*bg);
   }
-  return header_view()->GetColorProvider()->GetColor(id);
+  ui::ColorId color_id = kColorOmniboxText;
+  if (security_level == security_state::DANGEROUS) {
+    color_id = kColorOmniboxSecurityChipDangerous;
+  } else if (views::IsViewClass<PaymentHandlerLocationIconView>(
+                 location_icon_view_tracker_.view())) {
+    color_id = ui::kColorPrimaryForeground;
+  }
+  return header_view()->GetColorProvider()->GetColor(color_id);
+}
+
+std::optional<SkColor>
+PaymentHandlerWebFlowViewController::GetLocationIconThemeBackgroundColor()
+    const {
+  const auto* icon_view = views::AsViewClass<PaymentHandlerLocationIconView>(
+      location_icon_view_tracker_.view());
+  if (!icon_view || !icon_view->GetWidget() ||
+      !icon_view->theme_color().has_value()) {
+    return std::nullopt;
+  }
+  return GetEffectiveHeaderBackgroundColor(icon_view, icon_view->theme_color());
 }
 
 LocationIconView* PaymentHandlerWebFlowViewController::location_icon_view() {

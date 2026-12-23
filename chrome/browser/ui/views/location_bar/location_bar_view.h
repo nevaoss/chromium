@@ -60,6 +60,7 @@ class OmniboxContextMenu;
 enum class OmniboxPart;
 class OmniboxPopupAimPresenter;
 class OmniboxPopupFileSelector;
+class OmniboxPopupPresenterBase;
 class OmniboxPopupUI;
 class OmniboxPopupView;
 class OmniboxViewViews;
@@ -264,6 +265,7 @@ class LocationBarView
   OmniboxPopupFileSelector* GetOmniboxPopupFileSelector() const override;
   OmniboxPopupAimPresenter* GetOmniboxPopupAimPresenter() const override;
   void OnPopupFirstVisuallyNonEmptyPaint() override;
+  void OnPopupWebUIContentsReleased() override;
   views::View* GetLocationBarFocusRestoreView() override;
   bool is_full_webui_omnibox() const override;
 
@@ -312,12 +314,18 @@ class LocationBarView
       security_state::SecurityLevel security_level) const override;
   ui::ImageModel GetLocationIcon(
       LocationIconView::Delegate::IconFetchedCallback on_icon_fetched) override;
-  std::vector<raw_ptr<ContentSettingImageView, VectorExperimental>>&
+  std::vector<raw_ptr<ContentSettingImageView>>&
   GetContentSettingViewsForTest() {
     return content_setting_views_;
   }
 
   SkColor GetBackgroundColorForTesting() const { return background_color_; }
+
+  // Returns the presenter that shows the omnibox popup's WebUI in a widget, or
+  // null if the popup isn't shown by one (e.g. a native popup, or the WebUI
+  // omnibox hosted in the location bar).
+  // TODO(crbug.com/585197660): Remove; tests should use the popup host.
+  OmniboxPopupPresenterBase* GetOmniboxPopupPresenterForTesting();
 
   OmniboxPopupUI* GetOmniboxPopupUI();
 
@@ -333,8 +341,7 @@ class LocationBarView
                            PrefChangesAddContextButtonVisibility);
   FRIEND_TEST_ALL_PREFIXES(FullWebUIOmniboxInteractiveTest,
                            NativeFocusHandoffKeepsDraftAndSelection);
-  using ContentSettingViews =
-      std::vector<raw_ptr<ContentSettingImageView, VectorExperimental>>;
+  using ContentSettingViews = std::vector<raw_ptr<ContentSettingImageView>>;
 
   void SetRunOmniboxContextMenuForTesting(
       base::RepeatingCallback<void(OmniboxContextMenu*, gfx::Point)> callback) {
@@ -392,6 +399,16 @@ class LocationBarView
   // to process input and display suggestions.
   void OnFullWebUiOmniboxReady();
 
+  // Blurs the Full WebUI omnibox when a tab drag starts in this window and
+  // refocuses it when the drag ends, as `TabDragController` does for the Views
+  // omnibox.
+  void OnTabDraggingStatusChanged(bool is_dragging);
+
+  // Refocuses the Full WebUI omnibox after a tab drag if `web_contents`, whose
+  // omnibox was focused when the drag started, is active in this window again.
+  void RestoreFocusAfterTabDrag(
+      base::WeakPtr<content::WebContents> web_contents);
+
   // Forwards focus to the WebUI omnibox. Like `OmniboxViewViews::SetFocus()`,
   // this selects all when `select_all` is true or the omnibox didn't already
   // have focus.
@@ -430,6 +447,7 @@ class LocationBarView
   LocationBarTesting* GetLocationBarForTesting() override;
   void OnChanged() override;
   void AnnounceAlert(const std::u16string& announcement) override;
+  bool CanAnnounceAlert() const override;
 
   // LocationBarTesting:
   bool TestContentSettingImagePressed(size_t index) override;
@@ -560,6 +578,12 @@ class LocationBarView
 
   // The view holding the regular results popup.
   std::unique_ptr<OmniboxPopupView> omnibox_popup_view_;
+  // Non-owning pointer to the presenter owned by `omnibox_popup_view_`, if any.
+  // Declared after `omnibox_popup_view_` so it is destroyed first in reverse
+  // member order.
+  // TODO(crbug.com/585197660): Remove with
+  // GetOmniboxPopupPresenterForTesting().
+  raw_ptr<OmniboxPopupPresenterBase> omnibox_popup_presenter_ = nullptr;
   // The presenter controlling the showing of the AI mode popup. Null until the
   // profile is eligible for it.
   std::unique_ptr<OmniboxPopupAimPresenter> omnibox_popup_aim_presenter_;
@@ -637,6 +661,10 @@ class LocationBarView
 
   SkColor background_color_ = gfx::kPlaceholderColor;
 
+  // This view's bounds in its widget's coordinates when observers were last
+  // notified of a bounds change. See `OnVisibleBoundsChanged()`.
+  gfx::Rect bounds_in_widget_;
+
   // The focus manager associated with this view. The focus manager is expected
   // to outlive this view.
   raw_ptr<views::FocusManager> focus_manager_ = nullptr;
@@ -667,6 +695,13 @@ class LocationBarView
   bool is_toolbar_visible_ = true;
 
   void OnMiddleClickPaste(base::TimeTicks event_timestamp, std::u16string text);
+
+  // The active tab when a tab drag started in this window, if the Full WebUI
+  // omnibox was focused then.  Only populated when `FullWebUIOmnibox` is
+  // enabled.
+  base::WeakPtr<content::WebContents> tab_drag_focused_web_contents_;
+
+  base::CallbackListSubscription tab_dragging_status_subscription_;
 
   base::WeakPtrFactory<LocationBarView> weak_factory_{this};
 };

@@ -574,11 +574,16 @@ bool WindowOcclusionTracker::VisibleWindowCanOccludeOtherWindows(
                                          : layer->background_color();
     combined_opacity *= color.fA;
   }
-  return (!window->GetTransparent() && WindowHasContent(window) &&
-          combined_opacity == 1.0f &&
-          // For simplicity, a shaped window is not considered opaque.
-          !WindowOrParentHasShape(window)) ||
-         WindowHasOpaqueRegionsForOcclusion(window);
+  return ((!window->GetTransparent() && WindowHasContent(window) &&
+           combined_opacity == 1.0f) ||
+          WindowHasOpaqueRegionsForOcclusion(window)) &&
+         // A shaped window or a descendant of a shaped window is masked by the
+         // alpha shape filter, so neither its bounds nor its explicit opaque
+         // regions are guaranteed to be opaque.
+         // TODO(crbug.com/586931032): Merge alpha shape handling with
+         // `opaque_regions_for_occlusion` logic so shaped windows can still
+         // occlude within their opaque shaped region.
+         !WindowOrParentHasShape(window);
 }
 
 bool WindowOcclusionTracker::WindowHasContent(const Window* window) const {
@@ -885,8 +890,9 @@ void WindowOcclusionTracker::AddObserverToWindowAndDescendants(Window* window) {
     CHECK(window_observations_.IsObservingSource(window),
           base::NotFatalUntil::M163);
   } else {
-    CHECK(!window_observations_.IsObservingSource(window),
-          base::NotFatalUntil::M163);
+    // TODO(crbug.com/586507442): CHECK-exclusion: Convert to a CHECK once we
+    // are confident it won't be triggered.
+    DCHECK(!window_observations_.IsObservingSource(window));
     window_observations_.AddObservation(window);
   }
   for (Window* child_window : window->children())

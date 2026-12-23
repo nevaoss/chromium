@@ -4,9 +4,11 @@
 
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_ui_state_manager.h"
 
+#import "base/check.h"
 #import "base/notreached.h"
 #import "base/time/time.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_session_delegate.h"
+#import "ios/chrome/browser/intelligence/bwg/utils/gemini_constants.h"
 #import "ios/chrome/browser/intelligence/features/features.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 
@@ -62,7 +64,8 @@ GeminiContainerUIState::WorklogDisplayMode() const {
     return std::nullopt;
   }
   // The minimized detent only shows the header, the medium detent shows the
-  // compact worklog and the large detent shows the full timeline.
+  // compact worklog and the large detent shows the header above the
+  // conversation.
   switch (detent) {
     case AssistantContainerDetent::kMinimized:
       return ActuationWorklogDisplayModeMinimized;
@@ -92,6 +95,25 @@ GeminiContainerUIState::WorklogDisplayMode() const {
 @implementation GeminiContainerUIStateManager {
   // Start time of the thinking state.
   base::TimeTicks _thinkingStartTime;
+  // Whether the personalization notice is currently shown, suppressing
+  // zero-state suggestion chips until dismissed.
+  BOOL _personalizationNoticeVisible;
+  // Entry points such as `AppSwitcherAISummarization` and `AtMemorySearch`
+  // require suppressing zero-state suggestion chips on invocation while
+  // restoring them once the user starts a new chat. Cached here until
+  // `handleNewChat`, a new invocation, or `reset` so intermediate refetches
+  // (e.g. when a loading page's context becomes eligible, when the
+  // personalization notice is dismissed, or on tab/attachment changes) keep
+  // chips suppressed, while tapping New Chat can clear suppression without
+  // mutating the session's initial entry point.
+  BOOL _entryPointSuppressesSuggestionChips;
+}
+
++ (BOOL)shouldSuppressSuggestionChipsForEntryPoint:
+    (gemini::EntryPoint)entryPoint {
+  return entryPoint == gemini::EntryPoint::AtMemorySearch ||
+         (entryPoint == gemini::EntryPoint::AppSwitcherAISummarization &&
+          IsAppSwitcherAISummarizationEnabled());
 }
 
 - (instancetype)init {
@@ -99,8 +121,13 @@ GeminiContainerUIState::WorklogDisplayMode() const {
   if (self) {
     _viewMode = GeminiViewMode::kUnknown;
     _processingStatus = GeminiClientMode::kUnknown;
+    _lastProcessingStatusUpdateViewMode = GeminiViewMode::kUnknown;
   }
   return self;
+}
+
+- (BOOL)zeroStateSuggestionChipsSuppressed {
+  return _personalizationNoticeVisible || _entryPointSuppressesSuggestionChips;
 }
 
 - (void)setupInitialUIStateWithConversation:(BOOL)hasConversation {
@@ -117,6 +144,16 @@ GeminiContainerUIState::WorklogDisplayMode() const {
     _processingStatus = GeminiClientMode::kDormant;
     [self resetToZeroStateWithDetent:AssistantContainerDetent::kMedium];
   }
+}
+
+- (void)setupInitialUIStateForAutoSubmit {
+  CHECK(IsIOSGeminiBottomSheetMigrationEnabled());
+
+  _viewMode = GeminiViewMode::kFloaty;
+  // Preemptively applies the minimized `kThinking` UI state so the container
+  // does not flash zero-state, padding, or the grabber before the SDK reports
+  // `kThinking`.
+  [self updateUIState:GeminiContainerUIState::Minimized(/*has_grabber=*/NO)];
 }
 
 - (void)handleActuationStateChanged:(BOOL)actuating {
@@ -174,11 +211,15 @@ GeminiContainerUIState::WorklogDisplayMode() const {
 
 - (void)transitionToProcessingStatus:(GeminiClientMode)processingStatus
                                error:(NSError*)error {
-  if (_processingStatus == processingStatus) {
+  // Only deduplicate when the view mode hasn't changed since the last status
+  // update so mode-switch status updates are still processed.
+  if (_processingStatus == processingStatus &&
+      _lastProcessingStatusUpdateViewMode == _viewMode) {
     return;
   }
 
   _processingStatus = processingStatus;
+  _lastProcessingStatusUpdateViewMode = _viewMode;
 
   // Keep track of `_processingStatus` for all cases, but skip the remaining
   // state updates that are specific to the container UI.
@@ -206,6 +247,7 @@ GeminiContainerUIState::WorklogDisplayMode() const {
 }
 
 - (void)handleNewChat {
+  _entryPointSuppressesSuggestionChips = NO;
   [self resetToZeroStateWithDetent:_currentUIState.detent];
 }
 
@@ -217,6 +259,16 @@ GeminiContainerUIState::WorklogDisplayMode() const {
 
   _thinkingStartTime = base::TimeTicks();
   [self updateUIState:[self defaultFloatyUIState]];
+}
+
+- (void)handlePersonalizationNoticeVisibilityChanged:(BOOL)visible {
+  _personalizationNoticeVisible = visible;
+}
+
+- (void)updateSuggestionChipsSuppressionForEntryPoint:
+    (gemini::EntryPoint)entryPoint {
+  _entryPointSuppressesSuggestionChips = [GeminiContainerUIStateManager
+      shouldSuppressSuggestionChipsForEntryPoint:entryPoint];
 }
 
 - (void)didFinishLoadingConversationWithID:(NSString*)conversationID
@@ -237,7 +289,7 @@ GeminiContainerUIState::WorklogDisplayMode() const {
 - (BOOL)shouldBeDismissed {
   return !_currentUIState.actuating && _viewMode == GeminiViewMode::kFloaty &&
          _currentUIState.detent == AssistantContainerDetent::kMinimized &&
-         !_hasConversation && IsChromeNextIaEnabled();
+         _currentUIState.zeroStateVisible && IsChromeNextIaEnabled();
 }
 
 - (BOOL)isInGeminiLiveMode {
@@ -249,6 +301,9 @@ GeminiContainerUIState::WorklogDisplayMode() const {
   _hasConversation = NO;
   _viewMode = GeminiViewMode::kUnknown;
   _processingStatus = GeminiClientMode::kUnknown;
+  _lastProcessingStatusUpdateViewMode = GeminiViewMode::kUnknown;
+  _personalizationNoticeVisible = NO;
+  _entryPointSuppressesSuggestionChips = NO;
   _currentUIState = {};
 }
 

@@ -32,6 +32,7 @@
 #include "content/browser/renderer_host/input/synthetic_gesture_target_base.h"
 #include "content/browser/renderer_host/render_frame_host_impl.h"
 #include "content/browser/renderer_host/render_process_host_impl.h"
+#include "content/browser/renderer_host/render_view_host_impl.h"
 #include "content/browser/renderer_host/render_widget_host_delegate.h"
 #include "content/browser/renderer_host/render_widget_host_impl.h"
 #include "content/browser/renderer_host/render_widget_host_owner_delegate.h"
@@ -145,6 +146,22 @@ void RenderWidgetHostViewBase::SelectionBoundsChanged(
 
 RenderWidgetHostViewBase* RenderWidgetHostViewBase::GetRootView() {
   return this;
+}
+
+bool RenderWidgetHostViewBase::EvictIfInBackForwardCache(uint64_t reason) {
+  if (!host_) {
+    return false;
+  }
+  if (host_->owner_delegate()) {
+    return host_->owner_delegate()->EvictIfInBackForwardCache(reason);
+  }
+  if (auto creator_id = host_->GetPopupCreatorFrameId()) {
+    if (RenderFrameHostImpl* creator_rfh =
+            RenderFrameHostImpl::FromID(*creator_id)) {
+      return creator_rfh->render_view_host()->EvictIfInBackForwardCache(reason);
+    }
+  }
+  return false;
 }
 
 void RenderWidgetHostViewBase::SelectionChanged(const std::u16string& text,
@@ -544,11 +561,6 @@ bool RenderWidgetHostViewBase::ShouldInitiateStylusWriting() {
   return false;
 }
 
-std::optional<gfx::Vector2dF>
-RenderWidgetHostViewBase::GetStylusHandwritingPixelsPerInch() {
-  return std::nullopt;
-}
-
 bool RenderWidgetHostViewBase::RequestRepaintOnNewSurface() {
   return false;
 }
@@ -883,6 +895,13 @@ gfx::PointF RenderWidgetHostViewBase::TransformPointToRootCoordSpaceF(
 gfx::PointF RenderWidgetHostViewBase::TransformRootPointToViewCoordSpace(
     const gfx::PointF& point) {
   return RenderWidgetHostViewInput::TransformRootPointToViewCoordSpace(point);
+}
+
+std::optional<gfx::PointF>
+RenderWidgetHostViewBase::TryTransformRootPointToViewCoordSpace(
+    const gfx::PointF& point) {
+  return RenderWidgetHostViewInput::TryTransformRootPointToViewCoordSpace(
+      point);
 }
 
 bool RenderWidgetHostViewBase::IsRenderWidgetHostViewChildFrame() const {

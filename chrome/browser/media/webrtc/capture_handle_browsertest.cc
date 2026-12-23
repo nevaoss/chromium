@@ -318,7 +318,7 @@ class CaptureHandleBrowserTest : public WebRtcTestBase {
   };
 
   // Checked for no unconsumed events.
-  std::vector<raw_ptr<WebContents, VectorExperimental>> event_sinks_;
+  std::vector<raw_ptr<WebContents, DanglingUntriaged>> event_sinks_;
 
   // Three servers to create three origins (different ports). One server for the
   // captured page, one for the top-level capturer and one for the embedded
@@ -818,6 +818,12 @@ IN_PROC_BROWSER_TEST_F(CaptureHandleBrowserTestPrerender,
 
   // The capture handle set by the captured tab is observable by the capturer.
   EXPECT_EQ(capturing_tab.ReadCaptureHandle(), captured_tab.capture_handle);
+
+  // Ensure the captured tab is active before prerendering so the test does not
+  // depend on MediaStreamFocusDelegate::SetFocus() winning an OS window-focus
+  // race against parallel browser_tests.
+  captured_tab.browser->GetTabStripModel()->ActivateTabAt(
+      captured_tab.tab_strip_index);
 
   // Pre-render a document in the captured tab.
   const auto host_id = prerender_helper_->AddPrerender(

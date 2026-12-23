@@ -4,18 +4,21 @@
 
 import '//resources/cr_elements/cr_icon_button/cr_icon_button.js';
 
+import {createAutocompleteMatch} from '//resources/cr_components/search/autocomplete_match_utils.js';
+import {formattedStringToHtml} from '//resources/cr_components/search/formatted_string.js';
+import {assertNotReachedCase} from '//resources/js/assert.js';
 import {getUrlForCss, resolveSchemeRelativeUrl} from '//resources/js/icon.js';
 import {loadTimeData} from '//resources/js/load_time_data.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import type {AutocompleteMatch, PageHandlerRemote as SearchboxPageHandlerRemote} from '//resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
-import {SecondaryTextPlacement, SuggestStyle} from '//resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
+import {ActionIconType, BadgeType, SecondaryTextPlacement, SuggestStyle} from '//resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
 import {ToolMode} from '//resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
 
 import {computeImageUrl} from './common.js';
 import {getCss} from './composebox_match.css.js';
 import {getHtml} from './composebox_match.html.js';
-import {ComposeboxProxyImpl, createAutocompleteMatch} from './composebox_proxy.js';
+import {ComposeboxProxyImpl} from './composebox_proxy.js';
 
 export interface ComposeboxMatchElement {
   $: {
@@ -71,6 +74,13 @@ export class ComposeboxMatchElement extends CrLitElement {
       },
 
       removeButtonTitle_: {type: String},
+
+      /** Rendered primary text based on autocomplete provided styling. */
+      primaryTextHtml_: {type: String},
+
+      /** Rendered secondary text based on autocomplete provided styling. */
+      secondaryTextHtml_: {type: String},
+
       richImageSuggestionsEnabled: {type: Boolean},
       suggestStyle: {
         type: String,
@@ -109,6 +119,10 @@ export class ComposeboxMatchElement extends CrLitElement {
   private searchboxHandler_: SearchboxPageHandlerRemote;
   protected accessor removeButtonTitle_: string =
       loadTimeData.getString('removeSuggestion');
+  protected accessor primaryTextHtml_: TrustedHTML =
+      window.trustedTypes!.emptyHTML;
+  protected accessor secondaryTextHtml_: TrustedHTML =
+      window.trustedTypes!.emptyHTML;
 
   get isRichImage(): boolean {
     return this.suggestStyle === 'rich-image';
@@ -146,8 +160,12 @@ export class ComposeboxMatchElement extends CrLitElement {
             'rich-image' :
             'default';
       case SuggestStyle.kDefault:
-      default:
+      case SuggestStyle.kUnspecified:
+      case SuggestStyle.kEnriched:
+      case SuggestStyle.kAnnotated:
         return 'default';
+      default:
+        assertNotReachedCase(this.match.suggestTemplate.style);
     }
   }
 
@@ -181,10 +199,48 @@ export class ComposeboxMatchElement extends CrLitElement {
       this.baseLayout = this.computeBaseLayout_();
       this.secondaryTextPlacement = this.computeSecondaryTextPlacement_();
     }
+    if (changedProperties.has('match')) {
+      this.primaryTextHtml_ =
+          formattedStringToHtml(this.match.suggestTemplate.primaryText);
+      const secondaryText = this.match.suggestTemplate.secondaryText;
+      this.secondaryTextHtml_ = secondaryText ?
+          formattedStringToHtml(secondaryText) :
+          window.trustedTypes!.emptyHTML;
+    }
   }
 
   protected iconPath_(): string {
     return this.match.iconPath || '';
+  }
+
+  // Returns the class that styles the badge on the type icon, or an empty
+  // string if there is no badge to show.
+  protected getBadgeClass_(): string {
+    switch (this.match.suggestTemplate.typeIconBadge) {
+      case BadgeType.kDot:
+        return 'dot';
+      case BadgeType.kBadgeTypeUnspecified:
+      case null:
+        return '';
+      default:
+        assertNotReachedCase(this.match.suggestTemplate.typeIconBadge);
+    }
+  }
+
+  // Returns the class that styles the action icon on the right side of the
+  // match, or an empty string if there is none or desktop has no design for it.
+  protected getActionIconClass_(): string {
+    switch (this.match.suggestTemplate.actionIcon) {
+      case ActionIconType.kBlueDot:
+        return 'blue-dot';
+      case ActionIconType.kActionIconTypeUnspecified:
+      case ActionIconType.kQueryBuilding:
+      case ActionIconType.kNavigationArrow:
+      case null:
+        return '';
+      default:
+        assertNotReachedCase(this.match.suggestTemplate.actionIcon);
+    }
   }
 
   protected imageStyle_(): string {

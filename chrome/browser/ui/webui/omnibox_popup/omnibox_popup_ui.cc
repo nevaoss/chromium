@@ -5,11 +5,11 @@
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_ui.h"
 
 #include <atomic>
-#include <optional>
 #include <string_view>
 
-#include "base/json/json_writer.h"
 #include "base/strings/strcat.h"
+#include "build/branding_buildflags.h"
+#include "build/buildflag.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/contextual_search/contextual_search_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
@@ -26,6 +26,7 @@
 #include "chrome/browser/ui/omnibox/omnibox_view.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+#include "chrome/browser/ui/webui/cr_components/searchbox/contextual_searchbox_handler.h"
 #include "chrome/browser/ui/webui/cr_components/searchbox/plural_string_provider.h"
 #include "chrome/browser/ui/webui/favicon_source.h"
 #include "chrome/browser/ui/webui/metrics_reporter/metrics_reporter_service.h"
@@ -39,7 +40,6 @@
 #include "chrome/browser/ui/webui/searchbox/webui_omnibox_handler.h"
 #include "chrome/browser/ui/webui/theme_colors_source_manager.h"
 #include "chrome/browser/ui/webui/theme_colors_source_manager_factory.h"
-#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_profile.h"
 #include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/browser/ui/webui/webui_toolbar/webui_toolbar_layout_css_helper.h"
@@ -49,6 +49,7 @@
 #include "chrome/grit/omnibox_popup_resources_map.h"
 #include "components/contextual_search/contextual_search_metrics_recorder.h"
 #include "components/contextual_search/contextual_search_service.h"
+#include "components/contextual_search/input_state_model.h"
 #include "components/favicon_base/favicon_url_parser.h"
 #include "components/feature_engagement/public/feature_constants.h"
 #include "components/lens/lens_features.h"
@@ -56,6 +57,7 @@
 #include "components/omnibox/common/composebox_features.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/search_engines/ai_mode_button_service.h"
+#include "components/strings/grit/components_strings.h"
 #include "components/user_education/webui/help_bubble_handler.h"
 #include "content/public/browser/web_ui_data_source.h"
 #include "net/base/url_util.h"
@@ -143,14 +145,22 @@ OmniboxPopupUI::OmniboxPopupUI(content::WebUI* web_ui)
   source->AddLocalizedStrings(
       SearchboxHandler::GetProfileIndependentWebUIDataSourceDict(
           {.enable_voice_search = false, .enable_lens_search = false}));
-  // The values that depend on the profile. If the data source is shared by the
-  // windows of all profiles, WebUIRenderFrameCreated() passes them to each
-  // frame instead.
-  if (!webui::IsWebUIDataSourceShared(web_ui)) {
-    source->AddLocalizedStrings(GetProfileLoadTimeData(profile_));
-  }
+  AddProfileLoadTimeData(source, GetProfileLoadTimeData(profile_));
+
+  // Default search engine placeholders, see
+  // `omnibox_popup::mojom::PlaceholderType`. `$1` is the search engine name.
+  source->AddLocalizedString("omniboxSearchOrTypeUrlPlaceholder",
+                             IDS_OMNIBOX_PLACEHOLDER_TEXT);
+  source->AddLocalizedString("omniboxAskOrTypeUrlPlaceholder",
+                             IDS_WEBUI_OMNIBOX_PLACEHOLDER_TEXT);
+  // The Views omnibox's accessible name and placeholder.
+  source->AddLocalizedString("omniboxAccessibleName", IDS_ACCNAME_LOCATION);
+  source->AddLocalizedString("omniboxAccessiblePlaceholder",
+                             IDS_ACC_OMNIBOX_AUTOCOMPLETE_PLACEHOLDER);
 
   source->AddBoolean("isTopChromeSearchbox", true);
+  source->AddBoolean("isGoogleChromeBranded",
+                     BUILDFLAG(GOOGLE_CHROME_BRANDING));
   FullWebUIOmniboxLayoutHelper::PopulateLoadTimeData(source);
   source->AddBoolean("omniboxAimPopupEnabled",
                      omnibox::IsAimPopupFeatureEnabled());
@@ -176,6 +186,8 @@ OmniboxPopupUI::OmniboxPopupUI(content::WebUI* web_ui)
                      omnibox::ShouldDrawAimShadowInWebUI());
   source->AddBoolean("omniboxFullWebUIShadowEnabled",
                      omnibox::ShouldDrawFullPopupShadowInWebUI());
+  source->AddBoolean("useUnbounded",
+                     omnibox::ShouldHostUnboundedOmniboxInLocationBar());
   source->AddBoolean("searchboxMultiline",
                      omnibox::internal::IsWebUIOmniboxFullPopupEnabled() &&
                          omnibox::kWebUIOmniboxFullPopupMultiline.Get());
@@ -203,8 +215,6 @@ OmniboxPopupUI::OmniboxPopupUI(content::WebUI* web_ui)
   source->AddBoolean(
       "caretAnimationEnabled",
       base::FeatureList::IsEnabled(omnibox::kOmniboxAnimatedCaret));
-  source->AddBoolean("composeboxContextMenuEnableMultiTabSelection",
-                     omnibox::kContextMenuEnableMultiTabSelection.Get());
   source->AddBoolean("composeboxShowContextMenu",
                      omnibox::kShowContextMenu.Get());
   // TODO (crbug.com/509939902) - Clean up composeboxShowContextMenuDescription
@@ -362,18 +372,6 @@ base::DictValue OmniboxPopupUI::GetProfileLoadTimeData(Profile* profile) {
            omnibox::kAskGCurrentTabChip.Get() &&
                omnibox::AreContextualTasksEligible(profile));
   return dict;
-}
-
-void OmniboxPopupUI::WebUIRenderFrameCreated(
-    content::RenderFrameHost* render_frame_host) {
-  // If the data source isn't shared, the constructor added these values to it.
-  if (!webui::IsWebUIDataSourceShared(web_ui())) {
-    return;
-  }
-  if (std::optional<std::string> json =
-          base::WriteJson(GetProfileLoadTimeData(profile_))) {
-    render_frame_host->SetWebUIProperty("profileLoadTimeData", *json);
-  }
 }
 
 // The popup's chrome://theme/colors.css and layout_constants_v0.css are
@@ -563,6 +561,32 @@ void OmniboxPopupUI::OnLensIconShown(ui::TrackedElement* element) {
     user_education->MaybeShowFeaturePromo(
         feature_engagement::kIPHOmniboxAskGLensIconFeature);
   }
+}
+
+void OmniboxPopupUI::EnterAimMode() {
+  if (auto* input_state_model = GetComposeboxInputStateModel()) {
+    input_state_model->EnterAimMode();
+  }
+}
+
+contextual_search::InputStateModel*
+OmniboxPopupUI::GetComposeboxInputStateModel() {
+  if (composebox_handler_) {
+    return composebox_handler_->input_state_model();
+  }
+  auto* session_handle = GetOrCreateContextualSessionHandle();
+  if (!session_handle) {
+    return nullptr;
+  }
+  auto* input_state_model =
+      ContextualSearchboxHandler::GetOrCreateInputStateModelForSession(
+          web_ui()->GetWebContents(), *session_handle)
+          .get();
+  if (input_state_model &&
+      omnibox::IsDynamicAimFulfillmentEnabledForOmnibox()) {
+    input_state_model->EnableDynamicAimFulfillment();
+  }
+  return input_state_model;
 }
 
 ContextualSearchboxHandler* OmniboxPopupUI::GetContextualSearchboxHandler() {

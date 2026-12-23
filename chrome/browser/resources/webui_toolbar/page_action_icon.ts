@@ -3,10 +3,11 @@
 // found in the LICENSE file.
 
 import '/shared/icon_from_table.js';
+import './icons.js';
 import '//resources/cr_elements/cr_icon/cr_icon.js';
 import './toolbar_chip_button.js';
 
-import {assert} from '//resources/js/assert.js';
+import {assert, assertNotReachedCase} from '//resources/js/assert.js';
 import {skColorToRgba} from '//resources/js/color_utils.js';
 import {TrackedElementManager} from '//resources/js/tracked_element/tracked_element_manager.js';
 import {ensureTransitionEndEvent} from '//resources/js/util.js';
@@ -53,6 +54,7 @@ const initialState: PageActionState = {
   animationStyle: PageActionAnimationStyle.kStandard,
   trailingIcon: null,
   showTrailingIcon: false,
+  isAnchoredMessageVisible: false,
 };
 
 const PageActionIconElementBase =
@@ -84,6 +86,8 @@ export class PageActionIconElement extends PageActionIconElementBase {
       glowUpEnabled: {type: Boolean},
 
       activeIconAnimation_: {type: String, state: true},
+
+      buttonTabIndex: {type: Number},
     };
   }
 
@@ -92,6 +96,7 @@ export class PageActionIconElement extends PageActionIconElementBase {
   }
 
   accessor forceFocusRing: boolean = false;
+  accessor buttonTabIndex: number = 0;
 
   protected accessor chipStyleOverride_: string|null = null;
 
@@ -228,6 +233,8 @@ export class PageActionIconElement extends PageActionIconElementBase {
       this.toggleAttribute(
           'show-trailing-icon',
           this.hasTrailingIcon_() && this.state.showTrailingIcon);
+      this.toggleAttribute(
+          'anchored-message-visible', this.state.isAnchoredMessageVisible);
       const oldState = changedProperties.get('state');
       const isTabSwitch =
           !oldState || this.state.tabSwitchToken !== oldState.tabSwitchToken;
@@ -248,6 +255,16 @@ export class PageActionIconElement extends PageActionIconElementBase {
         }
       }
     }
+  }
+
+  protected effectiveTabIndex_(): number {
+    // The AIM button is always tab-focusable, regardless of global
+    // keyboard navigation setting.
+    if (this.state.pageActionId === PageActionId.kActionAiMode) {
+      return 0;
+    }
+
+    return this.buttonTabIndex;
   }
 
   protected isIconAnimating_(): boolean {
@@ -365,8 +382,17 @@ export class PageActionIconElement extends PageActionIconElementBase {
         return PageActionTrigger.kKeyboard;
       case MenuSourceType.kMouse:
         return PageActionTrigger.kMouse;
-      default:
+      case MenuSourceType.kNone:
+      case MenuSourceType.kTouchEditMenu:
+      case MenuSourceType.kLongPress:
+      case MenuSourceType.kLongTap:
+      case MenuSourceType.kTouchHandle:
+      case MenuSourceType.kStylus:
+      case MenuSourceType.kAdjustSelection:
+      case MenuSourceType.kAdjustSelectionReset:
         throw new Error('Unknown sourceType ' + sourceType);
+      default:
+        assertNotReachedCase(sourceType);
     }
   }
 

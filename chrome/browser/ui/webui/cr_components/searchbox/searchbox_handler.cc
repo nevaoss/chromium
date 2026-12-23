@@ -286,12 +286,8 @@ std::string GetBase64UrlVariations(Profile* profile) {
   std::string variations_decoded;
   base::Base64Decode(variations_base64, &variations_decoded);
 
-  std::string variations_base64url;
-  base::Base64UrlEncode(variations_decoded,
-                        base::Base64UrlEncodePolicy::OMIT_PADDING,
-                        &variations_base64url);
-
-  return variations_base64url;
+  return base::Base64UrlEncode(variations_decoded,
+                               base::Base64UrlEncodePolicy::OMIT_PADDING);
 }
 
 BASE_FEATURE(kDropMismatchedSelections, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -432,6 +428,7 @@ base::DictValue SearchboxHandler::GetProfileIndependentWebUIDataSourceDict(
       {"addImage", IDS_NTP_COMPOSE_ADD_IMAGE},
       {"addDriveFile", IDS_NTP_COMPOSE_ADD_DRIVE},
       {"addTab", IDS_NTP_COMPOSEBOX_TAB_PICKER_ADD_TABS_TITLE},
+      {"tabsHeader", IDS_OMNIBOX_NAVATTACH_TABS},
       {"shareTabs", IDS_COMPOSE_ADD_TABS},
       {"recentTabsSuffix", IDS_NTP_COMPOSEBOX_RECENT_TAB_SUFFIX},
       {"sharingTabsWithGoogle", IDS_COMPOSE_SHARING_TABS_WITH_GOOGLE},
@@ -440,6 +437,9 @@ base::DictValue SearchboxHandler::GetProfileIndependentWebUIDataSourceDict(
        IDS_STS_MEGAPLUS_AUTOMATICALLY_ADD_TABS_HEADER},
       {"stsMegaplusManuallyAddTabsHeader",
        IDS_STS_MEGAPLUS_MANUALLY_ADD_TABS_HEADER},
+      {"stsMegaplusCheckedA11yLabel", IDS_STS_MEGAPLUS_CHECKED_A11Y_LABEL},
+      {"stsMegaplusTurnOffSharingHint", IDS_STS_MEGAPLUS_TURN_OFF_SHARING_HINT},
+      {"stsMegaplusTurnOnSharingHint", IDS_STS_MEGAPLUS_TURN_ON_SHARING_HINT},
       {"dismissButton", IDS_NTP_DISMISS},
       {"searchboxComposeButtonText", IDS_NTP_COMPOSE_ENTRYPOINT},
       {"searchboxComposeButtonTitle", IDS_NTP_COMPOSE_ENTRYPOINT_A11Y_LABEL},
@@ -580,6 +580,12 @@ base::DictValue SearchboxHandler::GetProfileIndependentWebUIDataSourceDict(
   dict.Set(
       "composeboxUnselectMatchOnTabExit",
       base::FeatureList::IsEnabled(omnibox::kComposeboxUnselectMatchOnTabExit));
+  dict.Set("composeboxImageMaxSize",
+           base::FeatureList::IsEnabled(omnibox::kComposeboxImageFileSizeLimit)
+               ? omnibox::kComposeboxImageMaxSizeBytes.Get()
+               : 0);
+  dict.Set("composeboxLimitAllImages",
+           omnibox::kComposeboxLimitAllImages.Get());
 
   return dict;
 }
@@ -744,10 +750,6 @@ std::string SearchboxHandler::VectorIconToResourceName(
   } else if (icon.name == (features::IsRoundedIconsEnabled()
                                ? omnibox::kConversionPathIcon.name
                                : omnibox::kJourneysChromeRefreshOldIcon.name)) {
-    resource_name = kJourneysIconResourceName;
-  } else if (icon.name == (features::IsRoundedIconsEnabled()
-                               ? omnibox::kConversionPathIcon.name
-                               : omnibox::kJourneysOldIcon.name)) {
     resource_name = kJourneysIconResourceName;
   } else if (icon.name == (features::IsRoundedIconsEnabled()
                                ? omnibox::kNotesSparkIcon.name
@@ -1766,8 +1768,10 @@ OmniboxPopupSelection ConvertSelection(
     case searchbox::mojom::SelectionLineState::kFocusedButtonContextEntrypoint:
     case searchbox::mojom::SelectionLineState::kFocusedButtonVoiceSearch:
     case searchbox::mojom::SelectionLineState::kFocusedButtonLensSearch:
-    case searchbox::mojom::SelectionLineState::kFocusedButtonContextualChip: {
-      // Handled directly by webui omnibox popup.
+    case searchbox::mojom::SelectionLineState::kFocusedButtonContextualChip:
+    case searchbox::mojom::SelectionLineState::kFocusedButtonProfile: {
+      // Buttons that only WebUI handles. Renderers don't send these; see
+      // `selectionIsNativelySupported()`.
       NOTREACHED();
     }
     case searchbox::mojom::SelectionLineState::kCtrlEnter: {
@@ -1801,6 +1805,21 @@ void SearchboxHandler::SetPopupSelection(
 }
 
 void SearchboxHandler::OpenPopupSelection(
+    uint32_t result_sequence_id,
+    searchbox::mojom::OmniboxPopupSelectionPtr selection,
+    searchbox::mojom::ActionModifiersPtr modifiers) {
+  // All current call paths are keyboard events (Enter on a keyword chip); mouse
+  // clicks use `OpenAutocompleteMatch()`, `ExecuteAction()`, or
+  // `ActivateKeyword()`.
+  OpenPopupSelectionWithDisposition(
+      result_sequence_id, std::move(selection),
+      ComputeWindowOpenDisposition(/*mouse_button=*/0, modifiers->alt_key,
+                                   modifiers->ctrl_key, modifiers->meta_key,
+                                   modifiers->shift_key,
+                                   /*via_keyboard=*/true));
+}
+
+void SearchboxHandler::OpenPopupSelectionWithDisposition(
     uint32_t result_sequence_id,
     searchbox::mojom::OmniboxPopupSelectionPtr selection,
     ui::mojom::WindowOpenDisposition disposition) {
@@ -1837,7 +1856,10 @@ void SearchboxHandler::OpenPopupSelection(
       return;
     }
 
-    edit_model()->OpenSelection(popup_selection);
+    // All current call paths are keyboard events (Ctrl+Enter, Enter in the
+    // Omnibox view, or `OpenPopupSelection()` above).
+    edit_model()->OpenSelection(popup_selection, base::TimeTicks::Now(),
+                                disposition, /*via_keyboard=*/true);
     return;
   }
 

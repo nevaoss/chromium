@@ -62,6 +62,10 @@ permission-dashboard {
   margin-inline-end: 8px;
 }
 
+:host([is-side-panel-rearchitecture-enabled]) permission-dashboard {
+  margin-inline-end: 12px;
+}
+
 permission-dashboard[hidden] {
   display: none;
 }
@@ -199,6 +203,10 @@ cr-icon-button[hidden] {
 
 #overflowMenuButton.active {
   background-color: var(--cr-active-background-color);
+}
+
+#dogfoodFeedbackButton {
+  --cr-icon-image: url(//resources/cr_components/searchbox/icons/dogfood.svg);
 }
 
 .profile-indicator {

@@ -14,8 +14,11 @@
 #include "base/strings/string_number_conversions.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/metrics/user_action_tester.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/task_environment.h"
+#include "base/test/test_future.h"
+#include "build/build_config.h"
 #include "chrome/browser/contextual_search/contextual_search_web_contents_helper.h"
 #include "chrome/browser/contextual_tasks/active_task_context_provider.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_cookie_synchronizer.h"
@@ -24,6 +27,7 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_permission_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_tab_restore_data.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_test_utils.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
@@ -53,6 +57,7 @@
 #include "components/contextual_tasks/public/features.h"
 #include "components/contextual_tasks/public/host_override.h"
 #include "components/contextual_tasks/public/mock_contextual_tasks_service.h"
+#include "components/contextual_tasks/public/prefs.h"
 #include "components/lens/contextual_input.h"
 #include "components/lens/proto/server/lens_overlay_response.pb.h"
 #include "components/omnibox/browser/mock_aim_eligibility_service.h"
@@ -69,6 +74,8 @@
 #include "components/variations/scoped_variations_ids_provider.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
+#include "content/public/browser/storage_partition.h"
+#include "content/public/browser/visibility.h"
 #include "content/public/test/browser_task_environment.h"
 #include "content/public/test/navigation_simulator.h"
 #include "content/public/test/scoped_web_ui_controller_factory_registration.h"
@@ -76,11 +83,17 @@
 #include "content/public/test/web_contents_tester.h"
 #include "extensions/buildflags/buildflags.h"
 #include "google_apis/gaia/gaia_auth_util.h"
+#include "google_apis/gaia/gaia_constants.h"
 #include "google_apis/gaia/gaia_id.h"
+#include "google_apis/gaia/gaia_urls.h"
 #include "google_apis/gaia/google_service_auth_error.h"
 #include "net/base/url_util.h"
+#include "net/cookies/canonical_cookie.h"
+#include "net/cookies/cookie_change_dispatcher.h"
+#include "net/cookies/cookie_options.h"
 #include "net/http/http_response_headers.h"
 #include "services/network/public/cpp/shared_url_loader_factory.h"
+#include "services/network/public/mojom/cookie_manager.mojom.h"
 #include "services/network/test/test_url_loader_factory.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -94,9 +107,14 @@
 #endif
 
 #if !BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/contextual_tasks/contextual_tasks_location_bar.h"
 #include "chrome/browser/contextual_tasks/mock_contextual_tasks_page.h"
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
+#include "chrome/browser/ui/views/permissions/chip/chip_controller.h"
+#include "chrome/browser/ui/views/permissions/chip/webui_permission_chip.h"
+#include "chrome/browser/ui/views/permissions/chip/webui_permission_dashboard.h"
+#include "components/browser_apis/ui_controllers/toolbar/toolbar_ui_api_data_model.mojom.h"
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 #include "chrome/browser/contextual_tasks/contextual_tasks_extension_handler.h"
 #endif
@@ -179,6 +197,10 @@ class MockContextualTasksUiService : public ContextualTasksUiService {
               (const base::Uuid& task_id),
               (override));
   MOCK_METHOD(bool,
+              IsTaskWaitingForUrl,
+              (const base::Uuid& task_id),
+              (override));
+  MOCK_METHOD(bool,
               HandleNavigation,
               (content::OpenURLParams url_params,
                content::WebContents* source_contents,
@@ -207,8 +229,14 @@ class MockActiveTaskContextProvider : public ActiveTaskContextProvider {
               SetContextualTasksPanelController,
               (ContextualTasksPanelController*),
               (override));
-  MOCK_METHOD(void, AddLocalTabUnderline, (tabs::TabHandle), (override));
-  MOCK_METHOD(void, RemoveLocalTabUnderline, (tabs::TabHandle), (override));
+  MOCK_METHOD(void,
+              AddLocalTabUnderline,
+              (tabs::TabHandle, content::WebContents*),
+              (override));
+  MOCK_METHOD(void,
+              RemoveLocalTabUnderline,
+              (tabs::TabHandle, content::WebContents*),
+              (override));
   MOCK_METHOD(void, ClearAllLocalTabUnderlines, (), (override));
 };
 
@@ -248,6 +276,7 @@ class CountingTabContextualizationController
 class ContextualTasksSidePanelCoordinatorTest : public testing::Test {
  public:
   void SetUp() override {
+    SKIP_IF_CONTEXTUAL_TASKS_UNSUPPORTED();
     TestingProfile::Builder builder;
     builder.AddTestingFactory(
         ChromeSigninClientFactory::GetInstance(),
@@ -332,6 +361,8 @@ class ContextualTasksSidePanelCoordinatorTest : public testing::Test {
 
     ON_CALL(*browser_window_, GetUnownedUserDataHost())
         .WillByDefault(ReturnRef(unowned_user_data_host_));
+    ON_CALL(Const(*browser_window_), GetUnownedUserDataHost())
+        .WillByDefault(ReturnRef(unowned_user_data_host_));
 
     tab_list_ = std::make_unique<NiceMock<MockTabListInterface>>();
     tab_list_registration_ =
@@ -371,6 +402,9 @@ class ContextualTasksSidePanelCoordinatorTest : public testing::Test {
   }
 
   void TearDown() override {
+    if (IsSkipped()) {
+      return;
+    }
     mock_controller_ = nullptr;
     mock_panel_host_ = nullptr;
 
@@ -623,6 +657,50 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
                      omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
 }
 
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       ShowDoesNotCountSessionsBeforeAnyTooltipAcknowledged) {
+  PrefService* prefs = profile_->GetPrefs();
+  ASSERT_EQ(prefs->GetInteger(kContextualTasksSessionCountPostOnboarding), -1);
+
+  coordinator_->Show(false,
+                     omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
+
+  EXPECT_EQ(prefs->GetInteger(kContextualTasksSessionCountPostOnboarding), -1);
+}
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       ShowCountsSessionsAfterAskGoogleTooltipAcknowledged) {
+  PrefService* prefs = profile_->GetPrefs();
+  ASSERT_EQ(prefs->GetInteger(kContextualTasksSessionCountPostOnboarding), -1);
+  prefs->SetInteger(kContextualTasksAskGTooltipDismissedCount, 1);
+
+  coordinator_->Show(false,
+                     omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
+  EXPECT_EQ(prefs->GetInteger(kContextualTasksSessionCountPostOnboarding), 1);
+
+  // Two sessions after the acknowledgement reach the default
+  // `ContextualTasksPinPromoSessionDelay`.
+  coordinator_->Show(false,
+                     omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
+  EXPECT_EQ(prefs->GetInteger(kContextualTasksSessionCountPostOnboarding), 2);
+  EXPECT_GE(prefs->GetInteger(kContextualTasksSessionCountPostOnboarding),
+            GetContextualTasksNumSessionsBeforeRequestPinPromo());
+}
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       ShowDoesNotResetSessionCountWhenAskGoogleTooltipAcknowledged) {
+  PrefService* prefs = profile_->GetPrefs();
+  prefs->SetInteger(kContextualTasksSessionCountPostOnboarding, 3);
+  prefs->SetInteger(kContextualTasksAskGTooltipDismissedCount, 1);
+
+  coordinator_->Show(false,
+                     omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
+
+  EXPECT_EQ(prefs->GetInteger(kContextualTasksSessionCountPostOnboarding), 4);
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
 TEST_F(ContextualTasksSidePanelCoordinatorTest, GetActiveEntrySource) {
   ContextualTask task(base::Uuid::GenerateRandomV4());
   ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
@@ -795,8 +873,11 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
   tabs::TabInterface* active_tab = tab_list_->GetActiveTab();
   SessionID active_tab_id =
       sessions::SessionTabHelper::IdForTab(active_tab->GetContents());
+  ContextualTask active_task(active_task_id);
+  active_task.AddThread(
+      Thread(ThreadType::kAiMode, "thread_123", "Title", 1000));
   EXPECT_CALL(*mock_controller_, GetContextualTaskForTab(active_tab_id))
-      .WillRepeatedly(Return(ContextualTask(active_task_id)));
+      .WillRepeatedly(Return(active_task));
   EXPECT_CALL(*mock_controller_, GetTabsAssociatedWithTask(active_task_id))
       .WillRepeatedly(Return(std::vector<SessionID>{active_tab_id}));
 
@@ -930,7 +1011,7 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest, OpenInZeroStateCreatesNewTask) {
 }
 
 TEST_F(ContextualTasksSidePanelCoordinatorTest,
-       CloseZeroStateTaskPreservesTabWhenEphemeralBranded) {
+       CloseZeroStateTaskDisassociatesTabWhenEphemeralBranded) {
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndEnableFeatureWithParameters(
       kContextualTasksEphemeralBrandedEntryPoint,
@@ -950,9 +1031,46 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
   EXPECT_CALL(
       *mock_controller_,
       DisassociateTabFromTask(zero_state_task.GetTaskId(), active_tab_id))
+      .Times(1);
+
+  coordinator_->Close();
+}
+
+TEST_F(
+    ContextualTasksSidePanelCoordinatorTest,
+    CloseZeroStateTaskWithUnsubmittedInputPreservesTabWhenEphemeralBranded) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeatureWithParameters(
+      kContextualTasksEphemeralBrandedEntryPoint,
+      {{"ContextualTasksEntryPoint", "toolbar-ephemeral-branded"}});
+
+  ContextualTask zero_state_task(base::Uuid::GenerateRandomV4());
+  CreateCachedWebContentsWithUrlForTesting(
+      zero_state_task.GetTaskId(), /*is_open=*/true,
+      GURL("https://www.google.com/search?udm=50"));
+  content::WebContents* zero_state_wc =
+      GetWebContentsForTaskForTesting(zero_state_task.GetTaskId());
+  mock_panel_host_->SetWebContents(zero_state_wc);
+  ContextualTasksWebContentsUserData::GetOrCreateForWebContents(zero_state_wc)
+      ->set_has_unsubmitted_query(true);
+
+  tabs::TabInterface* active_tab = tab_list_->GetActiveTab();
+  SessionID active_tab_id =
+      sessions::SessionTabHelper::IdForTab(active_tab->GetContents());
+
+  EXPECT_CALL(*mock_controller_, GetContextualTaskForTab(active_tab_id))
+      .WillRepeatedly(Return(zero_state_task));
+  EXPECT_CALL(*mock_controller_,
+              GetTabsAssociatedWithTask(zero_state_task.GetTaskId()))
+      .WillRepeatedly(Return(std::vector<SessionID>{active_tab_id}));
+
+  EXPECT_CALL(
+      *mock_controller_,
+      DisassociateTabFromTask(zero_state_task.GetTaskId(), active_tab_id))
       .Times(0);
 
   coordinator_->Close();
+  EXPECT_EQ(1u, GetNumberOfActiveTasksForTesting(zero_state_task.GetTaskId()));
 }
 
 TEST_F(ContextualTasksSidePanelCoordinatorTest,
@@ -1082,6 +1200,7 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
       {});
 
   ContextualTask task(base::Uuid::GenerateRandomV4());
+  task.AddThread(Thread(ThreadType::kAiMode, "thread_123", "Title", 1000));
   tabs::TabInterface* tab_a = tab_list_->GetActiveTab();
   tabs::TabInterface* tab_b = CreateMockTab();
   ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
@@ -1128,6 +1247,7 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
   base::HistogramTester histogram_tester;
 
   ContextualTask task(base::Uuid::GenerateRandomV4());
+  task.AddThread(Thread(ThreadType::kAiMode, "thread_123", "Title", 1000));
   tabs::TabInterface* tab_a = tab_list_->GetActiveTab();
   tabs::TabInterface* tab_b = CreateMockTab();
   ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
@@ -1480,6 +1600,7 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
       {});
 
   ContextualTask task(base::Uuid::GenerateRandomV4());
+  task.AddThread(Thread(ThreadType::kAiMode, "thread_123", "Title", 1000));
   tabs::TabInterface* tab_a = tab_list_->GetActiveTab();
   tabs::TabInterface* tab_b = CreateMockTab();
   ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
@@ -1770,6 +1891,7 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
                            /*should_pin=*/true);
 
   ContextualTask task(base::Uuid::GenerateRandomV4());
+  task.AddThread(Thread(ThreadType::kAiMode, "thread_123", "Title", 1000));
   tabs::TabInterface* active_tab = tab_list_->GetActiveTab();
   SessionID active_tab_id =
       sessions::SessionTabHelper::IdForTab(active_tab->GetContents());
@@ -1784,6 +1906,93 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
       .Times(0);
 
   coordinator_->Close();
+}
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       CloseZeroStateTaskDisassociatesTabWhenToolbarButtonPinned) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeaturesAndParameters(
+      {{kContextualTasksEphemeralBrandedEntryPoint,
+        {{"ContextualTasksEntryPoint", "no-entry-point"}}},
+       {kEnableContextualTasksPinButtonInToolbar, {}},
+       {kContextualTasksPinningV2, {}}},
+      {});
+
+  auto* model = PinnedToolbarActionsModel::Get(profile_.get());
+  ASSERT_TRUE(model);
+  model->UpdatePinnedState(kActionSidePanelShowContextualTasks,
+                           /*should_pin=*/true);
+
+  ContextualTask zero_state_task(base::Uuid::GenerateRandomV4());
+  CreateCachedWebContentsWithUrlForTesting(
+      zero_state_task.GetTaskId(), /*is_open=*/true,
+      GURL("https://www.google.com/search?udm=50"));
+  content::WebContents* zero_state_wc =
+      GetWebContentsForTaskForTesting(zero_state_task.GetTaskId());
+  mock_panel_host_->SetWebContents(zero_state_wc);
+
+  tabs::TabInterface* active_tab = tab_list_->GetActiveTab();
+  SessionID active_tab_id =
+      sessions::SessionTabHelper::IdForTab(active_tab->GetContents());
+
+  EXPECT_CALL(*mock_controller_, GetContextualTaskForTab(active_tab_id))
+      .WillRepeatedly(Return(zero_state_task));
+  EXPECT_CALL(*mock_controller_,
+              GetTabsAssociatedWithTask(zero_state_task.GetTaskId()))
+      .WillRepeatedly(Return(std::vector<SessionID>{active_tab_id}));
+
+  EXPECT_CALL(
+      *mock_controller_,
+      DisassociateTabFromTask(zero_state_task.GetTaskId(), active_tab_id))
+      .Times(1);
+
+  coordinator_->Close();
+  EXPECT_EQ(0u, GetNumberOfActiveTasksForTesting(zero_state_task.GetTaskId()));
+}
+
+TEST_F(
+    ContextualTasksSidePanelCoordinatorTest,
+    CloseZeroStateTaskWithUnsubmittedInputPreservesTabWhenToolbarButtonPinned) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeaturesAndParameters(
+      {{kContextualTasksEphemeralBrandedEntryPoint,
+        {{"ContextualTasksEntryPoint", "no-entry-point"}}},
+       {kEnableContextualTasksPinButtonInToolbar, {}},
+       {kContextualTasksPinningV2, {}}},
+      {});
+
+  auto* model = PinnedToolbarActionsModel::Get(profile_.get());
+  ASSERT_TRUE(model);
+  model->UpdatePinnedState(kActionSidePanelShowContextualTasks,
+                           /*should_pin=*/true);
+
+  ContextualTask zero_state_task(base::Uuid::GenerateRandomV4());
+  CreateCachedWebContentsWithUrlForTesting(
+      zero_state_task.GetTaskId(), /*is_open=*/true,
+      GURL("https://www.google.com/search?udm=50"));
+  content::WebContents* zero_state_wc =
+      GetWebContentsForTaskForTesting(zero_state_task.GetTaskId());
+  mock_panel_host_->SetWebContents(zero_state_wc);
+  ContextualTasksWebContentsUserData::GetOrCreateForWebContents(zero_state_wc)
+      ->set_has_unsubmitted_query(true);
+
+  tabs::TabInterface* active_tab = tab_list_->GetActiveTab();
+  SessionID active_tab_id =
+      sessions::SessionTabHelper::IdForTab(active_tab->GetContents());
+
+  EXPECT_CALL(*mock_controller_, GetContextualTaskForTab(active_tab_id))
+      .WillRepeatedly(Return(zero_state_task));
+  EXPECT_CALL(*mock_controller_,
+              GetTabsAssociatedWithTask(zero_state_task.GetTaskId()))
+      .WillRepeatedly(Return(std::vector<SessionID>{active_tab_id}));
+
+  EXPECT_CALL(
+      *mock_controller_,
+      DisassociateTabFromTask(zero_state_task.GetTaskId(), active_tab_id))
+      .Times(0);
+
+  coordinator_->Close();
+  EXPECT_EQ(1u, GetNumberOfActiveTasksForTesting(zero_state_task.GetTaskId()));
 }
 
 TEST_F(ContextualTasksSidePanelCoordinatorTest,
@@ -2680,6 +2889,57 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
   EXPECT_EQ(cached_wc->GetVisibleURL(), expected_url);
 }
 
+TEST_F(
+    ContextualTasksSidePanelCoordinatorTest,
+    Show_WaitingForUrl_ReplacesInitialEntryWhenUrlCommits_WithRearchitectureFlag) {
+  base::test::ScopedFeatureList local_feature_list;
+  local_feature_list.InitAndEnableFeature(
+      kContextualTasksSidePanelRearchitecture);
+
+  auto* mock_ui_service = static_cast<MockContextualTasksUiService*>(
+      ContextualTasksUiServiceFactory::GetForBrowserContext(profile_.get()));
+
+  ContextualTask expected_task(base::Uuid::GenerateRandomV4());
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
+      .WillByDefault(Return(expected_task));
+  ON_CALL(*mock_ui_service, GetInitialUrlForTask(expected_task.GetTaskId()))
+      .WillByDefault(Return(std::nullopt));
+  ON_CALL(*mock_ui_service, IsTaskWaitingForUrl(expected_task.GetTaskId()))
+      .WillByDefault(Return(true));
+
+  EXPECT_CALL(*mock_panel_host_, Show(_)).Times(1);
+
+  coordinator_->Show(
+      /*transition_from_tab=*/false,
+      omnibox::ChromeAimEntryPoint::
+          DESKTOP_CHROME_LENS_CONTEXTUAL_SEARCHBOX_ENTRY_POINT,
+      /*use_no_animation=*/true);
+
+  content::WebContents* cached_wc =
+      GetWebContentsForTaskForTesting(expected_task.GetTaskId());
+  ASSERT_TRUE(cached_wc);
+  EXPECT_TRUE(cached_wc->GetVisibleURL().is_empty());
+  EXPECT_EQ(cached_wc->GetController().GetPendingEntry(), nullptr);
+  ASSERT_NE(cached_wc->GetController().GetLastCommittedEntry(), nullptr);
+  EXPECT_TRUE(
+      cached_wc->GetController().GetLastCommittedEntry()->IsInitialEntry());
+
+  // When the initial results URL arrives and commits, it replaces the initial
+  // `NavigationEntry` at index 0 so back-navigation stops at the initial page.
+  ON_CALL(*mock_ui_service, IsTaskWaitingForUrl(expected_task.GetTaskId()))
+      .WillByDefault(Return(false));
+  const GURL results_url =
+      ContextualTasksUiService::AddRequiredSidePanelUrlChanges(
+          GURL("https://www.google.com/search?vsrid=123&lns_mode=un"),
+          cached_wc);
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(cached_wc,
+                                                             results_url);
+
+  EXPECT_EQ(cached_wc->GetLastCommittedURL(), results_url);
+  EXPECT_EQ(cached_wc->GetController().GetEntryCount(), 1);
+  EXPECT_FALSE(cached_wc->GetController().CanGoBack());
+}
+
 TEST_F(ContextualTasksSidePanelCoordinatorTest,
        OpenInZeroState_LoadsDefaultAiPageUrl_WithRearchitectureFlag) {
   base::test::ScopedFeatureList local_feature_list;
@@ -3018,13 +3278,13 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
   EXPECT_CALL(mock_active_task_context_provider_, ClearAllLocalTabUnderlines())
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(active_tab->GetHandle()))
+              AddLocalTabUnderline(active_tab->GetHandle(), testing::NotNull()))
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(valid_tab->GetHandle()))
+              AddLocalTabUnderline(valid_tab->GetHandle(), testing::NotNull()))
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(invalid_tab->GetHandle()))
+              AddLocalTabUnderline(invalid_tab->GetHandle(), _))
       .Times(0);
 
   coordinator_->ShareTabsWithNewThread(
@@ -3066,10 +3326,12 @@ TEST_F(
   EXPECT_CALL(mock_active_task_context_provider_, ClearAllLocalTabUnderlines())
       .Times(0);
   EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(active_tab->GetHandle()))
+              AddLocalTabUnderline(active_tab->GetHandle(), _))
       .Times(0);
-  EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(valid_tab->GetHandle()))
+  EXPECT_CALL(
+      mock_active_task_context_provider_,
+      AddLocalTabUnderline(valid_tab->GetHandle(),
+                           GetWebContentsForTaskForTesting(existing_task_id)))
       .Times(1);
 
   coordinator_->ShareTabsWithNewThread({valid_tab->GetHandle()});
@@ -3128,10 +3390,10 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
   EXPECT_CALL(mock_active_task_context_provider_, ClearAllLocalTabUnderlines())
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(active_tab->GetHandle()))
+              AddLocalTabUnderline(active_tab->GetHandle(), testing::NotNull()))
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(valid_tab->GetHandle()))
+              AddLocalTabUnderline(valid_tab->GetHandle(), testing::NotNull()))
       .Times(1);
 
   coordinator_->ShareTabsWithNewThread({valid_tab->GetHandle()});
@@ -3210,13 +3472,13 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
   EXPECT_CALL(mock_active_task_context_provider_, ClearAllLocalTabUnderlines())
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(active_tab->GetHandle()))
+              AddLocalTabUnderline(active_tab->GetHandle(), testing::NotNull()))
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(valid_tab->GetHandle()))
+              AddLocalTabUnderline(valid_tab->GetHandle(), testing::NotNull()))
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(invalid_tab->GetHandle()))
+              AddLocalTabUnderline(invalid_tab->GetHandle(), _))
       .Times(0);
 
   coordinator_->ShareTabsWithExistingThread(
@@ -3275,11 +3537,15 @@ TEST_F(
   EXPECT_CALL(mock_active_task_context_provider_, ClearAllLocalTabUnderlines())
       .Times(0);
   EXPECT_CALL(*mock_panel_host_, Show(_)).Times(1);
-  EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(active_tab->GetHandle()))
+  EXPECT_CALL(
+      mock_active_task_context_provider_,
+      AddLocalTabUnderline(active_tab->GetHandle(),
+                           GetWebContentsForTaskForTesting(existing_task_id)))
       .Times(1);
-  EXPECT_CALL(mock_active_task_context_provider_,
-              AddLocalTabUnderline(valid_tab->GetHandle()))
+  EXPECT_CALL(
+      mock_active_task_context_provider_,
+      AddLocalTabUnderline(valid_tab->GetHandle(),
+                           GetWebContentsForTaskForTesting(existing_task_id)))
       .Times(1);
 
   coordinator_->ShareTabsWithExistingThread(
@@ -3503,6 +3769,37 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
 }
 #endif
 
+// A same-document navigation changes the active tab's URL without changing the
+// page or, necessarily, the title (e.g. a search results page switching to or
+// from AI Mode), so it has to refresh the contextual task UI on its own.
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       SameDocumentNavigationOnActiveTabUpdatesContextualTaskUI) {
+  ContextualTask task(base::Uuid::GenerateRandomV4());
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
+      .WillByDefault(Return(task));
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  CreateCachedWebContentsForTesting(task.GetTaskId(), /*is_open=*/true);
+
+  tabs::TabInterface* tab = tab_list_->GetActiveTab();
+  content::WebContents* tab_contents = tab->GetContents();
+  ON_CALL(*mock_controller_, GetTabsAssociatedWithTask(task.GetTaskId()))
+      .WillByDefault(Return(std::vector<SessionID>{
+          sessions::SessionTabHelper::IdForTab(tab_contents)}));
+  content::WebContentsTester::For(tab_contents)
+      ->NavigateAndCommit(GURL("https://www.google.com/search?q=cats"));
+  // Starts observing the active tab's WebContents.
+  coordinator_->OnActiveTabChanged(*tab_list_, tab);
+  ASSERT_TRUE(mock_panel_host_->GetWebContents());
+  testing::Mock::VerifyAndClearExpectations(mock_controller_.get());
+
+  EXPECT_CALL(*mock_controller_, SetLastActiveTask(task.GetTaskId()));
+  content::NavigationSimulator::CreateRendererInitiated(
+      GURL("https://www.google.com/search?q=cats&udm=50"),
+      tab_contents->GetPrimaryMainFrame())
+      ->CommitSameDocument();
+}
+
 TEST_F(
     ContextualTasksSidePanelCoordinatorTest,
     GetRecentThreads_OrdersActiveFirstThenByRecencyAndSkipsZeroStateAndCapsAtFive) {
@@ -3702,9 +3999,12 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
       GetWebContentsForTaskForTesting(task_id);
   ASSERT_TRUE(panel_contents);
   mock_panel_host_->SetWebContents(panel_contents);
+  mock_panel_host_->Show(
+      ContextualTasksPanelHost::AnimationStyle::kNoAnimation);
 
   content::NavigationSimulator::NavigateAndCommitFromBrowser(
-      panel_contents, GURL(permissions::MockPermissionRequest::kDefaultOrigin));
+      panel_contents, GURL(permissions::MockPermissionRequest::kDefaultOrigin)
+                          .Resolve("/search?udm=50&q=test"));
 
   auto* permission_request_manager =
       permissions::PermissionRequestManager::FromWebContents(panel_contents);
@@ -3727,6 +4027,280 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
 
   EXPECT_FALSE(permission_request_manager->IsRequestInProgress());
   EXPECT_FALSE(prompt_factory.is_visible());
+}
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       CloseSidePanelKeepsPermissionRequestPendingWhenPreservedUnderRearch) {
+  display::test::TestScreen test_screen(
+      /*create_display=*/true, /*register_screen=*/!display::Screen::Get());
+  base::test::ScopedFeatureList local_feature_list;
+  local_feature_list.InitWithFeaturesAndParameters(
+      {{kContextualTasks, {}},
+       {kContextualTasksSidePanelRearchitecture, {}},
+       {kContextualTasksEphemeralBrandedEntryPoint,
+        {{"ContextualTasksEntryPoint", "toolbar-ephemeral-branded"}}}},
+      {});
+
+  tabs::TabInterface* active_tab = tab_list_->GetActiveTab();
+  ASSERT_TRUE(active_tab);
+  SessionID active_tab_id =
+      sessions::SessionTabHelper::IdForTab(active_tab->GetContents());
+
+  base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask task(task_id);
+  EXPECT_CALL(*mock_controller_, GetContextualTaskForTab(active_tab_id))
+      .WillRepeatedly(Return(task));
+  EXPECT_CALL(*mock_controller_, GetTabsAssociatedWithTask(task_id))
+      .WillRepeatedly(Return(std::vector<SessionID>{active_tab_id}));
+
+  CreateCachedWebContentsForTesting(task_id, /*is_open=*/true);
+  content::WebContents* panel_contents =
+      GetWebContentsForTaskForTesting(task_id);
+  ASSERT_TRUE(panel_contents);
+  mock_panel_host_->SetWebContents(panel_contents);
+  mock_panel_host_->Show(
+      ContextualTasksPanelHost::AnimationStyle::kNoAnimation);
+
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      panel_contents, GURL(permissions::MockPermissionRequest::kDefaultOrigin)
+                          .Resolve("/search?udm=50&q=test"));
+
+  auto* permission_request_manager =
+      permissions::PermissionRequestManager::FromWebContents(panel_contents);
+  ASSERT_TRUE(permission_request_manager);
+  permissions::MockPermissionPromptFactory prompt_factory(
+      permission_request_manager);
+  permission_request_manager->DocumentOnLoadCompletedInPrimaryMainFrame();
+
+  permissions::MockPermissionRequest::MockPermissionRequestState request_state;
+  auto request = std::make_unique<permissions::MockPermissionRequest>(
+      permissions::RequestType::kMicStream,
+      permissions::PermissionRequestGestureType::GESTURE,
+      request_state.GetWeakPtr());
+  permission_request_manager->AddRequest(panel_contents->GetPrimaryMainFrame(),
+                                         std::move(request));
+  prompt_factory.WaitForPermissionBubble();
+
+  ASSERT_TRUE(permission_request_manager->IsRequestInProgress());
+  ASSERT_TRUE(prompt_factory.is_visible());
+
+  coordinator_->Close();
+
+  // Closing the panel hides the WebContents while the preserved task's request
+  // stays pending so reopening the panel restores the prompt.
+  ASSERT_EQ(GetWebContentsForTaskForTesting(task_id), panel_contents);
+  EXPECT_FALSE(prompt_factory.is_visible());
+  EXPECT_TRUE(permission_request_manager->IsRequestInProgress());
+  EXPECT_FALSE(request_state.cancelled);
+  EXPECT_FALSE(request_state.finished);
+
+  mock_panel_host_->Show(
+      ContextualTasksPanelHost::AnimationStyle::kNoAnimation);
+  EXPECT_TRUE(prompt_factory.is_visible());
+}
+
+TEST_F(
+    ContextualTasksSidePanelCoordinatorTest,
+    CloseSidePanelKeepsPermissionRequestPendingWhenSharedTaskOpenOnOtherTab) {
+  display::test::TestScreen test_screen(
+      /*create_display=*/true, /*register_screen=*/!display::Screen::Get());
+  base::test::ScopedFeatureList local_feature_list;
+  local_feature_list.InitWithFeatures(
+      {kContextualTasks, kContextualTasksSidePanelTabState},
+      {kContextualTasksSidePanelRearchitecture});
+
+  tabs::TabInterface* tab_a = tab_list_->GetActiveTab();
+  tabs::TabInterface* tab_b = CreateMockTab();
+  ASSERT_TRUE(tab_a);
+  ASSERT_TRUE(tab_b);
+  SessionID tab_a_id =
+      sessions::SessionTabHelper::IdForTab(tab_a->GetContents());
+  SessionID tab_b_id =
+      sessions::SessionTabHelper::IdForTab(tab_b->GetContents());
+
+  base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask task(task_id);
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab_a_id))
+      .WillByDefault(Return(task));
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab_b_id))
+      .WillByDefault(Return(task));
+  ON_CALL(*mock_controller_, GetTabsAssociatedWithTask(task_id))
+      .WillByDefault(Return(std::vector<SessionID>{tab_a_id, tab_b_id}));
+
+  CreateCachedWebContentsForTesting(task_id, /*is_open=*/true);
+  content::WebContents* panel_contents =
+      GetWebContentsForTaskForTesting(task_id);
+  ASSERT_TRUE(panel_contents);
+  mock_panel_host_->SetWebContents(panel_contents);
+  mock_panel_host_->Show(
+      ContextualTasksPanelHost::AnimationStyle::kNoAnimation);
+
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      panel_contents, GURL(permissions::MockPermissionRequest::kDefaultOrigin)
+                          .Resolve("/search?udm=50&q=test"));
+
+  auto* permission_request_manager =
+      permissions::PermissionRequestManager::FromWebContents(panel_contents);
+  ASSERT_TRUE(permission_request_manager);
+  permissions::MockPermissionPromptFactory prompt_factory(
+      permission_request_manager);
+  permission_request_manager->DocumentOnLoadCompletedInPrimaryMainFrame();
+
+  permissions::MockPermissionRequest::MockPermissionRequestState request_state;
+  auto request = std::make_unique<permissions::MockPermissionRequest>(
+      permissions::RequestType::kMicStream,
+      permissions::PermissionRequestGestureType::GESTURE,
+      request_state.GetWeakPtr());
+  permission_request_manager->AddRequest(panel_contents->GetPrimaryMainFrame(),
+                                         std::move(request));
+  prompt_factory.WaitForPermissionBubble();
+  ASSERT_TRUE(prompt_factory.is_visible());
+
+  // Closing the panel on Tab A while Tab B still has an open panel for the
+  // shared task must hide the prompt without cancelling Tab B's pending
+  // request.
+  coordinator_->Close();
+
+  ASSERT_EQ(GetWebContentsForTaskForTesting(task_id), panel_contents);
+  EXPECT_FALSE(prompt_factory.is_visible());
+  EXPECT_TRUE(permission_request_manager->IsRequestInProgress());
+  EXPECT_FALSE(request_state.cancelled);
+
+  mock_panel_host_->Show(
+      ContextualTasksPanelHost::AnimationStyle::kNoAnimation);
+  EXPECT_TRUE(prompt_factory.is_visible());
+}
+#else
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       CloseSidePanelIgnoresPermissionRequestOnAndroidEvenWhenShared) {
+  display::test::TestScreen test_screen(
+      /*create_display=*/true, /*register_screen=*/!display::Screen::Get());
+  base::test::ScopedFeatureList local_feature_list;
+  local_feature_list.InitWithFeatures(
+      {kContextualTasks, kContextualTasksSidePanelRearchitecture,
+       kContextualTasksSidePanelTabState},
+      {});
+
+  tabs::TabInterface* tab_a = tab_list_->GetActiveTab();
+  tabs::TabInterface* tab_b = CreateMockTab();
+  ASSERT_TRUE(tab_a);
+  ASSERT_TRUE(tab_b);
+  SessionID tab_a_id =
+      sessions::SessionTabHelper::IdForTab(tab_a->GetContents());
+  SessionID tab_b_id =
+      sessions::SessionTabHelper::IdForTab(tab_b->GetContents());
+
+  base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask task(task_id);
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab_a_id))
+      .WillByDefault(Return(task));
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab_b_id))
+      .WillByDefault(Return(task));
+  ON_CALL(*mock_controller_, GetTabsAssociatedWithTask(task_id))
+      .WillByDefault(Return(std::vector<SessionID>{tab_a_id, tab_b_id}));
+
+  CreateCachedWebContentsForTesting(task_id, /*is_open=*/true);
+  content::WebContents* panel_contents =
+      GetWebContentsForTaskForTesting(task_id);
+  ASSERT_TRUE(panel_contents);
+  mock_panel_host_->SetWebContents(panel_contents);
+  mock_panel_host_->Show(
+      ContextualTasksPanelHost::AnimationStyle::kNoAnimation);
+
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      panel_contents, GURL(permissions::MockPermissionRequest::kDefaultOrigin)
+                          .Resolve("/search?udm=50&q=test"));
+
+  auto* permission_request_manager =
+      permissions::PermissionRequestManager::FromWebContents(panel_contents);
+  ASSERT_TRUE(permission_request_manager);
+  permissions::MockPermissionPromptFactory prompt_factory(
+      permission_request_manager);
+  permission_request_manager->DocumentOnLoadCompletedInPrimaryMainFrame();
+
+  permissions::MockPermissionRequest::MockPermissionRequestState request_state;
+  auto request = std::make_unique<permissions::MockPermissionRequest>(
+      permissions::RequestType::kMicStream,
+      permissions::PermissionRequestGestureType::GESTURE,
+      request_state.GetWeakPtr());
+  permission_request_manager->AddRequest(panel_contents->GetPrimaryMainFrame(),
+                                         std::move(request));
+  prompt_factory.WaitForPermissionBubble();
+  ASSERT_TRUE(prompt_factory.is_visible());
+
+  coordinator_->Close();
+
+  ASSERT_EQ(GetWebContentsForTaskForTesting(task_id), panel_contents);
+  EXPECT_FALSE(prompt_factory.is_visible());
+  EXPECT_FALSE(permission_request_manager->IsRequestInProgress());
+  EXPECT_TRUE(request_state.cancelled);
+  EXPECT_TRUE(request_state.finished);
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       CloseSidePanelCleansUpPermissionRequestWhenUnpreservedUnderRearch) {
+  display::test::TestScreen test_screen(
+      /*create_display=*/true, /*register_screen=*/!display::Screen::Get());
+  base::test::ScopedFeatureList local_feature_list;
+  local_feature_list.InitWithFeatures(
+      {kContextualTasks, kContextualTasksSidePanelRearchitecture}, {});
+
+  tabs::TabInterface* active_tab = tab_list_->GetActiveTab();
+  ASSERT_TRUE(active_tab);
+  SessionID active_tab_id =
+      sessions::SessionTabHelper::IdForTab(active_tab->GetContents());
+
+  base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask task(task_id);
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(active_tab_id))
+      .WillByDefault(Return(task));
+  std::vector<SessionID> associated_tabs = {active_tab_id};
+  ON_CALL(*mock_controller_, GetTabsAssociatedWithTask(task_id))
+      .WillByDefault(
+          [&associated_tabs](const base::Uuid&) { return associated_tabs; });
+  ON_CALL(*mock_controller_, DisassociateTabFromTask(task_id, active_tab_id))
+      .WillByDefault([&associated_tabs](const base::Uuid&, SessionID) {
+        associated_tabs.clear();
+      });
+
+  CreateCachedWebContentsForTesting(task_id, /*is_open=*/true);
+  content::WebContents* panel_contents =
+      GetWebContentsForTaskForTesting(task_id);
+  ASSERT_TRUE(panel_contents);
+  mock_panel_host_->SetWebContents(panel_contents);
+  mock_panel_host_->Show(
+      ContextualTasksPanelHost::AnimationStyle::kNoAnimation);
+
+  // Navigate to zero-state (`HasResults()` is false) so the task is not
+  // preserved on close.
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      panel_contents, GURL(permissions::MockPermissionRequest::kDefaultOrigin)
+                          .Resolve("/search?udm=50"));
+
+  auto* permission_request_manager =
+      permissions::PermissionRequestManager::FromWebContents(panel_contents);
+  ASSERT_TRUE(permission_request_manager);
+  permissions::MockPermissionPromptFactory prompt_factory(
+      permission_request_manager);
+  permission_request_manager->DocumentOnLoadCompletedInPrimaryMainFrame();
+
+  permissions::MockPermissionRequest::MockPermissionRequestState request_state;
+  auto request = std::make_unique<permissions::MockPermissionRequest>(
+      permissions::RequestType::kMicStream,
+      permissions::PermissionRequestGestureType::GESTURE,
+      request_state.GetWeakPtr());
+  permission_request_manager->AddRequest(panel_contents->GetPrimaryMainFrame(),
+                                         std::move(request));
+  prompt_factory.WaitForPermissionBubble();
+  ASSERT_TRUE(prompt_factory.is_visible());
+
+  coordinator_->Close();
+
+  EXPECT_EQ(GetWebContentsForTaskForTesting(task_id), nullptr);
+  EXPECT_TRUE(request_state.cancelled);
+  EXPECT_TRUE(request_state.finished);
 }
 
 TEST_F(ContextualTasksSidePanelCoordinatorTest, IsShowingResults) {
@@ -3755,29 +4329,35 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest, IsShowingResults) {
   EXPECT_FALSE(IsShowingAimResults());
 
   // 1a. An unsubmitted query (added context) in AIM zero state
-  // counts as having an active session so the ephemeral and pinned buttons
-  // stay active when the side panel is closed.
+  // counts as having a resumable session (`HasUnsubmittedInput()` is `true`)
+  // so the ephemeral and pinned buttons stay active when the side panel
+  // is closed, while `IsShowingResults()` and `HasResults()` remain `false`
+  // because the panel is still in zero state.
   auto* zero_state_user_data =
       ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
           zero_state_wc);
   zero_state_user_data->set_has_unsubmitted_query(true);
-  EXPECT_TRUE(coordinator_->IsShowingResults());
-  EXPECT_TRUE(coordinator_->HasResults());
+  EXPECT_FALSE(coordinator_->IsShowingResults());
+  EXPECT_FALSE(coordinator_->HasResults());
+  EXPECT_TRUE(coordinator_->HasUnsubmittedInput());
   EXPECT_FALSE(IsShowingLensResults());
-  EXPECT_TRUE(IsShowingAimResults());
+  EXPECT_FALSE(IsShowingAimResults());
 
   // Closing the panel with an unsubmitted query in zero state keeps
-  // HasResults() true while IsShowingResults() becomes false.
+  // `HasUnsubmittedInput()` `true` while `IsShowingResults()` and
+  // `HasResults()` remain `false`.
   ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
       .WillByDefault(Return(false));
   EXPECT_FALSE(coordinator_->IsShowingResults());
-  EXPECT_TRUE(coordinator_->HasResults());
+  EXPECT_FALSE(coordinator_->HasResults());
+  EXPECT_TRUE(coordinator_->HasUnsubmittedInput());
   ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
       .WillByDefault(Return(true));
 
   zero_state_user_data->set_has_unsubmitted_query(false);
   EXPECT_FALSE(coordinator_->IsShowingResults());
   EXPECT_FALSE(coordinator_->HasResults());
+  EXPECT_FALSE(coordinator_->HasUnsubmittedInput());
   EXPECT_FALSE(IsShowingLensResults());
   EXPECT_FALSE(IsShowingAimResults());
 
@@ -4031,10 +4611,16 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
 #endif
 
   EXPECT_CALL(mock_active_task_context_provider_,
-              RemoveLocalTabUnderline(tab1->GetHandle()))
+              RemoveLocalTabUnderline(tab1->GetHandle(), nullptr))
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_,
-              RemoveLocalTabUnderline(tab2->GetHandle()))
+              RemoveLocalTabUnderline(tab1->GetHandle(), panel_wc))
+      .Times(1);
+  EXPECT_CALL(mock_active_task_context_provider_,
+              RemoveLocalTabUnderline(tab2->GetHandle(), nullptr))
+      .Times(1);
+  EXPECT_CALL(mock_active_task_context_provider_,
+              RemoveLocalTabUnderline(tab2->GetHandle(), panel_wc))
       .Times(1);
   EXPECT_CALL(mock_active_task_context_provider_, RefreshContext())
       .Times(testing::AtLeast(1));
@@ -4856,6 +5442,59 @@ TEST_F(ContextualTasksSidePanelCoordinatorWebSignOutTest,
   EXPECT_FALSE(GetWebContentsForTaskForTesting(task_.GetTaskId()));
 }
 
+TEST_F(ContextualTasksSidePanelCoordinatorWebSignOutTest,
+       ResetsCachedWebContentsToZeroStateAfterOffTheRecordCookieSignOut) {
+  content::WebContents* panel_contents = ShowPanelWithThread();
+  ASSERT_TRUE(panel_contents);
+
+  network::mojom::CookieManager* cookie_manager =
+      profile_->GetDefaultStoragePartition()
+          ->GetCookieManagerForBrowserProcess();
+  std::unique_ptr<net::CanonicalCookie> cookie =
+      net::CanonicalCookie::CreateSanitizedCookie(
+          GaiaUrls::GetInstance()->secure_google_url(),
+          GaiaConstants::kGaiaSigninCookieName, "cookie_value", ".google.com",
+          "/", base::Time::Now(), base::Time::Now() + base::Days(1),
+          base::Time::Now(), /*secure=*/true, /*http_only=*/false,
+          net::CookieSameSite::NO_RESTRICTION, net::COOKIE_PRIORITY_DEFAULT,
+          /*partition_key=*/std::nullopt, /*status=*/nullptr);
+  ASSERT_TRUE(cookie);
+
+  base::test::TestFuture<net::CookieAccessResult> set_cookie_future;
+  cookie_manager->SetCanonicalCookie(
+      *cookie, GaiaUrls::GetInstance()->secure_google_url(),
+      net::CookieOptions::MakeAllInclusive(), set_cookie_future.GetCallback());
+  ASSERT_TRUE(set_cookie_future.Take().status.IsInclude());
+
+  coordinator_->OnCookieChange(net::CookieChangeInfo(
+      *cookie, net::CookieAccessResult(), net::CookieChangeCause::INSERTED));
+  base::test::TestFuture<void> flush_future;
+  cookie_manager->FlushCookieStore(flush_future.GetCallback());
+  ASSERT_TRUE(flush_future.Wait());
+  EXPECT_EQ(GetWebContentsForTaskForTesting(task_.GetTaskId()), panel_contents);
+
+  // Deleting the Gaia sign-in cookie moves the panel to a new zero-state task.
+  ContextualTask new_task(base::Uuid::GenerateRandomV4());
+  EXPECT_CALL(*mock_controller_, CreateTask()).WillOnce(Return(new_task));
+  ON_CALL(*mock_ui_service(), GetDefaultAiPageUrlForTask(new_task.GetTaskId()))
+      .WillByDefault(
+          Return(GURL("https://www.google.com/search?udm=50&aep=46")));
+
+  network::mojom::CookieDeletionFilterPtr filter =
+      network::mojom::CookieDeletionFilter::New();
+  base::test::TestFuture<uint32_t> delete_future;
+  cookie_manager->DeleteCookies(std::move(filter), delete_future.GetCallback());
+  EXPECT_GT(delete_future.Take(), 0u);
+
+  coordinator_->OnCookieChange(net::CookieChangeInfo(
+      *cookie, net::CookieAccessResult(), net::CookieChangeCause::EXPLICIT));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return GetWebContentsForTaskForTesting(new_task.GetTaskId()) ==
+           panel_contents;
+  }));
+  EXPECT_FALSE(GetWebContentsForTaskForTesting(task_.GetTaskId()));
+}
+
 TEST_F(ContextualTasksSidePanelCoordinatorTest,
        SessionLinkClickCount_AndCloseSidePanelMetrics_WithoutLinkClick) {
   base::HistogramTester histogram_tester;
@@ -4904,6 +5543,148 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
       "ContextualTasks.SidePanel.UserAction.Close.AbaOnRamp", true, 1);
   EXPECT_EQ(1, user_action_tester.GetActionCount(
                    "ContextualTasks.SidePanel.UserAction.Close.AbaOnRamp"));
+}
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       AbaOnRampQuerySubmitCount_RecordedAtSessionEnd) {
+  base::HistogramTester histogram_tester;
+  base::UserActionTester user_action_tester;
+
+  ContextualTask task(base::Uuid::GenerateRandomV4());
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
+      .WillByDefault(Return(task));
+
+  coordinator_->Show(
+      /*transition_from_tab=*/false,
+      omnibox::ChromeAimEntryPoint::DESKTOP_CHROME_ABA_ONRAMP_IPH);
+
+  coordinator_->OnQuerySubmitted();
+  coordinator_->OnQuerySubmitted();
+  EXPECT_EQ(2, user_action_tester.GetActionCount(
+                   "ContextualTasks.SearchJourney.QuerySubmitted"));
+
+  coordinator_->Close();
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kClosed,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.Session.QuerySubmitCount.AbaOnRamp", 2, 1);
+}
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       AbaOnRampQuerySubmitCount_ZeroWhenClosedWithoutQuery) {
+  base::HistogramTester histogram_tester;
+
+  ContextualTask task(base::Uuid::GenerateRandomV4());
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
+      .WillByDefault(Return(task));
+
+  coordinator_->Show(
+      /*transition_from_tab=*/false,
+      omnibox::ChromeAimEntryPoint::DESKTOP_CHROME_ABA_ONRAMP_IPH);
+  coordinator_->Close();
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kClosed,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.Session.QuerySubmitCount.AbaOnRamp", 0, 1);
+}
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       QuerySubmitCount_NotRecordedForOtherEntryPoints) {
+  base::HistogramTester histogram_tester;
+  base::UserActionTester user_action_tester;
+
+  ContextualTask task(base::Uuid::GenerateRandomV4());
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
+      .WillByDefault(Return(task));
+
+  coordinator_->Show(
+      /*transition_from_tab=*/false,
+      omnibox::ChromeAimEntryPoint::
+          DESKTOP_CHROME_LENS_CONTEXTUAL_SEARCHBOX_ENTRY_POINT);
+  coordinator_->OnQuerySubmitted();
+  coordinator_->Close();
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kClosed,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+
+  EXPECT_EQ(0, user_action_tester.GetActionCount(
+                   "ContextualTasks.SearchJourney.QuerySubmitted"));
+  histogram_tester.ExpectTotalCount(
+      "ContextualTasks.Session.QuerySubmitCount.AbaOnRamp", 0);
+}
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       AbaOnRampQuerySubmitCount_ResetsForEachSession) {
+  base::HistogramTester histogram_tester;
+
+  ContextualTask task(base::Uuid::GenerateRandomV4());
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(_))
+      .WillByDefault(Return(task));
+
+  for (int i = 0; i < 2; ++i) {
+    coordinator_->Show(
+        /*transition_from_tab=*/false,
+        omnibox::ChromeAimEntryPoint::DESKTOP_CHROME_ABA_ONRAMP_IPH);
+    coordinator_->OnQuerySubmitted();
+    coordinator_->Close();
+    coordinator_->OnSurfaceStateChanged(
+        ContextualTasksPanelHost::SurfaceState::kClosed,
+        ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  }
+
+  // Each session records its own single query rather than a running total.
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.Session.QuerySubmitCount.AbaOnRamp", 1, 2);
+}
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       AbaOnRampQuerySubmitCount_RecordedAfterMovingToNewThread) {
+  base::test::ScopedFeatureList tab_state_feature(
+      kContextualTasksSidePanelTabState);
+  TrackTabAssociations();
+  ON_CALL(*mock_controller_, DisassociateTabFromTask(_, _))
+      .WillByDefault([this](const base::Uuid& task_id, SessionID tab_id) {
+        if (auto it = tab_to_task_.find(tab_id);
+            it != tab_to_task_.end() && it->second == task_id) {
+          tab_to_task_.erase(it);
+        }
+      });
+
+  base::HistogramTester histogram_tester;
+  ContextualTask shared_task(base::Uuid::GenerateRandomV4());
+  existing_tasks_.insert(shared_task.GetTaskId());
+
+  tabs::TabInterface* tab1 = tab_list_->GetActiveTab();
+  tabs::TabInterface* tab2 = CreateMockTab();
+  tab_to_task_[sessions::SessionTabHelper::IdForTab(tab1->GetContents())] =
+      shared_task.GetTaskId();
+  tab_to_task_[sessions::SessionTabHelper::IdForTab(tab2->GetContents())] =
+      shared_task.GetTaskId();
+
+  coordinator_->Show(
+      /*transition_from_tab=*/false,
+      omnibox::ChromeAimEntryPoint::DESKTOP_CHROME_ABA_ONRAMP_IPH);
+
+  // Move the active tab to a new thread while the panel is already open.
+  ContextualTask new_task(base::Uuid::GenerateRandomV4());
+  existing_tasks_.insert(new_task.GetTaskId());
+  EXPECT_CALL(*mock_controller_, CreateTask()).WillOnce(Return(new_task));
+  ASSERT_TRUE(coordinator_->MoveActiveTabToNewThreadIfShared());
+
+  coordinator_->OnQuerySubmitted();
+  coordinator_->OnQuerySubmitted();
+
+  coordinator_->Close();
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kClosed,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+
+  histogram_tester.ExpectUniqueSample(
+      "ContextualTasks.Session.QuerySubmitCount.AbaOnRamp", 2, 1);
 }
 
 TEST_F(ContextualTasksSidePanelCoordinatorTest,
@@ -5515,6 +6296,443 @@ TEST_F(ContextualTasksSidePanelCoordinatorTest,
       /*transition_from_tab=*/false,
       omnibox::ChromeAimEntryPoint::
           DESKTOP_CHROME_COBROWSE_PINNED_TOOLBAR_BUTTON);
+}
+
+TEST_F(ContextualTasksSidePanelCoordinatorTest,
+       AnnounceAlertForwardsToPanelHost) {
+  EXPECT_CALL(*mock_panel_host_,
+              AnnounceAlert(std::u16string(u"Camera in use")))
+      .Times(1);
+  coordinator_->AnnounceAlert(u"Camera in use");
+}
+
+class ContextualTasksSidePanelCoordinatorPermissionTest
+    : public ContextualTasksSidePanelCoordinatorTest {
+ public:
+  ContextualTasksSidePanelCoordinatorPermissionTest() {
+    scoped_feature_list_.InitWithFeatures(
+        {kContextualTasks, kContextualTasksSidePanelTabState,
+         kContextualTasksSidePanelRearchitecture},
+        {});
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+TEST_F(ContextualTasksSidePanelCoordinatorPermissionTest,
+       CloseAndHideInvalidateChipTokensWithoutDetachingWebContents) {
+  tabs::TabInterface* tab1 = CreateMockTab();
+  tabs::TabInterface* tab2 = CreateMockTab();
+  const SessionID tab1_id =
+      sessions::SessionTabHelper::IdForTab(tab1->GetContents());
+  const SessionID tab2_id =
+      sessions::SessionTabHelper::IdForTab(tab2->GetContents());
+
+  // Associate both tabs with the same task while keeping the panel closed on
+  // `tab2`, so switching between `tab1` and `tab2` keeps `panel_wc` attached on
+  // `mock_panel_host_` (`UpdateWebContentsForActiveTab()` is a no-op) and
+  // isolates `Hide()` and `Unhide()`.
+  const base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualTask task(task_id);
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab1_id))
+      .WillByDefault(Return(task));
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab2_id))
+      .WillByDefault(Return(task));
+  ON_CALL(*mock_controller_, GetTabsAssociatedWithTask(task_id))
+      .WillByDefault(Return(std::vector<SessionID>{tab1_id, tab2_id}));
+
+  CreateCachedWebContentsForTesting(task_id, /*is_open=*/true);
+  content::WebContents* panel_wc = GetWebContentsForTaskForTesting(task_id);
+  ASSERT_NE(panel_wc, nullptr);
+  SetPanelClosedOnTab(tab2);
+
+  ContextualTasksPermissionController* permission_controller =
+      coordinator_->permission_controller();
+  ASSERT_NE(permission_controller, nullptr);
+  ContextualTasksLocationBar* location_bar =
+      permission_controller->GetLocationBarForTesting();
+  ASSERT_NE(location_bar, nullptr);
+  WebUIPermissionChip* indicator_chip =
+      location_bar->permission_dashboard()->indicator_chip();
+  ASSERT_NE(indicator_chip, nullptr);
+
+  SetActiveTab(tab1);
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(false));
+  coordinator_->OnActiveTabChanged(*tab_list_, tab1);
+  ASSERT_EQ(mock_panel_host_->GetWebContents(), panel_wc);
+  EXPECT_EQ(location_bar->GetWebContents(), panel_wc);
+
+  const uint32_t open_token = indicator_chip->state_token();
+  int click_count = 0;
+  indicator_chip->SetPressedCallback(
+      base::BindRepeating([](int* count, bool) { ++(*count); }, &click_count));
+
+  // Switching to `tab2` (same task, per-tab closed state) triggers `Hide()`,
+  // which closes with `kNoAnimation` (synchronously firing `kClosed` on
+  // desktop). `panel_wc` stays attached on `location_bar`, while chip tokens
+  // rotate so late clicks in flight are dropped.
+  SetActiveTab(tab2);
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  coordinator_->OnActiveTabChanged(*tab_list_, tab2);
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kClosed,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  ASSERT_EQ(mock_panel_host_->GetWebContents(), panel_wc);
+  EXPECT_EQ(location_bar->GetWebContents(), panel_wc);
+  EXPECT_NE(indicator_chip->state_token(), open_token);
+
+  permission_controller->OnChipClicked(
+      toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionIndicator,
+      /*is_mouse_interaction=*/true, open_token);
+  EXPECT_EQ(click_count, 0);
+
+  // Switching back to `tab1` triggers `Unhide()` and keeps `panel_wc` attached.
+  SetActiveTab(tab1);
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(false));
+  coordinator_->OnActiveTabChanged(*tab_list_, tab1);
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kVisible,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  ASSERT_EQ(mock_panel_host_->GetWebContents(), panel_wc);
+  EXPECT_EQ(location_bar->GetWebContents(), panel_wc);
+
+  // Side-panel eviction (`kClosed`) keeps `panel_wc` attached while rotating
+  // tokens; after re-showing (`kVisible`), clicks carrying the fresh token
+  // succeed.
+  const uint32_t visible_token = indicator_chip->state_token();
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kClosed,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  EXPECT_EQ(location_bar->GetWebContents(), panel_wc);
+  EXPECT_NE(indicator_chip->state_token(), visible_token);
+
+  permission_controller->OnChipClicked(
+      toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionIndicator,
+      /*is_mouse_interaction=*/true, visible_token);
+  EXPECT_EQ(click_count, 0);
+
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kVisible,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  EXPECT_EQ(location_bar->GetWebContents(), panel_wc);
+  permission_controller->OnChipClicked(
+      toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionIndicator,
+      /*is_mouse_interaction=*/true, indicator_chip->state_token());
+  EXPECT_EQ(click_count, 1);
+
+  // Closing the panel immediately rotates tokens (covering the animated close
+  // window before `kClosed` arrives), and after `Show()` clicks with the
+  // current `state_token()` increment `click_count` again.
+  const uint32_t reopened_token = indicator_chip->state_token();
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  coordinator_->Close();
+  ASSERT_EQ(mock_panel_host_->GetWebContents(), panel_wc);
+  EXPECT_EQ(location_bar->GetWebContents(), panel_wc);
+  EXPECT_NE(indicator_chip->state_token(), reopened_token);
+
+  permission_controller->OnChipClicked(
+      toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionIndicator,
+      /*is_mouse_interaction=*/true, reopened_token);
+  EXPECT_EQ(click_count, 1);
+
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(false));
+  coordinator_->Show(/*transition_from_tab=*/false,
+                     omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kVisible,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  EXPECT_EQ(location_bar->GetWebContents(), panel_wc);
+  permission_controller->OnChipClicked(
+      toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionIndicator,
+      /*is_mouse_interaction=*/true, indicator_chip->state_token());
+  EXPECT_EQ(click_count, 2);
+}
+
+TEST_F(
+    ContextualTasksSidePanelCoordinatorPermissionTest,
+    PendingRequestChipSurvivesSidePanelReplacementAndSuppressesClosedIndicators) {
+  display::test::TestScreen test_screen(
+      /*create_display=*/true, /*register_screen=*/!display::Screen::Get());
+
+  tabs::TabInterface* tab1 = CreateMockTab();
+  tabs::TabInterface* tab2 = CreateMockTab();
+  const SessionID tab1_id =
+      sessions::SessionTabHelper::IdForTab(tab1->GetContents());
+  const SessionID tab2_id =
+      sessions::SessionTabHelper::IdForTab(tab2->GetContents());
+
+  ContextualTask task1(base::Uuid::GenerateRandomV4());
+  ContextualTask task2(base::Uuid::GenerateRandomV4());
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab1_id))
+      .WillByDefault(Return(task1));
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab2_id))
+      .WillByDefault(Return(task2));
+  ON_CALL(*mock_controller_, GetTabsAssociatedWithTask(task1.GetTaskId()))
+      .WillByDefault(Return(std::vector<SessionID>{tab1_id}));
+  ON_CALL(*mock_controller_, GetTabsAssociatedWithTask(task2.GetTaskId()))
+      .WillByDefault(Return(std::vector<SessionID>{tab2_id}));
+
+  CreateCachedWebContentsForTesting(task1.GetTaskId(), /*is_open=*/true);
+  CreateCachedWebContentsForTesting(task2.GetTaskId(), /*is_open=*/false);
+  content::WebContents* panel_wc1 =
+      GetWebContentsForTaskForTesting(task1.GetTaskId());
+  content::WebContents* panel_wc2 =
+      GetWebContentsForTaskForTesting(task2.GetTaskId());
+  ASSERT_NE(panel_wc1, nullptr);
+  ASSERT_NE(panel_wc2, nullptr);
+
+  SetActiveTab(tab1);
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(false));
+  coordinator_->OnActiveTabChanged(*tab_list_, tab1);
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kVisible,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  ASSERT_EQ(panel_wc1->GetVisibility(), content::Visibility::VISIBLE);
+
+  ContextualTasksLocationBar* location_bar =
+      coordinator_->permission_controller()->GetLocationBarForTesting();
+  ASSERT_NE(location_bar, nullptr);
+  WebUIPermissionChip* request_chip =
+      location_bar->permission_dashboard()->request_chip();
+  WebUIPermissionChip* indicator_chip =
+      location_bar->permission_dashboard()->indicator_chip();
+  ASSERT_NE(request_chip, nullptr);
+  ASSERT_NE(indicator_chip, nullptr);
+
+  // Trigger a pending permission request on `panel_wc1`.
+  const GURL origin(permissions::MockPermissionRequest::kDefaultOrigin);
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(panel_wc1, origin);
+  permissions::PermissionRequestManager* prm1 =
+      permissions::PermissionRequestManager::FromWebContents(panel_wc1);
+  ASSERT_NE(prm1, nullptr);
+  prm1->DocumentOnLoadCompletedInPrimaryMainFrame();
+  prm1->AddRequest(panel_wc1->GetPrimaryMainFrame(),
+                   std::make_unique<permissions::MockPermissionRequest>(
+                       permissions::RequestType::kMicStream,
+                       permissions::PermissionRequestGestureType::GESTURE));
+  base::RunLoop().RunUntilIdle();
+  ASSERT_NE(prm1->GetCurrentPrompt(), nullptr);
+  EXPECT_TRUE(request_chip->GetVisible());
+  const uint32_t initial_request_token = request_chip->state_token();
+
+  // Simulate another side panel entry replacing Contextual Tasks:
+  // `SidePanelCoordinator` detaches and caches the view (`WasHidden()`) and
+  // notifies `OnEntryHidden()` (`kClosed`).
+  panel_wc1->WasHidden();
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(false));
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kClosed,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  base::RunLoop().RunUntilIdle();
+  EXPECT_FALSE(request_chip->GetVisible());
+  EXPECT_TRUE(prm1->IsRequestInProgress());
+  EXPECT_NE(request_chip->state_token(), initial_request_token);
+
+  // Re-showing the cached Contextual Tasks view re-attaches it to the widget
+  // (`WasShown()` in `AddedToWidget()`) before `OnEntryShown()` (`kVisible`).
+  // Because `location_bar` kept `panel_wc1` attached, `OnSurfaceStateChanged`
+  // does not reset the re-created prompt chip.
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  panel_wc1->WasShown();
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kVisible,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  base::RunLoop().RunUntilIdle();
+  EXPECT_NE(prm1->GetCurrentPrompt(), nullptr);
+  EXPECT_TRUE(request_chip->GetVisible());
+
+  prm1->Dismiss(/*prompt_options=*/std::monostate());
+  base::RunLoop().RunUntilIdle();
+
+  // Now close the panel (`kClosed`) and verify that:
+  // 1) background content-setting updates on `panel_wc1` do not surface an
+  //    indicator while closed, and
+  // 2) switching to `tab2` (whose task has `!ShouldBeOpen()`) keeps `panel_wc2`
+  //    hidden and suppresses its indicator until the panel opens.
+  mock_panel_host_->Close(ContextualTasksPanelHost::AnimationStyle::kStandard);
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(false));
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kClosed,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(panel_wc2, origin);
+  auto* pscs1 = content_settings::PageSpecificContentSettings::GetForFrame(
+      panel_wc1->GetPrimaryMainFrame());
+  auto* pscs2 = content_settings::PageSpecificContentSettings::GetForFrame(
+      panel_wc2->GetPrimaryMainFrame());
+  ASSERT_NE(pscs1, nullptr);
+  ASSERT_NE(pscs2, nullptr);
+  pscs1->OnMediaStreamPermissionSet(
+      origin,
+      {content_settings::PageSpecificContentSettings::kMicrophoneAccessed,
+       content_settings::PageSpecificContentSettings::kMicrophoneBlocked});
+  pscs2->OnMediaStreamPermissionSet(
+      origin,
+      {content_settings::PageSpecificContentSettings::kMicrophoneAccessed,
+       content_settings::PageSpecificContentSettings::kMicrophoneBlocked});
+  EXPECT_FALSE(indicator_chip->GetVisible());
+
+  SetActiveTab(tab2);
+  coordinator_->OnActiveTabChanged(*tab_list_, tab2);
+  EXPECT_EQ(panel_wc2->GetVisibility(), content::Visibility::HIDDEN);
+  EXPECT_FALSE(indicator_chip->GetVisible());
+
+  // Opening the panel on `tab2` refreshes content-setting icons on `kVisible`
+  // and displays the deferred indicator.
+  coordinator_->Show(/*transition_from_tab=*/false,
+                     omnibox::ChromeAimEntryPoint::UNKNOWN_AIM_ENTRY_POINT);
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  coordinator_->OnSurfaceStateChanged(
+      ContextualTasksPanelHost::SurfaceState::kVisible,
+      ContextualTasksPanelHost::StateChangeReason::kUserAction);
+  EXPECT_EQ(panel_wc2->GetVisibility(), content::Visibility::VISIBLE);
+  EXPECT_TRUE(indicator_chip->GetVisible());
+}
+
+TEST_F(
+    ContextualTasksSidePanelCoordinatorPermissionTest,
+    BackgroundRebuiltWebContentsStartsHiddenAndDoesNotHijackActivePermissionChip) {
+  display::test::TestScreen test_screen(
+      /*create_display=*/true, /*register_screen=*/!display::Screen::Get());
+
+  ContextualTask old_task(base::Uuid::GenerateRandomV4());
+  ContextualTask new_task(base::Uuid::GenerateRandomV4());
+  tabs::TabInterface* tab_a = tab_list_->GetActiveTab();
+  tabs::TabInterface* tab_b = CreateMockTab();
+  const SessionID tab_a_id =
+      sessions::SessionTabHelper::IdForTab(tab_a->GetContents());
+  const SessionID tab_b_id =
+      sessions::SessionTabHelper::IdForTab(tab_b->GetContents());
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab_a_id))
+      .WillByDefault(Return(old_task));
+  ON_CALL(*mock_controller_, GetContextualTaskForTab(tab_b_id))
+      .WillByDefault(Return(new_task));
+  ON_CALL(*mock_controller_, GetTabsAssociatedWithTask(old_task.GetTaskId()))
+      .WillByDefault(Return(std::vector<SessionID>{tab_a_id}));
+  ON_CALL(*mock_controller_, GetTabsAssociatedWithTask(new_task.GetTaskId()))
+      .WillByDefault(Return(std::vector<SessionID>{tab_b_id}));
+  const GURL thread_url("https://www.google.com/search?udm=50&mtid=thread1");
+  ON_CALL(*mock_controller_,
+          GetThreadUrlFromTaskId(old_task.GetTaskId(), _, _, _))
+      .WillByDefault([thread_url](const base::Uuid&, const std::string&,
+                                  omnibox::ChromeAimEntryPoint,
+                                  base::OnceCallback<void(GURL)> callback) {
+        std::move(callback).Run(thread_url);
+      });
+
+  // Unattached cached `WebContents` starts `HIDDEN`, stays `HIDDEN` when
+  // `SetWebContents()` runs while the panel host is closed, and becomes
+  // `VISIBLE` once the panel host is shown.
+  CreateCachedWebContentsForTesting(old_task.GetTaskId(), /*is_open=*/true);
+  content::WebContents* panel_contents =
+      GetWebContentsForTaskForTesting(old_task.GetTaskId());
+  ASSERT_NE(panel_contents, nullptr);
+  EXPECT_EQ(panel_contents->GetVisibility(), content::Visibility::HIDDEN);
+
+  UpdateWebContentsForActiveTab();
+  ASSERT_EQ(panel_contents, coordinator_->GetActiveWebContents());
+  EXPECT_EQ(panel_contents->GetVisibility(), content::Visibility::HIDDEN);
+
+  ON_CALL(*mock_panel_host_, IsPanelOpenForContextualTask())
+      .WillByDefault(Return(true));
+  mock_panel_host_->Show(
+      ContextualTasksPanelHost::AnimationStyle::kNoAnimation);
+  EXPECT_EQ(panel_contents->GetVisibility(), content::Visibility::VISIBLE);
+
+  ContextualTasksPermissionController* permission_controller =
+      coordinator_->permission_controller();
+  ASSERT_NE(permission_controller, nullptr);
+  ContextualTasksLocationBar* location_bar =
+      permission_controller->GetLocationBarForTesting();
+  ASSERT_NE(location_bar, nullptr);
+  ChipController* chip_controller = location_bar->GetChipController();
+  ASSERT_NE(chip_controller, nullptr);
+  WebUIPermissionChip* request_chip =
+      location_bar->permission_dashboard()->request_chip();
+  ASSERT_NE(request_chip, nullptr);
+
+  // Trigger a permission request on the active panel `WebContents` so it owns
+  // the shared `ChipController`.
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      panel_contents, GURL(permissions::MockPermissionRequest::kDefaultOrigin));
+  permissions::PermissionRequestManager* active_prm =
+      permissions::PermissionRequestManager::FromWebContents(panel_contents);
+  ASSERT_NE(active_prm, nullptr);
+  active_prm->DocumentOnLoadCompletedInPrimaryMainFrame();
+  active_prm->AddRequest(
+      panel_contents->GetPrimaryMainFrame(),
+      std::make_unique<permissions::MockPermissionRequest>(
+          permissions::RequestType::kMicStream,
+          permissions::PermissionRequestGestureType::GESTURE));
+  base::RunLoop().RunUntilIdle();
+
+  ASSERT_NE(active_prm->GetCurrentPrompt(), nullptr);
+  EXPECT_TRUE(request_chip->GetVisible());
+  EXPECT_EQ(chip_controller->active_permission_request_manager(), active_prm);
+  const uint32_t active_chip_token = request_chip->state_token();
+
+  // Split the active panel onto `new_task` on `tab_b`, triggering a background
+  // rebuild of `old_task`'s `WebContents` for `tab_a`.
+  SetActiveTab(tab_b);
+  coordinator_->OnTaskChanged(panel_contents, new_task.GetTaskId());
+
+  content::WebContents* rebuilt_contents =
+      GetWebContentsForTaskForTesting(old_task.GetTaskId());
+  ASSERT_NE(rebuilt_contents, nullptr);
+  ASSERT_NE(rebuilt_contents, panel_contents);
+  EXPECT_EQ(rebuilt_contents->GetVisibility(), content::Visibility::HIDDEN);
+
+  // A gesture-less permission request on the unattached background-rebuilt
+  // `WebContents` must stay queued/unshown (`tab_is_active_ == false`) and
+  // cannot hijack the active task's `ChipController`.
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      rebuilt_contents,
+      GURL(permissions::MockPermissionRequest::kDefaultOrigin));
+  permissions::PermissionRequestManager* rebuilt_prm =
+      permissions::PermissionRequestManager::FromWebContents(rebuilt_contents);
+  ASSERT_NE(rebuilt_prm, nullptr);
+  rebuilt_prm->DocumentOnLoadCompletedInPrimaryMainFrame();
+  rebuilt_prm->AddRequest(
+      rebuilt_contents->GetPrimaryMainFrame(),
+      std::make_unique<permissions::MockPermissionRequest>(
+          permissions::RequestType::kGeolocation,
+          permissions::PermissionRequestGestureType::NO_GESTURE));
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_EQ(rebuilt_prm->GetCurrentPrompt(), nullptr);
+  EXPECT_NE(active_prm->GetCurrentPrompt(), nullptr);
+  EXPECT_TRUE(request_chip->GetVisible());
+  EXPECT_EQ(chip_controller->active_permission_request_manager(), active_prm);
+  EXPECT_EQ(request_chip->state_token(), active_chip_token);
+
+  // Switching back to `tab_a` attaches and shows `rebuilt_contents`, allowing
+  // its queued request to display in the location bar.
+  SetActiveTab(tab_a);
+  coordinator_->OnActiveTabChanged(*tab_list_, tab_a);
+  base::RunLoop().RunUntilIdle();
+
+  EXPECT_EQ(rebuilt_contents->GetVisibility(), content::Visibility::VISIBLE);
+  EXPECT_NE(rebuilt_prm->GetCurrentPrompt(), nullptr);
+  EXPECT_EQ(chip_controller->active_permission_request_manager(), rebuilt_prm);
+
+  coordinator_->Close();
 }
 #endif  // !BUILDFLAG(IS_ANDROID)
 

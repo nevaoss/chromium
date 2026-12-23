@@ -20,8 +20,7 @@
 #include "components/enterprise/buildflags/buildflags.h"
 #include "components/enterprise/connectors/core/features.h"
 #include "components/enterprise/connectors/core/reporting_test_utils.h"
-#include "components/enterprise/isolated_mode/isolated_mode_features.h"
-#include "components/enterprise/isolated_mode/prefs.h"
+#include "components/enterprise/isolated_mode/scoped_isolated_mode_override_for_testing.h"
 #include "components/policy/core/common/cloud/dm_token.h"
 #include "components/policy/core/common/cloud/mock_cloud_policy_client.h"
 #include "components/prefs/pref_service.h"
@@ -48,6 +47,11 @@
 #if BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS) && \
     BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 #include "chrome/browser/enterprise/connectors/reporting/extension_actor_tracker.h"
+#endif
+
+#if BUILDFLAG(ENTERPRISE_CDP_ATTRIBUTION)
+#include "chrome/browser/enterprise/connectors/reporting/tab_cdp_actor_tracker.h"
+#include "components/enterprise/common/proto/synced/browser_events.pb.h"
 #endif
 
 using ::testing::_;
@@ -198,13 +202,8 @@ class InterstitialEnterpriseUtilOtrTest
  public:
   void SetUp() override {
     InterstitialEnterpriseUtilTest::SetUp();
-    std::vector<base::test::FeatureRef> enabled_features = {
-        safe_browsing::kEnhancedFieldsForSecOps};
-    if (GetParam() == OtrProfileType::kEnterpriseIsolatedMode) {
-      enabled_features.push_back(
-          enterprise_isolated_mode::kEnableEnterpriseIsolatedMode);
-    }
-    scoped_feature_list_.InitWithFeatures(enabled_features, {});
+    scoped_feature_list_.InitAndEnableFeature(
+        safe_browsing::kEnhancedFieldsForSecOps);
   }
 
   Profile* CreateOtrProfile() {
@@ -212,18 +211,16 @@ class InterstitialEnterpriseUtilOtrTest
       case OtrProfileType::kGuest:
         return profile_manager_.CreateGuestProfile()->GetPrimaryOTRProfile(
             /*create_if_needed=*/true);
-      case OtrProfileType::kEnterpriseIsolatedMode: {
-        TestingProfile* original_profile =
-            profile_manager_.CreateTestingProfile("isolated_mode_parent");
-        original_profile->GetPrefs()->SetInteger(
-            enterprise_isolated_mode::kEnterpriseIsolatedModeSettings,
-            static_cast<int>(
-                enterprise_isolated_mode::IsolatedModeSetting::kEnabled));
-        return original_profile->GetPrimaryOTRProfile(
-            /*create_if_needed=*/true);
-      }
+      case OtrProfileType::kEnterpriseIsolatedMode:
+        return profile_manager_.CreateTestingProfile("isolated_mode_parent")
+            ->GetPrimaryOTRProfile(/*create_if_needed=*/true);
     }
   }
+
+ private:
+  enterprise_isolated_mode::ScopedIsolatedModeOverrideForTesting
+      scoped_isolated_mode_{GetParam() ==
+                            OtrProfileType::kEnterpriseIsolatedMode};
 };
 
 INSTANTIATE_TEST_SUITE_P(
@@ -563,3 +560,59 @@ TEST_F(InterstitialEnterpriseUtilTest,
 }
 #endif  // BUILDFLAG(ENTERPRISE_CLOUD_CONTENT_ANALYSIS) &&
         // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+
+#if BUILDFLAG(ENTERPRISE_CDP_ATTRIBUTION)
+TEST_F(InterstitialEnterpriseUtilTest, InterstitialEventsIncludeCdpInitiator) {
+  scoped_feature_list_.InitAndEnableFeature(
+      enterprise_connectors::kEventReportingCdpAttribution);
+  Profile* profile = profile_manager_.CreateTestingProfile("testing_profile");
+  EnableReportingPolicy(profile);
+
+  content::WebContents* web_contents =
+      web_contents_factory_.CreateWebContents(profile);
+  enterprise_connectors::TabCdpActorTracker::GetOrCreateForWebContents(
+      web_contents)
+      ->buffer()
+      .OnDevToolsUiAttached();
+
+  auto expect_upload_with_initiator = [&](auto trigger) {
+    base::RunLoop run_loop;
+    ::chrome::cros::reporting::proto::UploadEventsRequest event_request;
+    EXPECT_CALL(*client_, UploadSecurityEvent)
+        .WillOnce(
+            [&event_request, &run_loop](
+                bool /*include_device_info*/,
+                ::chrome::cros::reporting::proto::UploadEventsRequest&& request,
+                policy::CloudPolicyClient::ResultCallback /*callback*/) {
+              event_request = std::move(request);
+              run_loop.Quit();
+            });
+    trigger();
+    run_loop.Run();
+
+    ASSERT_EQ(1, event_request.events_size());
+    EXPECT_EQ(::chrome::cros::reporting::proto::BrowserFeatureInfo::
+                  FEATURE_TYPE_DEVTOOLS_UI,
+              event_request.events(0)
+                  .initiator()
+                  .browser_feature_info()
+                  .feature_type());
+  };
+
+  expect_upload_with_initiator([&]() {
+    MaybeTriggerUrlFilteringInterstitialEvent(
+        web_contents, GURL("https://phishing.com/"), "ENTERPRISE_BLOCKED_SEEN",
+        safe_browsing::RTLookupResponse(), "Test Tab Title");
+  });
+  expect_upload_with_initiator([&]() {
+    MaybeTriggerSecurityInterstitialShownEvent(
+        web_contents, GURL("https://phishing.com/"), "PHISHING",
+        /*net_error_code=*/0, "Test Tab Title");
+  });
+  expect_upload_with_initiator([&]() {
+    MaybeTriggerSecurityInterstitialProceededEvent(
+        web_contents, GURL("https://phishing.com/"), "PHISHING",
+        /*net_error_code=*/0, "Test Tab Title");
+  });
+}
+#endif  // BUILDFLAG(ENTERPRISE_CDP_ATTRIBUTION)

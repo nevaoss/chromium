@@ -30,9 +30,11 @@
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
+#include "mojo/public/cpp/test_support/test_utils.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/public/mojom/frame/viewport_intersection_state.mojom.h"
+#include "ui/base/interaction/anchored_dialog_registry.h"
 #include "ui/base/interaction/element_events.h"
 #include "ui/base/interaction/element_highlighter.h"
 #include "ui/base/interaction/element_identifier.h"
@@ -56,6 +58,7 @@ namespace {
 
 DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kTestElementIdentifier1);
 DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kTestElementIdentifier2);
+DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kUnregisteredElementIdentifier);
 constexpr std::string_view kTestSecondaryId1 = "3";
 constexpr std::string_view kTestSecondaryId2 = "7";
 constexpr gfx::RectF kElementBounds{10, 20, 30, 40};
@@ -80,6 +83,13 @@ class TestTrackedElementManager
       tracked_element::mojom::TrackedElementIdentifierPtr id,
       bool highlighted) override {
     highlight_events_.emplace_back(id->native_identifier, highlighted);
+  }
+
+  void OnElementAnchoredDialogChanged(
+      tracked_element::mojom::TrackedElementIdentifierPtr id,
+      bool has_anchored_dialog) override {
+    anchored_dialog_events_.emplace_back(id->native_identifier,
+                                         has_anchored_dialog);
   }
 
   void ClickElement(tracked_element::mojom::TrackedElementIdentifierPtr id,
@@ -134,6 +144,10 @@ class TestTrackedElementManager
     return std::move(highlight_events_);
   }
 
+  std::vector<std::pair<std::string, bool>> TakeAnchoredDialogEvents() {
+    return std::move(anchored_dialog_events_);
+  }
+
   std::vector<std::string> TakeInteractionEvents() {
     return std::move(interaction_events_);
   }
@@ -141,7 +155,29 @@ class TestTrackedElementManager
  private:
   mojo::Receiver<tracked_element::mojom::TrackedElementManager> receiver_{this};
   std::vector<std::pair<std::string, bool>> highlight_events_;
+  std::vector<std::pair<std::string, bool>> anchored_dialog_events_;
   std::vector<std::string> interaction_events_;
+};
+
+// Records how focus traversal enters it.
+class TestAnchoredDialog : public AnchoredDialogRegistry::FocusTarget {
+ public:
+  TestAnchoredDialog() = default;
+  ~TestAnchoredDialog() override = default;
+
+  void set_can_focus(bool can_focus) { can_focus_ = can_focus; }
+
+  // AnchoredDialogRegistry::FocusTarget:
+  bool FocusFromAnchor(bool reverse) override {
+    focus_calls_.push_back(reverse);
+    return can_focus_;
+  }
+
+  std::vector<bool> TakeFocusCalls() { return std::move(focus_calls_); }
+
+ private:
+  bool can_focus_ = true;
+  std::vector<bool> focus_calls_;
 };
 
 }  // namespace
@@ -155,6 +191,20 @@ class TrackedElementHandlerTest : public content::RenderViewHostTestHarness {
     content::SetBrowserClientForTesting(&test_browser_client_);
     content::RenderViewHostTestHarness::SetUp();
 
+    ResetHandler();
+  }
+
+  void TearDown() override {
+    tracked_element_handler_remote_.reset();
+    handler_.reset();
+    content::RenderViewHostTestHarness::TearDown();
+  }
+
+ protected:
+  void ResetHandler() {
+    tracked_element_handler_remote_.reset();
+    handler_.reset();
+
     mojo::PendingRemote<tracked_element::mojom::TrackedElementHandler> remote;
     handler_ = std::make_unique<TrackedElementHandler>(
         web_contents(),
@@ -166,13 +216,15 @@ class TrackedElementHandlerTest : public content::RenderViewHostTestHarness {
     tracked_element_handler_remote_.Bind(std::move(remote));
   }
 
-  void TearDown() override {
-    tracked_element_handler_remote_.reset();
-    handler_.reset();
-    content::RenderViewHostTestHarness::TearDown();
+  template <typename Fn>
+  void ExpectBadMessage(Fn&& fn, std::string_view expected_substr) {
+    ResetHandler();
+    mojo::test::BadMessageObserver bad_message_observer;
+    std::forward<Fn>(fn)();
+    EXPECT_THAT(bad_message_observer.WaitForBadMessage(),
+                testing::HasSubstr(expected_substr));
   }
 
- protected:
   tracked_element::mojom::TrackedElementHandler* handler_remote() {
     return tracked_element_handler_remote_.get();
   }
@@ -271,6 +323,288 @@ TEST_F(TrackedElementHandlerTest, ElementCustomEventOnEvent) {
         MakeId(kTestElementIdentifier1, kTestSecondaryId1), event_name);
     tracked_element_handler_remote_.FlushForTesting();
   });
+}
+
+TEST_F(TrackedElementHandlerTest,
+       ElementActivatedIgnoredWhenHiddenOrNonexistent) {
+  UNCALLED_MOCK_CALLBACK(ui::ElementTracker::Callback, activated);
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), true, kElementBounds);
+  tracked_element_handler_remote_.FlushForTesting();
+
+  auto* const tracker = ui::ElementTracker::GetElementTracker();
+  auto* const element =
+      tracker->GetElementInAnyContext(kTestElementIdentifier1);
+  ASSERT_TRUE(element);
+  const ui::ElementContext context = element->context();
+  auto subscription = tracker->AddElementActivatedCallback(
+      kTestElementIdentifier1, context, activated.Get());
+  EXPECT_CALL(activated, Run).Times(0);
+
+  // Activation for an unknown secondary ID while a sibling secondary ID is
+  // visible should be ignored without falling back to the visible sibling.
+  {
+    mojo::test::BadMessageObserver bad_message_observer;
+    handler_remote()->TrackedElementActivated(
+        MakeId(kTestElementIdentifier1, kTestSecondaryId2));
+    tracked_element_handler_remote_.FlushForTesting();
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+
+  // Activation arriving after browser-side WebContents hiding should be
+  // ignored without reporting a bad message.
+  handler()->OnVisibilityChanged(content::Visibility::HIDDEN);
+  {
+    mojo::test::BadMessageObserver bad_message_observer;
+    handler_remote()->TrackedElementActivated(
+        MakeId(kTestElementIdentifier1, kTestSecondaryId1));
+    tracked_element_handler_remote_.FlushForTesting();
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+  handler()->OnVisibilityChanged(content::Visibility::VISIBLE);
+
+  // Activation arriving after the element lost visibility in the renderer
+  // (which removes it from the secondary map) should also be ignored.
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), false, gfx::RectF());
+  tracked_element_handler_remote_.FlushForTesting();
+  {
+    mojo::test::BadMessageObserver bad_message_observer;
+    handler_remote()->TrackedElementActivated(
+        MakeId(kTestElementIdentifier1, kTestSecondaryId1));
+    tracked_element_handler_remote_.FlushForTesting();
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+
+  // Activation for a registered identifier whose element has not yet reported
+  // visible = true should also be ignored.
+  {
+    mojo::test::BadMessageObserver bad_message_observer;
+    handler_remote()->TrackedElementActivated(
+        MakeId(kTestElementIdentifier2, kTestSecondaryId2));
+    tracked_element_handler_remote_.FlushForTesting();
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+
+  // Re-showing the element over the same Mojo pipe still delivers activations.
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), true, kElementBounds);
+  tracked_element_handler_remote_.FlushForTesting();
+  auto* const reshown_element =
+      tracker->GetElementInAnyContext(kTestElementIdentifier1);
+  ASSERT_TRUE(reshown_element);
+  EXPECT_CALL_IN_SCOPE(activated, Run(reshown_element), {
+    handler_remote()->TrackedElementActivated(
+        MakeId(kTestElementIdentifier1, kTestSecondaryId1));
+    tracked_element_handler_remote_.FlushForTesting();
+  });
+}
+
+TEST_F(TrackedElementHandlerTest,
+       ElementActivatedReportsBadMessageForInvalidIdentifier) {
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementActivated(
+            tracked_element::mojom::TrackedElementIdentifier::New(
+                "", std::string(kTestSecondaryId1)));
+      },
+      "TrackedElementActivated for invalid element.");
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementActivated(
+            MakeId(kTestElementIdentifier1, ""));
+      },
+      "TrackedElementActivated for invalid element.");
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementActivated(
+            MakeId(kUnregisteredElementIdentifier, kTestSecondaryId1));
+      },
+      "TrackedElementActivated for invalid element.");
+}
+
+TEST_F(TrackedElementHandlerTest,
+       ElementCustomEventIgnoredWhenHiddenOrNonexistent) {
+  const std::string event_name = kTestCustomEvent.GetName();
+  UNCALLED_MOCK_CALLBACK(ui::ElementTracker::Callback, custom_event);
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), true, kElementBounds);
+  tracked_element_handler_remote_.FlushForTesting();
+
+  auto* const tracker = ui::ElementTracker::GetElementTracker();
+  auto* const element =
+      tracker->GetElementInAnyContext(kTestElementIdentifier1);
+  ASSERT_TRUE(element);
+  const ui::ElementContext context = element->context();
+  auto subscription = tracker->AddCustomEventCallback(kTestCustomEvent, context,
+                                                      custom_event.Get());
+  EXPECT_CALL(custom_event, Run).Times(0);
+
+  // Custom event for an unknown secondary ID while a sibling secondary ID is
+  // visible should be ignored without falling back to the visible sibling.
+  {
+    mojo::test::BadMessageObserver bad_message_observer;
+    handler_remote()->TrackedElementCustomEvent(
+        MakeId(kTestElementIdentifier1, kTestSecondaryId2), event_name);
+    tracked_element_handler_remote_.FlushForTesting();
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+
+  // Custom event arriving after browser-side WebContents hiding should be
+  // ignored without reporting a bad message.
+  handler()->OnVisibilityChanged(content::Visibility::HIDDEN);
+  {
+    mojo::test::BadMessageObserver bad_message_observer;
+    handler_remote()->TrackedElementCustomEvent(
+        MakeId(kTestElementIdentifier1, kTestSecondaryId1), event_name);
+    tracked_element_handler_remote_.FlushForTesting();
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+  handler()->OnVisibilityChanged(content::Visibility::VISIBLE);
+
+  // Custom event arriving after the element lost visibility in the renderer
+  // should also be ignored.
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), false, gfx::RectF());
+  tracked_element_handler_remote_.FlushForTesting();
+  {
+    mojo::test::BadMessageObserver bad_message_observer;
+    handler_remote()->TrackedElementCustomEvent(
+        MakeId(kTestElementIdentifier1, kTestSecondaryId1), event_name);
+    tracked_element_handler_remote_.FlushForTesting();
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+
+  // Custom event for a registered identifier whose element has not yet reported
+  // visible = true should also be ignored.
+  {
+    mojo::test::BadMessageObserver bad_message_observer;
+    handler_remote()->TrackedElementCustomEvent(
+        MakeId(kTestElementIdentifier2, kTestSecondaryId2), event_name);
+    tracked_element_handler_remote_.FlushForTesting();
+    EXPECT_FALSE(bad_message_observer.got_bad_message());
+  }
+
+  // Re-showing the element over the same Mojo pipe still delivers custom
+  // events.
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), true, kElementBounds);
+  tracked_element_handler_remote_.FlushForTesting();
+  auto* const reshown_element =
+      tracker->GetElementInAnyContext(kTestElementIdentifier1);
+  ASSERT_TRUE(reshown_element);
+  EXPECT_CALL_IN_SCOPE(custom_event, Run(reshown_element), {
+    handler_remote()->TrackedElementCustomEvent(
+        MakeId(kTestElementIdentifier1, kTestSecondaryId1), event_name);
+    tracked_element_handler_remote_.FlushForTesting();
+  });
+}
+
+TEST_F(TrackedElementHandlerTest,
+       ElementCustomEventReportsBadMessageForInvalidInput) {
+  const std::string event_name = kTestCustomEvent.GetName();
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementCustomEvent(
+            tracked_element::mojom::TrackedElementIdentifier::New(
+                "", std::string(kTestSecondaryId1)),
+            event_name);
+      },
+      "for invalid element.");
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementCustomEvent(
+            MakeId(kTestElementIdentifier1, ""), event_name);
+      },
+      "for invalid element.");
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementCustomEvent(
+            MakeId(kUnregisteredElementIdentifier, kTestSecondaryId1),
+            event_name);
+      },
+      "for invalid element.");
+
+  // An unregistered/invalid custom event name must still report a bad message
+  // even when the target element is currently hidden.
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementCustomEvent(
+            MakeId(kTestElementIdentifier1, kTestSecondaryId1),
+            "kNonexistentCustomEventName");
+      },
+      "received invalid event name \"kNonexistentCustomEventName\"");
+}
+
+TEST_F(TrackedElementHandlerTest,
+       VisibilityAndHighlightReportBadMessageForInvalidIdentifier) {
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementVisibilityChanged(
+            tracked_element::mojom::TrackedElementIdentifier::New(
+                "", std::string(kTestSecondaryId1)),
+            true, kElementBounds);
+      },
+      "TrackedElementVisibilityChanged(true) for invalid element.");
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementVisibilityChanged(
+            MakeId(kTestElementIdentifier1, ""), true, kElementBounds);
+      },
+      "TrackedElementVisibilityChanged(true) for invalid element.");
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementVisibilityChanged(
+            MakeId(kUnregisteredElementIdentifier, kTestSecondaryId1), true,
+            kElementBounds);
+      },
+      "TrackedElementVisibilityChanged(true) for invalid element.");
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementCanHighlightChanged(
+            tracked_element::mojom::TrackedElementIdentifier::New(
+                "", std::string(kTestSecondaryId1)),
+            true);
+      },
+      "TrackedElementCanHighlightChanged for invalid element.");
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementCanHighlightChanged(
+            MakeId(kTestElementIdentifier1, ""), true);
+      },
+      "TrackedElementCanHighlightChanged for invalid element.");
+
+  ExpectBadMessage(
+      [&] {
+        handler_remote()->TrackedElementCanHighlightChanged(
+            MakeId(kUnregisteredElementIdentifier, kTestSecondaryId1), true);
+      },
+      "TrackedElementCanHighlightChanged for invalid element.");
+}
+
+TEST_F(TrackedElementHandlerTest,
+       UnregisteredIdentifierWithoutWebContentsDoesNotCrash) {
+  mojo::Remote<tracked_element::mojom::TrackedElementHandler> remote;
+  TrackedElementHandler headless_handler(
+      /*web_contents=*/nullptr, remote.BindNewPipeAndPassReceiver(),
+      ui::ElementContext::CreateFakeContextForTesting(1),
+      std::vector<ui::ElementIdentifier>{kTestElementIdentifier1});
+
+  mojo::test::BadMessageObserver bad_message_observer;
+  remote->TrackedElementActivated(
+      MakeId(kUnregisteredElementIdentifier, kTestSecondaryId1));
+  EXPECT_THAT(
+      bad_message_observer.WaitForBadMessage(),
+      testing::HasSubstr("TrackedElementActivated for invalid element."));
 }
 
 TEST_F(TrackedElementHandlerTest,
@@ -511,6 +845,138 @@ TEST_F(TrackedElementHandlerTest, Highlight) {
                   std::pair(kTestElementIdentifier2.GetName(), false)));
 }
 
+TEST_F(TrackedElementHandlerTest, AnchoredDialogState) {
+  mojo::Remote<tracked_element::mojom::TrackedElementManager> manager_remote;
+  TestTrackedElementManager manager(
+      manager_remote.BindNewPipeAndPassReceiver());
+  handler_remote()->SetManager(manager_remote.Unbind());
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), true, kElementBounds);
+  tracked_element_handler_remote_.FlushForTesting();
+
+  auto* const element =
+      ui::ElementTracker::GetElementTracker()->GetElementInAnyContext(
+          kTestElementIdentifier1);
+  ASSERT_TRUE(element);
+
+  // The WebUI is told when the first dialog is anchored and when the last one
+  // goes away.
+  TestAnchoredDialog dialog1;
+  TestAnchoredDialog dialog2;
+  auto registration1 =
+      AnchoredDialogRegistry::GetInstance()->Register(element, dialog1);
+  ASSERT_TRUE(registration1);
+  auto registration2 =
+      AnchoredDialogRegistry::GetInstance()->Register(element, dialog2);
+  ASSERT_TRUE(registration2);
+  handler_->FlushManagerRemoteForTesting();
+  EXPECT_THAT(
+      manager.TakeAnchoredDialogEvents(),
+      testing::ElementsAre(std::pair(kTestElementIdentifier1.GetName(), true)));
+
+  registration1.reset();
+  handler_->FlushManagerRemoteForTesting();
+  EXPECT_THAT(manager.TakeAnchoredDialogEvents(), testing::IsEmpty());
+
+  registration2.reset();
+  handler_->FlushManagerRemoteForTesting();
+  EXPECT_THAT(manager.TakeAnchoredDialogEvents(),
+              testing::ElementsAre(
+                  std::pair(kTestElementIdentifier1.GetName(), false)));
+}
+
+TEST_F(TrackedElementHandlerTest, FocusAnchoredDialog) {
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), true, kElementBounds);
+  tracked_element_handler_remote_.FlushForTesting();
+  auto* const element =
+      ui::ElementTracker::GetElementTracker()->GetElementInAnyContext(
+          kTestElementIdentifier1);
+  ASSERT_TRUE(element);
+
+  auto focus_anchored_dialog = [&](bool reverse) {
+    base::test::TestFuture<bool> success;
+    handler_remote()->FocusAnchoredDialog(
+        MakeId(kTestElementIdentifier1, kTestSecondaryId1), reverse,
+        success.GetCallback());
+    return success.Get();
+  };
+
+  // Nothing to focus yet.
+  EXPECT_FALSE(focus_anchored_dialog(/*reverse=*/false));
+
+  // The most recently anchored dialog is entered.
+  TestAnchoredDialog dialog1;
+  TestAnchoredDialog dialog2;
+  auto registration1 =
+      AnchoredDialogRegistry::GetInstance()->Register(element, dialog1);
+  auto registration2 =
+      AnchoredDialogRegistry::GetInstance()->Register(element, dialog2);
+  EXPECT_TRUE(focus_anchored_dialog(/*reverse=*/false));
+  EXPECT_THAT(dialog1.TakeFocusCalls(), testing::IsEmpty());
+  EXPECT_THAT(dialog2.TakeFocusCalls(), testing::ElementsAre(false));
+
+  registration2.reset();
+  EXPECT_TRUE(focus_anchored_dialog(/*reverse=*/true));
+  EXPECT_THAT(dialog1.TakeFocusCalls(), testing::ElementsAre(true));
+
+  // Failure to move focus is reported.
+  dialog1.set_can_focus(false);
+  EXPECT_FALSE(focus_anchored_dialog(/*reverse=*/false));
+  EXPECT_THAT(dialog1.TakeFocusCalls(), testing::ElementsAre(false));
+  dialog1.set_can_focus(true);
+
+  // Focus isn't moved while the WebUI doesn't have keyboard focus.
+  handler_->SetHasKeyboardFocusForTesting(false);
+  EXPECT_FALSE(focus_anchored_dialog(/*reverse=*/false));
+  EXPECT_THAT(dialog1.TakeFocusCalls(), testing::IsEmpty());
+  handler_->SetHasKeyboardFocusForTesting(std::nullopt);
+
+  // An element that doesn't exist (any more) has no dialog to focus.
+  base::test::TestFuture<bool> unknown_element;
+  handler_remote()->FocusAnchoredDialog(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId2), /*reverse=*/false,
+      unknown_element.GetCallback());
+  EXPECT_FALSE(unknown_element.Get());
+  EXPECT_THAT(dialog1.TakeFocusCalls(), testing::IsEmpty());
+
+  registration1.reset();
+  EXPECT_FALSE(focus_anchored_dialog(/*reverse=*/false));
+}
+
+TEST_F(TrackedElementHandlerTest, AnchoredDialogOutlivesElement) {
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), true, kElementBounds);
+  tracked_element_handler_remote_.FlushForTesting();
+  auto* const element =
+      ui::ElementTracker::GetElementTracker()->GetElementInAnyContext(
+          kTestElementIdentifier1);
+  ASSERT_TRUE(element);
+
+  TestAnchoredDialog dialog;
+  auto registration =
+      AnchoredDialogRegistry::GetInstance()->Register(element, dialog);
+  ASSERT_TRUE(registration);
+
+  // Hiding the element destroys it, which takes the dialog out of its focus
+  // order.
+  handler_remote()->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), false, gfx::RectF());
+  tracked_element_handler_remote_.FlushForTesting();
+  ASSERT_FALSE(ui::ElementTracker::GetElementTracker()->GetElementInAnyContext(
+      kTestElementIdentifier1));
+
+  base::test::TestFuture<bool> success;
+  handler_remote()->FocusAnchoredDialog(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), /*reverse=*/false,
+      success.GetCallback());
+  EXPECT_FALSE(success.Get());
+  EXPECT_THAT(dialog.TakeFocusCalls(), testing::IsEmpty());
+
+  // Releasing the registration afterwards is safe.
+  registration.reset();
+}
+
 TEST_F(TrackedElementHandlerTest, Interaction) {
   mojo::Remote<tracked_element::mojom::TrackedElementManager> manager_remote;
   TestTrackedElementManager manager(
@@ -584,6 +1050,62 @@ TEST_F(TrackedElementHandlerTest,
 
   // Show WebContents.
   handler()->OnVisibilityChanged(content::Visibility::VISIBLE);
+  EXPECT_TRUE(tracker->IsElementVisible(kTestElementIdentifier1, context));
+}
+
+TEST_F(TrackedElementHandlerTest, SubframeOcclusionChangesElementVisibility) {
+  content::RenderFrameHostTester::For(main_rfh())
+      ->InitializeRenderFrameIfNeeded();
+
+  content::RenderFrameHost* const subframe_rfh =
+      content::RenderFrameHostTester::For(main_rfh())->AppendChild("subframe");
+  ASSERT_TRUE(subframe_rfh);
+
+  mojo::Remote<tracked_element::mojom::TrackedElementHandler> remote;
+  const ui::ElementContext context =
+      ui::ElementContext::CreateFakeContextForTesting(web_contents());
+  auto test_handler = std::make_unique<TrackedElementHandler>(
+      web_contents(), remote.BindNewPipeAndPassReceiver(), context,
+      std::vector<ui::ElementIdentifier>{kTestElementIdentifier1},
+      subframe_rfh);
+
+  remote->TrackedElementVisibilityChanged(
+      MakeId(kTestElementIdentifier1, kTestSecondaryId1), true, kElementBounds);
+  remote.FlushForTesting();
+
+  auto* const tracker = ui::ElementTracker::GetElementTracker();
+  EXPECT_TRUE(tracker->IsElementVisible(kTestElementIdentifier1, context));
+
+  // Mark subframe as possibly occluded by a parent-frame overlay.
+  blink::mojom::ViewportIntersectionState occluded_state;
+  occluded_state.viewport_intersection = gfx::Rect(0, 0, 100, 100);
+  occluded_state.occlusion_state =
+      blink::mojom::FrameOcclusionState::kPossiblyOccluded;
+  test_handler->OnRemoteSubframeViewportIntersectionStateChanged(
+      subframe_rfh, occluded_state);
+  EXPECT_FALSE(tracker->IsElementVisible(kTestElementIdentifier1, context));
+
+  // Unocclude subframe.
+  blink::mojom::ViewportIntersectionState unoccluded_state;
+  unoccluded_state.viewport_intersection = gfx::Rect(0, 0, 100, 100);
+  unoccluded_state.occlusion_state =
+      blink::mojom::FrameOcclusionState::kGuaranteedNotOccluded;
+  test_handler->OnRemoteSubframeViewportIntersectionStateChanged(
+      subframe_rfh, unoccluded_state);
+  EXPECT_TRUE(tracker->IsElementVisible(kTestElementIdentifier1, context));
+
+  // Mark subframe as hidden for media playback.
+  blink::mojom::ViewportIntersectionState hidden_state;
+  hidden_state.viewport_intersection = gfx::Rect(0, 0, 100, 100);
+  hidden_state.occlusion_state =
+      blink::mojom::FrameOcclusionState::kGuaranteedNotOccluded;
+  hidden_state.is_hidden_for_media_playback = true;
+  test_handler->OnRemoteSubframeViewportIntersectionStateChanged(subframe_rfh,
+                                                                 hidden_state);
+  EXPECT_FALSE(tracker->IsElementVisible(kTestElementIdentifier1, context));
+
+  // Deleted subframe should clear occlusion.
+  test_handler->RenderFrameDeleted(subframe_rfh);
   EXPECT_TRUE(tracker->IsElementVisible(kTestElementIdentifier1, context));
 }
 
@@ -1049,58 +1571,6 @@ TEST_F(TrackedElementHandlerTest, SubframeHandler) {
     test_handler->OnRemoteSubframeViewportIntersectionStateChanged(
         subframe_rfh, blink::mojom::ViewportIntersectionState());
   });
-}
-
-TEST_F(TrackedElementHandlerTest, SubframeOcclusionChangesElementVisibility) {
-  content::RenderFrameHostTester::For(main_rfh())
-      ->InitializeRenderFrameIfNeeded();
-
-  content::RenderFrameHost* const subframe_rfh =
-      content::RenderFrameHostTester::For(main_rfh())->AppendChild("subframe");
-  ASSERT_TRUE(subframe_rfh);
-
-  mojo::Remote<tracked_element::mojom::TrackedElementHandler> remote;
-  const ui::ElementContext context =
-      ui::ElementContext::CreateFakeContextForTesting(web_contents());
-  auto test_handler = std::make_unique<TrackedElementHandler>(
-      web_contents(), remote.BindNewPipeAndPassReceiver(), context,
-      std::vector<ui::ElementIdentifier>{kTestElementIdentifier1},
-      subframe_rfh);
-
-  remote->TrackedElementVisibilityChanged(
-      MakeId(kTestElementIdentifier1, kTestSecondaryId1), true, kElementBounds);
-  remote.FlushForTesting();
-
-  auto* const tracker = ui::ElementTracker::GetElementTracker();
-  EXPECT_TRUE(tracker->IsElementVisible(kTestElementIdentifier1, context));
-
-  // Mark subframe as possibly occluded by a parent-frame overlay.
-  blink::mojom::ViewportIntersectionState occluded_state;
-  occluded_state.viewport_intersection = gfx::Rect(0, 0, 100, 100);
-  occluded_state.occlusion_state =
-      blink::mojom::FrameOcclusionState::kPossiblyOccluded;
-  test_handler->OnRemoteSubframeViewportIntersectionStateChanged(
-      subframe_rfh, occluded_state);
-  EXPECT_FALSE(tracker->IsElementVisible(kTestElementIdentifier1, context));
-
-  // Unocclude subframe.
-  blink::mojom::ViewportIntersectionState unoccluded_state;
-  unoccluded_state.viewport_intersection = gfx::Rect(0, 0, 100, 100);
-  unoccluded_state.occlusion_state =
-      blink::mojom::FrameOcclusionState::kGuaranteedNotOccluded;
-  test_handler->OnRemoteSubframeViewportIntersectionStateChanged(
-      subframe_rfh, unoccluded_state);
-  EXPECT_TRUE(tracker->IsElementVisible(kTestElementIdentifier1, context));
-
-  // Mark subframe as hidden for media playback.
-  blink::mojom::ViewportIntersectionState hidden_state;
-  hidden_state.viewport_intersection = gfx::Rect(0, 0, 100, 100);
-  hidden_state.occlusion_state =
-      blink::mojom::FrameOcclusionState::kGuaranteedNotOccluded;
-  hidden_state.is_hidden_for_media_playback = true;
-  test_handler->OnRemoteSubframeViewportIntersectionStateChanged(subframe_rfh,
-                                                                 hidden_state);
-  EXPECT_FALSE(tracker->IsElementVisible(kTestElementIdentifier1, context));
 }
 
 // TODO(crbug.com/40243115): add tests for element screen bounds. This requires

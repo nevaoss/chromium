@@ -70,6 +70,7 @@ class MockContextualTasksPanelController
   MOCK_METHOD(bool, IsPanelOpenForContextualTask, (), (const, override));
   MOCK_METHOD(bool, IsShowingResults, (), (const, override));
   MOCK_METHOD(bool, HasResults, (), (const, override));
+  MOCK_METHOD(bool, HasUnsubmittedInput, (), (const, override));
   MOCK_METHOD(ContextualTasksPanelController::EntrySource,
               GetActiveEntrySource,
               (),
@@ -87,6 +88,7 @@ class MockContextualTasksPanelController
               (override));
   MOCK_METHOD(void, OnAiInteraction, (), (override));
   MOCK_METHOD(void, OnLinkClicked, (), (override));
+  MOCK_METHOD(void, OnQuerySubmitted, (), (override));
   MOCK_METHOD(void,
               SetPendingTaskForTab,
               (tabs::TabInterface*, const base::Uuid&),
@@ -135,6 +137,7 @@ class MockContextualTasksPanelController
               permission_controller,
               (),
               (override));
+  MOCK_METHOD(void, AnnounceAlert, (const std::u16string& text), (override));
   MOCK_METHOD(void,
               RecordTimeToHandshakeComplete,
               (content::WebContents*),

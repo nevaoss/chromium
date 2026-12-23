@@ -43,27 +43,27 @@ public class NewTabPageUtils {
     }
 
     /**
-     * Action chips options for NTP Aurora V2. These values are also recorded to the
-     * NewTabPage.Composeplate.Buttons.Impression histogram, where DEFAULT stands for the AI Mode
-     * button. Entries should not be renumbered and numeric values should never be reused.
+     * Action chips options for NTP Aurora V2, which are the values of its "action_chips" param. A
+     * value selects the chips to show on the composeplate, which can be more than one, so it
+     * doesn't identify a single button of the composeplate. Entries should not be renumbered and
+     * numeric values should never be reused, since they are set by server side configs.
      */
-    // LINT.IfChange(ActionChips)
     @IntDef({
         ActionChips.DEFAULT,
         ActionChips.INCOGNITO,
         ActionChips.CREATE_IMAGE,
-        ActionChips.GALLERY
+        ActionChips.ADD_IMAGE,
+        ActionChips.ADD_IMAGE_AND_CREATE_IMAGE
     })
     @Retention(RetentionPolicy.SOURCE)
     public @interface ActionChips {
         int DEFAULT = 0;
         int INCOGNITO = 1;
         int CREATE_IMAGE = 2;
-        int GALLERY = 3;
-        int NUM_ENTRIES = 4;
+        int ADD_IMAGE = 3;
+        int ADD_IMAGE_AND_CREATE_IMAGE = 4;
+        int NUM_ENTRIES = 5;
     }
-
-    // LINT.ThenChange(//tools/metrics/histograms/metadata/new_tab_page/enums.xml:NtpActionChips)
 
     /**
      * Returns the view whose top margin controls the MVT section's vertical spacing. In the
@@ -107,12 +107,17 @@ public class NewTabPageUtils {
         return ChromeFeatures.NtpAuroraPaddingStyle.getValue();
     }
 
-    /** Returns the space in pixels for NTP sections based on the Aurora padding style. */
+    /**
+     * Returns the space in pixels between NTP sections based on the Aurora padding style. In the
+     * NTP Aurora V2 layouts without the composeplate row, this includes extra space that keeps the
+     * feed aligned, see {@link #shouldKeepFeedAlignedWithoutComposeplate()}.
+     */
     public static int getNtpSectionPaddingPx(Resources resources) {
         if (NewTabPageUtils.getPaddingStyleForAurora() == PaddingStyle.DEFAULT) {
             return resources.getDimensionPixelSize(R.dimen.ntp_section_top_margin);
         } else {
-            return resources.getDimensionPixelSize(R.dimen.ntp_section_top_margin_small);
+            return resources.getDimensionPixelSize(R.dimen.ntp_section_top_margin_small)
+                    + getNtpSectionPaddingDeltaPx(resources);
         }
     }
 
@@ -132,8 +137,8 @@ public class NewTabPageUtils {
     }
 
     /**
-     * Returns the type of the action chip to show on the NTP, which is set by the "action_chips"
-     * param of NTP Aurora V2. Returns {@link ActionChips#DEFAULT} if NTP Aurora V2 is disabled.
+     * Returns the action chips option for the NTP, which is set by the "action_chips" param of NTP
+     * Aurora V2. Returns {@link ActionChips#DEFAULT} if NTP Aurora V2 is disabled.
      */
     public static @ActionChips int getMerchandisingChipsType() {
         if (!isNtpAuroraV2Enabled()) return ActionChips.DEFAULT;
@@ -175,5 +180,72 @@ public class NewTabPageUtils {
     public static boolean isComposeplateRemovedInAuroraV2() {
         @LayoutType int layoutType = getLayoutTypeForAuroraV2();
         return layoutType == LayoutType.REMOVE || layoutType == LayoutType.INSIDE_MVT;
+    }
+
+    /**
+     * Returns the extra top margin in pixels for the logo or doodle, or 0 if {@link
+     * #shouldKeepFeedAlignedWithoutComposeplate()} is false.
+     */
+    public static int getLogoTopMarginDeltaPx(Resources resources) {
+        if (!shouldKeepFeedAlignedWithoutComposeplate()) return 0;
+
+        if (getPaddingStyleForAurora() == PaddingStyle.SMALL) {
+            return resources.getDimensionPixelSize(
+                    R.dimen.ntp_aurora_v2_logo_top_margin_delta_small);
+        }
+        return resources.getDimensionPixelSize(R.dimen.ntp_aurora_v2_logo_top_margin_delta_large);
+    }
+
+    /**
+     * Returns the extra bottom margin in pixels for the logo, or 0 if {@link
+     * #shouldKeepFeedAlignedWithoutComposeplate()} is false.
+     */
+    public static int getLogoBottomMarginDeltaPx(Resources resources) {
+        if (!shouldKeepFeedAlignedWithoutComposeplate()) return 0;
+
+        if (getPaddingStyleForAurora() == PaddingStyle.SMALL) {
+            return resources.getDimensionPixelSize(
+                    R.dimen.ntp_aurora_v2_logo_bottom_margin_delta_small);
+        }
+        return resources.getDimensionPixelSize(
+                R.dimen.ntp_aurora_v2_logo_bottom_margin_delta_large);
+    }
+
+    /**
+     * Returns the extra top margin in pixels for the MVT container, or 0 if {@link
+     * #shouldKeepFeedAlignedWithoutComposeplate()} is false.
+     */
+    public static int getMvtTopMarginDeltaPx(Resources resources) {
+        if (!shouldKeepFeedAlignedWithoutComposeplate()) return 0;
+
+        if (getPaddingStyleForAurora() == PaddingStyle.SMALL) {
+            return resources.getDimensionPixelSize(
+                    R.dimen.ntp_aurora_v2_mvt_top_margin_delta_small);
+        }
+        return resources.getDimensionPixelSize(R.dimen.ntp_aurora_v2_mvt_top_margin_delta_large);
+    }
+
+    /**
+     * Returns whether the feed should be kept at the same position as in the default layout, even
+     * though the non-default {@link LayoutType}s of NTP Aurora V2 don't show the standalone
+     * composeplate row. When true, the row's height is added back as extra spacing between the
+     * other sections. The spacing is designed on top of the NTP Aurora padding styles, so it is
+     * skipped for {@link PaddingStyle#DEFAULT}.
+     */
+    private static boolean shouldKeepFeedAlignedWithoutComposeplate() {
+        return isNtpAuroraEnabled()
+                && getPaddingStyleForAurora() != PaddingStyle.DEFAULT
+                && getLayoutTypeForAuroraV2() != LayoutType.DEFAULT;
+    }
+
+    /**
+     * Returns the extra space in pixels between NTP sections, which applies both between the MVT
+     * and the magic stack and between the last section and the feed, or 0 if {@link
+     * #shouldKeepFeedAlignedWithoutComposeplate()} is false.
+     */
+    private static int getNtpSectionPaddingDeltaPx(Resources resources) {
+        if (!shouldKeepFeedAlignedWithoutComposeplate()) return 0;
+
+        return resources.getDimensionPixelSize(R.dimen.ntp_aurora_v2_section_padding_delta);
     }
 }

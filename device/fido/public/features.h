@@ -80,6 +80,14 @@ BASE_DECLARE_FEATURE(kWebAuthnEnclaveAuthenticatorDelay);
 COMPONENT_EXPORT(FIDO_PUBLIC)
 BASE_DECLARE_FEATURE(kWebAuthnAmbientSignin);
 
+// Enables a magic timeout value (31415 ms) for Ambient sign-in requests that
+// launches the UI in chip-only mode for experimentation.
+// TODO(https://crbug.com/583727696): Must be disabled and removed after the
+// Origin Trial, before `WebAuthenticationAmbient` is enabled by default in
+// Blink.
+COMPONENT_EXPORT(FIDO_PUBLIC)
+BASE_DECLARE_FEATURE(kWebAuthnAmbientChipOnlyTimeout);
+
 // Enables publishing prelinking information on Android.
 #if BUILDFLAG(IS_ANDROID)
 COMPONENT_EXPORT(FIDO_PUBLIC)
@@ -112,6 +120,11 @@ BASE_DECLARE_FEATURE(kWebAuthnCrossDeviceFallbackUrl);
 // remote desktop client supply the clientDataJSON for a request.
 COMPONENT_EXPORT(FIDO_PUBLIC)
 BASE_DECLARE_FEATURE(kWebAuthnRemoteClientDataJson);
+
+// Opens hybrid (caBLE) tunnels on the requesting frame's network context, with
+// a transient IsolationInfo, rather than on the system network context.
+COMPONENT_EXPORT(FIDO_PUBLIC)
+BASE_DECLARE_FEATURE(kWebAuthnHybridUseFrameNetworkContext);
 
 // Enables the fix of the logic for handling identity change (the new logic
 // might decide to not terminate the running state machine in some cases,
@@ -182,6 +195,11 @@ enum class LocalGpmPasskeysMode {
 COMPONENT_EXPORT(FIDO_PUBLIC)
 extern const base::FeatureParam<LocalGpmPasskeysMode>
     kWebAuthnLocalGpmPasskeysMode;
+
+// Omit extensions when sending silent GetAssertion requests to probe allow
+// lists.
+COMPONENT_EXPORT(FIDO_PUBLIC)
+BASE_DECLARE_FEATURE(kWebAuthnOmitExtensionsInSilentGetAssertion);
 }  // namespace device
 
 #endif  // DEVICE_FIDO_PUBLIC_FEATURES_H_

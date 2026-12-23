@@ -26,6 +26,7 @@
 #include "chrome/browser/ui/location_bar/location_bar_override_data.h"
 #include "chrome/browser/ui/views/permissions/chip/webui_permission_chip.h"
 #include "chrome/browser/ui/views/permissions/chip/webui_permission_dashboard.h"
+#include "components/contextual_tasks/public/features.h"
 #endif
 
 namespace contextual_tasks {
@@ -65,7 +66,7 @@ ContextualTasksPermissionChipType GetChipType(
 ContextualTasksPermissionController::ContextualTasksPermissionController(
     BrowserWindowInterface* browser_window) {
 #if !BUILDFLAG(IS_ANDROID)
-  if (browser_window) {
+  if (browser_window && IsContextualTasksSidePanelRearchitectureEnabled()) {
     // Connect dashboard and single location bar for contextual tasks side
     // panel.
     location_bar_ = std::make_unique<ContextualTasksLocationBar>(
@@ -133,6 +134,22 @@ void ContextualTasksPermissionController::Update(
   }
 #endif
   PushStateToWebUI();
+}
+
+void ContextualTasksPermissionController::InvalidateChipTokens() {
+#if !BUILDFLAG(IS_ANDROID)
+  if (location_bar_) {
+    location_bar_->InvalidateChipTokens();
+  }
+#endif
+}
+
+void ContextualTasksPermissionController::RefreshContentSettingsIcons() {
+#if !BUILDFLAG(IS_ANDROID)
+  if (location_bar_) {
+    location_bar_->UpdateContentSettingsIcons();
+  }
+#endif
 }
 
 toolbar_ui_api::mojom::PermissionDashboardStatePtr
@@ -289,6 +306,16 @@ void ContextualTasksPermissionController::OnChipClicked(
 
   // Ignore the event if the chip does not exist (if dashboard is torn down
   // and mojo event arrives afterwards).
+#endif
+}
+
+void ContextualTasksPermissionController::OnChipMousePressed(
+    toolbar_ui_api::mojom::LhsChipIdentifier chip_identifier) {
+#if !BUILDFLAG(IS_ANDROID)
+  if (WebUIPermissionChip* chip = GetChip(chip_identifier)) {
+    chip->OnMousePressed();
+  }
+  // No state to push to webUI, so do not push state to webUI here.
 #endif
 }
 

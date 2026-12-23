@@ -123,8 +123,14 @@ class MockActiveTaskContextProvider : public ActiveTaskContextProvider {
               SetContextualTasksPanelController,
               (ContextualTasksPanelController*),
               (override));
-  MOCK_METHOD(void, AddLocalTabUnderline, (tabs::TabHandle), (override));
-  MOCK_METHOD(void, RemoveLocalTabUnderline, (tabs::TabHandle), (override));
+  MOCK_METHOD(void,
+              AddLocalTabUnderline,
+              (tabs::TabHandle, content::WebContents*),
+              (override));
+  MOCK_METHOD(void,
+              RemoveLocalTabUnderline,
+              (tabs::TabHandle, content::WebContents*),
+              (override));
   MOCK_METHOD(void, ClearAllLocalTabUnderlines, (), (override));
 };
 
@@ -2129,11 +2135,12 @@ TEST_F(ContextualTasksUiServiceTest,
   EXPECT_CALL(*service_for_nav_, OnThreadLinkClicked(_, _, _, _, _)).Times(0);
   EXPECT_CALL(*service_for_nav_, OnSearchResultsNavigationInSidePanel(
                                      OpenURLParamsHasUrl(navigated_url), _))
-      .WillOnce([&](content::OpenURLParams url_params,
-                    ContextualTasksUIInterface* web_ui_interface) {
-        intercepted_params = std::move(url_params);
-        run_loop.Quit();
-      });
+      .WillOnce(
+          [&](content::OpenURLParams url_params,
+              base::WeakPtr<ContextualTasksUIInterface> web_ui_interface) {
+            intercepted_params = std::move(url_params);
+            run_loop.Quit();
+          });
   EXPECT_CALL(*service_for_nav_, OnNavigationToAiPageIntercepted(_, _, _, _))
       .Times(0);
   EXPECT_TRUE(service_for_nav_->HandleNavigationImpl(
@@ -3392,7 +3399,7 @@ TEST_F(
   EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
       .WillOnce([&](const content::OpenURLParams& params,
                     const blink::mojom::WindowFeatures& features,
-                    BrowserWindowInterface* browser) {
+                    base::WeakPtr<BrowserWindowInterface> browser) {
         EXPECT_EQ(external_url, params.url);
         // `kCurrentTab` should be converted to `kNewForegroundTab`.
         EXPECT_EQ(ui::mojom::WindowOpenDisposition::kNewForegroundTab,
@@ -3440,7 +3447,7 @@ TEST_F(
   EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
       .WillOnce([&](const content::OpenURLParams& params,
                     const blink::mojom::WindowFeatures& features,
-                    BrowserWindowInterface* browser) {
+                    base::WeakPtr<BrowserWindowInterface> browser) {
         EXPECT_EQ(external_url, params.url);
         EXPECT_EQ(ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
                   params.disposition);
@@ -3745,7 +3752,7 @@ TEST_F(
   EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
       .WillOnce([&](const content::OpenURLParams& params,
                     const blink::mojom::WindowFeatures& features,
-                    BrowserWindowInterface* target_browser) {
+                    base::WeakPtr<BrowserWindowInterface> target_browser) {
         EXPECT_EQ(citation_url, params.url);
         EXPECT_EQ(ui::mojom::WindowOpenDisposition::kNewForegroundTab,
                   params.disposition);
@@ -3822,7 +3829,7 @@ TEST_F(
   EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
       .WillOnce([&](const content::OpenURLParams& params,
                     const blink::mojom::WindowFeatures& features,
-                    BrowserWindowInterface* target_browser) {
+                    base::WeakPtr<BrowserWindowInterface> target_browser) {
         EXPECT_EQ(organic_url, params.url);
         EXPECT_EQ(ui::mojom::WindowOpenDisposition::kNewForegroundTab,
                   params.disposition);
@@ -4086,7 +4093,7 @@ TEST_F(
   EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
       .WillOnce([&](const content::OpenURLParams& params,
                     const blink::mojom::WindowFeatures& features,
-                    BrowserWindowInterface* target_browser) {
+                    base::WeakPtr<BrowserWindowInterface> target_browser) {
         EXPECT_EQ(citation_url, params.url);
         EXPECT_EQ(ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
                   params.disposition);
@@ -4260,7 +4267,7 @@ TEST_F(
   EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
       .WillOnce([&](const content::OpenURLParams& params,
                     const blink::mojom::WindowFeatures& features,
-                    BrowserWindowInterface* browser) {
+                    base::WeakPtr<BrowserWindowInterface> browser) {
         EXPECT_EQ(shopping_url, params.url);
         EXPECT_EQ(ui::mojom::WindowOpenDisposition::kNewForegroundTab,
                   params.disposition);
@@ -4301,7 +4308,7 @@ TEST_F(
   EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
       .WillOnce([&](const content::OpenURLParams& params,
                     const blink::mojom::WindowFeatures& features,
-                    BrowserWindowInterface* browser) {
+                    base::WeakPtr<BrowserWindowInterface> browser) {
         EXPECT_EQ(organic_url, params.url);
         EXPECT_EQ(ui::mojom::WindowOpenDisposition::kNewForegroundTab,
                   params.disposition);
@@ -5409,6 +5416,12 @@ TEST_F(ContextualTasksUiServiceTest, CloseTrackedWindow_ClosesTab) {
 #endif
 
 TEST_F(ContextualTasksUiServiceTest, IsValidUrlForSuggestedTab) {
+  // The mock treats every URL as an AI Mode URL by default, so limit it to
+  // g.ai, which only `ContextualTasksUiService::IsAiUrl()` knows about.
+  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
+      .WillByDefault(testing::WithArg<0>(
+          [](const GURL& url) { return url.host() == "g.ai"; }));
+
   SiteExclusionDetail site_exclusion_detail;
 
   // HTTP / HTTPS urls are valid
@@ -5427,6 +5440,24 @@ TEST_F(ContextualTasksUiServiceTest, IsValidUrlForSuggestedTab) {
 
   // Internal about:blank urls are invalid
   EXPECT_FALSE(IsValidUrlForSuggestedTab(GURL("about:blank"), profile_.get(),
+                                         site_exclusion_detail));
+
+  // AI Mode urls are invalid, while a regular search results page is valid.
+  EXPECT_FALSE(IsValidUrlForSuggestedTab(
+      GURL("https://www.google.com/search?q=test&udm=50"), profile_.get(),
+      site_exclusion_detail));
+  EXPECT_FALSE(
+      IsValidUrlForSuggestedTab(GURL("https://www.google.com/search?udm=50"),
+                                profile_.get(), site_exclusion_detail));
+  EXPECT_FALSE(IsValidUrlForSuggestedTab(GURL("https://www.google.com/?udm=50"),
+                                         profile_.get(),
+                                         site_exclusion_detail));
+  EXPECT_TRUE(
+      IsValidUrlForSuggestedTab(GURL("https://www.google.com/search?q=test"),
+                                profile_.get(), site_exclusion_detail));
+
+  // AI Mode urls that only the UI service knows about are invalid too.
+  EXPECT_FALSE(IsValidUrlForSuggestedTab(GURL("https://g.ai/"), profile_.get(),
                                          site_exclusion_detail));
 }
 
@@ -5673,8 +5704,9 @@ TEST_F(ContextualTasksUiServiceTest,
   params.frame_tree_node_id =
       source_contents->GetPrimaryMainFrame()->GetFrameTreeNodeId();
 
+  base::WeakPtrFactory<BrowserWindowInterface> weak_browser_factory(&browser);
   real_service_->OpenUrlForTesting(params, blink::mojom::WindowFeatures(),
-                                   &browser);
+                                   weak_browser_factory.GetWeakPtr());
 
   EXPECT_EQ(web_contents->GetVisibleURL(), target_url);
 }
@@ -5879,6 +5911,164 @@ TEST_F(ContextualTasksUiServiceTest,
             std::nullopt);
 }
 
+TEST_F(ContextualTasksUiServiceTest,
+       StartTaskUiInSidePanel_LoadsInBackgroundWhenTabInactive) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kContextualTasks, kContextualTasksSidePanelRearchitecture}, {});
+
+  auto tab_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  auto panel_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  sessions::SessionTabHelper::CreateForWebContents(
+      tab_contents.get(),
+      base::BindRepeating([](content::WebContents* contents) {
+        return static_cast<sessions::SessionTabHelperDelegate*>(nullptr);
+      }));
+  SessionID tab_id = sessions::SessionTabHelper::IdForTab(tab_contents.get());
+
+  tabs::MockTabInterface tab;
+  ON_CALL(tab, GetContents).WillByDefault(Return(tab_contents.get()));
+  ON_CALL(tab, IsActivated).WillByDefault(Return(true));
+
+  NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetProfile())
+      .WillByDefault(Return(profile_.get()));
+  ON_CALL(testing::Const(mock_browser_window), GetProfile())
+      .WillByDefault(Return(profile_.get()));
+
+  ui::UnownedUserDataHost unowned_user_data_host;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(ReturnRef(unowned_user_data_host));
+
+  NiceMock<MockContextualTasksPanelController> mock_panel_controller(
+      &mock_browser_window);
+  ON_CALL(mock_panel_controller, Show).WillByDefault([&] {
+    ON_CALL(mock_panel_controller, GetActiveWebContents)
+        .WillByDefault(Return(panel_contents.get()));
+    ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask)
+        .WillByDefault(Return(true));
+    ON_CALL(mock_panel_controller, GetPanelWebContentsList)
+        .WillByDefault(
+            Return(std::vector<content::WebContents*>{panel_contents.get()}));
+  });
+
+  ContextualTask task(base::Uuid::GenerateRandomV4());
+  ON_CALL(*contextual_tasks_service_, CreateTask).WillByDefault(Return(task));
+  ON_CALL(*contextual_tasks_service_, GetContextualTaskForTab(tab_id))
+      .WillByDefault(Return(task));
+
+  real_service_->InitSidePanelWithGhostLoader(
+      &mock_browser_window, &tab,
+      std::make_unique<
+          NiceMock<contextual_search::MockContextualSearchSessionHandle>>());
+  EXPECT_TRUE(real_service_->IsTaskWaitingForUrl(task.GetTaskId()));
+
+  // Simulate switching away to another tab without a side panel before the
+  // search URL finishes building.
+  ON_CALL(tab, IsActivated).WillByDefault(Return(false));
+  ON_CALL(mock_panel_controller, GetActiveWebContents)
+      .WillByDefault(Return(nullptr));
+  ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask)
+      .WillByDefault(Return(false));
+  EXPECT_CALL(mock_panel_controller, Show).Times(0);
+
+  GURL lens_url("https://www.google.com/search?vsrid=123&lns_mode=un");
+  real_service_->StartTaskUiInSidePanel(&mock_browser_window, &tab, lens_url,
+                                        /*session_handle=*/nullptr);
+
+  EXPECT_FALSE(real_service_->IsTaskWaitingForUrl(task.GetTaskId()));
+  ASSERT_NE(panel_contents->GetController().GetPendingEntry(), nullptr);
+  const GURL pending_url =
+      panel_contents->GetController().GetPendingEntry()->GetURL();
+  std::string vsrid;
+  std::string gsc;
+  EXPECT_TRUE(net::GetValueForKeyInQuery(pending_url, "vsrid", &vsrid));
+  EXPECT_EQ(vsrid, "123");
+  EXPECT_TRUE(net::GetValueForKeyInQuery(pending_url, "gsc", &gsc));
+  EXPECT_EQ(gsc, "2");
+}
+
+TEST_F(ContextualTasksUiServiceTest,
+       StartTaskUiInSidePanel_AbortsWhenInactiveTabNotWaitingOrUncached) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kContextualTasks, kContextualTasksSidePanelRearchitecture}, {});
+
+  auto tab_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  auto closed_panel_contents =
+      content::WebContentsTester::CreateTestWebContents(
+          profile_.get(), content::SiteInstance::Create(profile_.get()));
+  auto foreground_panel_contents =
+      content::WebContentsTester::CreateTestWebContents(
+          profile_.get(), content::SiteInstance::Create(profile_.get()));
+  sessions::SessionTabHelper::CreateForWebContents(
+      tab_contents.get(),
+      base::BindRepeating([](content::WebContents* contents) {
+        return static_cast<sessions::SessionTabHelperDelegate*>(nullptr);
+      }));
+  SessionID tab_id = sessions::SessionTabHelper::IdForTab(tab_contents.get());
+
+  tabs::MockTabInterface tab;
+  ON_CALL(tab, GetContents).WillByDefault(Return(tab_contents.get()));
+  ON_CALL(tab, IsActivated).WillByDefault(Return(false));
+
+  NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetProfile())
+      .WillByDefault(Return(profile_.get()));
+  ON_CALL(testing::Const(mock_browser_window), GetProfile())
+      .WillByDefault(Return(profile_.get()));
+
+  ui::UnownedUserDataHost unowned_user_data_host;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(ReturnRef(unowned_user_data_host));
+
+  ContextualTask foreground_task(base::Uuid::GenerateRandomV4());
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(
+      foreground_panel_contents.get())
+      ->SetTaskSession(foreground_task.GetTaskId(), nullptr, nullptr);
+
+  ContextualTask closed_preserved_task(base::Uuid::GenerateRandomV4());
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(
+      closed_panel_contents.get())
+      ->SetTaskSession(closed_preserved_task.GetTaskId(), nullptr, nullptr);
+
+  NiceMock<MockContextualTasksPanelController> mock_panel_controller(
+      &mock_browser_window);
+  ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask)
+      .WillByDefault(Return(true));
+  ON_CALL(mock_panel_controller, GetActiveWebContents)
+      .WillByDefault(Return(foreground_panel_contents.get()));
+  ON_CALL(mock_panel_controller, GetPanelWebContentsList)
+      .WillByDefault(Return(std::vector<content::WebContents*>{
+          foreground_panel_contents.get(), closed_panel_contents.get()}));
+
+  EXPECT_CALL(*contextual_tasks_service_, CreateTaskFromUrl(_)).Times(0);
+  EXPECT_CALL(mock_panel_controller, Show).Times(0);
+
+  GURL lens_url("https://www.google.com/search?vsrid=456&lns_mode=un");
+
+  // Case 1: Inactive tab has no associated task.
+  ON_CALL(*contextual_tasks_service_, GetContextualTaskForTab(tab_id))
+      .WillByDefault(Return(std::nullopt));
+  real_service_->StartTaskUiInSidePanel(&mock_browser_window, &tab, lens_url,
+                                        /*session_handle=*/nullptr);
+  EXPECT_EQ(foreground_panel_contents->GetController().GetPendingEntry(),
+            nullptr);
+  EXPECT_EQ(closed_panel_contents->GetController().GetPendingEntry(), nullptr);
+
+  // Case 2: Inactive tab has a closed preserved task (not waiting for URL).
+  ON_CALL(*contextual_tasks_service_, GetContextualTaskForTab(tab_id))
+      .WillByDefault(Return(closed_preserved_task));
+  real_service_->StartTaskUiInSidePanel(&mock_browser_window, &tab, lens_url,
+                                        /*session_handle=*/nullptr);
+  EXPECT_EQ(foreground_panel_contents->GetController().GetPendingEntry(),
+            nullptr);
+  EXPECT_EQ(closed_panel_contents->GetController().GetPendingEntry(), nullptr);
+}
+
 #if !BUILDFLAG(IS_ANDROID)
 TEST_F(ContextualTasksUiServiceTest, SidePanelUrlChangesSyncStaleCsParam) {
   ThemeService* theme_service =
@@ -5952,6 +6142,185 @@ TEST_F(ContextualTasksUiServiceTest,
   std::string cs_value;
   ASSERT_TRUE(net::GetValueForKeyInQuery(url, "cs", &cs_value));
   EXPECT_EQ(cs_value, "1");
+}
+
+TEST_F(ContextualTasksUiServiceTest,
+       HandleSidePanelExternalNavigation_BrowserDestroyedBeforeTaskRuns) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndEnableFeature(kContextualTasksClobberActiveTab);
+
+  auto panel_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  auto active_tab_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  GURL initial_url("https://initial.example.com/");
+  content::WebContentsTester::For(active_tab_contents.get())
+      ->SetLastCommittedURL(initial_url);
+
+  tabs::MockTabInterface active_tab;
+  ON_CALL(active_tab, GetContents)
+      .WillByDefault(Return(active_tab_contents.get()));
+
+  auto browser_window =
+      std::make_unique<NiceMock<MockBrowserWindowInterface>>();
+  base::WeakPtrFactory<BrowserWindowInterface> weak_browser_factory(
+      browser_window.get());
+  ON_CALL(*browser_window, GetWeakPtr())
+      .WillByDefault(Return(weak_browser_factory.GetWeakPtr()));
+
+  NiceMock<MockTabListInterface> mock_tab_list;
+  ON_CALL(mock_tab_list, GetActiveTab).WillByDefault(Return(&active_tab));
+  auto tab_list_registration =
+      std::make_unique<ui::ScopedUnownedUserData<TabListInterface>>(
+          browser_window->GetUnownedUserDataHost(), mock_tab_list);
+
+  webui::SetBrowserWindowInterface(panel_contents.get(), browser_window.get());
+
+  content::OpenURLParams params(
+      GURL("https://example.com/article"), content::Referrer(),
+      ui::mojom::WindowOpenDisposition::kCurrentTab, ui::PAGE_TRANSITION_LINK,
+      /*is_renderer_initiated=*/true);
+  params.initiator_origin = url::Origin::Create(GURL("https://www.google.com"));
+
+  base::RunLoop run_loop;
+  EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
+      .WillOnce([&](const content::OpenURLParams& url_params,
+                    const blink::mojom::WindowFeatures& window_features,
+                    base::WeakPtr<BrowserWindowInterface> browser) {
+        EXPECT_FALSE(browser);
+        EXPECT_TRUE(browser.WasInvalidated());
+        real_service_->OpenUrlForTesting(url_params, window_features,
+                                         std::move(browser));
+        run_loop.Quit();
+      });
+
+  EXPECT_TRUE(service_for_nav_->HandleSidePanelExternalNavigation(
+      params, panel_contents.get(), /*tab=*/nullptr,
+      blink::mojom::WindowFeatures()));
+
+  // Destroy the BrowserWindowInterface before the posted OpenUrl task executes.
+  webui::SetBrowserWindowInterface(panel_contents.get(), nullptr);
+  tab_list_registration.reset();
+  weak_browser_factory.InvalidateWeakPtrs();
+  browser_window.reset();
+
+  run_loop.Run();
+
+  // The active tab must not have been navigated after the browser window was
+  // destroyed.
+  EXPECT_EQ(active_tab_contents->GetLastCommittedURL(), initial_url);
+  EXPECT_TRUE(active_tab_contents->GetVisibleURL().is_empty());
+}
+
+TEST_F(ContextualTasksUiServiceTest,
+       HandleCitationClick_BrowserDestroyedBeforeTaskRuns) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndDisableFeature(kContextualTasksClobberActiveTab);
+
+  auto panel_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+
+  auto browser_window =
+      std::make_unique<NiceMock<MockBrowserWindowInterface>>();
+  base::WeakPtrFactory<BrowserWindowInterface> weak_browser_factory(
+      browser_window.get());
+  ON_CALL(*browser_window, GetWeakPtr())
+      .WillByDefault(Return(weak_browser_factory.GetWeakPtr()));
+
+  NiceMock<MockTabListInterface> mock_tab_list;
+  auto tab_list_registration =
+      std::make_unique<ui::ScopedUnownedUserData<TabListInterface>>(
+          browser_window->GetUnownedUserDataHost(), mock_tab_list);
+
+  webui::SetBrowserWindowInterface(panel_contents.get(), browser_window.get());
+
+  content::OpenURLParams params(
+      GURL("https://example.com/article#:~:text=sample+text"),
+      content::Referrer(), ui::mojom::WindowOpenDisposition::kCurrentTab,
+      ui::PAGE_TRANSITION_LINK,
+      /*is_renderer_initiated=*/true);
+  params.initiator_origin = url::Origin::Create(GURL("https://www.google.com"));
+
+  base::RunLoop run_loop;
+  EXPECT_CALL(*service_for_nav_, OpenUrl(_, _, _))
+      .WillOnce([&](const content::OpenURLParams& url_params,
+                    const blink::mojom::WindowFeatures& window_features,
+                    base::WeakPtr<BrowserWindowInterface> browser) {
+        EXPECT_FALSE(browser);
+        EXPECT_TRUE(browser.WasInvalidated());
+        real_service_->OpenUrlForTesting(url_params, window_features,
+                                         std::move(browser));
+        run_loop.Quit();
+      });
+
+  EXPECT_TRUE(service_for_nav_->HandleCitationClick(
+      params, panel_contents.get(), /*tab=*/nullptr,
+      blink::mojom::WindowFeatures()));
+
+  // Destroy the BrowserWindowInterface before the posted OpenUrl task executes.
+  webui::SetBrowserWindowInterface(panel_contents.get(), nullptr);
+  tab_list_registration.reset();
+  weak_browser_factory.InvalidateWeakPtrs();
+  browser_window.reset();
+
+  run_loop.Run();
+}
+
+class ContextualTasksUiServiceDogfoodFeedbackTest
+    : public ContextualTasksUiServiceTest {
+ protected:
+  // Returns a service that uses `delegate`, so that tests can check what it is
+  // asked to open.
+  std::unique_ptr<ContextualTasksUiService> CreateService(
+      std::unique_ptr<ContextualTasksUiServiceDelegate> delegate) {
+    return std::make_unique<ContextualTasksUiService>(
+        profile_.get(), std::move(delegate), contextual_tasks_service_.get(),
+        identity_test_env_->identity_manager(), aim_eligibility_service_.get(),
+        std::make_unique<ContextualTasksEligibilityManager>(
+            profile_->GetPrefs(), identity_test_env_->identity_manager(),
+            aim_eligibility_service_.get()),
+        /*cookie_synchronizer=*/nullptr);
+  }
+};
+
+TEST_F(ContextualTasksUiServiceDogfoodFeedbackTest,
+       OpenDogfoodFeedbackUi_DisabledByDefault) {
+  // Fails the test if the form is opened.
+  auto service = CreateService(
+      std::make_unique<
+          testing::StrictMock<MockContextualTasksUiServiceDelegate>>());
+  NiceMock<MockBrowserWindowInterface> browser;
+
+  service->OpenDogfoodFeedbackUi(&browser, GURL("https://www.google.com"));
+}
+
+TEST_F(ContextualTasksUiServiceDogfoodFeedbackTest,
+       OpenDogfoodFeedbackUi_OpensFormWhenEnabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeatureWithParameters(
+      kContextualTasks, {{"ContextualTasks_DogfoodFeedback", "true"}});
+  auto delegate = std::make_unique<
+      testing::StrictMock<MockContextualTasksUiServiceDelegate>>();
+  auto* delegate_ptr = delegate.get();
+  auto service = CreateService(std::move(delegate));
+  NiceMock<MockBrowserWindowInterface> browser;
+  const GURL kPageUrl("https://www.google.com/search?udm=50");
+
+  EXPECT_CALL(*delegate_ptr, OpenDogfoodFeedbackUi(&browser, kPageUrl));
+  service->OpenDogfoodFeedbackUi(&browser, kPageUrl);
+}
+
+TEST_F(ContextualTasksUiServiceDogfoodFeedbackTest,
+       OpenDogfoodFeedbackUi_NoBrowser) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeatureWithParameters(
+      kContextualTasks, {{"ContextualTasks_DogfoodFeedback", "true"}});
+  // Fails the test if the form is opened.
+  auto service = CreateService(
+      std::make_unique<
+          testing::StrictMock<MockContextualTasksUiServiceDelegate>>());
+
+  service->OpenDogfoodFeedbackUi(nullptr, GURL("https://www.google.com"));
 }
 
 }  // namespace contextual_tasks

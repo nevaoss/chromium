@@ -244,6 +244,105 @@ suite('TabPickerTest', () => {
         '20px', triggerStyle.getPropertyValue('--iron-icon-width').trim());
   });
 
+  test('Hides dogfood feedback button by default', () => {
+    assertFalse(app.dogfoodFeedbackEnabled);
+    assertFalse(app.hasAttribute('dogfood-feedback-enabled'));
+    assertEquals(null, app.shadowRoot.querySelector('#dogfoodFeedbackButton'));
+  });
+
+  test('Shows dogfood feedback button when attribute is set', async () => {
+    // tab_picker.html sets the attribute through a template replacement.
+    document.body.innerHTML = window.trustedTypes!.emptyHTML;
+    const dogfoodApp = document.createElement('tab-picker-app');
+    dogfoodApp.setAttribute('dogfood-feedback-enabled', '');
+    document.body.appendChild(dogfoodApp);
+    await microtasksFinished();
+
+    assertTrue(dogfoodApp.dogfoodFeedbackEnabled);
+    const button = dogfoodApp.shadowRoot.querySelector<HTMLElement>(
+        '#dogfoodFeedbackButton');
+    assertTrue(!!button);
+    assertTrue(isVisible(button));
+    assertFalse(dogfoodApp.$.shareTabsTrigger.contains(button));
+    assertEquals('Submit Contextual Tasks Dogfood Feedback', button.title);
+    assertEquals(
+        'Submit Contextual Tasks Dogfood Feedback',
+        button.getAttribute('aria-label'));
+  });
+
+  test('Places dogfood feedback button to the left of the arrow', async () => {
+    app.dogfoodFeedbackEnabled = true;
+    await microtasksFinished();
+    assertTrue(app.hasAttribute('dogfood-feedback-enabled'));
+
+    const button =
+        app.shadowRoot.querySelector<HTMLElement>('#dogfoodFeedbackButton');
+    const faviconGroup = app.$.shareTabsTrigger.querySelector<HTMLElement>(
+        'composebox-favicon-group');
+    const arrow =
+        app.$.shareTabsTrigger.querySelector<HTMLElement>('.share-tabs-arrow');
+    assertTrue(!!button);
+    assertTrue(!!faviconGroup);
+    assertTrue(!!arrow);
+    const faviconRect = faviconGroup.getBoundingClientRect();
+    const buttonRect = button.getBoundingClientRect();
+    const arrowRect = arrow.getBoundingClientRect();
+    assertTrue(Math.round(faviconRect.right) <= Math.round(buttonRect.left));
+    assertTrue(Math.round(buttonRect.right) <= Math.round(arrowRect.left));
+
+    assertEquals(
+        'rgba(31,31,31,0.08)',
+        getComputedStyle(button)
+            .getPropertyValue('--cr-icon-button-hover-background-color')
+            .replace(/\s+/g, ''));
+    app.setAttribute('dark-mode', '');
+    assertEquals(
+        'rgba(227,227,227,0.1)',
+        getComputedStyle(button)
+            .getPropertyValue('--cr-icon-button-hover-background-color')
+            .replace(/\s+/g, ''));
+  });
+
+  test(
+      'Dogfood feedback button opens feedback form and keeps menu closed',
+      async () => {
+        app.dogfoodFeedbackEnabled = true;
+        await microtasksFinished();
+
+        const button =
+            app.shadowRoot.querySelector<HTMLElement>('#dogfoodFeedbackButton');
+        assertTrue(!!button);
+
+        // Moving the pointer across the trigger onto the feedback button
+        // cancels the in-flight menu open, and pointerdown + click opens the
+        // feedback form without opening #tabMenu.
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter'));
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerleave'));
+        button.dispatchEvent(new PointerEvent('pointerenter'));
+        button.dispatchEvent(new PointerEvent('pointerdown'));
+        button.click();
+
+        await extensionBrowserProxy.handler.whenCalled('openDogfoodFeedback');
+        assertEquals(
+            1,
+            extensionBrowserProxy.handler.getCallCount('openDogfoodFeedback'));
+        await microtasksFinished();
+        assertFalse(app.$.tabMenu.open);
+
+        // If #tabMenu is already open, interacting with the feedback button
+        // closes it, and pressing ArrowRight while focused does not reopen it.
+        await app.openTabMenuForTesting();
+        assertTrue(app.$.tabMenu.open);
+        button.dispatchEvent(new PointerEvent('pointerenter'));
+        assertFalse(app.$.tabMenu.open);
+
+        button.focus();
+        button.dispatchEvent(
+            new KeyboardEvent('keydown', {key: 'ArrowRight', bubbles: true}));
+        await microtasksFinished();
+        assertFalse(app.$.tabMenu.open);
+      });
+
   test(
       'Opens tab menu on pointerenter and closes on pointerleave with delay',
       async () => {
@@ -780,42 +879,34 @@ suite('TabPickerTest', () => {
   });
 
   test(
-      'Flips unbounded flyout menu to the left when near right screen edge',
+      'Anchors unbounded flyout menu to trigger via CSS anchor positioning',
       async () => {
-        app.style.width = '200px';
-        const availLeft =
-            (window.screen as Screen & {availLeft?: number}).availLeft ?? 0;
-        const availTop =
-            (window.screen as Screen & {availTop?: number}).availTop ?? 0;
-        const dialog = app.$.tabMenu.getDialog();
+        const dialog = app.$.tabMenu.getDialog() as UnboundedDialogElement;
+        let passedSource: Element|null|undefined;
+        dialog.showUnboundedElement = function(
+            this: HTMLElement, options?: ShowUnboundedElementOptions) {
+          passedSource = options?.source;
+          this.style.visibility = 'visible';
+          return Promise.resolve();
+        };
 
-        // Simulate trigger near the left side of the screen: menu opens to the
-        // right of the trigger.
-        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter', {
-          screenX: availLeft + 100,
-          clientX: 50,
-          screenY: availTop + 200,
-          clientY: 10,
-        }));
+        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter'));
+        await microtasksFinished();
+
+        assertTrue(app.$.tabMenu.open);
+        assertEquals(app.$.shareTabsTrigger, passedSource);
+        assertEquals('auto', dialog.style.positionAnchor);
+        assertEquals(
+            'span-self-block-end self-inline-end', dialog.style.positionArea);
+        assertTrue(
+            window.getComputedStyle(dialog).positionTryFallbacks.includes(
+                'flip-inline'));
+
+        // Host window/iframe resize (e.g. browser zoom or requestResize) must
+        // not close the open unbounded flyout.
+        window.dispatchEvent(new CustomEvent('resize'));
         await microtasksFinished();
         assertTrue(app.$.tabMenu.open);
-        assertTrue(parseFloat(dialog.style.left) >= 0);
-
-        app.$.tabMenu.close();
-        await microtasksFinished();
-        assertFalse(app.$.tabMenu.open);
-
-        // Simulate trigger near the right edge of the screen (side panel docked
-        // on the right): menu flips to the left of the trigger.
-        app.$.shareTabsTrigger.dispatchEvent(new PointerEvent('pointerenter', {
-          screenX: availLeft + window.screen.availWidth - 50,
-          clientX: 50,
-          screenY: availTop + 200,
-          clientY: 10,
-        }));
-        await microtasksFinished();
-        assertTrue(app.$.tabMenu.open);
-        assertTrue(parseFloat(dialog.style.left) < 0);
       });
 
   test(
@@ -893,7 +984,7 @@ suite('TabPickerTest', () => {
         'rgba(10, 10, 10, 0.08)',
         window.getComputedStyle(app.$.shareTabsTrigger).backgroundColor);
     assertEquals(
-        '#0b57d0',
+        '#336ef3',
         window.getComputedStyle(app)
             .getPropertyValue('--cr-focus-outline-color')
             .trim());
@@ -912,7 +1003,7 @@ suite('TabPickerTest', () => {
         'rgba(230, 232, 240, 0.08)',
         window.getComputedStyle(app.$.shareTabsTrigger).backgroundColor);
     assertEquals(
-        '#a8c7fa',
+        '#336ef3',
         window.getComputedStyle(app)
             .getPropertyValue('--cr-focus-outline-color')
             .trim());
@@ -1173,6 +1264,9 @@ suite('TabPickerTest', () => {
         assertEquals(app.$.shareTabsTrigger, app.shadowRoot.activeElement);
         assertTrue(document.documentElement.classList.contains(
             'focus-outline-visible'));
+        assertEquals(
+            'rgba(0, 0, 0, 0)',
+            window.getComputedStyle(app.$.shareTabsTrigger).backgroundColor);
         if (document.hasFocus()) {
           assertEquals(
               'solid',
@@ -1299,6 +1393,9 @@ suite('TabPickerTest', () => {
         assertEquals(app.$.shareTabsTrigger, app.shadowRoot.activeElement);
         assertTrue(document.documentElement.classList.contains(
             'focus-outline-visible'));
+        assertEquals(
+            'rgba(0, 0, 0, 0)',
+            window.getComputedStyle(app.$.shareTabsTrigger).backgroundColor);
         if (document.hasFocus()) {
           assertEquals(
               'solid',
@@ -1788,7 +1885,12 @@ suite('TabPickerTest', () => {
       assertEquals(
           tab0.title, item.querySelector('.tab-title')!.textContent.trim());
       assertFalse(isVisible(item.querySelector('.share-tabs-check')));
-      assertTrue(isVisible(item.querySelector('cr-composebox-tab-favicon')));
+      const favicon = item.querySelector('cr-composebox-tab-favicon');
+      assertTrue(isVisible(favicon));
+      assert(favicon);
+      const faviconStyle = window.getComputedStyle(favicon);
+      assertEquals('16px', faviconStyle.width);
+      assertEquals('16px', faviconStyle.height);
 
       const itemStyle = window.getComputedStyle(item);
       assertEquals('Arial, sans-serif', itemStyle.fontFamily);

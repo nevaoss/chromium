@@ -15,7 +15,7 @@
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/enterprise_policy_checker.h"
-#include "chrome/browser/browser_actuator/transport/transport_service_factory.h"
+#include "chrome/browser/stream_transport/transport_service_factory.h"
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile.h"
 #include "chrome/test/base/testing_profile_manager.h"
@@ -23,22 +23,28 @@
 #include "components/actor/core/task_source_info.h"
 #include "components/actor/transport/proto/actuation_transport.pb.h"
 #include "components/browser_actuator/public/features.h"
-#include "components/browser_actuator/public/transport/common.h"
-#include "components/browser_actuator/public/transport/transport_channel.h"
-#include "components/browser_actuator/public/transport/transport_handler.h"
-#include "components/browser_actuator/public/transport/transport_handler_factory_registry.h"
-#include "components/browser_actuator/public/transport/transport_service.h"
-#include "components/browser_actuator/public/transport/transport_session.h"
+#include "components/stream_transport/public/buildflags.h"
+#include "components/stream_transport/public/common.h"
+#include "components/stream_transport/public/transport_channel.h"
+#include "components/stream_transport/public/transport_handler.h"
+#include "components/stream_transport/public/transport_handler_factory_registry.h"
+#include "components/stream_transport/public/transport_service.h"
+#include "components/stream_transport/public/transport_session.h"
 #include "content/public/test/browser_task_environment.h"
 #include "testing/gtest/include/gtest/gtest.h"
+
+#if BUILDFLAG(ENABLE_STREAM_TRANSPORT_PAYLOAD_DECODING)
+#include <optional>
+
+#include "base/strings/strcat.h"
+#include "base/values.h"
+#include "components/optimization_guide/proto/features/actions_data.pb.h"
+#endif  // BUILDFLAG(ENABLE_STREAM_TRANSPORT_PAYLOAD_DECODING)
 
 namespace actor {
 namespace {
 
-namespace proto = ::chrome::aix::autobrowse::proto;
-
-class FakeTransportSession
-    : public browser_actuator::transport::TransportSession {
+class FakeTransportSession : public stream_transport::TransportSession {
  public:
   explicit FakeTransportSession(std::string_view session_id)
       : session_id_(session_id) {}
@@ -46,8 +52,8 @@ class FakeTransportSession
 
   std::string_view GetSessionId() const override { return session_id_; }
 
-  base::expected<void, browser_actuator::transport::SendUpstreamMessageError>
-  SendUpstreamMessage(browser_actuator::transport::PayloadType payload_type,
+  base::expected<void, stream_transport::SendUpstreamMessageError>
+  SendUpstreamMessage(stream_transport::PayloadType payload_type,
                       const google::protobuf::MessageLite& message) override {
     sent_payload_types_.push_back(payload_type);
     proto::BrowserToServerPayload upstream;
@@ -56,13 +62,12 @@ class FakeTransportSession
     return {};
   }
 
-  void OnMessage(browser_actuator::transport::PayloadType payload_type,
-                 std::string_view serialized_payload) override {}
+  void OnWakeMessage(stream_transport::PayloadType payload_type,
+                     std::string_view serialized_payload) override {}
 
   void Close() override {}
 
-  const std::vector<browser_actuator::transport::PayloadType>&
-  sent_payload_types() const {
+  const std::vector<stream_transport::PayloadType>& sent_payload_types() const {
     return sent_payload_types_;
   }
 
@@ -72,7 +77,7 @@ class FakeTransportSession
 
  private:
   std::string session_id_;
-  std::vector<browser_actuator::transport::PayloadType> sent_payload_types_;
+  std::vector<stream_transport::PayloadType> sent_payload_types_;
   std::vector<proto::BrowserToServerPayload> sent_messages_;
 };
 
@@ -110,17 +115,16 @@ class ChromeActuationTransportHandlerFactoryTest : public testing::Test {
 
 TEST_F(ChromeActuationTransportHandlerFactoryTest,
        ReportsActuationFactoryIdAndSupportedPayloadTypes) {
-  EXPECT_EQ(factory_->GetFactoryId(),
-            browser_actuator::transport::FactoryId::kActuation);
-  std::vector<browser_actuator::transport::PayloadType> expected_types = {
-      browser_actuator::transport::PayloadType::kActuation};
+  EXPECT_EQ(factory_->GetFactoryId(), stream_transport::FactoryId::kActuation);
+  std::vector<stream_transport::PayloadType> expected_types = {
+      stream_transport::PayloadType::kActuation};
   EXPECT_EQ(factory_->GetSupportedPayloadTypes(), expected_types);
 }
 
 TEST_F(ChromeActuationTransportHandlerFactoryTest,
        OnNewSessionCreatesHandlerThatRoutesStartTaskAndStopsOnDestruction) {
   FakeTransportSession session("session_factory_1");
-  std::unique_ptr<browser_actuator::transport::TransportHandler> handler =
+  std::unique_ptr<stream_transport::TransportHandler> handler =
       factory_->OnNewSession(&session);
   ASSERT_TRUE(handler);
 
@@ -129,12 +133,12 @@ TEST_F(ChromeActuationTransportHandlerFactoryTest,
   downstream.set_request_id("req_factory_start");
   downstream.mutable_start_task();
 
-  handler->OnMessage(browser_actuator::transport::PayloadType::kActuation,
+  handler->OnMessage(stream_transport::PayloadType::kActuation,
                      downstream.SerializeAsString());
 
   ASSERT_EQ(session.sent_messages().size(), 1u);
   EXPECT_EQ(session.sent_payload_types()[0],
-            browser_actuator::transport::PayloadType::kActuation);
+            stream_transport::PayloadType::kActuation);
   const auto& upstream = session.sent_messages()[0];
   EXPECT_EQ(upstream.task_id(), "server-task-1");
   EXPECT_EQ(upstream.request_id(), "req_factory_start");
@@ -157,42 +161,220 @@ TEST_F(ChromeActuationTransportHandlerFactoryTest,
 
 TEST_F(ChromeActuationTransportHandlerFactoryTest,
        RegisteredWithTransportServiceWhenEnabled) {
-  browser_actuator::transport::TransportService* transport_service =
-      browser_actuator::transport::TransportServiceFactory::GetForProfile(
-          profile_);
+  stream_transport::TransportService* transport_service =
+      stream_transport::TransportServiceFactory::GetForProfile(profile_);
   ASSERT_TRUE(transport_service);
   ASSERT_TRUE(transport_service->GetChannel());
-  browser_actuator::transport::TransportHandlerFactoryRegistry* registry =
+  stream_transport::TransportHandlerFactoryRegistry* registry =
       transport_service->GetChannel()->GetHandlerFactoryRegistry();
   ASSERT_TRUE(registry);
 
-  std::vector<browser_actuator::transport::TransportHandlerFactory*> factories =
-      registry->GetFactories(
-          browser_actuator::transport::PayloadType::kActuation);
+  std::vector<stream_transport::TransportHandlerFactory*> factories =
+      registry->GetFactories(stream_transport::PayloadType::kActuation);
   ASSERT_EQ(factories.size(), 1u);
   EXPECT_EQ(factories[0]->GetFactoryId(),
-            browser_actuator::transport::FactoryId::kActuation);
+            stream_transport::FactoryId::kActuation);
 
-  browser_actuator::transport::TransportSession* session =
+  stream_transport::TransportSession* session =
       transport_service->CreateSession(
           "enabled_session_1",
-          browser_actuator::transport::InitIngressSource::kUnspecified);
+          stream_transport::InitIngressSource::kUnspecified);
   ASSERT_TRUE(session);
   proto::ServerToBrowserPayload downstream;
   downstream.set_task_id("server-task-enabled");
   downstream.set_request_id("req_enabled_start");
   downstream.mutable_start_task();
-  session->OnMessage(browser_actuator::transport::PayloadType::kActuation,
-                     downstream.SerializeAsString());
+  session->OnWakeMessage(stream_transport::PayloadType::kActuation,
+                         downstream.SerializeAsString());
   EXPECT_EQ(actor_keyed_service_->GetActiveTasks().size(), 1u);
 
   actor_keyed_service_->Shutdown();
   EXPECT_TRUE(actor_keyed_service_->GetActiveTasks().empty());
-  EXPECT_TRUE(
-      registry
-          ->GetFactories(browser_actuator::transport::PayloadType::kActuation)
-          .empty());
+  EXPECT_TRUE(registry->GetFactories(stream_transport::PayloadType::kActuation)
+                  .empty());
 }
+
+#if BUILDFLAG(ENABLE_STREAM_TRANSPORT_PAYLOAD_DECODING)
+TEST_F(ChromeActuationTransportHandlerFactoryTest,
+       DecodesDownstreamPayloadForDiagnosticsWithOmittedTypeUrl) {
+  proto::ServerToBrowserPayload downstream;
+  downstream.set_request_id("req_1");
+  downstream.mutable_start_task()->set_task_title("Checkout");
+
+  std::optional<base::DictValue> decoded_down =
+      factory_->DecodePayloadForDiagnostics(
+          stream_transport::PayloadType::kActuation,
+          stream_transport::MessageDirection::kDownstream,
+          /*type_url=*/"", downstream.SerializeAsString());
+  ASSERT_TRUE(decoded_down.has_value());
+  const std::string* request_id = decoded_down->FindString("request_id");
+  ASSERT_NE(request_id, nullptr);
+  EXPECT_EQ(*request_id, "req_1");
+  const std::string* task_title =
+      decoded_down->FindStringByDottedPath("start_task.task_title");
+  ASSERT_NE(task_title, nullptr);
+  EXPECT_EQ(*task_title, "Checkout");
+}
+
+TEST_F(ChromeActuationTransportHandlerFactoryTest,
+       DecodesDownstreamPerformActionsForDiagnosticsAndRedactsCardToken) {
+  proto::ServerToBrowserPayload perform_actions;
+  perform_actions.set_request_id("req_2");
+  optimization_guide::proto::Action* nav_action =
+      perform_actions.mutable_perform_actions()->add_actions();
+  nav_action->mutable_navigate()->set_url("https://example.com/");
+  optimization_guide::proto::Action* fill_action =
+      perform_actions.mutable_perform_actions()->add_actions();
+  fill_action->mutable_attempt_form_filling()->set_credit_card_opaque_token(
+      "secret_card_token");
+  optimization_guide::proto::Action* address_fill_action =
+      perform_actions.mutable_perform_actions()->add_actions();
+  address_fill_action->mutable_attempt_form_filling()->set_tab_id(7);
+  const std::string downstream_type_url = base::StrCat(
+      {stream_transport::kTypeUrlPrefix, perform_actions.GetTypeName()});
+
+  std::optional<base::DictValue> decoded_actions =
+      factory_->DecodePayloadForDiagnostics(
+          stream_transport::PayloadType::kActuation,
+          stream_transport::MessageDirection::kDownstream, downstream_type_url,
+          perform_actions.SerializeAsString());
+  ASSERT_TRUE(decoded_actions.has_value());
+  const base::ListValue* actions_list =
+      decoded_actions->FindListByDottedPath("perform_actions.actions");
+  ASSERT_NE(actions_list, nullptr);
+  ASSERT_EQ(actions_list->size(), 3u);
+  const base::DictValue* action0 = (*actions_list)[0].GetIfDict();
+  ASSERT_NE(action0, nullptr);
+  const std::string* nav_url = action0->FindStringByDottedPath("navigate.url");
+  ASSERT_NE(nav_url, nullptr);
+  EXPECT_EQ(*nav_url, "https://example.com/");
+  const base::DictValue* action1 = (*actions_list)[1].GetIfDict();
+  ASSERT_NE(action1, nullptr);
+  const std::string* card_token = action1->FindStringByDottedPath(
+      "attempt_form_filling.credit_card_opaque_token");
+  ASSERT_NE(card_token, nullptr);
+  EXPECT_EQ(*card_token, "<redacted>");
+  const base::DictValue* action2 = (*actions_list)[2].GetIfDict();
+  ASSERT_NE(action2, nullptr);
+  EXPECT_EQ(action2->FindIntByDottedPath("attempt_form_filling.tab_id"), 7);
+  EXPECT_EQ(action2->FindStringByDottedPath(
+                "attempt_form_filling.credit_card_opaque_token"),
+            nullptr);
+}
+
+TEST_F(ChromeActuationTransportHandlerFactoryTest,
+       DecodesUpstreamPayloadForDiagnosticsWithExplicitTypeUrl) {
+  proto::BrowserToServerPayload upstream;
+  upstream.set_task_id("42");
+  upstream.set_request_id("req_1");
+  upstream.mutable_start_task()->set_status(
+      proto::StartTaskResponse::STATUS_OK);
+  const std::string upstream_type_url =
+      base::StrCat({stream_transport::kTypeUrlPrefix, upstream.GetTypeName()});
+
+  std::optional<base::DictValue> decoded_up =
+      factory_->DecodePayloadForDiagnostics(
+          stream_transport::PayloadType::kActuation,
+          stream_transport::MessageDirection::kUpstream, upstream_type_url,
+          upstream.SerializeAsString());
+  ASSERT_TRUE(decoded_up.has_value());
+  const std::string* task_id = decoded_up->FindString("task_id");
+  ASSERT_NE(task_id, nullptr);
+  EXPECT_EQ(*task_id, "42");
+  const std::string* status =
+      decoded_up->FindStringByDottedPath("start_task.status");
+  ASSERT_NE(status, nullptr);
+  EXPECT_EQ(*status, "STATUS_OK");
+}
+
+TEST_F(ChromeActuationTransportHandlerFactoryTest,
+       DecodesEmptyPayloadForDiagnosticsToEmptyDict) {
+  const std::string downstream_type_url =
+      base::StrCat({stream_transport::kTypeUrlPrefix,
+                    proto::ServerToBrowserPayload().GetTypeName()});
+
+  std::optional<base::DictValue> decoded_empty =
+      factory_->DecodePayloadForDiagnostics(
+          stream_transport::PayloadType::kActuation,
+          stream_transport::MessageDirection::kDownstream, downstream_type_url,
+          /*serialized_payload=*/"");
+  ASSERT_TRUE(decoded_empty.has_value());
+  EXPECT_TRUE(decoded_empty->empty());
+}
+
+TEST_F(ChromeActuationTransportHandlerFactoryTest,
+       DoesNotDecodeInvalidPayloadsForDiagnostics) {
+  proto::ServerToBrowserPayload downstream;
+  downstream.set_request_id("req_1");
+  downstream.mutable_start_task()->set_task_title("Checkout");
+  const std::string downstream_bytes = downstream.SerializeAsString();
+  const std::string downstream_type_url = base::StrCat(
+      {stream_transport::kTypeUrlPrefix, downstream.GetTypeName()});
+
+  proto::BrowserToServerPayload upstream;
+  upstream.set_task_id("42");
+  upstream.set_request_id("req_1");
+  upstream.mutable_start_task()->set_status(
+      proto::StartTaskResponse::STATUS_OK);
+  const std::string upstream_bytes = upstream.SerializeAsString();
+  const std::string upstream_type_url =
+      base::StrCat({stream_transport::kTypeUrlPrefix, upstream.GetTypeName()});
+
+  // Wrong payload type.
+  EXPECT_FALSE(factory_
+                   ->DecodePayloadForDiagnostics(
+                       stream_transport::PayloadType::kControl,
+                       stream_transport::MessageDirection::kDownstream,
+                       /*type_url=*/"", downstream_bytes)
+                   .has_value());
+  // Missing `type_url` prefix.
+  EXPECT_FALSE(factory_
+                   ->DecodePayloadForDiagnostics(
+                       stream_transport::PayloadType::kActuation,
+                       stream_transport::MessageDirection::kDownstream,
+                       downstream.GetTypeName(), downstream_bytes)
+                   .has_value());
+  // Mismatched `type_url`.
+  EXPECT_FALSE(factory_
+                   ->DecodePayloadForDiagnostics(
+                       stream_transport::PayloadType::kActuation,
+                       stream_transport::MessageDirection::kDownstream,
+                       "type.googleapis.com/other.Proto", downstream_bytes)
+                   .has_value());
+  // Swapped-direction `type_url`s.
+  EXPECT_FALSE(factory_
+                   ->DecodePayloadForDiagnostics(
+                       stream_transport::PayloadType::kActuation,
+                       stream_transport::MessageDirection::kDownstream,
+                       upstream_type_url, downstream_bytes)
+                   .has_value());
+  EXPECT_FALSE(factory_
+                   ->DecodePayloadForDiagnostics(
+                       stream_transport::PayloadType::kActuation,
+                       stream_transport::MessageDirection::kUpstream,
+                       downstream_type_url, upstream_bytes)
+                   .has_value());
+  // Malformed wire bytes.
+  EXPECT_FALSE(factory_
+                   ->DecodePayloadForDiagnostics(
+                       stream_transport::PayloadType::kActuation,
+                       stream_transport::MessageDirection::kUpstream,
+                       upstream_type_url, std::string(11, '\xff'))
+                   .has_value());
+}
+#else
+TEST_F(ChromeActuationTransportHandlerFactoryTest,
+       DoesNotDecodePayloadForDiagnosticsWhenDisabled) {
+  proto::ServerToBrowserPayload downstream;
+  downstream.set_request_id("req_1");
+  EXPECT_FALSE(factory_
+                   ->DecodePayloadForDiagnostics(
+                       stream_transport::PayloadType::kActuation,
+                       stream_transport::MessageDirection::kDownstream,
+                       /*type_url=*/"", downstream.SerializeAsString())
+                   .has_value());
+}
+#endif  // BUILDFLAG(ENABLE_STREAM_TRANSPORT_PAYLOAD_DECODING)
 
 }  // namespace
 }  // namespace actor

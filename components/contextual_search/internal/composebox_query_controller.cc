@@ -107,6 +107,7 @@ constexpr net::NetworkTrafficAnnotationTag kTrafficAnnotationTag =
           data: "Only file data that is explicitly uploaded by the user will "
             "be sent."
           destination: GOOGLE_OWNED_SERVICE
+          api_service_name: "lensfrontend-pa.googleapis.com"
           internal {
             contacts {
               email: "hujasonx@google.com"
@@ -734,6 +735,8 @@ void ComposeboxQueryController::CreateSearchUrl(
 
   bool is_aim_search =
       search_url_request_info->search_url_type == SearchUrlType::kAim;
+  bool is_srp_search =
+      search_url_request_info->search_url_type == SearchUrlType::kSrp;
   bool should_create_multimodal_url =
       !active_files_.empty() && !search_url_request_info->file_tokens.empty();
   bool should_wait_for_uploads =
@@ -766,9 +769,9 @@ void ComposeboxQueryController::CreateSearchUrl(
         {kVoiceSearchQueryParameterKey, "1"});
   }
 
-  if (is_aim_search) {
-    // For AIM queries, add the added inputs param to the request url params,
-    // regardless of if any of the context was a Lens upload.
+  if (is_aim_search || is_srp_search) {
+    // For AIM and SRP queries, add the added inputs param to the request url
+    // params, regardless of if any of the context was a Lens upload.
     bool include_files_without_lens_usage_intent =
         !search_url_request_info->image_crop.has_value();
     lens::AddedInputs added_inputs =
@@ -778,12 +781,10 @@ void ComposeboxQueryController::CreateSearchUrl(
         added_inputs.turn_title_thumbnail_size() > 0) {
       std::string serialized_proto;
       CHECK(added_inputs.SerializeToString(&serialized_proto));
-      std::string encoded_proto;
-      base::Base64UrlEncode(serialized_proto,
-                            base::Base64UrlEncodePolicy::OMIT_PADDING,
-                            &encoded_proto);
       search_url_request_info->additional_params.insert(
-          {kAddedInputsQueryParameterKey, encoded_proto});
+          {kAddedInputsQueryParameterKey,
+           base::Base64UrlEncode(serialized_proto,
+                                 base::Base64UrlEncodePolicy::OMIT_PADDING)});
     }
 
     // Add the amc param to indicate that the query was generated from a client
@@ -802,8 +803,9 @@ void ComposeboxQueryController::CreateSearchUrl(
   size_t num_validated_files = 0;
   if (should_create_multimodal_url && cluster_info_.has_value()) {
     std::unique_ptr<lens::LensOverlayContextualInputs> contextual_inputs =
-        CreateContextualInputs(search_url_request_info->file_tokens,
-                               /*send_upload_type=*/is_aim_search);
+        CreateContextualInputs(
+            search_url_request_info->file_tokens,
+            /*send_upload_type=*/is_aim_search || is_srp_search);
     const FileInfo* last_active_lens_file = nullptr;
     bool has_image_upload = false;
     bool has_drive_id = false;
@@ -925,6 +927,19 @@ void ComposeboxQueryController::CreateSearchUrl(
           (!suppress_lns_surface_param_if_no_image_ || has_image_upload);
       std::string lns_surface =
           should_send_lns_surface ? kLnsSurfaceParameterValue : std::string();
+      if (is_srp_search) {
+        // For SRP, send the context as `cinpts`, even for a single file,
+        // skipping the URL building below.
+        std::move(callback).Run(GetUrlForContextualSrp(
+            template_url_service_, search_url_request_info->aim_entry_point,
+            search_url_request_info->query_start_time,
+            base::UTF8ToUTF16(search_url_request_info->query_text),
+            search_url_request_info->invocation_source,
+            std::move(search_url_request_info->additional_params),
+            cluster_info_->search_session_id(), contextual_inputs.get(),
+            lns_surface));
+        return;
+      }
       if (contextual_inputs->inputs_size() == 1 && !is_aim_search &&
           !has_drive_id) {
         bool is_raw_file = last_active_lens_file->request_id->media_type() ==
@@ -990,6 +1005,16 @@ void ComposeboxQueryController::CreateSearchUrl(
   // Lens contextual inputs, use the non-Lens AIM url creation flow.
   // TODO(crbug.com/432125987): Handle file reupload after cluster info
   // expiration.
+  if (is_srp_search) {
+    // SRP falls back to an SRP URL without context, never AIM.
+    std::move(callback).Run(GetUrlForContextualSrp(
+        template_url_service_, search_url_request_info->aim_entry_point,
+        search_url_request_info->query_start_time,
+        base::UTF8ToUTF16(search_url_request_info->query_text),
+        search_url_request_info->invocation_source,
+        std::move(search_url_request_info->additional_params)));
+    return;
+  }
   std::move(callback).Run(GetUrlForAim(
       template_url_service_, search_url_request_info->aim_entry_point,
       search_url_request_info->query_start_time,
@@ -1793,11 +1818,9 @@ ComposeboxQueryController::CreateSuggestInputs(
     if (contextual_inputs->inputs_size() > 0) {
       std::string serialized_contextual_inputs;
       if (contextual_inputs->SerializeToString(&serialized_contextual_inputs)) {
-        std::string encoded_contextual_inputs;
-        base::Base64UrlEncode(serialized_contextual_inputs,
-                              base::Base64UrlEncodePolicy::OMIT_PADDING,
-                              &encoded_contextual_inputs);
-        suggest_inputs->set_encoded_contextual_inputs(encoded_contextual_inputs);
+        suggest_inputs->set_encoded_contextual_inputs(
+            base::Base64UrlEncode(serialized_contextual_inputs,
+                                  base::Base64UrlEncodePolicy::OMIT_PADDING));
       }
     }
   } else if (file_info && file_info->request_id.has_value()) {
@@ -2692,6 +2715,12 @@ void ComposeboxQueryController::OnUploadRequestBodyReady(
     return;
   }
 
+  if (file_info->input_data && file_info->input_data->process_image_async &&
+      request.has_objects_request() &&
+      request.objects_request().has_image_data()) {
+    request.mutable_objects_request()->set_process_image_async(true);
+  }
+
   // Create the upload requests if they haven't been created yet.
   while (file_info->upload_requests_.size() <= request_index) {
     file_info->upload_requests_.push_back(std::make_unique<UploadRequest>());
@@ -3103,6 +3132,17 @@ const contextual_search::FileInfo* ComposeboxQueryController::GetFileInfo(
   return GetMutableFileInfo(file_token);
 }
 
+const contextual_search::FileInfo*
+ComposeboxQueryController::MarkFileSuperceded(
+    const base::UnguessableToken& file_token) {
+  auto* file_info = GetMutableFileInfo(file_token);
+  if (!file_info) {
+    return nullptr;
+  }
+  file_info->is_superceded = true;
+  return file_info;
+}
+
 std::vector<raw_ptr<const contextual_search::FileInfo>>
 ComposeboxQueryController::GetFileInfoList() {
   std::vector<raw_ptr<const contextual_search::FileInfo>> file_infos;
@@ -3177,13 +3217,10 @@ void ComposeboxQueryController::AddEncodedVisualSearchInteractionLogDataParam(
 
   std::string serialized_proto;
   CHECK(interaction_data->SerializeToString(&serialized_proto));
-  std::string encoded_proto;
-  base::Base64UrlEncode(serialized_proto,
-                        base::Base64UrlEncodePolicy::OMIT_PADDING,
-                        &encoded_proto);
-
   url_params_map.insert(
-      {kVisualSearchInteractionQueryParameterKey, encoded_proto});
+      {kVisualSearchInteractionQueryParameterKey,
+       base::Base64UrlEncode(serialized_proto,
+                             base::Base64UrlEncodePolicy::OMIT_PADDING)});
 }
 
 std::optional<lens::LensOverlayVisualSearchInteractionData>

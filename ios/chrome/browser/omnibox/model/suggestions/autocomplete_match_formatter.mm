@@ -240,6 +240,12 @@ void ApplyFormattedString(const omnibox::FormattedString& formatted_string,
   return 1;
 }
 
+- (omnibox::SuggestTemplateInfo::ActionIconType)actionIcon {
+  return _match.suggest_template
+             ? _match.suggest_template->action_icon()
+             : omnibox::SuggestTemplateInfo::ACTION_ICON_TYPE_UNSPECIFIED;
+}
+
 - (NSNumber*)suggestionGroupId {
   if (!_match.suggestion_group_id.has_value()) {
     return nil;
@@ -371,12 +377,9 @@ void ApplyFormattedString(const omnibox::FormattedString& formatted_string,
       _match.suggest_template->has_wrap_primary_text()) {
     return _match.suggest_template->wrap_primary_text();
   }
-  // Don't allow wrapping on entities, unless it uses a template icon.
-  BOOL hasTemplateIcon =
-      _match.suggest_template && _match.suggest_template->has_type_icon();
+  // Don't allow wrapping on entities.
   BOOL isEntity =
-      _match.type == omnibox::AutocompleteMatchType::kSearchSuggestEntity &&
-      !hasTemplateIcon;
+      _match.type == omnibox::AutocompleteMatchType::kSearchSuggestEntity;
   return self.isMatchTypeSearch && !isEntity;
 }
 

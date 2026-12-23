@@ -242,6 +242,11 @@ std::optional<PlatformHandle> DecodeHandle(HandleData data,
 // handle, no less privileged process can obtain another: opening a pipe by
 // name creates a new file object, and duplicating a handle out of this process
 // requires PROCESS_DUP_HANDLE access to it.
+//
+// I/O which was already pending on the pipe end when it was handed over is not
+// covered: it can still complete later, even after the Channel is destroyed.
+// ChannelWin ignores such completions; see ChannelWinIOHandler in
+// channel_win.cc.
 bool IsExclusivelyOwnedPipe(HANDLE handle) {
   return base::win::GetObjectHandleCount(handle) == 1u &&
          ::GetNamedPipeInfo(handle, nullptr, nullptr, nullptr, nullptr);
@@ -258,6 +263,11 @@ scoped_refptr<base::SingleThreadTaskRunner>& GetIOTaskRunnerStorage() {
 // static
 size_t Transport::FirstHandleOffsetForTesting() {
   return sizeof(ObjectHeader);
+}
+
+scoped_refptr<Channel> Transport::GetChannelForTesting() {
+  base::AutoLock lock(lock_);
+  return channel_;
 }
 
 Transport::Transport(EndpointTypes endpoint_types,
@@ -370,9 +380,19 @@ bool Transport::Activate(IpczHandle transport,
   // lock.
   channel->Start();
 
-  if (channel->SupportsChannelUpgrade() &&
-      source_type() == EndpointType::kBroker &&
-      destination_type() == EndpointType::kNonBroker) {
+  // Broker-to-NonBroker channels are upgraded by the broker offering first. In
+  // this case the non-broker reciprocates when it receives the offer. Channels
+  // between two non-brokers are symmetric. When enabled, both sides offer
+  // independently. Every side offers only for its own outgoing direction and at
+  // most once.
+  const bool should_offer_upgrade =
+      (source_type() == EndpointType::kBroker &&
+       destination_type() == EndpointType::kNonBroker &&
+       Channel::SupportsChannelUpgrade()) ||
+      (source_type() == EndpointType::kNonBroker &&
+       destination_type() == EndpointType::kNonBroker &&
+       Channel::SupportsChannelUpgradeBetweenNonBrokers());
+  if (should_offer_upgrade) {
     base::AutoLock lock(lock_);
     channel->OfferChannelUpgrade();
   }

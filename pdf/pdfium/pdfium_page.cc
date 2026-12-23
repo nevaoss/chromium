@@ -14,6 +14,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/check_op.h"
 #include "base/containers/extend.h"
 #include "base/containers/span.h"
@@ -828,6 +829,15 @@ bool PDFiumPage::Unload() {
     return false;
   }
 
+  // Also do not unload when already unloading.
+  if (is_unloading_) {
+    return false;
+  }
+
+  base::AutoReset scoped_is_unloading(&is_unloading_, true);
+  // Also mark `this` as unavailable for the duration of Unload().
+  base::AutoReset scoped_unavailable(&available_, false);
+
   text_page_.reset();
 
   if (page_) {
@@ -1110,10 +1120,9 @@ std::unique_ptr<AccessibilityStructureElement> PDFiumPage::GetStructureSubtree(
   tree_node->actual_text = base::UTF16ToUTF8(CallPDFiumWideStringBufferApi(
       base::BindRepeating(&FPDF_StructElement_GetActualText, element),
       /*check_expected_size=*/true));
-  std::string alt_text = base::UTF16ToUTF8(CallPDFiumWideStringBufferApi(
+  tree_node->alt_text = base::UTF16ToUTF8(CallPDFiumWideStringBufferApi(
       base::BindRepeating(&FPDF_StructElement_GetAltText, element),
       /*check_expected_size=*/true));
-  tree_node->alt_text = alt_text;
   std::string tag_type = base::UTF16ToUTF8(CallPDFiumWideStringBufferApi(
       base::BindRepeating(&FPDF_StructElement_GetType, element),
       /*check_expected_size=*/true));
@@ -1334,7 +1343,7 @@ std::vector<AccessibilityImageInfo> PDFiumPage::GetImageInfo() {
     return image_info;
 
   CalculateTextRuns();
-  CalculateImages();
+  PopulateImageAltText();
   image_info.reserve(images_.size());
   for (const Image& image : images_) {
     AccessibilityImageInfo cur_info;
@@ -1360,18 +1369,17 @@ std::vector<int> PDFiumPage::GetImageObjectIndices() {
       images_, [](const Image& image) { return image.page_object_index; });
 }
 
+SkBitmap PDFiumPage::GetImageBitmap(int page_object_index,
+                                    uint32_t max_image_dimension) {
+  FPDF_PAGE page = GetPage();
+  FPDF_PAGEOBJECT page_object = FPDFPage_GetObject(page, page_object_index);
+  return GetImageForOcr(engine_->doc(), page, page_object, max_image_dimension);
+}
+
 #if BUILDFLAG(ENABLE_SCREEN_AI_SERVICE)
 bool PDFiumPage::HasImages() {
   CalculateImages();
   return images_.size();
-}
-
-SkBitmap PDFiumPage::GetImageForOcr(int page_object_index,
-                                    int max_image_dimension) {
-  FPDF_PAGE page = GetPage();
-  FPDF_PAGEOBJECT page_object = FPDFPage_GetObject(page, page_object_index);
-  return ::chrome_pdf::GetImageForOcr(engine_->doc(), page, page_object,
-                                      max_image_dimension);
 }
 
 void PDFiumPage::OnSearchifyGotOcrResult(bool added_text) {
@@ -2261,17 +2269,14 @@ std::vector<gfx::RectF> PDFiumPage::CalculateFilledRects() {
   return filled_rects;
 }
 
-void PDFiumPage::PopulateTextRunTypeAndImageAltText() {
-  CalculateTextRuns();
+void PDFiumPage::PopulateImageAltText() {
   CalculateImages();
-
-  ScopedFPDFStructTree struct_tree(FPDF_StructTree_GetForPage(GetPage()));
-  if (!struct_tree) {
+  if (marked_content_id_to_images_map_.empty()) {
     return;
   }
 
-  if (marked_content_id_to_text_runs_map_.empty() &&
-      marked_content_id_to_images_map_.empty()) {
+  ScopedFPDFStructTree struct_tree(FPDF_StructTree_GetForPage(GetPage()));
+  if (!struct_tree) {
     return;
   }
 
@@ -2280,12 +2285,11 @@ void PDFiumPage::PopulateTextRunTypeAndImageAltText() {
   for (int i = 0; i < tree_children_count; ++i) {
     FPDF_STRUCTELEMENT current_element =
         FPDF_StructTree_GetChildAtIndex(struct_tree.get(), i);
-    PopulateTextRunTypeAndImageAltTextForStructElement(current_element,
-                                                       visited_elements);
+    PopulateImageAltTextForStructElement(current_element, visited_elements);
   }
 }
 
-void PDFiumPage::PopulateTextRunTypeAndImageAltTextForStructElement(
+void PDFiumPage::PopulateImageAltTextForStructElement(
     FPDF_STRUCTELEMENT current_element,
     std::set<FPDF_STRUCTELEMENT>& visited_elements) {
   if (!current_element) {
@@ -2318,7 +2322,7 @@ void PDFiumPage::PopulateTextRunTypeAndImageAltTextForStructElement(
   for (int i = 0; i < children_count; ++i) {
     FPDF_STRUCTELEMENT child =
         FPDF_StructElement_GetChildAtIndex(current_element, i);
-    PopulateTextRunTypeAndImageAltTextForStructElement(child, visited_elements);
+    PopulateImageAltTextForStructElement(child, visited_elements);
   }
 }
 
@@ -2573,6 +2577,10 @@ void PDFiumPage::GenerateAndSendThumbnail(float device_pixel_ratio,
 }
 
 void PDFiumPage::MarkAvailable() {
+  if (is_unloading_) {
+    return;
+  }
+
   available_ = true;
 
   // Fulfill pending thumbnail request.

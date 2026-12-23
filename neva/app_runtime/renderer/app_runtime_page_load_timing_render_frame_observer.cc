@@ -40,10 +40,14 @@ base::TimeDelta ClampDelta(double event, double start) {
 AppRuntimePageLoadTimingRenderFrameObserver::
     AppRuntimePageLoadTimingRenderFrameObserver(
         content::RenderFrame* render_frame)
-    : content::RenderFrameObserver(render_frame) {}
+    : content::RenderFrameObserver(render_frame),
+      blink::WebLocalFrameObserver(render_frame ? render_frame->GetWebFrame()
+                                                : nullptr) {}
 
 AppRuntimePageLoadTimingRenderFrameObserver::
     ~AppRuntimePageLoadTimingRenderFrameObserver() {}
+
+void AppRuntimePageLoadTimingRenderFrameObserver::OnFrameDetached() {}
 
 void AppRuntimePageLoadTimingRenderFrameObserver::DidChangePerformanceTiming() {
   // Check frame exists

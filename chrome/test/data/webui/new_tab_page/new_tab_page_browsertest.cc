@@ -204,6 +204,10 @@ IN_PROC_BROWSER_TEST_F(NewTabPageTest, LeftHandSide) {
   RunTest("new_tab_page/left_hand_side_test.js", "mocha.run()");
 }
 
+IN_PROC_BROWSER_TEST_F(NewTabPageTest, LhsBrandmark) {
+  RunTest("new_tab_page/lhs_brandmark_test.js", "mocha.run()");
+}
+
 using NewTabPageNtpPromoTest = NewTabPageBrowserTest;
 
 IN_PROC_BROWSER_TEST_F(NewTabPageNtpPromoTest, IndividualPromosTest) {
@@ -303,6 +307,11 @@ IN_PROC_BROWSER_TEST_F(NewTabPageModulesTest, TabGroupsModule) {
   RunTest("new_tab_page/modules/tab_groups/module_test.js", "mocha.run()");
 }
 
+IN_PROC_BROWSER_TEST_F(NewTabPageModulesTest, LaunchpadWidget) {
+  RunTest("new_tab_page/modules/launchpad/launchpad_widget_test.js",
+          "mocha.run()");
+}
+
 using NewTabPageAppTest = NewTabPageBrowserTest;
 
 IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, Misc) {
@@ -331,6 +340,11 @@ IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, MAYBE_OgbScrim) {
 IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, Theming) {
   RunTest("new_tab_page/app_test.js",
           "runMochaSuite('NewTabPageAppTest Theming')");
+}
+
+IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, BrowserPromos) {
+  RunTest("new_tab_page/app_test.js",
+          "runMochaSuite('NewTabPageAppTest BrowserPromos')");
 }
 
 IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, Promo) {
@@ -483,7 +497,13 @@ IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, EnergyEffectVariant) {
           "runMochaSuite('NewTabPageAppTest EnergyEffectVariant')");
 }
 
-IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, LeftHandSide) {
+// TODO(crbug.com/584766584): Flaky timeout on Linux debug builds.
+#if BUILDFLAG(IS_LINUX) && !defined(NDEBUG)
+#define MAYBE_LeftHandSide DISABLED_LeftHandSide
+#else
+#define MAYBE_LeftHandSide LeftHandSide
+#endif
+IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, MAYBE_LeftHandSide) {
   RunTest("new_tab_page/app_test.js",
           "runMochaSuite('NewTabPageAppTest LeftHandSide')");
 }

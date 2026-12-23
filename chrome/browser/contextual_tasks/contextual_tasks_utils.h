@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "base/containers/flat_set.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/types/expected.h"
@@ -17,10 +18,12 @@
 #include "components/contextual_search/contextual_search_context_controller.h"
 #include "components/contextual_search/contextual_search_types.h"
 #include "components/lens/lens_bitmap_processing.h"
+#include "components/sessions/core/session_id.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "third_party/omnibox_proto/model_mode.pb.h"
 #include "third_party/omnibox_proto/tool_mode.pb.h"
 #include "ui/base/mojom/window_open_disposition.mojom-forward.h"
+#include "url/gurl.h"
 
 class Profile;
 class BrowserWindowInterface;
@@ -158,13 +161,16 @@ CaptureAndUploadTabContext(
     ContextualTasksWebContentsUserData* user_data = nullptr);
 
 // Removes the local tab underline for `tab_id` if context management is
-// enabled.
+// enabled. When `source_web_contents` belongs to the Contextual Tasks side
+// panel, only that panel's local underline for `tab_id` is removed.
 void RemoveTabUnderline(
     int32_t tab_id,
-    BrowserWindowInterface* browser_window_interface = nullptr);
+    BrowserWindowInterface* browser_window_interface = nullptr,
+    content::WebContents* source_web_contents = nullptr);
 #endif
 
-// Returns true if the given URL is valid to show as a suggested tab.
+// Returns true if the given URL is valid to show as a suggested tab. AI Mode
+// URLs are never valid.
 // `profile` and `site_exclusion_detail` must be non-null.
 bool IsValidUrlForSuggestedTab(const GURL& url,
                                Profile* profile,
@@ -200,9 +206,6 @@ void FinalizeAndSendAimQuery(
 void SendInjectedInputRemovedUpdate(AimMessagePoster* message_poster,
                                     const std::string& id);
 
-// Returns true if the side panel should be used instead of the bottom sheet.
-bool ShouldShowSidePanel();
-
 // Returns true if running on Android mobile (phone form factor).
 bool IsAndroidMobileFormFactor();
 
@@ -226,6 +229,17 @@ void UpdateAiModeThreadForTask(ContextualTasksService& service,
 // Returns true if the given URL is valid for sharing as tab context with AI
 // Mode (matches the composebox '+' menu tab picker eligibility).
 bool IsUrlValidForContextSharing(const GURL& url);
+
+// Returns true if `tab` at `url` can be listed in a recent tabs picker. Tabs in
+// `always_include_tab_ids` stay listed even when they are internal, AI Mode, or
+// page-context-ineligible pages so users can deselect them. If
+// `exclude_page_context_ineligible_tabs` is true, other tabs are listed only
+// when their last known page context eligibility is `kEligible`.
+bool IsRecentTabSelectable(
+    tabs::TabInterface& tab,
+    const GURL& url,
+    const base::flat_set<SessionID>& always_include_tab_ids,
+    bool exclude_page_context_ineligible_tabs);
 
 // Returns the effective pin state for the contextual tasks button.
 bool GetEffectivePinState(Profile* profile);
@@ -333,6 +347,12 @@ enum class ContextualTasksLinkOpenDisposition {
 // disposition.
 void RecordSidePanelLinkClickedMetrics(
     ui::mojom::WindowOpenDisposition disposition);
+
+// Returns the URL to associate with a feedback report: prefers the active tab's
+// committed URL in `browser` when non-empty, falling back to
+// `fallback_web_contents`'s committed URL.
+GURL GetFeedbackPageUrl(BrowserWindowInterface* browser,
+                        content::WebContents* fallback_web_contents);
 
 }  // namespace contextual_tasks
 

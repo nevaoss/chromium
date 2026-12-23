@@ -9,6 +9,7 @@ if (is_win || is_mac) {
     testonly = true
     sources = [
       "debug/omnibox_everywhere_debug_page_handler_unittest.cc",
+      "omnibox_everywhere_file_selector_unittest.cc",
       "omnibox_everywhere_handler_unittest.cc",
       "omnibox_everywhere_hotkey_bubble_view_unittest.cc",
     ]
@@ -22,8 +23,10 @@ if (is_win || is_mac) {
       "//chrome/browser/autocomplete:aim_eligibility_service",
       "//chrome/browser/bookmarks",
       "//chrome/browser/contextual_search",
+      "//chrome/browser/search_engines:test_support",
       "//chrome/browser/ui/omnibox/omnibox_everywhere",
       "//chrome/browser/ui/omnibox/omnibox_everywhere:prefs",
+      "//chrome/browser/ui/webui/omnibox_popup",
       "//chrome/browser/ui/webui/searchbox:searchbox_test_utils",
       "//chrome/test:test_support",
       "//chrome/test/base:chrome_render_view_host_test_harness",
@@ -41,10 +44,13 @@ if (is_win || is_mac) {
       "//content/test:test_support",
       "//mojo/public/cpp/bindings",
       "//net",
+      "//skia",
       "//testing/gmock",
       "//testing/gtest",
       "//ui/base",
+      "//ui/color:color_headers",
       "//ui/display",
+      "//ui/shell_dialogs:test_support",
       "//ui/views",
       "//ui/views:test_support",
       "//url",
@@ -55,6 +61,7 @@ if (is_win || is_mac) {
 source_set("omnibox_everywhere") {
   sources = [
     "composebox_everywhere_handler.cc",
+    "omnibox_everywhere_file_selector.cc",
     "omnibox_everywhere_handler.cc",
     "omnibox_everywhere_hotkey_bubble_view.cc",
     "omnibox_everywhere_page_handler.cc",
@@ -62,6 +69,7 @@ source_set("omnibox_everywhere") {
   ]
   public = [
     "composebox_everywhere_handler.h",
+    "omnibox_everywhere_file_selector.h",
     "omnibox_everywhere_handler.h",
     "omnibox_everywhere_hotkey_bubble_view.h",
     "omnibox_everywhere_page_handler.h",
@@ -82,6 +90,7 @@ source_set("omnibox_everywhere") {
     "//chrome/browser/enterprise",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/resources/omnibox_everywhere:resources",
+    "//chrome/browser/search_engines",
     "//chrome/browser/ui:browser_element_identifiers",
     "//chrome/browser/ui:chrome_pages",
     "//chrome/browser/ui/browser_window",
@@ -100,6 +109,7 @@ source_set("omnibox_everywhere") {
     "//chrome/browser/ui/webui/cr_components/searchbox:plural_string_provider",
     "//chrome/browser/ui/webui/metrics_reporter",
     "//chrome/browser/ui/webui/new_tab_page/composebox/variations",
+    "//chrome/browser/ui/webui/omnibox_popup",
     "//chrome/browser/ui/webui/sanitized_image:sanitized_image_source",
     "//chrome/browser/ui/webui/top_chrome",
     "//chrome/common",

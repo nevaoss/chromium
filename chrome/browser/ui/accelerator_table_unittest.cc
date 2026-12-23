@@ -68,6 +68,21 @@ TEST(AcceleratorTableTest, PrintKeySupport) {
 #endif  // BUILDFLAG(IS_CHROMEOS)
 }
 
+// On Linux, Alt+F4 belongs to the window manager, which may disable or remap
+// it, so the browser must not close the window itself.
+TEST(AcceleratorTableTest, AltF4ClosesWindowExceptOnLinux) {
+  bool has_alt_f4 = std::ranges::any_of(
+      GetAcceleratorList(), [](const AcceleratorMapping& mapping) {
+        return mapping.keycode == ui::VKEY_F4 &&
+               mapping.modifiers == ui::EF_ALT_DOWN;
+      });
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
+  EXPECT_FALSE(has_alt_f4);
+#else
+  EXPECT_TRUE(has_alt_f4);
+#endif
+}
+
 TEST(AcceleratorTableTest, OpenFeedbackWithSearchBasedAccelerator) {
   int command_id = -1;
   for (const auto& entry : GetAcceleratorList()) {
@@ -229,14 +244,8 @@ TEST(AcceleratorTableTest, IsReservedCommand) {
   EXPECT_FALSE(IsReservedCommand(IDC_CARET_BROWSING_TOGGLE));
   EXPECT_FALSE(IsReservedCommand(IDC_DEV_TOOLS));
   EXPECT_FALSE(IsReservedCommand(IDC_DEV_TOOLS_TOGGLE));
-
-#if BUILDFLAG(IS_ANDROID)
-  EXPECT_TRUE(IsReservedCommand(IDC_FOCUS_NEXT_PANE));
-  EXPECT_TRUE(IsReservedCommand(IDC_FOCUS_PREVIOUS_PANE));
-#else
   EXPECT_FALSE(IsReservedCommand(IDC_FOCUS_NEXT_PANE));
   EXPECT_FALSE(IsReservedCommand(IDC_FOCUS_PREVIOUS_PANE));
-#endif
 }
 
 }  // namespace chrome

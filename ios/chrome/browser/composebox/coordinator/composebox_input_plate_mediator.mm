@@ -39,6 +39,7 @@
 #import "components/contextual_search/contextual_search_service.h"
 #import "components/contextual_search/contextual_search_session_handle.h"
 #import "components/contextual_search/input_state_model.h"
+#import "components/contextual_search/input_state_model_routing.h"
 #import "components/contextual_search/internal/ios/composebox_context_upload_observer_bridge.h"
 #import "components/contextual_search/internal/ios/composebox_query_controller_ios.h"
 #import "components/contextual_tasks/public/query_contextualizer.h"
@@ -97,6 +98,7 @@
 #import "ios/chrome/browser/shared/model/url/url_util.h"
 #import "ios/chrome/browser/shared/model/utils/mime_type_util.h"
 #import "ios/chrome/browser/shared/model/utils/web_state_deferred_executor.h"
+#import "ios/chrome/browser/shared/model/web_state_list/all_web_state_observation_forwarder.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list.h"
 #import "ios/chrome/browser/shared/model/web_state_list/web_state_list_observer_bridge.h"
 #import "ios/chrome/browser/shared/public/commands/browser_coordinator_commands.h"
@@ -247,16 +249,16 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // The observer bridge for context upload status.
   std::unique_ptr<ComposeboxContextUploadObserverBridge>
       _composeboxObserverBridge;
-  // The different modes for the composebox.
-  ComposeboxModeHolder* _modeHolder;
+  // The latest computed UI input state snapshot.
+  ComposeboxUIInputState* _uiInputState;
   // The web state list.
   raw_ptr<WebStateList> _webStateList;
   // The observer bridge for the WebStateList.
   std::unique_ptr<WebStateListObserverBridge> _webStateListObserver;
-  // The observer bridge for the active WebState.
-  std::unique_ptr<web::WebStateObserverBridge> _activeWebStateObserverBridge;
-  // The currently observed active WebState.
-  raw_ptr<web::WebState> _activeWebState;
+  // The observer bridge and forwarder for all WebStates in `_webStateList`.
+  std::unique_ptr<web::WebStateObserverBridge> _webStateObserverBridge;
+  std::unique_ptr<AllWebStateObservationForwarder>
+      _allWebStateObservationForwarder;
   // The favicon loader.
   raw_ptr<FaviconLoader> _faviconLoader;
   // A browser agent for retrieving APC from the cache.
@@ -293,7 +295,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
   // Tracks WebStates that were explicitly removed by the user so they are not
   // automatically re-attached in Co-browse mode.
-  std::set<web::WebStateID> _removedWebStateIDs;
+  std::set<web::WebStateID> _userRemovedWebStateIDs;
 
   // Holds a pending send callback while attachments are being extracted or
   // uploaded.
@@ -369,7 +371,6 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
              persistTabContextAgent:
                  (PersistTabContextBrowserAgent*)persistTabContextAgent
                         isIncognito:(BOOL)isIncognito
-                         modeHolder:(ComposeboxModeHolder*)modeHolder
                  templateURLService:(TemplateURLService*)templateURLService
               aimEligibilityService:
                   (AimEligibilityService*)aimEligibilityService
@@ -423,15 +424,17 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       _webStateListObserver =
           std::make_unique<WebStateListObserverBridge>(self);
       _webStateList->AddObserver(_webStateListObserver.get());
-      [self updateActiveWebStateObserver];
+      _webStateObserverBridge =
+          std::make_unique<web::WebStateObserverBridge>(self);
+      _allWebStateObservationForwarder =
+          std::make_unique<AllWebStateObservationForwarder>(
+              _webStateList.get(), _webStateObserverBridge.get());
     }
     _faviconLoader = faviconLoader;
     _webStateDeferredExecutor = [[WebStateDeferredExecutor alloc] init];
     _webStateDeferredExecutor.delegate = self;
     _persistTabContextAgent = persistTabContextAgent;
     _isIncognito = isIncognito;
-    _modeHolder = modeHolder;
-    _previousMode = _modeHolder.mode;
     _templateURLService = templateURLService;
     _searchEngineObserver =
         std::make_unique<SearchEngineObserverBridge>(self, _templateURLService);
@@ -441,21 +444,19 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
     signin::IdentityManager* identityManager =
         _profile ? IdentityManagerFactory::GetForProfile(_profile) : nullptr;
-    scoped_refptr<network::SharedURLLoaderFactory> urlLoaderFactory =
-        _profile ? _profile->GetSharedURLLoaderFactory() : nullptr;
     _stateManager = [[ComposeboxInputStateManager alloc]
          initWithWebStateList:_webStateList
-                   modeHolder:_modeHolder
                   prefService:_prefService
         aimEligibilityService:_aimEligibilityService
               identityManager:identityManager
            templateURLService:_templateURLService
                 sessionHandle:_contextualSearchSession.get()
                    entrypoint:_entrypoint
-                  isIncognito:_isIncognito
-             urlLoaderFactory:urlLoaderFactory];
+                  isIncognito:_isIncognito];
     _stateManager.delegate = self;
     _stateManager.items = _items;
+    _uiInputState = [self computeUIInputState];
+    _previousMode = _uiInputState.activeTool;
 
     contextual_tasks::ContextualTasksService* tasksService =
         IOSContextualTasksServiceFactory::GetForProfile(_profile);
@@ -479,7 +480,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 - (void)disconnect {
   DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
   [self recordSessionEndMetrics];
-  _modeHolder = nil;
+  _uiInputState = nil;
   _faviconLoader = nullptr;
   _webStateDeferredExecutor = nil;
   _persistTabContextAgent = nullptr;
@@ -504,15 +505,16 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     _contextualSearchSession.reset();
   }
   _inNavigation = NO;
+  _allWebStateObservationForwarder.reset();
+  _webStateObserverBridge.reset();
   if (_webStateList && _webStateListObserver) {
     _webStateList->RemoveObserver(_webStateListObserver.get());
     _webStateListObserver.reset();
   }
   _webStateList = nullptr;
-  [self stopObservingActiveWebState];
   _items = nil;
   _latestTabSelectionMapping.clear();
-  _removedWebStateIDs.clear();
+  _userRemovedWebStateIDs.clear();
   _pageContextWrappers.clear();
   _URLLoader = nil;
   _consumer = nil;
@@ -535,11 +537,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     [self extractFaviconForCurrentTab];
   }
 
-  if (self.isCobrowse) {
-    _modeHolder.mode = ComposeboxMode::kAIM;
-  }
-
-  [self commitUIUpdates];
+  [self updateUIInputState];
 }
 
 - (BOOL)canAddMoreAttachments {
@@ -595,7 +593,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
         // item. If the tab navigated to a new URL, it should not appear as
         // already selected in the tab picker.
         if (it != _latestTabSelectionMapping.end() &&
-            [self isItem:item matchingCurrentURLOfWebStateID:it->second]) {
+            [self isItem:item equivalentToCurrentURLOfWebStateID:it->second]) {
           tabIDs.insert(it->second);
         }
         break;
@@ -709,6 +707,12 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 - (ComposeboxUIInputState*)currentUIInputState {
   DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
+  return _uiInputState;
+}
+
+// Computes a fresh UI input state snapshot from `_stateManager`.
+- (ComposeboxUIInputState*)computeUIInputState {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
   return [_stateManager
       computeUIInputStateWithFavicon:_currentTabFavicon
                  attachedWebStateIDs:[self
@@ -725,7 +729,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     _awaitingAttachmentSignals = YES;
   }
 
-  _modeHolder.mode = params.toolMode;
+  [self setToolMode:params.toolMode];
 
   if (params.modelMode != omnibox::ModelMode::MODEL_MODE_UNSPECIFIED) {
     [self setModel:params.modelMode explicitUserAction:YES];
@@ -738,6 +742,16 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   if (params.attachedTabItems.count > 0) {
     [self restoreTransferredTabItems:params.attachedTabItems];
   }
+}
+
+- (void)setToolMode:(omnibox::ToolMode)toolMode {
+  [_stateManager setActiveToolMode:toolMode];
+}
+
+- (void)toggleToolMode:(omnibox::ToolMode)toolMode
+      activationSource:(AiModeActivationSource)activationSource {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
+  [_stateManager toggleToolMode:toolMode activationSource:activationSource];
 }
 
 - (void)setModel:(omnibox::ModelMode)model
@@ -775,7 +789,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   std::set<web::WebStateID> webStateIDs;
   for (ComposeboxInputItem* item in _items.containedItems) {
     web::WebStateID webStateID = _latestTabSelectionMapping[item.identifier];
-    if ([self isItem:item matchingCurrentURLOfWebStateID:webStateID]) {
+    if ([self isItem:item equivalentToCurrentURLOfWebStateID:webStateID]) {
       webStateIDs.insert(webStateID);
     }
   }
@@ -804,51 +818,12 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       [self.assistantMetricsRecorder recordAutoAddedTabRemoved];
     }
     web::WebStateID webStateID = _latestTabSelectionMapping[item.identifier];
-    if ([self isItem:item matchingCurrentURLOfWebStateID:webStateID]) {
-      _removedWebStateIDs.insert(webStateID);
+    if ([self isItem:item equivalentToCurrentURLOfWebStateID:webStateID]) {
+      _userRemovedWebStateIDs.insert(webStateID);
     }
   }
-  [self removeItemInternal:item];
-}
-
-// Internal helper to remove an item from the collection and session without
-// marking it as explicitly user-removed.
-- (void)removeItemInternal:(ComposeboxInputItem*)item {
-  // `item` can be nil if an asynchronous operation finishes after the item has
-  // already been deleted by the user or closed. Early return to prevent null
-  // pointer dereferencing or double deletion.
-  if (!item) {
-    return;
-  }
-
-  // Cancels the page context extraction of the item's tab, if in flight.
-  _pageContextWrappers.erase(item.identifier);
-  _latestTabSelectionMapping.erase(item.identifier);
-
-  [self.debugLogger
-      logEvent:[ComposeboxDebuggerEvent
-                   queryAttachmentEvent:composebox_debugger::event::
-                                            QueryAttachment::kRemoved
-                               withType:[self attachmentEventTypeForItem:item]
-                                  title:[self
-                                            attachmentEventTitleForItem:item]]];
-
-  // Delete the item's server-side file before removing the item, as removing it
-  // can synchronously send a pending query (see
-  // `-composeboxInputItemCollectionDidUpdateItems:`), which must not reference
-  // the file. Attachments removed before their server upload starts have no
-  // server token, and so no server-side file to delete.
-  if (_contextualSearchSession && !item.serverToken.is_empty()) {
-    _contextualSearchSession->DeleteFile(item.serverToken);
-  }
-
-  [_items removeItem:item];
-
-  if (_contextualSearchSession) {
-    [self reloadSuggestions];
-  }
-
-  [self notifyContextChanged];
+  [self removeItemFromSession:item];
+  [self removeItemFromUI:item];
 }
 
 - (void)sendText:(NSString*)text {
@@ -878,7 +853,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // If the session is null, or if this is a regular search with no attachments,
   // the contextual session is bypassed and a standard search URL is generated.
   BOOL isRegularSearchWithoutContext =
-      [_modeHolder isRegularSearch] && (!_items || _items.empty);
+      _uiInputState.activeTool == ComposeboxMode::kRegularSearch &&
+      (!_items || _items.empty);
   if (!_contextualSearchSession || isRegularSearchWithoutContext) {
     if (_templateURLService) {
       GURL URL = GetDefaultSearchURLForSearchTerms(_templateURLService,
@@ -894,19 +870,31 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // remove it via `-removeAutoAddedItems`.
   [self promoteAutoAddedItems];
 
-  auto advancedToolsParams = [_stateManager additionalQueryParams];
-  additionalParams.insert(advancedToolsParams.begin(),
-                          advancedToolsParams.end());
+  using SearchUrlType =
+      contextual_search::ContextualSearchContextController::SearchUrlType;
+  SearchUrlType searchURLType;
+  if ([self isDynamicAIMFulfillmentEnabled]) {
+    // The query goes where `InputStateModel` routed it (AI Mode or the Search
+    // results page), unless the suggestion's params ask for AI Mode.
+    contextual_search::FulfillmentDecision decision =
+        contextual_search::ResolveSubmitFulfillment(
+            [_stateManager fulfillmentDecision], std::move(additionalParams));
+    additionalParams = std::move(decision.url_params);
+    searchURLType = decision.will_fulfill_in_aim ? SearchUrlType::kAim
+                                                 : SearchUrlType::kSrp;
+  } else {
+    auto advancedToolsParams = [_stateManager additionalQueryParams];
+    additionalParams.insert(advancedToolsParams.begin(),
+                            advancedToolsParams.end());
+    searchURLType = _uiInputState.activeTool == ComposeboxMode::kRegularSearch
+                        ? SearchUrlType::kStandard
+                        : SearchUrlType::kAim;
+  }
 
   std::unique_ptr<ComposeboxQueryController::CreateSearchUrlRequestInfo>
       search_url_request_info = std::make_unique<
           ComposeboxQueryController::CreateSearchUrlRequestInfo>();
-  search_url_request_info->search_url_type =
-      [_modeHolder isRegularSearch]
-          ? contextual_search::ContextualSearchContextController::
-                SearchUrlType::kStandard
-          : contextual_search::ContextualSearchContextController::
-                SearchUrlType::kAim;
+  search_url_request_info->search_url_type = searchURLType;
   search_url_request_info->query_text = base::SysNSStringToUTF8(text);
   search_url_request_info->query_start_time = base::Time::Now();
   search_url_request_info->aim_entry_point =
@@ -994,7 +982,9 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   NSNumber* fileSize =
       [[nsURL resourceValuesForKeys:@[ NSURLFileSizeKey ]
                               error:&error] objectForKey:NSURLFileSizeKey];
-  if (fileSize && [fileSize unsignedLongLongValue] > kMaxFileAttachmentSize) {
+  BOOL failedToGetFileSize = error != nil || fileSize == nil;
+  if (failedToGetFileSize ||
+      [fileSize unsignedLongLongValue] > kMaxFileAttachmentSize) {
     [self.delegate showSnackbarForItemUploadDidFail];
     if (completion) {
       completion();
@@ -1200,10 +1190,63 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 #pragma mark - Private
 
-// Returns whether `item` represents the current visible URL of the WebState
-// matching `webStateID` in `_webStateList`.
+// Removes `item`'s uploaded file token from `_contextualSearchSession`, if
+// any, and clears `item.serverToken`. Must be called before
+// `-removeItemFromUI:`, as removing `item` from `_items` can synchronously
+// dispatch a pending query.
+- (void)removeItemFromSession:(ComposeboxInputItem*)item {
+  if (!item || item.serverToken.is_empty()) {
+    return;
+  }
+  if (_contextualSearchSession) {
+    _contextualSearchSession->DeleteFile(item.serverToken);
+  }
+  item.serverToken = base::UnguessableToken();
+}
+
+// Internal helper to remove an item from the UI collection and tracking maps
+// without marking it as explicitly user-removed.
+- (void)removeItemFromUI:(ComposeboxInputItem*)item {
+  // `item` can be nil if an asynchronous operation finishes after the item has
+  // already been deleted by the user or closed. Early return to prevent null
+  // pointer dereferencing or double deletion.
+  if (!item) {
+    return;
+  }
+
+  // Cancels the page context extraction of the item's tab, if in flight.
+  _pageContextWrappers.erase(item.identifier);
+  _latestTabSelectionMapping.erase(item.identifier);
+
+  [self.debugLogger
+      logEvent:[ComposeboxDebuggerEvent
+                   queryAttachmentEvent:composebox_debugger::event::
+                                            QueryAttachment::kRemoved
+                               withType:[self attachmentEventTypeForItem:item]
+                                  title:[self
+                                            attachmentEventTitleForItem:item]]];
+
+  // Callers must update `_contextualSearchSession` (via
+  // `-removeItemFromSession:` or `OnTabClosedOrNavigated()`) and clear
+  // `item.serverToken` before removing `item`, as
+  // `-composeboxInputItemCollectionDidUpdateItems:` can synchronously send a
+  // pending query.
+  CHECK(!_contextualSearchSession || item.serverToken.is_empty());
+
+  [_items removeItem:item];
+
+  if (_contextualSearchSession) {
+    [self reloadSuggestions];
+  }
+
+  [self notifyContextChanged];
+}
+
+// Returns whether `item`'s URL is equivalent to the current visible URL of the
+// WebState matching `webStateID` in `_webStateList` (for example, ignoring URL
+// fragments).
 - (BOOL)isItem:(ComposeboxInputItem*)item
-    matchingCurrentURLOfWebStateID:(web::WebStateID)webStateID {
+    equivalentToCurrentURLOfWebStateID:(web::WebStateID)webStateID {
   if (!item || !webStateID.valid() || !_webStateList) {
     return NO;
   }
@@ -1216,14 +1259,23 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     return NO;
   }
   web::WebState* webState = _webStateList->GetWebStateAt(index);
-  return webState && item.tabURL == webState->GetVisibleURL();
+  if (!webState) {
+    return NO;
+  }
+  const GURL& currentURL = webState->GetVisibleURL();
+  if (_contextualSearchSession) {
+    return _contextualSearchSession->AreUrlsEquivalent(
+        item.tabURL, base::SysNSStringToUTF8(item.title), currentURL,
+        base::UTF16ToUTF8(webState->GetTitle()));
+  }
+  return item.tabURL.GetWithoutRef() == currentURL.GetWithoutRef();
 }
 
 // Removes input items matching the deselected WebState IDs.
 - (void)removeDeselectedIDs:(std::set<web::WebStateID>)deselectedIDs {
   for (const web::WebStateID& webStateID : deselectedIDs) {
     if (webStateID.valid()) {
-      _removedWebStateIDs.insert(webStateID);
+      _userRemovedWebStateIDs.insert(webStateID);
     }
   }
   NSArray<ComposeboxInputItem*>* items = [_items.containedItems copy];
@@ -1232,10 +1284,64 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     if (!deselectedIDs.contains(webStateID)) {
       continue;
     }
-    if (![self isItem:item matchingCurrentURLOfWebStateID:webStateID]) {
+    if (![self isItem:item equivalentToCurrentURLOfWebStateID:webStateID]) {
       continue;
     }
     [self removeItem:item];
+  }
+}
+
+// Notifies `_contextualSearchSession` and removes all UI items associated with
+// a detached `detachedWebState`.
+- (void)handleDetachedWebState:(web::WebState*)detachedWebState {
+  if (!detachedWebState) {
+    return;
+  }
+  web::WebStateID detachedID = detachedWebState->GetUniqueIdentifier();
+  _userRemovedWebStateIDs.erase(detachedID);
+  // Pass `std::nullopt` for `current_url` so the session treats this as a tab
+  // closure rather than a same-URL navigation.
+  if (_contextualSearchSession && detachedID.valid()) {
+    _contextualSearchSession->OnTabClosedOrNavigated(
+        detachedID.ToSessionID(), /*current_url=*/std::nullopt,
+        /*current_title=*/std::nullopt);
+  }
+  for (ComposeboxInputItem* item in [_items.containedItems copy]) {
+    if (_latestTabSelectionMapping[item.identifier] == detachedID) {
+      item.serverToken = base::UnguessableToken();
+      [self removeItemFromUI:item];
+    }
+  }
+}
+
+// Notifies `_contextualSearchSession` and removes stale items associated with
+// `webState` after a committed cross-document navigation.
+- (void)handleNavigatedWebState:(web::WebState*)webState {
+  if (!webState) {
+    return;
+  }
+  web::WebStateID webStateID = webState->GetUniqueIdentifier();
+  _userRemovedWebStateIDs.erase(webStateID);
+  // Pass `webState->GetVisibleURL()` (non-`std::nullopt`) so the session treats
+  // this as a navigation, expiring prior non-equivalent URLs while retaining
+  // equivalent ones.
+  if (_contextualSearchSession && webStateID.valid()) {
+    _contextualSearchSession->OnTabClosedOrNavigated(
+        webStateID.ToSessionID(), webState->GetVisibleURL(),
+        base::UTF16ToUTF8(webState->GetTitle()));
+  }
+  // Keep items whose URL is equivalent to `webState`'s new URL, matching
+  // `OnTabClosedOrNavigated()` retaining them in the session and preventing
+  // `-updateAutoAttachedCurrentTab` from adding a duplicate.
+  // TODO(crbug.com/574434041): Drive UI item removal from
+  // `OnTabClosedOrNavigated()` / `TabContextState` instead of mirroring its
+  // URL-equivalence check in the mediator.
+  for (ComposeboxInputItem* item in [_items.containedItems copy]) {
+    if (_latestTabSelectionMapping[item.identifier] == webStateID &&
+        ![self isItem:item equivalentToCurrentURLOfWebStateID:webStateID]) {
+      item.serverToken = base::UnguessableToken();
+      [self removeItemFromUI:item];
+    }
   }
 }
 
@@ -1505,10 +1611,10 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       /*fallback_to_google_server=*/true, faviconLoadedBlock);
 }
 
-// Updates the cached favicon image and commits UI updates.
+// Updates the cached favicon image and refreshes the UI input state.
 - (void)setCachedCurrentTabFavicon:(UIImage*)image {
   _currentTabFavicon = image;
-  [self commitUIUpdates];
+  [self updateUIInputState];
 }
 
 // Attaches the active WebState's tab content to the input plate upon explicit
@@ -1526,7 +1632,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     return;
   }
 
-  _removedWebStateIDs.erase(webState->GetUniqueIdentifier());
+  _userRemovedWebStateIDs.erase(webState->GetUniqueIdentifier());
 
   if (![_stateManager canAddMoreAttachments]) {
     [self.delegate showAttachmentLimitError];
@@ -1565,7 +1671,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     return;
   }
 
-  if (_removedWebStateIDs.contains(webState->GetUniqueIdentifier())) {
+  if (_userRemovedWebStateIDs.contains(webState->GetUniqueIdentifier())) {
     return;
   }
 
@@ -1592,7 +1698,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   NSArray<ComposeboxInputItem*>* items = [_items.containedItems copy];
   for (ComposeboxInputItem* item in items) {
     if (item.isAutoAdded) {
-      [self removeItemInternal:item];
+      [self removeItemFromSession:item];
+      [self removeItemFromUI:item];
     }
   }
 }
@@ -1608,33 +1715,6 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     return;
   }
   [self updateAutoAttachedCurrentTab];
-}
-
-// Stops observing the active WebState and resets the observer bridge.
-- (void)stopObservingActiveWebState {
-  if (_activeWebState && _activeWebStateObserverBridge) {
-    _activeWebState->RemoveObserver(_activeWebStateObserverBridge.get());
-    _activeWebStateObserverBridge.reset();
-  }
-  _activeWebState = nullptr;
-}
-
-// Updates active WebState observation to track `_webStateList`'s active
-// WebState. If the active WebState has changed or `_webStateList` is null,
-// unobserves the previous WebState and starts observing the new one if valid.
-- (void)updateActiveWebStateObserver {
-  web::WebState* newActiveWebState =
-      _webStateList ? _webStateList->GetActiveWebState() : nullptr;
-  if (_activeWebState == newActiveWebState) {
-    return;
-  }
-  [self stopObservingActiveWebState];
-  _activeWebState = newActiveWebState;
-  if (_activeWebState) {
-    _activeWebStateObserverBridge =
-        std::make_unique<web::WebStateObserverBridge>(self);
-    _activeWebState->AddObserver(_activeWebStateObserverBridge.get());
-  }
 }
 
 // Returns the WebState in `_webStateList` associated with
@@ -1983,7 +2063,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
   if (!autoAdded) {
     for (const web::WebStateID& webStateID : selectedWebStateIDs) {
-      _removedWebStateIDs.erase(webStateID);
+      _userRemovedWebStateIDs.erase(webStateID);
     }
   }
 
@@ -2081,7 +2161,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 // Returns YES if an AIM query should invoke the Assistant directly
 // instead of routing through the standard search navigation flow.
 - (BOOL)shouldInvokeAssistantForAIMQuery {
-  return _modeHolder.mode == ComposeboxMode::kAIM && !_isIncognito &&
+  return _uiInputState.activeTool == ComposeboxMode::kAIM && !_isIncognito &&
          IsAimCobrowseAddTabEligible(_aimEligibilityService, _prefService) &&
          [self isActiveTabAttached];
 }
@@ -2127,9 +2207,9 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   [self.URLLoader loadURLParams:params];
 }
 
-// Returns the current AutocompleteRequestType based on _modeHolder.mode
+// Returns the current AutocompleteRequestType based on the UI input state.
 - (AutocompleteRequestType)currentAutocompleteRequestType {
-  switch (_modeHolder.mode) {
+  switch (_uiInputState.activeTool) {
     case ComposeboxMode::kRegularSearch:
       return AutocompleteRequestType::kSearch;
     case ComposeboxMode::kAIM:
@@ -2146,6 +2226,14 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 - (BOOL)awaitingAttachmentSignals {
   return _awaitingAttachmentSignals;
+}
+
+- (BOOL)hasAttachments {
+  return !_items.empty;
+}
+
+- (BOOL)willFulfillInAIM {
+  return [_stateManager willFulfillInAIM];
 }
 
 // Centralized entrypoint to record navigation metrics exactly once.
@@ -2190,7 +2278,10 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 // Records whether the session resulted in navigation.
 - (void)recordSessionEndMetrics {
-  if (_sessionEndMetricsRecorded) {
+  // Cobrowse submissions are AIM follow-ups that never navigate, so its session
+  // would always be recorded as abandoned.
+  if (_sessionEndMetricsRecorded ||
+      _entrypoint == ComposeboxEntrypoint::kCobrowse) {
     return;
   }
   _sessionEndMetricsRecorded = YES;
@@ -2205,7 +2296,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
                                                   mimeTypes:types];
 }
 
-// Reloads the displayed suggestions based on the attachments/modeHolder.
+// Reloads the displayed suggestions based on the attachments and active tool.
 - (void)reloadSuggestions {
   if (_entrypoint == ComposeboxEntrypoint::kCobrowse) {
     return;
@@ -2249,6 +2340,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     item.leadingIconImage = faviconImage;
     [self.consumer updateState:item.state
          forItemWithIdentifier:item.identifier];
+    [self updateUIInputState];
   }
 }
 
@@ -2504,20 +2596,15 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     if (_items.hasFile || _items.hasImage) {
       return NO;
     }
+  } else if ([self isDynamicAIMFulfillmentEnabled] && !_items.empty) {
+    // With dynamic AIM fulfillment, regular search can have attachments, which
+    // leaves the default tool active. Keep them visible, with the Send button.
+    return NO;
   }
 
-  std::set<ComposeboxMode> modesAllowingCompact;
-  if (self.isCobrowse) {
-    modesAllowingCompact = {ComposeboxMode::kAIM,
-                            ComposeboxMode::kRegularSearch};
-  } else {
-    modesAllowingCompact = {ComposeboxMode::kRegularSearch};
-  }
-
-  BOOL alwaysExpandedForCurrentMode =
-      !modesAllowingCompact.contains(_modeHolder.mode);
-
-  BOOL requiresExpansion = _isMultiline || alwaysExpandedForCurrentMode;
+  // Selecting a tool keeps the input plate expanded so the tool stays visible.
+  BOOL toolExplicitlySelected = !_uiInputState.defaultToolActive;
+  BOOL requiresExpansion = _isMultiline || toolExplicitlySelected;
   return !requiresExpansion;
 }
 
@@ -2559,8 +2646,21 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     return;
   }
 
-  switch (_modeHolder.mode) {
+  switch (_uiInputState.activeTool) {
     case ComposeboxMode::kRegularSearch:
+      // With dynamic AIM fulfillment, regular search can have attachments.
+      // Searches keep them, including attachments sent without text (which
+      // arrive with no URL), while URL suggestions still navigate directly. AI
+      // Mode suggestions keep their params so that they open AI Mode.
+      if ([self isDynamicAIMFulfillmentEnabled] &&
+          (isSearchType || destinationURL.is_empty()) && !_items.empty) {
+        [self sendText:[NSString cr_fromString16:text]
+            additionalParams:IsAimURL(destinationURL)
+                                 ? lens::GetParametersMapWithoutQuery(
+                                       destinationURL)
+                                 : std::map<std::string, std::string>()];
+        break;
+      }
       [self recordNavigationInitiated];
       [self.URLLoader loadURLParams:URLLoadParams];
       break;
@@ -2599,10 +2699,16 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 }
 
 - (ComposeboxMode)composeboxMode {
-  return _modeHolder.mode;
+  return _uiInputState.activeTool;
 }
 
 #pragma mark - Private helpers
+
+// Whether dynamic AIM fulfillment is enabled for this composebox.
+- (BOOL)isDynamicAIMFulfillmentEnabled {
+  return [_stateManager isEligibleToAIM] &&
+         IsDynamicAimFulfillmentEnabled(_entrypoint);
+}
 
 // Whether the user can ask about the current Tab.
 - (BOOL)canAskAboutCurrentTab {
@@ -2641,7 +2747,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
                                   title:[self
                                             attachmentEventTitleForItem:item]]];
 
-  [self removeItemInternal:item];
+  [self removeItemFromSession:item];
+  [self removeItemFromUI:item];
 }
 
 /// Updates the consumer items.
@@ -2657,8 +2764,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   BOOL hasContent = hasAttachments || _hasText;
   BOOL dseGoogle = [_stateManager isDSEGoogle];
   BOOL eligibleToAIM = [_stateManager isEligibleToAIM];
-  BOOL lensAvailable = lens_availability::CheckAvailabilityForLensEntryPoint(
-      LensEntrypoint::Composebox, [_stateManager isDSEGoogle]);
+  BOOL lensAvailable = lens_availability::IsLensAvailable(dseGoogle);
   BOOL compactInCobrowse = compactMode && self.isCobrowse;
   BOOL allowsMultimodalActions =
       dseGoogle && eligibleToAIM && !compactInCobrowse;
@@ -2671,8 +2777,10 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // plus button is hidden, the user can still use multimodal actions from other
   // sources such as drag and drop.
   BOOL hidePlusButton = NO;
+  BOOL isRegularSearch =
+      _uiInputState.activeTool == ComposeboxMode::kRegularSearch;
   if (IsComposeboxConditionalPlusButtonEnabled() && !self.isCobrowse &&
-      _modeHolder.isRegularSearch && compactMode) {
+      isRegularSearch && compactMode) {
     BOOL isPreEditURL = !_userInputInProgress && _hasText;
     BOOL isURLQuery = _userInputInProgress && _hasText && !_isSearchQuery;
     hidePlusButton = isURLQuery;
@@ -2698,7 +2806,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       showLeadingImage ? kLeadingImage : kNone;
 
   ComposeboxInputPlateControls modeSwitchButton;
-  switch (_modeHolder.mode) {
+  switch (_uiInputState.activeTool) {
     case ComposeboxMode::kAIM:
       modeSwitchButton = allowsAIMControl ? kAIM : kNone;
       break;
@@ -2741,7 +2849,7 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
        trailingAction);
 
   [self.consumer updateVisibleControls:visibleControls];
-  BOOL shouldDisableSending = !_modeHolder.isRegularSearch && !canSend;
+  BOOL shouldDisableSending = !isRegularSearch && !canSend;
   [self.consumer disableSending:shouldDisableSending];
 }
 
@@ -2761,13 +2869,13 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   _compact = compact;
 }
 
-/// Updates the consumer UI input state.
+/// Recomputes `_uiInputState` and pushes updated controls and state to the
+/// consumer. Does not notify `self.delegate` so favicon, item, and WebState
+/// refreshes don't recreate `ComposeboxMenuCoordinator` while a menu is open.
 - (void)updateUIInputState {
-  ComposeboxUIInputState* state = [_stateManager
-      computeUIInputStateWithFavicon:_currentTabFavicon
-                 attachedWebStateIDs:[self
-                                         attachedWebStateIDsInCurrentContext]];
-  [self.consumer setUIInputState:state];
+  _uiInputState = [self computeUIInputState];
+  [self commitUIUpdates];
+  [self.consumer setUIInputState:_uiInputState];
 }
 
 // Pushes the batched UI updates to the consumer.
@@ -2776,7 +2884,6 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
   [self updateButtonsVisibility];
   [self updateCompactMode];
-  [self updateUIInputState];
 
   _isUpdatingCompactMode = NO;
 }
@@ -2789,11 +2896,12 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
 
   for (ComposeboxInputItem* item in invalidatedItems) {
+    // Cancels the page context extraction of the item's tab, if in flight.
     _pageContextWrappers.erase(item.identifier);
     _latestTabSelectionMapping.erase(item.identifier);
-    if (_contextualSearchSession && !item.serverToken.is_empty()) {
-      _contextualSearchSession->DeleteFile(item.serverToken);
-    }
+    // Removes the invalidated item's server-side context before removing it
+    // from `_items`.
+    [self removeItemFromSession:item];
   }
   [_items removeItems:invalidatedItems];
   if (mode == ComposeboxMode::kRegularSearch) {
@@ -2813,13 +2921,16 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
         recordTextEditedBeforeAiMode:(_userInputInProgress && _hasText)];
   }
   _previousMode = mode;
+  _uiInputState = [self computeUIInputState];
   [self reloadSuggestions];
 }
 
 - (void)inputStateManagerDidUpdateUIState:
     (ComposeboxInputStateManager*)manager {
+  _uiInputState = [self computeUIInputState];
   [self.delegate inputStateManagerDidUpdateUIState];
   [self commitUIUpdates];
+  [self.consumer setUIInputState:_uiInputState];
 }
 
 #pragma mark - SearchEngineObserving
@@ -2854,8 +2965,14 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 - (void)composeboxInputItemCollectionDidUpdateItems:
     (ComposeboxInputItemCollection*)composeboxInputItemCollection {
   [self updateConsumerItems];
-  [self commitUIUpdates];
+  ComposeboxUIInputState* previousState = _uiInputState;
   [_stateManager onItemsUpdated];
+  // `_stateManager` may synchronously switch tool mode and replace
+  // `_uiInputState` via `-inputStateManagerDidUpdateUIState:`. Refresh now
+  // only if it didn't.
+  if (_uiInputState == previousState) {
+    [self updateUIInputState];
+  }
   [self maybeRunPendingSendCallback];
 }
 
@@ -2952,6 +3069,26 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 #pragma mark - WebStateListObserving
 
+// Refreshes the current-tab favicon, auto-attached tab item, and cached UI
+// input state after the active WebState changes, navigates, or finishes
+// loading.
+- (void)handleActiveWebStateUpdatedResettingFavicon:(BOOL)resetFavicon {
+  if (resetFavicon) {
+    _currentTabFavicon = nil;
+  }
+  if (!_currentTabFavicon && [self canAttachActiveTab]) {
+    [self extractFaviconForCurrentTab];
+  }
+  ComposeboxUIInputState* previousState = _uiInputState;
+  [self updateAutoAttachedCurrentTabIfNeeded];
+  // Auto-attaching or detaching the current tab may synchronously replace
+  // `_uiInputState` via the item-collection update callback. Refresh now only
+  // if it didn't.
+  if (_uiInputState == previousState) {
+    [self updateUIInputState];
+  }
+}
+
 - (void)didChangeWebStateList:(WebStateList*)webStateList
                        change:(const WebStateListChange&)change
                        status:(const WebStateListStatus&)status {
@@ -2961,25 +3098,14 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   }
 
   if (status.active_web_state_change()) {
-    [self updateActiveWebStateObserver];
-    [self updateAutoAttachedCurrentTabIfNeeded];
+    [self handleActiveWebStateUpdatedResettingFavicon:YES];
   }
 
   switch (change.type()) {
     case WebStateListChange::Type::kDetach: {
       const WebStateListChangeDetach& detachChange =
           change.As<WebStateListChangeDetach>();
-      web::WebState* detachedWebState = detachChange.detached_web_state();
-      if (!detachedWebState) {
-        return;
-      }
-      web::WebStateID detachedID = detachedWebState->GetUniqueIdentifier();
-      for (ComposeboxInputItem* item in [_items.containedItems copy]) {
-        if (_latestTabSelectionMapping[item.identifier] == detachedID &&
-            item.tabURL == detachedWebState->GetVisibleURL()) {
-          [self removeItemInternal:item];
-        }
-      }
+      [self handleDetachedWebState:detachChange.detached_web_state()];
       break;
     }
     default:
@@ -2989,12 +3115,13 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 - (void)webStateListDestroyed:(WebStateList*)webStateList {
   DCHECK_CALLED_ON_VALID_SEQUENCE(_sequenceChecker);
+  _allWebStateObservationForwarder.reset();
+  _webStateObserverBridge.reset();
   if (_webStateList && _webStateListObserver) {
     _webStateList->RemoveObserver(_webStateListObserver.get());
     _webStateListObserver.reset();
   }
   _webStateList = nullptr;
-  [self updateActiveWebStateObserver];
 }
 
 #pragma mark - CRWWebStateObserver
@@ -3004,23 +3131,28 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   if (_entrypoint != ComposeboxEntrypoint::kCobrowse) {
     return;
   }
-  if (!navigationContext || (navigationContext->HasCommitted() &&
-                             !navigationContext->IsSameDocument())) {
-    _removedWebStateIDs.erase(webState->GetUniqueIdentifier());
+  BOOL committedCrossDocument =
+      !navigationContext || (navigationContext->HasCommitted() &&
+                             !navigationContext->IsSameDocument());
+  if (committedCrossDocument) {
+    [self handleNavigatedWebState:webState];
   }
-  [self updateAutoAttachedCurrentTabIfNeeded];
+  if (_webStateList && webState == _webStateList->GetActiveWebState()) {
+    [self handleActiveWebStateUpdatedResettingFavicon:committedCrossDocument];
+  }
 }
 
 - (void)webStateDidStopLoading:(web::WebState*)webState {
   if (_entrypoint != ComposeboxEntrypoint::kCobrowse) {
     return;
   }
-  [self updateAutoAttachedCurrentTabIfNeeded];
+  if (_webStateList && webState == _webStateList->GetActiveWebState()) {
+    [self handleActiveWebStateUpdatedResettingFavicon:NO];
+  }
 }
 
 - (void)webStateDestroyed:(web::WebState*)webState {
-  _removedWebStateIDs.erase(webState->GetUniqueIdentifier());
-  [self updateActiveWebStateObserver];
+  _userRemovedWebStateIDs.erase(webState->GetUniqueIdentifier());
 }
 
 #pragma mark - Testing
@@ -3031,8 +3163,8 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
       factory ? factory : &DefaultPageContextWrapperFactory::GetInstance();
 }
 
-- (BOOL)isWebStateIDRemoved:(web::WebStateID)webStateID {
-  return _removedWebStateIDs.contains(webStateID);
+- (BOOL)isWebStateIDRemovedByUser:(web::WebStateID)webStateID {
+  return _userRemovedWebStateIDs.contains(webStateID);
 }
 
 @end

@@ -127,7 +127,7 @@ class MockUiServiceForUrlIntercept : public ContextualTasksUiService {
   MOCK_METHOD(void,
               OnSearchResultsNavigationInSidePanel,
               (content::OpenURLParams url_params,
-               ContextualTasksUIInterface* web_ui_interface),
+               base::WeakPtr<ContextualTasksUIInterface> web_ui_interface),
               (override));
   MOCK_METHOD(bool, IsUrlForPrimaryAccount, (const GURL& url), (override));
   MOCK_METHOD(bool, IsSignedInToBrowserWithValidCredentials, (), (override));
@@ -144,7 +144,7 @@ class MockUiServiceForUrlIntercept : public ContextualTasksUiService {
               OpenUrl,
               (const content::OpenURLParams& url_params,
                const blink::mojom::WindowFeatures& window_features,
-               BrowserWindowInterface* browser),
+               base::WeakPtr<BrowserWindowInterface> browser),
               (override));
 
   bool IsWebContentsInSidePanel(
@@ -196,7 +196,7 @@ class MockUiServiceForUrlIntercept : public ContextualTasksUiService {
 
  private:
   std::optional<bool> is_web_contents_in_side_panel_override_;
-  base::flat_set<raw_ptr<content::WebContents, CtnExperimental>>
+  base::flat_set<raw_ptr<content::WebContents, DanglingUntriaged>>
       side_panel_web_contents_;
 };
 

@@ -18,6 +18,7 @@
 #include "third_party/blink/renderer/core/dom/document.h"
 #include "third_party/blink/renderer/core/dom/dom_exception.h"
 #include "third_party/blink/renderer/core/dom/element.h"
+#include "third_party/blink/renderer/core/dom/slot_assignment_recalc_in_progress_scope.h"
 #include "third_party/blink/renderer/core/editing/frame_selection.h"
 #include "third_party/blink/renderer/core/editing/selection_template.h"
 #include "third_party/blink/renderer/core/execution_context/agent.h"
@@ -939,8 +940,8 @@ void DisplayLockContext::WillStartLifecycleUpdate(const LocalFrameView& view) {
   }
 
   if (has_pending_subtree_checks_ || has_pending_top_layer_check_) {
-    DetermineIfSubtreeHasTopLayerElement();
     has_pending_top_layer_check_ = false;
+    DetermineIfSubtreeHasTopLayerElement();
     update_registration = true;
   }
 
@@ -1169,19 +1170,35 @@ void DisplayLockContext::DetermineIfSubtreeHasTopLayerElement() {
   if (!ConnectedToView())
     return;
 
+  if (SlotAssignmentRecalcInProgressScope::IsActive()) {
+    ScheduleTopLayerCheck();
+    return;
+  }
+
   ClearHasTopLayerElement();
 
-  // Iterate up the ancestor chain from each top layer element.
+  // Iterate up the ancestor chain from each top layer element. Make a copy of
+  // TopLayerElements() since FlatTreeTraversal::ParentElement() can trigger a
+  // pending slot assignment recalc, which may mutate
+  // Document::TopLayerElements() during iteration.
   // Note that this walk is searching for just the |element_| associated with
   // this lock. The walk in DisplayLockDocumentState walks from top layer
   // elements all the way to the ancestors searching for display locks, so if we
   // have nested display locks that walk is more optimal.
-  for (auto top_layer_element : document_->TopLayerElements()) {
+  HeapVector<Member<Element>> top_layer_elements =
+      document_->TopLayerElements();
+  for (auto& top_layer_element : top_layer_elements) {
     auto* ancestor = top_layer_element.Get();
     do {
       if (ancestor == element_) {
-        NotifyHasTopLayerElement();
-        return;
+        // FlatTreeTraversal::ParentElement() may change the top layer elements,
+        // and since we're iterating a copy we need to check that the element is
+        // still in the top layer.
+        if (top_layer_element->IsInTopLayer()) {
+          NotifyHasTopLayerElement();
+          return;
+        }
+        break;
       }
     } while ((ancestor = FlatTreeTraversal::ParentElement(*ancestor)));
   }
@@ -1248,6 +1265,11 @@ void DisplayLockContext::DetachDescendantTopLayerElements() {
       document_->TopLayerElements();
 
   for (Member<Element>& top_layer_element : top_layer_elements) {
+    // Detaching an outer top-layer element in an earlier iteration can dispose
+    // a nested top-layer element's ::backdrop and remove it from the top layer.
+    if (!top_layer_element->IsInTopLayer()) {
+      continue;
+    }
     if (top_layer_element->IsBackdropPseudoElement() &&
         top_layer_element->parentElement() == element_) {
       // Keep rendering the ::backdrop for a content-visibility:hidden element.

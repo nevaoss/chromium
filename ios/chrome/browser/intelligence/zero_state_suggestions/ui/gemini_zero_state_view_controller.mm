@@ -4,8 +4,11 @@
 
 #import "ios/chrome/browser/intelligence/zero_state_suggestions/ui/gemini_zero_state_view_controller.h"
 
+#import "base/notreached.h"
 #import "base/strings/sys_string_conversions.h"
 #import "ios/chrome/browser/intelligence/bwg/ui/gemini_ui_utils.h"
+#import "ios/chrome/browser/intelligence/bwg/utils/gemini_constants.h"
+#import "ios/chrome/browser/intelligence/zero_state_suggestions/ui/gemini_zero_state_constants.h"
 #import "ios/chrome/browser/intelligence/zero_state_suggestions/ui/gemini_zero_state_mutator.h"
 #import "ios/chrome/browser/intelligence/zero_state_suggestions/zero_state_suggestions_service.h"
 #import "ios/chrome/browser/shared/ui/symbols/symbols.h"
@@ -20,20 +23,83 @@ namespace {
 constexpr CGFloat kPlaceholderChipWidths[] = {200.0, 260.0, 140.0};
 NSString* const kPlaceholderChipTitle = @" ";
 constexpr NSTimeInterval kSuggestionChipsAnimationDuration = 0.3;
-constexpr CGFloat kChipInterItemSpacing = 8.0;
+constexpr CGFloat kChipInterItemSpacing = 12.0;
+constexpr CGFloat kChipsToInputSpacing = 16.0;
 constexpr CGFloat kChipContentPaddingVertical = 12.0;
 constexpr CGFloat kChipContentPaddingHorizontal = 16.0;
-constexpr CGFloat kContainerTopPadding = 36.0;
-constexpr CGFloat kGeminiLogoSize = 38.0;
+// Chip title font size at the default Dynamic Type size, and the maximum scale
+// applied to it at larger Dynamic Type sizes.
+constexpr CGFloat kChipFontSize = 15.0;
+constexpr CGFloat kChipFontMaxScale = 1.6;
+constexpr CGFloat kShadowRadius = 15.5;
+constexpr float kShadowOpacity = 0.15;
+// Distance the content mask extends beyond the leading, trailing and bottom
+// edges so the chip shadows are not clipped. A `CALayer` shadow visibly extends
+// up to about twice its `shadowRadius`.
+constexpr CGFloat kShadowClipOutset = 2 * kShadowRadius;
+constexpr CGFloat kContainerTopPadding = 48.0;
+constexpr CGFloat kHeaderToSuggestionsSpacing = 24.0;
 constexpr CGFloat kLogoToGreetingSpacing = 16.0;
 constexpr CGFloat kCloseButtonSize = 44.0;
 constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
+constexpr NSTimeInterval kHeaderFadeAnimationDuration = 0.2;
+
+// Applies the zero-state drop shadow to `view`.
+void ApplyDropShadow(UIView* view) {
+  view.layer.shadowColor = UIColor.blackColor.CGColor;
+  view.layer.shadowOpacity = kShadowOpacity;
+  view.layer.shadowRadius = kShadowRadius;
+  view.layer.shadowOffset = CGSizeZero;
+}
+
+// Returns the accessibility identifier for `suggestion` at `index`.
+NSString* AccessibilityIdentifierForSuggestion(ZeroStateSuggestion* suggestion,
+                                               NSUInteger index) {
+  switch (suggestion.type) {
+    case gemini::InputType::kSummarize:
+      return kGeminiZeroStateSummarizeChipAccessibilityIdentifier;
+    case gemini::InputType::kCreateFaq:
+      return kGeminiZeroStateFAQChipAccessibilityIdentifier;
+    case gemini::InputType::kWhatCanGeminiDo:
+      return kGeminiZeroStateWhatCanGeminiDoChipAccessibilityIdentifier;
+    case gemini::InputType::kUnknown:
+    case gemini::InputType::kText:
+    case gemini::InputType::kCheckThisSite:
+    case gemini::InputType::kFindRelatedSites:
+    case gemini::InputType::kAskAboutPage:
+    case gemini::InputType::kOmniboxSummarize:
+    case gemini::InputType::kZeroStateModelSuggestion:
+    case gemini::InputType::kDiscoveryCard:
+    case gemini::InputType::kOmniboxPrompt:
+    case gemini::InputType::kTransitionToLive:
+    case gemini::InputType::kOnboardingWhatCanGeminiDo:
+    case gemini::InputType::kOnboardingAskAboutPage:
+    case gemini::InputType::kOnboardingSummarize:
+    case gemini::InputType::kOnboardingNoIAmDone:
+    case gemini::InputType::kOnboardingKeepLearning:
+    case gemini::InputType::kSuggestedReply:
+    case gemini::InputType::kNanoBananaTurnThisPageIntoAComicStrip:
+    case gemini::InputType::kNanoBananaMakeAFolkArtIllustration:
+    case gemini::InputType::kNanoBananaMakeACustomMiniFigure:
+    case gemini::InputType::kNanoBananaGiveMeAGrungeMakeover:
+    case gemini::InputType::kNanoBananaTurnThisImageIntoAVintagePostcard:
+    case gemini::InputType::kNanoBananaTurnThisImageIntoAWatercolorPainting:
+    case gemini::InputType::kNanoBananaMakeThisImageLookLikeInstantFilm:
+    case gemini::InputType::kEditMenuPrompt:
+    case gemini::InputType::kAppSwitcherSummarize:
+    case gemini::InputType::kLivePrompt:
+      return GeminiZeroStateSuggestionChipAccessibilityIdentifier(index);
+  }
+  NOTREACHED();
+}
 
 }  // namespace
 
 @implementation GeminiZeroStateViewController {
   // Stack view containing chip button items.
   UIStackView* _suggestionsStack;
+  // Stack view containing the Gemini logo and the greeting label.
+  UIStackView* _headerStack;
   // Image view displaying the Gemini logo.
   UIImageView* _logoImageView;
   // Label containing the greeting text.
@@ -43,6 +109,12 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
   // Fixed width constraints corresponding to each button in
   // `_suggestionButtons` when in the placeholder state.
   NSArray<NSLayoutConstraint*>* _placeholderWidthConstraints;
+  // Container for the header and suggestion chips, clipped by
+  // `_contentMaskView`. The close button lives outside of it so that its shadow
+  // is not clipped at the top edge.
+  UIView* _contentView;
+  // Mask clipping `_contentView` at its top edge only.
+  UIView* _contentMaskView;
 }
 
 #pragma mark - UIViewController
@@ -50,19 +122,35 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
 - (void)viewDidLoad {
   [super viewDidLoad];
 
-  self.view.clipsToBounds = YES;
+  self.view.accessibilityIdentifier =
+      kGeminiZeroStateViewAccessibilityIdentifier;
+
+  // Rather than `clipsToBounds`, a mask (see `viewDidLayoutSubviews`) clips the
+  // content at the top edge only, so content overflowing when the sheet is
+  // shrunk still disappears under the top of the view, while the suggestion
+  // chip shadows can extend into the parent container's padding. A mask view
+  // (rather than a mask layer) is used so that its frame changes animate along
+  // with the content during sheet resize animations.
+  _contentView = [[UIView alloc] init];
+  _contentView.translatesAutoresizingMaskIntoConstraints = NO;
+  [self.view addSubview:_contentView];
+  AddSameConstraints(_contentView, self.view);
+
+  _contentMaskView = [[UIView alloc] init];
+  _contentMaskView.backgroundColor = UIColor.blackColor;
+  _contentView.maskView = _contentMaskView;
 
   UIStackView* headerStack = [[UIStackView alloc] init];
   headerStack.translatesAutoresizingMaskIntoConstraints = NO;
   headerStack.axis = UILayoutConstraintAxisVertical;
   headerStack.spacing = kLogoToGreetingSpacing;
-  [self.view addSubview:headerStack];
+  _headerStack = headerStack;
+  [_contentView addSubview:headerStack];
 
   _logoImageView = [[UIImageView alloc] init];
   _logoImageView.translatesAutoresizingMaskIntoConstraints = NO;
   _logoImageView.contentMode = UIViewContentModeCenter;
-  _logoImageView.image =
-      [GeminiUIUtils createGradientGeminiLogo:kGeminiLogoSize];
+  _logoImageView.image = [GeminiUIUtils multicolorGeminiSpark];
   [_logoImageView setContentHuggingPriority:UILayoutPriorityRequired
                                     forAxis:UILayoutConstraintAxisVertical];
   [_logoImageView
@@ -72,11 +160,15 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
 
   _greetingLabel = [[UILabel alloc] init];
   _greetingLabel.translatesAutoresizingMaskIntoConstraints = NO;
+  _greetingLabel.accessibilityIdentifier =
+      kGeminiZeroStateGreetingAccessibilityIdentifier;
   _greetingLabel.numberOfLines = 0;
   _greetingLabel.textAlignment = NSTextAlignmentCenter;
   _greetingLabel.font =
       [UIFont preferredFontForTextStyle:UIFontTextStyleTitle1];
+  _greetingLabel.adjustsFontForContentSizeCategory = YES;
   _greetingLabel.textColor = [UIColor colorNamed:kTextPrimaryColor];
+  _greetingLabel.accessibilityTraits |= UIAccessibilityTraitHeader;
   [_greetingLabel setContentHuggingPriority:UILayoutPriorityRequired
                                     forAxis:UILayoutConstraintAxisVertical];
   [_greetingLabel
@@ -92,13 +184,13 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
   _suggestionsStack.alignment = UIStackViewAlignmentLeading;
   _suggestionsStack.layoutMarginsRelativeArrangement = YES;
   _suggestionsStack.directionalLayoutMargins =
-      NSDirectionalEdgeInsetsMake(0, 0, kChipInterItemSpacing, 0);
+      NSDirectionalEdgeInsetsMake(0, 0, kChipsToInputSpacing, 0);
   [_suggestionsStack setContentHuggingPriority:UILayoutPriorityRequired
                                        forAxis:UILayoutConstraintAxisVertical];
   [_suggestionsStack
       setContentCompressionResistancePriority:UILayoutPriorityRequired
                                       forAxis:UILayoutConstraintAxisVertical];
-  [self.view addSubview:_suggestionsStack];
+  [_contentView addSubview:_suggestionsStack];
 
   [self setupSuggestionButtons];
 
@@ -108,7 +200,7 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
   closeButtonConfig.image =
       SymbolWithPointSize(SymbolXMark, kCloseButtonSymbolPointSize);
   closeButtonConfig.baseBackgroundColor =
-      [UIColor colorNamed:kSecondaryBackgroundColor];
+      [UIColor colorNamed:kGroupedSecondaryBackgroundColor];
   closeButtonConfig.baseForegroundColor =
       [UIColor colorNamed:kTextPrimaryColor];
 
@@ -119,7 +211,10 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
   UIButton* closeButton = [UIButton buttonWithConfiguration:closeButtonConfig
                                               primaryAction:closeAction];
   closeButton.translatesAutoresizingMaskIntoConstraints = NO;
+  closeButton.accessibilityIdentifier =
+      kGeminiZeroStateCloseButtonAccessibilityIdentifier;
   closeButton.accessibilityLabel = l10n_util::GetNSString(IDS_IOS_ICON_CLOSE);
+  ApplyDropShadow(closeButton);
   [self.view addSubview:closeButton];
   AddSquareConstraints(closeButton, kCloseButtonSize);
 
@@ -148,13 +243,30 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
     guideTopConstraint,
     [headerLayoutGuide.bottomAnchor
         constraintEqualToAnchor:_suggestionsStack.topAnchor
-                       constant:-kContainerTopPadding],
+                       constant:-kHeaderToSuggestionsSpacing],
     [headerStack.topAnchor
         constraintGreaterThanOrEqualToAnchor:headerLayoutGuide.topAnchor],
     [headerStack.bottomAnchor
         constraintLessThanOrEqualToAnchor:headerLayoutGuide.bottomAnchor],
     centerHeaderConstraint,
   ]];
+
+  [self registerForTraitChanges:@[ UITraitPreferredContentSizeCategory.class ]
+                     withAction:@selector(contentSizeCategoryDidChange)];
+}
+
+- (void)viewDidLayoutSubviews {
+  [super viewDidLayoutSubviews];
+  // At this point only the direct subviews of `self.view` have their updated
+  // frames. `updateHeaderVisibility` reads the frames of `_contentView`'s
+  // subviews, so they need to be laid out first.
+  [_contentView layoutIfNeeded];
+  [self updateHeaderVisibility];
+  CGRect bounds = _contentView.bounds;
+  _contentMaskView.frame = CGRectMake(
+      CGRectGetMinX(bounds) - kShadowClipOutset, CGRectGetMinY(bounds),
+      CGRectGetWidth(bounds) + 2 * kShadowClipOutset,
+      CGRectGetHeight(bounds) + kShadowClipOutset);
 }
 
 #pragma mark - GeminiZeroStateConsumer
@@ -177,6 +289,7 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
     if (i >= suggestions.count) {
       chipButton.hidden = YES;
       chipButton.userInteractionEnabled = NO;
+      chipButton.accessibilityIdentifier = nil;
       continue;
     }
 
@@ -186,6 +299,8 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
     UIButtonConfiguration* config = chipButton.configuration;
     config.title = suggestion.text;
     chipButton.configuration = config;
+    chipButton.accessibilityIdentifier =
+        AccessibilityIdentifierForSuggestion(suggestion, i);
     chipButton.hidden = NO;
     chipButton.userInteractionEnabled = YES;
     chipButton.titleLabel.alpha = 0.0;
@@ -205,6 +320,49 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
 }
 
 #pragma mark - Private
+
+// Fades out `_headerStack` when the view is too short to show it unclipped
+// above the suggestion chips (e.g. in landscape or when the keyboard is shown).
+// `alpha` is used instead of `hidden` so the header keeps contributing to the
+// content height, which drives the container's medium detent height. Otherwise
+// the detent would shrink and the header would never fit again.
+- (void)updateHeaderVisibility {
+  CGFloat requiredHeight =
+      kContainerTopPadding + _headerStack.frame.size.height +
+      kHeaderToSuggestionsSpacing + _suggestionsStack.frame.size.height;
+  BOOL headerFits = self.view.bounds.size.height >= requiredHeight;
+  CGFloat targetAlpha = headerFits ? 1.0 : 0.0;
+  if (_headerStack.alpha == targetAlpha) {
+    return;
+  }
+
+  _headerStack.accessibilityElementsHidden = !headerFits;
+  if (!self.view.window) {
+    _headerStack.alpha = targetAlpha;
+    return;
+  }
+  __weak UIView* headerStack = _headerStack;
+  [UIView animateWithDuration:kHeaderFadeAnimationDuration
+                   animations:^{
+                     headerStack.alpha = targetAlpha;
+                   }];
+}
+
+// Re-resolves the chip title fonts for the new Dynamic Type size, since the
+// font is computed in the configuration's `titleTextAttributesTransformer`, and
+// notifies the mutator that the content size changed.
+- (void)contentSizeCategoryDidChange {
+  for (UIButton* chipButton in _suggestionButtons) {
+    [chipButton setNeedsUpdateConfiguration];
+  }
+  // The notification is deferred so that the trait change has propagated to
+  // all subviews (e.g. the greeting label and the Gemini input plate) before
+  // the content height is measured.
+  __weak __typeof(self) weakSelf = self;
+  dispatch_async(dispatch_get_main_queue(), ^{
+    [weakSelf.mutator zeroStateContentSizeDidChange];
+  });
+}
 
 // Updates the greeting label text based on the first name provided by the
 // mutator.
@@ -228,13 +386,20 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
 
   for (CGFloat width : kPlaceholderChipWidths) {
     UIButton* chipButton = [self createPlaceholderChipButton];
+    [_suggestionsStack addArrangedSubview:chipButton];
+
+    // Chips never exceed the available width, so long titles (e.g. with large
+    // Dynamic Type sizes) wrap onto multiple lines instead of being cropped.
+    [chipButton.widthAnchor
+        constraintLessThanOrEqualToAnchor:_suggestionsStack.widthAnchor]
+        .active = YES;
     NSLayoutConstraint* widthConstraint =
         [chipButton.widthAnchor constraintEqualToConstant:width];
+    widthConstraint.priority = UILayoutPriorityRequired - 1;
     widthConstraint.active = YES;
 
     [buttons addObject:chipButton];
     [widthConstraints addObject:widthConstraint];
-    [_suggestionsStack addArrangedSubview:chipButton];
   }
 
   _suggestionButtons = [buttons copy];
@@ -250,6 +415,7 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
     UIButtonConfiguration* config = chipButton.configuration;
     config.title = kPlaceholderChipTitle;
     chipButton.configuration = config;
+    chipButton.accessibilityIdentifier = nil;
     chipButton.hidden = NO;
     chipButton.userInteractionEnabled = NO;
     chipButton.titleLabel.alpha = 0.0;
@@ -277,7 +443,22 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
       kChipContentPaddingVertical, kChipContentPaddingHorizontal,
       kChipContentPaddingVertical, kChipContentPaddingHorizontal);
   config.titleAlignment = UIButtonConfigurationTitleAlignmentCenter;
-  config.baseBackgroundColor = [UIColor colorNamed:kSecondaryBackgroundColor];
+  config.titleLineBreakMode = NSLineBreakByWordWrapping;
+  // Scales the title with Dynamic Type like `UIFontTextStyleSubheadline`, but
+  // caps it at `kChipFontMaxScale` of its default size.
+  config.titleTextAttributesTransformer =
+      ^NSDictionary<NSAttributedStringKey, id>*(
+          NSDictionary<NSAttributedStringKey, id>* incoming) {
+    NSMutableDictionary<NSAttributedStringKey, id>* outgoing =
+        [incoming mutableCopy];
+    outgoing[NSFontAttributeName] =
+        [[UIFontMetrics metricsForTextStyle:UIFontTextStyleSubheadline]
+            scaledFontForFont:[UIFont systemFontOfSize:kChipFontSize]
+             maximumPointSize:kChipFontSize * kChipFontMaxScale];
+    return outgoing;
+  };
+  config.baseBackgroundColor =
+      [UIColor colorNamed:kGroupedSecondaryBackgroundColor];
   config.baseForegroundColor = [UIColor colorNamed:kTextPrimaryColor];
 
   UIButton* chipButton = [UIButton buttonWithConfiguration:config
@@ -285,6 +466,7 @@ constexpr CGFloat kCloseButtonSymbolPointSize = 18.0;
   chipButton.translatesAutoresizingMaskIntoConstraints = NO;
   chipButton.userInteractionEnabled = NO;
   chipButton.titleLabel.alpha = 0.0;
+  ApplyDropShadow(chipButton);
   [chipButton setContentHuggingPriority:UILayoutPriorityRequired
                                 forAxis:UILayoutConstraintAxisVertical];
   [chipButton

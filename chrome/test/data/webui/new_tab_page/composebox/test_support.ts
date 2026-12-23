@@ -85,7 +85,7 @@ export function setupComposeboxTest(): ComposeboxTestElement {
       'composeboxImageFileTypes':
           'image/avif,image/bmp,image/jpeg,image/png,image/webp,image/heif,image/heic',
       'composeboxAttachmentFileTypes': '.pdf,application/pdf',
-      'contextualMenuUsePecApi': false,
+      'contextualMenuUsePecApi': true,
       'composeboxSmartTabSharingVisible': false,
       'contextManagementInComposeboxEnabled': false,
       'searchboxComposePlaceholder': 'Placeholder',
@@ -94,6 +94,7 @@ export function setupComposeboxTest(): ComposeboxTestElement {
       'composeboxPersistentAimButton': false,
       'composeboxPersistentAimButtonWithX': false,
       'searchboxComposeButtonText': 'AI Mode',
+      'searchboxComposeButtonTitle': 'Enter AI Mode',
       'composeboxAimButtonExitTitle': 'Exit AI Mode',
       'composeboxAimButtonSendTitle': 'Send',
     });

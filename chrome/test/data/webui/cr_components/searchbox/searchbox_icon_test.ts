@@ -5,9 +5,11 @@
 import 'chrome://resources/cr_components/searchbox/searchbox_icon.js';
 import 'chrome://webui-test/strings.m.js';
 
-import {createAutocompleteMatch, SearchboxBrowserProxy} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
+import {createAutocompleteMatch, createSuggestTemplateInfo} from 'chrome://resources/cr_components/search/autocomplete_match_utils.js';
+import {SearchboxBrowserProxy} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import type {SearchboxIconElement} from 'chrome://resources/cr_components/searchbox/searchbox_icon.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
+import {BadgeType} from 'chrome://resources/mojo/components/omnibox/browser/suggest_template_info.mojom-webui.js';
 import {assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {eventToPromise, isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
@@ -62,6 +64,56 @@ suite('CrComponentsSearchboxIconTest', () => {
     assertEquals('', icon.$.image.getAttribute('alt'));
     assertEquals('', icon.$.faviconImage.getAttribute('alt'));
     assertEquals('', icon.$.iconImg.getAttribute('alt'));
+  });
+
+  test('dot badge shown when the server sends one', async () => {
+    icon.match = createAutocompleteMatch();
+    await microtasksFinished();
+    assertFalse(!!icon.shadowRoot.querySelector('#badge'));
+
+    icon.match = createAutocompleteMatch({
+      suggestTemplate:
+          createSuggestTemplateInfo({typeIconBadge: BadgeType.kDot}),
+    });
+    await microtasksFinished();
+    const badge = icon.shadowRoot.querySelector('#badge.dot');
+    assertTrue(!!badge);
+
+    const dotSizePx = 6;
+    const defaultInsetPx = 6;
+    const customIconSize = '20px';
+    const customInsetPx = 5;
+    const subpixelTolerancePx = 0.5;
+    for (const [iconSize, inset] of [
+             [null, defaultInsetPx],
+             [customIconSize, customInsetPx],
+    ] as const) {
+      if (iconSize) {
+        icon.style.setProperty(
+            '--cr-searchbox-results-search-icon-size', iconSize);
+      }
+      const badgeRect = badge.getBoundingClientRect();
+      const containerRect = icon.$.container.getBoundingClientRect();
+      assertTrue(
+          Math.abs(badgeRect.width - dotSizePx) < subpixelTolerancePx,
+          `width: ${badgeRect.width}`);
+      assertTrue(
+          Math.abs(badgeRect.height - dotSizePx) < subpixelTolerancePx,
+          `height: ${badgeRect.height}`);
+      assertTrue(
+          Math.abs(badgeRect.top - (containerRect.top + inset)) <
+              subpixelTolerancePx,
+          `top: ${badgeRect.top} vs ${containerRect.top + inset}`);
+      assertTrue(
+          Math.abs(badgeRect.right - (containerRect.right - inset)) <
+              subpixelTolerancePx,
+          `right: ${badgeRect.right} vs ${containerRect.right - inset}`);
+    }
+
+    // The searchbox input icon never shows a badge.
+    icon.inSearchbox = true;
+    await microtasksFinished();
+    assertFalse(!!icon.shadowRoot.querySelector('#badge'));
   });
 
   test('icon and images are not user-selectable', () => {

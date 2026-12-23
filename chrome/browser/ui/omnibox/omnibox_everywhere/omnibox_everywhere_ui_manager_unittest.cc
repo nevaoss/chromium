@@ -47,17 +47,23 @@
 #include "content/public/browser/context_menu_params.h"
 #include "content/public/common/drop_data.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/common/input/web_input_event.h"
+#include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/base/mojom/themes.mojom.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
 #include "ui/color/color_provider_key.h"
+#include "ui/display/display.h"
+#include "ui/display/display_list.h"
 #include "ui/display/screen.h"
 #include "ui/display/test/test_screen.h"
 #include "ui/events/test/event_generator.h"
 #include "ui/gfx/geometry/point.h"
 #include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect.h"
 #include "ui/menus/simple_menu_model.h"
 #include "ui/native_theme/mock_os_settings_provider.h"
 #include "ui/native_theme/native_theme.h"
@@ -88,14 +94,8 @@
 
 #include "base/files/file_util.h"
 #include "base/win/scoped_propvariant.h"
-#include "chrome/browser/ui/omnibox/omnibox_everywhere/omnibox_everywhere_event_handler_aura.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
-#include "ui/events/event.h"
-#include "ui/events/event_constants.h"
-#include "ui/events/event_utils.h"
-#include "ui/gfx/geometry/vector2d.h"
-#include "ui/views/widget/desktop_aura/desktop_drag_drop_client_win.h"
 #include "ui/views/widget/desktop_aura/desktop_native_widget_aura.h"
 #include "ui/views/win/hwnd_util.h"
 #endif
@@ -450,7 +450,7 @@ TEST_F(OmniboxEverywhereUIManagerTest, SmallLoomniboxBounds) {
   EXPECT_EQ(
       widget->GetWindowBoundsInScreen(),
       gfx::Rect(
-          696, 464,
+          732, 464,
           omnibox_everywhere::OmniboxEverywhereUIManager::kPopupSmallFixedWidth,
           omnibox_everywhere::OmniboxEverywhereUIManager::
               kDefaultRestingHeight));
@@ -489,7 +489,7 @@ TEST_F(OmniboxEverywhereUIManagerTest, DynamicSizingBounds_PersistentMode) {
 
   const gfx::Rect initial_bounds = widget->GetWindowBoundsInScreen();
   EXPECT_EQ(initial_bounds,
-            gfx::Rect(688, 464,
+            gfx::Rect(724, 464,
                       omnibox_everywhere::OmniboxEverywhereUIManager::
                           kDynamicPopupSmallFixedWidth,
                       omnibox_everywhere::OmniboxEverywhereUIManager::
@@ -1629,8 +1629,7 @@ TEST_F(OmniboxEverywhereUIManagerTest,
   ui_manager->OnBrowserClosed(&mock_browser);
 }
 
-TEST_F(OmniboxEverywhereUIManagerTest,
-       DraggableRegionsChangedAndEventHandling) {
+TEST_F(OmniboxEverywhereUIManagerTest, DraggableRegionsChanged) {
   auto ui_manager = CreateUIManager();
   ui_manager->ShowForProfile(&profile_, GetContext());
   ASSERT_TRUE(ui_manager->widget_delegate());
@@ -1650,167 +1649,71 @@ TEST_F(OmniboxEverywhereUIManagerTest,
   ui_manager->DraggableRegionsChanged(regions, nullptr);
 
   // Background point (draggable region).
-  EXPECT_TRUE(ui_manager->widget_delegate()->IsPointInDraggableRegion(
-      gfx::Point(10, 10)));
-  EXPECT_TRUE(ui_manager->widget_delegate()->IsPointInDraggableRegion(
-      gfx::Point(600, 40)));
+  EXPECT_TRUE(ui_manager->IsPointInDraggableRegion(gfx::Point(10, 10)));
+  EXPECT_TRUE(ui_manager->IsPointInDraggableRegion(gfx::Point(600, 40)));
 
   // Points inside search input (non-draggable region).
-  EXPECT_FALSE(ui_manager->widget_delegate()->IsPointInDraggableRegion(
-      gfx::Point(200, 40)));
-  EXPECT_FALSE(ui_manager->widget_delegate()->IsPointInDraggableRegion(
-      gfx::Point(400, 50)));
-
-  // Event targeting should descend into child views for both draggable and
-  // non-draggable regions so WebUI receives :hover and click events while
-  // OmniboxEverywhereEventHandlerAura intercepts drags as a pre-target handler.
-  EXPECT_TRUE(
-      ui_manager->widget_delegate()->ShouldDescendIntoChildForEventHandling(
-          gfx::NativeView(), gfx::Point(10, 10)));
-  EXPECT_TRUE(
-      ui_manager->widget_delegate()->ShouldDescendIntoChildForEventHandling(
-          gfx::NativeView(), gfx::Point(200, 40)));
+  EXPECT_FALSE(ui_manager->IsPointInDraggableRegion(gfx::Point(200, 40)));
+  EXPECT_FALSE(ui_manager->IsPointInDraggableRegion(gfx::Point(400, 50)));
 }
 
-#if BUILDFLAG(IS_WIN)
-// While a left press is held on a draggable region but has not yet crossed the
-// window-drag threshold (so no move loop is running), renderer-initiated data
-// drags must be suppressed so a compromised renderer underneath the widget
-// cannot latch onto the held button (b/576129731). The suppression must end as
-// soon as the press ends, and must never outlive the widget.
-TEST_F(OmniboxEverywhereUIManagerTest,
-       PreThresholdDragHoldSuppressesRendererDataDrags) {
+// The manager must end a pending drag whenever the release may not reach it:
+// on deactivation, demotion, hiding, and when a modal blocks input.
+TEST_F(OmniboxEverywhereUIManagerTest, PendingDragEndsWithWidgetLifecycle) {
   auto ui_manager = CreateUIManager();
   ui_manager->ShowForProfile(&profile_, GetContext());
   ASSERT_TRUE(ui_manager->widget());
-  ASSERT_TRUE(ui_manager->widget_delegate()->GetContentsView());
-  // Use the manager's own handler, which outlives individual widgets.
-  OmniboxEverywhereEventHandlerAura* handler =
-      ui_manager->event_handler_for_testing();
-  ASSERT_TRUE(handler);
 
   std::vector<blink::mojom::DraggableRegionPtr> regions;
   auto drag_region = blink::mojom::DraggableRegion::New();
   drag_region->bounds = gfx::Rect(0, 0, 800, 600);
   drag_region->draggable = true;
   regions.push_back(std::move(drag_region));
-  auto no_drag_region = blink::mojom::DraggableRegion::New();
-  no_drag_region->bounds = gfx::Rect(100, 30, 400, 50);
-  no_drag_region->draggable = false;
-  regions.push_back(std::move(no_drag_region));
   ui_manager->DraggableRegionsChanged(regions, nullptr);
 
-  const gfx::Point kDraggable(10, 10);
-  const gfx::Point kNonDraggable(200, 40);
-
-  // The events have no target, so the handler reads their locations in root
-  // view coordinates.
-  auto to_root = [&](const gfx::Point& point_in_contents) {
-    gfx::Point point = point_in_contents;
-    views::View::ConvertPointToTarget(
-        ui_manager->widget_delegate()->GetContentsView(),
-        ui_manager->widget()->GetRootView(), &point);
-    return point;
+  // Sends a left-button `type` event at (`x`, 10). Returns whether it was
+  // hidden from the renderer.
+  auto send = [&](blink::WebInputEvent::Type type, int x) {
+    blink::WebMouseEvent event(type, blink::WebInputEvent::kLeftButtonDown,
+                               base::TimeTicks::Now());
+    event.button = blink::WebMouseEvent::Button::kLeft;
+    event.SetPositionInWidget(x, 10);
+    const gfx::Point origin =
+        ui_manager->widget()->GetWindowBoundsInScreen().origin();
+    event.SetPositionInScreen(origin.x() + x, origin.y() + 10);
+    return ui_manager->PreHandleMouseEvent(event);
   };
-  // Sends a mouse event directly to the handler and returns whether the
-  // handler consumed it.
-  auto send = [&](ui::EventType type, const gfx::Point& point_in_contents,
-                  int flags, int changed_flags) {
-    const gfx::Point location = to_root(point_in_contents);
-    ui::MouseEvent event(type, location, location, ui::EventTimeForNow(), flags,
-                         changed_flags);
-    handler->OnMouseEvent(&event);
-    return event.handled();
-  };
-  auto press = [&](const gfx::Point& point_in_contents) {
-    return send(ui::EventType::kMousePressed, point_in_contents,
-                ui::EF_LEFT_MOUSE_BUTTON, ui::EF_LEFT_MOUSE_BUTTON);
-  };
-  auto release = [&] {
-    send(ui::EventType::kMouseReleased, kDraggable, ui::EF_LEFT_MOUSE_BUTTON,
-         ui::EF_LEFT_MOUSE_BUTTON);
-  };
-  auto is_suppressed = [] {
-    return views::DesktopDragDropClientWin::
-        IsDragInProgressOrSuppressedForTesting();
+  auto press = [&] { send(blink::WebInputEvent::Type::kMouseDown, 10); };
+  // A move past the drag threshold starts a drag only while a press is
+  // pending.
+  auto starts_drag = [&] {
+    return send(blink::WebInputEvent::Type::kMouseMove, 60);
   };
 
-  EXPECT_FALSE(is_suppressed());
+  press();
+  EXPECT_TRUE(starts_drag());
+  ui_manager->OnWidgetActivationChanged(ui_manager->widget(), false);
 
-  // A press on a draggable region suppresses data drags, without consuming the
-  // press, while it is held below the drag threshold and until it is released.
-  EXPECT_FALSE(press(kDraggable));
-  EXPECT_TRUE(is_suppressed());
-  send(ui::EventType::kMouseDragged, kDraggable + gfx::Vector2d(1, 0),
-       ui::EF_LEFT_MOUSE_BUTTON, ui::EF_NONE);
-  EXPECT_TRUE(is_suppressed());
-  release();
-  EXPECT_FALSE(is_suppressed());
+  press();
+  ui_manager->OnWidgetActivationChanged(ui_manager->widget(), false);
+  EXPECT_FALSE(starts_drag());
 
-  // Losing capture mid-hold ends the hold.
-  press(kDraggable);
-  EXPECT_TRUE(is_suppressed());
-  send(ui::EventType::kMouseCaptureChanged, kDraggable, ui::EF_NONE,
-       ui::EF_NONE);
-  EXPECT_FALSE(is_suppressed());
-
-  // A second press replaces, rather than stacks, the previous suppression.
-  press(kDraggable);
-  press(kDraggable);
-  EXPECT_TRUE(is_suppressed());
-  release();
-  EXPECT_FALSE(is_suppressed());
-
-  // Presses on non-draggable regions, or with buttons other than the left
-  // button alone, never suppress data drags.
-  press(kNonDraggable);
-  EXPECT_FALSE(is_suppressed());
-  send(ui::EventType::kMousePressed, kDraggable, ui::EF_RIGHT_MOUSE_BUTTON,
-       ui::EF_RIGHT_MOUSE_BUTTON);
-  EXPECT_FALSE(is_suppressed());
-
-  // Events that can arrive while the button is still held, such as the mouse
-  // wheel, keep the hold. A mouse move is only sent with no button down, so it
-  // means the release was missed and ends the hold.
-  press(kDraggable);
-  {
-    const gfx::Point location = to_root(kDraggable);
-    ui::MouseWheelEvent wheel(gfx::Vector2d(0, 120), location, location,
-                              ui::EventTimeForNow(), ui::EF_LEFT_MOUSE_BUTTON,
-                              ui::EF_NONE);
-    handler->OnMouseEvent(&wheel);
-  }
-  EXPECT_TRUE(is_suppressed());
-  send(ui::EventType::kMouseMoved, kDraggable, ui::EF_NONE, ui::EF_NONE);
-  EXPECT_FALSE(is_suppressed());
-
-  // Demoting keeps the widget visible and attached, so the release still
-  // reaches the handler. The hold must last until then, since the button is
-  // still down.
-  press(kDraggable);
+  press();
   ui_manager->Demote();
-  ASSERT_TRUE(ui_manager->is_demoted());
-  EXPECT_TRUE(is_suppressed());
-  release();
-  EXPECT_FALSE(is_suppressed());
+  EXPECT_FALSE(starts_drag());
 
-  // Hiding the widget ends the hold, since the handler may never see the
-  // release once the widget is hidden.
-  press(kDraggable);
-  EXPECT_TRUE(is_suppressed());
+  press();
   ui_manager->Close();
-  EXPECT_FALSE(is_suppressed());
+  EXPECT_FALSE(starts_drag());
 
-  // Destroying the widget ends the hold too, since the handler is detached
-  // from the widget first.
   ui_manager->ShowForProfile(&profile_, GetContext());
   ASSERT_TRUE(ui_manager->widget());
-  press(kDraggable);
-  EXPECT_TRUE(is_suppressed());
+  press();
+  ui_manager->OnFileChooserOpened();
+  EXPECT_FALSE(starts_drag());
+
   ui_manager->Shutdown();
-  EXPECT_FALSE(is_suppressed());
 }
-#endif  // BUILDFLAG(IS_WIN)
 
 TEST_F(OmniboxEverywhereUIManagerTest,
        NonDraggableRegionTakesPrecedenceOverSubsequentDraggableRegion) {
@@ -1835,12 +1738,10 @@ TEST_F(OmniboxEverywhereUIManagerTest,
   ui_manager->DraggableRegionsChanged(regions, nullptr);
 
   // Inner non-draggable area should remain non-draggable.
-  EXPECT_FALSE(ui_manager->widget_delegate()->IsPointInDraggableRegion(
-      gfx::Point(150, 150)));
+  EXPECT_FALSE(ui_manager->IsPointInDraggableRegion(gfx::Point(150, 150)));
 
   // Draggable background area outside should remain draggable.
-  EXPECT_TRUE(ui_manager->widget_delegate()->IsPointInDraggableRegion(
-      gfx::Point(10, 10)));
+  EXPECT_TRUE(ui_manager->IsPointInDraggableRegion(gfx::Point(10, 10)));
 }
 
 TEST_F(OmniboxEverywhereUIManagerTest, EarlyDraggableRegionsChangedPreserved) {
@@ -1859,9 +1760,8 @@ TEST_F(OmniboxEverywhereUIManagerTest, EarlyDraggableRegionsChangedPreserved) {
   ui_manager->ShowForProfile(&profile_, GetContext());
   ASSERT_TRUE(ui_manager->widget_delegate());
 
-  // Cached region should be applied to widget_delegate_.
-  EXPECT_TRUE(ui_manager->widget_delegate()->IsPointInDraggableRegion(
-      gfx::Point(10, 10)));
+  // The cached region should still apply once the widget exists.
+  EXPECT_TRUE(ui_manager->IsPointInDraggableRegion(gfx::Point(10, 10)));
 }
 
 TEST_F(OmniboxEverywhereUIManagerTest, DismissBypassedDuringContextMenu) {
@@ -2720,6 +2620,14 @@ TEST_F(OmniboxEverywhereUIManagerTest,
   views::Widget* disclosure_widget =
       ui_manager->disclosure_dialog_widget_for_testing();
   ASSERT_TRUE(disclosure_widget);
+  EXPECT_EQ(
+      widget->GetColorProvider()->GetColor(kColorNewTabPageBackground),
+      disclosure_widget->GetColorProvider()->GetColor(
+          ui::kColorDialogBackground));
+  EXPECT_EQ(
+      widget->GetColorProvider()->GetColor(kColorNewTabPageBackground),
+      disclosure_widget->GetColorProvider()->GetColor(
+          ui::kColorBubbleBackground));
 
   // Simulating deactivation while screenshare disclosure dialog is open
   // should NOT destroy or hide the widget.
@@ -3290,6 +3198,102 @@ TEST_F(OmniboxEverywhereUIManagerTest,
   EXPECT_FALSE(ui_manager->region_select_overlay_for_testing());
 }
 
+TEST_F(OmniboxEverywhereUIManagerTest,
+       ShowRegionSelectOverlayForDisplays_CreateAndDismiss) {
+  display::test::TestScreen test_screen(/*create_display=*/false,
+                                        /*register_screen=*/false);
+  ScopedScreenOverride screen_override(&test_screen);
+  test_screen.display_list().AddDisplay(
+      display::Display(1, gfx::Rect(0, 0, 800, 600)),
+      display::DisplayList::Type::PRIMARY);
+  test_screen.display_list().AddDisplay(
+      display::Display(2, gfx::Rect(800, 0, 800, 600)),
+      display::DisplayList::Type::NOT_PRIMARY);
+
+  auto ui_manager = CreateUIManager();
+  ui_manager->ShowForProfile(&profile_, GetContext());
+  ASSERT_TRUE(ui_manager->web_contents());
+
+  EXPECT_FALSE(ui_manager->HasOpenModalDialog());
+  EXPECT_FALSE(ui_manager->IsScreenshareCaptureInProgress());
+  EXPECT_FALSE(ui_manager->web_contents()->ShouldIgnoreInputEventsForTesting());
+
+  SkBitmap red_bitmap;
+  red_bitmap.allocN32Pixels(800, 600);
+  red_bitmap.eraseColor(SK_ColorRED);
+  SkBitmap blue_bitmap;
+  blue_bitmap.allocN32Pixels(800, 600);
+  blue_bitmap.eraseColor(SK_ColorBLUE);
+
+  OmniboxEverywhereUIManager::RegionSelectDisplaysParams params;
+  params.screenshots.emplace(1, red_bitmap);
+  params.screenshots.emplace(2, blue_bitmap);
+
+  base::test::TestFuture<const SkBitmap&> future;
+  ui_manager->ShowRegionSelectOverlayForDisplays(std::move(params),
+                                                 future.GetCallback());
+
+  OmniboxEverywhereRegionSelectOverlay* overlay =
+      ui_manager->region_select_overlay_for_testing();
+  ASSERT_TRUE(overlay);
+  EXPECT_TRUE(ui_manager->HasOpenModalDialog());
+  EXPECT_TRUE(ui_manager->IsScreenshareCaptureInProgress());
+  EXPECT_TRUE(ui_manager->web_contents()->ShouldIgnoreInputEventsForTesting());
+
+  // Each display has a widget that shows the screenshot of that display.
+  ASSERT_EQ(overlay->widgets_for_testing().size(), 2u);
+  EXPECT_EQ(overlay->GetBitmapForWidgetForTesting(0).getColor(0, 0),
+            SK_ColorRED);
+  EXPECT_EQ(overlay->GetBitmapForWidgetForTesting(1).getColor(0, 0),
+            SK_ColorBLUE);
+
+  // Close an overlay widget (simulating Escape / dismiss).
+  views::Widget* overlay_widget = overlay->GetActiveWidgetForTesting();
+  ASSERT_TRUE(overlay_widget);
+  overlay_widget->CloseWithReason(views::Widget::ClosedReason::kEscKeyPressed);
+
+  ASSERT_TRUE(future.IsReady());
+  EXPECT_TRUE(future.Get().empty());
+  EXPECT_FALSE(ui_manager->region_select_overlay_for_testing());
+  EXPECT_FALSE(ui_manager->HasOpenModalDialog());
+  EXPECT_FALSE(ui_manager->IsScreenshareCaptureInProgress());
+  EXPECT_FALSE(ui_manager->web_contents()->ShouldIgnoreInputEventsForTesting());
+
+  ui_manager->Shutdown();
+}
+
+TEST_F(OmniboxEverywhereUIManagerTest,
+       ShowRegionSelectOverlayForDisplays_CancelsPreviousOverlay) {
+  using RegionCaptureSource = OmniboxEverywhereUIManager::RegionCaptureSource;
+  auto ui_manager = CreateUIManager();
+
+  SkBitmap bitmap;
+  bitmap.allocN32Pixels(100, 100);
+  bitmap.eraseColor(SK_ColorRED);
+
+  base::test::TestFuture<const SkBitmap&> future1;
+  ui_manager->ShowRegionSelectOverlay(
+      bitmap, RegionCaptureSource::AllDisplays(), future1.GetCallback());
+  EXPECT_TRUE(ui_manager->region_select_overlay_for_testing());
+
+  OmniboxEverywhereUIManager::RegionSelectDisplaysParams params;
+  params.screenshots.emplace(display::Screen::Get()->GetPrimaryDisplay().id(),
+                             bitmap);
+  base::test::TestFuture<const SkBitmap&> future2;
+  ui_manager->ShowRegionSelectOverlayForDisplays(std::move(params),
+                                                 future2.GetCallback());
+
+  // The first overlay is cancelled with an empty bitmap.
+  ASSERT_TRUE(future1.IsReady());
+  EXPECT_TRUE(future1.Get().empty());
+  EXPECT_FALSE(future2.IsReady());
+  EXPECT_TRUE(ui_manager->region_select_overlay_for_testing());
+
+  ui_manager->Shutdown();
+  ASSERT_TRUE(future2.IsReady());
+  EXPECT_TRUE(future2.Get().empty());
+}
+
 TEST_F(OmniboxEverywhereUIManagerTest, HasOpenModalDialog_RegionSelectOverlay) {
   using RegionCaptureSource = OmniboxEverywhereUIManager::RegionCaptureSource;
   auto ui_manager = CreateUIManager();
@@ -3548,6 +3552,64 @@ TEST_F(OmniboxEverywhereUIManagerTest, DismissBypassedDuringHotkeyDropdown) {
   ui_manager->Shutdown();
 }
 
+#if BUILDFLAG(IS_WIN)
+#define MAYBE_PersistentModeDemotesAfterHotkeyDropdownClosedWhenInactive \
+  PersistentModeDemotesAfterHotkeyDropdownClosedWhenInactive
+#else
+#define MAYBE_PersistentModeDemotesAfterHotkeyDropdownClosedWhenInactive \
+  DISABLED_PersistentModeDemotesAfterHotkeyDropdownClosedWhenInactive
+#endif
+TEST_F(OmniboxEverywhereUIManagerTest,
+       MAYBE_PersistentModeDemotesAfterHotkeyDropdownClosedWhenInactive) {
+  if (g_browser_process && g_browser_process->local_state()) {
+    g_browser_process->local_state()->SetBoolean(
+        omnibox_everywhere::prefs::kOmniboxEverywhereEphemeralModel, false);
+  }
+  auto ui_manager = CreateUIManager();
+
+  ui_manager->ShowForProfile(&profile_, GetContext());
+  views::Widget* widget = ui_manager->widget();
+  ASSERT_TRUE(widget);
+  views::test::WaitForWidgetActive(widget, true);
+  EXPECT_FALSE(ui_manager->is_demoted());
+
+  auto* service = OmniboxEverywhereServiceFactory::GetForProfile(&profile_);
+  ASSERT_TRUE(service);
+  ASSERT_TRUE(service->fre_controller());
+  service->fre_controller()->IncrementImpression(
+      omnibox_everywhere::FreStage::kIntroModal);
+  EXPECT_EQ(1, profile_.GetPrefs()->GetInteger(
+                   omnibox_everywhere::prefs::kFreIntroImpressionCount));
+
+  task_environment()->FastForwardBy(
+      omnibox_everywhere::OmniboxEverywhereUIManager::kActivationGracePeriod +
+      base::Milliseconds(1));
+
+  // Open hotkey dropdown and activate another widget so OE loses activation.
+  ui_manager->OnHotkeyDropdownOpened();
+  auto other_widget =
+      CreateTestWidget(views::Widget::InitParams::CLIENT_OWNS_WIDGET);
+  other_widget->Show();
+  views::test::WaitForWidgetActive(other_widget.get(), true);
+  EXPECT_FALSE(widget->IsActive());
+  EXPECT_FALSE(ui_manager->is_demoted());
+
+  // Closing the hotkey dropdown while inactive in persistent mode demotes the
+  // widget without ending the FRE session.
+  ui_manager->OnHotkeyDropdownClosed();
+  EXPECT_TRUE(base::test::RunUntil([&]() { return ui_manager->is_demoted(); }));
+  EXPECT_TRUE(widget->IsVisible());
+
+  // Reactivating still preserves the latched FRE session (no extra impression).
+  ui_manager->ShowForProfile(&profile_, GetContext());
+  service->fre_controller()->IncrementImpression(
+      omnibox_everywhere::FreStage::kIntroModal);
+  EXPECT_EQ(1, profile_.GetPrefs()->GetInteger(
+                   omnibox_everywhere::prefs::kFreIntroImpressionCount));
+
+  ui_manager->Shutdown();
+}
+
 TEST_F(OmniboxEverywhereUIManagerTest,
        CapturerCountMaintainedWhileHiddenForAutoResize) {
   auto ui_manager = CreateUIManager();
@@ -3780,6 +3842,16 @@ TEST_F(OmniboxEverywhereUIManagerTest,
     EXPECT_FALSE(key.user_color.has_value());
     EXPECT_FALSE(key.scheme_variant.has_value());
     EXPECT_EQ(nullptr, key.custom_theme.get());
+    const ui::ColorProvider* cp = w->GetColorProvider();
+    EXPECT_EQ(cp->GetColor(kColorNewTabPageBackground),
+              cp->GetColor(ui::kColorMenuBackground));
+    EXPECT_EQ(cp->GetColor(kColorNewTabPageBackground),
+              cp->GetColor(ui::kColorDialogBackground));
+    EXPECT_EQ(cp->GetColor(kColorNewTabPageBackground),
+              cp->GetColor(ui::kColorBubbleBackground));
+    EXPECT_EQ(SK_AlphaOPAQUE,
+              SkColorGetA(cp->GetColor(
+                  kColorOmniboxComposeboxContextEntrypointBackground)));
   };
 
   theme_service->SetUserColorAndBrowserColorVariant(
@@ -3812,6 +3884,11 @@ TEST_F(OmniboxEverywhereUIManagerTest,
   EXPECT_NE(
       baseline_surface,
       ui_manager->widget()->GetColorProvider()->GetColor(ui::kColorSysSurface));
+  EXPECT_EQ(
+      ui_manager->widget()->GetColorProvider()->GetColor(
+          kColorOmniboxResultsBackground),
+      ui_manager->widget()->GetColorProvider()->GetColor(
+          ui::kColorMenuBackground));
 
   ui_manager->Shutdown();
 }
@@ -3864,8 +3941,11 @@ TEST_F(OmniboxEverywhereUIManagerVirtualDesktopTest,
   ui_manager->ShowForProfile(&profile_, GetContext());
   views::Widget* old_widget = ui_manager->widget();
   ASSERT_TRUE(old_widget);
-  content::WebContents* old_web_contents = ui_manager->web_contents();
-  ASSERT_TRUE(old_web_contents);
+  ASSERT_TRUE(ui_manager->web_contents());
+  // Use a WeakPtr rather than comparing raw pointers, since the new
+  // `WebContents` can be allocated at the address of the destroyed one.
+  base::WeakPtr<content::WebContents> old_web_contents =
+      ui_manager->web_contents()->GetWeakPtr();
   gfx::Rect bounds = old_widget->GetWindowBoundsInScreen();
   bounds.Offset(10, 10);
   old_widget->SetBounds(bounds);
@@ -3879,7 +3959,8 @@ TEST_F(OmniboxEverywhereUIManagerVirtualDesktopTest,
   EXPECT_NE(old_widget, new_widget);
   EXPECT_TRUE(new_widget->IsVisible());
   EXPECT_EQ(bounds.origin(), new_widget->GetRestoredBounds().origin());
-  EXPECT_NE(old_web_contents, ui_manager->web_contents());
+  EXPECT_FALSE(old_web_contents);
+  ASSERT_TRUE(ui_manager->web_contents());
   auto* web_view = views::AsViewClass<views::WebView>(
       ui_manager->widget_delegate()->GetContentsView());
   ASSERT_TRUE(web_view);

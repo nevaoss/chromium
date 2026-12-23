@@ -360,11 +360,6 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="Process is locked to origin"/>
 </enum>
 
-<enum name="NavigationIsSameBrowsingInstance">
-  <int value="0" label="Cross BrowsingInstance navigation"/>
-  <int value="1" label="Same BrowsingInstance navigation"/>
-</enum>
-
 <enum name="NavigationIsSameSiteInstance">
   <int value="0" label="Cross SiteInstance navigation"/>
   <int value="1" label="Same SiteInstance navigation"/>
@@ -407,16 +402,6 @@ chromium-metrics-reviews@google.com.
   <int value="134217734" label="From API | Auto toplevel"/>
   <int value="1073741824" label="Client redirect"/>
 </enum>
-
-<!-- LINT.IfChange(NavigationRequestSchemeType) -->
-
-<enum name="NavigationRequestSchemeType">
-  <int value="0" label="Other"/>
-  <int value="1" label="Chrome UI"/>
-  <int value="2" label="Chrome Native"/>
-</enum>
-
-<!-- LINT.ThenChange(//content/browser/navigation_transitions/back_forward_transition_animator.cc:NavigationRequestSchemeType) -->
 
 <enum name="NavigationRequiresDedicatedProcess">
   <int value="0" label="Does not require dedicated process"/>
@@ -541,9 +526,10 @@ chromium-metrics-reviews@google.com.
   <int value="5" label="kTooManyRestart"/>
   <int value="6" label="kSendingErrorAborted"/>
   <int value="7" label="kDuringExclusiveTask"/>
+  <int value="8" label="kInactiveOrOriginMismatch"/>
 </enum>
 
-<!-- LINT.ThenChange(//content/browser/loader/navigation_url_loader_impl.cc:OnAcceptCHFrameReceivedReturnLocation) -->
+<!-- LINT.ThenChange(//content/browser/loader/navigation_url_loader_impl.h:OnAcceptCHFrameReceivedReturnLocation) -->
 
 <!-- LINT.IfChange(OriginAgentClusterAdExclusionResult) -->
 
@@ -593,7 +579,7 @@ chromium-metrics-reviews@google.com.
 
 <enum name="PreconnectTriggerEvent">
   <int value="0" label="kInitialPreconnect"/>
-  <int value="1" label="kPeriodicPreconnect"/>
+  <int value="1" label="kPeriodicPreconnect (Obsolete)"/>
   <int value="2" label="kSessionClosed"/>
   <int value="3" label="kNetworkEvent"/>
   <int value="4" label="kConnectionFailed"/>
@@ -1945,12 +1931,7 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//content/browser/preloading/prerender/prerender_host.h:WaitingForHeadersFinishedReason) -->
 
-<enum name="RelatedActiveContentsSyncAccessInfo">
-  <int value="0" label="kNoSyncAccess"/>
-  <int value="1"
-      label="kPotentiallySyncAccessibleDefaultSiteInstance (deprecated)"/>
-  <int value="2" label="kPotentiallySyncAccessible"/>
-</enum>
+<!-- LINT.IfChange(RendererBlockedURLReason) -->
 
 <enum name="RendererBlockedURLReason">
   <int value="0" label="Invalid URL"/>
@@ -1959,6 +1940,8 @@ chromium-metrics-reviews@google.com.
     URL had about: scheme without being about:blank or about:srcdoc.
   </int>
 </enum>
+
+<!-- LINT.ThenChange(//third_party/blink/public/common/navigation/commit_url.h:RendererBlockedURLReason) -->
 
 <!-- LINT.IfChange(RendererProcessReadiness) -->
 

@@ -4,17 +4,21 @@
 
 #include "chrome/browser/ui/lens/lens_query_flow_router.h"
 
+#include <algorithm>
+
 #include "base/rand_util.h"
 #include "base/strings/string_number_conversions.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/contextual_search/contextual_search_service_factory.h"
+#include "chrome/browser/contextual_search/contextual_search_web_contents_helper.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_context_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 #include "chrome/browser/lens/core/mojom/lens.mojom.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/contextual_search/tab_contextualization_controller.h"
@@ -29,6 +33,8 @@
 #include "chrome/browser/ui/webui/new_tab_page/composebox/variations/composebox_fieldtrial.h"
 #include "components/contextual_search/contextual_search_context_controller.h"
 #include "components/contextual_search/contextual_search_service.h"
+#include "components/contextual_tasks/public/contextual_task.h"
+#include "components/contextual_tasks/public/contextual_tasks_service.h"
 #include "components/contextual_tasks/public/features.h"
 #include "components/lens/lens_features.h"
 #include "components/lens/lens_overlay_metrics.h"
@@ -41,6 +47,8 @@
 #include "components/omnibox/common/logger.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/sessions/content/session_tab_helper.h"
+#include "components/sessions/core/session_id.h"
+#include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/navigation_controller.h"
 #include "mojo/public/cpp/bindings/clone_traits.h"
 #include "net/base/url_util.h"
@@ -682,10 +690,42 @@ void LensQueryFlowRouter::RemoveContextualSearchContextIfNecessary(
 
   if (ShouldRouteToContextualTasks() &&
       overlay_tab_context_file_token_.has_value() && !has_region_selection) {
-    auto* session_handle = GetContextualSearchSessionHandle();
-    if (session_handle) {
-      session_handle->DeleteFile(overlay_tab_context_file_token_.value());
+    if (auto* panel_controller =
+            contextual_tasks::ContextualTasksPanelController::From(
+                browser_window_interface())) {
+      auto is_referenced_by_pending_submit =
+          [&](content::WebContents* contents) {
+            const auto* user_data =
+                contents
+                    ? contextual_tasks::ContextualTasksWebContentsUserData::
+                          FromWebContents(contents)
+                    : nullptr;
+            return user_data && user_data->pending_submit_overlay_token() ==
+                                    *overlay_tab_context_file_token_;
+          };
+      if (is_referenced_by_pending_submit(
+              panel_controller->GetActiveWebContents()) ||
+          std::ranges::any_of(panel_controller->GetPanelWebContentsList(),
+                              is_referenced_by_pending_submit)) {
+        return;
+      }
     }
+    auto* session_handle = GetContextualSearchSessionHandle();
+    if (!session_handle) {
+      return;
+    }
+    const base::UnguessableToken& overlay_token =
+        *overlay_tab_context_file_token_;
+    if (std::ranges::contains(session_handle->GetSubmittedContextTokens(),
+                              overlay_token) ||
+        std::ranges::any_of(session_handle->GetTabContextState().attached,
+                            [&](const contextual_search::TabInfo& tab) {
+                              return tab.submitted &&
+                                     tab.context_token == overlay_token;
+                            })) {
+      return;
+    }
+    session_handle->DeleteFile(overlay_token);
   }
 }
 
@@ -1238,11 +1278,48 @@ LensQueryFlowRouter::GetContextualSearchSessionHandle() const {
 
   auto* controller = contextual_tasks::ContextualTasksPanelController::From(
       browser_window_interface());
-  if (!controller || !controller->IsPanelOpenForContextualTask()) {
+  if (!controller) {
     return nullptr;
   }
 
-  return controller->GetContextualSearchSessionHandleForPanel();
+  // Foreground tab: only the currently open side panel's session applies. A
+  // closed panel's cached `WebContents` may still hold a preserved session, but
+  // a new Lens query on this tab must start a fresh session, so return null in
+  // that case.
+  if (!tab_interface() || tab_interface()->IsActivated()) {
+    return controller->IsPanelOpenForContextualTask()
+               ? controller->GetContextualSearchSessionHandleForPanel()
+               : nullptr;
+  }
+
+  // Background tab: the open side panel belongs to the foreground tab, so look
+  // up this tab's own task and return the session from its cached side panel
+  // `WebContents`. This keeps in-flight queries bound to the originating tab
+  // while it is in the background.
+  if (auto* tasks_service =
+          contextual_tasks::ContextualTasksServiceFactory::GetForProfile(
+              profile());
+      tasks_service && web_contents()) {
+    SessionID tab_id = sessions::SessionTabHelper::IdForTab(web_contents());
+    if (std::optional<contextual_tasks::ContextualTask> task =
+            tab_id.is_valid() ? tasks_service->GetContextualTaskForTab(tab_id)
+                              : std::nullopt) {
+      // Find the cached side panel `WebContents` that hosts this tab's task.
+      for (content::WebContents* panel_wc :
+           controller->GetPanelWebContentsList()) {
+        if (!panel_wc) {
+          continue;
+        }
+        if (auto* helper =
+                ContextualSearchWebContentsHelper::FromWebContents(panel_wc);
+            helper && helper->task_id() == task->GetTaskId()) {
+          return helper->session_handle();
+        }
+      }
+    }
+  }
+
+  return nullptr;
 }
 
 void LensQueryFlowRouter::SetQueryContextualizerForTesting(

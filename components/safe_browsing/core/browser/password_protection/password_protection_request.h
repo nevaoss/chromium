@@ -37,6 +37,9 @@ class PasswordProtectionServiceBase;
 
 using password_manager::metrics_util::PasswordType;
 
+// kCheckFailed: the request ended without a verdict.
+enum class OtpPhishingVerdict { kNotPhishing, kPhishing, kCheckFailed };
+
 // A request for checking if an unfamiliar login form or a password reuse event
 // is safe. PasswordProtectionRequest objects are owned by
 // PasswordProtectionServiceBase indicated by |password_protection_service_|.
@@ -60,7 +63,8 @@ class PasswordProtectionRequest
     : public CancelableRequest,
       public base::RefCountedDeleteOnSequence<PasswordProtectionRequest> {
  public:
-  using OtpPhishingVerdictCallback = base::OnceCallback<void(bool)>;
+  using OtpPhishingVerdictCallback =
+      base::OnceCallback<void(OtpPhishingVerdict)>;
 
   // Not copyable or movable
   PasswordProtectionRequest(const PasswordProtectionRequest&) = delete;
@@ -119,21 +123,6 @@ class PasswordProtectionRequest
   }
 
   virtual base::WeakPtr<PasswordProtectionRequest> AsWeakPtr() = 0;
-
-  // Returns true if this request has an OTP phishing verdict callback.
-  bool HasOtpPhishingVerdictCallback() const {
-    return otp_phishing_verdict_callback_.has_value();
-  }
-
-  // Moves and returns the OTP phishing verdict callback.
-  // HasOtpPhishingVerdictCallback should be called before this to ensure
-  // callback is valid.
-  OtpPhishingVerdictCallback TakeOtpPhishingVerdictCallback() {
-    CHECK(otp_phishing_verdict_callback_.has_value());
-    auto callback = std::move(otp_phishing_verdict_callback_.value());
-    otp_phishing_verdict_callback_.reset();
-    return callback;
-  }
 
  protected:
   friend class base::RefCountedThreadSafe<PasswordProtectionRequest>;

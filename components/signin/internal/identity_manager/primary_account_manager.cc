@@ -14,7 +14,6 @@
 #include "base/auto_reset.h"
 #include "base/check_deref.h"
 #include "base/command_line.h"
-#include "base/feature_list.h"
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
 #include "base/metrics/histogram_functions.h"
@@ -267,20 +266,18 @@ PrimaryAccountManager::PrimaryAccountManager(
     // opted in to sync.
     scoped_pref_commit.SetBoolean(prefs::kExplicitBrowserSignin, true);
   }
-#endif
 
-  // `prefs::kPrefsThemesSearchEnginesAccountStorageEnabled` is set for sync
-  // users and new signed in users. It is not cleared on sign out.
-  if (base::FeatureList::IsEnabled(
-          switches::kEnablePreferencesAccountStorage)) {
-    if (HasPrimaryAccount(signin::ConsentLevel::kSync)) {
-      scoped_pref_commit.SetBoolean(
-          prefs::kPrefsThemesSearchEnginesAccountStorageEnabled, true);
+  if (base::FeatureList::IsEnabled(switches::kRecordChromeLastSigninTime)) {
+    const GaiaId& primary_gaia_id = GetPrimaryAccount().account_info.gaia;
+    SigninPrefs signin_prefs(*prefs);
+    if (!primary_gaia_id.empty() &&
+        !signin_prefs.GetChromeLastSigninTime(primary_gaia_id).has_value()) {
+      signin_prefs.SetChromeLastSigninTime(primary_gaia_id, base::Time::Now());
     }
   } else {
-    scoped_pref_commit.ClearPref(
-        prefs::kPrefsThemesSearchEnginesAccountStorageEnabled);
+    SigninPrefs(*prefs).ClearAllChromeLastSigninTime();
   }
+#endif
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
   if (HasPrimaryAccount(signin::ConsentLevel::kSignin) &&
@@ -335,8 +332,6 @@ void PrimaryAccountManager::RegisterProfilePrefs(PrefRegistrySimple* registry) {
   registry->RegisterBooleanPref(prefs::kSigninAllowed, true);
   registry->RegisterBooleanPref(prefs::kSignedInWithCredentialProvider, false);
   registry->RegisterBooleanPref(prefs::kExplicitBrowserSignin, false);
-  registry->RegisterBooleanPref(
-      prefs::kPrefsThemesSearchEnginesAccountStorageEnabled, false);
   registry->RegisterBooleanPref(prefs::kPrimaryAccountSetAfterSigninMigration,
                                 false);
 }
@@ -775,8 +770,6 @@ void PrimaryAccountManager::SetExplicitBrowserSigninPrefs(
         // complete.
         scoped_pref_commit.ClearPref(prefs::kExplicitBrowserSignin);
         // Reset explicit sign-in prefs for the relevant data types.
-        scoped_pref_commit.SetBoolean(
-            prefs::kPrefsThemesSearchEnginesAccountStorageEnabled, false);
         SigninPrefs(*client_->GetPrefs())
             .SetExtensionsExplicitBrowserSignin(current_gaia_id, false);
         SigninPrefs(*client_->GetPrefs())
@@ -786,12 +779,6 @@ void PrimaryAccountManager::SetExplicitBrowserSigninPrefs(
 
       scoped_pref_commit.SetBoolean(prefs::kExplicitBrowserSignin, true);
 #endif
-
-      if (base::FeatureList::IsEnabled(
-              switches::kEnablePreferencesAccountStorage)) {
-        scoped_pref_commit.SetBoolean(
-            prefs::kPrefsThemesSearchEnginesAccountStorageEnabled, true);
-      }
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
       // Record an opt in for the extensions explicit signin feature and use
@@ -861,11 +848,21 @@ void PrimaryAccountManager::FirePrimaryAccountChanged(
   SetExplicitBrowserSigninPrefs(event_details, scoped_pref_commit);
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
-  if (event_details.GetEventTypeFor(signin::ConsentLevel::kSignin) ==
-      PrimaryAccountChangeEvent::Type::kCleared) {
-    SigninPrefs(*client_->GetPrefs())
-        .SetChromeLastSignoutTime(previous_state.primary_account.gaia,
-                                  base::Time::Now());
+  switch (event_details.GetEventTypeFor(signin::ConsentLevel::kSignin)) {
+    case PrimaryAccountChangeEvent::Type::kNone:
+      break;
+    case PrimaryAccountChangeEvent::Type::kSet:
+      if (base::FeatureList::IsEnabled(switches::kRecordChromeLastSigninTime)) {
+        SigninPrefs(*client_->GetPrefs())
+            .SetChromeLastSigninTime(current_state.primary_account.gaia,
+                                     base::Time::Now());
+      }
+      break;
+    case PrimaryAccountChangeEvent::Type::kCleared:
+      SigninPrefs(*client_->GetPrefs())
+          .SetChromeLastSignoutTime(previous_state.primary_account.gaia,
+                                    base::Time::Now());
+      break;
   }
 #endif
 

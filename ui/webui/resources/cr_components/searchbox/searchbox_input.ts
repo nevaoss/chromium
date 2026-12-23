@@ -80,6 +80,8 @@ export class SearchboxInputElement extends SearchboxInputElementBase {
     return {
       dropdownIsVisible: {type: Boolean, reflect: true},
       multiLineEnabled: {type: Boolean, reflect: true},
+      clipSelectionListbox:
+          {type: Boolean, reflect: true, attribute: 'clip-selection-listbox'},
       singleLineOnInlineAutocomplete: {type: Boolean},
       forceSingleLine_:
           {type: Boolean, reflect: true, attribute: 'force-single-line'},
@@ -88,6 +90,9 @@ export class SearchboxInputElement extends SearchboxInputElementBase {
           {type: Boolean, reflect: true, attribute: 'has-inline-selection'},
       placeholderText: {type: String},
       searchboxAriaDescription: {type: String},
+      searchboxAriaLabel: {type: String},
+      /** What screen readers read as the placeholder if there is none. */
+      searchboxAriaPlaceholder: {type: String},
       searchboxIcon: {type: String},
       selectedMatch: {type: Object},
       /**
@@ -101,17 +106,27 @@ export class SearchboxInputElement extends SearchboxInputElementBase {
       allowFilePaste: {type: Boolean},
       urlEmphasisEnabled: {type: Boolean, reflect: true},
       urlEmphasis: {type: Object},
+      /**
+       * The kind of text the input expects, for IMEs and software keyboards.
+       * If set, it's the `inputmode` of a `type="text"` input: Windows treats
+       * `type="search"` as a search field, and `type="url"` strips whitespace.
+       * Otherwise, the input is a search field.
+       */
+      textInputType: {type: String},
     };
   }
 
   accessor dropdownIsVisible: boolean = false;
   accessor multiLineEnabled: boolean = false;
+  accessor clipSelectionListbox: boolean = false;
   accessor singleLineOnInlineAutocomplete: boolean = false;
   accessor forceSingleLine_: boolean = false;
   accessor showEllipsis_: boolean = false;
   accessor hasInlineSelection_: boolean = false;
   accessor placeholderText: string|undefined = undefined;
   accessor searchboxAriaDescription: string = '';
+  accessor searchboxAriaLabel: string = '';
+  accessor searchboxAriaPlaceholder: string = '';
   accessor searchboxIcon: string = '';
   accessor selectedMatch: AutocompleteMatch|null = null;
   accessor pageUrl: string = '';
@@ -120,6 +135,7 @@ export class SearchboxInputElement extends SearchboxInputElementBase {
   accessor allowFilePaste: boolean = false;
   accessor urlEmphasisEnabled: boolean = false;
   accessor urlEmphasis: UrlEmphasis|null = null;
+  accessor textInputType: ''|'url'|'search' = '';
 
   private lastInput_: Input = {text: '', inline: ''};
   // See `InputUpdate.additionalText`. Rendered by the #mirror.
@@ -481,7 +497,8 @@ export class SearchboxInputElement extends SearchboxInputElementBase {
     if (inputSelection === this.lastInput_.inline &&
         inputValue === lastInputValue &&
         this.lastInput_.inline[0]!.toLocaleLowerCase() ===
-            e.key.toLocaleLowerCase()) {
+            e.key.toLocaleLowerCase() &&
+        !e.ctrlKey && !e.altKey && !e.metaKey) {
       const text = this.lastInput_.text + e.key;
       assert(text);
       this.updateInput_({

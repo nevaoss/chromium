@@ -107,8 +107,11 @@ void SecurityContext::SetSecurityOrigin(
       execution_context_ &&
       execution_context_->IsWorkerOrWorkletGlobalScope() &&
       IsSandboxed(network::mojom::blink::WebSandboxFlags::kOrigin) &&
-      security_origin->IsOpaque() &&
-      security_origin->GetOriginOrPrecursorOriginIfOpaque() == security_origin_;
+      security_origin->IsOpaque() && security_origin_ &&
+      (security_origin->GetOriginOrPrecursorOriginIfOpaque() ==
+           security_origin_ ||
+       security_origin->ToUrlOrigin().GetTupleOrPrecursorTupleIfOpaque() ==
+           security_origin_->ToUrlOrigin().GetTupleOrPrecursorTupleIfOpaque());
   CHECK(!execution_context_ || !security_origin_ ||
         security_origin_->CanAccess(security_origin.get()) ||
         is_worker_transition_to_opaque);
@@ -206,10 +209,8 @@ SecurityContext::FeatureStatus SecurityContext::IsFeatureEnabled(
         AdTracker::AdScriptAncestry ad_ancestry;
         AdTracker* ad_tracker = frame->GetAdTracker();
 
-        if (ad_tracker &&
-            ad_tracker->IsAdScriptInStack(
-                /*ignore_monkey_patch=*/AdTracker::MonkeyPatchableApi::kNone,
-                &ad_ancestry)) {
+        if (ad_tracker && ad_tracker->IsAdScriptInStack(
+                              /*ignore_monkey_patches=*/{}, &ad_ancestry)) {
           window->CountPermissionsPolicyUsage(
               feature, UseCounterImpl::PermissionsPolicyUsageType::
                            kEnabledPrivacySensitive);

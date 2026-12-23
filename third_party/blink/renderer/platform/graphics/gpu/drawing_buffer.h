@@ -245,6 +245,8 @@ class PLATFORM_EXPORT DrawingBuffer : public cc::TextureLayerClient,
   // operations.
   void SetDrawBuffer(GLenum draw_buffer);
 
+  // Returns the compositing layer for this buffer, or nullptr once
+  // BeginDestruction() has started.
   cc::Layer* CcLayer();
 
   gpu::gles2::GLES2Interface* ContextGL();
@@ -531,6 +533,9 @@ class PLATFORM_EXPORT DrawingBuffer : public cc::TextureLayerClient,
   //   which should be invoked when the buffer's SharedImage is available for
   //   reuse by WebGL after the external usage finishes.
   scoped_refptr<gpu::ClientSharedImage> ExportSharedImageFromBackBuffer(
+      gpu::SyncToken& sync_token,
+      viz::ReleaseCallback* out_release_callback);
+  scoped_refptr<gpu::ClientSharedImage> ExportSoftwareSharedImageFromBackBuffer(
       gpu::SyncToken& sync_token,
       viz::ReleaseCallback* out_release_callback);
 

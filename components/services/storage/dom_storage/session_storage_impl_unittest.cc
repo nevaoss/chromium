@@ -9,6 +9,7 @@
 #include <limits>
 #include <map>
 #include <memory>
+#include <optional>
 #include <string_view>
 #include <tuple>
 #include <vector>
@@ -79,16 +80,10 @@ class SessionStorageImplTestBase : public testing::Test {
 
   ~SessionStorageImplTestBase() override { EXPECT_TRUE(temp_dir_.Delete()); }
 
-  void SetUp() override {
-    mojo::SetDefaultProcessErrorHandler(base::BindRepeating(
-        &SessionStorageImplTestBase::OnBadMessage, base::Unretained(this)));
-  }
-
   void TearDown() override {
     if (session_storage_) {
       ShutDownSessionStorage();
     }
-    mojo::SetDefaultProcessErrorHandler(base::NullCallback());
   }
 
   void OnBadMessage(const std::string& reason) { bad_message_called_ = true; }
@@ -241,6 +236,9 @@ class SessionStorageImplTestBase : public testing::Test {
       SessionStorageImpl::BackingMode::kRestoreDiskState;
   std::unique_ptr<SessionStorageImpl> session_storage_;
   mojo::Remote<mojom::SessionStorageControl> remote_session_storage_;
+  mojo::ScopedDefaultProcessErrorHandlerForTesting error_handler_{
+      base::BindRepeating(&SessionStorageImplTestBase::OnBadMessage,
+                          base::Unretained(this))};
 };
 
 class SessionStorageImplTest
@@ -1265,19 +1263,30 @@ class SessionStorageImplOnDiskSQLiteRolloutTestBase
 
 class SessionStorageImplOnDiskSQLiteRolloutTest
     : public SessionStorageImplOnDiskSQLiteRolloutTestBase,
-      public testing::WithParamInterface<DomStorageSqliteRolloutStage> {
+      public testing::WithParamInterface<
+          std::optional<DomStorageSqliteRolloutStage>> {
  public:
   SessionStorageImplOnDiskSQLiteRolloutTest() {
-    feature_list_.InitWithFeaturesAndParameters(
-        /*enabled_features=*/{{kDomStorageSqliteNewDatabases,
-                               {{"DomStorageSqliteNewDatabasesStage",
-                                 kDomStorageSqliteNewDatabasesStage.GetName(
-                                     stage())}}}},
-        /*disabled_features=*/{kDomStorageSqlite, kDomStorageSqliteInMemory});
+    if (GetParam()) {
+      feature_list_.InitWithFeaturesAndParameters(
+          /*enabled_features=*/{{kDomStorageSqliteNewDatabases,
+                                 {{"DomStorageSqliteNewDatabasesStage",
+                                   kDomStorageSqliteNewDatabasesStage.GetName(
+                                       stage())}}}},
+          /*disabled_features=*/{kDomStorageSqlite, kDomStorageSqliteInMemory});
+    } else {
+      feature_list_.InitWithFeatures(
+          /*enabled_features=*/{},
+          /*disabled_features=*/{kDomStorageSqlite, kDomStorageSqliteInMemory,
+                                 kDomStorageSqliteNewDatabases});
+    }
     InitializeTaskEnvironment();
   }
 
-  DomStorageSqliteRolloutStage stage() const { return GetParam(); }
+  DomStorageSqliteRolloutStage stage() const {
+    return GetParam().value_or(
+        DomStorageSqliteRolloutStage::kUseLevelDbForNewDatabases);
+  }
 
   // Whether a newly-created on-disk database uses the SQLite backend.
   bool UsesSqliteForNewDb() const {
@@ -1300,9 +1309,13 @@ INSTANTIATE_TEST_SUITE_P(
                     DomStorageSqliteRolloutStage::kUseLevelDbForNewDatabases,
                     DomStorageSqliteRolloutStage::kUseLevelDbAsControl,
                     DomStorageSqliteRolloutStage::kUseSqliteForNewDatabases,
-                    DomStorageSqliteRolloutStage::kUseSqliteOnly),
-    [](const testing::TestParamInfo<DomStorageSqliteRolloutStage>& info) {
-      return kDomStorageSqliteNewDatabasesStage.GetName(info.param);
+                    DomStorageSqliteRolloutStage::kUseSqliteOnly,
+                    std::nullopt),
+    [](const testing::TestParamInfo<
+        std::optional<DomStorageSqliteRolloutStage>>& info) {
+      return info.param
+                 ? kDomStorageSqliteNewDatabasesStage.GetName(*info.param)
+                 : "Disabled";
     });
 
 TEST_P(SessionStorageImplOnDiskSQLiteRolloutTest,
@@ -2984,6 +2997,24 @@ TEST_P(SessionStorageImplTest, DeleteAfterCloneWithoutMojoClone) {
   // namespaces on destruction if it didn't get a 'Clone' from mojo.
   std::vector<blink::mojom::KeyValuePtr> data = test::GetAllSync(area_n2.get());
   EXPECT_EQ(1ul, data.size());
+}
+
+TEST_P(SessionStorageImplTest, UppercaseNamespaceIdPersists) {
+  const std::string namespace_id = "36356E0B_1627_4492_A474_DB76A8996BED";
+  const blink::StorageKey storage_key =
+      blink::StorageKey::CreateFromStringForTesting("https://example.com");
+
+  session_storage()->CreateNamespace(namespace_id);
+  FlushMojo();
+  ASSERT_FALSE(bad_message_called_);
+
+  DoTestPut(namespace_id, storage_key, "key", "value",
+            /*should_persist=*/true);
+  ShutDownSessionStorage();
+
+  EXPECT_EQ(DoTestGet(namespace_id, storage_key, "key"),
+            StringViewToUint8Vector("value"));
+  EXPECT_FALSE(bad_message_called_);
 }
 
 // Regression test for https://crbug.com/574512015.

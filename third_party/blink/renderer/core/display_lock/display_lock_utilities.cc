@@ -4,6 +4,7 @@
 
 #include "third_party/blink/renderer/core/display_lock/display_lock_utilities.h"
 
+#include "base/feature_list.h"
 #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-blink.h"
 #include "third_party/blink/renderer/core/accessibility/ax_object_cache.h"
 #include "third_party/blink/renderer/core/display_lock/display_lock_context.h"
@@ -18,6 +19,7 @@
 #include "third_party/blink/renderer/core/dom/text.h"
 #include "third_party/blink/renderer/core/editing/editing_boundary.h"
 #include "third_party/blink/renderer/core/editing/editing_utilities.h"
+#include "third_party/blink/renderer/core/fragment_directive/text_fragment_anchor.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/html/canvas/html_canvas_element.h"
 #include "third_party/blink/renderer/core/html/html_details_element.h"
@@ -26,6 +28,7 @@
 #include "third_party/blink/renderer/core/layout/layout_shift_tracker.h"
 #include "third_party/blink/renderer/core/layout/layout_view.h"
 #include "third_party/blink/renderer/core/speculation_rules/document_speculation_rules.h"
+#include "third_party/blink/renderer/platform/bindings/script_forbidden_scope.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_set.h"
 #include "third_party/blink/renderer/platform/heap/member.h"
 
@@ -236,6 +239,42 @@ Element* LockedInclusiveAncestorPreventingUpdate(const LayoutObject& object,
     return LockedAncestorPreventingUpdate(*ancestor, update_is_prevented);
   }
   return nullptr;
+}
+
+// Walks the flat-tree ancestor chain from |source_node|, crossing frame
+// boundaries via the frame owner node, and returns true as soon as |matches|
+// accepts a DisplayLockContext on a locked ancestor. When the walk reaches
+// the highest local ancestor without a match, |out_highest_local_node|
+// receives that ancestor so callers can inspect a remote embedder.
+template <typename LockPredicate>
+bool WalkLockedAncestorsCrossingFrames(
+    const Node& source_node,
+    IncludeSelfOrNot self,
+    LockPredicate matches,
+    const Node** out_highest_local_node = nullptr) {
+  const Node* node = &source_node;
+  if (self == kExcludeSelf) {
+    node = FlatTreeTraversal::Parent(*node);
+  }
+  if (!node) {
+    node = GetFrameOwnerNode(&source_node);
+  }
+
+  const Node* highest_local_node = node;
+  while (node) {
+    for (const Element* locked = NearestLockedInclusiveAncestor(*node); locked;
+         locked = NearestLockedExclusiveAncestor(*locked)) {
+      if (matches(*locked->GetDisplayLockContext())) {
+        return true;
+      }
+    }
+    highest_local_node = node;
+    node = GetFrameOwnerNode(node);
+  }
+  if (out_highest_local_node) {
+    *out_highest_local_node = highest_local_node;
+  }
+  return false;
 }
 
 }  // namespace
@@ -669,24 +708,35 @@ bool DisplayLockUtilities::IsInLockedSubtreeCrossingFrames(
     const Node& source_node,
     IncludeSelfOrNot self) {
   if (LocalFrameView* frame_view = source_node.GetDocument().View()) {
-    if (frame_view->IsDisplayLocked())
+    if (frame_view->IsDisplayLockThrottled()) {
       return true;
+    }
   }
-  const Node* node = &source_node;
+  return WalkLockedAncestorsCrossingFrames(
+      source_node, self, [](DisplayLockContext&) { return true; });
+}
 
-  // If we don't need to check self, skip to the parent immediately.
-  if (self == kExcludeSelf)
-    node = FlatTreeTraversal::Parent(*node);
-
-  // If we don't have a flat-tree parent, get the |source_node|'s owner node
-  // instead.
-  if (!node)
-    node = GetFrameOwnerNode(&source_node);
-
-  while (node) {
-    if (NearestLockedInclusiveAncestor(*node))
-      return true;
-    node = GetFrameOwnerNode(node);
+bool DisplayLockUtilities::
+    IsKnownInContentVisibilityHiddenSubtreeCrossingFrames(
+        const Node& source_node,
+        IncludeSelfOrNot self) {
+  // No IsDisplayLockThrottled short-circuit on the source document: that bit
+  // is hidden/auto coarse, and this helper must not match auto locks.
+  const Node* highest_local_node = nullptr;
+  if (WalkLockedAncestorsCrossingFrames(
+          source_node, self,
+          [](DisplayLockContext& ctx) {
+            return ctx.GetState() == EContentVisibility::kHidden;
+          },
+          &highest_local_node)) {
+    return true;
+  }
+  // Walk ended at the highest local ancestor; a remote embedder replicates
+  // only the coarse display-locked bit, so treat any lock there as hidden.
+  if (highest_local_node) {
+    if (LocalFrameView* view = highest_local_node->GetDocument().View()) {
+      return view->IsDisplayLockThrottled();
+    }
   }
   return false;
 }
@@ -847,8 +897,7 @@ Element* DisplayLockUtilities::LockedAncestorPreventingStyle(const Node& node) {
 
 #if DCHECK_IS_ON()
 bool DisplayLockUtilities::AssertStyleAllowed(const Node& node) {
-  if (node.GetDocument().IsFlatTreeTraversalForbidden() ||
-      node.GetDocument()
+  if (node.GetDocument()
           .GetSlotAssignmentEngine()
           .HasPendingSlotAssignmentRecalc()) {
     return true;
@@ -882,6 +931,9 @@ bool DisplayLockUtilities::IsAutoWithoutLayout(const LayoutObject& object) {
 // static
 DisplayLockUtilities::RevealResult
 DisplayLockUtilities::RevealAutoExpandableAncestors(const Node& target) {
+  DCHECK(target.GetDocument().IsSVGDocument() ||
+         !ScriptForbiddenScope::IsScriptForbidden() ||
+         !base::FeatureList::IsEnabled(kTextFragmentFallbackInFinalizeAnchor));
   // https://html.spec.whatwg.org/#ancestor-revealing-algorithm
   enum class AncestorType {
     kDetails = 0,

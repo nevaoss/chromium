@@ -51,7 +51,6 @@
 #include "third_party/blink/renderer/platform/wtf/hash_table_deleted_value_type.h"
 #include "third_party/blink/renderer/platform/wtf/sanitizers.h"
 #include "third_party/blink/renderer/platform/wtf/stack_util.h"
-#include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
 #include "third_party/blink/renderer/platform/wtf/type_traits.h"
 #include "third_party/blink/renderer/platform/wtf/vector_traits.h"
 #include "third_party/blink/renderer/platform/wtf/wtf_buildflags.h"
@@ -243,26 +242,33 @@ struct VectorTypeOperations {
       if constexpr (IsTraceable<T>::value) {
         static_assert(Allocator::kIsGarbageCollected);
         UNSAFE_TODO(AtomicWriteMemcpy(dst, src, bytes));
+        if (origin != VectorOperationOrigin::kConstruction) {
+          // SAFETY: TODO(359904345): VectorTypeOperations should operate on
+          // spans.
+          base::span<T> UNSAFE_BUFFERS(
+              elements(base::unchecked, dst,
+                       static_cast<wtf_size_t>(std::distance(src, src_end))));
+          ConstructTraits::NotifyNewElements(elements);
+        }
       } else {
         // NOLINTNEXTLINE(bugprone-undefined-memory-manipulation)
         UNSAFE_TODO(memcpy(dst, src, bytes));
       }
     } else {
+      if constexpr (IsTraceable<T>::value) {
+        static_assert(Allocator::kIsGarbageCollected);
+        if (origin != VectorOperationOrigin::kConstruction) {
+          UNSAFE_TODO(for (T* s = src, *d = dst; s != src_end; ++s, ++d) {
+            ConstructTraits::ConstructAndNotifyElement(d, std::move(*s));
+            s->~T();
+          });
+          return;
+        }
+      }
       UNSAFE_TODO(for (T* s = src, *d = dst; s != src_end; ++s, ++d) {
         ConstructTraits::Construct(d, std::move(*s));
         s->~T();
       });
-    }
-    if constexpr (IsTraceable<T>::value) {
-      static_assert(Allocator::kIsGarbageCollected);
-      if (origin != VectorOperationOrigin::kConstruction) {
-        // SAFETY: TODO(359904345): VectorTypeOperations should operate on
-        // spans.
-        base::span<T> UNSAFE_BUFFERS(
-            elements(base::unchecked, dst,
-                     static_cast<wtf_size_t>(std::distance(src, src_end))));
-        ConstructTraits::NotifyNewElements(elements);
-      }
     }
   }
 
@@ -289,6 +295,14 @@ struct VectorTypeOperations {
             AtomicWriteMemcpy<sizeof(T), alignof(T)>(d, s);
           }
         });
+        if (origin != VectorOperationOrigin::kConstruction) {
+          // SAFETY: TODO(359904345): VectorTypeOperations should operate on
+          // spans.
+          base::span<T> UNSAFE_BUFFERS(
+              elements(base::unchecked, dst,
+                       static_cast<wtf_size_t>(std::distance(src, src_end))));
+          ConstructTraits::NotifyNewElements(elements);
+        }
       } else {
         // NOLINTNEXTLINE(bugprone-undefined-memory-manipulation)
         UNSAFE_TODO(memmove(dst, src,
@@ -302,6 +316,20 @@ struct VectorTypeOperations {
         return;
       }
       DCHECK_GT(dst, src);
+      if constexpr (IsTraceable<T>::value) {
+        static_assert(Allocator::kIsGarbageCollected);
+        if (origin != VectorOperationOrigin::kConstruction) {
+          UNSAFE_TODO({
+            T* s = src_end - 1;
+            T* d = dst + (s - src);
+            for (; s >= src; --s, --d) {
+              ConstructTraits::ConstructAndNotifyElement(d, std::move(*s));
+              s->~T();
+            }
+          });
+          return;
+        }
+      }
       UNSAFE_TODO({
         T* s = src_end - 1;
         T* d = dst + (s - src);
@@ -310,17 +338,6 @@ struct VectorTypeOperations {
           s->~T();
         }
       });
-    }
-    if constexpr (IsTraceable<T>::value) {
-      static_assert(Allocator::kIsGarbageCollected);
-      if (origin != VectorOperationOrigin::kConstruction) {
-        // SAFETY: TODO(359904345): VectorTypeOperations should operate on
-        // spans.
-        base::span<T> UNSAFE_BUFFERS(
-            elements(base::unchecked, dst,
-                     static_cast<wtf_size_t>(std::distance(src, src_end))));
-        ConstructTraits::NotifyNewElements(elements);
-      }
     }
   }
 
@@ -339,16 +356,6 @@ struct VectorTypeOperations {
           AtomicWriteMemcpy<sizeof(T), alignof(T)>(d, s);
           AtomicWriteMemcpy<sizeof(T), alignof(T)>(s, buf);
         });
-        const wtf_size_t len = CheckedDistance(src, src_end);
-        if (src_origin != VectorOperationOrigin::kConstruction) {
-          // SAFETY: TODO(359904345): VectorTypeOperations should operate on
-          // spans.
-          base::span<T> UNSAFE_BUFFERS(elements(base::unchecked, src, len));
-          ConstructTraits::NotifyNewElements(elements);
-        }
-        // SAFETY: TODO(359904345): VectorTypeOperations should operate on spans.
-        base::span<T> UNSAFE_BUFFERS(elements(base::unchecked, dst, len));
-        ConstructTraits::NotifyNewElements(elements);
       } else {
         std::swap_ranges(reinterpret_cast<char*>(src),
                          reinterpret_cast<char*>(src_end),
@@ -356,6 +363,19 @@ struct VectorTypeOperations {
       }
     } else {
       std::swap_ranges(src, src_end, dst);
+    }
+    if constexpr (IsTraceable<T>::value) {
+      static_assert(Allocator::kIsGarbageCollected);
+      const wtf_size_t len = CheckedDistance(src, src_end);
+      if (src_origin != VectorOperationOrigin::kConstruction) {
+        // SAFETY: TODO(359904345): VectorTypeOperations should operate on
+        // spans.
+        base::span<T> UNSAFE_BUFFERS(elements(base::unchecked, src, len));
+        ConstructTraits::NotifyNewElements(elements);
+      }
+      // SAFETY: TODO(359904345): VectorTypeOperations should operate on spans.
+      base::span<T> UNSAFE_BUFFERS(elements(base::unchecked, dst, len));
+      ConstructTraits::NotifyNewElements(elements);
     }
   }
 
@@ -383,6 +403,16 @@ struct VectorTypeOperations {
         }
       }
     } else {
+      if constexpr (IsTraceable<T>::value) {
+        static_assert(Allocator::kIsGarbageCollected);
+        if (origin != VectorOperationOrigin::kConstruction) {
+          UNSAFE_TODO(for (const T* s = src; s != src_end; ++s, ++dst) {
+            *dst = *s;
+            ConstructTraits::NotifyNewElement(dst);
+          });
+          return;
+        }
+      }
       std::copy(src, src_end, dst);
     }
   }
@@ -410,25 +440,24 @@ struct VectorTypeOperations {
                                                    T* dst,
                                                    VectorOperationOrigin origin,
                                                    Proj proj) {
-    size_t size = 0;
-    T* dst_begin = dst;
+    if constexpr (IsTraceable<T>::value) {
+      static_assert(Allocator::kIsGarbageCollected);
+      if (origin != VectorOperationOrigin::kConstruction) {
+        UNSAFE_TODO(while (src != src_end) {
+          ConstructTraits::ConstructAndNotifyElement(
+              dst, std::invoke(proj, std::forward<decltype(*src)>(*src)));
+          ++dst;
+          ++src;
+        });
+        return;
+      }
+    }
     UNSAFE_TODO(while (src != src_end) {
       ConstructTraits::Construct(
           dst, std::invoke(proj, std::forward<decltype(*src)>(*src)));
       ++dst;
       ++src;
-      ++size;
     });
-    if constexpr (IsTraceable<T>::value) {
-      static_assert(Allocator::kIsGarbageCollected);
-      if (origin != VectorOperationOrigin::kConstruction) {
-        // SAFETY: TODO(359904345): VectorTypeOperations should operate on
-        // spans.
-        base::span<T> UNSAFE_BUFFERS(
-            elements(base::unchecked, dst_begin, size));
-        ConstructTraits::NotifyNewElements(elements);
-      }
-    }
   }
 
   ALWAYS_INLINE static void UninitializedFill(T* const dst,
@@ -444,20 +473,18 @@ struct VectorTypeOperations {
                     "memset is unsupported for garbage-collected vectors.");
       UNSAFE_TODO(memset(dst, static_cast<uint8_t>(val), dst_end - dst));
     } else {
-      UNSAFE_TODO(for (T* current = dst; current != dst_end; ++current) {
-        ConstructTraits::Construct(current, T(val));
-      });
       if constexpr (IsTraceable<T>::value) {
         static_assert(Allocator::kIsGarbageCollected);
         if (origin != VectorOperationOrigin::kConstruction) {
-          // SAFETY: TODO(359904345): VectorTypeOperations should operate on
-          // spans.
-          base::span<T> UNSAFE_BUFFERS(
-              elements(base::unchecked, dst,
-                       static_cast<wtf_size_t>(std::distance(dst, dst_end))));
-          ConstructTraits::NotifyNewElements(elements);
+          UNSAFE_TODO(for (T* current = dst; current != dst_end; ++current) {
+            ConstructTraits::ConstructAndNotifyElement(current, T(val));
+          });
+          return;
         }
       }
+      UNSAFE_TODO(for (T* current = dst; current != dst_end; ++current) {
+        ConstructTraits::Construct(current, T(val));
+      });
     }
   }
 
@@ -555,6 +582,15 @@ class GC_PLUGIN_IGNORE("crbug.com/428987863") VectorBufferBase {
 
   void AcquireBuffer(VectorBufferBase&& other) {
     AsAtomicPtr(&buffer_)->store(other.buffer_, std::memory_order_relaxed);
+    // The concurrent marker may load |buffer_| and trace the new backing before
+    // the write barrier below runs (the barrier then bails out because the
+    // backing is already marked). The elements were moved into that backing
+    // without barriers, so they must be visible to every thread that can
+    // observe the new pointer.
+    AsAtomicPtr(&buffer_)->store(other.buffer_,
+                                 Allocator::kIsGarbageCollected
+                                     ? std::memory_order_release
+                                     : std::memory_order_relaxed);
     Allocator::BackingWriteBarrier(&buffer_);
     capacity_ = other.capacity_;
   }
@@ -1217,15 +1253,9 @@ class GC_PLUGIN_IGNORE("crbug.com/428987863") UncheckedIterator {
   ALWAYS_INLINE void CheckModifications() const {
     if constexpr (kCheckModifications) {
       if (modification_state_.modifications_ptr) {
-#if DCHECK_IS_ON()
-        DCHECK_EQ(modification_state_.captured_modifications,
-                  *modification_state_.modifications_ptr)
-            << "Vector modified while being iterated.";
-#else
         CHECK_EQ(modification_state_.captured_modifications,
                  *modification_state_.modifications_ptr)
             << "Vector modified while being iterated.";
-#endif
       }
     }
   }
@@ -2084,6 +2114,9 @@ void Vector<T, kInlineCapacity, Allocator>::assign(Range&& other, Proj proj) {
       Shrink(other_size);
     }
     TypeOperations::Destruct(data(), DataEnd());
+    if constexpr (!VectorTraits<T>::kCanInitializeWithMemset) {
+      UNSAFE_BUFFERS(ClearUnusedSlots(data(), DataEnd()));
+    }
   }
 
   MARKING_AWARE_ANNOTATE_CHANGE_SIZE(Allocator, data(), capacity(), size_,
@@ -2647,6 +2680,11 @@ inline void Vector<T, kInlineCapacity, Allocator>::EraseAt(
   UNSAFE_TODO({
     T* spot = data() + position;
     spot->~T();
+    if constexpr (!VectorTraits<T>::kCanInitializeWithMemset) {
+      if (spot + 1 < DataEnd()) {
+        ClearUnusedSlots(spot, spot + 1);
+      }
+    }
     TypeOperations::MoveOverlapping(
         spot + 1, DataEnd(), spot, VectorOperationOrigin::kRegularModification);
     ClearUnusedSlots(DataEnd() - 1, DataEnd());
@@ -2689,6 +2727,12 @@ inline void Vector<T, kInlineCapacity, Allocator>::EraseAt(wtf_size_t position,
     T* begin_spot = data() + position;
     T* end_spot = begin_spot + length;
     TypeOperations::Destruct(begin_spot, end_spot);
+    if constexpr (!VectorTraits<T>::kCanInitializeWithMemset) {
+      T* overwrite_end = std::min(end_spot, DataEnd() - length);
+      if (begin_spot < overwrite_end) {
+        ClearUnusedSlots(begin_spot, overwrite_end);
+      }
+    }
     TypeOperations::MoveOverlapping(
         end_spot, DataEnd(), begin_spot,
         VectorOperationOrigin::kRegularModification);

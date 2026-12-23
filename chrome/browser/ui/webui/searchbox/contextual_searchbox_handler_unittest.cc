@@ -13,9 +13,12 @@
 #include "base/base64.h"
 #include "base/callback_list.h"
 #include "base/compiler_specific.h"
+#include "base/containers/flat_set.h"
 #include "base/containers/to_vector.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/strings/strcat.h"
 #include "base/test/bind.h"
 #include "base/test/gmock_move_support.h"
@@ -36,9 +39,14 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks.mojom.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_context_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_context_service_factory.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_cookie_synchronizer.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_eligibility_manager.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_toolbar.mojom.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_interface.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_delegate.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 #include "chrome/browser/contextual_tasks/smart_tab_sharing_metrics.h"
 #include "chrome/browser/feature_engagement/tracker_factory.h"
@@ -64,6 +72,7 @@
 #include "chrome/browser/ui/webui/new_tab_page/composebox/variations/composebox_fieldtrial.h"
 #include "chrome/browser/ui/webui/searchbox/contextual_searchbox_test_utils.h"
 #include "chrome/browser/ui/webui/searchbox/searchbox_test_utils.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_profile.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/common/webui_url_constants.h"
 #include "components/contextual_search/contextual_search_metrics_recorder.h"
@@ -93,6 +102,7 @@
 #include "components/omnibox/composebox/contextual_search_mojom_traits.h"
 #include "components/prefs/pref_service.h"
 #include "components/search/ntp_features.h"
+#include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "content/public/browser/desktop_capture.h"
@@ -110,6 +120,7 @@
 #include "mojo/public/cpp/test_support/test_utils.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/omnibox_proto/aim_eligibility_response.pb.h"
 #include "third_party/webrtc/modules/desktop_capture/desktop_capturer.h"
 #include "third_party/webrtc/modules/desktop_capture/desktop_frame.h"
 #include "ui/base/base_window.h"
@@ -127,6 +138,8 @@
 #endif  // BUILDFLAG(IS_MAC)
 
 using contextual_search::SessionState;
+using SearchUrlType =
+    contextual_search::ContextualSearchContextController::SearchUrlType;
 
 namespace {
 constexpr char kClientUploadDurationQueryParameter[] = "cud";
@@ -249,11 +262,16 @@ class FakeContextualTasksUIInterface
   void RemoveObserver(Observer* observer) override {}
   bool is_history_thread_loading() const override { return false; }
   void set_is_history_thread_loading(bool loading) override {}
+  base::WeakPtr<contextual_tasks::ContextualTasksUIInterface> GetWeakPtr()
+      override {
+    return weak_ptr_factory_.GetWeakPtr();
+  }
 
  private:
   std::vector<int32_t> restored_tab_ids_;
   mojo::Remote<contextual_tasks::mojom::Page> page_remote_;
   mojo::PendingReceiver<contextual_tasks::mojom::Page> page_receiver_;
+  base::WeakPtrFactory<FakeContextualTasksUIInterface> weak_ptr_factory_{this};
 };
 
 class FakeContextualSearchboxHandler : public ContextualSearchboxHandler {
@@ -303,6 +321,7 @@ class FakeContextualSearchboxHandler : public ContextualSearchboxHandler {
         ->NotifySessionStateChanged(session_state);
   }
 
+  using ContextualSearchboxHandler::ContextualizeQueryAndOpenUrl;
   using ContextualSearchboxHandler::InitializeInputStateModel;
 
   contextual_search::InputStateModel* input_state_model() {
@@ -443,9 +462,31 @@ class MockActiveTaskContextProvider
               SetContextualTasksPanelController,
               (contextual_tasks::ContextualTasksPanelController*),
               (override));
-  MOCK_METHOD(void, AddLocalTabUnderline, (tabs::TabHandle), (override));
-  MOCK_METHOD(void, RemoveLocalTabUnderline, (tabs::TabHandle), (override));
+  MOCK_METHOD(void,
+              AddLocalTabUnderline,
+              (tabs::TabHandle, content::WebContents*),
+              (override));
+  MOCK_METHOD(void,
+              RemoveLocalTabUnderline,
+              (tabs::TabHandle, content::WebContents*),
+              (override));
   MOCK_METHOD(void, ClearAllLocalTabUnderlines, (), (override));
+};
+
+// A `ContextualTasksUiService` that treats g.ai as the only AI Mode host.
+class FakeContextualTasksUiService
+    : public contextual_tasks::ContextualTasksUiService {
+ public:
+  explicit FakeContextualTasksUiService(Profile* profile)
+      : ContextualTasksUiService(profile,
+                                 /*delegate=*/nullptr,
+                                 /*contextual_tasks_service=*/nullptr,
+                                 /*identity_manager=*/nullptr,
+                                 /*aim_eligibility_service=*/nullptr,
+                                 /*eligibility_manager=*/nullptr,
+                                 /*cookie_synchronizer=*/nullptr) {}
+
+  bool IsAiUrl(const GURL& url) override { return url.host() == "g.ai"; }
 };
 
 }  // namespace
@@ -1166,6 +1207,100 @@ TEST_F(ContextualSearchboxHandlerTest, AddFileFromBrowser_FileTooLarge) {
   ASSERT_FALSE(result.has_value());
   EXPECT_EQ(result.error(), contextual_search::ContextUploadErrorType::
                                 kBrowserProcessingFileTooLargeError);
+}
+
+TEST_F(ContextualSearchboxHandlerTest,
+       AddFileFromBrowser_ImageSizeLimitDefaultLimitsAllImages) {
+  base::test::ScopedFeatureList local_feature_list;
+  local_feature_list.InitAndEnableFeatureWithParameters(
+      omnibox::kComposeboxImageFileSizeLimit,
+      {{"max_image_size_bytes", "10"}, {"limit_all_images", "true"}});
+
+  profile()->GetPrefs()->SetInteger(
+      contextual_search::kSearchContentSharingSettings,
+      static_cast<int>(
+          contextual_search::SearchContentSharingSettingsValue::kEnabled));
+
+  scoped_config()
+      .config.mutable_composebox()
+      ->mutable_attachment_upload()
+      ->set_max_size_bytes(100);
+  scoped_config()
+      .config.mutable_composebox()
+      ->mutable_attachment_upload()
+      ->set_mime_types_allowed("application/pdf");
+  scoped_config()
+      .config.mutable_composebox()
+      ->mutable_image_upload()
+      ->set_mime_types_allowed("image/png,image/heic");
+
+  // 15-byte HEIC and PNG exceed the 10-byte image limit.
+  for (const std::string& mime_type : {"image/heic", "image/png"}) {
+    std::vector<uint8_t> test_data(15, 1);
+    base::test::TestFuture<base::expected<
+        base::UnguessableToken, contextual_search::ContextUploadErrorType>>
+        future;
+    handler().AddFileContextFromBrowser("large_image", mime_type,
+                                        mojo_base::BigBuffer(test_data),
+                                        std::nullopt, future.GetCallback());
+    auto result = future.Take();
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error(), contextual_search::ContextUploadErrorType::
+                                  kBrowserProcessingFileTooLargeError);
+  }
+}
+
+TEST_F(ContextualSearchboxHandlerTest,
+       AddFileFromBrowser_ImageSizeLimitFallbackLimitsHeifOnly) {
+  base::test::ScopedFeatureList local_feature_list;
+  local_feature_list.InitAndEnableFeatureWithParameters(
+      omnibox::kComposeboxImageFileSizeLimit,
+      {{"max_image_size_bytes", "10"}, {"limit_all_images", "false"}});
+
+  profile()->GetPrefs()->SetInteger(
+      contextual_search::kSearchContentSharingSettings,
+      static_cast<int>(
+          contextual_search::SearchContentSharingSettingsValue::kEnabled));
+
+  scoped_config().config.mutable_composebox()->set_max_num_files(5);
+  scoped_config()
+      .config.mutable_composebox()
+      ->mutable_attachment_upload()
+      ->set_max_size_bytes(100);
+  scoped_config()
+      .config.mutable_composebox()
+      ->mutable_image_upload()
+      ->set_mime_types_allowed("image/png,image/heic");
+
+  // 15-byte HEIC fails when limit_all_images=false.
+  {
+    std::vector<uint8_t> heic_data(15, 1);
+    base::test::TestFuture<base::expected<
+        base::UnguessableToken, contextual_search::ContextUploadErrorType>>
+        future;
+    handler().AddFileContextFromBrowser("photo.heic", "image/heic",
+                                        mojo_base::BigBuffer(heic_data),
+                                        std::nullopt, future.GetCallback());
+    auto result = future.Take();
+    ASSERT_FALSE(result.has_value());
+    EXPECT_EQ(result.error(), contextual_search::ContextUploadErrorType::
+                                  kBrowserProcessingFileTooLargeError);
+  }
+
+  // 15-byte PNG succeeds when limit_all_images=false (under 100-byte attachment
+  // limit).
+  {
+    EXPECT_CALL(query_controller(), StartFileUploadFlow);
+    std::vector<uint8_t> png_data(15, 1);
+    base::test::TestFuture<base::expected<
+        base::UnguessableToken, contextual_search::ContextUploadErrorType>>
+        future;
+    handler().AddFileContextFromBrowser("photo.png", "image/png",
+                                        mojo_base::BigBuffer(png_data),
+                                        std::nullopt, future.GetCallback());
+    auto result = future.Take();
+    EXPECT_TRUE(result.has_value());
+  }
 }
 
 TEST_F(ContextualSearchboxHandlerTest, AddFileFromBrowser_UnsupportedType) {
@@ -2739,6 +2874,187 @@ TEST_F(ContextualSearchboxHandlerTest, OptInToDynamicAimFulfillment) {
   EXPECT_TRUE(handler().input_state_model()->dynamic_aim_fulfillment_enabled());
 }
 
+// Opted in, a query with nothing that needs AIM opens the Search results page
+// without `udm`, and the session isn't handed to the tab.
+TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_QueryToSrp) {
+  handler().OptInToDynamicAimFulfillment();
+  SearchUrlType search_url_type = SearchUrlType::kAim;
+  EXPECT_CALL(query_controller(), CreateSearchUrl)
+      .WillOnce([&](auto&& request_info,
+                    base::OnceCallback<void(GURL)> callback) {
+        search_url_type = request_info->search_url_type;
+        EXPECT_FALSE(request_info->additional_params.contains("udm"));
+        std::move(callback).Run(GURL("https://www.google.com/search?q=query"));
+      });
+
+  SubmitQueryAndWaitForNavigation();
+  EXPECT_EQ(search_url_type, SearchUrlType::kSrp);
+  auto* helper =
+      ContextualSearchWebContentsHelper::FromWebContents(web_contents());
+  EXPECT_FALSE(helper && helper->session_handle());
+  histogram_tester().ExpectUniqueSample(
+      "ContextualSearch.DynamicAimFulfillment.Destination.NewTabPage",
+      contextual_search::ContextualSearchDynamicAimFulfillmentDestination::kSrp,
+      1);
+}
+
+// Opted in, a query in AI Mode (here, a picked model) still opens AIM.
+TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_AimModeToAim) {
+  handler().OptInToDynamicAimFulfillment();
+  handler().input_state_model()->SetActiveModel(omnibox::MODEL_MODE_GEMINI_PRO);
+  SearchUrlType search_url_type = SearchUrlType::kSrp;
+  EXPECT_CALL(query_controller(), CreateSearchUrl)
+      .WillOnce([&](auto&& request_info, auto callback) {
+        search_url_type = request_info->search_url_type;
+      });
+
+  handler().SubmitQuery(kQueryText, 1, false, false, false, false,
+                        /*is_voice_search=*/false);
+  EXPECT_EQ(search_url_type, SearchUrlType::kAim);
+  histogram_tester().ExpectUniqueSample(
+      "ContextualSearch.DynamicAimFulfillment.Destination.NewTabPage",
+      contextual_search::ContextualSearchDynamicAimFulfillmentDestination::kAim,
+      1);
+}
+
+// Opted in, a submitted match follows its own params: the typed query's match
+// (no `udm`) opens SRP with its params kept, and an AI Mode suggestion opens
+// AIM.
+TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_MatchParams) {
+  handler().OptInToDynamicAimFulfillment();
+  std::vector<std::pair<SearchUrlType, std::map<std::string, std::string>>>
+      requests;
+  EXPECT_CALL(query_controller(), CreateSearchUrl)
+      .Times(2)
+      .WillRepeatedly([&](auto&& request_info, auto callback) {
+        requests.emplace_back(request_info->search_url_type,
+                              request_info->additional_params);
+      });
+
+  auto submit_match = [&](std::map<std::string, std::string> params) {
+    handler().ContextualizeQueryAndOpenUrl(
+        kQueryText, ui::mojom::WindowOpenDisposition::kCurrentTab,
+        omnibox::UNKNOWN_AIM_ENTRY_POINT, std::move(params),
+        /*is_voice_search=*/false);
+  };
+  submit_match({{"oq", "query"}});
+  submit_match({{"oq", "query"}, {"udm", "50"}});
+
+  ASSERT_EQ(requests.size(), 2u);
+  EXPECT_EQ(requests[0].first, SearchUrlType::kSrp);
+  EXPECT_EQ(requests[0].second,
+            (std::map<std::string, std::string>{{"oq", "query"}}));
+  EXPECT_EQ(requests[1].first, SearchUrlType::kAim);
+  EXPECT_EQ(requests[1].second.at("udm"), "50");
+  histogram_tester().ExpectBucketCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.NewTabPage",
+      contextual_search::ContextualSearchDynamicAimFulfillmentDestination::kSrp,
+      1);
+  histogram_tester().ExpectBucketCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.NewTabPage",
+      contextual_search::ContextualSearchDynamicAimFulfillmentDestination::kAim,
+      1);
+  histogram_tester().ExpectTotalCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.NewTabPage", 2);
+}
+
+// A handler that didn't opt in keeps today's AIM URL, even if its model was
+// opted in by another handler.
+TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_NotOptedIn) {
+  handler().input_state_model()->EnableDynamicAimFulfillment();
+  SearchUrlType search_url_type = SearchUrlType::kSrp;
+  EXPECT_CALL(query_controller(), CreateSearchUrl)
+      .WillOnce([&](auto&& request_info, auto callback) {
+        search_url_type = request_info->search_url_type;
+        EXPECT_EQ(request_info->additional_params.at("udm"), "50");
+      });
+
+  handler().SubmitQuery(kQueryText, 1, false, false, false, false,
+                        /*is_voice_search=*/false);
+  EXPECT_EQ(search_url_type, SearchUrlType::kAim);
+  histogram_tester().ExpectTotalCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.NewTabPage", 0);
+}
+
+TEST_F(ContextualSearchboxHandlerTest,
+       DynamicAimFulfillment_DestinationRecordedForOmniboxSource) {
+  GetMetricsRecorderPtr()->UpdateContextualSearchSource(
+      contextual_search::ContextualSearchSource::kOmnibox);
+  handler().OptInToDynamicAimFulfillment();
+  EXPECT_CALL(query_controller(), CreateSearchUrl).Times(2);
+
+  handler().SubmitQuery(kQueryText, 1, false, false, false, false,
+                        /*is_voice_search=*/false);
+  handler().ContextualizeQueryAndOpenUrl(
+      kQueryText, ui::mojom::WindowOpenDisposition::kCurrentTab,
+      omnibox::UNKNOWN_AIM_ENTRY_POINT, {{"udm", "50"}},
+      /*is_voice_search=*/false);
+
+  histogram_tester().ExpectBucketCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox",
+      contextual_search::ContextualSearchDynamicAimFulfillmentDestination::kSrp,
+      1);
+  histogram_tester().ExpectBucketCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox",
+      contextual_search::ContextualSearchDynamicAimFulfillmentDestination::kAim,
+      1);
+  histogram_tester().ExpectTotalCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox", 2);
+  histogram_tester().ExpectTotalCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.NewTabPage", 0);
+}
+
+TEST_F(ContextualSearchboxHandlerTest, PassesServerSrpInputModeToModel) {
+  auto* aim_service = static_cast<MockAimEligibilityService*>(
+      AimEligibilityServiceFactory::GetForProfile(profile()));
+  ASSERT_TRUE(aim_service);
+
+  omnibox::AimEligibilityResponse response;
+  response.set_srp_input_mode(
+      omnibox::AimEligibilityResponse::SRP_INPUT_MODE_MULTI_IMAGE);
+  EXPECT_CALL(*aim_service, GetMostRecentResponse())
+      .WillRepeatedly(testing::ReturnRef(response));
+
+  // Without opt-in, model does not receive the server mode.
+  ASSERT_TRUE(handler().input_state_model());
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            std::nullopt);
+
+  // Opt-in passes the server mode from the response.
+  handler().OptInToDynamicAimFulfillment();
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            contextual_search::SrpInputMode::kMultiImage);
+
+  // When eligibility changes, the updated mode is forwarded.
+  omnibox::AimEligibilityResponse updated_response;
+  updated_response.set_srp_input_mode(
+      omnibox::AimEligibilityResponse::SRP_INPUT_MODE_NONE);
+  EXPECT_CALL(*aim_service, GetMostRecentResponse())
+      .WillRepeatedly(testing::ReturnRef(updated_response));
+  handler().OnAimEligibilityChanged();
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            contextual_search::SrpInputMode::kNone);
+
+  // If the field is unset, server_srp_input_mode is cleared.
+  omnibox::AimEligibilityResponse empty_response;
+  EXPECT_CALL(*aim_service, GetMostRecentResponse())
+      .WillRepeatedly(testing::ReturnRef(empty_response));
+  handler().OnAimEligibilityChanged();
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            std::nullopt);
+
+  // If the server sends an unknown/newer enum value, it falls back to
+  // kAnyCombinationAllTypes.
+  omnibox::AimEligibilityResponse unknown_response;
+  unknown_response.set_srp_input_mode(
+      static_cast<omnibox::AimEligibilityResponse::SrpInputMode>(999));
+  EXPECT_CALL(*aim_service, GetMostRecentResponse())
+      .WillRepeatedly(testing::ReturnRef(unknown_response));
+  handler().OnAimEligibilityChanged();
+  EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
+            contextual_search::SrpInputMode::kAnyCombinationAllTypes);
+}
+
 TEST_F(ContextualSearchboxHandlerTest, SubmitQueryWithAdditionalParams) {
   // Ensure udm param is always set as an additional param.
   SubmitQueryAndWaitForNavigation();
@@ -3653,7 +3969,8 @@ TEST_F(ContextualSearchboxHandlerTestTabsTest,
   active_task_context_provider->AddObserver(&observer);
 
   handler().selected_tabs[context_token] = tab_id;
-  active_task_context_provider->AddLocalTabUnderline(tabs::TabHandle(tab_id));
+  active_task_context_provider->AddLocalTabUnderline(tabs::TabHandle(tab_id),
+                                                     web_contents());
 
   // Verify that the underline is initially added.
   EXPECT_FALSE(observer.context_tabs_.find(tabs::TabHandle(tab_id)) ==
@@ -3701,7 +4018,8 @@ TEST_F(ContextualSearchboxHandlerTestTabsTest,
   active_task_context_provider->AddObserver(&observer);
 
   handler().selected_tabs[context_token] = tab_id;
-  active_task_context_provider->AddLocalTabUnderline(tabs::TabHandle(tab_id));
+  active_task_context_provider->AddLocalTabUnderline(tabs::TabHandle(tab_id),
+                                                     web_contents());
 
   // Verify that the underline is initially added.
   EXPECT_FALSE(observer.context_tabs_.find(tabs::TabHandle(tab_id)) ==
@@ -3750,8 +4068,10 @@ TEST_F(ContextualSearchboxHandlerTestTabsTest,
   active_task_context_provider->AddObserver(&observer);
 
   handler().selected_tabs[context_token1] = tab_id1;
-  active_task_context_provider->AddLocalTabUnderline(tabs::TabHandle(tab_id1));
-  active_task_context_provider->AddLocalTabUnderline(tabs::TabHandle(tab_id2));
+  active_task_context_provider->AddLocalTabUnderline(tabs::TabHandle(tab_id1),
+                                                     web_contents());
+  active_task_context_provider->AddLocalTabUnderline(tabs::TabHandle(tab_id2),
+                                                     web_contents());
 
   // Verify both underlines are initially added.
   EXPECT_FALSE(observer.context_tabs_.find(tabs::TabHandle(tab_id1)) ==
@@ -3840,11 +4160,14 @@ TEST_F(ContextualSearchboxHandlerTestTabsTest,
   handler().selected_tabs[token2] = tab_id2;
 
   testing::Expectation remove_deselected = EXPECT_CALL(
-      provider, RemoveLocalTabUnderline(tabs::TabHandle(deselected_tab_id)));
-  testing::Expectation remove1 =
-      EXPECT_CALL(provider, RemoveLocalTabUnderline(tabs::TabHandle(tab_id1)));
-  testing::Expectation remove2 =
-      EXPECT_CALL(provider, RemoveLocalTabUnderline(tabs::TabHandle(tab_id2)));
+      provider, RemoveLocalTabUnderline(tabs::TabHandle(deselected_tab_id),
+                                        web_contents()));
+  testing::Expectation remove1 = EXPECT_CALL(
+      provider,
+      RemoveLocalTabUnderline(tabs::TabHandle(tab_id1), web_contents()));
+  testing::Expectation remove2 = EXPECT_CALL(
+      provider,
+      RemoveLocalTabUnderline(tabs::TabHandle(tab_id2), web_contents()));
   EXPECT_CALL(provider, RefreshContext())
       .After(remove_deselected, remove1, remove2)
       .WillOnce([&]() {
@@ -4313,6 +4636,81 @@ TEST_F(ContextualSearchboxHandlerTestTabsTest,
 }
 
 TEST_F(ContextualSearchboxHandlerTestTabsTest,
+       GetRecentTabInfos_AlwaysIncludesAttachedAiModeTabs) {
+  auto* regular_tab = AddTab(GURL("https://www.example.com"));
+  auto* attached_aim_search_tab =
+      AddTab(GURL("https://www.google.com/search?q=test&udm=50"));
+  auto* attached_aim_zero_state_tab =
+      AddTab(GURL("https://www.google.com/?udm=50"));
+  auto* unattached_aim_search_tab =
+      AddTab(GURL("https://www.google.com/search?q=other&udm=50"));
+
+  base::flat_set<SessionID> always_include_tab_ids;
+  for (tabs::TabInterface* tab :
+       {attached_aim_search_tab, attached_aim_zero_state_tab}) {
+    sessions::SessionTabHelper::CreateForWebContents(tab->GetContents(),
+                                                     base::NullCallback());
+    always_include_tab_ids.insert(
+        sessions::SessionTabHelper::IdForTab(tab->GetContents()));
+  }
+
+  // AI Mode tabs that are already attached stay listed so that they can be
+  // deselected, while an unattached AI Mode tab is still filtered out.
+  std::vector<int32_t> tab_ids;
+  for (const auto& tab : ContextualSearchboxHandler::GetRecentTabInfos(
+           browser_window_interface(), /*max_tab_suggestions=*/std::nullopt,
+           always_include_tab_ids)) {
+    tab_ids.push_back(tab->tab_id);
+  }
+  EXPECT_THAT(tab_ids,
+              testing::UnorderedElementsAre(
+                  regular_tab->GetHandle().raw_value(),
+                  attached_aim_search_tab->GetHandle().raw_value(),
+                  attached_aim_zero_state_tab->GetHandle().raw_value()));
+  EXPECT_THAT(tab_ids,
+              testing::Not(testing::Contains(
+                  unattached_aim_search_tab->GetHandle().raw_value())));
+}
+
+TEST_F(ContextualSearchboxHandlerTestTabsTest,
+       GetRecentTabInfos_FiltersUiServiceAiUrls) {
+  contextual_tasks::ContextualTasksUiServiceFactory::GetInstance()
+      ->SetTestingFactory(
+          profile(), base::BindRepeating([](content::BrowserContext* context)
+                                             -> std::unique_ptr<KeyedService> {
+            return std::make_unique<FakeContextualTasksUiService>(
+                Profile::FromBrowserContext(context));
+          }));
+  ASSERT_TRUE(
+      contextual_tasks::ContextualTasksUiServiceFactory::GetForBrowserContext(
+          profile()));
+
+  auto* regular_tab = AddTab(GURL("https://www.example.com"));
+  auto* attached_ai_tab = AddTab(GURL("https://g.ai/attached"));
+  auto* unattached_ai_tab = AddTab(GURL("https://g.ai/unattached"));
+
+  sessions::SessionTabHelper::CreateForWebContents(
+      attached_ai_tab->GetContents(), base::NullCallback());
+  const base::flat_set<SessionID> always_include_tab_ids = {
+      sessions::SessionTabHelper::IdForTab(attached_ai_tab->GetContents())};
+
+  // AI Mode pages that only the UI service knows about (e.g. g.ai) cannot be
+  // picked either, but one that is already attached stays listed so that it
+  // can be deselected.
+  std::vector<int32_t> tab_ids;
+  for (const auto& tab : ContextualSearchboxHandler::GetRecentTabInfos(
+           browser_window_interface(), /*max_tab_suggestions=*/std::nullopt,
+           always_include_tab_ids)) {
+    tab_ids.push_back(tab->tab_id);
+  }
+  EXPECT_THAT(tab_ids, testing::UnorderedElementsAre(
+                           regular_tab->GetHandle().raw_value(),
+                           attached_ai_tab->GetHandle().raw_value()));
+  EXPECT_THAT(tab_ids, testing::Not(testing::Contains(
+                           unattached_ai_tab->GetHandle().raw_value())));
+}
+
+TEST_F(ContextualSearchboxHandlerTestTabsTest,
        GetRecentTabs_ActiveTabPrioritizedOverNewerBackgroundTab) {
   auto* active_tab = AddTab(GURL("https://www.example.com"));
   // Simulate opening a duplicate URL tab in the background (e.g., via
@@ -4616,7 +5014,7 @@ TEST_F(ContextualSearchboxHandlerTestTabsTest, DuplicateTabsShownMetric) {
   base::test::TestFuture<std::vector<searchbox::mojom::TabInfoPtr>>
       tab_info_future;
   handler().GetRecentTabs(tab_info_future.GetCallback());
-  auto tabs = tab_info_future.Take();
+  EXPECT_TRUE(tab_info_future.Wait());
 
   // Even though there are more duplicates above, only three tabs are kept
   // by `GetRecentTabs` with the default configuration, so there can only
@@ -4633,7 +5031,7 @@ TEST_F(ContextualSearchboxHandlerTestTabsTest, ActiveTabsCountMetric) {
   base::test::TestFuture<std::vector<searchbox::mojom::TabInfoPtr>>
       tab_info_future;
   handler().GetRecentTabs(tab_info_future.GetCallback());
-  auto tabs = tab_info_future.Take();
+  EXPECT_TRUE(tab_info_future.Wait());
 
   histogram_tester().ExpectUniqueSample(
       "ContextualSearch.ActiveTabsCountOnContextMenuOpen.NewTabPage", 3, 1);
@@ -4858,6 +5256,49 @@ TEST_F(ContextualSearchboxHandlerTest, AddFileContextToPage_ForwardsToPage) {
 
   handler().AddFileContextToPage(token, std::move(file_info));
   mock_searchbox_page_.FlushForTesting();
+}
+
+TEST_F(ContextualSearchboxHandlerTestTabsTest,
+       InitializeInputStateModel_TopChromeWebUIWithoutActiveTab) {
+  webui::ScopedTopChromeWebUIProfileForTesting scoped_top_chrome_profile;
+  auto top_chrome_web_contents =
+      content::WebContentsTester::CreateTestWebContents(
+          webui::GetTopChromeWebUIProfile(), /*instance=*/nullptr);
+  webui::SetBrowserWindowInterface(top_chrome_web_contents.get(),
+                                   browser_window_interface());
+
+  testing::NiceMock<MockSearchboxPage> local_page;
+  FakeContextualSearchboxHandler top_chrome_handler(
+      mojo::PendingReceiver<searchbox::mojom::PageHandler>(),
+      local_page.BindAndGetRemote(), profile(), top_chrome_web_contents.get(),
+      std::make_unique<TestOmniboxClient>(), base::BindLambdaForTesting([&]() {
+        return contextual_session_handle_.get();
+      }));
+
+  // With no active tab, the handler must not fall back to the
+  // `TopChromeWebUIProfile` host `WebContents`.
+  EXPECT_EQ(top_chrome_handler.input_state_model(), nullptr);
+  EXPECT_EQ(
+      contextual_tasks::ContextualTasksWebContentsUserData::FromWebContents(
+          top_chrome_web_contents.get()),
+      nullptr);
+
+  // Once a tab is active, `OnActiveTabChanged()` initializes the model and
+  // attaches it to the active tab's `WebContents`.
+  tabs::TabInterface* active_tab = AddTab(GURL("https://example.com"));
+  top_chrome_handler.OnActiveTabChanged(*tab_list(), active_tab);
+  EXPECT_NE(top_chrome_handler.input_state_model(), nullptr);
+  EXPECT_NE(
+      contextual_tasks::ContextualTasksWebContentsUserData::FromWebContents(
+          active_tab->GetContents()),
+      nullptr);
+  EXPECT_EQ(
+      contextual_tasks::ContextualTasksWebContentsUserData::FromWebContents(
+          top_chrome_web_contents.get()),
+      nullptr);
+
+  webui::SetBrowserWindowInterface(top_chrome_web_contents.get(),
+                                   /*browser_window_interface=*/nullptr);
 }
 #else
 TEST_F(ContextualSearchboxHandlerTest, StartScreenshare_AndroidAlwaysFails) {

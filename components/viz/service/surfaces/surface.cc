@@ -608,7 +608,7 @@ void Surface::ClearNonRootCopyRequests() {
 
 void Surface::UpdateReferencedAllocationGroups(
     std::vector<SurfaceAllocationGroup*> new_referenced_allocation_groups) {
-  base::flat_set<raw_ptr<SurfaceAllocationGroup, CtnExperimental>> new_set(
+  base::flat_set<raw_ptr<SurfaceAllocationGroup>> new_set(
       new_referenced_allocation_groups.begin(),
       new_referenced_allocation_groups.end());
 
@@ -898,7 +898,7 @@ void Surface::UpdateActivationDependencies(
   // Now that all surface activations have happened, inspect which
   // dependencies remain unresolved and register as a blocked embedder only for
   // those.
-  base::flat_set<raw_ptr<SurfaceAllocationGroup, CtnExperimental>>
+  base::flat_set<raw_ptr<SurfaceAllocationGroup>>
       new_blocking_allocation_groups;
   std::vector<SurfaceId> new_activation_dependencies;
   bool bypass_outdated_surface_activation =
@@ -950,21 +950,6 @@ void Surface::UpdateActivationDependencies(
   }
   activation_dependencies_ = std::move(new_activation_dependencies);
   blocking_allocation_groups_ = std::move(new_blocking_allocation_groups);
-}
-
-void Surface::TakeCopyOutputRequests(Surface::CopyRequestsMap* copy_requests) {
-  DCHECK(copy_requests->empty());
-  if (!active_frame_data_)
-    return;
-
-  for (const auto& render_pass : GetActiveFrame().render_pass_list) {
-    for (auto& request : render_pass->copy_requests) {
-      copy_requests->insert(
-          std::make_pair(render_pass->id, std::move(request)));
-    }
-    render_pass->copy_requests.clear();
-  }
-  MarkAsDrawn();
 }
 
 void Surface::TakeCopyOutputRequestsFromClient() {

@@ -89,7 +89,7 @@ class RemoteActorCredentialSharingController : public PasswordStoreConsumer {
   // identified by `gaia_id`, scoped to `task_id`. `domain_or_origin` may be a
   // bare host ("example.com"), in which case HTTPS is assumed, or a full origin
   // ("https://example.com"). Reports `kOtherError` if `domain_or_origin` does
-  // not form a valid origin. Must be called at most once.
+  // not form a valid origin or `task_id` is empty. Must be called at most once.
   void Start(std::string_view gaia_id,
              std::string_view domain_or_origin,
              std::string_view task_id,
@@ -106,6 +106,12 @@ class RemoteActorCredentialSharingController : public PasswordStoreConsumer {
 
   // Returns whether `Start()` was called and the result was not reported yet.
   bool IsActive() const;
+
+  // Aborts any active sharing flow, cancelling ongoing device authentication
+  // and invalidating pending callbacks without invoking the `Start()` result
+  // callback. Records `kUserCancelledDialog` if a result has not yet been
+  // logged for this flow. Safe to call when inactive.
+  void Cancel();
 
  private:
   // PasswordStoreConsumer:
@@ -143,8 +149,9 @@ class RemoteActorCredentialSharingController : public PasswordStoreConsumer {
   // Asynchronously posts `result` to the result callback.
   void RespondWithError(RemoteActorCredentialSharingResult result);
 
-  // Records `result` to the aggregate and (if known) per-actor histograms.
-  void LogResult(RemoteActorCredentialSharingResult result) const;
+  // Records `result` at most once to the aggregate and (if known) per-actor
+  // histograms.
+  void LogResult(RemoteActorCredentialSharingResult result);
 
   // Runs `callback_` with `result`.
   void RunResultCallback(RemoteActorCredentialSharingResult result);
@@ -171,12 +178,14 @@ class RemoteActorCredentialSharingController : public PasswordStoreConsumer {
   std::optional<int> task_namespace_id_;
   // The callback to return the result to the caller.
   ResultCallback callback_;
+  // Whether a final result has already been recorded to UMA for this flow.
+  bool result_logged_ = false;
   // The number of password store queries started.
   size_t expected_callbacks_ = 0;
   // The number of password store queries that have completed.
   size_t received_callbacks_ = 0;
   // Collected credentials from the stores.
-  std::vector<PasswordForm> credentials_;
+  std::vector<StoredCredential> credentials_;
   // Device authenticator used when re-authentication is required.
   std::unique_ptr<device_reauth::DeviceAuthenticator> device_authenticator_;
 

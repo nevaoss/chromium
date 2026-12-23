@@ -5,9 +5,12 @@
 #import "components/autofill/ios/form_util/form_activity_tab_helper.h"
 
 #import <optional>
+#import <ostream>
+#import <string>
 #import <vector>
 
 #import "base/feature_list.h"
+#import "base/memory/raw_ptr.h"
 #import "base/strings/sys_string_conversions.h"
 #import "base/test/bind.h"
 #import "base/test/ios/wait_util.h"
@@ -46,6 +49,7 @@
 #import "ios/web/public/test/js_test_util.h"
 #import "ios/web/public/test/web_test_with_web_state.h"
 #import "testing/platform_test.h"
+#import "url/origin.h"
 
 namespace autofill {
 
@@ -527,6 +531,114 @@ TEST_F(FormActivityTabHelperUnitTest, ReentrantObserverNotification) {
   EXPECT_TRUE(test_observer.form_removal_info());
 }
 
+namespace {
+
+// Observer that removes the sender frame while being notified, emulating a
+// frame destroyed by a nested run loop during observer notifications.
+class FrameRemovingFormActivityObserver : public FormActivityObserver {
+ public:
+  explicit FrameRemovingFormActivityObserver(
+      web::FakeWebFramesManager* frames_manager)
+      : frames_manager_(frames_manager) {}
+
+  void FormActivityRegistered(web::WebState* web_state,
+                              web::WebFrame* sender_frame,
+                              const FormActivityParams& params) override {
+    frames_manager_->RemoveWebFrame(sender_frame->GetFrameId());
+  }
+
+  void FormRemoved(web::WebState* web_state,
+                   web::WebFrame* sender_frame,
+                   const FormRemovalParams& params) override {
+    frames_manager_->RemoveWebFrame(sender_frame->GetFrameId());
+  }
+
+ private:
+  raw_ptr<web::FakeWebFramesManager> frames_manager_;
+};
+
+// Test fixture for notifications where the sender frame is destroyed by an
+// observer before all observers are notified.
+class FormActivityTabHelperFrameDestroyedTest : public PlatformTest {
+ protected:
+  FormActivityTabHelperFrameDestroyedTest() {
+    auto frames_manager = std::make_unique<web::FakeWebFramesManager>();
+    frames_manager_ = frames_manager.get();
+    web_state_.SetWebFramesManager(ContentWorldForAutofillJavascriptFeatures(),
+                                   std::move(frames_manager));
+    auto main_frame =
+        web::FakeWebFrame::CreateMainWebFrame(GURL("https://chromium.test/"));
+    frame_id_ = main_frame->GetFrameId();
+    frame_origin_ = main_frame->GetSecurityOrigin();
+    frames_manager_->AddWebFrame(std::move(main_frame));
+
+    tab_helper_ = FormActivityTabHelper::GetOrCreateForWebState(&web_state_);
+    frame_removing_observer_ =
+        std::make_unique<FrameRemovingFormActivityObserver>(frames_manager_);
+    test_observer_ = std::make_unique<TestFormActivityObserver>(&web_state_);
+    // Observers are notified in insertion order, so `test_observer_` is
+    // notified after the frame is removed.
+    tab_helper_->AddObserver(frame_removing_observer_.get());
+    tab_helper_->AddObserver(test_observer_.get());
+  }
+
+  ~FormActivityTabHelperFrameDestroyedTest() override {
+    tab_helper_->RemoveObserver(test_observer_.get());
+    tab_helper_->RemoveObserver(frame_removing_observer_.get());
+  }
+
+  // Sends a form message with `body` from the main frame.
+  void SendMessage(base::DictValue body) {
+    web::ScriptMessage message(std::make_unique<base::Value>(std::move(body)),
+                               /*is_user_interacting=*/true,
+                               /*is_main_frame=*/true,
+                               /*request_url=*/std::nullopt, frame_origin_);
+    tab_helper_->OnFormMessageReceived(&web_state_, message);
+  }
+
+  web::FakeWebState web_state_;
+  raw_ptr<web::FakeWebFramesManager> frames_manager_;
+  std::string frame_id_;
+  url::Origin frame_origin_;
+  raw_ptr<FormActivityTabHelper> tab_helper_;
+  std::unique_ptr<FrameRemovingFormActivityObserver> frame_removing_observer_;
+  std::unique_ptr<TestFormActivityObserver> test_observer_;
+};
+
+}  // namespace
+
+// Tests that observers are no longer notified of form activity once the sender
+// frame is destroyed during notifications.
+TEST_F(FormActivityTabHelperFrameDestroyedTest, FormActivity) {
+  SendMessage(base::DictValue()
+                  .Set("command", "form.activity")
+                  .Set("frameID", frame_id_)
+                  .Set("formName", "form1")
+                  .Set("formRendererID", "1")
+                  .Set("fieldIdentifier", "id1")
+                  .Set("fieldRendererID", "2")
+                  .Set("fieldType", "text")
+                  .Set("type", "focus")
+                  .Set("value", "")
+                  .Set("hasUserGesture", true));
+
+  EXPECT_FALSE(frames_manager_->GetFrameWithId(frame_id_));
+  EXPECT_FALSE(test_observer_->form_activity_info());
+}
+
+// Tests that observers are no longer notified of form removal once the sender
+// frame is destroyed during notifications.
+TEST_F(FormActivityTabHelperFrameDestroyedTest, FormRemoval) {
+  SendMessage(base::DictValue()
+                  .Set("command", "form.removal")
+                  .Set("frameID", frame_id_)
+                  .Set("removedFormIDs", "[\"1\"]")
+                  .Set("removedFieldIDs", "[]"));
+
+  EXPECT_FALSE(frames_manager_->GetFrameWithId(frame_id_));
+  EXPECT_FALSE(test_observer_->form_removal_info());
+}
+
 // Tests that focus event from same-origin iframe correctly delivered to
 // WebStateObserver.
 TEST_F(FormActivityTabHelperTest, FocusSameOriginIFrame) {
@@ -573,16 +685,41 @@ TEST_F(FormActivityTabHelperTest, AddCustomElement) {
   }));
 }
 
-// Test fixture verifying the behavior of FormActivityTabHelper when handling
-// form mutation events.
-class FormMutationTest : public base::test::WithFeatureOverride,
-                         public FormActivityTabHelperTest {
- public:
-  FormMutationTest()
-      : base::test::WithFeatureOverride(
-            features::kAutofillTrackFormMutationsOptimizationIos) {}
-  void SetUp() override { FormActivityTabHelperTest::SetUp(); }
+// Parameters for `FormMutationTest` covering all combinations of the form
+// search and form mutation tracking optimization flags.
+struct FormMutationTestParams {
+  const char* name;
+  bool optimize_form_search;
+  bool optimize_track_form_mutations;
+};
 
+void PrintTo(const FormMutationTestParams& params, std::ostream* os) {
+  *os << params.name;
+}
+
+// Initializes feature flags before `FormActivityTabHelperTest` constructs its
+// `WebTaskEnvironment`.
+class FormMutationFeatureSetup
+    : public ::testing::WithParamInterface<FormMutationTestParams> {
+ public:
+  FormMutationFeatureSetup() {
+    scoped_feature_list_.InitWithFeatureStates({
+        {features::kAutofillOptimizationFormSearchIos,
+         GetParam().optimize_form_search},
+        {features::kAutofillTrackFormMutationsOptimizationIos,
+         GetParam().optimize_track_form_mutations},
+    });
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+// Test fixture verifying the behavior of FormActivityTabHelper when handling
+// form mutation events. `FormMutationFeatureSetup` must stay first for the
+// feature flags to be initialized before the helper.
+class FormMutationTest : public FormMutationFeatureSetup,
+                         public FormActivityTabHelperTest {
  protected:
   // Loads the specified HTML content, prepares for form mutation tracking.
   void LoadHtmlForMutationTest(NSString* html) {
@@ -610,6 +747,16 @@ class FormMutationTest : public base::test::WithFeatureOverride,
     return done && [collected boolValue];
   }
 
+  // Waits for a `form_changed` event and validates its parameters.
+  void ExpectFormChangedEvent() {
+    TestFormActivityObserver* block_observer = observer_.get();
+    ASSERT_TRUE(WaitUntilConditionOrTimeout(kWaitForJSCompletionTimeout, ^{
+      return block_observer->form_activity_info() != nullptr;
+    }));
+    ValidateParamsAfterFormChangedEvent(
+        observer_->form_activity_info()->form_activity);
+  }
+
   /**
    * Removes the specified HTML element from the DOM and returns the
    * corresponding form removal parameters.
@@ -627,8 +774,8 @@ class FormMutationTest : public base::test::WithFeatureOverride,
     __block TestFormRemovalInfo* info = nil;
 
     // Wait for form removal message delivery.
-    bool form_removal_info_received = WaitUntilConditionOrTimeout(
-        base::Milliseconds(kTrackFormMutationsDelayInMs * 2), ^{
+    bool form_removal_info_received =
+        WaitUntilConditionOrTimeout(kWaitForJSCompletionTimeout, ^{
           info = block_observer->form_removal_info();
           return info != nil;
         });
@@ -687,40 +834,69 @@ TEST_P(FormMutationTest, PasswordFormRemovalRegistered) {
               ElementsAre(FormRendererId(1)));
   EXPECT_THAT(form_removal_params.value().removed_unowned_fields, IsEmpty());
 
-  if (IsParamFeatureEnabled()) {
-    // Wait for the second event (form_changed) to be received.
-    ASSERT_TRUE(WaitUntilConditionOrTimeout(kWaitForJSCompletionTimeout, ^bool {
-      return observer_->form_activity_info() != nullptr;
-    }));
-    ValidateParamsAfterFormChangedEvent(
-        observer_->form_activity_info()->form_activity);
+  histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.DropCount",
+                                       /*sample=*/0,
+                                       /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.SendCount",
+                                       /*sample=*/1,
+                                       /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.SendRatio",
+                                       /*sample=*/100,
+                                       /*expected_bucket_count=*/1);
 
-    histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.DropCount",
-                                         /*sample=*/0,
-                                         /*expected_bucket_count=*/1);
-    histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.SendCount",
-                                         /*sample=*/2,
-                                         /*expected_bucket_count=*/1);
-    histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.SendRatio",
-                                         /*sample=*/100,
-                                         /*expected_bucket_count=*/1);
-  } else {
-    histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.DropCount",
-                                         /*sample=*/0,
-                                         /*expected_bucket_count=*/1);
-    histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.SendCount",
-                                         /*sample=*/1,
-                                         /*expected_bucket_count=*/1);
-    histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.SendRatio",
-                                         /*sample=*/100,
-                                         /*expected_bucket_count=*/1);
+  // Validates that only the removal event is received, since `form.removal`
+  // already covers the fields removed with the form.
+  ASSERT_FALSE(WaitUntilConditionOrTimeout(
+      base::Milliseconds(kTrackFormMutationsDelayInMs * 2), ^bool {
+        return observer_->number_of_events_received() > 1;
+      }));
+  EXPECT_FALSE(observer_->form_activity_info());
+}
 
-    // Validate that only one removal event is received.
-    ASSERT_FALSE(WaitUntilConditionOrTimeout(
-        base::Milliseconds(kTrackFormMutationsDelayInMs * 2), ^bool {
-          return observer_->number_of_events_received() > 1;
-        }));
-  }
+// Tests that removing a form whose field was registered before the form
+// sends only `form.removal` and no `form_changed`.
+TEST_P(FormMutationTest, RemoveFormWithFieldRegisteredFirst) {
+  LoadHtml(@"<input id='field'>");
+  ASSERT_TRUE(SetUpUniqueIDs());
+
+  ExecuteJavaScript(@"const form = document.createElement('form');"
+                    @"form.id = 'form1';"
+                    @"form.appendChild(document.getElementById('field'));"
+                    @"document.body.appendChild(form);"
+                    @"true;");
+  ASSERT_TRUE(SetUpUniqueIDs());
+  TrackFormMutations(WaitForMainFrame());
+
+  ASSERT_TRUE(RemoveElement(/*element_id=*/@"form1"));
+  histogram_tester_.ExpectUniqueSample("Autofill.iOS.FormActivity.SendCount",
+                                       /*sample=*/1,
+                                       /*expected_bucket_count=*/1);
+  EXPECT_FALSE(observer_->form_activity_info());
+}
+
+// Tests that removing a registered field into an unregistered detached form
+// falls back to `form_changed` rather than sending `form.removal`.
+TEST_P(FormMutationTest, RemoveFieldIntoUnregisteredForm) {
+  LoadHtmlForMutationTest(@"<input id='field'>");
+
+  ExecuteJavaScript(@"document.createElement('form').appendChild("
+                    @"    document.getElementById('field')); true;");
+
+  ExpectFormChangedEvent();
+  EXPECT_FALSE(observer_->form_removal_info());
+}
+
+// Tests that removing an unowned control that is no longer autofillable
+// triggers `form_changed`, since `form.removal` doesn't report it.
+TEST_P(FormMutationTest, RemoveRegisteredControlTurnedHidden) {
+  LoadHtmlForMutationTest(@"<input id='field' type='text'>");
+
+  ExecuteJavaScript(@"const field = document.getElementById('field');"
+                    @"field.type = 'hidden';"
+                    @"field.remove();");
+
+  ExpectFormChangedEvent();
+  EXPECT_FALSE(observer_->form_removal_info());
 }
 
 // Tests that removing non-password form triggers
@@ -935,13 +1111,12 @@ TEST_P(FormMutationTest, RemovedAndAddedFormsRegistered) {
   // batched together.
   ExecuteJavaScript(replace_form_JS);
 
-  // Wait until the first message is received.
-  ASSERT_TRUE(WaitUntilConditionOrTimeout(kWaitForJSCompletionTimeout, ^bool() {
-    return observer_->number_of_events_received() == 1;
+  // Wait on all the messages in the batch.
+  ASSERT_TRUE(WaitUntilConditionOrTimeout(kWaitForJSCompletionTimeout, ^bool {
+    return observer_->form_removal_info() != nullptr &&
+           observer_->form_activity_info() != nullptr;
   }));
 
-  // The removed form message is always the first posted.
-  ASSERT_TRUE(observer_->form_removal_info());
   FormRemovalParams form_removal_params =
       observer_->form_removal_info()->form_removal_params;
   EXPECT_THAT(form_removal_params.frame_id, Not(IsEmpty()));
@@ -949,12 +1124,6 @@ TEST_P(FormMutationTest, RemovedAndAddedFormsRegistered) {
   EXPECT_THAT(form_removal_params.removed_forms,
               ElementsAre(FormRendererId(1)));
 
-  // Wait until the next message is received.
-  EXPECT_TRUE(WaitUntilConditionOrTimeout(kWaitForJSCompletionTimeout, ^bool() {
-    return observer_->number_of_events_received() == 2;
-  }));
-
-  ASSERT_TRUE(observer_->form_activity_info());
   ValidateParamsAfterFormChangedEvent(
       observer_->form_activity_info()->form_activity);
 
@@ -1112,6 +1281,49 @@ TEST_P(FormMutationTest, AddForm) {
   ValidateParamsAfterFormChangedEvent(info->form_activity);
 }
 
+// Tests that adding a field to a registered form triggers `form_changed`, even
+// when an unregistered control is removed in the same batch.
+TEST_P(FormMutationTest, AddFieldToRegisteredForm) {
+  LoadHtmlForMutationTest(
+      @"<form id='form'><input><input id='hidden' type='hidden'></form>");
+
+  ExecuteJavaScript(@"document.getElementById('hidden').remove();"
+                    @"document.getElementById('form').appendChild("
+                    @"    document.createElement('input'));");
+
+  ExpectFormChangedEvent();
+}
+
+// Tests that moving a container holding a registered field into another form
+// triggers `form_changed`.
+TEST_P(FormMutationTest, MoveFieldIntoAnotherForm) {
+  LoadHtmlForMutationTest(@"<form id='form1'>"
+                           "<div id='row'><input></div>"
+                           "</form>"
+                           "<form id='form2'><input></form>");
+
+  ExecuteJavaScript(@"document.getElementById('form2').appendChild("
+                    @"    document.getElementById('row'));");
+
+  ExpectFormChangedEvent();
+}
+
+// Tests that adding a field to a container already cached as empty earlier
+// in the same debounce window still triggers `form_changed`.
+TEST_P(FormMutationTest, AddFieldToPreviouslyEmptyContainer) {
+  LoadHtmlForMutationTest(@"<form><input></form><div id='row'></div>");
+
+  ExecuteJavaScript(@"(async () => {"
+                    @"  const row = document.getElementById('row');"
+                    @"  row.appendChild(document.createElement('span'));"
+                    // Yields a microtask so the observer caches `row` as empty.
+                    @"  await null;"
+                    @"  row.appendChild(document.createElement('input'));"
+                    @"})();");
+
+  ExpectFormChangedEvent();
+}
+
 // Tests that mutations happening in separate event loop tasks before the
 // scheduling delay elapses are throttled and recorded as dropped.
 TEST_P(FormMutationTest, OptimizedFormMutations_ThrottledAcrossTicks) {
@@ -1153,7 +1365,33 @@ TEST_P(FormMutationTest, OptimizedFormMutations_ThrottledAcrossTicks) {
                                        /*expected_bucket_count=*/1);
 }
 
-INSTANTIATE_FEATURE_OVERRIDE_TEST_SUITE(FormMutationTest);
+INSTANTIATE_TEST_SUITE_P(
+    /* No InstantiationName */,
+    FormMutationTest,
+    ::testing::Values(
+        FormMutationTestParams{
+            .name = "Standard",
+            .optimize_form_search = false,
+            .optimize_track_form_mutations = false,
+        },
+        FormMutationTestParams{
+            .name = "FormSearch",
+            .optimize_form_search = true,
+            .optimize_track_form_mutations = false,
+        },
+        FormMutationTestParams{
+            .name = "TrackFormMutations",
+            .optimize_form_search = false,
+            .optimize_track_form_mutations = true,
+        },
+        FormMutationTestParams{
+            .name = "FormSearchAndTrackFormMutations",
+            .optimize_form_search = true,
+            .optimize_track_form_mutations = true,
+        }),
+    [](const ::testing::TestParamInfo<FormMutationTestParams>& info) {
+      return std::string(info.param.name);
+    });
 
 class FormContentEditableTest : public base::test::WithFeatureOverride,
                                 public FormActivityTabHelperTest {
@@ -1333,6 +1571,38 @@ INSTANTIATE_TEST_SUITE_P(
     /* No InstantiationName */,
     FormMutationFormControlElements,
     ::testing::Values("form", "input", "select", "option", "textarea"));
+
+// Tests that, when `kAutofillOptimizationFormSearchIos` is enabled, a formless
+// field without an `id` is identified by its renderer ID rather than its DOM
+// index, so its identifier remains accurate when the DOM mutates between two
+// focus events in the same task.
+TEST_F(FormActivityTabHelperTest, FormlessFieldIdentifierIsRendererIdBased) {
+  base::test::ScopedFeatureList feature_list(
+      features::kAutofillOptimizationFormSearchIos);
+  LoadHtml(@"<input><input>");
+  ASSERT_TRUE(WaitForMainFrame());
+
+  // Focus `a`, prepend a new `<input>` to shift DOM indices, and move focus to
+  // `b` within the same task. Because `sendMessageOnNextLoop` only keeps the
+  // last event in the same task, only the focus event for `b` is sent to the
+  // browser.
+  ExecuteJavaScript(@"const [a, b] = document.querySelectorAll('input');"
+                    @"a.focus();"
+                    @"a.dispatchEvent(new Event('focus', {bubbles: true}));"
+                    @"document.body.prepend(document.createElement('input'));"
+                    @"b.focus();"
+                    @"b.dispatchEvent(new Event('focus', {bubbles: true}));");
+
+  TestFormActivityObserver* block_observer = observer_.get();
+  ASSERT_TRUE(WaitUntilConditionOrTimeout(kWaitForJSCompletionTimeout, ^{
+    return block_observer->form_activity_info() != nullptr;
+  }));
+  const FormActivityParams& params =
+      observer_->form_activity_info()->form_activity;
+  EXPECT_EQ(FormActivityParams::ActivityType::kFocus, params.type);
+  EXPECT_EQ(FieldRendererId(2), params.field_renderer_id);
+  EXPECT_EQ("gChrome~field~rid~2", params.field_identifier);
+}
 
 // Test fixture for testing programmatic form submissions with/without Autofill
 // in the isolated world enabled.

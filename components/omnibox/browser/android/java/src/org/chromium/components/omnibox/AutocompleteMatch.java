@@ -4,6 +4,7 @@
 
 package org.chromium.components.omnibox;
 
+import android.graphics.Bitmap;
 import android.text.TextUtils;
 
 import androidx.annotation.VisibleForTesting;
@@ -20,10 +21,10 @@ import org.jni_zero.NativeMethods;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.omnibox.MatchClassificationStyle;
-import org.chromium.components.omnibox.AutocompleteProto.AutocompleteMatchProto;
-import org.chromium.components.omnibox.AutocompleteProto.MatchClassificationProto;
 import org.chromium.components.omnibox.GroupsProto.GroupId;
 import org.chromium.components.omnibox.SuggestTemplateInfoProto.SuggestTemplateInfo;
+import org.chromium.components.omnibox.SuggestTemplateInfoProtoIntDef.ActionIconType;
+import org.chromium.components.omnibox.SuggestTemplateInfoProtoIntDef.BadgeType;
 import org.chromium.components.omnibox.TypesProto.SuggestSubtype;
 import org.chromium.components.omnibox.action.OmniboxAction;
 import org.chromium.components.omnibox.action.OmniboxActionId;
@@ -107,6 +108,8 @@ public class AutocompleteMatch {
     private @Nullable SuggestTemplateInfo mSuggestTemplate;
     private final @DocumentType int mDocumentType;
     private final boolean mIsExtensionMatch;
+    private final String mVectorIconName;
+    private final String mBookmarkVectorIconName;
 
     public AutocompleteMatch(
             int nativeType,
@@ -141,7 +144,9 @@ public class AutocompleteMatch {
             @Nullable String associatedKeyword,
             byte @Nullable [] serializedSuggestTemplate,
             @DocumentType int documentType,
-            boolean isExtensionMatch) {
+            boolean isExtensionMatch,
+            String vectorIconName,
+            String bookmarkVectorIconName) {
         if (subtypes == null) {
             subtypes = Collections.emptySet();
         }
@@ -196,6 +201,8 @@ public class AutocompleteMatch {
 
         mDocumentType = documentType;
         mIsExtensionMatch = isExtensionMatch;
+        mVectorIconName = vectorIconName;
+        mBookmarkVectorIconName = bookmarkVectorIconName;
         updatePostContentType(postContentType);
     }
 
@@ -244,7 +251,9 @@ public class AutocompleteMatch {
             @JniType("std::u16string") String associatedKeyword,
             byte[] serializedSuggestTemplate,
             @JniType("AutocompleteMatch::DocumentType") @DocumentType int documentType,
-            boolean isExtensionMatch) {
+            boolean isExtensionMatch,
+            @JniType("std::string") String vectorIconName,
+            @JniType("std::string") String bookmarkVectorIconName) {
         assert contentClassificationOffsets.length == contentClassificationStyles.length;
         List<MatchClassification> contentClassifications = new ArrayList<>();
         for (int i = 0; i < contentClassificationOffsets.length; i++) {
@@ -292,7 +301,9 @@ public class AutocompleteMatch {
                         TextUtils.isEmpty(associatedKeyword) ? null : associatedKeyword,
                         serializedSuggestTemplate,
                         documentType,
-                        isExtensionMatch);
+                        isExtensionMatch,
+                        vectorIconName,
+                        bookmarkVectorIconName);
         match.updateNativeObjectRef(nativeObject);
         match.setDescription(
                 description, descriptionClassificationOffsets, descriptionClassificationStyles);
@@ -517,6 +528,20 @@ public class AutocompleteMatch {
         return isSearchSuggestion();
     }
 
+    /** Returns the right-hand action icon type for this suggestion. */
+    public @ActionIconType int getActionIconType() {
+        return mSuggestTemplate != null
+                ? mSuggestTemplate.getActionIcon().getNumber()
+                : ActionIconType.ACTION_ICON_TYPE_UNSPECIFIED;
+    }
+
+    /** Returns the type of the badge drawn on the icon of this suggestion. */
+    public @BadgeType int getTypeIconBadgeType() {
+        return mSuggestTemplate != null
+                ? mSuggestTemplate.getTypeIconBadge().getBadgeType().getNumber()
+                : BadgeType.BADGE_TYPE_UNSPECIFIED;
+    }
+
     /**
      * @return The image data for the image clipbaord suggestion. This data has already been
      *     validated in C++ and is safe to use in the browser process.
@@ -638,107 +663,28 @@ public class AutocompleteMatch {
         AutocompleteMatchJni.get().updateWithClipboardContent(mNativeMatch, callback);
     }
 
-    /** Serialize suggestion to a protocol buffer message. */
-    public AutocompleteMatchProto serialize() {
-        var builder = AutocompleteMatchProto.newBuilder();
-        builder.setType(mType)
-                .setDisplayText(mDisplayText)
-                .setFillIntoEdit(mFillIntoEdit)
-                .setUrl(mUrl.getSpec())
-                .setTransition(mTransition)
-                .setGroupId(mGroupId)
-                .setIsSearchType(mIsSearchType)
-                .setAllowedToBeDefaultMatch(mAllowedToBeDefaultMatch)
-                .setIconType(mIconType)
-                .setStarterPackId(mStarterPackId);
-
-        if (!TextUtils.isEmpty(mFillIntoEdit)) {
-            builder.setFillIntoEdit(mFillIntoEdit);
-        }
-        if (!TextUtils.isEmpty(mDescription)) {
-            builder.setDescription(mDescription);
-        }
-        if (!TextUtils.isEmpty(mInlineAutocompletion)) {
-            builder.setInlineAutocompletion(mInlineAutocompletion);
-        }
-        if (!TextUtils.isEmpty(mAdditionalText)) {
-            builder.setAdditionalText(mAdditionalText);
-        }
-        if (mImageUrl.isValid()) {
-            builder.setImageUrl(mImageUrl.getSpec());
-        }
-
-        for (int subtype : mSubtypes) {
-            builder.addSubtype(subtype);
-        }
-        for (var displayTextClassification : mDisplayTextClassifications) {
-            builder.addDisplayTextClassification(
-                    MatchClassificationProto.newBuilder()
-                            .setOffset(displayTextClassification.offset)
-                            .setStyle(displayTextClassification.style));
-        }
-        for (var descriptionClassification : mDescriptionClassifications) {
-            builder.addDescriptionClassification(
-                    MatchClassificationProto.newBuilder()
-                            .setOffset(descriptionClassification.offset)
-                            .setStyle(descriptionClassification.style));
-        }
-        return builder.build();
+    /**
+     * Returns the name of the native vector icon associated with this match, suitable as a cache
+     * key, or an empty string if no vector icon is available.
+     *
+     * @param isBookmark Whether the match destination is bookmarked.
+     */
+    public String getVectorIconName(boolean isBookmark) {
+        return isBookmark ? mBookmarkVectorIconName : mVectorIconName;
     }
 
-    /** Deserialize suggestion from a protocol buffer message. */
-    public static AutocompleteMatch deserialize(AutocompleteMatchProto input) {
-        List<MatchClassification> displayTextClassifications = new ArrayList<>();
-        List<MatchClassification> descriptionClassifications = new ArrayList<>();
-
-        for (var displayTextClassification : input.getDisplayTextClassificationList()) {
-            displayTextClassifications.add(
-                    new MatchClassification(
-                            displayTextClassification.getOffset(),
-                            displayTextClassification.getStyle()));
-        }
-
-        for (var descriptionClassification : input.getDescriptionClassificationList()) {
-            descriptionClassifications.add(
-                    new MatchClassification(
-                            descriptionClassification.getOffset(),
-                            descriptionClassification.getStyle()));
-        }
-
-        return new AutocompleteMatch(
-                input.getType(),
-                new ArraySet<>(input.getSubtypeList()),
-                input.getIsSearchType(),
-                OmniboxSuggestionKind.NAVIGATION,
-                input.getIconType(),
-                input.getTransition(),
-                input.getDisplayText(),
-                displayTextClassifications,
-                input.getDescription(),
-                descriptionClassifications,
-                input.getFillIntoEdit(),
-                new GURL(input.getUrl()),
-                new GURL(input.getImageUrl()),
-                /* imageDominantColor= */ null,
-                /* isDeletable= */ false,
-                input.getStarterPackId(),
-                /* postContentType= */ null,
-                /* postData= */ null,
-                input.getGroupId(),
-                /* swapContentsAndDescription= */ false,
-                /* clipboardImageData= */ null,
-                /* hasTabMatch= */ false,
-                /* androidTabId= */ 0,
-                /* actions= */ null,
-                /* takeoverAction= */ null,
-                input.getAllowedToBeDefaultMatch(),
-                input.getInlineAutocompletion(),
-                input.getAdditionalText(),
-                /* tabGroupUuid= */ null,
-                /* associatedKeyword= */ null,
-                /* serializedSuggestTemplate= */ null,
-                DocumentType.NONE,
-                /* isExtensionMatch= */ false);
+    /**
+     * Returns the native vector icon associated with this match, rasterized to a square bitmap, or
+     * {@code null} when the native counterpart is gone or no vector icon is available.
+     *
+     * @param isBookmark Whether the match destination is bookmarked.
+     * @param sizeDip Edge length of the requested icon, in device independent pixels.
+     * @param scale Display density the icon should be rasterized at.
+     */
+    public @Nullable Bitmap getVectorIconBitmap(boolean isBookmark, int sizeDip, float scale) {
+        if (mNativeMatch == 0) return null;
+        return AutocompleteMatchJni.get()
+                .getVectorIconBitmap(mNativeMatch, isBookmark, sizeDip, scale);
     }
 
     @Override
@@ -770,7 +716,12 @@ public class AutocompleteMatch {
     }
 
     @NativeMethods
-    interface Natives {
+    @VisibleForTesting
+    public interface Natives {
         void updateWithClipboardContent(long nativeAutocompleteMatch, Runnable callback);
+
+        @JniType("SkBitmap")
+        @Nullable Bitmap getVectorIconBitmap(
+                long nativeAutocompleteMatch, boolean isBookmark, int sizeDip, float scale);
     }
 }

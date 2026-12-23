@@ -24,6 +24,9 @@ UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kAndroidHDR);
 UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(
     kAndroidPreserveStatusBarInsetsWhenUnfocused);
 
+// Enables the unified C++ keyboard shortcut / accelerator pipeline on Android.
+UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kAndroidUnifiedKeyboardShortcuts);
+
 // Feature controlling how to compute work area on Android.
 // TODO(crbug.com/372385871): Cleanup flag after investigating nothing is broken
 // after changing the default behavior for
@@ -54,6 +57,13 @@ UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kCachedGestureNavMetrics);
 // access a URI before returning the result.
 UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kCheckIntentCallerPermission);
 
+// Kill switch for checking whether ACCESS_LOCAL_NETWORK is compat-revoked via
+// AppOpsManager on Android 17+ when targeting SDK < 37 (crbug.com/579403238).
+// TODO(https://crbug.com/583513077): Remove once targetSdkVersion 37 reaches
+// Stable.
+UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(
+    kCheckLocalNetworkPermissionRevokedCompat);
+
 // Controls defense against Confused Deputy clipboard URI exfiltration.
 UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kClipboardConfusedDeputyDefenseText);
 UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kClipboardConfusedDeputyDefenseImages);
@@ -68,6 +78,10 @@ UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kConnectedDisplayDensityDebugLogs);
 
 // Whether photo picker should be disabled for video capture.
 UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kDisablePhotoPickerForVideoCapture);
+
+// Ignores content URIs from external apps in drops unless the drop granted
+// URI permissions, so the browser does not read them using its own permissions.
+UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kDragDropRequiresUriPermissions);
 
 // Whether to read ClipDescription.hasContentUri().
 UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kHasContentUri);
@@ -120,10 +134,6 @@ UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kCheckHitEligibility);
 // Enables touchpad overscroll for history navigation.
 UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(
     kAndroidTouchpadOverscrollHistoryNavigation);
-
-// Avoids allocating unique ColorProviders per Activity context in Android
-// embedders that do not supply a ColorProviderBridge.
-UI_ANDROID_EXPORT BASE_DECLARE_FEATURE(kAvoidPerContextColorProviders);
 
 }  // namespace ui
 

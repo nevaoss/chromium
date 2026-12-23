@@ -8,7 +8,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#include <map>
 #include <memory>
 #include <optional>
 #include <set>
@@ -198,14 +197,6 @@ class VIZ_SERVICE_EXPORT Surface final : public FrameSinkObserver {
   // exists, otherwise the request will be ignored.
   void RequestCopyOfOutput(
       std::unique_ptr<PendingCopyOutputRequest> pending_copy_output_request);
-
-  using CopyRequestsMap =
-      std::multimap<CompositorRenderPassId, std::unique_ptr<CopyOutputRequest>>;
-
-  // Adds each CopyOutputRequest in the current frame to copy_requests. The
-  // caller takes ownership of them. |copy_requests| is keyed by RenderPass
-  // ids.
-  void TakeCopyOutputRequests(CopyRequestsMap* copy_requests);
 
   // Takes CopyOutputRequests made at the client level and adds them to this
   // Surface.
@@ -450,8 +441,7 @@ class VIZ_SERVICE_EXPORT Surface final : public FrameSinkObserver {
       gfx::ContentColorUsage::kSRGB;
 
   // Allocation groups that this surface references by its active frame.
-  base::flat_set<raw_ptr<SurfaceAllocationGroup, CtnExperimental>>
-      referenced_allocation_groups_;
+  base::flat_set<raw_ptr<SurfaceAllocationGroup>> referenced_allocation_groups_;
 
   // The set of the SurfaceIds that are blocking the pending frame from being
   // activated.
@@ -470,8 +460,7 @@ class VIZ_SERVICE_EXPORT Surface final : public FrameSinkObserver {
   // |activation_dependencies_|. When an activation dependency is
   // resolved, the corresponding SurfaceAllocationGroup will call back into this
   // surface to let us know.
-  base::flat_set<raw_ptr<SurfaceAllocationGroup, CtnExperimental>>
-      blocking_allocation_groups_;
+  base::flat_set<raw_ptr<SurfaceAllocationGroup>> blocking_allocation_groups_;
 
   bool is_fallback_ = false;
 

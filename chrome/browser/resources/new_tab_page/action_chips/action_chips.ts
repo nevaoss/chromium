@@ -7,9 +7,12 @@ import 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
 import 'chrome://resources/cr_elements/cr_action_menu/cr_action_menu.js';
 import './icons.html.js';
 
+import {getLoadTimeBoolean} from 'chrome://resources/cr_components/composebox/common.js';
 import type {TabUpload} from 'chrome://resources/cr_components/composebox/common.js';
 import {ToolMode} from 'chrome://resources/cr_components/composebox/composebox_query.mojom-webui.js';
 import type {CrActionMenuElement} from 'chrome://resources/cr_elements/cr_action_menu/cr_action_menu.js';
+import {I18nMixinLit} from 'chrome://resources/cr_elements/i18n_mixin_lit.js';
+import {assertNotReachedCase} from 'chrome://resources/js/assert.js';
 import {getFaviconUrl} from 'chrome://resources/js/icon.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
@@ -27,6 +30,15 @@ import {WindowProxy} from '../window_proxy.js';
 
 import {getCss} from './action_chips.css.js';
 import {getHtml} from './action_chips.html.js';
+
+// Whether NTP request timing metrics have been recorded for this NTP load. Kept
+// at module level so that they are recorded at most once per NTP load, even if
+// the element is re-created.
+let requestTimingRecorded: boolean = false;
+
+export function resetRequestTimingRecordedForTesting() {
+  requestTimingRecorded = false;
+}
 
 export interface ActionChipClickDetail {
   suggestion: string;
@@ -54,10 +66,12 @@ export interface ActionChipsElement {
   };
 }
 
+const ActionChipsElementBase = I18nMixinLit(CrLitElement);
+
 /**
  * The element for displaying Action Chips.
  */
-export class ActionChipsElement extends CrLitElement {
+export class ActionChipsElement extends ActionChipsElementBase {
   static get is() {
     return 'ntp-action-chips';
   }
@@ -82,10 +96,20 @@ export class ActionChipsElement extends CrLitElement {
         type: Boolean,
         reflect: true,
       },
+      isAndroid_: {
+        type: Boolean,
+        reflect: true,
+        attribute: 'is-android',
+      },
       smallChipsEnabled_: {
         type: Boolean,
         reflect: true,
         attribute: 'small-chips-enabled',
+      },
+      uncappedWidthEnabled_: {
+        type: Boolean,
+        reflect: true,
+        attribute: 'uncapped-width-enabled',
       },
     };
   }
@@ -97,8 +121,12 @@ export class ActionChipsElement extends CrLitElement {
       loadTimeData.getBoolean('ntpNextShowDismissalUIEnabled');
   protected accessor disablementContextMenuEnabled_: boolean =
       loadTimeData.getBoolean('ntpNextDisablementContextMenuEnabled');
+  protected accessor isAndroid_: boolean =
+      getLoadTimeBoolean('isAndroid', false);
   protected accessor smallChipsEnabled_: boolean =
       loadTimeData.getBoolean('ntpSmallActionChipsEnabled');
+  protected accessor uncappedWidthEnabled_: boolean =
+      loadTimeData.getBoolean('ntpSmallActionChipsUncappedWidthEnabled');
   private webuiRoundedIconsEnabled_: boolean =
       loadTimeData.getBoolean('webuiRoundedIconsEnabled');
 
@@ -141,8 +169,16 @@ export class ActionChipsElement extends CrLitElement {
         return 'ntp-action-chips:bolt';
       case IconType.kImageCreate:
         return 'ntp-action-chips:image-create';
-      default:
+      case IconType.kIconTypeUnspecified:
+      case IconType.kHistory:
+      case IconType.kSearchLoop:
+      case IconType.kTrending:
+      case IconType.kFavicon:
+      case IconType.kNotesSpark:
+      case IconType.kPromptSuggestion:
         return '';
+      default:
+        assertNotReachedCase(chip.suggestTemplateInfo.typeIcon);
     }
   }
 
@@ -176,8 +212,15 @@ export class ActionChipsElement extends CrLitElement {
         return 'icon-type-bolt';
       case IconType.kImageCreate:
         return 'icon-type-image-create';
-      default:
+      case IconType.kIconTypeUnspecified:
+      case IconType.kHistory:
+      case IconType.kSearchLoop:
+      case IconType.kTrending:
+      case IconType.kNotesSpark:
+      case IconType.kPromptSuggestion:
         return '';
+      default:
+        assertNotReachedCase(chip.suggestTemplateInfo.typeIcon);
     }
   }
 
@@ -204,6 +247,38 @@ export class ActionChipsElement extends CrLitElement {
     this.fire(
         kActionChipsRetrievalStateChangedEvent,
         {state: ActionChipsRetrievalState.REQUESTED});
+    this.maybeRecordRequestTiming_();
+  }
+
+  // Records when action chips were first requested on this NTP load relative to
+  // when the NTP zero-prefix suggest prefetch was triggered (on load event
+  // end).
+  private async maybeRecordRequestTiming_() {
+    if (requestTimingRecorded) {
+      return;
+    }
+    requestTimingRecorded = true;
+    const windowProxy = WindowProxy.getInstance();
+    const chipsRetrievalStart = windowProxy.now();
+    const loadEventEnd = await windowProxy.waitForLoadEventEnd();
+    if (!loadEventEnd) {
+      return;
+    }
+    const startupSuffix = loadTimeData.valueExists('ntpLoadDuringStartup') &&
+            loadTimeData.getBoolean('ntpLoadDuringStartup') ?
+        '.Startup' :
+        '.NonStartup';
+    recordDuration(
+        `NewTabPage.RequestTiming.ActionChipsRetrievalStart${startupSuffix}`,
+        chipsRetrievalStart);
+    recordDuration(
+        `NewTabPage.RequestTiming.ZeroSuggestPrefetchTrigger${startupSuffix}`,
+        loadEventEnd);
+    const gap = chipsRetrievalStart - loadEventEnd;
+    recordDuration(
+        `NewTabPage.RequestTiming.ZeroSuggestPrefetchTrigger${
+            gap < 0 ? 'Lag' : 'Lead'}${startupSuffix}`,
+        Math.abs(gap));
   }
 
   override disconnectedCallback() {
@@ -290,7 +365,7 @@ export class ActionChipsElement extends CrLitElement {
 
   // Returns a chrome://favicon2 URL, or, if the element is hosted in an
   // extension page, the extension's /_favicon/ URL.
-  protected getFaviconUrl_(url: string): string {
+  private getFaviconUrl_(url: string): string {
     const faviconUrl =
         new URL(getFaviconUrl(url, {size: 24, scaleFactor: '1x'}));
     faviconUrl.searchParams.set('showFallbackMonogram', '');
@@ -332,16 +407,6 @@ export class ActionChipsElement extends CrLitElement {
       fuseboxAction: chip.suggestTemplateInfo.fuseboxAction ?? undefined,
     });
   }
-
-  protected recentTabChipTitle_(chip: ActionChip) {
-    if (!chip.tab) {
-      return '';
-    }
-    const url = new URL(chip.tab.url);
-    const domain = url.hostname.replace(/^www\./, '');
-    return `${chip.suggestTemplateInfo.secondaryText?.text ?? ''} - ${domain}`;
-  }
-
 
   protected getChipSubtitle_(chip: ActionChip): string {
     return chip.suggestTemplateInfo.secondaryText?.text ?? '';

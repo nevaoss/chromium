@@ -31,8 +31,7 @@
 
 #include "third_party/blink/renderer/core/html/forms/text_field_input_type.h"
 
-#include "base/feature_list.h"
-#include "third_party/blink/public/common/features.h"
+#include "third_party/blink/renderer/bindings/core/v8/v8_focus_options.h"
 #include "third_party/blink/renderer/core/accessibility/scoped_blink_ax_event_intent.h"
 #include "third_party/blink/renderer/core/css_value_keywords.h"
 #include "third_party/blink/renderer/core/dom/events/event_dispatch_forbidden_scope.h"
@@ -269,11 +268,7 @@ void TextFieldInputType::HandleKeydownEvent(KeyboardEvent& event) {
     return;
   }
   if (ChromeClient* chrome_client = GetChromeClient()) {
-    if (chrome_client->HandleKeyboardEventOnEditableElement(GetElement(),
-                                                            event)) {
-      event.SetDefaultHandled();
-      return;
-    }
+    chrome_client->HandleKeyboardEventOnTextField(GetElement(), event);
   }
 }
 
@@ -577,8 +572,16 @@ void TextFieldInputType::ListAttributeTargetChanged() {
       rp_container->AppendChild(data_list);
       data_list->InitializeInShadowTree();
       Element& input = GetElement();
-      if (input.GetDocument().FocusedElement() == input)
-        input.UpdateSelectionOnFocus(SelectionBehaviorOnFocus::kRestore);
+      if (input.GetDocument().FocusedElement() == input) {
+        // This can be called synchronously from DOM mutation notifications
+        // (e.g. id changes during insertion/removal of the list target), so
+        // it must not scroll, which would force a synchronous style and
+        // layout update while the DOM is in an intermediate state.
+        FocusOptions* focus_options = FocusOptions::Create();
+        focus_options->setPreventScroll(true);
+        input.UpdateSelectionOnFocus(SelectionBehaviorOnFocus::kRestore,
+                                     focus_options);
+      }
     }
   } else {
     picker->remove(ASSERT_NO_EXCEPTION);
@@ -592,14 +595,10 @@ void TextFieldInputType::ValueAttributeChanged() {
 void TextFieldInputType::DisabledOrReadonlyAttributeChanged(
     DisabledChangedReason reason) {
   if (SpinButtonElement* spin_button = GetSpinButtonElement()) {
-    bool avoid_dispatch =
-        RuntimeEnabledFeatures::
-            DisableFormControlChangeEventDuringMutationEnabled() &&
-        (GetElement().GetDocument().StatePreservingAtomicMoveInProgress() ||
-         reason == DisabledChangedReason::kFieldsetChildrenChanged);
     SpinButtonElement::EventDispatch dispatch =
-        avoid_dispatch ? SpinButtonElement::kEventDispatchDisallowed
-                       : SpinButtonElement::kEventDispatchAllowed;
+        ShouldSuppressChangeEventForDisabledStateChange(reason)
+            ? SpinButtonElement::kEventDispatchDisallowed
+            : SpinButtonElement::kEventDispatchAllowed;
     spin_button->ReleaseCapture(dispatch);
   }
   UpdateWheelEventRegistration(/*is_detaching=*/false);

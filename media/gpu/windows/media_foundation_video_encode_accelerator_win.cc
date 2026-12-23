@@ -16,6 +16,7 @@
 #include <algorithm>
 #include <iterator>
 #include <memory>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -1488,7 +1489,7 @@ bool MediaFoundationVideoEncodeAccelerator::ActivateAsyncEncoder(
       activate_->GetAllocatedString(MFT_FRIENDLY_NAME_Attribute, &friendly_name,
                                     &name_length);
       std::string friendly_name_str;
-      if (base::WideToUTF8(friendly_name.get(), name_length,
+      if (base::WideToUTF8(std::wstring_view(friendly_name.get(), name_length),
                            &friendly_name_str)) {
         hardware_encoder_name_ = std::move(friendly_name_str);
       } else {
@@ -2392,7 +2393,7 @@ HRESULT MediaFoundationVideoEncodeAccelerator::CopyInputSampleBufferFromGpu(
   MediaBufferScopedPointer scoped_buffer(input_buffer.Get());
   bool copy_succeeded =
       gpu::CopyD3D11TexToMem(sample_texture.Get(), scoped_buffer.as_span(),
-                             d3d_device.Get(), &staging_texture_);
+                             d3d_device.Get(), staging_texture_);
   if (!copy_succeeded) {
     LOG(ERROR) << "Failed to copy sample to memory.";
     return E_FAIL;

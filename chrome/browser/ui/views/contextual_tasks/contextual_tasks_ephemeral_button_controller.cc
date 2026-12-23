@@ -38,14 +38,12 @@
 #include "chrome/browser/ui/tabs/public/tab_features.h"
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"
 #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
-#include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_ephemeral_button_menu_model.h"
 #include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_ephemeral_button_utils.h"
 #include "chrome/browser/ui/views/contextual_tasks/contextual_tasks_pinned_action_toolbar_button.h"
 #include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
 #include "chrome/browser/ui/views/toolbar/pinned_action_toolbar_button.h"
 #include "chrome/browser/ui/views/toolbar/pinned_toolbar_actions.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_view.h"
-#include "chrome/common/pref_names.h"
 #include "chrome/common/webui_url_constants.h"
 #include "chrome/grit/branded_strings.h"
 #include "components/contextual_tasks/public/contextual_task.h"
@@ -53,7 +51,6 @@
 #include "components/contextual_tasks/public/features.h"
 #include "components/feature_engagement/public/feature_constants.h"
 #include "components/omnibox/browser/aim_eligibility_service.h"
-#include "components/prefs/pref_service.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
 #include "components/strings/grit/components_strings.h"
@@ -80,6 +77,8 @@ bool IsContextualTasksPage(const GURL& url) {
 }  // namespace
 
 DEFINE_USER_DATA(ContextualTasksEphemeralButtonController);
+DEFINE_CLASS_ELEMENT_IDENTIFIER_VALUE(ContextualTasksEphemeralButtonController,
+                                      kRemoveForTaskMenuItem);
 
 ContextualTasksEphemeralButtonController::
     ContextualTasksEphemeralButtonController(
@@ -91,16 +90,21 @@ ContextualTasksEphemeralButtonController::
   Profile* const profile = browser_window_interface_->GetProfile();
   contextual_tasks::ContextualTasksService* const contextual_tasks_service =
       contextual_tasks::ContextualTasksServiceFactory::GetForProfile(profile);
-  contextual_task_observation_.Observe(contextual_tasks_service);
+  if (contextual_tasks_service) {
+    contextual_task_observation_.Observe(contextual_tasks_service);
+  }
   tab_change_subscription_ =
       browser_window_interface_->RegisterActiveTabDidChange(base::BindRepeating(
           &ContextualTasksEphemeralButtonController::OnActiveTabChange,
           base::Unretained(this)));
 
-  contextual_task_entry_observation_.Observe(
-      SidePanelRegistry::From(browser_window_interface_)
-          ->GetEntryForKey(
-              SidePanelEntryKey(SidePanelEntryId::kContextualTasks)));
+  if (auto* const registry =
+          SidePanelRegistry::From(browser_window_interface_)) {
+    if (auto* const entry = registry->GetEntryForKey(
+            SidePanelEntryKey(SidePanelEntryId::kContextualTasks))) {
+      contextual_task_entry_observation_.Observe(entry);
+    }
+  }
 
   aim_eligibility_service_ =
       AimEligibilityServiceFactory::GetForProfile(profile);
@@ -125,17 +129,6 @@ ContextualTasksEphemeralButtonController::
                                   base::Unretained(this)));
     }
   }
-  pref_change_registrar_.Init(profile->GetPrefs());
-  pref_change_registrar_.Add(
-      prefs::kSidePanelHorizontalAlignment,
-      base::BindRepeating(&ContextualTasksEphemeralButtonController::
-                              OnSidePanelAlignmentChanged,
-                          base::Unretained(this)));
-  pref_change_registrar_.Add(
-      prefs::kSidePanelAlignmentOverrides,
-      base::BindRepeating(&ContextualTasksEphemeralButtonController::
-                              OnSidePanelAlignmentChanged,
-                          base::Unretained(this)));
   if (BrowserActions* const browser_actions =
           BrowserActions::From(browser_window_interface_);
       browser_actions && browser_actions->root_action_item()) {
@@ -179,10 +172,8 @@ ContextualTasksEphemeralButtonController::
                         ? vector_icons::kCloseIcon
                         : vector_icons::kCloseOldIcon,
                     ui::kColorIcon, ui::SimpleMenuModel::kDefaultIconSize))
-                .SetProperty(
-                    views::kElementIdentifierKey,
-                    ContextualTasksEphemeralButtonMenuModel::
-                        kRemoveForTaskMenuItem)
+                .SetProperty(views::kElementIdentifierKey,
+                             kRemoveForTaskMenuItem)
                 .SetVisible(false)
                 .SetEnabled(false)
                 .Build());
@@ -252,11 +243,9 @@ void ContextualTasksEphemeralButtonController::OnWillBeDestroyed() {
     UpdateEphemeralStateInToolbar(false);
     was_ephemeral_button_visible_ = false;
   }
-  should_update_visibility_callbacks_.Notify(false);
   ephemeral_button_auto_dismiss_timers_.clear();
   contextual_task_observation_.Reset();
   pinned_toolbar_observation_.Reset();
-  pref_change_registrar_.Reset();
   tab_discard_subscription_ = base::CallbackListSubscription();
   Observe(nullptr);
   UpdatePinnedButtonActiveIndicator();
@@ -340,6 +329,7 @@ void ContextualTasksEphemeralButtonController::OnEntryWillHide(
       MaybeNotifyVisibilityShouldChange();
     } else {
       UpdatePinnedButtonActiveIndicator();
+      UpdatePinButtonTooltip();
     }
     return;
   }
@@ -352,7 +342,7 @@ void ContextualTasksEphemeralButtonController::OnEntryWillHide(
 
   contextual_tasks::ContextualTasksService* service =
       GetContextualTasksService();
-  if (!HasPanelResults()) {
+  if (!HasPanelResultsOrUnsubmittedInput()) {
     for (SessionID tab_id : service->GetTabsAssociatedWithTask(*task_id)) {
       ClearTabEligibility(tab_id);
     }
@@ -399,23 +389,18 @@ void ContextualTasksEphemeralButtonController::OnEntryHidden(
 }
 
 void ContextualTasksEphemeralButtonController::OnActionsChanged() {
-  MaybeNotifyVisibilityShouldChange();
-}
-
-base::CallbackListSubscription
-ContextualTasksEphemeralButtonController::RegisterShouldUpdateButtonVisibility(
-    ShouldUpdateVisibilityCallbackList::CallbackType callback) {
-  return should_update_visibility_callbacks_.Add(std::move(callback));
-}
-
-base::CallbackListSubscription
-ContextualTasksEphemeralButtonController::RegisterShouldUpdateButtonPosition(
-    ShouldUpdateButtonPositionCallbackList::CallbackType callback) {
-  return should_update_position_callbacks_.Add(std::move(callback));
-}
-
-void ContextualTasksEphemeralButtonController::OnSidePanelAlignmentChanged() {
-  should_update_position_callbacks_.Notify();
+  // `MaybeNotifyVisibilityShouldChange()` only syncs the ephemeral state when
+  // the button is or was showing ephemerally. A button that was pinned while
+  // popped out keeps its ephemeral state (see
+  // `UpdateEphemeralStateInToolbar()`) and is no longer tracked as visible, so
+  // sync explicitly when the action is unpinned. Otherwise the stale state
+  // would keep the unpinned button in the toolbar.
+  if (contextual_tasks::IsContextualTasksEphemeralPinButtonRefactorEnabled() &&
+      browser_window_interface_ &&
+      !contextual_tasks::GetEffectivePinState(
+          browser_window_interface_->GetProfile())) {
+    UpdateEphemeralStateInToolbar(ShouldShowEphemeralButton());
+  }
   MaybeNotifyVisibilityShouldChange();
 }
 
@@ -435,8 +420,8 @@ bool ContextualTasksEphemeralButtonController::ShouldShowEphemeralButton() {
 
   const bool is_pinned = contextual_tasks::GetEffectivePinState(
       browser_window_interface_->GetProfile());
-  if (!base::FeatureList::IsEnabled(
-          contextual_tasks::kEphemeralPinningVisibleWhenPermanentlyPinned) &&
+  if (!contextual_tasks::
+          IsEphemeralPinningVisibleWhenPermanentlyPinnedEnabled() &&
       is_pinned) {
     return false;
   }
@@ -447,15 +432,6 @@ bool ContextualTasksEphemeralButtonController::ShouldShowEphemeralButton() {
   }
 
   if (!contextual_tasks::IsContextualTasksUIEnabled()) {
-    return false;
-  }
-
-  // The trailing edge is only used when the right-hand ephemeral button param
-  // is enabled.
-  if (!contextual_tasks::ShouldPlaceCircularButtonBeforeProfile(
-          browser_window_interface_) &&
-      contextual_tasks::IsEphemeralButtonTrailing(browser_window_interface_) &&
-      !contextual_tasks::GetEnableRightHandContextualTasksEphemeralButton()) {
     return false;
   }
 
@@ -785,11 +761,13 @@ bool ContextualTasksEphemeralButtonController::IsActiveTabAssociatedToTask() {
   return GetActiveTaskId().has_value();
 }
 
-bool ContextualTasksEphemeralButtonController::HasPanelResults() const {
+bool ContextualTasksEphemeralButtonController::
+    HasPanelResultsOrUnsubmittedInput() const {
   auto* const panel_controller =
       contextual_tasks::ContextualTasksPanelController::From(
           browser_window_interface_);
-  return panel_controller && panel_controller->HasResults();
+  return panel_controller && (panel_controller->HasResults() ||
+                              panel_controller->HasUnsubmittedInput());
 }
 
 void ContextualTasksEphemeralButtonController::OnActiveTabChange(
@@ -819,10 +797,9 @@ void ContextualTasksEphemeralButtonController::
       contextual_tasks::RecordEphemeralButtonShown(/*is_panel_open=*/true);
       if (was_active_panel_collapsed) {
         // The panel was reopened while the collapsed button's toast could be
-        // showing (e.g. from the Omnibox or a context menu). Match the legacy
-        // ContextualTasksButton, which aborts the toast whenever the panel
-        // opens; a click on the button itself already marks the promo as
-        // used before reaching here.
+        // showing (e.g. from the Omnibox or a context menu). Abort the toast
+        // whenever the panel opens; a click on the button itself already marks
+        // the promo as used before reaching here.
         if (auto* user_education = BrowserUserEducationInterface::From(
                 browser_window_interface_)) {
           user_education->AbortFeaturePromo(
@@ -835,8 +812,7 @@ void ContextualTasksEphemeralButtonController::
       contextual_tasks::RecordEphemeralButtonShown(/*is_panel_open=*/false);
       // The popped-out pinned action was just added to the toolbar and has
       // not been laid out yet. Request the toast once the current task has
-      // finished, mirroring the legacy button, which waited for its show
-      // animation; the request is dropped if the button changes state first.
+      // finished; the request is dropped if the button changes state first.
       base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE, base::BindOnce(&ContextualTasksEphemeralButtonController::
                                         MaybeShowEphemeralButtonPromo,
@@ -887,7 +863,6 @@ void ContextualTasksEphemeralButtonController::
       }
     }
   }
-  should_update_visibility_callbacks_.Notify(should_show);
   FlushOpenClickCounts(/*flush_all=*/false);
 }
 
@@ -992,9 +967,14 @@ void ContextualTasksEphemeralButtonController::
 }
 
 void ContextualTasksEphemeralButtonController::UpdatePinButtonTooltip() {
-  if (!contextual_tasks::
-          IsContextualTasksEphemeralPinButtonRefactorEnabled() ||
-      !browser_window_interface_) {
+  if (!browser_window_interface_) {
+    return;
+  }
+  const bool is_pinned = contextual_tasks::GetEffectivePinState(
+      browser_window_interface_->GetProfile());
+  if (!is_pinned &&
+      !contextual_tasks::
+          IsContextualTasksEphemeralPinButtonRefactorEnabled()) {
     return;
   }
   BrowserActions* const browser_actions =
@@ -1010,10 +990,14 @@ void ContextualTasksEphemeralButtonController::UpdatePinButtonTooltip() {
     return;
   }
 
-  const bool is_pinned = contextual_tasks::GetEffectivePinState(
-      browser_window_interface_->GetProfile());
   int tooltip_id = IDS_CONTEXTUAL_TASKS_CUSTOMIZE_CHROME_LABEL;
-  if (!is_pinned) {
+  if (is_pinned) {
+    if (IsPanelOpen()) {
+      tooltip_id = IDS_CONTEXTUAL_TASKS_EPHEMERAL_BUTTON_CLOSE_TOOL_TIP;
+    } else if (ShouldShowPinnedButtonActiveIndicator()) {
+      tooltip_id = IDS_CONTEXTUAL_TASKS_SIDE_PANEL_REOPEN_TOOL_TIP;
+    }
+  } else {
     tooltip_id = IsPanelOpen()
                      ? IDS_CONTEXTUAL_TASKS_EPHEMERAL_BUTTON_CLOSE_TOOL_TIP
                      : IDS_CONTEXTUAL_TASKS_SIDE_PANEL_REOPEN_TOOL_TIP;
@@ -1030,6 +1014,18 @@ void ContextualTasksEphemeralButtonController::UpdateEphemeralStateInToolbar(
           ToolbarButtonProvider::From(browser_window_interface_)) {
     if (auto* pinned_toolbar_actions =
             toolbar_button_provider->GetPinnedToolbarActions()) {
+      if (!show && browser_window_interface_->GetProfile() &&
+          contextual_tasks::GetEffectivePinState(
+              browser_window_interface_->GetProfile()) &&
+          !pinned_toolbar_actions->IsActionPinned(
+              kActionSidePanelShowContextualTasks)) {
+        // `OnActionsChanged()` runs before `PinnedToolbarActionsContainer`
+        // processes the pin change; clearing ephemeral state before the
+        // container promotes the popped-out button to `pinned_buttons_` would
+        // queue the popped-out button for removal instead of pinning it in
+        // place.
+        return;
+      }
       pinned_toolbar_actions->ShowActionEphemerallyInToolbar(
           kActionSidePanelShowContextualTasks, show);
     }

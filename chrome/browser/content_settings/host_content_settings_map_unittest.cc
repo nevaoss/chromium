@@ -3223,46 +3223,52 @@ TEST_F(HostContentSettingsMapTest, RecordDefaultSensorsSetting) {
   }
 }
 
-TEST_F(HostContentSettingsMapTest, DeleteStorageAccessRwsGrantsOnStartup) {
+TEST_F(HostContentSettingsMapTest, SensorsDefaultSettingIsAllow) {
   TestingProfile profile;
+  HostContentSettingsMap* map =
+      HostContentSettingsMapFactory::GetForProfile(&profile);
 
-  // Create map and inject grant.
-  scoped_refptr<HostContentSettingsMap> initial_map =
-      base::MakeRefCounted<HostContentSettingsMap>(
-          profile.GetPrefs(), /*is_off_the_record=*/false,
-          /*store_last_modified=*/false, /*restore_session=*/false,
-          /*should_record_metrics=*/false);
+  EXPECT_EQ(CONTENT_SETTING_ALLOW,
+            map->GetDefaultContentSetting(ContentSettingsType::SENSORS));
+}
 
-  GURL requesting_url("https://requester.com");
-  GURL embedding_url("https://embedder.com");
+TEST_F(HostContentSettingsMapTest, SensorsAskByDefault) {
+  {
+    base::test::ScopedFeatureList ask_by_default(
+        ::features::kSensorsAskByDefault);
+    // The initial default is computed when the registry is initialized.
+    content_settings::ContentSettingsRegistry::GetInstance()->ResetForTest();
 
-  content_settings::ContentSettingConstraints constraints;
-  constraints.set_decided_by_related_website_sets(true);
+    TestingProfile profile;
+    HostContentSettingsMap* map =
+        HostContentSettingsMapFactory::GetForProfile(&profile);
+    EXPECT_EQ(CONTENT_SETTING_ASK,
+              map->GetDefaultContentSetting(ContentSettingsType::SENSORS));
 
-  initial_map->SetContentSettingDefaultScope(
-      requesting_url, embedding_url, ContentSettingsType::STORAGE_ACCESS,
-      CONTENT_SETTING_ALLOW, constraints);
+    // An explicitly chosen default still takes precedence.
+    map->SetDefaultContentSetting(ContentSettingsType::SENSORS,
+                                  CONTENT_SETTING_ALLOW);
+    EXPECT_EQ(CONTENT_SETTING_ALLOW,
+              map->GetDefaultContentSetting(ContentSettingsType::SENSORS));
+  }
+  content_settings::ContentSettingsRegistry::GetInstance()->ResetForTest();
+}
 
-  // Verify it is there.
-  EXPECT_EQ(CONTENT_SETTING_ALLOW, initial_map->GetContentSetting(
-                                       requesting_url, embedding_url,
-                                       ContentSettingsType::STORAGE_ACCESS));
+TEST_F(HostContentSettingsMapTest,
+       SensorsAskByDefaultRequiresAllowAskBlockPermissionModel) {
+  {
+    base::test::ScopedFeatureList feature_list;
+    feature_list.InitWithFeatures(
+        /*enabled_features=*/{::features::kSensorsAskByDefault},
+        /*disabled_features=*/{
+            ::features::kSensorsAllowAskBlockPermissionModel});
+    content_settings::ContentSettingsRegistry::GetInstance()->ResetForTest();
 
-  // Shutdown initial_map to make sure it is not used anymore.
-  initial_map->ShutdownOnUIThread();
-  initial_map.reset();
-
-  // Create a new map with the same prefs.
-  scoped_refptr<HostContentSettingsMap> map_on_startup =
-      base::MakeRefCounted<HostContentSettingsMap>(
-          profile.GetPrefs(), /*is_off_the_record=*/false,
-          /*store_last_modified=*/false, /*restore_session=*/false,
-          /*should_record_metrics=*/false);
-
-  // Verify the grant is gone (deleted on startup).
-  EXPECT_EQ(CONTENT_SETTING_ASK, map_on_startup->GetContentSetting(
-                                     requesting_url, embedding_url,
-                                     ContentSettingsType::STORAGE_ACCESS));
-
-  map_on_startup->ShutdownOnUIThread();
+    TestingProfile profile;
+    HostContentSettingsMap* map =
+        HostContentSettingsMapFactory::GetForProfile(&profile);
+    EXPECT_EQ(CONTENT_SETTING_ALLOW,
+              map->GetDefaultContentSetting(ContentSettingsType::SENSORS));
+  }
+  content_settings::ContentSettingsRegistry::GetInstance()->ResetForTest();
 }

@@ -30,15 +30,18 @@
 
 #include "third_party/blink/renderer/core/css/resolver/style_resolver.h"
 
+#include <algorithm>
 #include <optional>
 #include <ranges>
 
 #include "base/memory/stack_allocated.h"
+#include "base/no_destructor.h"
 #include "base/types/optional_util.h"
 #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-blink.h"
 #include "third_party/blink/public/web/web_print_page_description.h"
 #include "third_party/blink/public/web/web_print_params.h"
 #include "third_party/blink/renderer/core/animation/css/compositor_keyframe_value_factory.h"
+#include "third_party/blink/renderer/core/animation/css/css_animation_data.h"
 #include "third_party/blink/renderer/core/animation/css/css_animations.h"
 #include "third_party/blink/renderer/core/animation/document_animations.h"
 #include "third_party/blink/renderer/core/animation/element_animations.h"
@@ -94,6 +97,7 @@
 #include "third_party/blink/renderer/core/dom/first_letter_pseudo_element.h"
 #include "third_party/blink/renderer/core/dom/flat_tree_traversal.h"
 #include "third_party/blink/renderer/core/dom/layout_tree_builder_traversal.h"
+#include "third_party/blink/renderer/core/dom/named_animation_trigger_map.h"
 #include "third_party/blink/renderer/core/dom/node-inl.h"
 #include "third_party/blink/renderer/core/dom/shadow_root.h"
 #include "third_party/blink/renderer/core/dom/space_split_string.h"
@@ -129,6 +133,7 @@
 #include "third_party/blink/renderer/core/page/scrolling/snap_coordinator.h"
 #include "third_party/blink/renderer/core/probe/core_probes.h"
 #include "third_party/blink/renderer/core/style/computed_style_constants.h"
+#include "third_party/blink/renderer/core/style/scoped_css_name.h"
 #include "third_party/blink/renderer/core/style/style_initial_data.h"
 #include "third_party/blink/renderer/core/style_property_shorthand.h"
 #include "third_party/blink/renderer/core/svg/svg_element.h"
@@ -137,7 +142,6 @@
 #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
 #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 #include "third_party/blink/renderer/platform/wtf/hash_set.h"
-#include "third_party/blink/renderer/platform/wtf/std_lib_extras.h"
 #include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
 #include "third_party/blink/renderer/platform/wtf/text/atomic_string_hash.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
@@ -318,6 +322,22 @@ bool IsAnimationStyleChange(Element& element) {
     return element_animations->IsAnimationStyleChange();
   }
   return false;
+}
+
+// Whether the element declares named triggers (e.g. via timeline-trigger) or
+// still has triggers from a previous style.
+bool HasNamedTriggers(const StyleResolverState& state) {
+  if (const CSSAnimationData* data = state.StyleBuilder().Animations()) {
+    if (std::ranges::any_of(
+            data->TimelineTriggerNameList(),
+            [](const Member<const ScopedCSSName>& name) { return !!name; })) {
+      return true;
+    }
+  }
+  const NamedAnimationTriggerMap* triggers =
+      state.GetAnimatingElement() ? state.GetAnimatingElement()->NamedTriggers()
+                                  : nullptr;
+  return triggers && !triggers->empty();
 }
 
 #if DCHECK_IS_ON()
@@ -615,68 +635,66 @@ void ApplyInertness(StyleResolverState& state) {
 }  // namespace
 
 static CSSPropertyValueSet* LeftToRightDeclaration() {
-  DEFINE_STATIC_LOCAL(
-      Persistent<MutableCSSPropertyValueSet>, left_to_right_decl,
-      (MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLQuirksMode)));
+  static base::NoDestructor<Persistent<MutableCSSPropertyValueSet>>
+      left_to_right_decl{
+          MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLQuirksMode)};
   CHECK(IsMainThread());
-  if (left_to_right_decl->IsEmpty()) {
-    left_to_right_decl->SetLonghandProperty(CSSPropertyID::kDirection,
-                                            CSSValueID::kLtr);
+  if ((*left_to_right_decl)->IsEmpty()) {
+    (*left_to_right_decl)
+        ->SetLonghandProperty(CSSPropertyID::kDirection, CSSValueID::kLtr);
   }
-  return left_to_right_decl;
+  return *left_to_right_decl;
 }
 
 static CSSPropertyValueSet* RightToLeftDeclaration() {
-  DEFINE_STATIC_LOCAL(
-      Persistent<MutableCSSPropertyValueSet>, right_to_left_decl,
-      (MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLQuirksMode)));
+  static base::NoDestructor<Persistent<MutableCSSPropertyValueSet>>
+      right_to_left_decl{
+          MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLQuirksMode)};
   CHECK(IsMainThread());
-  if (right_to_left_decl->IsEmpty()) {
-    right_to_left_decl->SetLonghandProperty(CSSPropertyID::kDirection,
-                                            CSSValueID::kRtl);
+  if ((*right_to_left_decl)->IsEmpty()) {
+    (*right_to_left_decl)
+        ->SetLonghandProperty(CSSPropertyID::kDirection, CSSValueID::kRtl);
   }
-  return right_to_left_decl;
+  return *right_to_left_decl;
 }
 
 static CSSPropertyValueSet* DocumentElementUserAgentDeclarations() {
-  DEFINE_STATIC_LOCAL(
-      Persistent<MutableCSSPropertyValueSet>, document_element_ua_decl,
-      (MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLStandardMode)));
+  static base::NoDestructor<Persistent<MutableCSSPropertyValueSet>>
+      document_element_ua_decl{
+          MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLStandardMode)};
   CHECK(IsMainThread());
-  if (document_element_ua_decl->IsEmpty()) {
-    document_element_ua_decl->SetProperty(CSSPropertyID::kColor,
-                                          *CSSInitialColorValue::Create());
+  if ((*document_element_ua_decl)->IsEmpty()) {
+    (*document_element_ua_decl)
+        ->SetProperty(CSSPropertyID::kColor, *CSSInitialColorValue::Create());
   }
-  return document_element_ua_decl;
+  return *document_element_ua_decl;
 }
 
 // The 'color' property conditionally inherits from the *used* value of its
 // parent, and we rely on an explicit value in the cascade to implement this.
 // https://drafts.csswg.org/css-color-adjust-1/#propdef-forced-color-adjust
 static CSSPropertyValueSet* ForcedColorsUserAgentDeclarations() {
-  DEFINE_STATIC_LOCAL(
-      Persistent<MutableCSSPropertyValueSet>, decl,
-      (MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLStandardMode)));
+  static base::NoDestructor<Persistent<MutableCSSPropertyValueSet>> decl{
+      MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLStandardMode)};
   CHECK(IsMainThread());
-  if (decl->IsEmpty()) {
-    decl->SetProperty(CSSPropertyID::kColor, *CSSInheritedValue::Create());
+  if ((*decl)->IsEmpty()) {
+    (*decl)->SetProperty(CSSPropertyID::kColor, *CSSInheritedValue::Create());
   }
-  return decl;
+  return *decl;
 }
 
 // UA rule: * { overlay: none !important }
 static CSSPropertyValueSet* UniversalOverlayUserAgentDeclaration() {
-  DEFINE_STATIC_LOCAL(
-      Persistent<MutableCSSPropertyValueSet>, decl,
-      (MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLStandardMode)));
+  static base::NoDestructor<Persistent<MutableCSSPropertyValueSet>> decl{
+      MakeGarbageCollected<MutableCSSPropertyValueSet>(kHTMLStandardMode)};
   CHECK(IsMainThread());
 
-  if (decl->IsEmpty()) {
-    decl->SetProperty(CSSPropertyID::kOverlay,
-                      *CSSIdentifierValue::Create(CSSValueID::kNone),
-                      true /* important */);
+  if ((*decl)->IsEmpty()) {
+    (*decl)->SetProperty(CSSPropertyID::kOverlay,
+                         *CSSIdentifierValue::Create(CSSValueID::kNone),
+                         true /* important */);
   }
-  return decl;
+  return *decl;
 }
 
 static void CollectScopedResolversForHostedShadowTrees(
@@ -946,7 +964,12 @@ void MatchElementScopeRules(const Element& element,
                             ElementRuleCollector& collector,
                             StyleRuleUsageTracker* tracker) {
   ScopedStyleResolver* element_scope_resolver = ScopedResolverFor(element);
-  UAShadowPseudoResult spr = UAShadowPseudoCascading(element);
+  // UA shadow pseudo-element cascading and ::part() rules only apply to
+  // elements inside shadow trees.
+  const bool in_shadow_tree = element.IsInShadowTree();
+  const bool cascade_style_attribute_in_parent_scope =
+      in_shadow_tree &&
+      UAShadowPseudoCascading(element).cascade_style_attribute_in_parent_scope;
 
   collector.BeginAddingAuthorRulesForTreeScope(element.GetTreeScope());
   if (element_scope_resolver) {
@@ -956,11 +979,13 @@ void MatchElementScopeRules(const Element& element,
     element_scope_resolver->CollectMatchingElementScopeRules(
         element.GetTreeScope().RootNode(), collector,
         /*part_shadow_host*/ nullptr);
-    MatchHostPartRules(element, collector, tracker);
+    if (in_shadow_tree) {
+      MatchHostPartRules(element, collector, tracker);
+    }
     collector.SortAndTransferMatchedRules(
         CascadeOrigin::kAuthor, /*is_vtt_embedded_style=*/false, tracker);
   }
-  if (!spr.cascade_style_attribute_in_parent_scope) {
+  if (!cascade_style_attribute_in_parent_scope) {
     MatchStyleAttribute(element, collector, tracker);
   }
 }
@@ -1093,11 +1118,19 @@ void StyleResolver::MatchAuthorRules(const Element& element,
                                      ElementRuleCollector& collector) {
   const Element& originating_element =
       UltimateOriginatingElementOrSelf(element);
+  // Pseudo-elements are in the same tree scope as their originating element.
+  const bool in_shadow_tree = originating_element.IsInShadowTree();
   MatchHostRules(originating_element, collector, tracker_);
-  MatchSlottedRules(originating_element, collector, tracker_);
+  // ::slotted() rules can only match slotted elements (children of shadow
+  // hosts), or UA shadow pseudo-elements (see MatchSlottedRulesForUAHost()).
+  if (in_shadow_tree || IsShadowHost(originating_element.parentElement())) {
+    MatchSlottedRules(originating_element, collector, tracker_);
+  }
   MatchElementScopeRules(element, collector, tracker_);
-  MatchOuterScopeRules(originating_element, collector, tracker_);
-  MatchVTTRules(element, collector, tracker_);
+  if (in_shadow_tree) {
+    MatchOuterScopeRules(originating_element, collector, tracker_);
+    MatchVTTRules(element, collector, tracker_);
+  }
   MatchPositionTryRules(collector);
 }
 
@@ -1538,6 +1571,9 @@ const ComputedStyle* StyleResolver::ResolveStyle(
     PropagateStyleBuilderFlags(state);
     style->AddCachedPseudoElementStyle(state.TakeStyle(),
                                        kPseudoIdPrecomputedHover, g_null_atom);
+    // The element is known here, but not when the applied text decorations
+    // are built.
+    style->CachePrecomputedHoverTextDecoration(*element);
   }
   return style;
 }
@@ -1549,15 +1585,10 @@ bool StyleResolver::ValidPrecomputedHoverDiff(
   // on/off for text-decorations on the compositor.
   TextDecorationLine hover_line = builder.GetTextDecorationLine();
   TextDecorationLine line = style.GetTextDecorationLine();
-  if (hover_line == TextDecorationLine::kNone ||
-      line == TextDecorationLine::kNone) {
-    return true;
-  }
-  const StyleColor& hover_color = builder.TextDecorationColor();
-  const StyleColor& color = style.TextDecorationColor();
-  if ((hover_color.IsAbsoluteColor() &&
-       hover_color.GetColor().IsFullyTransparent()) ||
-      (color.IsAbsoluteColor() && color.GetColor().IsFullyTransparent())) {
+  if (!ComputedStyle::IsVisibleTextDecoration(hover_line,
+                                              builder.TextDecorationColor()) ||
+      !ComputedStyle::IsVisibleTextDecoration(line,
+                                              style.TextDecorationColor())) {
     return true;
   }
   // At this point, we know the text-decoration will render both when hovered
@@ -2345,7 +2376,7 @@ CompositorKeyframeValue* StyleResolver::CreateCompositorKeyframeValueSnapshot(
     cascade.MutableMatchResult().AddMatchedProperties(
         set, /*mixin_parameter_bindings=*/nullptr,
         {.origin = CascadeOrigin::kAuthor});
-    cascade.Apply();
+    cascade.Apply(element.GetCascadeFilter());
   }
   const ComputedStyle* style = state.TakeStyle();
   return CompositorKeyframeValueFactory::Create(property, *style, offset);
@@ -2803,8 +2834,20 @@ bool StyleResolver::ApplyAnimatedStyle(
     return false;
   }
 
+  StyleEngine::InApplyAnimatedStyleScope in_apply_animated_style_scope(
+      GetDocument().GetStyleEngine());
+
   if (HasTimelines(state)) {
     CSSAnimations::CalculateTimelineUpdate(
+        state.AnimationUpdate(), *animating_element, state.StyleBuilder());
+  }
+
+  // Animation style changes reuse the base style, so they can't change the
+  // declared triggers.
+  if (RuntimeEnabledFeatures::AnimationTriggerEnabled() &&
+      state.CanTriggerAnimations() &&
+      !IsAnimationStyleChange(*animating_element) && HasNamedTriggers(state)) {
+    CSSAnimations::CalculateNamedTriggerUpdate(
         state.AnimationUpdate(), *animating_element, state.StyleBuilder());
   }
 
@@ -2859,7 +2902,10 @@ bool StyleResolver::ApplyAnimatedStyle(
       filter = filter.Add(CSSProperty::kValidForMarker);
     }
     if (IsHighlightPseudoElement(state.StyleBuilder().StyleType())) {
-      filter = filter.Add(CSSProperty::kValidForHighlight);
+      filter = filter.Add(
+          RuntimeEnabledFeatures::CSSCustomHighlightExtensionsEnabled()
+              ? CSSProperty::kValidForHighlightWithExtensions
+              : CSSProperty::kValidForHighlight);
     }
     filter = filter.Add(CSSProperty::kNotAnimation);
 
@@ -3008,6 +3054,8 @@ StyleResolver::CacheSuccess StyleResolver::ApplyMatchedCache(
           ? state.OriginatingElementStyle()->InheritedVariables().GetHash()
           : state.ParentStyle()->InheritedVariables().GetHash();
   inherited_hash ^= state.ParentStyle()->HashInheritedBitFields();
+  inherited_hash ^=
+      state.ParentStyle()->IndependentInheritedAnimatedSources().GetHash();
   inherited_hash ^= HashFloat(
       state.ParentStyle()->GetFont()->GetFontDescription().ComputedSize());
   // Used by the StyleAdjuster.
@@ -3101,14 +3149,17 @@ StyleResolver::CacheSuccess StyleResolver::ApplyMatchedCache(
     // This can be overridden by matched properties, so we don't want to do
     // it when we have a cache hit; both this fixup and any overriding of it
     // have already been applied in the cached data.
-    if (!IsForPseudoElement(element, style_request) && element.AssignedSlot()) {
+    if (!IsForPseudoElement(element, style_request)) {
       if (Element* parent = element.parentElement()) {
-        if (!RuntimeEnabledFeatures::
-                InheritUserModifyWithoutContenteditableEnabled() ||
-            !element.FastHasAttribute(html_names::kContenteditableAttr)) {
-          if (const ComputedStyle* shadow_host_style =
-                  parent->GetComputedStyle()) {
-            state.StyleBuilder().SetUserModify(shadow_host_style->UserModify());
+        if (IsShadowHost(*parent) && element.AssignedSlot()) {
+          if (!RuntimeEnabledFeatures::
+                  InheritUserModifyWithoutContenteditableEnabled() ||
+              !element.FastHasAttribute(html_names::kContenteditableAttr)) {
+            if (const ComputedStyle* shadow_host_style =
+                    parent->GetComputedStyle()) {
+              state.StyleBuilder().SetUserModify(
+                  shadow_host_style->UserModify());
+            }
           }
         }
       }
@@ -3185,6 +3236,22 @@ bool StyleResolver::CanReuseBaseComputedStyle(const StyleResolverState& state) {
     return false;
   }
 
+  // High-priority properties (such as color-scheme, accent-color, math-depth,
+  // appearance, etc.) are applied early in the cascade because other properties
+  // can depend on them, so animating them can make the cached base style stale.
+  if (CSSAnimations::IsAnimatingHighPriorityProperties(element_animations)) {
+    return false;
+  }
+
+  // When accent-color depends on currentcolor, AccentColor/AccentColorText
+  // keywords resolve against the element's color at computed-value time.
+  if (RuntimeEnabledFeatures::CSSAccentColorKeywordEnabled() &&
+      !base_style->AccentColor().IsAutoColor() &&
+      base_style->AccentColor().DependsOnCurrentColor() &&
+      CSSAnimations::IsAnimatingColorProperty(element_animations)) {
+    return false;
+  }
+
   // Normally, we apply all active animation effects on top of the style created
   // by regular CSS declarations. However, !important declarations have a
   // higher priority than animation effects [1]. If we're currently animating
@@ -3249,18 +3316,20 @@ const CSSValue* StyleResolver::ComputeValue(
     CSSToLengthConversionData::Flags& flags,
     bool& has_random,
     bool& has_attr) {
-  if (!element || !element->GetComputedStyle()) {
+  if (!element) {
     return nullptr;
   }
-  Document& document = element->GetDocument();
-  document.GetStyleEngine().UpdateViewportSize();
-  StyleResolverState state(document, *element);
-  // Constructing StyleResolverState resolves flat tree ancestors and may
-  // recalculate slot assignments, detaching unslotted elements.
   const ComputedStyle* base_style = element->GetComputedStyle();
   if (!base_style) {
     return nullptr;
   }
+  Document& document = element->GetDocument();
+  document.GetStyleEngine().UpdateViewportSize();
+  // Doing style resolution on a dirty tree is dangerous.
+  // Slot re-assignments may cause UAF.
+  CHECK(!RuntimeEnabledFeatures::CSSComputeValueCHECKEnabled() ||
+        document.InStyleRecalc() || !document.NeedsLayoutTreeUpdate());
+  StyleResolverState state(document, *element);
   state.EnsureParentStyle();
   STACK_UNINITIALIZED StyleCascade cascade(state);
   state.CreateNewClonedStyle(*base_style);
@@ -3410,6 +3479,8 @@ const ComputedStyle* StyleResolver::BeforeChangeStyleForTransitionUpdate(
   // TODO(crbug.com/1098937): Include active CSS animations in a separate
   // interpolations map and add each map at the appropriate CascadeOrigin.
   ApplyInterpolations(state, cascade, transition_interpolations);
+  StyleAdjuster::AdjustComputedStyle(
+      state, element.IsPseudoElement() ? nullptr : &element);
   return state.TakeStyle();
 }
 
@@ -3576,19 +3647,20 @@ bool StyleResolver::IsForcedColorsModeEnabled() const {
   return GetDocument().InForcedColorsMode();
 }
 
-// Expand inherited visited properties at visited-link boundaries.
+// Expand inherited visited properties at link boundaries.
 //
 // This expansion normally happens cascade-time (see ExpandCascade),
-// but for performance reasons we only do this when we're inside
-// a visited link. This causes problems when inheriting colors (or
-// other affected properties) into a visited link, since (once inside
-// that visited link), we'll start using the visited color field
-// for rendering, which wasn't expanded higher up in the ancestor chain.
+// but for performance reasons we only do this when we're inside a link.
+// This causes problems when inheriting colors (or other affected properties)
+// into a link, since the visited color fields weren't expanded higher up in
+// the ancestor chain. We must expand for both visited and unvisited links so
+// that computed visited slots do not depend on :visited state (e.g. for CSS
+// transition equality).
 void StyleResolver::ExpandInheritedVisitedProperties(
     StyleResolverState& state) {
   if (state.ParentStyle() &&
       state.ParentStyle()->InsideLink() == EInsideLink::kNotInsideLink &&
-      state.InsideLink() == EInsideLink::kInsideVisitedLink) {
+      state.InsideLink() != EInsideLink::kNotInsideLink) {
     state.StyleBuilder().SetInternalVisitedColor(state.StyleBuilder().Color());
     state.StyleBuilder().SetInternalVisitedCaretColor(
         state.StyleBuilder().CaretColor());
@@ -4007,6 +4079,7 @@ const ComputedStyle& StyleResolver::StyleForInitialLetterText(
   builder.SetVerticalAlign(EVerticalAlign::kBaseline);
   builder.SetBaseTextDecorationData(
       initial_letter_box_style.AppliedTextDecorationData());
+  builder.SetStyleType(initial_letter_box_style.StyleType());
   return *builder.TakeStyle();
 }
 

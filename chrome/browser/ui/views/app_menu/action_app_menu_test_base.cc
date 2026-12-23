@@ -120,6 +120,7 @@ void ActionAppMenuTestBase::SetUp() {
   add_action(kActionTurnOnSync, u"Turn on sync");
   add_action(kActionShowSyncSettings, u"Sync settings");
   add_action(kActionShowSyncPassphraseDialog, u"Enter passphrase");
+  add_action(kActionShowPasskeyUnlock, u"Verify it's you");
   add_action(kActionShowSigninWhenPaused, u"Sign in again");
   add_action(kActionUpgradeDialog, u"Update Chrome");
   add_action(kActionScheduledRestartDialog, u"Relaunch later...");
@@ -134,6 +135,7 @@ void ActionAppMenuTestBase::SetUp() {
   add_action(kActionShowContactInfo, u"Addresses and more");
   add_action(kActionShowIdentityDocs, u"Identity docs");
   add_action(kActionShowTravel, u"Travel");
+  add_action(kActionShowOffersAndLoyaltyCards, u"Offers and loyalty cards");
   add_action(kActionShowHistory, u"History");
   add_action(kActionRecentTabsSubmenu, u"Recent Tabs");
   add_action(kActionOtherDeviceTabsSubmenu, u"Other device tabs");
@@ -202,7 +204,6 @@ void ActionAppMenuTestBase::SetUp() {
   add_action(kActionProfilingEnabled, u"Profiling enabled");
   add_action(kActionShowChromeLabs, u"Chrome Labs");
   add_action(kActionRecentTabsSeeDeviceTabs, u"See Device Tabs");
-  add_action(kActionRecentTabsLoginForDeviceTabs, u"Login for Device Tabs");
   add_action(kActionSidePanelShowHistoryCluster, u"History Clusters");
   add_action(kActionSidePanelShowHistory, u"History");
   add_action(kActionSidePanelShowTabsFromOtherDevices,
@@ -226,6 +227,11 @@ void ActionAppMenuTestBase::SetUp() {
   add_action(kActionOpenInChrome, u"Open in Chrome");
   add_action(kActionWebAppMenuAppInfo, u"App Info");
   add_action(kActionUninstallWebApp, u"Uninstall");
+  add_action(kActionWebAppUpgradeDialog, u"Review update");
+  add_action(kActionWebAppShowExtensions, u"Extensions");
+#if BUILDFLAG(IS_CHROMEOS)
+  add_action(kActionMoveToDesksSubmenu, u"Move window to desk");
+#endif
 
   actions::ActionManager::Get().AddAction(std::move(root));
 

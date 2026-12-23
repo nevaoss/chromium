@@ -9,10 +9,14 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <utility>
+#include <vector>
 
+#include "base/barrier_callback.h"
 #include "base/check_op.h"
 #include "base/command_line.h"
 #include "base/compiler_specific.h"
+#include "base/feature_list.h"
 #include "base/files/file.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
@@ -65,6 +69,7 @@
 #include "storage/browser/file_system/file_system_url.h"
 #include "storage/browser/quota/quota_manager_proxy.h"
 #include "storage/common/file_system/file_system_types.h"
+#include "storage/common/file_system/file_system_util.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/features_generated.h"
 #include "third_party/blink/public/common/storage_key/storage_key.h"
@@ -558,8 +563,11 @@ void DidCheckIfDefaultDirectoryExists(
 
 FileSystemAccessManagerImpl::SharedHandleState::SharedHandleState(
     scoped_refptr<FileSystemAccessPermissionGrant> read_grant,
-    scoped_refptr<FileSystemAccessPermissionGrant> write_grant)
-    : read_grant(std::move(read_grant)), write_grant(std::move(write_grant)) {
+    scoped_refptr<FileSystemAccessPermissionGrant> write_grant,
+    std::optional<base::FilePath> read_blocklist_exempt_path)
+    : read_grant(std::move(read_grant)),
+      write_grant(std::move(write_grant)),
+      read_blocklist_exempt_path(std::move(read_blocklist_exempt_path)) {
   CHECK(this->read_grant, base::NotFatalUntil::M159);
   CHECK(this->write_grant, base::NotFatalUntil::M159);
 }
@@ -1117,10 +1125,15 @@ void FileSystemAccessManagerImpl::
     return;
   }
 
+  // Single-file drag-and-drop handles intentionally skip the sensitive-entry
+  // blocklist at token redemption (see crbug.com/40061211), so preserve that
+  // exemption for read-only `AsBlob()` calls on the exact dropped path.
   SharedHandleState shared_handle_state =
       GetSharedHandleStateForNonSandboxedPath(
           path_info, binding_context.storage_key, file_type,
-          AccessTrigger::kDragAndDrop);
+          AccessTrigger::kDragAndDrop,
+          file_type == HandleType::kFile ? std::make_optional(url.path())
+                                         : std::nullopt);
 
   blink::mojom::FileSystemAccessEntryPtr entry;
   if (file_type == HandleType::kDirectory) {
@@ -1211,9 +1224,20 @@ base::FilePath DeserializePath(const std::string& bytes) {
   return base::FilePath(s);
 }
 
+bool HasLeadingCurrentDirectoryPrefix(const base::FilePath& path) {
+  // `FilePath::GetComponents()` drops a leading `.`, so check the prefix first.
+  return path.value().starts_with(base::FilePath::kCurrentDirectory) &&
+         (path.value().size() == 1 ||
+          base::FilePath::IsSeparator(path.value()[1]));
+}
+
 bool IsValidRootPath(FileSystemAccessHandleData::DataCase data_case,
                      const base::FilePath& root_path) {
-  if (root_path.empty() || root_path.ReferencesParent()) {
+  if (root_path.empty() || root_path.ReferencesParent() ||
+      HasLeadingCurrentDirectoryPrefix(root_path) ||
+      std::ranges::contains(
+          root_path.GetComponents(),
+          base::FilePath::StringViewType(base::FilePath::kCurrentDirectory))) {
     return false;
   }
   if (data_case == FileSystemAccessHandleData::kLocal) {
@@ -1231,13 +1255,8 @@ bool IsPlainRelativePath(const base::FilePath& path) {
   if (path.empty()) {
     return true;
   }
-  if (path.IsAbsolute() || path.ReferencesParent()) {
-    return false;
-  }
-  // `FilePath::GetComponents()` drops a leading `.`, so check the prefix first.
-  if (path.value().starts_with(base::FilePath::kCurrentDirectory) &&
-      (path.value().size() == 1 ||
-       base::FilePath::IsSeparator(path.value()[1]))) {
+  if (path.IsAbsolute() || path.ReferencesParent() ||
+      HasLeadingCurrentDirectoryPrefix(path)) {
     return false;
   }
   for (const auto& component : path.GetComponents()) {
@@ -1248,6 +1267,43 @@ bool IsPlainRelativePath(const base::FilePath& path) {
     }
   }
   return true;
+}
+
+bool HasSafeRelativePathComponents(FileSystemAccessManagerImpl& manager,
+                                   storage::FileSystemType type,
+                                   const base::FilePath& root_path,
+                                   const base::FilePath& relative_path) {
+#if BUILDFLAG(IS_ANDROID)
+  // Android SAF `relative_path` stores opaque `DocumentsProvider` URI segments
+  // (e.g. `document/doc%3Abar`) rather than OS filenames.
+  if (root_path.IsContentUri()) {
+    return true;
+  }
+#endif
+  for (const auto& component : relative_path.GetComponents()) {
+    if (!manager.IsSafePathComponent(
+            type, storage::FilePathToString(base::FilePath(component)))) {
+      return false;
+    }
+  }
+  return true;
+}
+
+PathInfo GetPathInfoForSensitiveEntryCheck(const storage::FileSystemURL& url) {
+  return url.type() == storage::kFileSystemTypeLocal
+             ? PathInfo(url.path())
+             : PathInfo(PathType::kExternal, url.virtual_path());
+}
+
+void OnSensitiveEntryAccessConfirmed(
+    base::OnceClosure on_allowed,
+    const std::vector<SensitiveEntryResult>& results) {
+  for (SensitiveEntryResult result : results) {
+    if (result != SensitiveEntryResult::kAllowed) {
+      return;
+    }
+  }
+  std::move(on_allowed).Run();
 }
 
 std::string SerializeURLImpl(const storage::FileSystemURL& url,
@@ -1317,7 +1373,7 @@ std::string SerializeURLImpl(const storage::FileSystemURL& url,
 
 }  // namespace
 
-std::string FileSystemAccessManagerImpl::SerializeURL(
+std::string FileSystemAccessManagerImpl::SerializeURLForEqualityComparison(
     const storage::FileSystemURL& url,
     HandleType type) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
@@ -1333,6 +1389,9 @@ std::string FileSystemAccessManagerImpl::SerializeURLWithPermissionRoot(
     const base::FilePath& root_permission_path,
     const std::string& display_name) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  // URLs should not be serialized for disk storage on opaque origins because
+  // IndexedDB is blocked on opaque origins.
+  CHECK(!origin.opaque());
   return SerializeURLImpl(url, origin, type, root_permission_path,
                           display_name);
 }
@@ -1443,8 +1502,11 @@ void FileSystemAccessManagerImpl::DeserializeHandle(
               ? data.local()
               : data.external();
 
-      if (storage_key.origin().opaque() || !file_data.has_origin() ||
-          file_data.origin() != storage_key.origin().Serialize()) {
+      // Handles persisted before origin binding was added validly have no
+      // origin. See crbug.com/588328253
+      if (storage_key.origin().opaque() ||
+          (file_data.has_origin() &&
+           file_data.origin() != storage_key.origin().Serialize())) {
         // Drop `token`, and directly return.
         return;
       }
@@ -1490,28 +1552,76 @@ void FileSystemAccessManagerImpl::DeserializeHandle(
         return;
       }
 
+      if (!HasSafeRelativePathComponents(*this, child.type(), root.path(),
+                                         relative_path)) {
+        // Drop `token`, and directly return.
+        return;
+      }
+
       const bool is_directory =
           data.handle_type() == FileSystemAccessHandleData::kDirectory;
-
+      const HandleType target_handle_type =
+          is_directory ? HandleType::kDirectory : HandleType::kFile;
       // Permissions are scoped to `root_path`, rather than the individual
       // handle. So if `relative_path` is not empty, this creates a
       // SharedHandleState for a directory even if the handle represents a
       // file.
-      SharedHandleState handle_state = GetSharedHandleStateForNonSandboxedPath(
-          path_info, storage_key,
+      const HandleType permission_handle_type =
           (is_directory || !relative_path.empty()) ? HandleType::kDirectory
-                                                   : HandleType::kFile,
-          FileSystemAccessPermissionContext::AccessTrigger::kLoadFromStorage);
-      CreateTransferTokenImpl(
-          child, storage_key, path_info.display_name, handle_state,
-          is_directory ? HandleType::kDirectory : HandleType::kFile,
-          std::move(token));
+                                                   : HandleType::kFile;
+
+      base::OnceClosure finish_deserialize = base::BindOnce(
+          &FileSystemAccessManagerImpl::FinishDeserializeNonSandboxedHandle,
+          weak_factory_.GetWeakPtr(), storage_key, std::move(path_info), child,
+          permission_handle_type, target_handle_type, std::move(token));
+
+      if (!permission_context_ ||
+          !base::FeatureList::IsEnabled(
+              features::kFileSystemAccessDeserializeBlocklistCheck)) {
+        std::move(finish_deserialize).Run();
+        break;
+      }
+
+      // Always check `root`; also check `child` when `relative_path` is
+      // non-empty.
+      const bool has_child = !relative_path.empty();
+      auto barrier = base::BarrierCallback<SensitiveEntryResult>(
+          has_child ? 2 : 1, base::BindOnce(&OnSensitiveEntryAccessConfirmed,
+                                            std::move(finish_deserialize)));
+      permission_context_->ConfirmSensitiveEntryAccess(
+          storage_key.origin(), GetPathInfoForSensitiveEntryCheck(root),
+          permission_handle_type,
+          FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
+          GlobalRenderFrameHostId(), barrier);
+      if (has_child) {
+        permission_context_->ConfirmSensitiveEntryAccess(
+            storage_key.origin(), GetPathInfoForSensitiveEntryCheck(child),
+            target_handle_type,
+            FileSystemAccessPermissionContext::AccessTrigger::kProgrammaticRead,
+            GlobalRenderFrameHostId(), std::move(barrier));
+      }
       break;
     }
     case FileSystemAccessHandleData::DATA_NOT_SET:
       // Drop `token`, and directly return.
       return;
   }
+}
+
+void FileSystemAccessManagerImpl::FinishDeserializeNonSandboxedHandle(
+    const blink::StorageKey& storage_key,
+    const PathInfo& permission_path_info,
+    const storage::FileSystemURL& target_url,
+    HandleType permission_handle_type,
+    HandleType target_handle_type,
+    mojo::PendingReceiver<blink::mojom::FileSystemAccessTransferToken> token) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  SharedHandleState handle_state = GetSharedHandleStateForNonSandboxedPath(
+      permission_path_info, storage_key, permission_handle_type,
+      FileSystemAccessPermissionContext::AccessTrigger::kLoadFromStorage);
+  CreateTransferTokenImpl(target_url, storage_key,
+                          permission_path_info.display_name, handle_state,
+                          target_handle_type, std::move(token));
 }
 
 void FileSystemAccessManagerImpl::Clone(
@@ -1523,14 +1633,18 @@ blink::mojom::FileSystemAccessEntryPtr
 FileSystemAccessManagerImpl::CreateFileEntryFromPath(
     const BindingContext& binding_context,
     const content::PathInfo& file_path_info,
-    AccessTrigger access_trigger) {
+    AccessTrigger access_trigger,
+    SensitiveEntryReadCheck read_check) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   storage::FileSystemURL url = CreateFileSystemURLFromPath(file_path_info);
 
   SharedHandleState shared_handle_state =
       GetSharedHandleStateForNonSandboxedPath(
           file_path_info, binding_context.storage_key, HandleType::kFile,
-          access_trigger);
+          access_trigger,
+          read_check == SensitiveEntryReadCheck::kSkip
+              ? std::make_optional(url.path())
+              : std::nullopt);
 
   return blink::mojom::FileSystemAccessEntry::New(
       blink::mojom::FileSystemAccessHandle::NewFile(
@@ -1582,6 +1696,9 @@ FileSystemAccessManagerImpl::CreateDirectoryHandle(
     const SharedHandleState& handle_state) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   CHECK(url.is_valid(), base::NotFatalUntil::M161);
+  // Directory handles must never inherit a single-file read-blocklist
+  // exemption.
+  CHECK(!handle_state.read_blocklist_exempt_path.has_value());
 
   mojo::PendingRemote<blink::mojom::FileSystemAccessDirectoryHandle> result;
   directory_receivers_.Add(
@@ -2141,7 +2258,8 @@ void FileSystemAccessManagerImpl::OnCheckPathsAgainstEnterprisePolicy(
   result_entries.reserve(entries.size());
   for (const auto& entry : entries) {
     result_entries.push_back(
-        CreateFileEntryFromPath(binding_context, entry, AccessTrigger::kOpen));
+        CreateFileEntryFromPath(binding_context, entry, AccessTrigger::kOpen,
+                                SensitiveEntryReadCheck::kEnforce));
   }
 
   std::move(callback).Run(file_system_access_error::Ok(),
@@ -2317,8 +2435,11 @@ FileSystemAccessManagerImpl::GetSharedHandleStateForNonSandboxedPath(
     const content::PathInfo& path_info,
     const blink::StorageKey& storage_key,
     HandleType handle_type,
-    FileSystemAccessPermissionContext::AccessTrigger access_trigger) {
+    FileSystemAccessPermissionContext::AccessTrigger access_trigger,
+    std::optional<base::FilePath> read_blocklist_exempt_path) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  CHECK(!read_blocklist_exempt_path.has_value() ||
+        handle_type == HandleType::kFile);
 
   scoped_refptr<FileSystemAccessPermissionGrant> read_grant, write_grant;
   if (storage_key.IsThirdPartyContext()) {
@@ -2369,11 +2490,15 @@ FileSystemAccessManagerImpl::GetSharedHandleStateForNonSandboxedPath(
   }
 
   if (shared_handle_state_callback_for_test_) {
-    return shared_handle_state_callback_for_test_.Run(read_grant,  // IN-TEST
-                                                      write_grant);
+    SharedHandleState test_state =
+        shared_handle_state_callback_for_test_.Run(read_grant,  // IN-TEST
+                                                   write_grant);
+    return SharedHandleState(test_state.read_grant, test_state.write_grant,
+                             std::move(read_blocklist_exempt_path));
   }
 
-  return SharedHandleState(std::move(read_grant), std::move(write_grant));
+  return SharedHandleState(std::move(read_grant), std::move(write_grant),
+                           std::move(read_blocklist_exempt_path));
 }
 
 FileSystemAccessHandleBase::SharedHandleState
@@ -2586,7 +2711,7 @@ bool FileSystemAccessManagerImpl::IsSafePathComponent(
   component16.assign(component.value().begin(), component.value().end());
 #else
   std::string component8 = component.AsUTF8Unsafe();
-  if (!base::UTF8ToUTF16(component8.c_str(), component8.size(), &component16)) {
+  if (!base::UTF8ToUTF16(component8, &component16)) {
     return false;
   }
 #endif

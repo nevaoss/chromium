@@ -10,6 +10,10 @@
 #import <mach/mach.h>
 #import <mach/message.h>
 
+#include <optional>
+#include <string>
+#include <string_view>
+
 #include "base/apple/scoped_cftyperef.h"
 #include "base/containers/flat_set.h"
 #include "base/debug/alias.h"
@@ -18,8 +22,10 @@
 #include "base/logging.h"
 #include "base/memory/ptr_util.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/metrics/histogram_functions.h"
 #include "base/metrics/histogram_macros.h"
 #include "base/no_destructor.h"
+#include "base/strings/strcat.h"
 #include "base/trace_event/trace_event.h"
 #include "third_party/abseil-cpp/absl/container/flat_hash_set.h"
 #include "ui/display/mac/screen_utils_mac.h"
@@ -39,6 +45,50 @@ CGEventRef CGEventCreateNextEvent(CGSConnectionID connection_id);
 // `framework_dirs = [ "$mac_sdk_path/System/Library/PrivateFrameworks" ]` is
 // added to //ui/display/BUILD.gn to link SkyLight.framework. Remove this
 // private framework dependency after Apple provides a public API for this.
+/*!
+    @function   SLSGetDisplayLink
+    @abstract   Vends a CADisplayLink synchronized to a specific display's
+   refresh timing.
+    @discussion
+        Resolves the given CGSDisplayID to its underlying Display timing
+        source and returns a CADisplayLink bound to that display, rather than
+        the default main-display link. This allows a client to receive frame
+        callbacks paced to the vsync of a specific screen, which matters on
+        multi-display or single setups where screens may run at different
+        refresh rates. (VFR/VRR)
+
+        The underlying Display for a given displayID is created lazily
+        and cached per-client; repeated calls for the same displayID reuse the
+        same timing source. The display map is invalidated/refreshed on
+        display reconfiguration and on wake (kCGSDisplayDidWake).
+
+        This call is a factory only, it does not schedule the returned link on
+        a run loop. Callers are responsible for calling -addToRunLoop:forMode:
+        (or equivalent) themselves, and for invalidating the link when it's no
+        longer needed or when the target display changes.
+
+    @param  display_id
+        The CGSDisplayID of the display to synchronize with. Pass
+        CGSMainDisplayID() for the main display. If the display is not
+        currently online (see CGDisplayIsOnline), this call fails.
+
+    @param  target
+        The object that will receive the per-frame callback. Not retained
+        beyond what CADisplayLink itself retains.
+
+    @param  action
+        The selector invoked on target for each display refresh. Expected
+        signature: - (void)selectorName:(CADisplayLink *)displayLink.
+
+    @result
+        A new CADisplayLink instance bound to the requested display's timing,
+        or NULL if displayID is invalid/offline, or if display-link support is
+        unavailable on this platform configuration. Callers must check for
+        NULL before use.
+
+    @availability
+         Private, Unsupported
+*/
 CADisplayLink* SLSGetDisplayLink(CGDirectDisplayID display_id,
                                  id target,
                                  SEL action) API_AVAILABLE(macos(14.0));
@@ -177,33 +227,60 @@ void CADisplayLinkMac::GetRefreshIntervalRange(
 }
 
 // static
-// This function is called from both the GPU and the Browser process.
-void CADisplayLinkMac::TryRecordDisplayLinkCreation(
+void CADisplayLinkMac::RecordDisplayLinkCreationMetrics(
     CGDirectDisplayID display_id,
+    std::optional<base::TimeDelta> creation_time,
     bool success) {
-  auto& globals = CADisplayLinkGlobals::Get();
-  base::AutoLock lock(globals.lock);
-
-  auto [it, inserted] = globals.recorded_displays.insert(display_id);
-  if (inserted) {
-    UMA_HISTOGRAM_BOOLEAN("Viz.DisplayLink.Create.GPU.CADisplayLinkV2",
-                          success);
-    RecordDisplayLinkCreation(success);
+  bool is_new_display = false;
+  bool skylight_init = false;
+  {
+    auto& globals = CADisplayLinkGlobals::Get();
+    base::AutoLock lock(globals.lock);
+    skylight_init = globals.recorded_displays.empty();
+    auto [it, inserted] = globals.recorded_displays.insert(display_id);
+    is_new_display = inserted;
   }
+
+  if (!is_new_display) {
+    return;
+  }
+
+  UMA_HISTOGRAM_BOOLEAN("Viz.DisplayLink.Create.GPU.CADisplayLinkV2", success);
+  RecordDisplayLinkCreation(success);
+
+  if (!creation_time.has_value()) {
+    return;
+  }
+
+  constexpr std::string_view kPrefix =
+      "Viz.DisplayLink.CADisplayLink.CreationTimeUs.";
+  const std::string_view order = skylight_init ? "First" : "Subsequent";
+  const std::string_view result = success ? ".Success" : ".Failure";
+  constexpr base::TimeDelta kMin = base::Microseconds(1);
+  constexpr base::TimeDelta kMax = base::Seconds(25);
+  constexpr size_t kBucketCount = 50;
+
+  base::UmaHistogramCustomMicrosecondsTimes(
+      base::StrCat({kPrefix, order}), *creation_time, kMin, kMax, kBucketCount);
+  base::UmaHistogramCustomMicrosecondsTimes(
+      base::StrCat({kPrefix, order, result}), *creation_time, kMin, kMax,
+      kBucketCount);
 }
 
 // static
 scoped_refptr<DisplayLinkMac> CADisplayLinkMac::GetForDisplay(
-    CGDirectDisplayID display_id,
-    bool in_gpu_process) {
+    CGDirectDisplayID display_id) {
   if (@available(macos 14.0, *)) {
-    TRACE_EVENT("gpu", "CADisplayLinkMac::GetForDisplay");
+    TRACE_EVENT("gpu", "CADisplayLinkMac::GetForDisplay", "display_id",
+                display_id);
 
     // Without a working WindowServer event pump, CADisplayLink may stop firing
     // after display reconfiguration or power resume. Refuse to create one so
     // the caller falls back to a timer.
     if (!CADisplayLinkGlobals::Get().IsEventPumpReady()) {
-      TryRecordDisplayLinkCreation(display_id, /*success=*/false);
+      RecordDisplayLinkCreationMetrics(display_id,
+                                       /*creation_time=*/std::nullopt,
+                                       /*success=*/false);
       return nullptr;
     }
 
@@ -211,16 +288,17 @@ scoped_refptr<DisplayLinkMac> CADisplayLinkMac::GetForDisplay(
         new CADisplayLinkMac(display_id));
     auto* objc_state = display_link->objc_state_.get();
 
+    base::TimeTicks creation_start = base::TimeTicks::Now();
     objc_state->target = [[CADisplayLinkTarget alloc] init];
     objc_state->display_link =
         SLSGetDisplayLink(display_id, objc_state->target, @selector(step:));
 
     if (!objc_state->display_link) {
-      TryRecordDisplayLinkCreation(display_id, /*success=*/false);
+      RecordDisplayLinkCreationMetrics(display_id,
+                                       base::TimeTicks::Now() - creation_start,
+                                       /*success=*/false);
       return nullptr;
     }
-
-    TryRecordDisplayLinkCreation(display_id, /*success=*/true);
 
     // Pause CADisplaylink callback until a request for start.
     objc_state->display_link.paused = YES;
@@ -239,6 +317,10 @@ scoped_refptr<DisplayLinkMac> CADisplayLinkMac::GetForDisplay(
         setCallback:base::BindRepeating(
                         &CADisplayLinkMac::Step,
                         display_link->weak_factory_.GetWeakPtr())];
+
+    RecordDisplayLinkCreationMetrics(display_id,
+                                     base::TimeTicks::Now() - creation_start,
+                                     /*success=*/true);
 
     return display_link;
   }
@@ -526,7 +608,6 @@ void WindowServerEventPumpThread::DisableDisplayLink(Result failure) {
     return;
   }
 
-  CHECK_NE(failure, Result::kSuccess, base::NotFatalUntil::M163);
   RecordWindowServerEventPumpResult(failure);
 
   shutdown_ = true;

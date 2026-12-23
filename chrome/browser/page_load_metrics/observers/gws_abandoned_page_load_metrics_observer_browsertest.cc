@@ -11,7 +11,6 @@
 #include "base/test/scoped_feature_list.h"
 #include "build/build_config.h"
 #include "chrome/browser/browser_process.h"
-#include "chrome/browser/enterprise/isolated_mode/isolated_mode_settings_service_factory.h"
 #include "chrome/browser/page_load_metrics/integration_tests/metric_integration_test.h"
 #include "chrome/browser/page_load_metrics/observers/chrome_gws_abandoned_page_load_metrics_observer.h"
 #include "chrome/browser/page_load_metrics/observers/chrome_gws_page_load_metrics_observer.h"
@@ -20,18 +19,14 @@
 #include "chrome/browser/ssl/https_upgrades_util.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
-#include "chrome/common/channel_info.h"
 #include "chrome/test/base/chrome_test_utils.h"
 #include "chrome/test/base/ui_test_utils.h"
-#include "components/enterprise/isolated_mode/isolated_mode_features.h"
-#include "components/enterprise/isolated_mode/isolated_mode_settings_service.h"
-#include "components/enterprise/isolated_mode/prefs.h"
+#include "components/enterprise/isolated_mode/scoped_isolated_mode_override_for_testing.h"
 #include "components/page_load_metrics/browser/observers/abandoned_page_load_metrics_observer.h"
 #include "components/page_load_metrics/browser/page_load_metrics_test_waiter.h"
 #include "components/page_load_metrics/browser/page_load_metrics_util.h"
 #include "components/page_load_metrics/common/test/page_load_metrics_test_util.h"
 #include "components/page_load_metrics/google/browser/google_url_util.h"
-#include "components/prefs/pref_service.h"
 #include "components/ukm/test_ukm_recorder.h"
 #include "content/public/browser/back_forward_cache.h"
 #include "content/public/browser/navigation_controller.h"
@@ -989,8 +984,8 @@ IN_PROC_BROWSER_TEST_F(GWSAbandonedPageLoadMetricsObserverBrowserTest,
 // at various points during the navigation. Note that the navigation itself
 // might continue to commit, but we will count it as "abandoned" as soon as it's
 // hidden and stop recording navigation milestones metrics after that.
-// TODO - crbug.com/372878281: flaky on Mac builds
-#if BUILDFLAG(IS_MAC)
+// TODO(crbug.com/372878281, crbug.com/591046646): Flaky on Mac and Win builds.
+#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
 #define MAYBE_SearchTabHidden DISABLED_SearchTabHidden
 #else
 #define MAYBE_SearchTabHidden SearchTabHidden
@@ -1018,8 +1013,8 @@ IN_PROC_BROWSER_TEST_F(GWSAbandonedPageLoadMetricsObserverBrowserTest,
 
 // Similar to SearchTabHidden, but the navigation starts out with a non-SRP
 // URL, that later redirects to SRP.
-// TODO(crbug.com/372878281): Re-enable on Mac builds.
-#if BUILDFLAG(IS_MAC)
+// TODO(crbug.com/372878281, crbug.com/591046646): Flaky on Mac and Win builds.
+#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
 #define MAYBE_NonSRPRedirectToSRP_Hidden DISABLED_NonSRPRedirectToSRP_Hidden
 #else
 #define MAYBE_NonSRPRedirectToSRP_Hidden NonSRPRedirectToSRP_Hidden
@@ -1111,8 +1106,8 @@ IN_PROC_BROWSER_TEST_F(GWSAbandonedPageLoadMetricsObserverBrowserTest,
 
 // Test that if a navigation was abandoned by hiding multiple times, only the
 // first hiding will be logged.
-// TODO(crbug.com/372878281): flaky on Mac builds
-#if BUILDFLAG(IS_MAC)
+// TODO(crbug.com/372878281, crbug.com/591046646): Flaky on Mac and Win builds.
+#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
 #define MAYBE_SearchTabHiddenMultipleTimes DISABLED_SearchTabHiddenMultipleTimes
 #else
 #define MAYBE_SearchTabHiddenMultipleTimes SearchTabHiddenMultipleTimes
@@ -1598,32 +1593,9 @@ IN_PROC_BROWSER_TEST_F(GWSAbandonedPageLoadMetricsObserverBrowserTest,
 
 class GWSAbandonedPageLoadMetricsObserverIsolatedModeBrowserTest
     : public GWSAbandonedPageLoadMetricsObserverBrowserTest {
- public:
-  GWSAbandonedPageLoadMetricsObserverIsolatedModeBrowserTest() {
-    scoped_feature_list_.InitAndEnableFeature(
-        enterprise_isolated_mode::kEnableEnterpriseIsolatedMode);
-  }
-
-  void SetUpOnMainThread() override {
-    GWSAbandonedPageLoadMetricsObserverBrowserTest::SetUpOnMainThread();
-    browser()->GetProfile()->GetPrefs()->SetInteger(
-        enterprise_isolated_mode::kEnterpriseIsolatedModeSettings,
-        static_cast<int>(
-            enterprise_isolated_mode::IsolatedModeSetting::kEnabled));
-    enterprise_isolated_mode::IsolatedModeSettingsServiceFactory::GetInstance()
-        ->SetTestingFactory(
-            browser()->GetProfile(),
-            base::BindRepeating([](content::BrowserContext* context)
-                                    -> std::unique_ptr<KeyedService> {
-              return std::make_unique<
-                  enterprise_isolated_mode::IsolatedModeSettingsService>(
-                  Profile::FromBrowserContext(context)->GetPrefs(),
-                  chrome::GetChannel());
-            }));
-  }
-
  private:
-  base::test::ScopedFeatureList scoped_feature_list_;
+  enterprise_isolated_mode::ScopedIsolatedModeOverrideForTesting
+      scoped_isolated_mode_;
 };
 
 IN_PROC_BROWSER_TEST_F(

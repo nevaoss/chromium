@@ -157,6 +157,7 @@ found in the LICENSE file.
     <dimen name="tile_view_icon_margin_top_modern">19dp</dimen>
     <dimen name="tile_view_monogram_margin_top_modern">18dp</dimen>
     <dimen name="tile_view_icon_background_margin_top_modern">8dp</dimen>
+    <dimen name="tile_view_icon_background_corner_radius">16dp</dimen>
     <dimen name="tile_view_offline_badge_size_modern">16dp</dimen>
     <dimen name="tile_view_offline_badge_margin_top_modern">7dp</dimen>
     <dimen name="tile_view_offline_badge_margin_end_modern">9dp</dimen>
@@ -279,6 +280,11 @@ found in the LICENSE file.
     <dimen name="navigation_pane_header_padding_top">16dp</dimen>
     <dimen name="navigation_pane_header_padding_bottom">8dp</dimen>
     <dimen name="navigation_pane_divider_margin">8dp</dimen>
+    <dimen name="bookmark_desktop_navigation_pane_width">280dp</dimen>
+    <dimen name="bookmark_desktop_navigation_header_top_margin">24dp</dimen>
+    <dimen name="bookmark_desktop_navigation_header_start_margin">16dp</dimen>
+    <dimen name="bookmark_desktop_navigation_header_end_margin">16dp</dimen>
+    <dimen name="bookmark_desktop_navigation_header_bottom_margin">36dp</dimen>
 
     <dimen name="search_box_view_margin_end">16dp</dimen>
 

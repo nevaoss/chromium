@@ -211,7 +211,7 @@ class ASH_EXPORT AshMessagePopupCollection
                                uint32_t metrics) override;
 
   // views::WidgetObserver:
-  void OnWidgetClosing(views::Widget* widget) override;
+  void OnWidgetDestroyed(views::Widget* widget) override;
   void OnWidgetActivationChanged(views::Widget* widget, bool active) override;
 
   std::unique_ptr<NotifierCollisionHandler> notifier_collision_handler_;
@@ -224,7 +224,7 @@ class ASH_EXPORT AshMessagePopupCollection
   // Outlives this class.
   raw_ptr<Shelf> shelf_;
 
-  std::set<raw_ptr<views::Widget, SetExperimental>> tracked_widgets_;
+  std::set<raw_ptr<views::Widget>> tracked_widgets_;
 
   // Tracks the smoothness of popup animation.
   std::optional<ui::ThroughputTracker> animation_tracker_;

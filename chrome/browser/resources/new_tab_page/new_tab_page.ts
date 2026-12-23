@@ -11,6 +11,7 @@
 
 export {COLOR_PROVIDER_CHANGED, ColorChangeUpdater} from 'chrome://resources/cr_components/color_change_listener/colors_css_updater.js';
 export {GlifAnimationState} from 'chrome://resources/cr_components/composebox/common.js';
+export {ThreadsRailAction} from 'chrome://resources/cr_components/composebox/threads_rail.js';
 export {PlaceholderTextCycler} from 'chrome://resources/cr_components/searchbox/placeholder_text_cycler.js';
 export {SearchboxBrowserProxy} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 export {SearchboxIconElement} from 'chrome://resources/cr_components/searchbox/searchbox_icon.js';
@@ -18,6 +19,7 @@ export {SearchboxMatchElement} from 'chrome://resources/cr_components/searchbox/
 export type {CrA11yAnnouncerMessagesSentEvent} from 'chrome://resources/cr_elements/cr_a11y_announcer/cr_a11y_announcer.js';
 export type {CrAutoImgElement} from 'chrome://resources/cr_elements/cr_auto_img/cr_auto_img.js';
 export type {CrIconElement} from 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
+export {TooltipPosition} from 'chrome://resources/cr_elements/cr_tooltip/cr_tooltip.js';
 export {browserProxyFactory as browserCommandProxyFactory} from 'chrome://resources/js/browser_command.mojom-webui.js';
 export {BrowserProxyImpl} from 'chrome://resources/js/metrics_reporter/browser_proxy.js';
 export {MetricsReporterImpl} from 'chrome://resources/js/metrics_reporter/metrics_reporter.js';
@@ -31,8 +33,9 @@ export {CustomizeDialogPage} from './customize_dialog_types.js';
 export {C2PA_MARKER, hasC2paMetadata, MAX_C2PA_PIXELS, MAX_C2PA_SEARCH_BYTES, processFile, SUPPORTED_C2PA_FILE_TYPES} from './image_processor.js';
 export type {ProcessedFile} from './image_processor.js';
 export {LeftHandSideElement, NtpLhsMessageType} from './left_hand_side.js';
+export {LhsBrandmarkElement} from './lhs_brandmark.js';
 export {LogoElement} from './logo.js';
-export {recordBoolean, recordDuration, recordEnumeration, recordLinearValue, recordLogValue, recordOccurrence, recordPerdecage, recordSmallCount, recordSparseValueWithPersistentHash, recordVoiceAction, VoiceAction, VoiceError} from './metrics_utils.js';
+export {recordBoolean, recordDuration, recordEnumeration, recordLinearValue, recordLogValue, recordOccurrence, recordPerdecage, recordSmallCount, recordSparseValueWithPersistentHash, recordThreadsRailExpandedAction, recordVoiceAction, ThreadsRailExpandedAction, VoiceAction, VoiceError} from './metrics_utils.js';
 export {NtpSearchboxElement} from './ntp_searchbox.js';
 export {checkTransparency, isBMP, isPNG, isWebP} from './transparency.js';
 export {$$} from './utils.js';
@@ -44,7 +47,7 @@ export type {ActionChip, PageRemote as ActionChipsPageRemote, TabInfo} from './a
 export {ActionChipsHandlerRemote, browserProxyFactory as actionChipsProxyFactory} from './action_chips.mojom-webui.js';
 export type {CalendarEvent, Attachment} from './calendar_data.mojom-webui.js';
 export type {Promo as NtpPromo, NtpPromoHandlerInterface} from './ntp_promo.mojom-webui.js';
-export {browserProxyFactory as ntpPromoProxyFactory} from './ntp_promo.mojom-webui.js';
+export {BrowserPromoType, browserProxyFactory as ntpPromoProxyFactory, ShowNtpPromosResult} from './ntp_promo.mojom-webui.js';
 export type {CustomizeChromePageRemote} from './customize_chrome.mojom-webui.js';
 export {CustomizeChromeSection} from './customize_chrome.mojom-webui.js';
 export type {CustomizeButtonsDocumentRemote} from './customize_buttons.mojom-webui.js';

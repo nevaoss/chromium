@@ -4,14 +4,13 @@
 
 import 'chrome://resources/cr_components/searchbox/searchbox_input.js';
 
-import {createSearchMatchForTesting} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import type {SearchboxInputElement} from 'chrome://resources/cr_components/searchbox/searchbox_input.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {KeywordType, UrlDeemphasisMode} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
-import {assertIconMaskImageUrl, createClipboardEvent, createUrlMatch} from './searchbox_test_utils.js';
+import {assertIconMaskImageUrl, createClipboardEvent, createSearchMatch, createUrlMatch} from './searchbox_test_utils.js';
 
 async function createInput(properties: Partial<SearchboxInputElement> = {}):
     Promise<SearchboxInputElement> {
@@ -71,7 +70,7 @@ suite('SearchboxInputTest', () => {
   test('Copying or cutting search match fails', async () => {
     input = await createInput();
     input.setInput({text: 'hello ', inline: 'world'});
-    input.selectedMatch = createSearchMatchForTesting({
+    input.selectedMatch = createSearchMatch({
       allowedToBeDefaultMatch: true,
       inlineAutocompletion: 'world',
     });
@@ -223,6 +222,82 @@ suite('SearchboxInputTest', () => {
     // The selection should now highlight 'o'.
     assertEquals(4, input.inputElement.selectionStart);
     assertEquals(5, input.inputElement.selectionEnd);
+  });
+
+
+  test('Typing key shortcut over inline autocompletion', async () => {
+    loadTimeData.overrideValues({
+      reportMetrics: false,
+    });
+    input = await createInput();
+    input.setInput({text: 'hel', inline: 'lo'});
+
+    let textUpdatedEventCount = 0;
+    input.addEventListener('searchbox-input-text-updated', (_e: Event) => {
+      textUpdatedEventCount++;
+    });
+
+    // Press 'ctrl-l' which shares the next char in inline autocompletion 'lo',
+    // but shouldn't advance completion.
+    const keydownEvent = new KeyboardEvent('keydown', {
+      key: 'l',
+      ctrlKey: true,
+      cancelable: true,
+    });
+    input.inputElement.dispatchEvent(keydownEvent);
+
+    // Nothing should change --- no text update, selection isn't moved, etc.
+    assertFalse(keydownEvent.defaultPrevented);
+    assertEquals(0, textUpdatedEventCount);
+    assertEquals('hello', input.inputElement.value);
+    assertEquals(3, input.inputElement.selectionStart);
+    assertEquals(5, input.inputElement.selectionEnd);
+  });
+
+  test('Text input type', async () => {
+    // By default, the input is a search field.
+    input = await createInput();
+    assertEquals('search', input.inputElement.type);
+    assertFalse(input.inputElement.hasAttribute('inputmode'));
+
+    // Otherwise, it's a text field with the given input mode.
+    input.textInputType = 'url';
+    await input.updateComplete;
+    assertEquals('text', input.inputElement.type);
+    assertEquals('url', input.inputElement.inputMode);
+    input.textInputType = 'search';
+    await input.updateComplete;
+    assertEquals('text', input.inputElement.type);
+    assertEquals('search', input.inputElement.inputMode);
+
+    // Multi-line inputs only have the input mode.
+    input = await createInput({multiLineEnabled: true});
+    assertFalse(input.inputElement.hasAttribute('inputmode'));
+    input.textInputType = 'url';
+    await input.updateComplete;
+    assertEquals('url', input.inputElement.inputMode);
+  });
+
+  test('Accessible name and placeholder', async () => {
+    // By default, the input has neither.
+    input = await createInput();
+    assertFalse(input.inputElement.hasAttribute('aria-label'));
+    assertFalse(input.inputElement.hasAttribute('aria-placeholder'));
+
+    input.searchboxAriaLabel = 'Name';
+    input.searchboxAriaPlaceholder = 'Hint';
+    await input.updateComplete;
+    assertEquals('Name', input.inputElement.getAttribute('aria-label'));
+    assertEquals('Hint', input.inputElement.getAttribute('aria-placeholder'));
+
+    // Multi-line inputs have them too.
+    input = await createInput({
+      multiLineEnabled: true,
+      searchboxAriaLabel: 'Name',
+      searchboxAriaPlaceholder: 'Hint',
+    });
+    assertEquals('Name', input.inputElement.getAttribute('aria-label'));
+    assertEquals('Hint', input.inputElement.getAttribute('aria-placeholder'));
   });
 
   test('Reports committed composition text unless blurred', async () => {

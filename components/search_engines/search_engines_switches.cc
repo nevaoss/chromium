@@ -30,8 +30,6 @@ const char kForceSearchEngineChoiceScreen[] =
 const char kQuickenSiteSearchExpiryForTesting[] =
     "quicken-site-search-expiry-for-testing";
 
-BASE_FEATURE(kIgnoreSearchProviderOverrides, base::FEATURE_ENABLED_BY_DEFAULT);
-
 bool IsInvalidateSearchEngineChoiceOnDeviceRestoreDetectionEnabled() {
 #if BUILDFLAG(IS_IOS)
   return true;
@@ -98,7 +96,7 @@ BASE_FEATURE(kSearchSettingsUpdateV2, base::FEATURE_DISABLED_BY_DEFAULT);
 #if BUILDFLAG(IS_ANDROID)
 BASE_FEATURE(kChoiceEngineStatusReporting, base::FEATURE_DISABLED_BY_DEFAULT);
 
-BASE_FEATURE(kChromeSearchOnlyClayScope, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kChromeSearchOnlyClayScope, base::FEATURE_ENABLED_BY_DEFAULT);
 #endif  // BUILDFLAG(IS_ANDROID)
 
 #if BUILDFLAG(IS_WIN)

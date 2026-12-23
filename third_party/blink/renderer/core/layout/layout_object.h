@@ -1255,6 +1255,10 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
     NOT_DESTROYED();
     return false;
   }
+  virtual bool IsSVGRect() const {
+    NOT_DESTROYED();
+    return false;
+  }
   virtual bool IsSVGTextPath() const {
     NOT_DESTROYED();
     return false;
@@ -1580,6 +1584,17 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
     NOT_DESTROYED();
     return IsBox() && Style().EffectiveOverscrollContainerType() !=
                           EOverscrollContainerType::kNone;
+  }
+
+  // True if this is the document's primary <body> overscroll container and is
+  // scrolled/moved by the root scroller, so its
+  // ::-internal-overscroll-area-parent children reparent the LayoutView rather
+  // than forcing layout containment on the body (see
+  // StyleAdjuster::AdjustComputedStyle()).
+  bool OverscrollAreasReparentView() const {
+    NOT_DESTROYED();
+    return IsOverscrollContainer() &&
+           !Style().HasLayoutContainmentForOverscrollContainer();
   }
 
   bool IsContentMovingOverscrollContainer() const {
@@ -2484,6 +2499,17 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
   // boundaries.
   gfx::Rect AbsoluteBoundingBoxRectForUnboundedElement() const;
 
+  // Returns the frame-coordinate bounds constraining an unbounded element due
+  // to ancestor frame Permissions Policy, fenced frames, or unprivileged top
+  // frame viewport clamping, or std::nullopt if unconstrained.
+  std::optional<gfx::Rect> UnboundedFrameConstrainingBounds() const;
+
+  // Returns the frame-coordinate bounds used for CSS anchor positioning
+  // fallbacks and overflow clamping of an active unbounded element, combining
+  // `UnboundedFrameConstrainingBounds()` with the display's available work
+  // area.
+  std::optional<gfx::Rect> UnboundedAnchorConstrainingBounds() const;
+
   // These two functions also handle inlines without content for which the
   // location of the result rect (which may be empty) should be the absolute
   // location of the inline. This is especially useful to get the bounding
@@ -2727,7 +2753,7 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
   bool VisibleToHitTestRequest(const HitTestRequest& request) const {
     NOT_DESTROYED();
     return Style().Visibility() == EVisibility::kVisible &&
-           (request.IgnorePointerEventsNone() ||
+           (request.IgnorePointerEvents() ||
             Style().UsedPointerEvents() != EPointerEvents::kNone);
   }
 
@@ -3091,6 +3117,10 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
     should_inherit_container_timing_root_ = should_inherit;
   }
 
+  // The value of PhysicalFragment::IsHiddenDueToLayout() has changed for this
+  // object’s fragments.
+  void MarkIsHiddenDueToLayoutChanged();
+
   // Painters can use const methods only, except for these explicitly declared
   // methods.
   class CORE_EXPORT MutableForPainting {
@@ -3275,7 +3305,7 @@ class CORE_EXPORT LayoutObject : public GarbageCollected<LayoutObject>,
     return descendant_needs_paint_property_update_;
   }
 
-  bool ScrollAnchorDisablingStyleChanged() {
+  bool ScrollAnchorDisablingStyleChanged() const {
     NOT_DESTROYED();
     return scroll_anchor_disabling_style_changed_;
   }

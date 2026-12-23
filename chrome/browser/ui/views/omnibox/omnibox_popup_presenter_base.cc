@@ -16,6 +16,7 @@
 #include "base/functional/callback_helpers.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/strings/strcat.h"
+#include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
@@ -45,6 +46,7 @@
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/native_widget.h"
+#include "ui/views/widget/widget.h"
 
 #if BUILDFLAG(IS_MAC)
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_native_widget_mac.h"
@@ -67,6 +69,8 @@ std::string_view CreationReasonToString(
       return "ContextMenu";
     case OmniboxPopupPresenterBase::CreationReason::kOmniboxFocus:
       return "OmniboxFocus";
+    case OmniboxPopupPresenterBase::CreationReason::kOmniboxFocusWithoutContent:
+      return "OmniboxFocusWithoutContent";
     case OmniboxPopupPresenterBase::CreationReason::kAfterWindowPresentation:
       return "AfterWindowPresentation";
   }
@@ -82,6 +86,7 @@ bool IsPrewarm(OmniboxPopupPresenterBase::CreationReason reason) {
       return true;
     case OmniboxPopupPresenterBase::CreationReason::kShow:
     case OmniboxPopupPresenterBase::CreationReason::kContextMenu:
+    case OmniboxPopupPresenterBase::CreationReason::kOmniboxFocusWithoutContent:
       return false;
   }
 }
@@ -150,26 +155,26 @@ void OmniboxPopupPresenterBase::Show() {
   SynchronizePopupBounds();
 
   if (auto* content = GetWebUIContent()) {
+    // Also marks the WebContents visible (`WasShown()`) prior to
+    // `InsertVisualStateCallback()`, so that the callback is not dropped by
+    // the graphics pipeline.
     content->ShowUI();
-
-    // Call WasShown to mark the WebContents as visible so that a frame will
-    // eventually be produced that triggers the OnVisualStateReady callback.
-    // This must be called prior to `LogResultToContentReadyMetric`. If the
-    // WebContents is still technically hidden when the metric attempts to
-    // register its `InsertVisualStateCallback`, the graphics pipeline will
-    // immediately drop the callback, resulting in lost telemetry data.
-    content->GetWebContents()->WasShown();
 
     auto show_request_time = base::TimeTicks::Now();
     auto timeout = config_.defer_until_visual_state;
     base::TimeTicks result_ready_time =
         controller()->autocomplete_controller()->result().result_ready_time();
     is_deferred_ = timeout.has_value();
+    // The callback can run synchronously, either right away or when content
+    // drops it, e.g. while the RenderWidgetHost rebinds its interfaces for a
+    // navigation. Showing the WebContents from there re-enters the
+    // RenderWidgetHost in an inconsistent state, so always post it.
     content->GetWebContents()->GetPrimaryMainFrame()->InsertVisualStateCallback(
-        base::BindOnce(&OmniboxPopupPresenterBase::OnVisualStateReady,
-                       visual_state_weak_factory_.GetWeakPtr(),
-                       show_request_time, result_ready_time,
-                       /*from_fallback=*/false));
+        base::BindPostTaskToCurrentDefault(
+            base::BindOnce(&OmniboxPopupPresenterBase::OnVisualStateReady,
+                           visual_state_weak_factory_.GetWeakPtr(),
+                           show_request_time, result_ready_time,
+                           /*from_fallback=*/false)));
     if (is_deferred_) {
       // Add a backup timer in case the visual state callback is never called.
       // The visual state callback should always be called, but this fallback
@@ -348,13 +353,7 @@ void OmniboxPopupPresenterBase::Hide() {
     is_open_ = false;
     widget_->Hide();
     if (auto* content = GetWebUIContent()) {
-      if (base::FeatureList::IsEnabled(
-              omnibox::kOmniboxWebUIPopupMarkAsHidden)) {
-        if (content->GetWebContents()) {
-          content->GetWebContents()->WasHidden();
-        }
-      }
-      content->Clear();
+      content->HideUI();
     }
 
     // Discard the widget so the next show gets a brand new native window that
@@ -476,13 +475,6 @@ void OmniboxPopupPresenterBase::SetWebUIContent(
     return;
   }
   EnsureWidgetCreated();
-
-  // Explicitly put the presenter into its resting hidden state upon creation.
-  // This ensures the pre-warmed widget and WebContents are marked hidden and
-  // detached from the GPU compositor until `Show()` is called.
-  if (base::FeatureList::IsEnabled(omnibox::kOmniboxWebUIPopupHideOnCreation)) {
-    Hide();
-  }
 }
 
 OmniboxPopupWebUIBaseContent*
@@ -492,9 +484,7 @@ OmniboxPopupPresenterBase::GetOrCreateWebUIContent(CreationReason reason) {
   }
   if (pool_client_) {
     if (IsPrewarm(reason)) {
-      if (pool_client_->HasSharedWebUIContent()) {
-        pool_client_->RecordContentSource(
-            OmniboxPopupWebUIPoolClient::ContentSource::kPrewarmSkipped);
+      if (pool_client_->SkipPrewarmIfSharedContentExists()) {
         return nullptr;
       }
     } else if (auto* content = pool_client_->TakeAndAdoptIdleWebUIContents(
@@ -540,13 +530,13 @@ OmniboxPopupPresenterBase::ReleaseWebUIContents() {
       content->ReleaseContentsWrapper();
   omnibox_popup_webui_content_ = nullptr;
   content->parent()->RemoveChildViewT(content);
+  OnWebUIContentsReleased();
   return contents;
 }
 
 bool OmniboxPopupPresenterBase::CanReleaseWebUIContents() {
   OmniboxPopupWebUIBaseContent* content = GetWebUIContent();
-  return content && !IsShown() && !is_open_ && !has_active_blockers() &&
-         !IsPermissionPromptPreventingClose() &&
+  return content && !IsShown() && !is_open_ && !IsClosePrevented() &&
          content->CanReleaseContentsWrapper();
 }
 
@@ -565,7 +555,15 @@ OmniboxPopupWebUIBaseContent* OmniboxPopupPresenterBase::AdoptWebUIContents(
   CHECK(content);
   SetWebUIContent(std::move(content));
   content_taken_from_other_window_ = true;
+  OnWebUIContentsAdopted();
   return GetWebUIContent();
+}
+
+views::Widget* OmniboxPopupPresenterBase::GetBrowserWidget() const {
+  // In macOS immersive fullscreen the location bar's widget is a
+  // non-activatable overlay, not the browser window's widget.
+  views::Widget* widget = presenter_delegate_->GetLocationBarWidget();
+  return widget ? widget->GetTopLevelWidget() : nullptr;
 }
 
 // static
@@ -602,10 +600,8 @@ void OmniboxPopupPresenterBase::ApplyWebUIContentCreationStrategy(
   // Joins the profile's pool before prewarming, so that prewarming can see the
   // other windows' popups. `location_bar_` is null in unit tests.
   if (location_bar_) {
-    views::Widget* widget = presenter_delegate_->GetLocationBarWidget();
     pool_client_ = OmniboxPopupWebUIPoolClient::CreateIfSharingEnabled(
-        *this, location_bar_->GetProfile(),
-        widget ? widget->GetTopLevelWidget() : nullptr);
+        *this, location_bar_->GetProfile());
   }
   switch (strategy) {
     case WebUIContentCreationStrategy::kEager:
@@ -626,12 +622,12 @@ OmniboxPopupPresenterBase::CreateWebUIContent(
   return nullptr;
 }
 
+bool OmniboxPopupPresenterBase::NeedsWebUIContentBeforeShow() const {
+  return false;
+}
+
 void OmniboxPopupPresenterBase::CreateWebUIContentAfterWindowPresentation() {
-  views::Widget* widget = delegate().GetLocationBarWidget();
-  // Key on the browser window's widget rather than the macOS immersive
-  // fullscreen overlay that may host the location bar.
-  views::Widget* browser_widget =
-      widget ? widget->GetTopLevelWidget() : nullptr;
+  views::Widget* browser_widget = GetBrowserWidget();
   if (!browser_widget) {
     // `Show()` and the other callers of `GetOrCreateWebUIContent()` still
     // create the content when they need it.
@@ -671,6 +667,20 @@ void OmniboxPopupPresenterBase::OnBrowserWindowPresented() {
 
 void OmniboxPopupPresenterBase::OnOmniboxFocused() {
   omnibox_focused_ = true;
+  // A presenter whose popup can't create its page in `Show()` takes or creates
+  // one here if it has none: it skipped prewarming, or another window took its
+  // popup or the pool dropped it. Such presenters create their content eagerly
+  // and don't wait for the window's first frame.
+  if (NeedsWebUIContentBeforeShow() && pool_client_) {
+    if (!GetWebUIContent()) {
+      pool_client_->RequestWebUIContents(base::BindOnce(
+          base::IgnoreResult(
+              &OmniboxPopupPresenterBase::GetOrCreateWebUIContent),
+          weak_factory_.GetWeakPtr(),
+          CreationReason::kOmniboxFocusWithoutContent));
+    }
+    return;
+  }
   // A window that opens with its omnibox focused gets here before its first
   // frame. Creating the content then would put the popup's WebContents back on
   // the window's critical path, so `OnBrowserWindowPresented()` creates it.
@@ -812,13 +822,8 @@ bool OmniboxPopupPresenterBase::CompletedFirstVisuallyNonEmptyPaint() {
   if (completed_first_visually_non_empty_paint_for_testing_.has_value()) {
     return *completed_first_visually_non_empty_paint_for_testing_;
   }
-  // The popup keeps its page across shows, so this stays true once the page
-  // first paints. Read the wrapped contents, since `GetWebContents()` creates
-  // new contents while the popup is hidden and its contents are detached.
   OmniboxPopupWebUIBaseContent* content = GetWebUIContent();
-  content::WebContents* web_contents =
-      content ? content->GetWrappedWebContents() : nullptr;
-  return web_contents && web_contents->CompletedFirstVisuallyNonEmptyPaint();
+  return content && content->CompletedFirstVisuallyNonEmptyPaint();
 }
 
 void OmniboxPopupPresenterBase::
@@ -910,6 +915,12 @@ void OmniboxPopupPresenterBase::PrimaryPageChanged(content::Page& page) {
   }
 }
 
+void OmniboxPopupPresenterBase::DidStopLoading() {
+  if (pool_client_) {
+    pool_client_->OnWebUIContentsLoaded();
+  }
+}
+
 void OmniboxPopupPresenterBase::OnEmbeddedPermissionDialogChanged(
     bool is_showing,
     const gfx::Size& prompt_size) {
@@ -997,6 +1008,14 @@ void OmniboxPopupPresenterBase::UnregisterBlocker() {
 
 void OmniboxPopupPresenterBase::OnFileSelectionClosed() {}
 
+bool OmniboxPopupPresenterBase::IsBrowserOrPopupActive() {
+  views::Widget* browser_widget = GetBrowserWidget();
+  if (!browser_widget) {
+    return false;
+  }
+  return browser_widget->IsActive() || (GetWidget() && GetWidget()->IsActive());
+}
+
 void OmniboxPopupPresenterBase::SetPermissionPromptShowing(bool showing) {
   is_prompt_showing_ = showing;
 }
@@ -1053,4 +1072,23 @@ void OmniboxPopupPresenterBase::OnWidgetActivated() {
 
 bool OmniboxPopupPresenterBase::IsPermissionPromptPreventingClose() const {
   return is_prompt_showing_ || is_handling_prompt_dismissal_;
+}
+
+bool OmniboxPopupPresenterBase::IsClosePrevented() const {
+  return has_active_blockers() || IsPermissionPromptPreventingClose();
+}
+
+void OmniboxPopupPresenterBase::ResetContentHeightForTabSwitch() {
+  if (config_.height_workarounds) {
+    // Reset cached height to 1 on tab switch. This forces
+    // `OmniboxPopupFullPresenter::SynchronizePopupBounds` to fall back to
+    // `default_height` (the single location bar height) and drop
+    // elevation to 0, preventing a transient blank white dropdown box from
+    // painting while WebUI updates matches for the new tab.
+    OnContentHeightChanged(1);
+  }
+}
+
+bool OmniboxPopupPresenterBase::DeferReshowPopup() {
+  return false;
 }

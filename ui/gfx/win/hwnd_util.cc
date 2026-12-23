@@ -8,7 +8,6 @@
 
 #include <dwmapi.h>  // DWMWA_CLOAKED
 
-#include <algorithm>
 #include <array>
 #include <string_view>
 
@@ -165,18 +164,6 @@ bool IsWindowCloaked(HWND hwnd) {
          is_cloaked;
 }
 
-bool IsWindowLikelyTooltip(HWND hwnd, std::wstring_view classname) {
-  if (!(::GetWindowLong(hwnd, GWL_STYLE) & WS_POPUP)) {
-    return false;
-  }
-
-  return std::ranges::contains_subrange(
-      classname,
-      // NOTE: Without the explicit string construction, this would compile,
-      // but only match classnames containing the trailing '\0' as well.
-      std::wstring(L"tooltip"), base::CaseInsensitiveCompareASCII<wchar_t>());
-}
-
 bool IsWindowVisibleAndFullyOpaque(HWND hwnd, Rect* window_rect) {
   // Filter out windows that are not "visible", IsWindowVisible().
   if (!IsWindow(hwnd) || !IsWindowVisible(hwnd)) {
@@ -258,10 +245,14 @@ bool IsWindowVisibleAndFullyOpaque(HWND hwnd, Rect* window_rect) {
     return false;
   }
 
-  // Filter out popup windows with "tooltip" in the classname, since they're
-  // likely transient.
-  if (IsWindowLikelyTooltip(hwnd, class_name.Get())) {
-    return false;
+  // Ignore popup windows since they're transient unless it is a Chrome Widget
+  // Window or the Windows Taskbar
+  if (::GetWindowLong(hwnd, GWL_STYLE) & WS_POPUP) {
+    const std::wstring_view hwnd_class_name = class_name.Get();
+    if (!hwnd_class_name.starts_with(L"Chrome_WidgetWin_") &&
+        hwnd_class_name != L"Shell_TrayWnd") {
+      return false;
+    }
   }
 
   if (window_rect) {
@@ -298,19 +289,32 @@ std::optional<bool> IsWindowOnCurrentVirtualDesktop(
           window, &on_current_desktop))) {
     return std::nullopt;
   }
-  if (on_current_desktop)
+  if (on_current_desktop) {
     return true;
+  }
 
-  // IsWindowOnCurrentVirtualDesktop() is flaky for newly opened windows,
-  // which causes test flakiness. Occasionally, it incorrectly says a window
-  // is not on the current virtual desktop when it is. In this situation,
-  // it also returns GUID_NULL for the desktop id.
+  // Explorer registers newly tracked windows with GUID_NULL (causing
+  // IsWindowOnCurrentVirtualDesktop() to return FALSE) before asynchronously
+  // assigning the active desktop's GUID. Treat GUID_NULL as on the current
+  // desktop.
   GUID workspace_guid;
   if (FAILED(virtual_desktop_manager->GetWindowDesktopId(window,
                                                          &workspace_guid))) {
     return std::nullopt;
   }
-  return workspace_guid == GUID_NULL;
+  if (workspace_guid == GUID_NULL) {
+    return true;
+  }
+
+  // Explorer may have assigned the desktop GUID after the first
+  // IsWindowOnCurrentVirtualDesktop() call. Because the GUID_NULL to desktop
+  // GUID transition only happens once, seeing a non-null GUID above means the
+  // assignment has finished, so one re-check is sufficient.
+  if (FAILED(virtual_desktop_manager->IsWindowOnCurrentVirtualDesktop(
+          window, &on_current_desktop))) {
+    return std::nullopt;
+  }
+  return on_current_desktop != FALSE;
 }
 
 #pragma warning(pop)

@@ -172,7 +172,9 @@ void UsageScenarioDataStoreImpl::OnIsCapturingVideoStarted() {
 
 void UsageScenarioDataStoreImpl::OnIsCapturingVideoEnded() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  CHECK_GT(web_contents_capturing_video_, 0U, base::NotFatalUntil::M161);
+  // TODO(crbug.com/582001871): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK_GT(web_contents_capturing_video_, 0U);
   --web_contents_capturing_video_;
 
   // If this was the last tab capturing video then the interval data should be
@@ -220,8 +222,9 @@ void UsageScenarioDataStoreImpl::OnSleepEvent() {
 void UsageScenarioDataStoreImpl::OnVideoStartsInVisibleTab() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   ++visible_tabs_playing_video_;
-  CHECK_GE(current_visible_window_count_, visible_tabs_playing_video_,
-           base::NotFatalUntil::M161);
+  // TODO(crbug.com/586403286): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK_GE(current_visible_window_count_, visible_tabs_playing_video_);
   if (visible_tabs_playing_video_ == 1)
     playing_video_in_active_tab_since_ = tick_clock_->NowTicks();
 }
@@ -263,7 +266,9 @@ void UsageScenarioDataStoreImpl::OnUkmSourceBecameHidden(
   auto& origin_map_iter = origin_info_map_[origin];
   auto& source_id_iter = origin_map_iter[source];
 
-  CHECK(!source_id_iter.visible_timestamp.is_null(), base::NotFatalUntil::M161);
+  // TODO(crbug.com/584899021): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(!source_id_iter.visible_timestamp.is_null());
   source_id_iter.cumulative_visible_time +=
       tick_clock_->NowTicks() - source_id_iter.visible_timestamp;
   source_id_iter.visible_timestamp = base::TimeTicks();

@@ -21,7 +21,9 @@
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/scoped_path_override.h"
+#include "base/test/test_reg_util_win.h"
 #include "base/test/test_shortcut_win.h"
+#include "base/win/registry.h"
 #include "base/win/scoped_com_initializer.h"
 #include "build/branding_buildflags.h"
 #include "chrome/browser/shell_integration.h"
@@ -43,6 +45,133 @@ namespace shell_integration {
 namespace win {
 
 namespace {
+
+constexpr wchar_t kLocalOnlyValueName[] = L"LocalOnly";
+
+TEST(LocalOnlyAppProtocolQueryResultTest, ClassifiesResults) {
+  EXPECT_EQ(LocalOnlyAppProtocolState::kLocalOnly,
+            ClassifyLocalOnlyAppProtocolQueryResult(S_OK));
+  EXPECT_EQ(LocalOnlyAppProtocolState::kNotLocalOnly,
+            ClassifyLocalOnlyAppProtocolQueryResult(
+                HRESULT_FROM_WIN32(ERROR_NO_ASSOCIATION)));
+  EXPECT_EQ(LocalOnlyAppProtocolState::kUnknown,
+            ClassifyLocalOnlyAppProtocolQueryResult(S_FALSE));
+  EXPECT_EQ(LocalOnlyAppProtocolState::kUnknown,
+            ClassifyLocalOnlyAppProtocolQueryResult(
+                HRESULT_FROM_WIN32(ERROR_FILE_NOT_FOUND)));
+  EXPECT_EQ(LocalOnlyAppProtocolState::kUnknown,
+            ClassifyLocalOnlyAppProtocolQueryResult(
+                HRESULT_FROM_WIN32(ERROR_PATH_NOT_FOUND)));
+  EXPECT_EQ(LocalOnlyAppProtocolState::kUnknown,
+            ClassifyLocalOnlyAppProtocolQueryResult(E_ACCESSDENIED));
+  EXPECT_EQ(LocalOnlyAppProtocolState::kUnknown,
+            ClassifyLocalOnlyAppProtocolQueryResult(E_FAIL));
+}
+
+class LocalOnlyAppProtocolTest : public testing::Test {
+ protected:
+  void SetUp() override {
+    ASSERT_NO_FATAL_FAILURE(
+        registry_override_manager_.OverrideRegistry(HKEY_CLASSES_ROOT));
+    ASSERT_NO_FATAL_FAILURE(
+        registry_override_manager_.OverrideRegistry(HKEY_CURRENT_USER));
+  }
+
+  void RegisterProtocol(const wchar_t* scheme) {
+    base::win::RegKey key(HKEY_CLASSES_ROOT, scheme, KEY_WRITE);
+    ASSERT_TRUE(key.Valid());
+    ASSERT_EQ(ERROR_SUCCESS, key.WriteValue(nullptr, L"Test protocol"));
+    ASSERT_EQ(ERROR_SUCCESS, key.WriteValue(ShellUtil::kRegUrlProtocol, L""));
+  }
+
+  base::win::ScopedCOMInitializer com_initializer_;
+  registry_util::RegistryOverrideManager registry_override_manager_;
+};
+
+TEST_F(LocalOnlyAppProtocolTest, MissingRegistration) {
+  EXPECT_EQ(LocalOnlyAppProtocolState::kNotLocalOnly,
+            GetLocalOnlyAppProtocolState("missing-test-protocol"));
+}
+
+TEST_F(LocalOnlyAppProtocolTest, RegistrationWithoutLocalOnly) {
+  RegisterProtocol(L"test-protocol");
+  EXPECT_EQ(LocalOnlyAppProtocolState::kNotLocalOnly,
+            GetLocalOnlyAppProtocolState("test-protocol"));
+}
+
+TEST_F(LocalOnlyAppProtocolTest, InvalidScheme) {
+  EXPECT_EQ(LocalOnlyAppProtocolState::kUnknown,
+            GetLocalOnlyAppProtocolState(""));
+  EXPECT_EQ(LocalOnlyAppProtocolState::kUnknown,
+            GetLocalOnlyAppProtocolState(std::string(1, '\x80')));
+  EXPECT_EQ(LocalOnlyAppProtocolState::kUnknown,
+            GetLocalOnlyAppProtocolState("test-protocol:"));
+}
+
+TEST_F(LocalOnlyAppProtocolTest, LocalOnlyStringValue) {
+  RegisterProtocol(L"local-only-string-test-protocol");
+  base::win::RegKey key(HKEY_CLASSES_ROOT, L"local-only-string-test-protocol",
+                        KEY_WRITE);
+  ASSERT_EQ(ERROR_SUCCESS, key.WriteValue(kLocalOnlyValueName, L"ignored"));
+
+  EXPECT_EQ(LocalOnlyAppProtocolState::kLocalOnly,
+            GetLocalOnlyAppProtocolState("local-only-string-test-protocol"));
+}
+
+TEST_F(LocalOnlyAppProtocolTest, LocalOnlyEmptyStringValue) {
+  RegisterProtocol(L"local-only-empty-string-test-protocol");
+  base::win::RegKey key(HKEY_CLASSES_ROOT,
+                        L"local-only-empty-string-test-protocol", KEY_WRITE);
+  ASSERT_EQ(ERROR_SUCCESS, key.WriteValue(kLocalOnlyValueName, L""));
+
+  EXPECT_EQ(
+      LocalOnlyAppProtocolState::kLocalOnly,
+      GetLocalOnlyAppProtocolState("local-only-empty-string-test-protocol"));
+}
+
+TEST_F(LocalOnlyAppProtocolTest, LocalOnlyValueOnNonProtocolRegistration) {
+  base::win::RegKey key(HKEY_CLASSES_ROOT, L"non-protocol-registration",
+                        KEY_WRITE);
+  ASSERT_TRUE(key.Valid());
+  ASSERT_EQ(ERROR_SUCCESS, key.WriteValue(nullptr, L"Not a protocol"));
+  ASSERT_EQ(ERROR_SUCCESS, key.WriteValue(kLocalOnlyValueName, L"ignored"));
+
+  EXPECT_EQ(LocalOnlyAppProtocolState::kNotLocalOnly,
+            GetLocalOnlyAppProtocolState("non-protocol-registration"));
+}
+
+TEST_F(LocalOnlyAppProtocolTest, LocalOnlyNoDataValue) {
+  RegisterProtocol(L"local-only-no-data-test-protocol");
+  base::win::RegKey key(HKEY_CLASSES_ROOT, L"local-only-no-data-test-protocol",
+                        KEY_WRITE);
+  ASSERT_EQ(ERROR_SUCCESS,
+            key.WriteValue(kLocalOnlyValueName, nullptr, 0, REG_NONE));
+
+  EXPECT_EQ(LocalOnlyAppProtocolState::kLocalOnly,
+            GetLocalOnlyAppProtocolState("local-only-no-data-test-protocol"));
+}
+
+TEST_F(LocalOnlyAppProtocolTest, LocalOnlyDwordValue) {
+  RegisterProtocol(L"local-only-dword-test-protocol");
+  base::win::RegKey key(HKEY_CLASSES_ROOT, L"local-only-dword-test-protocol",
+                        KEY_WRITE);
+  ASSERT_EQ(ERROR_SUCCESS, key.WriteValue(kLocalOnlyValueName, DWORD{1}));
+
+  EXPECT_EQ(LocalOnlyAppProtocolState::kLocalOnly,
+            GetLocalOnlyAppProtocolState("local-only-dword-test-protocol"));
+}
+
+// The marker is a presence flag, so a zero DWORD still means local-only. This
+// pins that contract down so it is not "fixed" into a value check later.
+TEST_F(LocalOnlyAppProtocolTest, LocalOnlyZeroDwordValue) {
+  RegisterProtocol(L"local-only-zero-test-protocol");
+  base::win::RegKey key(HKEY_CLASSES_ROOT, L"local-only-zero-test-protocol",
+                        KEY_WRITE);
+  ASSERT_EQ(ERROR_SUCCESS, key.WriteValue(kLocalOnlyValueName, DWORD{0}));
+
+  EXPECT_EQ(LocalOnlyAppProtocolState::kLocalOnly,
+            GetLocalOnlyAppProtocolState("local-only-zero-test-protocol"));
+}
 
 struct ShortcutTestObject {
   base::FilePath path;
@@ -233,6 +362,15 @@ class ShellIntegrationWinMigrateShortcutTest : public testing::Test {
     temp_properties.set_arguments(L"--source-shortcut-location=start-menu");
     ASSERT_NO_FATAL_FAILURE(AddTestShortcutAndResetProperties(
         temp_dir_.GetPath(), &temp_properties));
+
+    // The Omnibox Everywhere window's AUMI does not depend on the launching
+    // executable, so chrome.exe-targeted Omnibox Everywhere shortcuts get it
+    // too.
+    temp_properties.set_target(chrome_exe_);
+    temp_properties.set_app_id(L"Dumbo");
+    temp_properties.set_arguments(L"--omnibox-everywhere");
+    ASSERT_NO_FATAL_FAILURE(AddTestShortcutAndResetProperties(
+        temp_dir_.GetPath(), &temp_properties));
   }
 
   base::win::ScopedCOMInitializer com_initializer_;
@@ -284,12 +422,12 @@ class ShellIntegrationWinMigrateShortcutTest : public testing::Test {
 
 TEST_F(ShellIntegrationWinMigrateShortcutTest, AdjustAppIds) {
   CreateShortcuts();
-  // 12 shortcuts should have their app id or arguments updated below.
-  EXPECT_EQ(12,
+  // 13 shortcuts should have their app id or arguments updated below.
+  EXPECT_EQ(13,
             MigrateShortcutsInPathInternal(chrome_exe_, temp_dir_.GetPath()));
 
-  // Shortcut 1, 3, 4, 5, 6, 7, 8, 9, 10, and 11 should have had their app_id
-  // fixed, and shortcuts 1 and 3..13 should have
+  // Shortcut 1, 3, 4, 5, 6, 7, 8, 9, 10, 11, and 14 should have had their
+  // app_id fixed, and shortcuts 1 and 3..14 should have
   // --source-shortcut-location=taskbar.
   shortcuts_[1].properties.set_app_id(chrome_app_id_);
   shortcuts_[1].properties.set_arguments(L"--source-shortcut-location=taskbar");
@@ -327,6 +465,11 @@ TEST_F(ShellIntegrationWinMigrateShortcutTest, AdjustAppIds) {
       L"--source-shortcut-location=taskbar");
   shortcuts_[13].properties.set_arguments(
       L"--source-shortcut-location=taskbar");
+  shortcuts_[14].properties.set_app_id(GetAppUserModelIdForApp(
+      chrome::kOmniboxEverywhereAppName, base::FilePath()));
+  shortcuts_[14].properties.set_arguments(
+      base::StrCat({shortcuts_[14].properties.arguments,
+                    L" --source-shortcut-location=taskbar"}));
 
   for (size_t i = 0; i < shortcuts_.size(); ++i) {
     SCOPED_TRACE(i);
@@ -382,10 +525,19 @@ TEST_F(ShellIntegrationWinMigrateShortcutTest, MigrateChromeProxyTest) {
   ASSERT_NO_FATAL_FAILURE(
       AddTestShortcutAndResetProperties(temp_dir_.GetPath(), &temp_properties));
 
+  // Check that an Omnibox Everywhere chrome_proxy.exe shortcut has its AUMI
+  // migrated to the Omnibox Everywhere AppUserModelId rather than the main
+  // browser's app_id.
+  temp_properties.set_target(shortcuts::GetChromeProxyPath());
+  temp_properties.set_app_id(L"Dumbo5.Default");
+  temp_properties.set_arguments(L"--omnibox-everywhere");
+  ASSERT_NO_FATAL_FAILURE(
+      AddTestShortcutAndResetProperties(temp_dir_.GetPath(), &temp_properties));
+
   base::HistogramTester histogram_tester;
   MigrateTaskbarPinsCallback(temp_dir_.GetPath(), temp_dir_.GetPath());
   histogram_tester.ExpectUniqueSample("Windows.TaskbarShortcutMigrationCount",
-                                      4, 1);
+                                      5, 1);
 
   // Verify that the migrated shortcut in temp_dir_ does not contain the default
   // profile name.
@@ -409,6 +561,12 @@ TEST_F(ShellIntegrationWinMigrateShortcutTest, MigrateChromeProxyTest) {
   shortcuts_[3].properties.set_arguments(
       L"--app=http://www.example.com/ --source-shortcut-location=taskbar");
   base::win::ValidateShortcut(shortcuts_[3].path, shortcuts_[3].properties);
+
+  shortcuts_[4].properties.set_app_id(GetAppUserModelIdForApp(
+      chrome::kOmniboxEverywhereAppName, base::FilePath()));
+  shortcuts_[4].properties.set_arguments(
+      L"--omnibox-everywhere --source-shortcut-location=taskbar");
+  base::win::ValidateShortcut(shortcuts_[4].path, shortcuts_[4].properties);
 
   // A subsequent scan when all shortcuts are already migrated should record 0.
   MigrateTaskbarPinsCallback(temp_dir_.GetPath(), temp_dir_.GetPath());

@@ -557,6 +557,63 @@ TEST_F(RenderWidgetHostInputEventRouterTest, EmulatedTouchUsesTargetRootView) {
   EXPECT_EQ(view_root_.get(), last_emulated_event_root_view());
 }
 
+// Emulated multi-touch sequences must keep |touch_target_| alive until all
+// fingers are released, and then clear it so subsequent touch sequences route
+// to their new target view.
+TEST_F(RenderWidgetHostInputEventRouterTest,
+       EmulatedMultiTouchReleasesTargetAfterAllTouchesEnd) {
+  ChildViewState child = MakeChildView(view_root_.get());
+
+  // First finger down on root view.
+  blink::WebTouchEvent touch_event(
+      blink::WebInputEvent::Type::kTouchStart,
+      blink::WebInputEvent::kNoModifiers,
+      blink::WebInputEvent::GetStaticTimeStampForTests());
+  touch_event.touches_length = 1;
+  touch_event.touches[0].state = blink::WebTouchPoint::State::kStatePressed;
+  touch_event.unique_touch_event_id = 1;
+  rwhier()->ForwardEmulatedTouchEvent(touch_event, view_root_.get());
+  EXPECT_EQ(view_root_.get(), touch_target());
+
+  // Second finger down on root view.
+  touch_event.touches_length = 2;
+  touch_event.touches[0].state = blink::WebTouchPoint::State::kStateStationary;
+  touch_event.touches[1].state = blink::WebTouchPoint::State::kStatePressed;
+  touch_event.unique_touch_event_id = 2;
+  rwhier()->ForwardEmulatedTouchEvent(touch_event, view_root_.get());
+  EXPECT_EQ(view_root_.get(), touch_target());
+
+  // First finger up keeps |touch_target_| alive.
+  touch_event.SetType(blink::WebInputEvent::Type::kTouchEnd);
+  touch_event.touches[0].state = blink::WebTouchPoint::State::kStateReleased;
+  touch_event.touches[1].state = blink::WebTouchPoint::State::kStateStationary;
+  touch_event.unique_touch_event_id = 3;
+  rwhier()->ForwardEmulatedTouchEvent(touch_event, view_root_.get());
+  EXPECT_EQ(view_root_.get(), touch_target());
+
+  // Second finger up ends the sequence and releases |touch_target_|.
+  touch_event.touches_length = 1;
+  touch_event.touches[0].state = blink::WebTouchPoint::State::kStateReleased;
+  touch_event.unique_touch_event_id = 4;
+  rwhier()->ForwardEmulatedTouchEvent(touch_event, view_root_.get());
+  EXPECT_EQ(nullptr, touch_target());
+
+  // A subsequent emulated touch sequence targeting another view must route to
+  // the new view instead of the previous target.
+  touch_event.SetType(blink::WebInputEvent::Type::kTouchStart);
+  touch_event.touches_length = 1;
+  touch_event.touches[0].state = blink::WebTouchPoint::State::kStatePressed;
+  touch_event.unique_touch_event_id = 5;
+  rwhier()->ForwardEmulatedTouchEvent(touch_event, child.view.get());
+  EXPECT_EQ(child.view.get(), touch_target());
+
+  touch_event.SetType(blink::WebInputEvent::Type::kTouchEnd);
+  touch_event.touches[0].state = blink::WebTouchPoint::State::kStateReleased;
+  touch_event.unique_touch_event_id = 6;
+  rwhier()->ForwardEmulatedTouchEvent(touch_event, child.view.get());
+  EXPECT_EQ(nullptr, touch_target());
+}
+
 TEST_F(RenderWidgetHostInputEventRouterTest,
        TouchscreenPinchCanTargetEmbeddedView) {
   ChildViewState child = MakeChildView(view_root_.get());
@@ -1637,50 +1694,10 @@ TEST_F(RenderWidgetHostInputEventRouterTest, DoNotBubbleMultipleSequences) {
   EXPECT_EQ(outer1.view.get(), bubbling_gesture_scroll_target());
 }
 
-// Adapted from base/debug/crash_logging_unittest.cc.
-// TODO(crbug.com/346629231): remove this and associated code when resolved.
-class TestCrashKeyImplementation : public base::debug::CrashKeyImplementation {
- public:
-  explicit TestCrashKeyImplementation(std::map<std::string, std::string>& data)
-      : data_(data) {}
-
-  TestCrashKeyImplementation(const TestCrashKeyImplementation&) = delete;
-  TestCrashKeyImplementation& operator=(const TestCrashKeyImplementation&) =
-      delete;
-
-  base::debug::CrashKeyString* Allocate(
-      const char* name,
-      base::debug::CrashKeySize size) override {
-    return new base::debug::CrashKeyString(name, size);
-  }
-
-  void Set(base::debug::CrashKeyString* crash_key,
-           std::string_view value) override {
-    ASSERT_TRUE(data_->emplace(crash_key->name, value).second);
-  }
-
-  void Clear(base::debug::CrashKeyString* crash_key) override {
-    ASSERT_EQ(1u, data_->erase(crash_key->name));
-  }
-
-  void OutputCrashKeysToStream(std::ostream& out) override {
-    for (auto const& [key, val] : *data_) {
-      out << key << ":" << val << ";";
-    }
-  }
-
- private:
-  const raw_ref<std::map<std::string, std::string>> data_;
-};
-
 // If a view tries to bubble scroll and the target view has an unrelated
 // gesture in progress, do not bubble the conflicting sequence.
 TEST_F(RenderWidgetHostInputEventRouterTest,
        DoNotBubbleIfUnrelatedGestureInTarget) {
-  std::map<std::string, std::string> crash_key_data;
-  base::debug::SetCrashKeyImplementation(
-      std::make_unique<TestCrashKeyImplementation>(crash_key_data));
-
   gfx::Vector2dF delta(0.f, 10.f);
   blink::WebGestureEvent scroll_begin =
       blink::SyntheticWebGestureEventBuilder::BuildScrollBegin(

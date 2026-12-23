@@ -40,14 +40,14 @@ export {AimButtonMode} from 'chrome://resources/cr_components/composebox/compose
 export {ComposeboxProxyImpl} from 'chrome://resources/cr_components/composebox/composebox_proxy.js';
 export {ComposeboxVoiceSearchElement} from 'chrome://resources/cr_components/composebox/composebox_voice_search.js';
 export type {LhsRailConfig, LhsRailItem} from 'chrome://resources/cr_components/composebox/threads_rail.js';
-export {LhsClientAction, ThreadsRailElement} from 'chrome://resources/cr_components/composebox/threads_rail.js';
+export {LhsClientAction, ThreadsRailAction, ThreadsRailElement} from 'chrome://resources/cr_components/composebox/threads_rail.js';
 export {WindowProxy as ComposeboxWindowProxy} from 'chrome://resources/cr_components/composebox/window_proxy.js';
 export {PageImageServiceBrowserProxy} from 'chrome://resources/cr_components/page_image_service/browser_proxy.js';
 export {MojoPluralStringProxy as NTPPluralStringProxyImpl} from 'chrome://resources/cr_components/search/mojo_plural_string_proxy.js';
 export {CrButtonElement} from 'chrome://resources/cr_elements/cr_button/cr_button.js';
 export {CrToastElement} from 'chrome://resources/cr_elements/cr_toast/cr_toast.js';
 export type {ActionChipClickDetail} from './action_chips/action_chips.js';
-export {ActionChipsElement} from './action_chips/action_chips.js';
+export {ActionChipsElement, resetRequestTimingRecordedForTesting} from './action_chips/action_chips.js';
 export {DoodleShareDialogElement} from './doodle_share_dialog.js';
 export {IframeElement} from './iframe.js';
 export {LensErrorType, LensFormElement, LensSubmitType} from './lens_form.js';
@@ -70,6 +70,7 @@ export {FileAction, FileSuggestionElement} from './modules/file_suggestion/file_
 export {microsoftFilesModuleDescriptor, MicrosoftFilesModuleElement} from './modules/file_suggestion/microsoft_files_module.js';
 export {MicrosoftFilesProxyImpl} from './modules/file_suggestion/microsoft_files_proxy.js';
 export {InfoDialogElement} from './modules/info_dialog.js';
+export {launchpadDescriptor, LaunchpadWidgetElement} from './modules/launchpad/launchpad_widget.js';
 export {ParentTrustedDocumentProxy} from './modules/microsoft_auth_frame_connector.js';
 export {ModuleDescriptor} from './modules/module_descriptor.js';
 export type {InitializeModuleCallback, Module} from './modules/module_descriptor.js';

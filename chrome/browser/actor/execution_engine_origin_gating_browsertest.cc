@@ -2,6 +2,12 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <functional>
+#include <memory>
+#include <optional>
+#include <string_view>
+#include <utility>
+
 #include "base/strings/strcat.h"
 #include "base/task/current_thread.h"
 #include "base/test/bind.h"
@@ -13,18 +19,27 @@
 #include "build/build_config.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_metrics.h"
+#include "chrome/browser/actor/actor_surface_handle.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/actor/actor_task_metadata.h"
 #include "chrome/browser/actor/actor_test_util.h"
 #include "chrome/browser/actor/execution_engine.h"
 #include "chrome/browser/actor/site_policy.h"
+#include "chrome/browser/actor/tools/fake_tool.h"
+#include "chrome/browser/actor/tools/tool_callbacks.h"
+#include "chrome/browser/actor/tools/tool_delegate.h"
+#include "chrome/browser/actor/tools/tool_request.h"
+#include "chrome/browser/actor/tools/tool_request_visitor_functor.h"
+#include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/browser/actor/tools/wait_tool.h"
+#include "chrome/browser/actor/tools/wait_tool_request.h"
 #include "chrome/browser/actor/ui/event_dispatcher.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/test_support/non_interactive_glic_test.h"
 #include "chrome/browser/optimization_guide/browser_test_util.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/common/actor/action_result.h"
 #include "chrome/common/chrome_features.h"
 #include "components/actor/core/actor_features.h"
 #include "components/actor/core/actor_switches.h"
@@ -32,6 +47,7 @@
 #include "components/actor/public/mojom/actor_types.mojom.h"
 #include "components/optimization_guide/core/filters/hints_component_util.h"
 #include "components/optimization_guide/core/filters/optimization_hints_component_update_listener.h"
+#include "components/optimization_guide/proto/features/actions_data.pb.h"
 #include "components/optimization_guide/proto/features/common_quality_data.pb.h"
 #include "components/ukm/test_ukm_recorder.h"
 #include "content/public/test/back_forward_cache_util.h"
@@ -40,6 +56,7 @@
 #include "content/public/test/content_browser_test_utils.h"
 #include "content/public/test/prerender_test_util.h"
 #include "content/public/test/test_navigation_observer.h"
+#include "mojo/public/cpp/base/proto_wrapper.h"
 #include "net/dns/mock_host_resolver.h"
 #include "net/test/embedded_test_server/controllable_http_response.h"
 #include "services/metrics/public/cpp/ukm_builders.h"
@@ -450,6 +467,24 @@ class ExecutionEngineOriginGatingBrowserTestBase
     task_id_ = TaskId(result.value());
   }
 
+  using PerformActionsResultFuture = base::test::TestFuture<
+      base::expected<mojo_base::ProtoWrapper,
+                     glic::mojom::PerformActionsErrorReason>>;
+
+  void StartPerformActions(const optimization_guide::proto::Actions& actions,
+                           PerformActionsResultFuture& future) {
+    std::string serialized;
+    ASSERT_TRUE(actions.SerializeToString(&serialized));
+    std::vector<uint8_t> actions_bytes(serialized.begin(), serialized.end());
+    ASSERT_TRUE(GetGlicInstanceImpl());
+    auto* session = GetGlicInstanceImpl()
+                        ->GetActorTaskManager()
+                        ->GetClientSessionForTesting();
+    ASSERT_TRUE(session);
+    session->PerformActions(actions_bytes, /*options=*/nullptr,
+                            future.GetCallback());
+  }
+
  protected:
   base::ScopedTempDir temp_dir_;
 
@@ -590,6 +625,162 @@ IN_PROC_BROWSER_TEST_F(ExecutionEngineOriginGatingBrowserTest,
   test_ukm_recorder()->ExpectEntryMetric(
       ukm_entries[0], "EngineState", /*expected_value=*/
       static_cast<int64_t>(ExecutionEngine::State::kToolInvoke));
+}
+
+IN_PROC_BROWSER_TEST_F(ExecutionEngineOriginGatingBrowserTest,
+                       PendingMainFrameNavigationStoppedOnTaskJoin) {
+  const GURL start_url = embedded_https_test_server().GetURL(
+      "example.com", "/actor/page_with_clickable_element.html");
+  const GURL cross_origin_url =
+      embedded_https_test_server().GetURL("foo.com", "/actor/blank.html");
+  // Pre-existing navigations lack ActorNavigationThrottle, so even same-origin
+  // pending navigations must be stopped before they can redirect cross-origin.
+  const GURL same_origin_redirect_url = embedded_https_test_server().GetURL(
+      "example.com",
+      base::StrCat({"/server-redirect?", cross_origin_url.spec()}));
+
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+
+  content::TestNavigationManager nav_manager(web_contents(),
+                                             same_origin_redirect_url);
+  EXPECT_TRUE(content::ExecJs(
+      web_contents(),
+      content::JsReplace("location.href = $1;", same_origin_redirect_url)));
+  ASSERT_TRUE(nav_manager.WaitForRequestStart());
+
+  OpenGlicAndCreateTask();
+  EXPECT_TRUE(web_contents()->HasUncommittedNavigationInPrimaryMainFrame());
+
+  ClickTarget("#clickable", mojom::ActionResultCode::kOk);
+
+  EXPECT_FALSE(web_contents()->HasUncommittedNavigationInPrimaryMainFrame());
+  ASSERT_TRUE(nav_manager.WaitForNavigationFinished());
+  EXPECT_FALSE(nav_manager.was_committed());
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), start_url);
+}
+
+IN_PROC_BROWSER_TEST_F(ExecutionEngineOriginGatingBrowserTest,
+                       PendingMainFrameNavigationNotStoppedOnTaskResume) {
+  base::HistogramTester histogram_tester;
+  const GURL start_url = embedded_https_test_server().GetURL(
+      "example.com", "/actor/page_with_clickable_element.html");
+  const GURL cross_origin_url =
+      embedded_https_test_server().GetURL("foo.com", "/actor/blank.html");
+
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+  OpenGlicAndCreateTask();
+  ClickTarget("#clickable", mojom::ActionResultCode::kOk);
+
+  actor_task().Pause(/*from_actor=*/false);
+  EXPECT_TRUE(actor_task().IsUnderUserControl());
+
+  RunTestSequence(CreateMockWebClientRequest(
+      content::JsReplace(kHandleNavigationConfirmationTempl, true)));
+
+  content::TestNavigationManager cross_origin_nav(web_contents(),
+                                                  cross_origin_url);
+  EXPECT_TRUE(content::ExecJs(
+      web_contents(),
+      content::JsReplace("location.href = $1;", cross_origin_url)));
+  ASSERT_TRUE(cross_origin_nav.WaitForRequestStart());
+  EXPECT_TRUE(web_contents()->HasUncommittedNavigationInPrimaryMainFrame());
+
+  actor_task().Resume();
+
+  EXPECT_TRUE(web_contents()->HasUncommittedNavigationInPrimaryMainFrame());
+  ASSERT_TRUE(cross_origin_nav.WaitForNavigationFinished());
+  EXPECT_TRUE(cross_origin_nav.was_committed());
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), cross_origin_url);
+
+  RunTestSequence(VerifyNavigationConfirmationRequest(
+      base::test::ParseJsonDict(content::JsReplace(
+          R"({"navigationOrigin": $1, "taskId": $2})",
+          url::Origin::Create(cross_origin_url), actor_task().id().value()))));
+
+  histogram_tester.ExpectUniqueSample(
+      "Actor.NavigationGating.PermissionGranted", true, 1);
+}
+
+IN_PROC_BROWSER_TEST_F(ExecutionEngineOriginGatingBrowserTest,
+                       PendingSubframeNavigationNotStoppedOnTaskJoin) {
+  const GURL start_url = embedded_https_test_server().GetURL(
+      "example.com", "/actor/toctou_frame_swap.html");
+  const GURL subframe_target_url =
+      embedded_https_test_server().GetURL("foo.com", "/actor/blank.html");
+
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+
+  content::TestNavigationManager subframe_nav_manager(web_contents(),
+                                                      subframe_target_url);
+  EXPECT_TRUE(content::ExecJs(
+      web_contents(),
+      content::JsReplace("document.getElementById('victim').src = $1;",
+                         subframe_target_url)));
+  ASSERT_TRUE(subframe_nav_manager.WaitForRequestStart());
+  EXPECT_FALSE(web_contents()->HasUncommittedNavigationInPrimaryMainFrame());
+
+  OpenGlicAndCreateTask();
+
+  base::test::TestFuture<mojom::ActionResultPtr> add_tab_future;
+  actor_task().AddTab(active_tab()->GetHandle(),
+                      /*stop_task_on_detach=*/false,
+                      add_tab_future.GetCallback());
+  ExpectOkResult(add_tab_future);
+  EXPECT_TRUE(actor_task().HasTab(active_tab()->GetHandle()));
+  EXPECT_NE(subframe_nav_manager.GetNavigationHandle(), nullptr);
+
+  ASSERT_TRUE(subframe_nav_manager.WaitForNavigationFinished());
+  EXPECT_TRUE(subframe_nav_manager.was_committed());
+
+  base::test::TestFuture<ActorKeyedService::TabObservationResult> obs_future;
+  actor_keyed_service().RequestTabObservation(
+      *active_tab(), actor_task().id(), std::nullopt, obs_future.GetCallback());
+  ASSERT_TRUE(obs_future.Get().has_value());
+  ClickTarget("#decoy", mojom::ActionResultCode::kOk);
+}
+
+IN_PROC_BROWSER_TEST_F(ExecutionEngineOriginGatingBrowserTest,
+                       PendingMainFrameNavigationStoppedOnWaitObserveTab) {
+  const GURL start_url = embedded_https_test_server().GetURL(
+      "example.com", "/actor/page_with_clickable_element.html");
+  const GURL sensitive_url = embedded_https_test_server().GetURL(
+      "sensitive.example.com", "/actor/blank.html");
+
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+
+  content::TestNavigationManager nav_manager(web_contents(), sensitive_url);
+  EXPECT_TRUE(content::ExecJs(
+      web_contents(),
+      content::JsReplace("location.href = $1;", sensitive_url)));
+  ASSERT_TRUE(nav_manager.WaitForRequestStart());
+
+  OpenGlicAndCreateTask();
+  ASSERT_TRUE(web_contents()->HasUncommittedNavigationInPrimaryMainFrame());
+
+  PerformActionsResultFuture result_future;
+  StartPerformActions(MakeWait(base::Milliseconds(0), active_tab()->GetHandle(),
+                               actor_task().id()),
+                      result_future);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return !actor_task().GetLastActedActorSurfaces().empty(); }));
+  EXPECT_FALSE(web_contents()->HasUncommittedNavigationInPrimaryMainFrame());
+
+  ASSERT_TRUE(nav_manager.WaitForNavigationFinished());
+  ASSERT_TRUE(result_future.Get().has_value());
+  std::optional<optimization_guide::proto::ActionsResult> actions_result =
+      result_future.Get()
+          .value()
+          .As<optimization_guide::proto::ActionsResult>();
+  ASSERT_TRUE(actions_result.has_value());
+
+  EXPECT_FALSE(nav_manager.was_committed());
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), start_url);
+  EXPECT_EQ(actions_result->action_result(),
+            static_cast<int32_t>(mojom::ActionResultCode::kOk));
+  ASSERT_EQ(actions_result->tabs_size(), 1);
+  EXPECT_EQ(
+      actions_result->tabs(0).annotated_page_content().main_frame_data().url(),
+      start_url.spec());
 }
 
 class ExecutionEngineOriginGatingBFCacheBrowserTest
@@ -1185,6 +1376,10 @@ IN_PROC_BROWSER_TEST_F(ExecutionEngineOriginGatingBrowserTest,
   std::unique_ptr<ToolRequest> click_link =
       MakeClickRequest(*active_tab(), gfx::Point(1, 1));
 
+  actor_task().GetExecutionEngine().AddWritableMainframeOrigins(
+      {url::Origin::Create(cross_origin_url),
+       url::Origin::Create(link_page_url)});
+
   ActResultFuture result1;
   actor_task().Act(
       ToRequestList(navigate_x_origin, navigate_to_link_page, click_link),
@@ -1300,6 +1495,9 @@ IN_PROC_BROWSER_TEST_F(ExecutionEngineOriginGatingBrowserTest,
 
   RunTestSequence(CreateMockWebClientRequest(
       content::JsReplace(kHandleUserConfirmationDialogTempl, true)));
+  actor_task().GetExecutionEngine().AddWritableMainframeOrigins(
+      {url::Origin::Create(link_page_url)});
+
   ActResultFuture result;
   actor_task().Act(ToRequestList(navigate_to_sensitive, click_link_same_origin,
                                  navigate_to_link_page, click_link_x_origin),
@@ -1359,6 +1557,9 @@ IN_PROC_BROWSER_TEST_F(ExecutionEngineOriginGatingBrowserTest,
 
   RunTestSequence(CreateMockWebClientRequest(
       content::JsReplace(kHandleUserConfirmationDialogTempl, true)));
+  actor_task().GetExecutionEngine().AddWritableMainframeOrigins(
+      {url::Origin::Create(normal_page_with_link)});
+
   ActResultFuture result;
   actor_task().Act(ToRequestList(click, navigate_to_link, click_link),
                    result.GetCallback());
@@ -1373,11 +1574,11 @@ IN_PROC_BROWSER_TEST_F(ExecutionEngineOriginGatingBrowserTest,
   StopAllTasks();
 
   // Each actual navigation should not have applied the gate. The origin was
-  // confirmed when during SafetyChecksForNextAction.
+  // confirmed when during SafetyChecksForExecutingTool.
   histogram_tester.ExpectUniqueSample("Actor.NavigationGating.AppliedGate",
                                       false, 2);
   // Permission should have been explicitly granted once during
-  // SafetyChecksForNextAction. The navigation to to `www.example.com` had
+  // SafetyChecksForExecutingTool. The navigation to to `www.example.com` had
   // implicit permission via the tool request.
   histogram_tester.ExpectUniqueSample(
       "Actor.NavigationGating.PermissionGranted", true, 1);
@@ -2526,6 +2727,10 @@ IN_PROC_BROWSER_TEST_P(ExecutionEngineSiteGatingBrowserTest, PerTaskAllowlist) {
   std::unique_ptr<ToolRequest> click_link =
       MakeClickRequest(*active_tab(), gfx::Point(1, 1));
 
+  actor_task().GetExecutionEngine().AddWritableMainframeOrigins(
+      {url::Origin::Create(other_url),
+       url::Origin::Create(cross_site_url_with_link)});
+
   ActResultFuture result;
   actor_task().Act(
       ToRequestList(navigate_x_origin, navigate_to_link_page, click_link),
@@ -2620,111 +2825,6 @@ IN_PROC_BROWSER_TEST_F(ExecutionEngineBlocklistDisabledBrowserTest,
   actor_task().Act(ToRequestList(click_on_page), result.GetCallback());
   ExpectOkResult(result);
 }
-
-class ExecutionEngineOriginGatingDarkLaunchBrowserTest
-    : public ExecutionEngineOriginGatingBrowserTestBase,
-      public testing::WithParamInterface<bool> {
- public:
-  ExecutionEngineOriginGatingDarkLaunchBrowserTest() {
-    scoped_feature_list_.InitWithFeaturesAndParameters(
-        /*enabled_features=*/
-        {
-            {features::kGlic, {}},
-            {features::kGlicActor, {}},
-            {features::kGlicActorPolicyControlExemption, {}},
-            {kGlicCrossOriginNavigationGating,
-             {
-                 {"confirm_navigation_to_new_origins",
-                  BlockingConfirmationsEnabled() ? "true" : "false"},
-                 {"confirm_navigation_to_new_origins_dark_launch", "true"},
-             }},
-        },
-        /*disabled_features=*/{features::kGlicWarming});
-  }
-  ~ExecutionEngineOriginGatingDarkLaunchBrowserTest() override = default;
-
-  bool BlockingConfirmationsEnabled() const { return GetParam(); }
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
-};
-
-IN_PROC_BROWSER_TEST_P(ExecutionEngineOriginGatingDarkLaunchBrowserTest,
-                       NavigationConfirmation_DelayedResponse) {
-  base::HistogramTester histogram_tester;
-  const GURL start_url =
-      embedded_https_test_server().GetURL("example.com", "/actor/link.html");
-  const GURL second_url =
-      embedded_https_test_server().GetURL("foo.com", "/actor/blank.html");
-
-  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
-  OpenGlicAndCreateTask();
-
-  RunTestSequence(CreateMockWebClientRequest(
-      kSetUpDelayedNavigationConfirmationRequestHandler));
-
-  EXPECT_TRUE(content::ExecJs(web_contents(),
-                              content::JsReplace("setLink($1);", second_url)));
-
-  // Trigger navigation.
-  std::optional<int> dom_node_id =
-      content::GetDOMNodeId(*main_frame(), "#link");
-  ASSERT_TRUE(dom_node_id);
-  std::unique_ptr<ToolRequest> click =
-      MakeClickRequest(*main_frame(), dom_node_id.value());
-  ActResultFuture result;
-  actor_task().Act(ToRequestList(click), result.GetCallback());
-
-  if (BlockingConfirmationsEnabled()) {
-    // In active gating mode, the click action is deferred and not completed
-    // yet.
-    EXPECT_FALSE(result.IsReady());
-    EXPECT_NE(web_contents()->GetLastCommittedURL(), second_url);
-  } else {
-    // In dark launch mode, the click action completes immediately.
-    ExpectOkResult(result);
-    EXPECT_EQ(web_contents()->GetLastCommittedURL(), second_url);
-  }
-
-  // Verify the background navigation confirmation request was sent to the
-  // client.
-  RunTestSequence(WaitUntilPendingConfirmationRequest(
-      base::test::ParseJsonDict(content::JsReplace(
-          R"({"navigationOrigin": $1, "taskId": $2})",
-          url::Origin::Create(second_url), actor_task().id().value()))));
-
-  // Explicitly verify that the confirmation has NOT responded yet (no histogram
-  // recorded).
-  histogram_tester.ExpectTotalCount("Actor.NavigationGating.PermissionGranted",
-                                    0);
-
-  // Respond to the pending request to unblock/clean up.
-  RunTestSequence(RespondToPendingRequest(true));
-
-  if (BlockingConfirmationsEnabled()) {
-    // In active gating mode, the click action now unblocks and completes
-    // successfully.
-    ExpectOkResult(result);
-    EXPECT_EQ(web_contents()->GetLastCommittedURL(), second_url);
-  }
-
-  // Wait and verify that the confirmation has now responded successfully.
-  ASSERT_TRUE(base::test::RunUntil([&]() {
-    return histogram_tester
-               .GetAllSamples("Actor.NavigationGating.PermissionGranted")
-               .size() == 1;
-  }));
-  histogram_tester.ExpectUniqueSample(
-      "Actor.NavigationGating.PermissionGranted", true, 1);
-}
-
-INSTANTIATE_TEST_SUITE_P(All,
-                         ExecutionEngineOriginGatingDarkLaunchBrowserTest,
-                         testing::Bool(),
-                         [](const auto& info) {
-                           return info.param ? "ConfirmOriginsEnabled"
-                                             : "ConfirmOriginsDisabled";
-                         });
 
 class ExecutionEngineOriginGatingSlowResponseBrowserTest
     : public ExecutionEngineOriginGatingBrowserTestBase {
@@ -3000,7 +3100,7 @@ IN_PROC_BROWSER_TEST_P(OutOfTurnNavigationBrowserTest,
     ASSERT_EQ(result.Get().size(), 1u);
     // The action and the out-of-turn navigation race, so we handle multiple
     // outcomes below.
-    if (IsOk(*result.Get()[0].result)) {
+    if (IsOk(*result.Get()[0].tool_result.deprecated_action_result())) {
       // The click was not interrupted by the navigation committing before
       // time-of-use validation, and returned kOk.
       if (param.ui_prompt_type == UiPromptType::kNone) {
@@ -3484,7 +3584,7 @@ class ExecutionEngineSubframeGatingDryRunBrowserTest
     ActResultFuture result;
     actor_task().Act(ToRequestList(click), result.GetCallback());
     EXPECT_EQ(result.Get().size(), 1u);
-    return result.Get()[0].result->code;
+    return result.Get()[0].tool_result.deprecated_action_result()->code;
   }
 
   // Makes page-action gating explicitly allow a.com and explicitly block b.com
@@ -3708,5 +3808,112 @@ IN_PROC_BROWSER_TEST_F(ExecutionEngineSubframeGatingDryRunDisabledBrowserTest,
   histogram_tester.ExpectTotalCount(kTargetFrameTypeHistogram, 0);
   histogram_tester.ExpectTotalCount(kSubframeDryRunOutcomeHistogram, 0);
 }
+
+namespace {
+
+// A fake tool request that simply enqueues the given `followup_action` action
+// as a followup.
+class FollowupToolRequest : public TabToolRequest {
+ public:
+  FollowupToolRequest(ActorSurfaceHandle actor_surface_handle,
+                      std::unique_ptr<ToolRequest> followup_action)
+      : TabToolRequest(actor_surface_handle),
+        followup_action_(std::move(followup_action)) {}
+  ~FollowupToolRequest() override = default;
+
+  CreateToolResult CreateTool(TaskId task_id,
+                              ToolDelegate& tool_delegate) const override {
+    return {std::make_unique<FakeTool>(
+                task_id, tool_delegate,
+                base::BindOnce(
+                    [](ToolDelegate& delegate,
+                       std::unique_ptr<ToolRequest> followup,
+                       ToolResultCallback callback) {
+                      delegate.EnqueueFollowupAction(std::move(followup));
+                      std::move(callback).Run(
+                          ToolResult::FromDeprecatedActionResult(MakeOkResult(
+                              /*requires_page_stabilization=*/false)));
+                    },
+                    std::ref(tool_delegate), std::move(followup_action_)),
+                /*on_destroy=*/base::OnceClosure()),
+            MakeOkResult()};
+  }
+
+  void Apply(ToolRequestVisitorFunctor& f) const override {
+    // Test-only ToolRequests are not listed in ToolRequestVisitorFunctor /
+    // ToolRequestVariant, so stub with WaitToolRequest like FakeToolRequest.
+    f.Apply(WaitToolRequest(base::Seconds(0)));
+  }
+
+  std::string_view Name() const override { return "FollowupTool"; }
+  bool RequiresUrlCheckInCurrentTab() const override { return false; }
+  bool ActsOnWebContents() const override { return false; }
+
+ private:
+  mutable std::unique_ptr<ToolRequest> followup_action_;
+};
+
+}  // namespace
+
+class ExecutionEngineFollowupImplicitOriginGrantBrowserTest
+    : public ExecutionEngineOriginGatingBrowserTestBase,
+      public testing::WithParamInterface<bool> {
+ public:
+  ExecutionEngineFollowupImplicitOriginGrantBrowserTest() {
+    scoped_feature_list_.InitAndEnableFeatureWithParameters(
+        kGlicCrossOriginNavigationGating,
+        {{kGlicConfirmNavigationToNewOrigins.name, "true"},
+         {kGlicAllowImplicitToolOriginGrants.name,
+          allow_implicit_tool_origin_grants() ? "true" : "false"}});
+  }
+
+  bool allow_implicit_tool_origin_grants() const { return GetParam(); }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_P(ExecutionEngineFollowupImplicitOriginGrantBrowserTest,
+                       FollowupActionAppliesImplicitOriginGrant) {
+  const GURL start_url =
+      embedded_https_test_server().GetURL("a.com", "/actor/blank.html");
+  const GURL cross_origin_url =
+      embedded_https_test_server().GetURL("b.com", "/actor/blank.html");
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+  OpenGlicAndCreateTask();
+
+  RunTestSequence(CreateMockWebClientRequest(
+      content::JsReplace(kHandleNavigationConfirmationTempl, false)));
+
+  std::unique_ptr<ToolRequest> followup_navigate =
+      MakeNavigateRequest(*active_tab(), cross_origin_url.spec());
+  ASSERT_EQ(followup_navigate->AssociatedOriginGrant(),
+            url::Origin::Create(cross_origin_url));
+
+  std::unique_ptr<ToolRequest> request = std::make_unique<FollowupToolRequest>(
+      ActorSurfaceHandle::From(active_tab()->GetHandle()),
+      std::move(followup_navigate));
+  ASSERT_EQ(request->AssociatedOriginGrant(), std::nullopt);
+
+  ActResultFuture result;
+  actor_task().Act(ToRequestList(request), result.GetCallback());
+  if (!allow_implicit_tool_origin_grants()) {
+    ExpectErrorResult(result,
+                      mojom::ActionResultCode::kTriggeredNavigationBlocked);
+    EXPECT_EQ(web_contents()->GetLastCommittedURL(), start_url);
+    return;
+  }
+
+  ExpectOkResult(result);
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), cross_origin_url);
+}
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         ExecutionEngineFollowupImplicitOriginGrantBrowserTest,
+                         testing::Bool(),
+                         [](const testing::TestParamInfo<bool>& info) {
+                           return info.param ? "ImplicitGrantsEnabled"
+                                             : "ImplicitGrantsDisabled";
+                         });
 
 }  // namespace actor

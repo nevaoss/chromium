@@ -290,6 +290,10 @@ struct NSEdgeAndCornerThicknesses {
   return NO;
 }
 
+- (BOOL)ancestorsUpdateCursorWhileKey {
+  return NO;
+}
+
 // This is called by the "Move Window to {Left/Right} Side of Screen"
 // Window menu alternate items (must press Option to see).
 // Without this, selecting these items will move child windows like
@@ -329,6 +333,20 @@ struct NSEdgeAndCornerThicknesses {
 - (void)becomeKeyWindow {
   [super becomeKeyWindow];
   [self notifyParentOfKeyChange];
+  if (base::FeatureList::IsEnabled(
+          remote_cocoa::features::kMacCursorUpdatesUnderKeyChildWindow) &&
+      [self ancestorsUpdateCursorWhileKey]) {
+    // AppKit resets the cursor when the key window changes. Let an ancestor
+    // that holds mouse capture, e.g. mid-press on a resize handle, apply its
+    // cursor again.
+    for (NSWindow* ancestor = self.parentWindow; ancestor;
+         ancestor = ancestor.parentWindow) {
+      if (auto* bridge =
+              base::apple::ObjCCast<NativeWidgetMacNSWindow>(ancestor).bridge) {
+        bridge->OnCursorDelegatingWindowBecameKey();
+      }
+    }
+  }
 }
 
 - (void)resignKeyWindow {
@@ -539,6 +557,36 @@ struct NSEdgeAndCornerThicknesses {
   return constrained;
 }
 
+// Returns whether AppKit's asynchronous frame adjustment callbacks (such as
+// _setFrameAfterMove: and
+// _setFrame:fromAdjustmentToScreen:anchorIfNeeded:animate:) should be
+// suppressed. This is needed in:
+// - Headless mode: positioning is not constrained to physical display bounds.
+// - Live resize (including async live resize): avoids AppKit's asynchronous
+//   move callbacks triggering recursive resize loops during dragging or while
+//   in-flight compositor frames are pending.
+// - Move loops: allows CocoaWindowMoveLoop to drive cross-display tab drags
+//   without stale AppKit callbacks overwriting the calculated position.
+- (BOOL)shouldSuppressAppKitFrameAdjustments {
+  if (self.isHeadless || [self inLiveResize]) {
+    return YES;
+  }
+
+  if (base::FeatureList::IsEnabled(features::kAsyncLiveResize) && _bridge &&
+      _bridge->HasPendingLiveResizeFrame()) {
+    return YES;
+  }
+
+  if (base::FeatureList::IsEnabled(
+          remote_cocoa::features::
+              kSuppressAppKitFrameAdjustmentsDuringMoveLoop) &&
+      _bridge && _bridge->window_move_loop()) {
+    return YES;
+  }
+
+  return NO;
+}
+
 // AppKit calls constrainFrameRect:toScreen: to clamp window frames to screen
 // boundaries. When a window move loop is active, constrain the top edge to
 // respect the menu bar while avoiding AppKit's horizontal snapping across
@@ -566,20 +614,16 @@ struct NSEdgeAndCornerThicknesses {
 // AppKit's internal screen layout manager invokes
 // _setFrame:fromAdjustmentToScreen: and _setFrameAfterMove: asynchronously
 // during screen layout changes or display boundary transitions to adjust the
-// window origin. In headless mode or while CocoaWindowMoveLoop manually drives
-// window positioning during a tab drag, suppress these callbacks so that
-// headless window positioning is not constrained to physical display bounds
-// and stale AppKit callbacks do not overwrite the move loop's calculated
-// position.
+// window origin. In headless mode, during live resize, or while
+// CocoaWindowMoveLoop manually drives window positioning during a tab drag,
+// suppress these callbacks so that headless window positioning is not
+// constrained to physical display bounds and stale AppKit callbacks do not
+// overwrite the move or resize loop's calculated position.
 - (void)_setFrame:(NSRect)frameRect
     fromAdjustmentToScreen:(NSScreen*)screen
             anchorIfNeeded:(const CGPoint*)anchor
                    animate:(BOOL)animate {
-  if (self.isHeadless ||
-      (base::FeatureList::IsEnabled(
-           remote_cocoa::features::
-               kSuppressAppKitFrameAdjustmentsDuringMoveLoop) &&
-       _bridge && _bridge->window_move_loop())) {
+  if ([self shouldSuppressAppKitFrameAdjustments]) {
     return;
   }
   if (_inSetFrameFromAdjustment) {
@@ -595,11 +639,7 @@ struct NSEdgeAndCornerThicknesses {
 }
 
 - (void)_setFrameAfterMove:(NSRect)frameRect {
-  if (self.isHeadless ||
-      (base::FeatureList::IsEnabled(
-           remote_cocoa::features::
-               kSuppressAppKitFrameAdjustmentsDuringMoveLoop) &&
-       _bridge && _bridge->window_move_loop())) {
+  if ([self shouldSuppressAppKitFrameAdjustments]) {
     return;
   }
   if (_inSetFrameFromAdjustment) {
@@ -1304,3 +1344,26 @@ struct NSEdgeAndCornerThicknesses {
 #endif  // NDEBUG
 
 @end
+
+namespace remote_cocoa {
+
+bool KeyWindowDelegatesCursorTo(NSWindow* window) {
+  if (!base::FeatureList::IsEnabled(
+          features::kMacCursorUpdatesUnderKeyChildWindow)) {
+    return false;
+  }
+  NativeWidgetMacNSWindow* key_window =
+      base::apple::ObjCCast<NativeWidgetMacNSWindow>([NSApp keyWindow]);
+  if (!key_window || ![key_window ancestorsUpdateCursorWhileKey]) {
+    return false;
+  }
+  for (NSWindow* parent = [key_window parentWindow]; parent;
+       parent = [parent parentWindow]) {
+    if (parent == window) {
+      return true;
+    }
+  }
+  return false;
+}
+
+}  // namespace remote_cocoa

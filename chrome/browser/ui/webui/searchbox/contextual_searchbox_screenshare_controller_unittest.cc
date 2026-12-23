@@ -280,6 +280,17 @@ TEST_F(ContextualSearchboxScreenshareControllerTest,
   controller().ShowScreenshotMenu(gfx::Rect(1, 2, 3, 4));
 }
 
+TEST(ContextualSearchboxScreenshareControllerDelegateTest,
+     ShowRegionSelectOverlayForDisplays_CancelsByDefault) {
+  ContextualSearchboxScreenshareController::Delegate delegate;
+
+  base::test::TestFuture<const SkBitmap&> future;
+  delegate.ShowRegionSelectOverlayForDisplays({}, future.GetCallback());
+
+  ASSERT_TRUE(future.IsReady());
+  EXPECT_TRUE(future.Get().empty());
+}
+
 TEST_F(ContextualSearchboxScreenshareControllerTest, StartScreenshare_Success) {
   SetupScreenshotUploadConfig();
 
@@ -731,8 +742,8 @@ using content::desktop_capture::ScopedNativePickerForTesting;
 
 TEST_F(ContextualSearchboxScreenshareControllerTest,
        StartScreenshare_NativePicker_Success) {
-  if (base::mac::MacOSMajorVersion() < 14) {
-    GTEST_SKIP() << "Native picker only supported on macOS 14+";
+  if (base::mac::MacOSVersion() < 26'04'00) {
+    GTEST_SKIP() << "Native picker only enabled on macOS 26.4+";
   }
 
   base::test::ScopedFeatureList scoped_feature_list;
@@ -789,8 +800,8 @@ TEST_F(ContextualSearchboxScreenshareControllerTest,
 
 TEST_F(ContextualSearchboxScreenshareControllerTest,
        StartScreenshare_NativePicker_Cancelled) {
-  if (base::mac::MacOSMajorVersion() < 14) {
-    GTEST_SKIP() << "Native picker only supported on macOS 14+";
+  if (base::mac::MacOSVersion() < 26'04'00) {
+    GTEST_SKIP() << "Native picker only enabled on macOS 26.4+";
   }
 
   base::test::ScopedFeatureList scoped_feature_list;
@@ -814,8 +825,8 @@ TEST_F(ContextualSearchboxScreenshareControllerTest,
 
 TEST_F(ContextualSearchboxScreenshareControllerTest,
        StartScreenshare_NativePicker_Error_FallsBackToDefaultPicker) {
-  if (base::mac::MacOSMajorVersion() < 14) {
-    GTEST_SKIP() << "Native picker only supported on macOS 14+";
+  if (base::mac::MacOSVersion() < 26'04'00) {
+    GTEST_SKIP() << "Native picker only enabled on macOS 26.4+";
   }
 
   base::test::ScopedFeatureList scoped_feature_list;
@@ -910,9 +921,9 @@ TEST_F(ContextualSearchboxScreenshareControllerTest,
 
 TEST_F(ContextualSearchboxScreenshareControllerTest,
        CaptureRegionScreenshot_NativePicker_Success) {
-  if (base::mac::MacOSMajorVersion() < 14) {
+  if (base::mac::MacOSVersion() < 26'04'00) {
     GTEST_SKIP()
-        << "Native picker for region capture only supported on macOS 14+";
+        << "Native picker for region capture only enabled on macOS 26.4+";
   }
 
   base::test::ScopedFeatureList scoped_feature_list;
@@ -971,9 +982,9 @@ TEST_F(ContextualSearchboxScreenshareControllerTest,
 
 TEST_F(ContextualSearchboxScreenshareControllerTest,
        CaptureRegionScreenshot_NativePicker_Cancelled) {
-  if (base::mac::MacOSMajorVersion() < 14) {
+  if (base::mac::MacOSVersion() < 26'04'00) {
     GTEST_SKIP()
-        << "Native picker for region capture only supported on macOS 14+";
+        << "Native picker for region capture only enabled on macOS 26.4+";
   }
 
   base::test::ScopedFeatureList scoped_feature_list;

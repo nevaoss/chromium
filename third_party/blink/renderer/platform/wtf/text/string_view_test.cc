@@ -349,12 +349,30 @@ TEST(StringViewTest, SubstringContainsOnlyWhitespaceOrEmpty) {
 }
 
 TEST(StringViewTest, ConstructionLiteral8) {
-  // StringView(const char* chars);
+  // StringView(const char (&chars)[kLength]);
   ASSERT_TRUE(StringView(kChars).Is8Bit());
   EXPECT_FALSE(StringView(kChars).IsNull());
   EXPECT_EQ(kChars8, Address8(StringView(kChars)));
   EXPECT_EQ(5u, StringView(kChars).length());
   EXPECT_EQ(kChars, StringView(kChars));
+
+  const char kPadded[10] = "123";
+  EXPECT_EQ(3u, StringView(kPadded).length());
+  EXPECT_EQ("123", StringView(kPadded));
+  EXPECT_EQ(2u, StringView("12\0"
+                           "34")
+                    .length());
+
+  // Dynamic C-string overloads (const char*, char*, char[N], nullptr):
+  const char* c_str = kChars;
+  EXPECT_EQ(5u, StringView(c_str).length());
+  EXPECT_EQ(kChars, StringView(c_str));
+  char mutable_buf[10] = "123";
+  char* mutable_ptr = mutable_buf;
+  EXPECT_EQ(3u, StringView(mutable_buf).length());
+  EXPECT_EQ("123", StringView(mutable_buf));
+  EXPECT_EQ(3u, StringView(mutable_ptr).length());
+  EXPECT_TRUE(StringView(nullptr).IsNull());
 
   // StringView(base::span<const LChar> chars);
   StringView view2(base::as_byte_span(kChars).first(2u));
@@ -618,6 +636,86 @@ TEST(StringViewTest, DeprecatedEqualIgnoringCase) {
   EXPECT_TRUE(
       DeprecatedEqualIgnoringCase(base::span_from_cstring(kLigatureFFIAndSSSS),
                                   base::span_from_cstring(kFFIAndSharpSs)));
+
+  // Valid supplementary case-folding pairs (Deseret U+10401 <-> U+10429).
+  constexpr UChar kDeseretUpper[] = {0xD801, 0xDC01, 0};
+  constexpr UChar kDeseretLower[] = {0xD801, 0xDC29, 0};
+  EXPECT_TRUE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kDeseretUpper),
+                                  base::span_from_cstring(kDeseretLower)));
+  EXPECT_TRUE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kDeseretLower),
+                                  base::span_from_cstring(kDeseretUpper)));
+
+  // Unpaired lead surrogate followed by case-folding units vs. valid
+  // case-folding supplementary pair sharing the same lead surrogate
+  // (crbug.com/590586874 / ICU-23485).
+  constexpr UChar kLeadAndAsciiA[] = {0xD801, 'A', 0};
+  constexpr UChar kLeadAndAsciiACopy[] = {0xD801, 'A', 0};
+  constexpr UChar kLeadAndFullwidthA[] = {0xD801, 0xFF21, 0};
+  constexpr UChar kLeadAndSharpS[] = {0xD801, 0x00DF, 0};
+  EXPECT_TRUE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kLeadAndAsciiA),
+                                  base::span_from_cstring(kLeadAndAsciiACopy)));
+  EXPECT_FALSE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kLeadAndAsciiA),
+                                  base::span_from_cstring(kDeseretUpper)));
+  EXPECT_FALSE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kDeseretUpper),
+                                  base::span_from_cstring(kLeadAndAsciiA)));
+  EXPECT_FALSE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kLeadAndFullwidthA),
+                                  base::span_from_cstring(kDeseretUpper)));
+  EXPECT_FALSE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kDeseretUpper),
+                                  base::span_from_cstring(kLeadAndFullwidthA)));
+  EXPECT_FALSE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kLeadAndSharpS),
+                                  base::span_from_cstring(kDeseretUpper)));
+  EXPECT_FALSE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kDeseretUpper),
+                                  base::span_from_cstring(kLeadAndSharpS)));
+
+  // Non-zero offset with a shared prefix.
+  constexpr UChar kPrefixedLeadAndA[] = {'x', 0xD801, 'A', 0};
+  constexpr UChar kPrefixedDeseretUpper[] = {'x', 0xD801, 0xDC01, 0};
+  EXPECT_FALSE(DeprecatedEqualIgnoringCase(
+      base::span_from_cstring(kPrefixedLeadAndA),
+      base::span_from_cstring(kPrefixedDeseretUpper)));
+  EXPECT_FALSE(DeprecatedEqualIgnoringCase(
+      base::span_from_cstring(kPrefixedDeseretUpper),
+      base::span_from_cstring(kPrefixedLeadAndA)));
+
+  // Both strings contain unpaired surrogates while still aligning a lone lead
+  // surrogate against a folding supplementary pair.
+  constexpr UChar kBothUnpairedA[] = {0xD801, 'A', 0xD800, 0};
+  constexpr UChar kBothUnpairedB[] = {0xD801, 0xDC01, 0xD800, 0};
+  EXPECT_FALSE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kBothUnpairedA),
+                                  base::span_from_cstring(kBothUnpairedB)));
+  EXPECT_FALSE(
+      DeprecatedEqualIgnoringCase(base::span_from_cstring(kBothUnpairedB),
+                                  base::span_from_cstring(kBothUnpairedA)));
+
+  // Leading unpaired trail surrogates at index 0.
+  constexpr UChar kTrail1[] = {0xDC01, 0};
+  constexpr UChar kTrail1Copy[] = {0xDC01, 0};
+  constexpr UChar kTrail2[] = {0xDC02, 0};
+  EXPECT_TRUE(DeprecatedEqualIgnoringCase(
+      base::span_from_cstring(kTrail1), base::span_from_cstring(kTrail1Copy)));
+  EXPECT_FALSE(DeprecatedEqualIgnoringCase(base::span_from_cstring(kTrail1),
+                                           base::span_from_cstring(kTrail2)));
+
+  constexpr UChar kSurrogateSequenceA[] = {
+      0xD801, 0xD801, 0xDC01, 0xD801, 0xDC01, 0xDC02, 0xEFE1, 0xE001, 0};
+  constexpr UChar kSurrogateSequenceB[] = {
+      0xD801, 0xDC01, 0xD801, 0xDC01, 0xD801, 0xDC02, 0xE223, 0xE001, 0};
+  EXPECT_FALSE(DeprecatedEqualIgnoringCase(
+      base::span_from_cstring(kSurrogateSequenceA),
+      base::span_from_cstring(kSurrogateSequenceB)));
+  EXPECT_FALSE(DeprecatedEqualIgnoringCase(
+      base::span_from_cstring(kSurrogateSequenceB),
+      base::span_from_cstring(kSurrogateSequenceA)));
 }
 
 TEST(StringViewTest, NextCodePointOffset) {

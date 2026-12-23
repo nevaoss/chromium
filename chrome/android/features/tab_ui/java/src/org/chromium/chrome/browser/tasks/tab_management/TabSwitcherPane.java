@@ -59,6 +59,7 @@ import org.chromium.chrome.tab_ui.R;
 import org.chromium.components.feature_engagement.FeatureConstants;
 import org.chromium.components.sensitive_content.SensitiveContentFeatures;
 import org.chromium.components.tab_group_sync.TabGroupSyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 
 import java.util.List;
 import java.util.function.DoubleConsumer;
@@ -229,11 +230,9 @@ public class TabSwitcherPane extends TabSwitcherPaneBase implements TabSwitcherD
             return;
         }
 
-        boolean isNotVisibleOrSelected = !mIsVisibleSupplier.get() || !tabModel.isActiveModel();
-
-        if (isNotVisibleOrSelected) {
+        if (!shouldShowTabs(tabModel)) {
             cancelWaitForTabStateInitializedTimer();
-            coordinator.resetWithListOfTabs(null);
+            resetCoordinatorTabs(coordinator, null);
         } else {
             // TODO(crbug.com/373850469): Add unit tests when robolectric supports Android V.
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.VANILLA_ICE_CREAM
@@ -247,7 +246,7 @@ public class TabSwitcherPane extends TabSwitcherPaneBase implements TabSwitcherD
             }
 
             finishWaitForTabStateInitializedTimer();
-            coordinator.resetWithListOfTabs(tabs);
+            resetCoordinatorTabs(coordinator, tabs);
         }
     }
 
@@ -436,7 +435,7 @@ public class TabSwitcherPane extends TabSwitcherPaneBase implements TabSwitcherD
         if (removalReason != DidRemoveTabGroupReason.CLOSE) return;
 
         TabModel tabModel = mTabModelSupplier.get();
-        if (!tabModel.isTabGroupHiding(oldTabGroupId)) return;
+        if (!tabModel.isTabGroupHiding(TabGroupId.fromOptionalToken(oldTabGroupId))) return;
 
         @Nullable PaneHubController paneHubController = getPaneHubController();
         if (paneHubController == null) return;

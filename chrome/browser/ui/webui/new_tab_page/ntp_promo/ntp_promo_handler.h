@@ -29,6 +29,7 @@ class NtpPromoHandler : public ntp_promo::mojom::NtpPromoHandler {
   ~NtpPromoHandler() override;
 
   // ntp_promo::mojom::NtpPromoHandler:
+  void GetBrowserPromoType(GetBrowserPromoTypeCallback callback) override;
   void RequestPromos() override;
   void OnPromoClicked(const std::string& promo_id) override;
   void OnPromoDismissed(const std::string& promo_id) override;

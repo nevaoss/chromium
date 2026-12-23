@@ -20,6 +20,7 @@ typedef NS_ENUM(NSInteger, Symbol) {
 
 // Branded symbols
 #if BUILDFLAG(IOS_USE_BRANDED_ASSETS)
+  SymbolCheckmarkLoop,
   SymbolGeminiBrandedLogo,
   SymbolGeminiFull,
   SymbolGeminiLiveLogo,
@@ -156,7 +157,6 @@ typedef NS_ENUM(NSInteger, Symbol) {
   SymbolCar,
   SymbolCart,
   SymbolChartBarXAxis,
-  SymbolChartLineDowntrendXYAxis,
   SymbolCheckmark,
   SymbolCheckmarkCircle,
   SymbolCheckmarkCircleFill,
@@ -201,6 +201,7 @@ typedef NS_ENUM(NSInteger, Symbol) {
   SymbolEllipsis,
   SymbolEllipsisCircle,
   SymbolEllipsisCircleFill,
+  SymbolEllipsisMessage,
   SymbolEllipsisRectangle,
   SymbolEnvelope,
   SymbolEqual,

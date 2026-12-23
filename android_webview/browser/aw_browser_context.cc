@@ -528,11 +528,6 @@ AwBrowserContext::GetFileSystemAccessPermissionContext() {
   return &fsa_permission_context_;
 }
 
-content::ReduceAcceptLanguageControllerDelegate*
-AwBrowserContext::GetReduceAcceptLanguageControllerDelegate() {
-  return nullptr;
-}
-
 std::unique_ptr<download::InProgressDownloadManager>
 AwBrowserContext::RetrieveInProgressDownloadManager() {
   return std::make_unique<download::InProgressDownloadManager>(
@@ -935,6 +930,15 @@ AwBrowserContext::GetServiceWorkerIoThreadClientThreadSafe() {
     return std::make_unique<AwContentsIoThreadClient>(java_delegate);
   }
   return nullptr;
+}
+
+bool AwBrowserContext::ShouldBlockServiceWorkerNetworkLoads() {
+  DCHECK_CURRENTLY_ON(BrowserThread::UI);
+  if (!obj_) {
+    return false;
+  }
+  JNIEnv* env = base::android::AttachCurrentThread();
+  return Java_AwBrowserContext_shouldBlockServiceWorkerNetworkLoads(env, obj_);
 }
 
 // static

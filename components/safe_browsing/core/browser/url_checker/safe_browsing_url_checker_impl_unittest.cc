@@ -219,7 +219,7 @@ class MockSafeBrowsingDatabaseManager : public TestSafeBrowsingDatabaseManager {
   }
   base::flat_map<std::string, SBThreatType> urls_threat_type_;
   base::flat_map<std::string, bool> urls_delayed_callback_;
-  base::flat_map<std::string, raw_ptr<Client, CtnExperimental>> urls_client_;
+  base::flat_map<std::string, raw_ptr<Client, DanglingUntriaged>> urls_client_;
   base::flat_map<std::string, bool> urls_allowlist_match_;
   base::flat_map<std::string,
                  std::optional<SafeBrowsingDatabaseManager::
@@ -251,8 +251,6 @@ class MockUrlCheckerDelegate : public UrlCheckerDelegate {
                     const std::string&,
                     const net::HttpRequestHeaders&,
                     bool));
-  MOCK_METHOD1(StartObservingInteractionsForDelayedBlockingPageHelper,
-               void(const security_interstitials::UnsafeResource&));
   MOCK_METHOD5(ShouldSkipRequestCheck,
                bool(const GURL&,
                     int,
@@ -555,7 +553,8 @@ class SafeBrowsingUrlCheckerTest : public PlatformTest {
         hash_real_time_selection,
         /*is_async_check=*/false, SessionID::InvalidValue(),
         /*referring_app_info=*/std::nullopt,
-        optional_args.v5_get_hash_protocol_manager);
+        optional_args.v5_get_hash_protocol_manager,
+        /*profile_mode_suffix=*/"Regular");
   }
 
  protected:
@@ -667,6 +666,10 @@ TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_SafeUrl) {
       "SafeBrowsing.CheckUrl.ThreatType.HashDatabase",
       SBThreatType::SB_THREAT_TYPE_SAFE,
       /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample(
+      "SafeBrowsing.CheckUrl.ThreatType.HashDatabase.Regular",
+      SBThreatType::SB_THREAT_TYPE_SAFE,
+      /*expected_bucket_count=*/1);
   ValidateCheckUrlTimeTakenMetrics(/*expected_hprt_log_count=*/0,
                                    /*expected_urt_log_count=*/0,
                                    /*expected_hpd_log_count=*/1);
@@ -694,6 +697,10 @@ TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_DangerousUrl) {
   url_checker_delegate_->WaitForStartDisplayingBlockingPageHelper();
   histogram_tester_.ExpectUniqueSample(
       "SafeBrowsing.CheckUrl.ThreatType.HashDatabase",
+      SB_THREAT_TYPE_URL_PHISHING,
+      /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample(
+      "SafeBrowsing.CheckUrl.ThreatType.HashDatabase.Regular",
       SB_THREAT_TYPE_URL_PHISHING,
       /*expected_bucket_count=*/1);
   ValidateCheckUrlTimeTakenMetrics(/*expected_hprt_log_count=*/0,
@@ -858,6 +865,11 @@ TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_UrlRealTimeEnabledAllowlistMatch) {
       "SafeBrowsing.RT.HashDatabaseFallbackThreatType.AllowlistMatch",
       /*sample=*/SB_THREAT_TYPE_URL_PHISHING,
       /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample(
+      /*name=*/
+      "SafeBrowsing.RT.HighConfidenceAllowlistMatchThreatType",
+      /*sample=*/SB_THREAT_TYPE_URL_PHISHING,
+      /*expected_bucket_count=*/1);
 }
 
 TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_UrlRealTimeEnabledSafeUrl) {
@@ -891,6 +903,10 @@ TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_UrlRealTimeEnabledSafeUrl) {
                                        /*expected_bucket_count=*/1);
   histogram_tester_.ExpectUniqueSample(
       "SafeBrowsing.CheckUrl.ThreatType.UrlRealTime",
+      SBThreatType::SB_THREAT_TYPE_SAFE,
+      /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample(
+      "SafeBrowsing.CheckUrl.ThreatType.UrlRealTime.Regular",
       SBThreatType::SB_THREAT_TYPE_SAFE,
       /*expected_bucket_count=*/1);
 
@@ -1402,6 +1418,10 @@ TEST_F(SafeBrowsingUrlCheckerTest,
       "SafeBrowsing.CheckUrl.ThreatType.UrlRealTime",
       SB_THREAT_TYPE_URL_PHISHING,
       /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample(
+      "SafeBrowsing.CheckUrl.ThreatType.UrlRealTime.Regular",
+      SB_THREAT_TYPE_URL_PHISHING,
+      /*expected_bucket_count=*/1);
   CheckUrlRealTimeLocalMatchMetrics(
       /*expected_local_match_result=*/false,
       /*expect_url_lookup_service_metric_suffix=*/true);
@@ -1592,6 +1612,9 @@ TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_CancelCheckOnTimeout) {
         /*expected_bucket_count=*/1);
     histograms.ExpectTotalCount("SafeBrowsing.CheckUrl.ThreatType.UrlRealTime",
                                 /*expected_count=*/0);
+    histograms.ExpectTotalCount(
+        "SafeBrowsing.CheckUrl.ThreatType.UrlRealTime.Regular",
+        /*expected_count=*/0);
   }
   // Timeout for local checks should cancel the database check.
   {
@@ -1626,6 +1649,9 @@ TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_CancelCheckOnTimeout) {
         /*expected_bucket_count=*/1);
     histograms.ExpectTotalCount("SafeBrowsing.CheckUrl.ThreatType.HashDatabase",
                                 /*expected_count=*/0);
+    histograms.ExpectTotalCount(
+        "SafeBrowsing.CheckUrl.ThreatType.HashDatabase.Regular",
+        /*expected_count=*/0);
   }
 }
 
@@ -1700,6 +1726,10 @@ TEST_F(SafeBrowsingUrlCheckerTest,
       "SafeBrowsing.HPRT.HashDatabaseFallbackThreatType.AllowlistMatch",
       /*sample=*/SB_THREAT_TYPE_SAFE,
       /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample(
+      /*name=*/"SafeBrowsing.HPRT.HighConfidenceAllowlistMatchThreatType",
+      /*sample=*/SB_THREAT_TYPE_SAFE,
+      /*expected_bucket_count=*/1);
 }
 
 TEST_F(SafeBrowsingUrlCheckerTest,
@@ -1739,6 +1769,11 @@ TEST_F(SafeBrowsingUrlCheckerTest,
       "SafeBrowsing.HPRT.HashDatabaseFallbackThreatType.AllowlistMatch",
       /*sample=*/SB_THREAT_TYPE_URL_PHISHING,
       /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample(
+      /*name=*/
+      "SafeBrowsing.HPRT.HighConfidenceAllowlistMatchThreatType",
+      /*sample=*/SB_THREAT_TYPE_URL_PHISHING,
+      /*expected_bucket_count=*/1);
 }
 
 TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_HashRealTimeService_SafeLookup) {
@@ -1772,6 +1807,10 @@ TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_HashRealTimeService_SafeLookup) {
   callback.Wait();
   histogram_tester_.ExpectUniqueSample(
       "SafeBrowsing.CheckUrl.ThreatType.HashRealTime", SB_THREAT_TYPE_SAFE,
+      /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample(
+      "SafeBrowsing.CheckUrl.ThreatType.HashRealTime.Regular",
+      SB_THREAT_TYPE_SAFE,
       /*expected_bucket_count=*/1);
   CheckHashRealTimeMetrics(/*expected_local_match_result=*/false,
                            /*expected_is_service_found=*/true,
@@ -1810,6 +1849,10 @@ TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_HashRealTimeService_UnsafeLookup) {
   url_checker_delegate_->WaitForStartDisplayingBlockingPageHelper();
   histogram_tester_.ExpectUniqueSample(
       "SafeBrowsing.CheckUrl.ThreatType.HashRealTime",
+      SB_THREAT_TYPE_URL_PHISHING,
+      /*expected_bucket_count=*/1);
+  histogram_tester_.ExpectUniqueSample(
+      "SafeBrowsing.CheckUrl.ThreatType.HashRealTime.Regular",
       SB_THREAT_TYPE_URL_PHISHING,
       /*expected_bucket_count=*/1);
   CheckHashRealTimeMetrics(/*expected_local_match_result=*/false,
@@ -2407,89 +2450,121 @@ TEST_F(SafeBrowsingUrlCheckerTest, CheckUrl_AllowlistCheckLoggingDetails) {
         logging_details;
     std::optional<bool> expected_all_stores_available_log;
     std::optional<bool> expected_allowlist_size_too_small_log;
+    bool expected_allowlist_match_threat_type_logged_on_match;
   } test_cases[] = {
       {"https://example.test/no_logging_details", std::nullopt, std::nullopt,
-       std::nullopt},
+       std::nullopt, true},
       {"https://example.test/stores_available__allowlist_too_small",
        SafeBrowsingDatabaseManager::HighConfidenceAllowlistCheckLoggingDetails(
            true, true),
-       true, true},
+       true, true, false},
       {"https://example.test/stores_available__allowlist_not_too_small",
        SafeBrowsingDatabaseManager::HighConfidenceAllowlistCheckLoggingDetails(
            true, false),
-       true, false},
+       true, false, true},
       {"https://example.test/stores_unavailable__allowlist_too_small",
        SafeBrowsingDatabaseManager::HighConfidenceAllowlistCheckLoggingDetails(
            false, true),
-       false, true},
+       false, true, false},
       {"https://example.test/stores_unavailable__allowlist_not_too_small",
        SafeBrowsingDatabaseManager::HighConfidenceAllowlistCheckLoggingDetails(
            false, false),
-       false, false}};
+       false, false, false}};
 
   for (const auto& test_case : test_cases) {
-    GURL url(test_case.url);
-    database_manager_->SetAllowlistLookupDetailsForUrl(
-        url, /*match=*/false, test_case.logging_details);
+    for (bool match : {false, true}) {
+      GURL url(test_case.url);
+      database_manager_->SetAllowlistLookupDetailsForUrl(
+          url, match, test_case.logging_details);
+      database_manager_->SetThreatTypeForUrl(url, SB_THREAT_TYPE_SAFE,
+                                             /*delayed_callback=*/false);
 
-    // Check URT logging.
-    {
-      url_lookup_service_->SetThreatTypeForUrl(url, SB_THREAT_TYPE_SAFE,
-                                               /*should_complete_lookup=*/true);
-      base::HistogramTester urt_histogram_tester;
-      WaitableNativeCheckUrlCallback urt_callback;
-      urt_safe_browsing_url_checker->CheckUrl(url, "GET", urt_callback.Get());
-      urt_callback.Wait();
-      if (test_case.expected_all_stores_available_log.has_value()) {
-        urt_histogram_tester.ExpectUniqueSample(
-            "SafeBrowsing.RT.AllStoresAvailable",
-            /*sample=*/test_case.expected_all_stores_available_log.value(),
-            /*expected_bucket_count=*/1);
-      } else {
-        urt_histogram_tester.ExpectTotalCount(
-            /*name=*/"SafeBrowsing.RT.AllStoresAvailable",
-            /*expected_count=*/0);
+      // Check URT logging.
+      {
+        url_lookup_service_->SetThreatTypeForUrl(
+            url, SB_THREAT_TYPE_SAFE,
+            /*should_complete_lookup=*/true);
+        base::HistogramTester urt_histogram_tester;
+        WaitableNativeCheckUrlCallback urt_callback;
+        urt_safe_browsing_url_checker->CheckUrl(url, "GET", urt_callback.Get());
+        urt_callback.Wait();
+        if (test_case.expected_all_stores_available_log.has_value()) {
+          urt_histogram_tester.ExpectUniqueSample(
+              "SafeBrowsing.RT.AllStoresAvailable",
+              /*sample=*/test_case.expected_all_stores_available_log.value(),
+              /*expected_bucket_count=*/1);
+        } else {
+          urt_histogram_tester.ExpectTotalCount(
+              /*name=*/"SafeBrowsing.RT.AllStoresAvailable",
+              /*expected_count=*/0);
+        }
+        if (test_case.expected_allowlist_size_too_small_log.has_value()) {
+          urt_histogram_tester.ExpectUniqueSample(
+              "SafeBrowsing.RT.AllowlistSizeTooSmall",
+              /*sample=*/
+              test_case.expected_allowlist_size_too_small_log.value(),
+              /*expected_bucket_count=*/1);
+        } else {
+          urt_histogram_tester.ExpectTotalCount(
+              /*name=*/"SafeBrowsing.RT.AllowlistSizeTooSmall",
+              /*expected_count=*/0);
+        }
+        if (match &&
+            test_case.expected_allowlist_match_threat_type_logged_on_match) {
+          urt_histogram_tester.ExpectUniqueSample(
+              "SafeBrowsing.RT.HighConfidenceAllowlistMatchThreatType",
+              /*sample=*/SB_THREAT_TYPE_SAFE,
+              /*expected_bucket_count=*/1);
+        } else {
+          urt_histogram_tester.ExpectTotalCount(
+              /*name=*/"SafeBrowsing.RT.HighConfidenceAllowlistMatchThreatType",
+              /*expected_count=*/0);
+        }
       }
-      if (test_case.expected_allowlist_size_too_small_log.has_value()) {
-        urt_histogram_tester.ExpectUniqueSample(
-            "SafeBrowsing.RT.AllowlistSizeTooSmall",
-            /*sample=*/test_case.expected_allowlist_size_too_small_log.value(),
-            /*expected_bucket_count=*/1);
-      } else {
-        urt_histogram_tester.ExpectTotalCount(
-            /*name=*/"SafeBrowsing.RT.AllowlistSizeTooSmall",
-            /*expected_count=*/0);
-      }
-    }
 
-    // Check HPRT logging.
-    {
-      hash_realtime_service_->SetThreatTypeForUrl(
-          url, SB_THREAT_TYPE_SAFE,
-          /*should_fail_lookup=*/false, /*should_delay_lookup=*/false);
-      base::HistogramTester hprt_histogram_tester;
-      WaitableNativeCheckUrlCallback hprt_callback;
-      hprt_safe_browsing_url_checker->CheckUrl(url, "GET", hprt_callback.Get());
-      hprt_callback.Wait();
-      if (test_case.expected_all_stores_available_log.has_value()) {
-        hprt_histogram_tester.ExpectUniqueSample(
-            "SafeBrowsing.HPRT.AllStoresAvailable",
-            /*sample=*/test_case.expected_all_stores_available_log.value(),
-            /*expected_bucket_count=*/1);
-      } else {
-        hprt_histogram_tester.ExpectTotalCount(
-            /*name=*/"SafeBrowsing.HPRT.AllStoresAvailable",
-            /*expected_count=*/0);
-      }
-      if (test_case.expected_allowlist_size_too_small_log.has_value()) {
-        hprt_histogram_tester.ExpectUniqueSample(
-            "SafeBrowsing.HPRT.AllowlistSizeTooSmall",
-            /*sample=*/test_case.expected_allowlist_size_too_small_log.value(),
-            /*expected_bucket_count=*/1);
-      } else {
-        hprt_histogram_tester.ExpectTotalCount(
-            /*name=*/"SafeBrowsing.HPRT.AllowlistSizeTooSmall",
-            /*expected_count=*/0);
+      // Check HPRT logging.
+      {
+        hash_realtime_service_->SetThreatTypeForUrl(
+            url, SB_THREAT_TYPE_SAFE,
+            /*should_fail_lookup=*/false, /*should_delay_lookup=*/false);
+        base::HistogramTester hprt_histogram_tester;
+        WaitableNativeCheckUrlCallback hprt_callback;
+        hprt_safe_browsing_url_checker->CheckUrl(url, "GET",
+                                                 hprt_callback.Get());
+        hprt_callback.Wait();
+        if (test_case.expected_all_stores_available_log.has_value()) {
+          hprt_histogram_tester.ExpectUniqueSample(
+              "SafeBrowsing.HPRT.AllStoresAvailable",
+              /*sample=*/test_case.expected_all_stores_available_log.value(),
+              /*expected_bucket_count=*/1);
+        } else {
+          hprt_histogram_tester.ExpectTotalCount(
+              /*name=*/"SafeBrowsing.HPRT.AllStoresAvailable",
+              /*expected_count=*/0);
+        }
+        if (test_case.expected_allowlist_size_too_small_log.has_value()) {
+          hprt_histogram_tester.ExpectUniqueSample(
+              "SafeBrowsing.HPRT.AllowlistSizeTooSmall",
+              /*sample=*/
+              test_case.expected_allowlist_size_too_small_log.value(),
+              /*expected_bucket_count=*/1);
+        } else {
+          hprt_histogram_tester.ExpectTotalCount(
+              /*name=*/"SafeBrowsing.HPRT.AllowlistSizeTooSmall",
+              /*expected_count=*/0);
+        }
+        if (match &&
+            test_case.expected_allowlist_match_threat_type_logged_on_match) {
+          hprt_histogram_tester.ExpectUniqueSample(
+              "SafeBrowsing.HPRT.HighConfidenceAllowlistMatchThreatType",
+              /*sample=*/SB_THREAT_TYPE_SAFE,
+              /*expected_bucket_count=*/1);
+        } else {
+          hprt_histogram_tester.ExpectTotalCount(
+              /*name=*/
+              "SafeBrowsing.HPRT.HighConfidenceAllowlistMatchThreatType",
+              /*expected_count=*/0);
+        }
       }
     }
   }

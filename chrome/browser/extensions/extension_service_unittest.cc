@@ -39,6 +39,7 @@
 #include "base/test/bind.h"
 #include "base/test/gmock_expected_support.h"
 #include "base/test/metrics/histogram_tester.h"
+#include "base/test/run_until.h"
 #include "base/test/test_future.h"
 #include "base/time/time.h"
 #include "base/values.h"
@@ -136,6 +137,7 @@
 #include "extensions/browser/test_extension_registry_observer.h"
 #include "extensions/browser/test_management_policy.h"
 #include "extensions/browser/uninstall_reason.h"
+#include "extensions/browser/unloaded_extension_reason.h"
 #include "extensions/browser/unpacked_installer.h"
 #include "extensions/browser/updater/extension_downloader_test_helper.h"
 #include "extensions/browser/updater/null_extension_cache.h"
@@ -147,6 +149,7 @@
 #include "extensions/common/extension_l10n_util.h"
 #include "extensions/common/extension_resource.h"
 #include "extensions/common/extension_urls.h"
+#include "extensions/common/features/simple_feature.h"
 #include "extensions/common/file_util.h"
 #include "extensions/common/manifest_constants.h"
 #include "extensions/common/manifest_handlers/background_info.h"
@@ -4881,6 +4884,46 @@ TEST_F(ExtensionServiceTest, PolicyBlockedPermissionPolicyUpdate) {
   EXPECT_FALSE(registry->enabled_extensions().GetByID(ext2_forced));
 }
 
+// Tests that policy can block an internal permission granted by a manifest key
+// (newTabPageOverride from chrome_url_overrides): an installed extension is
+// disabled, and a fresh install fails.
+TEST_F(ExtensionServiceTest, PolicyBlockedInternalPermission) {
+  InitializeEmptyExtensionServiceWithTestingPrefs();
+
+  constexpr char kManifest[] =
+      R"({
+           "name": "New Tab override",
+           "manifest_version": 3,
+           "version": "1.0",
+           "chrome_url_overrides": {"newtab": "newtab.html"}
+         })";
+  TestExtensionDir test_dir;
+  test_dir.WriteManifest(kManifest);
+  test_dir.WriteFile(FILE_PATH_LITERAL("newtab.html"), "<html></html>");
+
+  const Extension* extension = InstallCRX(test_dir.Pack(), INSTALL_NEW);
+  ASSERT_TRUE(extension);
+  const std::string id = extension->id();
+  EXPECT_TRUE(extension->permissions_data()->HasAPIPermission(
+      APIPermissionID::kNewTabPageOverride));
+
+  {
+    ManagementPrefUpdater pref(testing_profile()->GetTestingPrefService());
+    pref.AddBlockedPermission("*", "newTabPageOverride");
+  }
+  task_environment()->RunUntilIdle();
+
+  EXPECT_FALSE(registry()->enabled_extensions().GetByID(id));
+  EXPECT_TRUE(registry()->disabled_extensions().GetByID(id));
+  EXPECT_THAT(
+      prefs()->GetDisableReasons(id),
+      testing::UnorderedElementsAre(disable_reason::DISABLE_BLOCKED_BY_POLICY));
+
+  // A fresh install of the same extension should fail.
+  UninstallExtension(id);
+  InstallCRX(test_dir.Pack(), INSTALL_FAILED);
+}
+
 // Flaky on windows; http://crbug.com/41067305
 #if BUILDFLAG(IS_WIN)
 #define MAYBE_ExternalExtensionAutoAcknowledgement DISABLED_ExternalExtensionAutoAcknowledgement
@@ -7443,8 +7486,7 @@ TEST_F(ExtensionServiceTest, ConcurrentExternalLocalFile) {
 // permissions.
 TEST_F(ExtensionServiceTest, InstallAllowlistedExtension) {
   std::string test_id = "hdkklepkcpckhnpgjnmbdfhehckloojk";
-  base::CommandLine::ForCurrentProcess()->AppendSwitchASCII(
-      switches::kAllowlistedExtensionID, test_id);
+  SimpleFeature::ScopedThreadUnsafeAllowlistForTest allowlist(test_id);
 
   InitializeEmptyExtensionService();
   base::FilePath path = data_dir().AppendASCII("permissions");
@@ -8846,6 +8888,53 @@ TEST_F(ExtensionServiceTest,
   ExtensionUpdater* updater = ExtensionUpdater::Get(profile());
   ASSERT_TRUE(updater);
   EXPECT_FALSE(updater->WillCheckSoon());
+}
+
+// Regression test for crbug.com/581702596: Verifies that when an installed
+// extension fails the policy minimum version requirement on startup,
+// ExtensionService::Init() starts ExtensionUpdater before
+// CheckManagementPolicy() triggers an update check for the disabled extension.
+TEST_F(ExtensionServiceTest,
+       MinimumVersionRequiredOnStartupTriggersUpdateCheck) {
+  ExtensionUpdater::ScopedSkipScheduledCheckForTest skip_scheduled_checks;
+  InitPluginService();
+  ExtensionServiceInitParams params;
+  ASSERT_TRUE(
+      params.ConfigureByTestDataDirectory(data_dir().AppendASCII("good")));
+  base::ReplaceFirstSubstringAfterOffset(
+      &params.prefs_content.value(), 0, "\"version\": \"1.0\",",
+      "\"version\": \"1.0\", "
+      "\"update_url\": \"http://example.com/update_url\",");
+  params.autoupdate_enabled = true;
+  InitializeExtensionService(std::move(params));
+
+  ExtensionDownloaderTestHelper helper;
+  NullExtensionCache extension_cache;
+  ExtensionUpdater* updater = ExtensionUpdater::Get(profile());
+  ASSERT_TRUE(updater);
+  updater->SetExtensionDownloaderForTesting(helper.CreateDownloader());
+  updater->SetExtensionCacheForTesting(&extension_cache);
+
+  {
+    ExtensionManagementPolicyUpdater pref(policy_provider());
+    pref.SetMinimumVersionRequired(kGood2, "2.0.0.0");
+  }
+
+  service()->Init();
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return helper.test_url_loader_factory().NumPending() == 1; }));
+
+  EXPECT_FALSE(registry()->enabled_extensions().Contains(kGood2));
+  EXPECT_TRUE(registry()->disabled_extensions().Contains(kGood2));
+  EXPECT_THAT(prefs()->GetDisableReasons(kGood2),
+              testing::UnorderedElementsAre(
+                  disable_reason::DISABLE_UPDATE_REQUIRED_BY_POLICY));
+  EXPECT_THAT(
+      helper.test_url_loader_factory().GetPendingRequest(0)->request.url.spec(),
+      testing::HasSubstr(kGood2));
+
+  updater->SetExtensionDownloaderForTesting(nullptr);
+  updater->Stop();
 }
 
 class ExternalExtensionPriorityTest

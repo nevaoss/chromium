@@ -5,8 +5,11 @@
 #include "chrome/browser/contextual_tasks/search_journey_tracker.h"
 
 #include <algorithm>
+#include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
+#include <vector>
 
 #include "base/containers/adapters.h"
 #include "base/containers/span.h"
@@ -15,6 +18,7 @@
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/user_metrics.h"
 #include "base/metrics/user_metrics_action.h"
+#include "base/notreached.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/rand_util.h"
 #include "base/strings/strcat.h"
@@ -67,6 +71,87 @@ void RecordCueSliceMetrics(std::string_view interaction,
     for (AimPromoQueryHint hint : journey.query_hints) {
       base::UmaHistogramEnumeration(base::StrCat({prefix, "QueryHint"}), hint);
     }
+  }
+}
+
+// Returns the `ContextualTasks.SearchJourney.CueOutcome{JourneyType}` suffix
+// for journeys labeled with `hint`.
+std::string_view GetQueryHintJourneyType(AimPromoQueryHint hint) {
+  switch (hint) {
+    case AimPromoQueryHint::kNone:
+      return ".NoQueryHint";
+    case AimPromoQueryHint::kEduHomework:
+      return ".EduHomework";
+    case AimPromoQueryHint::kEduConceptual:
+      return ".EduConceptual";
+    case AimPromoQueryHint::kHowToWebApp:
+      return ".HowToWebApp";
+  }
+  NOTREACHED();
+}
+
+SearchJourneyCueOutcome GetCueOutcome(const JourneyState& journey,
+                                      SearchJourneyEndReason reason) {
+  if (!journey.cue_shown) {
+    return SearchJourneyCueOutcome::kNoCue;
+  }
+  const bool anchored = journey.cue_shown_as_anchored_message;
+  switch (reason) {
+    case SearchJourneyEndReason::kRestored:
+      if (!anchored) {
+        return SearchJourneyCueOutcome::kChipClicked;
+      }
+      return journey.cue_chip_clicked
+                 ? SearchJourneyCueOutcome::kAnchoredMessageCollapsedThenClicked
+                 : SearchJourneyCueOutcome::kAnchoredMessageClicked;
+    case SearchJourneyEndReason::kCueDismissed:
+      return anchored ? SearchJourneyCueOutcome::kAnchoredMessageDismissed
+                      : SearchJourneyCueOutcome::kChipDismissed;
+    case SearchJourneyEndReason::kCueSettingsOpened:
+      return anchored ? SearchJourneyCueOutcome::kAnchoredMessageSettingsOpened
+                      : SearchJourneyCueOutcome::kChipSettingsOpened;
+    case SearchJourneyEndReason::kExpired:
+    case SearchJourneyEndReason::kSourceTabNavigated:
+    case SearchJourneyEndReason::kSourceTabClosed:
+    case SearchJourneyEndReason::kReplacedByNewSearch:
+    case SearchJourneyEndReason::kIntermediateTab:
+    case SearchJourneyEndReason::kStateCleared:
+      return anchored ? SearchJourneyCueOutcome::kAnchoredMessageIgnored
+                      : SearchJourneyCueOutcome::kChipIgnored;
+  }
+  NOTREACHED();
+}
+
+// Records why `journey` ended and, if its cue was eligible, what happened to
+// the cue, sliced by each journey type that applies.
+void RecordJourneyEnd(const JourneyState& journey,
+                      SearchJourneyEndReason reason) {
+  base::UmaHistogramEnumeration("ContextualTasks.SearchJourney.EndReason",
+                                reason);
+  if (!journey.eligible_recorded) {
+    return;
+  }
+  static constexpr char kCueOutcome[] =
+      "ContextualTasks.SearchJourney.CueOutcome";
+  const SearchJourneyCueOutcome outcome = GetCueOutcome(journey, reason);
+  base::UmaHistogramEnumeration(kCueOutcome, outcome);
+  if (journey.matched_copy) {
+    base::UmaHistogramEnumeration(base::StrCat({kCueOutcome, ".CopyMatch"}),
+                                  outcome);
+  }
+  if (journey.is_context_menu_search) {
+    base::UmaHistogramEnumeration(
+        base::StrCat({kCueOutcome, ".ContextMenuSearch"}), outcome);
+  }
+  if (journey.query_hints.empty()) {
+    base::UmaHistogramEnumeration(
+        base::StrCat(
+            {kCueOutcome, GetQueryHintJourneyType(AimPromoQueryHint::kNone)}),
+        outcome);
+  }
+  for (AimPromoQueryHint hint : journey.query_hints) {
+    base::UmaHistogramEnumeration(
+        base::StrCat({kCueOutcome, GetQueryHintJourneyType(hint)}), outcome);
   }
 }
 
@@ -180,18 +265,28 @@ bool SearchJourneyTracker::OnTabActivated(SessionID tab_id, int nav_entry_id) {
   const bool allow_intermediate_tabs =
       ShouldAllowABASearchJourneysIntermediateTabs();
   bool returned = false;
-  std::erase_if(active_journeys_, [&](const auto& pair) {
-    const auto& [source_tab_id, journey] = pair;
+  EraseJourneysIf([&](SessionID source_tab_id, const JourneyState& journey)
+                      -> std::optional<SearchJourneyEndReason> {
     if (source_tab_id == tab_id) {
       // Only a return to the page the user left counts.
-      returned = journey.source_nav_entry_id == nav_entry_id;
-      return !returned;
+      if (journey.source_nav_entry_id != nav_entry_id) {
+        return SearchJourneyEndReason::kSourceTabNavigated;
+      }
+      // Don't re-record a return once the cue has already shown.
+      if (!journey.cue_shown) {
+        returned = true;
+      }
+      return std::nullopt;
     }
-    if (journey.search_tab_id == tab_id) {
-      return false;
+    // Once the cue has shown on Tab A, the A -> B -> A return already happened,
+    // so switching to another tab shouldn't drop the journey while the cue
+    // stays visible.
+    if (journey.search_tab_id == tab_id || journey.cue_shown ||
+        allow_intermediate_tabs) {
+      return std::nullopt;
     }
     // Any other tab is an intermediate tab, as in A -> B -> C -> A.
-    return !allow_intermediate_tabs;
+    return SearchJourneyEndReason::kIntermediateTab;
   });
   if (returned) {
     base::RecordAction(base::UserMetricsAction(
@@ -255,8 +350,12 @@ void SearchJourneyTracker::OnSearchNavigationCommitted(
   }
 
   // A new search in Tab B replaces the journey tied to its previous search.
-  std::erase_if(active_journeys_, [search_tab_id](const auto& pair) {
-    return pair.second.search_tab_id == search_tab_id;
+  EraseJourneysIf([&](SessionID, const JourneyState& journey)
+                      -> std::optional<SearchJourneyEndReason> {
+    return journey.search_tab_id == search_tab_id
+               ? std::make_optional(
+                     SearchJourneyEndReason::kReplacedByNewSearch)
+               : std::nullopt;
   });
 
   // Only a search in the tab the user is looking at, after they left a
@@ -278,7 +377,10 @@ void SearchJourneyTracker::OnSearchNavigationCommitted(
     journey.matched_copy = true;
     journey.is_context_menu_search = matching_copy->is_context_menu_search;
   }
-  active_journeys_.insert_or_assign(source_tab_->tab_id, std::move(journey));
+  // A new journey for Tab A replaces its earlier one, as in A -> B -> A -> C.
+  EraseJourney(source_tab_->tab_id,
+               SearchJourneyEndReason::kReplacedByNewSearch);
+  active_journeys_.emplace(source_tab_->tab_id, std::move(journey));
   base::RecordAction(
       base::UserMetricsAction("ContextualTasks.SearchJourney.Armed"));
 }
@@ -342,7 +444,7 @@ void SearchJourneyTracker::OnJourneyRestored(SessionID source_tab_id) {
   }
   base::RecordAction(
       base::UserMetricsAction("ContextualTasks.SearchJourney.Restored"));
-  active_journeys_.erase(it);
+  EraseJourney(source_tab_id, SearchJourneyEndReason::kRestored);
 }
 
 void SearchJourneyTracker::OnJourneyCueEligible(SessionID source_tab_id) {
@@ -360,6 +462,7 @@ void SearchJourneyTracker::OnJourneyCueShown(SessionID source_tab_id,
   auto it = active_journeys_.find(source_tab_id);
   if (it != active_journeys_.end() && !it->second.cue_shown) {
     it->second.cue_shown = true;
+    it->second.cue_shown_as_anchored_message = is_anchored_message;
     base::RecordAction(
         base::UserMetricsAction("ContextualTasks.SearchJourney.Cue.Shown"));
     base::RecordAction(
@@ -372,11 +475,58 @@ void SearchJourneyTracker::OnJourneyCueShown(SessionID source_tab_id,
   }
 }
 
+void SearchJourneyTracker::OnJourneyCueChipClicked(SessionID source_tab_id) {
+  auto it = active_journeys_.find(source_tab_id);
+  if (it == active_journeys_.end() || !it->second.cue_shown) {
+    return;
+  }
+  it->second.cue_chip_clicked = true;
+  base::RecordAction(
+      base::UserMetricsAction("ContextualTasks.SearchJourney.Cue.ChipClicked"));
+}
+
+void SearchJourneyTracker::OnJourneyCueDismissed(SessionID source_tab_id) {
+  auto it = active_journeys_.find(source_tab_id);
+  if (it == active_journeys_.end() || !it->second.cue_shown) {
+    return;
+  }
+  RecordCueSliceMetrics("Dismissed", it->second);
+  RecordJourneyEnd(it->second, SearchJourneyEndReason::kCueDismissed);
+  active_journeys_.erase(it);
+}
+
+void SearchJourneyTracker::OnJourneyCueSuggestionsSettingsOpened(
+    SessionID source_tab_id) {
+  auto it = active_journeys_.find(source_tab_id);
+  if (it == active_journeys_.end() || !it->second.cue_shown) {
+    return;
+  }
+  RecordCueSliceMetrics("SettingsOpened", it->second);
+  RecordJourneyEnd(it->second, SearchJourneyEndReason::kCueSettingsOpened);
+  active_journeys_.erase(it);
+}
+
+void SearchJourneyTracker::OnSourceTabNavigated(SessionID source_tab_id,
+                                                int nav_entry_id) {
+  if (!source_tab_id.is_valid()) {
+    return;
+  }
+  // Journeys past their TTL are recorded as expired rather than navigated.
+  EvictExpiredRecords();
+  if (auto it = active_journeys_.find(source_tab_id);
+      it != active_journeys_.end() &&
+      it->second.source_nav_entry_id != nav_entry_id) {
+    EraseJourney(source_tab_id, SearchJourneyEndReason::kSourceTabNavigated);
+  }
+}
+
 void SearchJourneyTracker::OnTabDestroyed(SessionID tab_id) {
+  // Journeys past their TTL are recorded as expired rather than closed.
+  EvictExpiredRecords();
   std::erase_if(ring_buffer_, [tab_id](const CopyRecord& record) {
     return record.source_tab_id == tab_id;
   });
-  active_journeys_.erase(tab_id);
+  EraseJourney(tab_id, SearchJourneyEndReason::kSourceTabClosed);
   for (auto& [source_tab_id, journey] : active_journeys_) {
     if (journey.search_tab_id == tab_id) {
       journey.search_tab_closed = true;
@@ -390,10 +540,31 @@ void SearchJourneyTracker::OnTabDestroyed(SessionID tab_id) {
   }
 }
 
+base::CallbackListSubscription
+SearchJourneyTracker::RegisterJourneyEndedCallback(
+    base::RepeatingCallback<void(SessionID)> callback) {
+  return journey_ended_callbacks_.Add(std::move(callback));
+}
+
+void SearchJourneyTracker::SetSearchCommittedTimeForTesting(
+    SessionID source_tab_id,
+    base::TimeTicks time) {
+  if (auto it = active_journeys_.find(source_tab_id);
+      it != active_journeys_.end()) {
+    it->second.search_committed_time = time;
+  }
+}
+
 void SearchJourneyTracker::ClearState() {
+  // Journeys past their TTL are recorded as expired rather than cleared.
+  EvictExpiredRecords();
+  EraseJourneysIf(
+      [](SessionID,
+         const JourneyState&) -> std::optional<SearchJourneyEndReason> {
+        return SearchJourneyEndReason::kStateCleared;
+      });
   ring_buffer_.clear();
   source_tab_.reset();
-  active_journeys_.clear();
 }
 
 void SearchJourneyTracker::EvictExpiredRecords() {
@@ -405,9 +576,43 @@ void SearchJourneyTracker::EvictExpiredRecords() {
   if (source_tab_ && now - source_tab_->left_time > ttl) {
     source_tab_.reset();
   }
-  std::erase_if(active_journeys_, [now, ttl](const auto& pair) {
-    return now - pair.second.search_committed_time > ttl;
+  EraseJourneysIf([now, ttl](SessionID, const JourneyState& journey)
+                      -> std::optional<SearchJourneyEndReason> {
+    return now - journey.search_committed_time > ttl
+               ? std::make_optional(SearchJourneyEndReason::kExpired)
+               : std::nullopt;
   });
+}
+
+void SearchJourneyTracker::EraseJourney(SessionID source_tab_id,
+                                        SearchJourneyEndReason reason) {
+  auto it = active_journeys_.find(source_tab_id);
+  if (it == active_journeys_.end()) {
+    return;
+  }
+  RecordJourneyEnd(it->second, reason);
+  active_journeys_.erase(it);
+  journey_ended_callbacks_.Notify(source_tab_id);
+}
+
+void SearchJourneyTracker::EraseJourneysIf(
+    base::FunctionRef<
+        std::optional<SearchJourneyEndReason>(SessionID, const JourneyState&)>
+        predicate) {
+  std::vector<SessionID> ended_source_tabs;
+  std::erase_if(active_journeys_, [&](const auto& pair) {
+    std::optional<SearchJourneyEndReason> reason =
+        predicate(pair.first, pair.second);
+    if (!reason.has_value()) {
+      return false;
+    }
+    RecordJourneyEnd(pair.second, *reason);
+    ended_source_tabs.push_back(pair.first);
+    return true;
+  });
+  for (SessionID source_tab_id : ended_source_tabs) {
+    journey_ended_callbacks_.Notify(source_tab_id);
+  }
 }
 
 void SearchJourneyTracker::RecordCopy(SessionID source_tab_id,

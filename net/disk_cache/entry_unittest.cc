@@ -37,6 +37,7 @@
 #include "net/disk_cache/simple/simple_entry_format.h"
 #include "net/disk_cache/simple/simple_entry_impl.h"
 #include "net/disk_cache/simple/simple_histogram_enums.h"
+#include "net/disk_cache/simple/simple_index.h"
 #include "net/disk_cache/simple/simple_synchronous_entry.h"
 #include "net/disk_cache/simple/simple_test_util.h"
 #include "net/disk_cache/simple/simple_util.h"
@@ -3139,6 +3140,101 @@ TEST_F(DiskCacheEntryTest, SimpleCacheDoomErrorRace) {
   EXPECT_EQ(0, cb.WaitForResult());
 }
 
+TEST_F(DiskCacheEntryTest,
+       SimpleCacheDoomedEntryErrorPreservesReplacementInIndex) {
+  SetBackendToTest(BackendToTest::kSimple);
+  SetCacheType(net::APP_CACHE);
+  InitCache();
+
+  const char kKey[] = "shared_replacement_key";
+  const uint64_t entry_hash = disk_cache::simple_util::GetEntryHashKey(kKey);
+  const int kCorruptSize = 50000;
+  ASSERT_TRUE(SimpleCacheMakeBadChecksumEntry(kKey, kCorruptSize));
+
+  // Keep the initial corrupt entry open across dooming it.
+  disk_cache::Entry* entry1 = nullptr;
+  ASSERT_THAT(OpenEntry(kKey, &entry1), IsOk());
+  ScopedEntryPtr entry1_closer(entry1);
+
+  ASSERT_THAT(DoomEntry(kKey), IsOk());
+  EXPECT_FALSE(simple_cache_impl_->index()->Has(entry_hash));
+
+  // Create and close a replacement entry for the same key so its metadata,
+  // in-memory hint, and trailer prefetch size are committed to `SimpleIndex`.
+  const std::string updated_body = "updated_replacement_payload";
+  constexpr uint8_t kReplacementHint = 1u;
+  auto updated_buf = base::MakeRefCounted<net::StringIOBuffer>(updated_body);
+
+  disk_cache::Entry* entry2 = nullptr;
+  ASSERT_THAT(CreateEntry(kKey, &entry2), IsOk());
+  ScopedEntryPtr entry2_closer(entry2);
+  ASSERT_EQ(static_cast<int>(updated_body.size()),
+            WriteData(entry2, 0, 0, updated_buf.get(), updated_body.size(),
+                      /*truncate=*/true));
+  ASSERT_EQ(static_cast<int>(updated_body.size()),
+            WriteData(entry2, 1, 0, updated_buf.get(), updated_body.size(),
+                      /*truncate=*/true));
+  entry2->SetEntryInMemoryData(kReplacementHint);
+  entry2_closer.reset();
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return simple_cache_impl_->GetNumActiveEntriesForTesting() == 0;
+  }));
+
+  ASSERT_TRUE(simple_cache_impl_->index()->Has(entry_hash));
+  EXPECT_EQ(kReplacementHint,
+            simple_cache_impl_->index()->GetEntryInMemoryData(entry_hash));
+  const int32_t entry2_trailer_size =
+      simple_cache_impl_->index()->GetTrailerPrefetchSize(entry_hash);
+  EXPECT_GT(entry2_trailer_size, 0);
+
+  // In-memory metadata updates, read failures, and closing the already-doomed
+  // entry must not evict or overwrite the replacement entry in `SimpleIndex`.
+  entry1->SetEntryInMemoryData(2u);
+  auto corrupt_read_buf =
+      base::MakeRefCounted<net::IOBufferWithSize>(kCorruptSize);
+  EXPECT_EQ(net::ERR_CACHE_CHECKSUM_MISMATCH,
+            ReadData(entry1, 1, 0, corrupt_read_buf.get(), kCorruptSize));
+  entry1->SetEntryInMemoryData(3u);
+  scoped_refptr<disk_cache::SimpleEntryImpl> entry1_ref(
+      static_cast<disk_cache::SimpleEntryImpl*>(entry1));
+  entry1_closer.reset();
+  EXPECT_TRUE(base::test::RunUntil([&]() { return entry1_ref->HasOneRef(); }));
+  entry1_ref.reset();
+
+  EXPECT_TRUE(simple_cache_impl_->index()->Has(entry_hash));
+  EXPECT_EQ(kReplacementHint,
+            simple_cache_impl_->index()->GetEntryInMemoryData(entry_hash));
+  EXPECT_EQ(entry2_trailer_size,
+            simple_cache_impl_->index()->GetTrailerPrefetchSize(entry_hash));
+
+  disk_cache::Entry* reopened = nullptr;
+  ASSERT_THAT(OpenEntry(kKey, &reopened), IsOk());
+  ScopedEntryPtr reopened_closer(reopened);
+  ASSERT_EQ(static_cast<int64_t>(updated_body.size()),
+            reopened->GetDataSize(1));
+  auto read_buf =
+      base::MakeRefCounted<net::IOBufferWithSize>(updated_body.size());
+  ASSERT_EQ(static_cast<int>(updated_body.size()),
+            ReadData(reopened, 1, 0, read_buf.get(), updated_body.size()));
+  EXPECT_EQ(base::as_byte_span(updated_body), read_buf->span());
+  reopened_closer.reset();
+
+  // An error on an active (non-doomed) entry must still remove its hash from
+  // `SimpleIndex`.
+  const char kActiveKey[] = "active_corrupt_key";
+  const uint64_t active_hash =
+      disk_cache::simple_util::GetEntryHashKey(kActiveKey);
+  ASSERT_TRUE(SimpleCacheMakeBadChecksumEntry(kActiveKey, kCorruptSize));
+  ASSERT_TRUE(simple_cache_impl_->index()->Has(active_hash));
+
+  disk_cache::Entry* active_entry = nullptr;
+  ASSERT_THAT(OpenEntry(kActiveKey, &active_entry), IsOk());
+  ScopedEntryPtr active_entry_closer(active_entry);
+  EXPECT_EQ(net::ERR_CACHE_CHECKSUM_MISMATCH,
+            ReadData(active_entry, 1, 0, corrupt_read_buf.get(), kCorruptSize));
+  EXPECT_FALSE(simple_cache_impl_->index()->Has(active_hash));
+}
+
 bool TruncatePath(const base::FilePath& file_path, int64_t length) {
   base::File file(file_path, base::File::FLAG_WRITE | base::File::FLAG_OPEN);
   if (!file.IsValid())
@@ -5558,6 +5654,88 @@ TEST_F(DiskCacheEntryTest, SimpleCacheCloseResurrection) {
   EXPECT_EQ(kSize, ReadData(entry2, 1, 0, buffer2.get(), kSize));
   EXPECT_EQ(buffer->span(), buffer2->span());
   entry2->Close();
+}
+
+// Cleanup bug when we notice an unverified _1 file missing on Close.
+// See https://crbug.com/590196565
+TEST_F(DiskCacheEntryTest, SimpleRenamedFileCleanup) {
+  const int kSize = 4096;
+  auto buffer = CacheTestCreateAndFillBuffer(kSize, false);
+
+  const char kKey[] = "key";
+  const uint64_t entry_hash = disk_cache::simple_util::GetEntryHashKey(kKey);
+  disk_cache::SimpleFileTracker::EntryFileKey file_key(entry_hash);
+
+  SetBackendToTest(BackendToTest::kSimple);
+  InitCache();
+
+  // Create an entry with all streams, and close it fully.
+  {
+    disk_cache::Entry* entry = nullptr;
+    ASSERT_THAT(CreateEntry(kKey, &entry), IsOk());
+    ASSERT_TRUE(entry != nullptr);
+    WriteData(entry, /*index=*/0, /*offset=*/0, buffer.get(), /*len=*/kSize / 8,
+              /*truncate=*/true);
+    WriteData(entry, /*index=*/1, /*offset=*/0, buffer.get(), /*len=*/kSize / 2,
+              /*truncate=*/true);
+    WriteData(entry, /*index=*/2, /*offset=*/0, buffer.get(), /*len=*/kSize,
+              /*truncate=*/true);
+    entry->Close();
+
+    // Make sure the close committed.
+    EXPECT_TRUE(base::test::RunUntil([&]() {
+      return simple_cache_impl_->GetNumActiveEntriesForTesting() == 0;
+    }));
+  }
+
+  base::FilePath path_1 = cache_path_.AppendASCII(
+      disk_cache::simple_util::GetFilenameFromEntryFileKeyAndFileIndex(file_key,
+                                                                       1));
+
+  // Open the entry via iterator interface.
+  std::unique_ptr<TestIterator> iter = CreateIterator();
+  disk_cache::Entry* entry = nullptr;
+  ASSERT_EQ(net::OK, iter->OpenNextEntry(&entry));
+
+  // Generate a bunch of FD pressure to cause `entry` to close its files.
+  // (The test fixture sets a limit of 64).
+  const int kOtherEntries = 70;
+  std::vector<disk_cache::Entry*> others;
+  for (int i = 0; i < kOtherEntries; ++i) {
+    disk_cache::Entry* other;
+    ASSERT_THAT(CreateEntry(base::NumberToString(i), &other), IsOk());
+    ASSERT_TRUE(other != nullptr);
+    WriteData(other, /*index=*/0, /*offset=*/0, buffer.get(), /*len=*/kSize / 8,
+              /*truncate=*/true);
+    others.push_back(other);
+  }
+
+  for (auto* other : others) {
+    other->Close();
+  }
+
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return simple_cache_impl_->GetNumActiveEntriesForTesting() == 1;
+  }));
+
+  // Delete the _1 file (which hasn't been key-checked yet), and close the
+  // entry, which should flag a problem due to _1 missing.
+  EXPECT_TRUE(base::DeleteFile(path_1));
+  entry->Close();
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return simple_cache_impl_->GetNumActiveEntriesForTesting() == 0;
+  }));
+
+  file_key.doom_generation = 1;
+  base::FilePath renamed_path_0 = cache_path_.AppendASCII(
+      disk_cache::simple_util::GetFilenameFromEntryFileKeyAndFileIndex(file_key,
+                                                                       0));
+  base::FilePath renamed_path_1 = cache_path_.AppendASCII(
+      disk_cache::simple_util::GetFilenameFromEntryFileKeyAndFileIndex(file_key,
+                                                                       1));
+  // Both _todelete_ files must be gone; we previously left one behind.
+  EXPECT_FALSE(base::PathExists(renamed_path_0));
+  EXPECT_FALSE(base::PathExists(renamed_path_1));
 }
 
 TEST_F(DiskCacheEntryTest, BlockFileSparsePendingAfterDtor) {

@@ -4,10 +4,15 @@
 
 #include "chrome/browser/ui/views/tabs/horizontal/horizontal_tab_strip_overflow_indicator_view.h"
 
+#include <algorithm>
+
 #include "base/check.h"
+#include "base/check_op.h"
+#include "base/i18n/rtl.h"
 #include "cc/paint/paint_flags.h"
 #include "cc/paint/paint_shader.h"
 #include "chrome/browser/ui/layout_constants.h"
+#include "chrome/browser/ui/tabs/tab_style.h"
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/color/color_id.h"
 #include "ui/color/color_provider.h"
@@ -18,6 +23,17 @@
 #include "ui/views/border.h"
 #include "ui/views/controls/scroll_view.h"
 
+// static
+int HorizontalTabStripOverflowIndicatorView::GetMaxOverlap() {
+  return std::max(TabStyle::Get()->GetBottomExtensionWidth(),
+                  TabStyle::Get()->GetTabOverlap());
+}
+
+// static
+int HorizontalTabStripOverflowIndicatorView::GetMaxTotalThickness() {
+  return GetMaxOverlap() + kShadowThickness;
+}
+
 HorizontalTabStripOverflowIndicatorView::
     HorizontalTabStripOverflowIndicatorView(
         views::OverflowIndicatorAlignment side)
@@ -25,7 +41,6 @@ HorizontalTabStripOverflowIndicatorView::
   CHECK(side_ == views::OverflowIndicatorAlignment::kLeft ||
         side_ == views::OverflowIndicatorAlignment::kRight);
   SetCanProcessEventsWithinSubtree(false);
-  SetFlipCanvasOnPaintForRTLUI(true);
   // The tabstrip overlaps the toolbar below it. Inset the bottom of the
   // indicator by the toolbar overlap so the shadow gradient does not extend
   // past the bottom of the tabstrip into the toolbar.
@@ -36,6 +51,16 @@ HorizontalTabStripOverflowIndicatorView::
 HorizontalTabStripOverflowIndicatorView::
     ~HorizontalTabStripOverflowIndicatorView() = default;
 
+void HorizontalTabStripOverflowIndicatorView::SetOverlap(int overlap) {
+  CHECK_GE(overlap, 0);
+  CHECK_LE(overlap, GetMaxOverlap());
+  if (overlap_ == overlap) {
+    return;
+  }
+  overlap_ = overlap;
+  SchedulePaint();
+}
+
 void HorizontalTabStripOverflowIndicatorView::OnPaint(gfx::Canvas* canvas) {
   const gfx::Rect contents_bounds = GetContentsBounds();
   if (contents_bounds.IsEmpty()) {
@@ -43,16 +68,28 @@ void HorizontalTabStripOverflowIndicatorView::OnPaint(gfx::Canvas* canvas) {
   }
 
   const ui::ColorProvider* color_provider = GetColorProvider();
+  const bool is_left = (side_ == views::OverflowIndicatorAlignment::kLeft) !=
+                       base::i18n::IsRTL();
+  const int inset_width = std::min(overlap_, contents_bounds.width());
+  const int shadow_width =
+      std::min(kShadowThickness, contents_bounds.width() - inset_width);
+  if (shadow_width <= 0) {
+    return;
+  }
+  const gfx::Rect shadow_bounds(
+      is_left ? contents_bounds.x() + inset_width
+              : contents_bounds.right() - inset_width - shadow_width,
+      contents_bounds.y(), shadow_width, contents_bounds.height());
+
   const SkColor base_color =
       color_provider ? color_provider->GetColor(ui::kColorShadowBase)
                      : SK_ColorBLACK;
 
-  const bool is_left = side_ == views::OverflowIndicatorAlignment::kLeft;
   const SkPoint points[2] = {
-      SkPoint::Make(is_left ? contents_bounds.x() : contents_bounds.right(),
-                    contents_bounds.y()),
-      SkPoint::Make(is_left ? contents_bounds.right() : contents_bounds.x(),
-                    contents_bounds.y()),
+      SkPoint::Make(is_left ? shadow_bounds.x() : shadow_bounds.right(),
+                    shadow_bounds.y()),
+      SkPoint::Make(is_left ? shadow_bounds.right() : shadow_bounds.x(),
+                    shadow_bounds.y()),
   };
 
   // Draw a horizontal drop shadow gradient matching standard elevation shadow
@@ -72,7 +109,7 @@ void HorizontalTabStripOverflowIndicatorView::OnPaint(gfx::Canvas* canvas) {
   cc::PaintFlags flags;
   flags.setShader(cc::PaintShader::MakeLinearGradient(
       points, colors, /*pos=*/nullptr, 3, SkTileMode::kClamp));
-  canvas->DrawRect(contents_bounds, flags);
+  canvas->DrawRect(shadow_bounds, flags);
 }
 
 void HorizontalTabStripOverflowIndicatorView::OnThemeChanged() {

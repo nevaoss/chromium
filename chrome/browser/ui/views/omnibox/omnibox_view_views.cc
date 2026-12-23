@@ -51,6 +51,7 @@
 #include "chrome/browser/ui/omnibox/omnibox_controller.h"
 #include "chrome/browser/ui/omnibox/omnibox_edit_model.h"
 #include "chrome/browser/ui/omnibox/omnibox_next_features.h"
+#include "chrome/browser/ui/omnibox/omnibox_popup_state_manager.h"
 #include "chrome/browser/ui/omnibox/omnibox_popup_view.h"
 #include "chrome/browser/ui/omnibox/omnibox_tab_helper.h"
 #include "chrome/browser/ui/page_action/page_action_icon_type.h"
@@ -141,6 +142,7 @@
 #include "ui/views/controls/focus_ring.h"
 #include "ui/views/controls/textfield/textfield.h"
 #include "ui/views/focus/focus_manager.h"
+#include "ui/views/interaction/element_tracker_views.h"
 #include "ui/views/metrics.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/widget/widget.h"
@@ -395,7 +397,7 @@ void OmniboxViewViews::SetUserTextForTab(content::WebContents* web_contents,
 void OmniboxViewViews::InstallPlaceholderText() {
   std::u16string placeholder_text;
   std::optional<std::u16string> maybe_a11y_placeholder_text;
-  omnibox::ComputePlaceholderText(location_bar_view_, placeholder_text,
+  omnibox::ComputePlaceholderText(*controller(), placeholder_text,
                                   maybe_a11y_placeholder_text);
   SetPlaceholderText(placeholder_text);
   const std::u16string a11y_text =
@@ -446,6 +448,19 @@ void OmniboxViewViews::Update() {
     // all is unnecessary since the selection will change on regaining focus.
     if (controller()->edit_model()->has_focus()) {
       SelectAll(true);
+    }
+
+    // In Full WebUI mode while kFull is open, the popup's WebUI input is what
+    // the user sees, and reverting the native view doesn't reach it so also
+    // perform a sync.
+    if (IsFullWebUIOmnibox() &&
+        controller()->popup_state_manager()->popup_state() ==
+            OmniboxPopupState::kFull &&
+        location_bar_view_) {
+      if (auto* popup_view = location_bar_view_->GetOmniboxPopupView()) {
+        popup_view->SyncNativeStateToWebUI(/*query_zps=*/false,
+                                           /*show_full_url=*/false);
+      }
     }
   } else {
     // If the text is unchanged, we still need to re-emphasize the text, as the
@@ -659,8 +674,11 @@ void OmniboxViewViews::ApplyFocusRingToAimButton(bool force_focus) {
 }
 
 bool OmniboxViewViews::AimButtonVisible() const {
-  IconLabelBubbleView* aim_icon_view = GetAiModePageActionIconView();
-  return aim_icon_view && aim_icon_view->GetVisible();
+  if (!location_bar_view_ || !location_bar_view_->IsInitialized()) {
+    return false;
+  }
+  return location_bar_view_->page_action_container()->IsPageActionVisible(
+      kActionAiMode);
 }
 
 int OmniboxViewViews::GetTextWidth() const {
@@ -727,13 +745,15 @@ void OmniboxViewViews::OnPaint(gfx::Canvas* canvas) {
     Textfield::OnPaint(canvas);
   }
 
-  // Record an impression of the AIM hint text if it is being shown.
+  // Record an impression of the AIM hint text if it is being shown. With the
+  // full WebUI omnibox, its popup records the impressions instead.
   const bool should_show_placeholder = ShouldShowPlaceholderText();
   const bool is_aim_placeholder =
-      omnibox::IsAimPlaceholderText(location_bar_view_, GetPlaceholderText());
-  if (should_show_placeholder && is_aim_placeholder && !aim_hint_shown_) {
+      omnibox::IsAimPlaceholderText(*controller(), GetPlaceholderText());
+  if (should_show_placeholder && is_aim_placeholder && !aim_hint_shown_ &&
+      !IsFullWebUIOmnibox()) {
     aim_hint_shown_ = true;
-    omnibox::RecordAimHintImpression(location_bar_view_);
+    omnibox::RecordAimHintImpression(*controller());
   }
 }
 
@@ -829,18 +849,26 @@ void OmniboxViewViews::OnInputMethodChanged() {
 
 ui::TextInputType OmniboxViewViews::GetPreferredTextInputType() const {
 #if BUILDFLAG(IS_WIN)
+  if (location_bar_view_) {
+    return GetPreferredTextInputType(
+        location_bar_view_->GetWidget()->GetInputMethod());
+  }
+#endif  // BUILDFLAG(IS_WIN)
+  return GetPreferredTextInputType(/*input_method=*/nullptr);
+}
+
+// static
+ui::TextInputType OmniboxViewViews::GetPreferredTextInputType(
+    const ui::InputMethod* input_method) {
+#if BUILDFLAG(IS_WIN)
   // We'd like to set the text input type to TEXT_INPUT_TYPE_URL, because this
   // triggers URL-specific layout in software keyboards, e.g. adding top-level
   // "/" and ".com" keys for English.  However, this also causes IMEs to default
   // to Latin character mode, which makes entering search queries difficult for
   // IME users. Therefore, we try to guess whether an IME will be used based on
   // the input language, and set the input type accordingly.
-  if (location_bar_view_) {
-    ui::InputMethod* input_method =
-        location_bar_view_->GetWidget()->GetInputMethod();
-    if (input_method && input_method->IsInputLocaleCJK()) {
-      return ui::TEXT_INPUT_TYPE_SEARCH;
-    }
+  if (input_method && input_method->IsInputLocaleCJK()) {
+    return ui::TEXT_INPUT_TYPE_SEARCH;
   }
 #endif  // BUILDFLAG(IS_WIN)
   return ui::TEXT_INPUT_TYPE_URL;
@@ -1923,10 +1951,14 @@ void OmniboxViewViews::OnBlur() {
         controller()->popup_state_manager()->SetPopupState(
             OmniboxPopupState::kNone);
       }
+      return;
     }
-    return;
   }
 
+  HandleLogicalBlur();
+}
+
+void OmniboxViewViews::HandleLogicalBlur() {
   // Save the user's existing selection to restore it later.
   saved_selection_for_focus_change_ = GetSelectedRange();
 
@@ -2144,7 +2176,7 @@ bool OmniboxViewViews::ShouldShowPlaceholderText() const {
   }
 
   return omnibox::ShouldShowPlaceholderText(
-      location_bar_view_,
+      *controller(),
       /*in_popup_state_transition=*/location_bar_view_ &&
           location_bar_view_->in_popup_state_transition(),
       /*aim_button_visible=*/AimButtonVisible(),
@@ -2344,6 +2376,23 @@ bool OmniboxViewViews::HandleKeyEvent(views::Textfield* textfield,
       controller()->edit_model()->ClearKeyword();
       return true;
 
+    case ui::VKEY_LEFT:
+    case ui::VKEY_RIGHT:
+    case ui::VKEY_END: {
+      // With the caret at the end, End and the arrow toward the end (Right in
+      // LTR text, Left in RTL text) should accept the additional text.
+      const bool is_rtl = GetTextDirection() == base::i18n::RIGHT_TO_LEFT;
+      const ui::KeyboardCode key_code = event.key_code();
+      const bool moves_to_end =
+          key_code == ui::VKEY_END ||
+          key_code == (is_rtl ? ui::VKEY_LEFT : ui::VKEY_RIGHT);
+      if (moves_to_end && !shift && !control && !alt && !command &&
+          controller()->edit_model()->AcceptAdditionalText()) {
+        return true;
+      }
+      break;
+    }
+
     case ui::VKEY_HOME:
       // The Home key indicates that the user wants to move the cursor to the
       // beginning of the full URL, so it should always trigger an unelide.
@@ -2441,13 +2490,19 @@ void OmniboxViewViews::HandleCutOrCopyAdjustments(
           controller()->edit_model()->GetPageClassification());
     }
 
-    if (clipboard_buffer != ui::ClipboardBuffer::kSelection &&
-        location_bar_view_) {
-      auto* web_contents = location_bar_view_->GetWebContents();
-      if (web_contents) {
-        if (auto* clusters_helper =
-                HistoryClustersTabHelper::FromWebContents(web_contents)) {
-          clusters_helper->OnOmniboxUrlCopied();
+    if (clipboard_buffer != ui::ClipboardBuffer::kSelection) {
+      if (write_url && url.is_valid()) {
+        views::ElementTrackerViews::GetInstance()->NotifyCustomEvent(
+            kOmniboxUrlCopiedEventId, this);
+      }
+
+      if (location_bar_view_) {
+        auto* web_contents = location_bar_view_->GetWebContents();
+        if (web_contents) {
+          if (auto* clusters_helper =
+                  HistoryClustersTabHelper::FromWebContents(web_contents)) {
+            clusters_helper->OnOmniboxUrlCopied();
+          }
         }
       }
     }
@@ -2691,10 +2746,9 @@ void OmniboxViewViews::PerformDrop(
 }
 
 void OmniboxViewViews::UpdatePlaceholderTextColor() {
-  SetPlaceholderTextColorId(
-      omnibox::ShouldUseDimPlaceholderColor(location_bar_view_)
-          ? kColorOmniboxForegroundDisabled
-          : kColorOmniboxText);
+  SetPlaceholderTextColorId(omnibox::ShouldUseDimPlaceholderColor(*controller())
+                                ? kColorOmniboxForegroundDisabled
+                                : kColorOmniboxText);
 }
 
 BEGIN_METADATA(OmniboxViewViews)

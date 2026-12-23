@@ -14,12 +14,12 @@ import {ContextUploadErrorType, ContextUploadStatus, InputType, ModelMode, ToolM
 import type {ComposeboxFileCarouselElement} from 'chrome://resources/cr_components/composebox/file_carousel.js';
 import {WindowProxy} from 'chrome://resources/cr_components/composebox/window_proxy.js';
 import {GlowAnimationState} from 'chrome://resources/cr_components/search/constants.js';
-import {createAutocompleteResultForTesting, createSearchMatchForTesting} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {SuggestInventory} from 'chrome://resources/mojo/components/omnibox/browser/fusebox_action.mojom-webui.js';
 import type {AutocompleteResult, PageCallbackRouter as SearchboxPageCallbackRouter, PageHandlerRemote as SearchboxPageHandlerRemote, SearchContext, SelectedFileInfo} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {RenderType, SideType, TabAttachmentSource} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
-import {assertEquals, assertFalse, assertNear, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {assertDeepEquals, assertEquals, assertFalse, assertNear, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
+import {createAutocompleteResult, createSearchMatch} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import {TestMock} from 'chrome://webui-test/test_mock.js';
 import {microtasksFinished} from 'chrome://webui-test/test_util.js';
 
@@ -204,15 +204,14 @@ suite('OmniboxComposeboxTest', () => {
 
     // Set results with matches.
     const matches = [
-      createSearchMatchForTesting({
+      createSearchMatch({
         allowedToBeDefaultMatch: false,
       }),
     ];
-    testProxy.page.autocompleteResultChanged(
-        createAutocompleteResultForTesting({
-          queryId: omniboxComposebox.activeQueryId,
-          matches: matches,
-        }));
+    testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+      queryId: omniboxComposebox.activeQueryId,
+      matches: matches,
+    }));
     await testProxy.page.$.flushForTesting();
     await microtasksFinished();
 
@@ -220,11 +219,10 @@ suite('OmniboxComposeboxTest', () => {
     assertFalse(omniboxComposebox.$.matches.hidden);
 
     // Set empty results.
-    testProxy.page.autocompleteResultChanged(
-        createAutocompleteResultForTesting({
-          queryId: omniboxComposebox.activeQueryId,
-          matches: [],
-        }));
+    testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+      queryId: omniboxComposebox.activeQueryId,
+      matches: [],
+    }));
     await testProxy.page.$.flushForTesting();
     await microtasksFinished();
 
@@ -592,13 +590,12 @@ suite('OmniboxComposeboxTest', () => {
         assertFalse(omniboxComposebox.showDropdown);
         assertEquals(0, loadInAnimationCount());
 
-        testProxy.page.autocompleteResultChanged(
-            createAutocompleteResultForTesting({
-              queryId: omniboxComposebox.activeQueryId,
-              matches: [createSearchMatchForTesting({
-                allowedToBeDefaultMatch: false,
-              })],
-            }));
+        testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+          queryId: omniboxComposebox.activeQueryId,
+          matches: [createSearchMatch({
+            allowedToBeDefaultMatch: false,
+          })],
+        }));
         await testProxy.page.$.flushForTesting();
         await microtasksFinished();
 
@@ -625,13 +622,12 @@ suite('OmniboxComposeboxTest', () => {
             initialCallCount + 1,
             testProxy.handler.getCallCount('queryAutocomplete'));
 
-        testProxy.page.autocompleteResultChanged(
-            createAutocompleteResultForTesting({
-              queryId: omniboxComposebox.activeQueryId,
-              matches: [createSearchMatchForTesting({
-                allowedToBeDefaultMatch: false,
-              })],
-            }));
+        testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+          queryId: omniboxComposebox.activeQueryId,
+          matches: [createSearchMatch({
+            allowedToBeDefaultMatch: false,
+          })],
+        }));
         await testProxy.page.$.flushForTesting();
         await microtasksFinished();
 
@@ -660,13 +656,12 @@ suite('OmniboxComposeboxTest', () => {
         omniboxComposebox.addSearchContext(context as unknown as SearchContext);
         await microtasksFinished();
 
-        testProxy.page.autocompleteResultChanged(
-            createAutocompleteResultForTesting({
-              queryId: omniboxComposebox.activeQueryId,
-              matches: [createSearchMatchForTesting({
-                allowedToBeDefaultMatch: false,
-              })],
-            }));
+        testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+          queryId: omniboxComposebox.activeQueryId,
+          matches: [createSearchMatch({
+            allowedToBeDefaultMatch: false,
+          })],
+        }));
         await testProxy.page.$.flushForTesting();
         await microtasksFinished();
 
@@ -720,13 +715,12 @@ suite('OmniboxComposeboxTest', () => {
             initialCallCount + 1,
             testProxy.handler.getCallCount('queryAutocomplete'));
 
-        testProxy.page.autocompleteResultChanged(
-            createAutocompleteResultForTesting({
-              queryId: omniboxComposebox.activeQueryId,
-              matches: [createSearchMatchForTesting({
-                allowedToBeDefaultMatch: false,
-              })],
-            }));
+        testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+          queryId: omniboxComposebox.activeQueryId,
+          matches: [createSearchMatch({
+            allowedToBeDefaultMatch: false,
+          })],
+        }));
         await testProxy.page.$.flushForTesting();
         await microtasksFinished();
 
@@ -1008,6 +1002,168 @@ suite('OmniboxComposeboxTest', () => {
         assertFalse(omniboxComposebox.addedTabsIds.has(103));
       });
 
+  test(
+      'statuses in flight for a tab the page deleted do not create a ghost',
+      async () => {
+        const testToken = '12345678901234567890123456789105';
+        testProxy.handler.setPromiseResolveFor('addTabContext', testToken);
+
+        await omniboxComposebox.addTabContextHandleCallback({
+          tabId: 105,
+          title: 'Tab 105',
+          url: 'https://tab105.com',
+          delayUpload: false,
+          origin: TabAttachmentSource.kOther,
+        });
+        await omniboxComposebox.updateComplete;
+        assertEquals(1, omniboxComposebox.attachedContext.size);
+
+        // The page deletes the tab locally while the upload is still in flight
+        // in the browser.
+        omniboxComposebox.deleteFile(testToken, /*fromUserAction=*/ false);
+        assertEquals(0, omniboxComposebox.attachedContext.size);
+
+        // Statuses posted before `deleteContext` reaches the handler arrive on
+        // the page pipe.
+        for (const status
+                 of [ContextUploadStatus.kProcessing,
+                     ContextUploadStatus.kUploadStarted,
+                     ContextUploadStatus.kUploadSuccessful]) {
+          testProxy.page.onContextualInputStatusChanged(
+              testToken, status, null);
+        }
+        await testProxy.page.$.flushForTesting();
+        await omniboxComposebox.updateComplete;
+        await microtasksFinished();
+
+        assertEquals(0, omniboxComposebox.attachedContext.size);
+        assertFalse(omniboxComposebox.showFileCarousel);
+      });
+
+  test(
+      'statuses in flight after clearAllInputs do not create a ghost when ' +
+          'switching to tool mode',
+      async () => {
+        const testToken = '12345678901234567890123456789106';
+        testProxy.handler.setPromiseResolveFor('addTabContext', testToken);
+
+        await omniboxComposebox.addTabContextHandleCallback({
+          tabId: 106,
+          title: 'Tab 106',
+          url: 'https://tab106.com',
+          delayUpload: false,
+          origin: TabAttachmentSource.kAutoAdded,
+        });
+        await omniboxComposebox.updateComplete;
+        assertEquals(1, omniboxComposebox.attachedContext.size);
+
+        // Simulates AimAppElement.clearPopup_() -> resetSession() when the
+        // popup closes/reopens to select Canvas or Create Images while the tab
+        // upload is still in flight in ComposeboxQueryController.
+        omniboxComposebox.clearAllInputs(
+            /*querySubmitted=*/ false,
+            /*shouldBlockAutoSuggestedTabs=*/ false);
+        assertEquals(0, omniboxComposebox.attachedContext.size);
+
+        // Switch to Canvas tool mode, which only allows images.
+        testProxy.page.onInputStateChanged({
+          ...createDefaultInputState(),
+          activeTool: ToolMode.kCanvas,
+          allowedInputTypes: [InputType.kLensImage],
+        });
+        await testProxy.page.$.flushForTesting();
+
+        // Late statuses from the orphaned tab upload arrive on the page pipe.
+        for (const status
+                 of [ContextUploadStatus.kProcessingSuggestSignalsReady,
+                     ContextUploadStatus.kUploadStarted,
+                     ContextUploadStatus.kUploadSuccessful]) {
+          testProxy.page.onContextualInputStatusChanged(
+              testToken, status, null);
+        }
+        await testProxy.page.$.flushForTesting();
+        await omniboxComposebox.updateComplete;
+        await microtasksFinished();
+
+        assertEquals(0, omniboxComposebox.attachedContext.size);
+        assertFalse(omniboxComposebox.showFileCarousel);
+      });
+
+  test(
+      'early upload status before addSearchContext hydrates file status',
+      async () => {
+        const testToken = '12345678901234567890123456789107';
+        testProxy.page.onContextualInputStatusChanged(
+            testToken, ContextUploadStatus.kProcessing, null);
+        await testProxy.page.$.flushForTesting();
+        await omniboxComposebox.updateComplete;
+
+        // No placeholder chip is added before addSearchContext arrives.
+        assertEquals(0, omniboxComposebox.attachedContext.size);
+
+        omniboxComposebox.addSearchContext({
+          input: '',
+          attachments: [{
+            fileAttachment: {
+              uuid: testToken,
+              name: 'photo.png',
+              mimeType: 'image/png',
+              imageDataUrl: 'data:image/png;base64,abc',
+              thumbnailUrl: null,
+              errorType: null,
+              iconUrl: null,
+            },
+          }],
+          toolMode: 0,
+          modelMode: 0,
+        });
+        await microtasksFinished();
+
+        assertEquals(1, omniboxComposebox.attachedContext.size);
+        assertEquals(
+            ContextUploadStatus.kUploadStarted,
+            omniboxComposebox.attachedContext.get(testToken)?.status);
+      });
+
+  test(
+      'early upload failure before addSearchContext does not attach the file',
+      async () => {
+        omniboxComposebox.i18n = (key: string) => key;
+        const testToken = '12345678901234567890123456789108';
+        for (const status
+                 of [ContextUploadStatus.kProcessing,
+                     ContextUploadStatus.kUploadFailed]) {
+          testProxy.page.onContextualInputStatusChanged(
+              testToken, status, null);
+        }
+        await testProxy.page.$.flushForTesting();
+        await omniboxComposebox.updateComplete;
+
+        omniboxComposebox.addSearchContext({
+          input: '',
+          attachments: [{
+            fileAttachment: {
+              uuid: testToken,
+              name: 'doc.pdf',
+              mimeType: 'application/pdf',
+              imageDataUrl: null,
+              thumbnailUrl: null,
+              errorType: null,
+              iconUrl: null,
+            },
+          }],
+          toolMode: 0,
+          modelMode: 0,
+        });
+        await microtasksFinished();
+
+        assertEquals(0, omniboxComposebox.attachedContext.size);
+        assertTrue(omniboxComposebox.fileUploadsComplete);
+        assertEquals(
+            'composeboxFileUploadFailed', omniboxComposebox.errorMessage);
+        assertEquals(1, testProxy.handler.getCallCount('deleteContext'));
+      });
+
   test('addTabContextHandleCallback failure sets errorMessage', async () => {
     testProxy.handler.setPromiseRejectFor(
         'addTabContext',
@@ -1103,14 +1259,12 @@ suite('OmniboxComposeboxTest', () => {
     omniboxComposebox.lastQueriedInput = 'test';
     await omniboxComposebox.updateComplete;
     await microtasksFinished();
-    const matches =
-        [createSearchMatchForTesting({allowedToBeDefaultMatch: true})];
-    testProxy.page.autocompleteResultChanged(
-        createAutocompleteResultForTesting({
-          queryId: omniboxComposebox.activeQueryId,
-          input: 'test',
-          matches,
-        }));
+    const matches = [createSearchMatch({allowedToBeDefaultMatch: true})];
+    testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+      queryId: omniboxComposebox.activeQueryId,
+      input: 'test',
+      matches,
+    }));
     await testProxy.page.$.flushForTesting();
     await microtasksFinished();
 
@@ -1675,13 +1829,12 @@ suite('OmniboxComposeboxTest', () => {
 
   test('suggestion activity link triggers navigation', async () => {
     // Mock results to show the link.
-    const matches = [createSearchMatchForTesting()];
-    testProxy.page.autocompleteResultChanged(
-        createAutocompleteResultForTesting({
-          queryId: omniboxComposebox.activeQueryId,
-          matches: matches,
-          showAimActivityLink: true,
-        }));
+    const matches = [createSearchMatch()];
+    testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+      queryId: omniboxComposebox.activeQueryId,
+      matches: matches,
+      showAimActivityLink: true,
+    }));
     await testProxy.page.$.flushForTesting();
     await microtasksFinished();
     await omniboxComposebox.updateComplete;
@@ -1719,13 +1872,12 @@ suite('OmniboxComposeboxTest', () => {
   test(
       'suggestion activity link hidden when suggestions are non canned',
       async () => {
-        const matches = [createSearchMatchForTesting()];
-        testProxy.page.autocompleteResultChanged(
-            createAutocompleteResultForTesting({
-              queryId: omniboxComposebox.activeQueryId,
-              matches: matches,
-              showAimActivityLink: false,
-            }));
+        const matches = [createSearchMatch()];
+        testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+          queryId: omniboxComposebox.activeQueryId,
+          matches: matches,
+          showAimActivityLink: false,
+        }));
         await testProxy.page.$.flushForTesting();
         await microtasksFinished();
         await omniboxComposebox.updateComplete;
@@ -1736,12 +1888,11 @@ suite('OmniboxComposeboxTest', () => {
       });
 
   test('suggestion activity link hidden once the user types', async () => {
-    testProxy.page.autocompleteResultChanged(
-        createAutocompleteResultForTesting({
-          queryId: omniboxComposebox.activeQueryId,
-          matches: [createSearchMatchForTesting()],
-          showAimActivityLink: true,
-        }));
+    testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+      queryId: omniboxComposebox.activeQueryId,
+      matches: [createSearchMatch()],
+      showAimActivityLink: true,
+    }));
     await testProxy.page.$.flushForTesting();
     await microtasksFinished();
     await omniboxComposebox.updateComplete;
@@ -2246,12 +2397,11 @@ suite('OmniboxComposeboxTest', () => {
       const hint = 't';
 
       omniboxComposebox.haveReceivedSynchronousAutocompleteResponse = true;
-      testProxy.page.autocompleteResultChanged(
-          createAutocompleteResultForTesting({
-            queryId: omniboxComposebox.activeQueryId,
-            input: 'tes',
-            smartComposeInlineHint: hint,
-          }));
+      testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+        queryId: omniboxComposebox.activeQueryId,
+        input: 'tes',
+        smartComposeInlineHint: hint,
+      }));
       await testProxy.page.$.flushForTesting();
       await microtasksFinished();
 
@@ -2300,12 +2450,11 @@ suite('OmniboxComposeboxTest', () => {
 
             omniboxComposebox.haveReceivedSynchronousAutocompleteResponse =
                 true;
-            testProxy.page.autocompleteResultChanged(
-                createAutocompleteResultForTesting({
-                  queryId: omniboxComposebox.activeQueryId,
-                  input: 'tes.',
-                  smartComposeInlineHint: hint,
-                }));
+            testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+              queryId: omniboxComposebox.activeQueryId,
+              input: 'tes.',
+              smartComposeInlineHint: hint,
+            }));
             await testProxy.page.$.flushForTesting();
             await microtasksFinished();
 
@@ -2350,12 +2499,11 @@ suite('OmniboxComposeboxTest', () => {
 
             omniboxComposebox.haveReceivedSynchronousAutocompleteResponse =
                 true;
-            testProxy.page.autocompleteResultChanged(
-                createAutocompleteResultForTesting({
-                  queryId: omniboxComposebox.activeQueryId,
-                  input: 'tes.',
-                  smartComposeInlineHint: hint,
-                }));
+            testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+              queryId: omniboxComposebox.activeQueryId,
+              input: 'tes.',
+              smartComposeInlineHint: hint,
+            }));
             await testProxy.page.$.flushForTesting();
             await microtasksFinished();
 
@@ -2385,12 +2533,11 @@ suite('OmniboxComposeboxTest', () => {
           const hint = 'a';
 
           omniboxComposebox.haveReceivedSynchronousAutocompleteResponse = true;
-          testProxy.page.autocompleteResultChanged(
-              createAutocompleteResultForTesting({
-                queryId: omniboxComposebox.activeQueryId,
-                input: 'test',
-                smartComposeInlineHint: hint,
-              }));
+          testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+            queryId: omniboxComposebox.activeQueryId,
+            input: 'test',
+            smartComposeInlineHint: hint,
+          }));
           await testProxy.page.$.flushForTesting();
           await microtasksFinished();
 
@@ -2455,6 +2602,55 @@ suite('OmniboxComposeboxTest', () => {
       assertTrue(!!faviconGroup);
       assertEquals(1, faviconGroup.tabs.length);
     });
+  });
+
+  test('Entrypoint keeps its height when tab favicons are shown', async () => {
+    loadTimeData.overrideValues({
+      contextManagementInOmniboxEnabled: true,
+      tabFaviconChipsToCoinsEnabled: true,
+    });
+    omniboxComposebox.remove();
+    omniboxComposebox = document.createElement('cr-omnibox-composebox');
+    omniboxComposebox.contextMenuEnabled = true;
+    omniboxComposebox.contextManagementInComposeboxEnabled = true;
+    document.body.appendChild(omniboxComposebox);
+    await microtasksFinished();
+
+    const entrypointButton = omniboxComposebox.shadowRoot.querySelector(
+        'cr-composebox-contextual-entrypoint-button');
+    assertTrue(!!entrypointButton);
+    const iconButton =
+        entrypointButton.shadowRoot.querySelector<HTMLElement>('#entrypoint');
+    assertTrue(!!iconButton);
+    assertFalse(iconButton.classList.contains('pill-button'));
+    assertEquals(32, iconButton.getBoundingClientRect().height);
+
+    testProxy.handler.setPromiseResolveFor(
+        'addTabContext', 'mock-tab-token-height');
+    const context = {
+      input: '',
+      attachments: [{
+        tabAttachment: {
+          tabId: 42,
+          title: 'Google Search',
+          url: 'about:blank',  // Mojo converts obj to str.
+          source: TabAttachmentSource.kContextMenu,
+        },
+      }],
+      toolMode: ToolMode.kUnspecified,
+      modelMode: ModelMode.kUnspecified,
+    };
+    omniboxComposebox.addSearchContext(context as unknown as SearchContext);
+    await testProxy.handler.whenCalled('addTabContext');
+    await microtasksFinished();
+    await omniboxComposebox.updateComplete;
+    await entrypointButton.updateComplete;
+
+    const pill =
+        entrypointButton.shadowRoot.querySelector<HTMLElement>('#entrypoint');
+    assertTrue(!!pill);
+    assertTrue(pill.classList.contains('pill-button'));
+    assertEquals(32, pill.getBoundingClientRect().height);
   });
 
   suite('voice search', () => {
@@ -3231,6 +3427,7 @@ suite('OmniboxComposeboxTest', () => {
         hintText: 'Ask Deep Search',
         menuLabel: 'Deep Search',
         chipLabel: '',
+        chipA11yLabel: '',
         disableActiveModelSelection: false,
         aimUrlParams: [],
         menuTooltip: '',
@@ -3304,6 +3501,73 @@ suite('OmniboxComposeboxTest', () => {
           }
         });
 
+    test(
+        'updates input icon based on willFulfillInAim and branding',
+        async () => {
+          const originalIsGoogleChromeBranded =
+              loadTimeData.getBoolean('isGoogleChromeBranded');
+          try {
+            loadTimeData.overrideValues({
+              dynamicAimFulfillmentEnabled: true,
+              isGoogleChromeBranded: true,
+            });
+            testProxy.handler.setPromiseResolveFor('getInputState', {
+              state: {
+                ...createDefaultInputState(),
+                willFulfillInAim: false,
+              },
+            });
+            document.body.innerHTML = window.trustedTypes!.emptyHTML;
+            omniboxComposebox = document.createElement('cr-omnibox-composebox');
+            document.body.appendChild(omniboxComposebox);
+            await microtasksFinished();
+
+            let aimIcon =
+                omniboxComposebox.getInputElement()
+                    .shadowRoot.querySelector<HTMLElement>('#aimIcon')!;
+            assertFalse(omniboxComposebox.hasAttribute('will-fulfill-in-aim'));
+            const brandedSrpStyle = window.getComputedStyle(aimIcon);
+            assertTrue(
+                brandedSrpStyle.getPropertyValue('background-image')
+                    .includes('google_g') ||
+                brandedSrpStyle.getPropertyValue('-webkit-mask-image')
+                    .includes('google_g'));
+
+            const aimInputState = createDefaultInputState();
+            aimInputState.willFulfillInAim = true;
+            omniboxComposebox.inputState = aimInputState;
+            await microtasksFinished();
+
+            assertTrue(omniboxComposebox.hasAttribute('will-fulfill-in-aim'));
+            assertTrue(window.getComputedStyle(aimIcon)
+                           .getPropertyValue('-webkit-mask-image')
+                           .includes('search_spark'));
+
+            // Unbranded builds show the search loupe icon instead of Google G.
+            loadTimeData.overrideValues({
+              isGoogleChromeBranded: false,
+            });
+            document.body.innerHTML = window.trustedTypes!.emptyHTML;
+            omniboxComposebox = document.createElement('cr-omnibox-composebox');
+            document.body.appendChild(omniboxComposebox);
+            await microtasksFinished();
+
+            aimIcon = omniboxComposebox.getInputElement()
+                          .shadowRoot.querySelector<HTMLElement>('#aimIcon')!;
+            assertFalse(omniboxComposebox.hasAttribute('will-fulfill-in-aim'));
+            const unbrandedSrpStyle = window.getComputedStyle(aimIcon);
+            assertEquals(
+                'none', unbrandedSrpStyle.getPropertyValue('background-image'));
+            assertTrue(unbrandedSrpStyle.getPropertyValue('-webkit-mask-image')
+                           .includes('search_cr23'));
+          } finally {
+            loadTimeData.overrideValues({
+              dynamicAimFulfillmentEnabled: false,
+              isGoogleChromeBranded: originalIsGoogleChromeBranded,
+            });
+          }
+        });
+
     test('passes richImageSuggestionsEnabled to matches dropdown', async () => {
       loadTimeData.overrideValues({
         composeboxRichImageSuggestionsEnabled: true,
@@ -3320,10 +3584,10 @@ suite('OmniboxComposeboxTest', () => {
 
   suite('RichImageSuggestions', () => {
     function createGridAutocompleteResult() {
-      return createAutocompleteResultForTesting({
+      return createAutocompleteResult({
         queryId: omniboxComposebox.activeQueryId,
         matches: [
-          createSearchMatchForTesting({
+          createSearchMatch({
             allowedToBeDefaultMatch: false,
             suggestionGroupId: 100,
           }),
@@ -3384,11 +3648,10 @@ suite('OmniboxComposeboxTest', () => {
 
       assertTrue(omniboxComposebox.hasAttribute('has-grid'));
 
-      testProxy.page.autocompleteResultChanged(
-          createAutocompleteResultForTesting({
-            queryId: omniboxComposebox.activeQueryId,
-            matches: [],
-          }));
+      testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+        queryId: omniboxComposebox.activeQueryId,
+        matches: [],
+      }));
       await testProxy.page.$.flushForTesting();
       await microtasksFinished();
 
@@ -3414,23 +3677,22 @@ suite('OmniboxComposeboxTest', () => {
     test(
         'does not set has-grid attribute for non-grid suggestions',
         async () => {
-          testProxy.page.autocompleteResultChanged(
-              createAutocompleteResultForTesting({
-                queryId: omniboxComposebox.activeQueryId,
-                matches: [
-                  createSearchMatchForTesting({
-                    allowedToBeDefaultMatch: false,
-                    suggestionGroupId: 100,
-                  }),
-                ],
-                suggestionGroupsMap: {
-                  100: {
-                    header: 'Default',
-                    renderType: RenderType.kDefaultVertical,
-                    sideType: SideType.kDefaultPrimary,
-                  },
-                },
-              }));
+          testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+            queryId: omniboxComposebox.activeQueryId,
+            matches: [
+              createSearchMatch({
+                allowedToBeDefaultMatch: false,
+                suggestionGroupId: 100,
+              }),
+            ],
+            suggestionGroupsMap: {
+              100: {
+                header: 'Default',
+                renderType: RenderType.kDefaultVertical,
+                sideType: SideType.kDefaultPrimary,
+              },
+            },
+          }));
           await testProxy.page.$.flushForTesting();
           await microtasksFinished();
 
@@ -3517,6 +3779,7 @@ suite('OmniboxComposeboxPersistentAimButtonTest', () => {
       composeboxPersistentAimButton: enabled,
       composeboxPersistentAimButtonWithX: withX,
       searchboxComposeButtonText: 'AI Mode',
+      searchboxComposeButtonTitle: 'Enter AI Mode',
       composeboxAimButtonExitTitle: 'Exit AI Mode',
       composeboxAimButtonSendTitle: 'Send',
     });
@@ -3565,8 +3828,10 @@ suite('OmniboxComposeboxPersistentAimButtonTest', () => {
             if (aimButton) {
               assertEquals(withX, aimButton.showExitIcon);
               assertEquals('AI Mode', aimButton.label);
+              assertEquals('Enter AI Mode', aimButton.enterTitle);
               assertEquals('Exit AI Mode', aimButton.exitTitle);
               assertEquals('Send', aimButton.sendTitle);
+              assertTrue(aimButton.isActive);
             }
           });
     });
@@ -3641,12 +3906,11 @@ suite('OmniboxComposeboxPersistentAimButtonTest', () => {
   test('focusin in SEND selects the first match', async () => {
     await createComposebox(true, false, 'TallBottomContext');
     await setInput('test');
-    testProxy.page.autocompleteResultChanged(
-        createAutocompleteResultForTesting({
-          queryId: omniboxComposebox.activeQueryId,
-          input: 'test',
-          matches: [createSearchMatchForTesting({fillIntoEdit: 'test'})],
-        }));
+    testProxy.page.autocompleteResultChanged(createAutocompleteResult({
+      queryId: omniboxComposebox.activeQueryId,
+      input: 'test',
+      matches: [createSearchMatch({fillIntoEdit: 'test'})],
+    }));
     await testProxy.page.$.flushForTesting();
     await microtasksFinished();
     assertEquals(-1, omniboxComposebox.selectedMatchIndex);
@@ -3731,10 +3995,10 @@ suite('OmniboxComposeboxPersistentAimButtonTest', () => {
           mockVoiceSearch();
           await createComposebox(true, false, 'TallBottomContext');
           await setInput('test');
-          await sendResult(createAutocompleteResultForTesting({
+          await sendResult(createAutocompleteResult({
             queryId: omniboxComposebox.activeQueryId,
             input: 'test',
-            matches: [createSearchMatchForTesting({fillIntoEdit: 'test'})],
+            matches: [createSearchMatch({fillIntoEdit: 'test'})],
           }));
 
           assertTrue(omniboxComposebox.hasAttribute('submit-enabled'));
@@ -3750,9 +4014,9 @@ suite('OmniboxComposeboxPersistentAimButtonTest', () => {
       mockVoiceSearch();
       await createComposebox(true, false, 'TallBottomContext');
       await setInput('test');
-      await sendResult(createAutocompleteResultForTesting({
+      await sendResult(createAutocompleteResult({
         queryId: omniboxComposebox.activeQueryId,
-        matches: [createSearchMatchForTesting({
+        matches: [createSearchMatch({
           allowedToBeDefaultMatch: false,
           suggestionGroupId: 100,
         })],
@@ -3775,5 +4039,255 @@ suite('OmniboxComposeboxPersistentAimButtonTest', () => {
       loadTimeData.overrideValues(
           {composeboxRichImageSuggestionsEnabled: false});
     }
+  });
+});
+suite('OmniboxComposeboxDynamicAimFulfillmentTest', () => {
+  let omniboxComposebox: OmniboxComposeboxElement;
+  let testProxy: TestSearchboxBrowserProxy;
+
+  // Same wiring as OmniboxComposeboxTest, with dynamic AIM fulfillment enabled:
+  // the composebox starts in SRP mode.
+  setup(async () => {
+    document.body.innerHTML = window.trustedTypes!.emptyHTML;
+
+    loadTimeData.overrideValues({
+      composeboxShowZps: true,
+      searchboxLayoutMode: 'TallBottomContext',
+      caretAnimationEnabled: true,
+      energyEffectEnabled: true,
+      contextualMenuUsePecApi: true,
+      contextManagementInComposeboxEnabled: false,
+      composeboxSmartComposeEnabled: true,
+      contextButtonShapeIsOblong: true,
+      webuiOmniboxSimplificationEnabled: true,
+      voiceSearchCoherenceComposeboxesEnabled: false,
+      composeboxPersistentAimButton: false,
+      composeboxPersistentAimButtonWithX: false,
+      dynamicAimFulfillmentEnabled: true,
+    });
+
+    testProxy = new TestSearchboxBrowserProxy();
+    testProxy.handler.setPromiseResolveFor('getInputState', {
+      state: {
+        ...createDefaultInputState(),
+        willFulfillInAim: false,
+      },
+    });
+    SearchboxBrowserProxy.setInstance(testProxy);
+
+    const mockPageHandler = TestMock.fromClass(PageHandlerRemote);
+    mockPageHandler.setResultMapperFor(
+        'getSmartTabSharingActive', () => Promise.resolve({active: false}));
+    ComposeboxProxyImpl.setInstance(new ComposeboxProxyImpl(
+        mockPageHandler,
+        testProxy.handler as unknown as SearchboxPageHandlerRemote,
+        testProxy.callbackRouter as unknown as SearchboxPageCallbackRouter));
+    testProxy.handler.setPromiseResolveFor('getPageClassification', {
+      metricSource: 'NTP_OMNIBOX_COMPOSEBOX',
+    });
+
+    omniboxComposebox = document.createElement('cr-omnibox-composebox');
+    document.body.appendChild(omniboxComposebox);
+    await microtasksFinished();
+  });
+
+  teardown(() => {
+    loadTimeData.overrideValues({
+      dynamicAimFulfillmentEnabled: false,
+    });
+  });
+
+  test(
+      'SRP state renders unpressed ENTER/SEND and click activates AI Mode',
+      async () => {
+        loadTimeData.overrideValues({
+          composeboxPersistentAimButton: true,
+          composeboxPersistentAimButtonWithX: true,
+          searchboxComposeButtonText: 'AI Mode',
+          searchboxComposeButtonTitle: 'Enter AI Mode',
+          composeboxAimButtonExitTitle: 'Exit AI Mode',
+          composeboxAimButtonSendTitle: 'Send',
+        });
+        try {
+          testProxy.handler.setPromiseResolveFor('getInputState', {
+            state: {
+              ...createDefaultInputState(),
+              allowedModels: [ModelMode.kGeminiPro],
+              activeModel: ModelMode.kUnspecified,
+              willFulfillInAim: false,
+            },
+          });
+          document.body.innerHTML = window.trustedTypes!.emptyHTML;
+          omniboxComposebox = document.createElement('cr-omnibox-composebox');
+          document.body.appendChild(omniboxComposebox);
+          omniboxComposebox.setBaseSearchboxLayoutModeForTesting(
+              'TallBottomContext');
+          await microtasksFinished();
+
+          omniboxComposebox.style.setProperty(
+              '--color-omnibox-composebox-chip-background', 'rgb(40, 42, 46)');
+          omniboxComposebox.style.setProperty(
+              '--color-omnibox-text', 'rgb(227, 227, 227)');
+
+          const aimButton = omniboxComposebox.shadowRoot
+                                .querySelector<ComposeboxAimButtonElement>(
+                                    'cr-composebox-aim-button');
+          assertTrue(!!aimButton);
+          assertFalse(aimButton.isActive);
+          assertEquals(AimButtonMode.ENTER, aimButton.mode);
+          assertEquals('Enter AI Mode', aimButton.$.button.title);
+          const buttonStyle = getComputedStyle(aimButton.$.button);
+          assertEquals('rgb(40, 42, 46)', buttonStyle.backgroundColor);
+          assertEquals('rgb(227, 227, 227)', buttonStyle.color);
+
+          omniboxComposebox.input = 'test';
+          await microtasksFinished();
+          assertFalse(aimButton.isActive);
+          assertEquals(AimButtonMode.SEND, aimButton.mode);
+          assertEquals('Enter AI Mode', aimButton.$.button.title);
+
+          const callOrder: string[] = [];
+          testProxy.handler.resetResolver('setActiveModelMode');
+          testProxy.handler.setResultMapperFor('setActiveModelMode', () => {
+            callOrder.push('setActiveModelMode');
+            testProxy.page.onInputStateChanged({
+              ...createDefaultInputState(),
+              allowedModels: [ModelMode.kGeminiPro],
+              activeModel: ModelMode.kGeminiPro,
+              willFulfillInAim: true,
+            });
+          });
+          testProxy.handler.setResultMapperFor('submitQuery', () => {
+            callOrder.push('submitQuery');
+          });
+
+          aimButton.$.button.click();
+          await testProxy.page.$.flushForTesting();
+          await microtasksFinished();
+
+          assertDeepEquals(['setActiveModelMode', 'submitQuery'], callOrder);
+          assertDeepEquals(
+              [ModelMode.kGeminiPro, false],
+              testProxy.handler.getArgs('setActiveModelMode')[0]);
+          assertTrue(omniboxComposebox.submitting);
+          assertFalse(aimButton.isActive);
+          assertEquals(AimButtonMode.SEND, aimButton.mode);
+
+          omniboxComposebox.submitting = false;
+          await microtasksFinished();
+          assertTrue(aimButton.isActive);
+          assertEquals(AimButtonMode.EXIT, aimButton.mode);
+        } finally {
+          loadTimeData.overrideValues({
+            composeboxPersistentAimButton: false,
+            composeboxPersistentAimButtonWithX: false,
+          });
+        }
+      });
+
+  async function setWillFulfillInAim(willFulfillInAim: boolean) {
+    omniboxComposebox.inputState = {
+      ...createDefaultInputState(),
+      willFulfillInAim,
+    };
+    await microtasksFinished();
+  }
+
+  async function nextFrame() {
+    await new Promise<void>(resolve => requestAnimationFrame(() => resolve()));
+    await microtasksFinished();
+  }
+
+  function isInnerGlowSpinning(): boolean {
+    const glow = omniboxComposebox.shadowRoot.querySelector<HTMLElement>(
+        '#animatedSearchElement');
+    assertTrue(!!glow);
+    return glow.shadowRoot!.getAnimations().some(
+        animation => animation instanceof CSSAnimation &&
+            animation.animationName === 'gradient-spin-expand' &&
+            animation.playState === 'running');
+  }
+
+  test('switching to AI Mode plays the inner glow', async () => {
+    // The popup opened in SRP mode, so the glow that was armed for the
+    // opening had nothing to animate.
+    assertFalse(omniboxComposebox.willFulfillInAim);
+    assertFalse(isInnerGlowSpinning());
+
+    await setWillFulfillInAim(true);
+    await nextFrame();
+
+    assertEquals(
+        GlowAnimationState.EXPANDING, omniboxComposebox.animationState);
+    assertTrue(isInnerGlowSpinning());
+  });
+
+  // TODO(crbug.com/586906351): Flaky due to requestAnimationFrame racing with
+  // microtasksFinished() setTimeout(0) before the NONE assertion.
+  test.skip('switching to AI Mode replays an idle glow', async () => {
+    // Showing the popup with a submittable composebox leaves the glow idle.
+    omniboxComposebox.input = 'query';
+    await microtasksFinished();
+    omniboxComposebox.playGlowAnimation();
+    await nextFrame();
+    assertEquals(GlowAnimationState.NONE, omniboxComposebox.animationState);
+
+    await setWillFulfillInAim(true);
+    assertEquals(GlowAnimationState.NONE, omniboxComposebox.animationState);
+    await nextFrame();
+
+    assertEquals(
+        GlowAnimationState.EXPANDING, omniboxComposebox.animationState);
+    assertTrue(isInnerGlowSpinning());
+  });
+
+  // TODO(crbug.com/586906351): Flaky due to requestAnimationFrame racing with
+  // microtasksFinished() setTimeout(0) before the NONE assertion.
+  test.skip('switching to AI Mode again replays the glow', async () => {
+    await setWillFulfillInAim(true);
+    await nextFrame();
+    await setWillFulfillInAim(false);
+    assertFalse(isInnerGlowSpinning());
+
+    await setWillFulfillInAim(true);
+    assertEquals(GlowAnimationState.NONE, omniboxComposebox.animationState);
+    await nextFrame();
+
+    assertEquals(
+        GlowAnimationState.EXPANDING, omniboxComposebox.animationState);
+    assertTrue(isInnerGlowSpinning());
+  });
+
+  test('staying in AI Mode does not replay the glow', async () => {
+    await setWillFulfillInAim(true);
+    await nextFrame();
+    omniboxComposebox.animationState = GlowAnimationState.NONE;
+    await microtasksFinished();
+
+    await setWillFulfillInAim(true);
+    await nextFrame();
+
+    assertEquals(GlowAnimationState.NONE, omniboxComposebox.animationState);
+  });
+
+  test('switching to AI Mode keeps the dragging glow', async () => {
+    omniboxComposebox.animationState = GlowAnimationState.DRAGGING;
+    await microtasksFinished();
+
+    await setWillFulfillInAim(true);
+    await nextFrame();
+
+    assertEquals(GlowAnimationState.DRAGGING, omniboxComposebox.animationState);
+  });
+
+  test('switching to AI Mode while submitting does not replay', async () => {
+    omniboxComposebox.animationState = GlowAnimationState.NONE;
+    omniboxComposebox.submitting = true;
+    // Entering AI Mode while submitting must not trigger the replay glow.
+    omniboxComposebox.willFulfillInAim = true;
+    await microtasksFinished();
+    await nextFrame();
+
+    assertEquals(GlowAnimationState.NONE, omniboxComposebox.animationState);
   });
 });

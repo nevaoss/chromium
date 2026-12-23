@@ -14,6 +14,7 @@
 #import "base/time/time.h"
 #import "components/contextual_search/contextual_search_service.h"
 #import "components/contextual_search/contextual_search_session_handle.h"
+#import "components/contextual_search/footprints/public/drive_disclaimer_controller.h"
 #import "components/feature_engagement/public/event_constants.h"
 #import "components/feature_engagement/public/feature_constants.h"
 #import "components/feature_engagement/public/tracker.h"
@@ -56,12 +57,12 @@
 #import "ios/chrome/browser/bubble/ui_bundled/bubble_view_controller_presenter.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_availability.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_input_state_manager.h"
-#import "ios/chrome/browser/composebox/coordinator/composebox_mode_holder.h"
 #import "ios/chrome/browser/composebox/menu/coordinator/composebox_menu_coordinator.h"
 #import "ios/chrome/browser/composebox/model/ios_contextual_search_service_factory.h"
 #import "ios/chrome/browser/composebox/public/composebox_attachment_selection.h"
 #import "ios/chrome/browser/composebox/public/composebox_entrypoint.h"
 #import "ios/chrome/browser/composebox/public/composebox_focus_params.h"
+#import "ios/chrome/browser/composebox/public/features.h"
 #import "ios/chrome/browser/composebox/shared/coordinator/composebox_picker_image_result.h"
 #import "ios/chrome/browser/composebox/shared/coordinator/composebox_picker_presenter.h"
 #import "ios/chrome/browser/content_suggestions/coordinator/content_suggestions_coordinator.h"
@@ -163,6 +164,7 @@
 #import "ios/chrome/browser/shared/public/commands/settings_commands.h"
 #import "ios/chrome/browser/shared/public/commands/show_signin_command.h"
 #import "ios/chrome/browser/shared/public/commands/snackbar_commands.h"
+#import "ios/chrome/browser/shared/public/commands/voice_search_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/shared/public/snackbar/snackbar_message.h"
 #import "ios/chrome/browser/shared/public/snackbar/snackbar_message_action.h"
@@ -196,6 +198,7 @@
 #import "ios/web/public/navigation/navigation_manager.h"
 #import "ios/web/public/web_state_observer_bridge.h"
 #import "services/network/public/cpp/shared_url_loader_factory.h"
+#import "third_party/omnibox_proto/tool_mode.pb.h"
 #import "ui/base/l10n/l10n_util_mac.h"
 
 @interface NewTabPageCoordinator () <AccountMenuCoordinatorDelegate,
@@ -584,6 +587,7 @@
     case AimButtonRefactorArm::kFocusComposeboxAimQuickAction:
     case AimButtonRefactorArm::kImageGenerationQuickAction:
     case AimButtonRefactorArm::kAttachImageQuickAction:
+    case AimButtonRefactorArm::kGenerateAndAttachQuickActions:
       [_composeboxInputStateManager disconnect];
       _composeboxInputStateManager = nil;
       _contextualSearchSession.reset();
@@ -640,19 +644,6 @@
     if (!IsNTPRedesignEnabled()) {
       [self.NTPViewController willUpdateSnapshot];
     }
-  }
-}
-
-- (void)focusFakebox {
-  [self dismissCustomizationMenu];
-  if (MaybeShowComposebox(self.browser, ComposeboxEntrypoint::kNTPFakebox)) {
-    return;
-  }
-  _fakeboxTapped = NO;
-  if (!IsNTPRedesignEnabled()) {
-    [self.NTPViewController focusOmnibox];
-  } else if (self.NTPRedesignViewController) {
-    [self focusOmnibox];
   }
 }
 
@@ -777,17 +768,14 @@
   [self stopSigninCoordinator];
   [self dismissCustomizationMenu];
   [self dismissMultimodalActionsMenu];
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  if (arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-      arm == AimButtonRefactorArm::kImageGenerationQuickAction) {
+
+  if (AreAimMerchandisingQuickActionsEnabled()) {
     [self dismissComposeboxPicker];
   }
 }
 
 - (void)dismissComposeboxPicker {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled());
   [_composeboxPickerPresenter dismissPicker];
   _composeboxPickerPresenter.delegate = nil;
   _composeboxPickerPresenter = nil;
@@ -902,6 +890,7 @@
     case AimButtonRefactorArm::kFocusComposeboxAimQuickAction:
     case AimButtonRefactorArm::kImageGenerationQuickAction:
     case AimButtonRefactorArm::kAttachImageQuickAction:
+    case AimButtonRefactorArm::kGenerateAndAttachQuickActions:
       [self createComposeboxInputStateManager];
       break;
     case AimButtonRefactorArm::kAimAsModule:
@@ -914,10 +903,9 @@
 
 // Create instance of composeboxInputStateManager for AIM quick actions.
 - (void)createComposeboxInputStateManager {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kFocusComposeboxAimQuickAction ||
-        arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled() ||
+        GetAimButtonRefactorArm() ==
+            AimButtonRefactorArm::kFocusComposeboxAimQuickAction);
 
   ProfileIOS* profile = self.browser->GetProfile();
 
@@ -932,19 +920,15 @@
         lens::LensOverlayInvocationSource::kNtpContextualQuery);
   }
 
-  ComposeboxModeHolder* composeboxModeHolder =
-      [[ComposeboxModeHolder alloc] init];
   _composeboxInputStateManager = [[ComposeboxInputStateManager alloc]
        initWithWebStateList:self.browser->GetWebStateList()
-                 modeHolder:composeboxModeHolder
                 prefService:self.prefService
       aimEligibilityService:_aimEligibilityService
             identityManager:_identityManager
          templateURLService:self.templateURLService
               sessionHandle:_contextualSearchSession.get()
                  entrypoint:ComposeboxEntrypoint::kOther
-                isIncognito:profile->IsOffTheRecord()
-           urlLoaderFactory:_sharedURLLoaderFactory];
+                isIncognito:profile->IsOffTheRecord()];
 }
 
 #pragma mark - Configurators
@@ -1090,9 +1074,7 @@
     NTPMediator.imageUpdater = self.headerView;
   }
   NTPMediator.logoMediator = _searchEngineLogoMediator;
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  if (arm == AimButtonRefactorArm::kImageGenerationQuickAction ||
-      arm == AimButtonRefactorArm::kAttachImageQuickAction) {
+  if (AreAimMerchandisingQuickActionsEnabled()) {
     NTPMediator.composeboxInputStateManager = _composeboxInputStateManager;
   }
 
@@ -1104,8 +1086,6 @@
     (NewTabPageViewController*)NTPViewController {
   NTPViewController.layoutGuideCenter =
       LayoutGuideCenterForBrowser(self.browser);
-  NTPViewController.incognitoDisabled =
-      IsIncognitoModeDisabled(self.prefService);
   NTPViewController.mutator = self.NTPMediator;
   NTPViewController.feedHeaderViewController = self.feedHeaderViewController;
   NTPViewController.headerView = self.headerView;
@@ -1563,6 +1543,9 @@
   }
   OmniboxFocusBrowserAgent* omniboxFocusAgent =
       OmniboxFocusBrowserAgent::FromBrowser(self.browser);
+  // TODO(crbug.com/493816082): Adapt for the new startup flow, where
+  // `startupParameters` is always nil, so the post-opening action of external
+  // intents isn't considered.
   AppStartupParameters* startupParameters =
       self.browser->GetSceneState().controller.startupParameters;
   return self.willFocusOmniboxAfterNewTabAnimation || _isBrowserViewObscured ||
@@ -1631,6 +1614,7 @@
                                                        SigninContextStyle::
                                                            kDefault
                                                     accessPoint:accessPoint
+                                                 prefilledEmail:nil
                                            confirmChangeProfile:nil
                                            prepareChangeProfile:nil
                                            continuationProvider:
@@ -2347,8 +2331,6 @@
     }
     // Check if feed is visible before reporting NTP visibility as the feed
     // needs to be visible in order to use for metrics.
-    // TODO(crbug.com/40871863) Move isFeedVisible check to the metrics
-    // recorder
     if ([self isFeedVisible]) {
       [self.feedMetricsRecorder recordNTPDidChangeVisibility:visible];
     }
@@ -2528,6 +2510,7 @@
       return NO;
     case AimButtonRefactorArm::kAttachImageQuickAction:
     case AimButtonRefactorArm::kImageGenerationQuickAction:
+    case AimButtonRefactorArm::kGenerateAndAttachQuickActions:
     case AimButtonRefactorArm::kFocusComposeboxAimQuickAction:
       return [_composeboxInputStateManager isEligibleToAIM];
   }
@@ -2565,9 +2548,7 @@
 // selecting from the gallery.
 - (void)openComposeboxWithImages:
     (NSArray<ComposeboxPickerImageResult*>*)images {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled());
   CHECK_GT(images.count, 0u);
   [self dismissComposeboxPicker];
 
@@ -2577,10 +2558,18 @@
                                                             files:nil
                                                        driveItems:nil];
 
+  // With dynamic AIM fulfillment, the image opens in regular search and routing
+  // decides whether it needs AI Mode.
+  BOOL dynamicAimFulfillment = [_composeboxInputStateManager isEligibleToAIM] &&
+                               IsDynamicAimFulfillmentEnabled(
+                                   ComposeboxEntrypoint::kNTPAttachImageButton);
+  omnibox::ToolMode toolMode = dynamicAimFulfillment
+                                   ? omnibox::ToolMode::TOOL_MODE_UNSPECIFIED
+                                   : omnibox::ToolMode::TOOL_MODE_AIM;
   ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
       initWithEntrypoint:ComposeboxEntrypoint::kNTPAttachImageButton
                    query:nil
-                toolMode:ComposeboxMode::kAIM
+                toolMode:toolMode
                modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
           attachmentList:attachments];
 
@@ -2703,8 +2692,7 @@
 }
 
 - (void)openAIMImageGeneration {
-  CHECK_EQ(GetAimButtonRefactorArm(),
-           AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(IsImageGenerationQuickActionEnabled());
   RecordHomeAction(IOSHomeActionType::kQuickActionAIMImageGeneration,
                    [self isStartSurface]);
   [self.NTPMetricsRecorder recordAIMImageGenerationButtonTapped];
@@ -2717,9 +2705,7 @@
 }
 
 - (void)openAIMAttachImage {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled());
   RecordHomeAction(IOSHomeActionType::kQuickActionAIMAttachImage,
                    [self isStartSurface]);
   [self.NTPMetricsRecorder recordAIMAttachImageButtonTapped];
@@ -2731,7 +2717,8 @@
     // Builds the picker presenter.
     _composeboxPickerPresenter = [[ComposeboxPickerPresenter alloc]
         initWithBaseViewController:self.baseViewController
-                           browser:self.browser];
+                           browser:self.browser
+         driveDisclaimerController:nullptr];
     _composeboxPickerPresenter.delegate = self;
 
     [_composeboxPickerPresenter presentGalleryPickerWithLimit:attachmentLimit];
@@ -2739,9 +2726,9 @@
 }
 
 - (void)preloadVoiceSearch {
-  id<BrowserCoordinatorCommands> browserCoordinatorHandler = HandlerForProtocol(
-      self.browser->GetCommandDispatcher(), BrowserCoordinatorCommands);
-  [browserCoordinatorHandler preloadVoiceSearch];
+  id<VoiceSearchCommands> voiceSearchHandler = HandlerForProtocol(
+      self.browser->GetCommandDispatcher(), VoiceSearchCommands);
+  [voiceSearchHandler preloadVoiceSearch];
 }
 
 - (void)loadVoiceSearchFromView:(UIView*)voiceSearchSourceView {
@@ -2754,12 +2741,15 @@
   [layoutGuideCenter referenceView:voiceSearchSourceView
                          underName:kVoiceSearchButtonGuide];
 
-  id<BrowserCoordinatorCommands> handler = HandlerForProtocol(
-      self.browser->GetCommandDispatcher(), BrowserCoordinatorCommands);
+  id<VoiceSearchCommands> handler = HandlerForProtocol(
+      self.browser->GetCommandDispatcher(), VoiceSearchCommands);
   [handler startVoiceSearch];
 }
 
 - (void)openIncognitoSearch {
+  if (IsIncognitoModeDisabled(self.prefService)) {
+    return;
+  }
   RecordHomeAction(IOSHomeActionType::kQuickActionIncognito,
                    [self isStartSurface]);
   [self.NTPMetricsRecorder recordIncognitoTapped];
@@ -2769,7 +2759,9 @@
   command.shouldFocusOmnibox = YES;
   id<SceneCommands> sceneHandler =
       HandlerForProtocol(self.browser->GetCommandDispatcher(), SceneCommands);
-  [sceneHandler openURLInNewTab:command];
+  [UIView performWithoutAnimation:^{
+    [sceneHandler openURLInNewTab:command];
+  }];
 }
 
 - (void)openMultimodalActionsMenu {
@@ -2866,9 +2858,7 @@
 - (void)composeboxPickerPresenter:(ComposeboxPickerPresenter*)presenter
                     didPickImages:
                         (NSArray<ComposeboxPickerImageResult*>*)results {
-  AimButtonRefactorArm arm = GetAimButtonRefactorArm();
-  CHECK(arm == AimButtonRefactorArm::kAttachImageQuickAction ||
-        arm == AimButtonRefactorArm::kImageGenerationQuickAction);
+  CHECK(AreAimMerchandisingQuickActionsEnabled());
   CHECK_EQ(_composeboxPickerPresenter, presenter);
   CHECK_GT(results.count, 0u);
 

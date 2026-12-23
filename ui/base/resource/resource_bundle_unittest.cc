@@ -288,6 +288,24 @@ TEST_F(ResourceBundleTest, DelegateLoadDataResourceBytes) {
   EXPECT_EQ(static_memory, result);
 }
 
+TEST_F(ResourceBundleTest, DelegateLoadDataResourceInto) {
+  ResourceBundle* resource_bundle = CreateResourceBundle(&delegate_);
+  // SAFETY: `kSampleCompressPakContentsV5` has `kSampleCompressPakSizeV5`
+  // bytes.
+  resource_bundle->AddDataPackFromBuffer(
+      UNSAFE_BUFFERS(
+          base::span(kSampleCompressPakContentsV5, kSampleCompressPakSizeV5)),
+      kScaleFactorNone);
+  EXPECT_CALL(delegate_, LoadDataResourceBytes).Times(0);
+  EXPECT_CALL(delegate_, GetRawDataResource).Times(0);
+
+  EXPECT_FALSE(resource_bundle->LoadDataResourceInto(
+      4, [](size_t) -> base::span<uint8_t> {
+        ADD_FAILURE();
+        return {};
+      }));
+}
+
 TEST_F(ResourceBundleTest, DelegateGetRawDataResource) {
   ResourceBundle* resource_bundle = CreateResourceBundle(&delegate_);
 
@@ -306,7 +324,7 @@ TEST_F(ResourceBundleTest, DelegateGetRawDataResource) {
   EXPECT_EQ(string_piece.data(), result.data());
 }
 
-TEST_F(ResourceBundleTest, IsGzipped) {
+TEST_F(ResourceBundleTest, IsCompressed) {
   ASSERT_TRUE(temp_dir_.CreateUniqueTempDir());
   base::FilePath data_path =
       temp_dir_.GetPath().Append(FILE_PATH_LITERAL("sample.pak"));
@@ -316,31 +334,13 @@ TEST_F(ResourceBundleTest, IsGzipped) {
   ResourceBundle* resource_bundle = CreateResourceBundle(nullptr);
   resource_bundle->AddDataPackFromPath(data_path, k100Percent);
 
-  ASSERT_FALSE(resource_bundle->IsGzipped(1));
-  ASSERT_FALSE(resource_bundle->IsGzipped(4));
-  ASSERT_FALSE(resource_bundle->IsGzipped(6));
-  ASSERT_TRUE(resource_bundle->IsGzipped(8));
+  ASSERT_FALSE(resource_bundle->IsCompressed(1));
+  ASSERT_FALSE(resource_bundle->IsCompressed(4));
+  ASSERT_TRUE(resource_bundle->IsCompressed(6));
+  ASSERT_TRUE(resource_bundle->IsCompressed(8));
+  ASSERT_TRUE(resource_bundle->IsCompressed(9));
   // Ask for a non-existent resource ID.
-  ASSERT_FALSE(resource_bundle->IsGzipped(200));
-}
-
-TEST_F(ResourceBundleTest, IsBrotli) {
-  ASSERT_TRUE(temp_dir_.CreateUniqueTempDir());
-  base::FilePath data_path =
-      temp_dir_.GetPath().Append(FILE_PATH_LITERAL("sample.pak"));
-  // Dump contents into a pak file and load it.
-  UNSAFE_TODO(ASSERT_TRUE(base::WriteFile(
-      data_path, {kSampleCompressPakContentsV5, kSampleCompressPakSizeV5})));
-  ResourceBundle* resource_bundle = CreateResourceBundle(nullptr);
-  resource_bundle->AddDataPackFromPath(data_path, k100Percent);
-
-  ASSERT_FALSE(resource_bundle->IsBrotli(1));
-  ASSERT_FALSE(resource_bundle->IsBrotli(4));
-  ASSERT_TRUE(resource_bundle->IsBrotli(6));
-  ASSERT_FALSE(resource_bundle->IsGzipped(6));
-  ASSERT_FALSE(resource_bundle->IsBrotli(8));
-  // Ask for non-existent resource ID.
-  ASSERT_FALSE(resource_bundle->IsBrotli(200));
+  ASSERT_FALSE(resource_bundle->IsCompressed(200));
 }
 
 TEST_F(ResourceBundleTest, DelegateGetLocalizedString) {
@@ -555,6 +555,7 @@ TEST_F(ResourceBundleImageTest, LoadLocalizedResourceString) {
 
   EXPECT_EQ("this is id 6", resource_bundle->LoadLocalizedResourceString(6));
   EXPECT_EQ("this is id 8", resource_bundle->LoadLocalizedResourceString(8));
+  EXPECT_EQ("this is id 9", resource_bundle->LoadLocalizedResourceString(9));
 }
 
 TEST_F(ResourceBundleImageTest, LoadDataResourceString) {
@@ -572,8 +573,101 @@ TEST_F(ResourceBundleImageTest, LoadDataResourceString) {
   // Resource ID 8 is Gzip compressed, expect it to be uncompressed.
   EXPECT_EQ("this is id 8", resource_bundle->LoadDataResourceString(8));
 
+  // Resource ID 9 is zstd compressed, expect it to be uncompressed.
+  EXPECT_EQ("this is id 9", resource_bundle->LoadDataResourceString(9));
+  scoped_refptr<base::RefCountedMemory> bytes =
+      resource_bundle->LoadDataResourceBytes(9);
+  ASSERT_TRUE(bytes);
+  EXPECT_EQ("this is id 9", base::as_string_view(*bytes));
+
   // Resource ID 4 is plain text (not compressed), expect to return as-is.
   EXPECT_EQ("this is id 4", resource_bundle->LoadDataResourceString(4));
+}
+
+TEST_F(ResourceBundleImageTest, LoadDataResourceInto) {
+  base::FilePath data_path = dir_path().Append(FILE_PATH_LITERAL("sample.pak"));
+  // SAFETY: `kSampleCompressPakContentsV5` has `kSampleCompressPakSizeV5`
+  // bytes.
+  ASSERT_TRUE(base::WriteFile(
+      data_path, UNSAFE_BUFFERS(base::span(kSampleCompressPakContentsV5,
+                                           kSampleCompressPakSizeV5))));
+  ResourceBundle* resource_bundle = CreateResourceBundleWithEmptyLocalePak();
+  resource_bundle->AddDataPackFromPath(data_path, kScaleFactorNone);
+
+  // Uncompressed, brotli, gzip, and zstd.
+  struct TestCase {
+    int resource_id;
+    std::string_view expected;
+  };
+  constexpr TestCase kTestCases[] = {
+      {4, "this is id 4"},
+      {6, "this is id 6"},
+      {8, "this is id 8"},
+      {9, "this is id 9"},
+  };
+  for (const TestCase& test_case : kTestCases) {
+    SCOPED_TRACE(test_case.resource_id);
+    std::vector<uint8_t> buffer;
+    int allocate_calls = 0;
+    EXPECT_TRUE(resource_bundle->LoadDataResourceInto(
+        test_case.resource_id, [&](size_t size) {
+          ++allocate_calls;
+          buffer.resize(size);
+          return base::span(buffer);
+        }));
+    EXPECT_EQ(1, allocate_calls);
+    EXPECT_EQ(test_case.expected, base::as_string_view(buffer));
+
+    // Returning an empty span aborts without writing.
+    int abort_calls = 0;
+    size_t abort_size = 0;
+    EXPECT_FALSE(resource_bundle->LoadDataResourceInto(
+        test_case.resource_id, [&](size_t size) -> base::span<uint8_t> {
+          ++abort_calls;
+          abort_size = size;
+          return {};
+        }));
+    EXPECT_EQ(1, abort_calls);
+    EXPECT_EQ(test_case.expected.size(), abort_size);
+  }
+
+  // Non-existent resource.
+  EXPECT_FALSE(resource_bundle->LoadDataResourceInto(
+      200, [](size_t) -> base::span<uint8_t> {
+        ADD_FAILURE();
+        return {};
+      }));
+}
+
+TEST_F(ResourceBundleImageTest, LoadDataResourceIntoCompressedEmpty) {
+  // Compressed empty payloads still have non-empty headers in the pak file.
+  static constexpr char kGzipEmpty[] =
+      "\x1f\x8b\x08\x00\x00\x00\x00\x00\x00\x03"
+      "\x03\x00\x00\x00\x00\x00\x00\x00\x00\x00";
+  static constexpr char kBrotliEmpty[] = "\x1e\x9b\x00\x00\x00\x00\x00\x00\x06";
+  static constexpr char kZstdEmpty[] = "\x28\xb5\x2f\xfd\x20\x00\x01\x00\x00";
+
+  base::FilePath data_path =
+      dir_path().Append(FILE_PATH_LITERAL("compressed_empty.pak"));
+  std::map<uint16_t, std::string_view> resources = {
+      {1, std::string_view(kGzipEmpty, sizeof(kGzipEmpty) - 1)},
+      {2, std::string_view(kBrotliEmpty, sizeof(kBrotliEmpty) - 1)},
+      {3, std::string_view(kZstdEmpty, sizeof(kZstdEmpty) - 1)},
+  };
+  ASSERT_TRUE(DataPack::WritePack(data_path, resources, DataPack::BINARY));
+
+  ResourceBundle* resource_bundle = CreateResourceBundleWithEmptyLocalePak();
+  resource_bundle->AddDataPackFromPath(data_path, kScaleFactorNone);
+
+  for (int resource_id : {1, 2, 3}) {
+    SCOPED_TRACE(resource_id);
+    EXPECT_EQ("", resource_bundle->LoadDataResourceString(resource_id));
+    EXPECT_FALSE(resource_bundle->LoadDataResourceInto(
+        resource_id, [](size_t) -> base::span<uint8_t> {
+          ADD_FAILURE();
+          return {};
+        }));
+  }
 }
 
 TEST_F(ResourceBundleImageTest, GetRawDataResource) {

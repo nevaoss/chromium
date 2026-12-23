@@ -4,7 +4,10 @@
 
 #include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 
+#include <variant>
+
 #include "base/functional/callback_helpers.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/metrics/user_action_tester.h"
@@ -19,6 +22,9 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_delegate.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/mock_contextual_tasks_panel_controller.h"
+#include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
+#include "chrome/browser/media/webrtc/media_stream_capture_indicator.h"
+#include "chrome/browser/permissions/chrome_permissions_client.h"
 #include "chrome/browser/signin/chrome_signin_client_factory.h"
 #include "chrome/browser/signin/identity_test_environment_profile_adaptor.h"
 #include "chrome/browser/tab_list/mock_tab_list_interface.h"
@@ -35,27 +41,38 @@
 #include "components/lens/lens_overlay_mime_type.h"
 #include "components/omnibox/browser/mock_aim_eligibility_service.h"
 #include "components/omnibox/common/omnibox_features.h"
+#include "components/permissions/permission_request_manager.h"
+#include "components/permissions/request_type.h"
+#include "components/permissions/test/mock_permission_prompt_factory.h"
+#include "components/permissions/test/mock_permission_request.h"
 #include "components/prefs/pref_service.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/signin/public/base/test_signin_client.h"
 #include "components/tabs/public/mock_tab_interface.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/media_stream_request.h"
 #include "content/public/test/browser_task_environment.h"
 #include "content/public/test/test_web_contents_factory.h"
 #include "content/public/test/web_contents_tester.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/common/mediastream/media_stream_request.h"
+#include "third_party/blink/public/mojom/mediastream/media_stream.mojom.h"
 #include "third_party/lens_server_proto/lens_overlay_contextual_inputs.pb.h"
 #include "third_party/lens_server_proto/search_communication.pb.h"
 #include "third_party/omnibox_proto/input_type.pb.h"
 #include "third_party/omnibox_proto/searchbox_config.pb.h"
+#include "ui/display/screen.h"
+#include "ui/display/test/test_screen.h"
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
 #include "chrome/browser/ui/browser_window/test/mock_browser_window_interface.h"
 #include "chrome/browser/ui/contextual_search/tab_contextualization_controller.h"
+#include "chrome/browser/ui/tabs/page_context_eligibility_helper.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "components/contextual_search/mock_contextual_search_context_controller.h"
+#include "components/optimization_guide/content/browser/page_context_eligibility_observer.h"
 #include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
 #include "ui/base/unowned_user_data/unowned_user_data_host.h"
 #endif
@@ -72,8 +89,14 @@ class MockActiveTaskContextProvider : public ActiveTaskContextProvider {
               SetContextualTasksPanelController,
               (ContextualTasksPanelController*),
               (override));
-  MOCK_METHOD(void, AddLocalTabUnderline, (tabs::TabHandle), (override));
-  MOCK_METHOD(void, RemoveLocalTabUnderline, (tabs::TabHandle), (override));
+  MOCK_METHOD(void,
+              AddLocalTabUnderline,
+              (tabs::TabHandle, content::WebContents*),
+              (override));
+  MOCK_METHOD(void,
+              RemoveLocalTabUnderline,
+              (tabs::TabHandle, content::WebContents*),
+              (override));
   MOCK_METHOD(void, ClearAllLocalTabUnderlines, (), (override));
 };
 #endif
@@ -96,6 +119,11 @@ lens::ClientToSearchMessage CreateInjectChromeInputMessage(
 
 class ContextualTasksWebContentsUserDataTest : public testing::Test {
  protected:
+  explicit ContextualTasksWebContentsUserDataTest(
+      base::test::TaskEnvironment::TimeSource time_source =
+          base::test::TaskEnvironment::TimeSource::DEFAULT)
+      : task_environment_(time_source) {}
+
   void SetUp() override {
     TestingProfile::Builder builder;
     builder.AddTestingFactories(IdentityTestEnvironmentProfileAdaptor::
@@ -1342,16 +1370,14 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   user_data->OnHandshakeComplete();
   dispatched_messages.clear();
 
-  // Attaching a tab to the session handle should not mount `CONTEXT_LIBRARY`
-  // when `CanShareTabContext()` is false.
+  // Attaching a tab to the session handle should neither mount
+  // `CONTEXT_LIBRARY` nor emit `OnContextStateChanged` when
+  // `CanShareTabContext()` is false.
   base::UnguessableToken token = base::UnguessableToken::Create();
   mock_handle->GetUploadedContextTokensForTesting().push_back(token);
   mock_handle->AttachTabPendingUpload(token, /*tab_id=*/1,
                                       GURL("https://example.com"), "Example");
-  EXPECT_FALSE(dispatched_messages.empty());
-  for (const auto& msg : dispatched_messages) {
-    EXPECT_FALSE(msg.has_inject_chrome_input());
-  }
+  EXPECT_TRUE(dispatched_messages.empty());
 
   // `HandleThreadContextLibraryUpdateFromAim()` should return early and record
   // `kFeatureDisabled` without populating restored tabs.
@@ -1377,6 +1403,7 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   base::test::ScopedFeatureList feature_list;
   feature_list.InitWithFeaturesAndParameters(
       {{kContextualTasksContextLibrary, {}},
+       {kContextualTasksTabBasedSuggestions, {}},
        {kContextualTasksContext,
         {{kContextualTasksContextSmartTabSharing.name, "true"},
          {kContextualTasksContextSmartTabSharingRearchitecture.name, "true"}}},
@@ -1386,12 +1413,24 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
                                    true);
   base::HistogramTester histogram_tester;
 
+  std::vector<contextual_search::FileInfo> uploaded_files;
   auto session_handle = std::make_unique<testing::NiceMock<
       contextual_search::MockContextualSearchSessionHandle>>();
   auto* mock_handle = session_handle.get();
+  ON_CALL(*mock_handle, search_session_id())
+      .WillByDefault(testing::Return("suggest_session_123"));
+  ON_CALL(*mock_handle, GetUploadedContextFileInfos())
+      .WillByDefault(testing::ReturnPointee(&uploaded_files));
   ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
       ->SetTaskSession(std::nullopt, std::move(session_handle),
                        /*input_state_model=*/nullptr);
+  base::ScopedClosureRunner clear_session(base::BindOnce(
+      [](content::WebContents* wc) {
+        ContextualSearchWebContentsHelper::GetOrCreateForWebContents(wc)
+            ->SetTaskSession(std::nullopt, /*handle=*/nullptr,
+                             /*input_state_model=*/nullptr);
+      },
+      web_contents_.get()));
 
   auto* user_data =
       ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
@@ -1409,6 +1448,11 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
       active_task_context_provider_registration(
           unowned_user_data_host, mock_active_task_context_provider);
   webui::SetBrowserWindowInterface(web_contents_, &mock_browser_window);
+  base::ScopedClosureRunner clear_browser_window(base::BindOnce(
+      [](content::WebContents* wc) {
+        webui::SetBrowserWindowInterface(wc, nullptr);
+      },
+      web_contents_.get()));
 #endif
 
   // Before `HandshakeResponse` disables `TABS`, Smart Tab Sharing is active by
@@ -1421,6 +1465,11 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
       [](std::vector<lens::ClientToSearchMessage>* messages,
          const lens::ClientToSearchMessage& msg) { messages->push_back(msg); },
       &dispatched_messages));
+  base::ScopedClosureRunner reset_dispatcher(base::BindOnce(
+      [](ContextualTasksWebContentsUserData* ud) {
+        ud->SetSearchMessageDispatcherForTesting(base::NullCallback());
+      },
+      user_data));
 
   // Receive a `HandshakeResponse` without `LENS` (simulating a server before
   // the `capabilities` rollout). Tab sharing should remain active as normal.
@@ -1432,6 +1481,21 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
                                  handshake_bytes.size());
   EXPECT_TRUE(user_data->OnSearchMessageReceived(handshake_bytes));
   EXPECT_TRUE(user_data->IsSmartTabSharingActive());
+
+  // Stage a ready manual tab while `TABS` is active so context state becomes
+  // `CONTEXT_STATE_READY` and suggest inputs populate `added_contexts`.
+  base::UnguessableToken ready_token = base::UnguessableToken::Create();
+  contextual_search::FileInfo ready_file;
+  ready_file.file_token = ready_token;
+  lens::LensOverlayRequestId ready_req;
+  ready_req.set_context_id(101);
+  ready_file.request_id = ready_req;
+  ready_file.upload_status =
+      contextual_search::ContextUploadStatus::kUploadSuccessful;
+  uploaded_files.push_back(ready_file);
+  mock_handle->GetUploadedContextTokensForTesting().push_back(ready_token);
+  mock_handle->AttachTabPendingUpload(
+      ready_token, /*tab_id=*/10, GURL("https://ready.example.com"), "Ready");
 
   // Receive a `HandshakeResponse` that advertises `LENS` only (omitting
   // `TABS`).
@@ -1448,10 +1512,13 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   testing::Mock::VerifyAndClearExpectations(&mock_active_task_context_provider);
 #endif
 
-  // Smart Tab Sharing should now be inactive and `CONTEXT_LIBRARY` must be
-  // unmounted.
+  // Smart Tab Sharing should now be inactive, `CONTEXT_LIBRARY` must be
+  // unmounted, context state must reset to `CONTEXT_STATE_NONE`, and suggest
+  // inputs must clear `added_contexts`.
   EXPECT_FALSE(user_data->IsSmartTabSharingActive());
   bool saw_context_library_unmount = false;
+  bool saw_context_state_none = false;
+  bool saw_suggest_inputs_cleared = false;
   for (const auto& msg : dispatched_messages) {
     if (msg.has_inject_chrome_input() &&
         msg.inject_chrome_input().input_type() ==
@@ -1459,20 +1526,39 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
       EXPECT_FALSE(msg.inject_chrome_input().is_active());
       saw_context_library_unmount = true;
     }
+    if (msg.has_on_context_state_changed()) {
+      EXPECT_EQ(msg.on_context_state_changed().context_state(),
+                lens::ClientToSearchMessage::OnContextStateChanged::
+                    CONTEXT_STATE_NONE);
+      EXPECT_TRUE(msg.on_context_state_changed().input_types().empty());
+      saw_context_state_none = true;
+    }
+    if (msg.has_on_suggest_inputs_changed()) {
+      EXPECT_TRUE(msg.on_suggest_inputs_changed().added_contexts().empty());
+      saw_suggest_inputs_cleared = true;
+    }
   }
   EXPECT_TRUE(saw_context_library_unmount);
+  EXPECT_TRUE(saw_context_state_none);
+  EXPECT_TRUE(saw_suggest_inputs_cleared);
 
   // Attaching tab context to the session handle should not mount
-  // `CONTEXT_LIBRARY` while the page lacks the `TABS` capability.
+  // `CONTEXT_LIBRARY`, emit `OnContextStateChanged`, or emit
+  // `OnSuggestInputsChanged` while the page lacks the `TABS` capability.
   dispatched_messages.clear();
   base::UnguessableToken token = base::UnguessableToken::Create();
+  contextual_search::FileInfo extra_file;
+  extra_file.file_token = token;
+  lens::LensOverlayRequestId extra_req;
+  extra_req.set_context_id(102);
+  extra_file.request_id = extra_req;
+  extra_file.upload_status =
+      contextual_search::ContextUploadStatus::kUploadSuccessful;
+  uploaded_files.push_back(extra_file);
   mock_handle->GetUploadedContextTokensForTesting().push_back(token);
   mock_handle->AttachTabPendingUpload(token, /*tab_id=*/1,
                                       GURL("https://example.com"), "Example");
-  EXPECT_FALSE(dispatched_messages.empty());
-  for (const auto& msg : dispatched_messages) {
-    EXPECT_FALSE(msg.has_inject_chrome_input());
-  }
+  EXPECT_TRUE(dispatched_messages.empty());
 
   // `HandleThreadContextLibraryUpdateFromAim()` should also be blocked when the
   // server handshake omitted `TABS`.
@@ -1491,8 +1577,8 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
       1);
   EXPECT_TRUE(mock_handle->GetTabContextState().restored.empty());
 
-  // If a subsequent `HandshakeResponse` includes `TABS`, Smart Tab Sharing and
-  // `CONTEXT_LIBRARY` mounting become active again.
+  // If a subsequent `HandshakeResponse` includes `TABS`, Smart Tab Sharing,
+  // `CONTEXT_LIBRARY` mounting, and suggest inputs become active again.
   dispatched_messages.clear();
   resp->add_capabilities(lens::SearchToClientMessage::HandshakeResponse::TABS);
   handshake_bytes.resize(handshake_msg.ByteSizeLong());
@@ -1501,6 +1587,7 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   EXPECT_TRUE(user_data->OnSearchMessageReceived(handshake_bytes));
   EXPECT_TRUE(user_data->IsSmartTabSharingActive());
   bool saw_context_library_mount = false;
+  bool saw_suggest_inputs_restored = false;
   for (const auto& msg : dispatched_messages) {
     if (msg.has_inject_chrome_input() &&
         msg.inject_chrome_input().input_type() ==
@@ -1508,12 +1595,13 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
         msg.inject_chrome_input().is_active()) {
       saw_context_library_mount = true;
     }
+    if (msg.has_on_suggest_inputs_changed()) {
+      EXPECT_EQ(msg.on_suggest_inputs_changed().added_contexts_size(), 2);
+      saw_suggest_inputs_restored = true;
+    }
   }
   EXPECT_TRUE(saw_context_library_mount);
-
-#if !BUILDFLAG(IS_ANDROID)
-  webui::SetBrowserWindowInterface(web_contents_, nullptr);
-#endif
+  EXPECT_TRUE(saw_suggest_inputs_restored);
 }
 
 TEST_F(ContextualTasksWebContentsUserDataTest,
@@ -1710,9 +1798,16 @@ TEST_F(
   ASSERT_NE(user_data, nullptr);
   user_data->SetTaskId(task_id);
 
+  const SessionID open_tab_session_id =
+      sessions::SessionTabHelper::IdForTab(open_tab_contents);
   EXPECT_CALL(*mock_tasks_service,
               SetUrlResourcesFromServer(task_id, testing::_))
-      .Times(1);
+      .WillOnce([open_tab_session_id](const base::Uuid&,
+                                      std::vector<UrlResource> resources) {
+        ASSERT_EQ(resources.size(), 2u);
+        EXPECT_EQ(resources[0].tab_id, open_tab_session_id);
+        EXPECT_FALSE(resources[1].tab_id.has_value());
+      });
 
   lens::SearchToClientMessage::UpdateThreadContextLibrary update;
   // Tab 1: matches `open_tab_contents`.
@@ -2103,6 +2198,45 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   EXPECT_EQ(response.added_contexts(0).request_id().context_id(), 105);
 }
 
+namespace {
+
+class FakePageContextEligibilityHelper
+    : public tabs::PageContextEligibilityHelper {
+ public:
+  FakePageContextEligibilityHelper(
+      tabs::TabInterface& tab,
+      optimization_guide::PageContextEligibilityStatus status)
+      : tabs::PageContextEligibilityHelper(tab) {
+    set_status(status);
+  }
+
+  // Mirrors the real helper: `kUnknown` keeps the last known result.
+  void set_status(optimization_guide::PageContextEligibilityStatus status) {
+    status_ = status;
+    if (status != optimization_guide::PageContextEligibilityStatus::kUnknown) {
+      last_known_status_ = status;
+    }
+  }
+
+  optimization_guide::PageContextEligibilityStatus IsPageContextEligible()
+      const override {
+    return status_;
+  }
+
+  optimization_guide::PageContextEligibilityStatus
+  GetLastKnownPageContextEligibility() const override {
+    return last_known_status_;
+  }
+
+ private:
+  optimization_guide::PageContextEligibilityStatus status_ =
+      optimization_guide::PageContextEligibilityStatus::kUnknown;
+  optimization_guide::PageContextEligibilityStatus last_known_status_ =
+      optimization_guide::PageContextEligibilityStatus::kUnknown;
+};
+
+}  // namespace
+
 #if !BUILDFLAG(IS_ANDROID)
 TEST_F(ContextualTasksWebContentsUserDataTest,
        UpdateTabPickerVisibility_InjectsAndHidesTabPicker) {
@@ -2140,6 +2274,9 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   tabs::MockTabInterface mock_other_tab;
   ON_CALL(mock_other_tab, GetContents())
       .WillByDefault(testing::Return(other_tab_contents));
+  FakePageContextEligibilityHelper eligibility_helper(
+      mock_other_tab,
+      optimization_guide::PageContextEligibilityStatus::kEligible);
   std::vector<tabs::TabInterface*> all_tabs = {&mock_other_tab};
   ON_CALL(mock_tab_list, GetAllTabs())
       .WillByDefault(testing::ReturnPointee(&all_tabs));
@@ -2467,7 +2604,7 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   EXPECT_TRUE(context_state_messages.empty());
 
   // Mounting a Lens region crop emits CONTEXT_STATE_READY with
-  // INPUT_TYPE_LENS_IMAGE.
+  // INPUT_TYPE_LENS_IMAGE and `has_explicit_context = true`.
   user_data->OnLensThumbnailCreated("data:image/png;base64,crop_1");
   ASSERT_EQ(context_state_messages.size(), 1u);
   EXPECT_EQ(
@@ -2475,6 +2612,7 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
       lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
   EXPECT_THAT(context_state_messages.back().input_types(),
               testing::ElementsAre(omnibox::INPUT_TYPE_LENS_IMAGE));
+  EXPECT_TRUE(context_state_messages.back().has_explicit_context());
 
   // Replacing the Lens crop URI in-place keeps serialized OnContextStateChanged
   // bytes identical, so no duplicate message is emitted.
@@ -2604,10 +2742,13 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
       lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
   EXPECT_THAT(context_state_messages[0].input_types(),
               testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_TRUE(context_state_messages[0].has_explicit_context());
   EXPECT_EQ(
       context_state_messages[1].context_state(),
       lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_NONE);
   EXPECT_THAT(context_state_messages[1].input_types(), testing::IsEmpty());
+  EXPECT_TRUE(context_state_messages[1].has_has_explicit_context());
+  EXPECT_FALSE(context_state_messages[1].has_explicit_context());
 }
 
 TEST_F(ContextualTasksWebContentsUserDataTest,
@@ -3370,6 +3511,7 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   user_data->SetSearchMessageDispatcherForTesting(base::DoNothing());
 
   EXPECT_CALL(mock_panel_controller, OnAiInteraction()).Times(1);
+  EXPECT_CALL(mock_panel_controller, OnQuerySubmitted()).Times(1);
 
   content::WebContentsTester::For(web_contents_)
       ->TestDidReceiveMouseDownEvent();
@@ -3563,6 +3705,1507 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   histogram_tester.ExpectTotalCount(
       "ContextualSearch.ErrorPageShown.ContextualTasks", 0);
 }
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       ImplicitLensOverlayTabUpload_DoesNotEmitUploadingOrReadyContextState) {
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+
+  std::vector<lens::ClientToSearchMessage> context_state_messages;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&context_state_messages](const lens::ClientToSearchMessage& message) {
+        if (message.has_on_context_state_changed()) {
+          context_state_messages.push_back(message);
+        }
+      }));
+  base::ScopedClosureRunner reset_dispatcher(base::BindOnce(
+      [](ContextualTasksWebContentsUserData* ud) {
+        ud->SetSearchMessageDispatcherForTesting(base::NullCallback());
+      },
+      user_data));
+  user_data->OnHandshakeComplete();
+  context_state_messages.clear();
+
+  contextual_search::ContextualSearchContextController::
+      ContextUploadStatusObserver* registered_observer = nullptr;
+  std::optional<contextual_search::FileInfo> stored_file_info;
+  testing::NiceMock<contextual_search::MockContextualSearchContextController>
+      mock_context_controller;
+  base::WeakPtrFactory<contextual_search::ContextualSearchContextController>
+      controller_weak_factory(&mock_context_controller);
+  ON_CALL(mock_context_controller, AsWeakPtr())
+      .WillByDefault([&controller_weak_factory]() {
+        return controller_weak_factory.GetWeakPtr();
+      });
+  EXPECT_CALL(mock_context_controller, AddObserver(testing::_))
+      .WillOnce(testing::SaveArg<0>(&registered_observer));
+
+  ON_CALL(mock_context_controller, GetFileInfo(testing::_))
+      .WillByDefault([&stored_file_info](const base::UnguessableToken& token)
+                         -> const contextual_search::FileInfo* {
+        if (stored_file_info && stored_file_info->file_token == token) {
+          return &*stored_file_info;
+        }
+        return nullptr;
+      });
+  ON_CALL(mock_context_controller,
+          StartFileUploadFlow(testing::_, testing::_, testing::_))
+      .WillByDefault([&](const base::UnguessableToken& file_token,
+                         std::unique_ptr<lens::ContextualInputData> input_data,
+                         std::optional<lens::ImageEncodingOptions>) {
+        contextual_search::FileInfo info;
+        info.file_token = file_token;
+        info.is_implicit_upload = input_data->is_implicit_upload;
+        info.upload_status =
+            contextual_search::ContextUploadStatus::kProcessing;
+        info.input_data = std::move(input_data);
+        stored_file_info = std::move(info);
+        if (registered_observer) {
+          registered_observer->OnContextUploadStatusChanged(
+              file_token, lens::MimeType::kAnnotatedPageContent,
+              contextual_search::ContextUploadStatus::kProcessing,
+              std::nullopt);
+        }
+      });
+
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+  ON_CALL(*mock_handle, GetController())
+      .WillByDefault(testing::Return(&mock_context_controller));
+  ON_CALL(*mock_handle, GetUploadedContextFileInfos())
+      .WillByDefault([&stored_file_info]() {
+        std::vector<contextual_search::FileInfo> infos;
+        if (stored_file_info) {
+          contextual_search::FileInfo copy;
+          copy.file_token = stored_file_info->file_token;
+          copy.is_implicit_upload = stored_file_info->is_implicit_upload;
+          copy.upload_status = stored_file_info->upload_status;
+          infos.push_back(std::move(copy));
+        }
+        return infos;
+      });
+  ON_CALL(*mock_handle,
+          StartTabContextUploadFlow(testing::_, testing::_, testing::_))
+      .WillByDefault(
+          [mock_handle](
+              const base::UnguessableToken& file_token,
+              std::unique_ptr<lens::ContextualInputData> contextual_input_data,
+              std::optional<lens::ImageEncodingOptions> image_options) {
+            mock_handle
+                ->ContextualSearchSessionHandle::StartTabContextUploadFlow(
+                    file_token, std::move(contextual_input_data),
+                    image_options);
+          });
+
+  // Attaching the session via `SetTaskSession` (`OnSessionChanged`) subscribes
+  // `user_data` to `mock_context_controller`.
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(session_handle),
+                       /*input_state_model=*/nullptr);
+  base::ScopedClosureRunner clear_session(base::BindOnce(
+      [](content::WebContents* wc) {
+        ContextualSearchWebContentsHelper::GetOrCreateForWebContents(wc)
+            ->SetTaskSession(std::nullopt, /*handle=*/nullptr,
+                             /*input_state_model=*/nullptr);
+      },
+      web_contents_.get()));
+  EXPECT_EQ(registered_observer, user_data);
+  context_state_messages.clear();
+
+  // Opening/reopening the Lens Overlay starts an implicit tab context upload.
+  // Neither `StartTabContextUploadFlow` nor `kUploadSuccessful` may emit
+  // `CONTEXT_STATE_UPLOADING` or `CONTEXT_STATE_READY`.
+  const base::UnguessableToken overlay_token = base::UnguessableToken::Create();
+  mock_handle->GetUploadedContextTokensForTesting().push_back(overlay_token);
+  auto input_data = std::make_unique<lens::ContextualInputData>();
+  input_data->tab_session_id = SessionID::FromSerializedValue(42);
+  input_data->page_url = GURL("https://www.wikipedia.org/");
+  input_data->page_title = "Wikipedia";
+  input_data->is_implicit_upload = true;
+  mock_handle->StartTabContextUploadFlow(overlay_token, std::move(input_data),
+                                         std::nullopt);
+  EXPECT_TRUE(context_state_messages.empty());
+
+  ASSERT_TRUE(stored_file_info.has_value());
+  stored_file_info->upload_status =
+      contextual_search::ContextUploadStatus::kUploadSuccessful;
+  ASSERT_NE(registered_observer, nullptr);
+  registered_observer->OnContextUploadStatusChanged(
+      overlay_token, lens::MimeType::kAnnotatedPageContent,
+      contextual_search::ContextUploadStatus::kUploadSuccessful, std::nullopt);
+  EXPECT_TRUE(context_state_messages.empty());
+
+  EXPECT_CALL(mock_context_controller, RemoveObserver(user_data)).Times(1);
+  clear_session.RunAndReset();
+  reset_dispatcher.RunAndReset();
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataTest,
+    HandleOnSubmitQueryRequest_RecontextualizesReopenedThreadRestoredActiveTab) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {kContextualTasksRearchitecture, kContextualTasksContextLibrary}, {});
+
+  ContextualTasksServiceFactory::GetInstance()->SetTestingFactory(
+      profile_.get(), base::BindRepeating([](content::BrowserContext*) {
+        return std::unique_ptr<KeyedService>(
+            std::make_unique<testing::NiceMock<MockContextualTasksService>>());
+      }));
+  auto* mock_tasks_service = static_cast<MockContextualTasksService*>(
+      ContextualTasksServiceFactory::GetForProfile(profile_.get()));
+  ASSERT_NE(mock_tasks_service, nullptr);
+
+  ui::UnownedUserDataHost unowned_user_data_host;
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(testing::ReturnRef(unowned_user_data_host));
+  testing::NiceMock<MockTabListInterface> mock_tab_list;
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      unowned_user_data_host, mock_tab_list);
+  webui::SetBrowserWindowInterface(web_contents_, &mock_browser_window);
+
+  content::WebContents* active_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(active_contents,
+                                                   base::NullCallback());
+  const GURL reopened_url("https://example.com/reopened-tab");
+  content::WebContentsTester::For(active_contents)
+      ->NavigateAndCommit(reopened_url);
+  content::WebContentsTester::For(active_contents)->SetTitle(u"Reopened Tab");
+  const SessionID active_session_id =
+      sessions::SessionTabHelper::IdForTab(active_contents);
+
+  tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetContents())
+      .WillByDefault(testing::Return(active_contents));
+  ON_CALL(mock_active_tab, GetTitle())
+      .WillByDefault(testing::Return(u"Reopened Tab"));
+  ON_CALL(mock_active_tab, GetBrowserWindowInterface())
+      .WillByDefault(testing::Return(&mock_browser_window));
+  std::vector<tabs::TabInterface*> all_tabs = {&mock_active_tab};
+  ON_CALL(mock_tab_list, GetActiveTab())
+      .WillByDefault(testing::Return(&mock_active_tab));
+  ON_CALL(mock_tab_list, GetAllTabs())
+      .WillByDefault(testing::ReturnPointee(&all_tabs));
+
+  StubTabContextualizationController tab_controller(
+      &mock_active_tab,
+      base::BindLambdaForTesting(
+          [active_session_id, active_contents](
+              lens::TabContextualizationController::GetPageContextCallback
+                  callback) {
+            auto data = std::make_unique<lens::ContextualInputData>();
+            data->tab_session_id = active_session_id;
+            data->page_url = active_contents->GetLastCommittedURL();
+            data->page_title = "Reopened Tab";
+            data->is_page_context_eligible = true;
+            data->viewport_screenshot_bytes = {4, 5, 6};
+            std::move(callback).Run(std::move(data));
+          }));
+
+  contextual_search::ContextualSearchContextController::
+      ContextUploadStatusObserver* captured_observer = nullptr;
+  testing::NiceMock<contextual_search::MockContextualSearchContextController>
+      mock_context_controller;
+  base::WeakPtrFactory<contextual_search::ContextualSearchContextController>
+      controller_weak_factory(&mock_context_controller);
+  ON_CALL(mock_context_controller, AsWeakPtr())
+      .WillByDefault([&controller_weak_factory]() {
+        return controller_weak_factory.GetWeakPtr();
+      });
+  ON_CALL(mock_context_controller, AddObserver(testing::_))
+      .WillByDefault([&captured_observer](
+                         contextual_search::ContextualSearchContextController::
+                             ContextUploadStatusObserver* obs) {
+        captured_observer = obs;
+      });
+  ON_CALL(mock_context_controller, RemoveObserver(testing::_))
+      .WillByDefault([&captured_observer](
+                         contextual_search::ContextualSearchContextController::
+                             ContextUploadStatusObserver* obs) {
+        if (captured_observer == obs) {
+          captured_observer = nullptr;
+        }
+      });
+
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+  ON_CALL(*mock_handle, GetController())
+      .WillByDefault(testing::Return(&mock_context_controller));
+  ON_CALL(*mock_handle, CreateContextToken()).WillByDefault([]() {
+    return base::UnguessableToken::Create();
+  });
+  int recontextualization_uploads = 0;
+  ON_CALL(*mock_handle,
+          StartTabContextUploadFlow(testing::_, testing::_, testing::_))
+      .WillByDefault([&recontextualization_uploads, &captured_observer](
+                         const base::UnguessableToken& file_token,
+                         std::unique_ptr<lens::ContextualInputData> data,
+                         std::optional<lens::ImageEncodingOptions>) {
+        ++recontextualization_uploads;
+        EXPECT_EQ(data->upload_type,
+                  lens::LensOverlayContextualInputUploadType::
+                      CONTEXTUAL_INPUT_UPLOAD_TYPE_RECONTEXTUALIZATION);
+        if (captured_observer) {
+          captured_observer->OnContextUploadStatusChanged(
+              file_token, lens::MimeType::kUnknown,
+              contextual_search::ContextUploadStatus::kUploadSuccessful,
+              std::nullopt);
+        }
+      });
+
+  const base::Uuid task_id = base::Uuid::GenerateRandomV4();
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(task_id, std::move(session_handle),
+                       /*input_state_model=*/nullptr);
+
+  ContextualTask stored_task(task_id);
+  ON_CALL(*mock_tasks_service, SetUrlResourcesFromServer(task_id, testing::_))
+      .WillByDefault([&stored_task](const base::Uuid&,
+                                    std::vector<UrlResource> resources) {
+        stored_task.SetUrlResourcesFromServer(std::move(resources));
+      });
+  ON_CALL(*mock_tasks_service,
+          GetContextForTask(task_id, testing::_, testing::_, testing::_))
+      .WillByDefault(
+          [&stored_task](
+              const base::Uuid&, const std::set<ContextualTaskContextSource>&,
+              std::unique_ptr<ContextDecorationParams>,
+              base::OnceCallback<void(std::unique_ptr<ContextualTaskContext>)>
+                  callback) {
+            std::move(callback).Run(
+                std::make_unique<ContextualTaskContext>(stored_task));
+          });
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->SetTaskId(task_id);
+  user_data->OnHandshakeComplete();
+  user_data->SetSearchMessageDispatcherForTesting(base::DoNothing());
+
+  // Reopen the thread: AIM sends committed tab contexts while
+  // `submitted_context` on `session_handle` is empty.
+  lens::SearchToClientMessage::UpdateThreadContextLibrary update;
+  auto* open_tab_ctx = update.add_contexts();
+  open_tab_ctx->set_context_id(301);
+  open_tab_ctx->set_has_chrome_tab_data(true);
+  open_tab_ctx->mutable_webpage()->set_url(reopened_url.spec());
+  open_tab_ctx->mutable_webpage()->set_title("Reopened Tab");
+
+  const GURL closed_url("https://example.com/closed-tab");
+  auto* closed_tab_ctx = update.add_contexts();
+  closed_tab_ctx->set_context_id(302);
+  closed_tab_ctx->set_has_chrome_tab_data(true);
+  closed_tab_ctx->mutable_webpage()->set_url(closed_url.spec());
+  closed_tab_ctx->mutable_webpage()->set_title("Closed Tab");
+
+  user_data->HandleThreadContextLibraryUpdateFromAim(update);
+  ASSERT_TRUE(mock_handle->GetTabContextState().ContainsTab(active_session_id));
+
+  // 1. Submitting on the reopened thread recontextualizes the open restored
+  // active tab because `HandleThreadContextLibraryUpdateFromAim` populated both
+  // `restored` tabs and `UrlResource::tab_id`.
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  user_data->HandleOnSubmitQueryRequest("follow up on reopened thread");
+  EXPECT_EQ(tab_controller.get_page_context_calls(), 1);
+  EXPECT_EQ(recontextualization_uploads, 1);
+
+  // 2. Deselecting the restored tab stops recontextualization on submit.
+  mock_handle->DeleteTabContext(active_session_id, reopened_url,
+                                "Reopened Tab");
+  ASSERT_TRUE(mock_handle->IsTabDeselected(active_session_id, reopened_url,
+                                           "Reopened Tab"));
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  user_data->HandleOnSubmitQueryRequest("after deselect");
+  EXPECT_EQ(tab_controller.get_page_context_calls(), 1);
+  EXPECT_EQ(recontextualization_uploads, 1);
+
+  // 3. Navigating to an unaffiliated URL (or a URL that was closed when the
+  // thread reopened and therefore excluded from `restored`) does not
+  // recontextualize.
+  content::WebContentsTester::For(active_contents)
+      ->NavigateAndCommit(closed_url);
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  user_data->HandleOnSubmitQueryRequest("on previously closed url");
+  EXPECT_EQ(tab_controller.get_page_context_calls(), 1);
+  EXPECT_EQ(recontextualization_uploads, 1);
+
+  user_data->SetSearchMessageDispatcherForTesting(base::NullCallback());
+  ON_CALL(*mock_handle, GetController())
+      .WillByDefault(testing::Return(nullptr));
+  webui::SetBrowserWindowInterface(web_contents_, nullptr);
+  web_contents_ = nullptr;
+  web_contents_factory_.reset();
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataTest,
+    HandleOnSubmitQueryRequest_UntaskedZeroStateOnlyUploadsAutoSuggestedTabs) {
+  ui::UnownedUserDataHost unowned_user_data_host;
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(testing::ReturnRef(unowned_user_data_host));
+  testing::NiceMock<MockTabListInterface> mock_tab_list;
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      unowned_user_data_host, mock_tab_list);
+  webui::SetBrowserWindowInterface(web_contents_, &mock_browser_window);
+
+  // Active tab in the browser window (unaffiliated with any task).
+  content::WebContents* active_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(active_contents,
+                                                   base::NullCallback());
+  const GURL active_url("https://example.com/unaffiliated-active");
+  content::WebContentsTester::For(active_contents)
+      ->NavigateAndCommit(active_url);
+  const SessionID active_session_id =
+      sessions::SessionTabHelper::IdForTab(active_contents);
+
+  tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetContents())
+      .WillByDefault(testing::Return(active_contents));
+  ON_CALL(mock_active_tab, GetBrowserWindowInterface())
+      .WillByDefault(testing::Return(&mock_browser_window));
+
+  // Auto-suggested delayed chip tab.
+  content::WebContents* chip_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(chip_contents,
+                                                   base::NullCallback());
+  const GURL chip_url("https://example.com/auto-chip");
+  content::WebContentsTester::For(chip_contents)->NavigateAndCommit(chip_url);
+  const SessionID chip_session_id =
+      sessions::SessionTabHelper::IdForTab(chip_contents);
+
+  tabs::MockTabInterface mock_chip_tab;
+  ON_CALL(mock_chip_tab, GetContents())
+      .WillByDefault(testing::Return(chip_contents));
+  ON_CALL(mock_chip_tab, GetBrowserWindowInterface())
+      .WillByDefault(testing::Return(&mock_browser_window));
+
+  std::vector<tabs::TabInterface*> all_tabs = {&mock_active_tab,
+                                               &mock_chip_tab};
+  ON_CALL(mock_tab_list, GetActiveTab())
+      .WillByDefault(testing::Return(&mock_active_tab));
+  ON_CALL(mock_tab_list, GetAllTabs())
+      .WillByDefault(testing::ReturnPointee(&all_tabs));
+
+  StubTabContextualizationController active_tab_controller(
+      &mock_active_tab,
+      base::BindLambdaForTesting(
+          [active_session_id, active_url](
+              lens::TabContextualizationController::GetPageContextCallback
+                  callback) {
+            auto data = std::make_unique<lens::ContextualInputData>();
+            data->tab_session_id = active_session_id;
+            data->page_url = active_url;
+            data->is_page_context_eligible = true;
+            std::move(callback).Run(std::move(data));
+          }));
+  StubTabContextualizationController chip_tab_controller(
+      &mock_chip_tab,
+      base::BindLambdaForTesting(
+          [chip_session_id, chip_url](
+              lens::TabContextualizationController::GetPageContextCallback
+                  callback) {
+            auto data = std::make_unique<lens::ContextualInputData>();
+            data->tab_session_id = chip_session_id;
+            data->page_url = chip_url;
+            data->is_page_context_eligible = true;
+            std::move(callback).Run(std::move(data));
+          }));
+
+  contextual_search::ContextualSearchContextController::
+      ContextUploadStatusObserver* captured_observer = nullptr;
+  testing::NiceMock<contextual_search::MockContextualSearchContextController>
+      mock_context_controller;
+  base::WeakPtrFactory<contextual_search::ContextualSearchContextController>
+      controller_weak_factory(&mock_context_controller);
+  ON_CALL(mock_context_controller, AsWeakPtr())
+      .WillByDefault([&controller_weak_factory]() {
+        return controller_weak_factory.GetWeakPtr();
+      });
+  ON_CALL(mock_context_controller, AddObserver(testing::_))
+      .WillByDefault([&captured_observer](
+                         contextual_search::ContextualSearchContextController::
+                             ContextUploadStatusObserver* obs) {
+        captured_observer = obs;
+      });
+  ON_CALL(mock_context_controller, RemoveObserver(testing::_))
+      .WillByDefault([&captured_observer](
+                         contextual_search::ContextualSearchContextController::
+                             ContextUploadStatusObserver* obs) {
+        if (captured_observer == obs) {
+          captured_observer = nullptr;
+        }
+      });
+
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+  ON_CALL(*mock_handle, GetController())
+      .WillByDefault(testing::Return(&mock_context_controller));
+  ON_CALL(*mock_handle, CreateContextToken()).WillByDefault([]() {
+    return base::UnguessableToken::Create();
+  });
+
+  std::vector<GURL> uploaded_tab_urls;
+  ON_CALL(*mock_handle,
+          StartTabContextUploadFlow(testing::_, testing::_, testing::_))
+      .WillByDefault([&uploaded_tab_urls, &captured_observer](
+                         const base::UnguessableToken& file_token,
+                         std::unique_ptr<lens::ContextualInputData> data,
+                         std::optional<lens::ImageEncodingOptions>) {
+        ASSERT_TRUE(data->page_url.has_value());
+        uploaded_tab_urls.push_back(*data->page_url);
+        EXPECT_EQ(data->upload_type,
+                  lens::LensOverlayContextualInputUploadType::
+                      CONTEXTUAL_INPUT_UPLOAD_TYPE_AUTO_TAB_CHIP);
+        if (captured_observer) {
+          captured_observer->OnContextUploadStatusChanged(
+              file_token, lens::MimeType::kUnknown,
+              contextual_search::ContextUploadStatus::kUploadSuccessful,
+              std::nullopt);
+        }
+      });
+
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(/*task_id=*/std::nullopt, std::move(session_handle),
+                       /*input_state_model=*/nullptr);
+
+  testing::NiceMock<MockContextualTasksService> mock_tasks_service;
+  EXPECT_CALL(mock_tasks_service,
+              GetContextForTask(testing::_, testing::_, testing::_, testing::_))
+      .Times(0);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->SetContextualTasksServiceForTesting(&mock_tasks_service);
+  user_data->RecordTabIdMapping(mock_active_tab.GetHandle().raw_value(),
+                                active_session_id.id());
+  user_data->RecordTabIdMapping(mock_chip_tab.GetHandle().raw_value(),
+                                chip_session_id.id());
+  user_data->OnHandshakeComplete();
+  user_data->SetSearchMessageDispatcherForTesting(base::DoNothing());
+
+  mock_handle->AddPendingDelayedTab(chip_session_id.id(), chip_url, "Chip Tab");
+
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  user_data->HandleOnSubmitQueryRequest("zero state submit");
+
+  EXPECT_EQ(active_tab_controller.get_page_context_calls(), 0);
+  EXPECT_EQ(chip_tab_controller.get_page_context_calls(), 1);
+  EXPECT_THAT(uploaded_tab_urls, testing::ElementsAre(chip_url));
+
+  user_data->SetSearchMessageDispatcherForTesting(base::NullCallback());
+  user_data->SetContextualTasksServiceForTesting(nullptr);
+  ON_CALL(*mock_handle, GetController())
+      .WillByDefault(testing::Return(nullptr));
+  webui::SetBrowserWindowInterface(web_contents_, nullptr);
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataTest,
+    CachedVisualSelection_InvalidatedOnTabCloseOrUrlChangeAndClearedOnRemoveLensCrop) {
+  std::vector<contextual_search::FileInfo> uploaded_files;
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+  ON_CALL(*mock_handle, search_session_id())
+      .WillByDefault(testing::Return("visual_selection_session"));
+  ON_CALL(*mock_handle, GetUploadedContextFileInfos())
+      .WillByDefault(testing::ReturnPointee(&uploaded_files));
+
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(session_handle), nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+
+  const SessionID tab_session_id = SessionID::FromSerializedValue(99);
+  const GURL initial_url("https://example.com/page1");
+  const base::UnguessableToken token1 = base::UnguessableToken::Create();
+
+  contextual_search::FileInfo file_info1;
+  file_info1.file_token = token1;
+  file_info1.tab_session_id = tab_session_id;
+  file_info1.tab_url = initial_url;
+  file_info1.tab_title = "Page 1";
+  file_info1.is_implicit_upload = true;
+  lens::LensOverlayRequestId req_id1;
+  req_id1.set_uuid(101);
+  file_info1.request_id = req_id1;
+  file_info1.upload_status =
+      contextual_search::ContextUploadStatus::kUploadSuccessful;
+  file_info1.input_data = std::make_unique<lens::ContextualInputData>();
+  file_info1.input_data->upload_type =
+      lens::LensOverlayContextualInputUploadType::
+          CONTEXTUAL_INPUT_UPLOAD_TYPE_CONTEXTUAL_SEARCHBOX_INITIAL_QUERY;
+  uploaded_files.push_back(std::move(file_info1));
+
+  user_data->OnLensThumbnailCreated("data:image/png;base64,crop");
+  uploaded_files.clear();
+  EXPECT_EQ(token1, user_data->GetLensOverlayToken());
+
+  user_data->OnBrowserTabClosedOrNavigated(tab_session_id, initial_url,
+                                           std::string("Page 1"));
+  EXPECT_EQ(token1, user_data->GetLensOverlayToken());
+
+  user_data->OnBrowserTabClosedOrNavigated(
+      tab_session_id, GURL("https://example.com/page2"), std::string("Page 2"));
+  EXPECT_EQ(std::nullopt, user_data->GetLensOverlayToken());
+
+  const base::UnguessableToken token2 = base::UnguessableToken::Create();
+  contextual_search::FileInfo file_info2;
+  file_info2.file_token = token2;
+  file_info2.tab_session_id = tab_session_id;
+  file_info2.tab_url = initial_url;
+  file_info2.is_implicit_upload = true;
+  lens::LensOverlayRequestId req_id2;
+  req_id2.set_uuid(102);
+  file_info2.request_id = req_id2;
+  file_info2.upload_status =
+      contextual_search::ContextUploadStatus::kUploadSuccessful;
+  file_info2.input_data = std::make_unique<lens::ContextualInputData>();
+  file_info2.input_data->upload_type =
+      lens::LensOverlayContextualInputUploadType::
+          CONTEXTUAL_INPUT_UPLOAD_TYPE_CONTEXTUAL_SEARCHBOX_INITIAL_QUERY;
+  uploaded_files.push_back(std::move(file_info2));
+
+  user_data->OnLensThumbnailCreated("data:image/png;base64,crop");
+  uploaded_files.clear();
+  EXPECT_EQ(token2, user_data->GetLensOverlayToken());
+
+  user_data->OnBrowserTabClosedOrNavigated(tab_session_id, std::nullopt,
+                                           std::nullopt);
+  EXPECT_EQ(std::nullopt, user_data->GetLensOverlayToken());
+
+  uploaded_files.clear();
+  contextual_search::FileInfo file_info3;
+  const base::UnguessableToken token3 = base::UnguessableToken::Create();
+  file_info3.file_token = token3;
+  file_info3.is_implicit_upload = true;
+  lens::LensOverlayRequestId req_id3;
+  req_id3.set_uuid(103);
+  file_info3.request_id = req_id3;
+  file_info3.upload_status =
+      contextual_search::ContextUploadStatus::kUploadSuccessful;
+  file_info3.input_data = std::make_unique<lens::ContextualInputData>();
+  file_info3.input_data->upload_type =
+      lens::LensOverlayContextualInputUploadType::
+          CONTEXTUAL_INPUT_UPLOAD_TYPE_CONTEXTUAL_SEARCHBOX_INITIAL_QUERY;
+  uploaded_files.push_back(std::move(file_info3));
+
+  user_data->OnLensThumbnailCreated("data:image/png;base64,crop");
+  EXPECT_EQ(token3, user_data->GetLensOverlayToken());
+  user_data->RemoveLensCrop();
+  EXPECT_EQ(std::nullopt, user_data->GetLensOverlayToken());
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataTest,
+    UpdateTabPickerVisibility_ExcludesPageContextIneligibleTabsExceptAttached) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(kContextualTasksRearchitecture);
+
+  ui::UnownedUserDataHost unowned_user_data_host;
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(testing::ReturnRef(unowned_user_data_host));
+  testing::NiceMock<MockTabListInterface> mock_tab_list;
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      unowned_user_data_host, mock_tab_list);
+
+  webui::SetBrowserWindowInterface(web_contents_, &mock_browser_window);
+
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(session_handle),
+                       /*input_state_model=*/nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+
+  std::vector<bool> tab_picker_states;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&](const lens::ClientToSearchMessage& message) {
+        if (message.has_inject_chrome_input() &&
+            message.inject_chrome_input().input_type() ==
+                lens::ClientToSearchMessage::InjectChromeInput::TAB_PICKER) {
+          tab_picker_states.push_back(
+              message.inject_chrome_input().is_active());
+        }
+      }));
+
+  content::WebContents* other_tab_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(other_tab_contents,
+                                                   base::NullCallback());
+  const SessionID other_session_id =
+      sessions::SessionTabHelper::IdForTab(other_tab_contents);
+  const GURL kIneligibleUrl("https://restricted.example.com/doc");
+  content::WebContentsTester::For(other_tab_contents)
+      ->NavigateAndCommit(kIneligibleUrl);
+
+  tabs::MockTabInterface mock_other_tab;
+  ON_CALL(mock_other_tab, GetContents())
+      .WillByDefault(testing::Return(other_tab_contents));
+  ON_CALL(mock_other_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
+  ON_CALL(mock_other_tab, GetURL())
+      .WillByDefault(testing::Return(kIneligibleUrl));
+  EXPECT_FALSE(
+      IsRecentTabSelectable(mock_other_tab, GURL("https://example.com/page"),
+                            /*always_include_tab_ids=*/{},
+                            /*exclude_page_context_ineligible_tabs=*/true));
+  FakePageContextEligibilityHelper eligibility_helper(
+      mock_other_tab,
+      optimization_guide::PageContextEligibilityStatus::kNotEligible);
+
+  std::vector<tabs::TabInterface*> all_tabs = {&mock_other_tab};
+  ON_CALL(mock_tab_list, GetAllTabs())
+      .WillByDefault(testing::ReturnPointee(&all_tabs));
+
+  // 1. Handshake with only a `kNotEligible` tab open does not inject
+  // `TAB_PICKER`.
+  user_data->OnHandshakeComplete();
+  EXPECT_TRUE(tab_picker_states.empty());
+
+  // 2. A `kUnknown` tab (for example during a reload) keeps its last known
+  // result, so `TAB_PICKER` doesn't flash. Only `kEligible` injects
+  // `TAB_PICKER` (`true`), and `kNotEligible` hides it (`false`).
+  eligibility_helper.set_status(
+      optimization_guide::PageContextEligibilityStatus::kUnknown);
+  user_data->UpdateTabPickerVisibility();
+  EXPECT_TRUE(tab_picker_states.empty());
+
+  eligibility_helper.set_status(
+      optimization_guide::PageContextEligibilityStatus::kEligible);
+  user_data->UpdateTabPickerVisibility();
+  EXPECT_THAT(tab_picker_states, testing::ElementsAre(true));
+
+  eligibility_helper.set_status(
+      optimization_guide::PageContextEligibilityStatus::kUnknown);
+  user_data->UpdateTabPickerVisibility();
+  EXPECT_THAT(tab_picker_states, testing::ElementsAre(true));
+
+  eligibility_helper.set_status(
+      optimization_guide::PageContextEligibilityStatus::kNotEligible);
+  user_data->UpdateTabPickerVisibility();
+  EXPECT_THAT(tab_picker_states, testing::ElementsAre(true, false));
+
+  // 3. When the `kNotEligible` tab is already attached to the session,
+  // `TAB_PICKER` stays visible (`true`) so the user can unselect it, and
+  // unselecting it via `DeleteTabContext()` immediately hides `TAB_PICKER`
+  // (`false`).
+  const int32_t tab_handle_id = mock_other_tab.GetHandle().raw_value();
+  user_data->RecordTabIdMapping(tab_handle_id, other_session_id.id());
+  mock_handle->AddPendingDelayedTab(other_session_id.id(), kIneligibleUrl,
+                                    "Restricted Doc");
+  EXPECT_THAT(tab_picker_states, testing::ElementsAre(true, false, true));
+
+  user_data->DeleteTabContext(tab_handle_id);
+  EXPECT_THAT(tab_picker_states,
+              testing::ElementsAre(true, false, true, false));
+
+  user_data->SetSearchMessageDispatcherForTesting(base::NullCallback());
+  webui::SetBrowserWindowInterface(web_contents_, nullptr);
+}
 #endif
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       HasUnsubmittedQuery_ManualTabAndLensCrop) {
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(session_handle),
+                       /*input_state_model=*/nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+  user_data->SetSearchMessageDispatcherForTesting(base::DoNothing());
+
+  EXPECT_FALSE(user_data->HasUnsubmittedQuery());
+
+  // Attaching a manual tab sets `HasUnsubmittedQuery()` to true.
+  base::UnguessableToken token = base::UnguessableToken::Create();
+  mock_handle->GetUploadedContextTokensForTesting().push_back(token);
+  mock_handle->AttachTabPendingUpload(token, 10, GURL("https://example.com/1"),
+                                      "Tab 1");
+  EXPECT_TRUE(user_data->HasUnsubmittedQuery());
+
+  // Removing the tab resets `HasUnsubmittedQuery()` to false.
+  user_data->DeleteContext(token);
+  EXPECT_FALSE(user_data->HasUnsubmittedQuery());
+
+  // Mounting a Lens region crop sets `HasUnsubmittedQuery()` to true.
+  user_data->OnLensThumbnailCreated("raw-jpeg-bytes");
+  EXPECT_TRUE(user_data->HasUnsubmittedQuery());
+
+  // Removing the Lens crop resets `HasUnsubmittedQuery()` to false.
+  user_data->RemoveLensCrop();
+  EXPECT_FALSE(user_data->HasUnsubmittedQuery());
+}
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       HasUnsubmittedQuery_OnInputPlateStateChanged) {
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+
+  EXPECT_FALSE(user_data->HasUnsubmittedQuery());
+
+  using OnInputPlateStateChanged =
+      lens::SearchToClientMessage::OnInputPlateStateChanged;
+  auto send_input_plate_state =
+      [&](OnInputPlateStateChanged::CompositionState composition_state) {
+        lens::SearchToClientMessage message;
+        message.mutable_on_input_plate_state_changed()->set_composition_state(
+            composition_state);
+        std::vector<uint8_t> bytes(message.ByteSizeLong());
+        message.SerializeToArray(bytes.data(), bytes.size());
+        return user_data->OnSearchMessageReceived(bytes);
+      };
+
+  EXPECT_TRUE(send_input_plate_state(OnInputPlateStateChanged::COMPOSING));
+  EXPECT_TRUE(user_data->HasUnsubmittedQuery());
+
+  EXPECT_TRUE(send_input_plate_state(OnInputPlateStateChanged::EMPTY));
+  EXPECT_FALSE(user_data->HasUnsubmittedQuery());
+
+  EXPECT_TRUE(send_input_plate_state(OnInputPlateStateChanged::COMPOSING));
+  EXPECT_TRUE(user_data->HasUnsubmittedQuery());
+
+  EXPECT_TRUE(send_input_plate_state(OnInputPlateStateChanged::DISABLED));
+  EXPECT_FALSE(user_data->HasUnsubmittedQuery());
+
+  // `ClearFiles()` only drops files and tabs, so text typed in the AIM input
+  // plate still counts as unsubmitted input.
+  EXPECT_TRUE(send_input_plate_state(OnInputPlateStateChanged::COMPOSING));
+  user_data->ClearFiles();
+  EXPECT_TRUE(user_data->HasUnsubmittedQuery());
+
+  // `ClearInputPlateState()` also resets the AIM input plate unsubmitted state.
+  user_data->ClearInputPlateState();
+  EXPECT_FALSE(user_data->HasUnsubmittedQuery());
+}
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       UpdateContextState_AutoAttachedTabSetsHasExplicitContextFalse) {
+  ui::UnownedUserDataHost unowned_user_data_host;
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(testing::ReturnRef(unowned_user_data_host));
+  testing::NiceMock<MockTabListInterface> mock_tab_list;
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      unowned_user_data_host, mock_tab_list);
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller(
+      &mock_browser_window);
+  ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(mock_panel_controller, GetActiveWebContents())
+      .WillByDefault(testing::Return(web_contents_.get()));
+  ON_CALL(mock_panel_controller, GetPanelWebContentsList())
+      .WillByDefault(testing::Return(
+          std::vector<content::WebContents*>{web_contents_.get()}));
+  webui::SetBrowserWindowInterface(web_contents_, &mock_browser_window);
+
+  content::WebContents* active_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(active_contents,
+                                                   base::NullCallback());
+  const GURL active_url("https://example.com/auto-tab");
+  content::WebContentsTester::For(active_contents)
+      ->NavigateAndCommit(active_url);
+  content::WebContentsTester::For(active_contents)->SetTitle(u"Auto Tab");
+
+  tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetContents())
+      .WillByDefault(testing::Return(active_contents));
+  ON_CALL(mock_active_tab, GetBrowserWindowInterface())
+      .WillByDefault(testing::Return(&mock_browser_window));
+  std::vector<tabs::TabInterface*> all_tabs = {&mock_active_tab};
+  ON_CALL(mock_tab_list, GetActiveTab())
+      .WillByDefault(testing::Return(&mock_active_tab));
+  ON_CALL(mock_tab_list, GetAllTabs())
+      .WillByDefault(testing::ReturnPointee(&all_tabs));
+
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(session_handle),
+                       /*input_state_model=*/nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+
+  std::vector<lens::ClientToSearchMessage::OnContextStateChanged>
+      context_state_messages;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&context_state_messages](const lens::ClientToSearchMessage& message) {
+        if (message.has_on_context_state_changed()) {
+          context_state_messages.push_back(message.on_context_state_changed());
+        }
+      }));
+
+  // 1. Auto-attaching the active tab on handshake emits a single
+  // `OnContextStateChanged` message with `CONTEXT_STATE_READY`,
+  // `INPUT_TYPE_BROWSER_TAB`, and `has_explicit_context = false` (with no
+  // transient `has_explicit_context = true` during `AddPendingDelayedTab`).
+  user_data->OnHandshakeComplete();
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
+  EXPECT_THAT(context_state_messages.back().input_types(),
+              testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_TRUE(context_state_messages.back().has_has_explicit_context());
+  EXPECT_FALSE(context_state_messages.back().has_explicit_context());
+  EXPECT_FALSE(user_data->HasUnsubmittedQuery());
+
+  // 2. Mounting a Lens region crop alongside the auto-attached tab sets
+  // `has_explicit_context = true`, and removing the Lens crop transitions back
+  // to `has_explicit_context = false` while preserving `CONTEXT_STATE_READY`
+  // and `INPUT_TYPE_BROWSER_TAB`.
+  context_state_messages.clear();
+  user_data->OnLensThumbnailCreated("data:image/png;base64,crop");
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
+  EXPECT_THAT(context_state_messages.back().input_types(),
+              testing::ElementsAre(omnibox::INPUT_TYPE_LENS_IMAGE,
+                                   omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_TRUE(context_state_messages.back().has_explicit_context());
+  EXPECT_TRUE(user_data->HasUnsubmittedQuery());
+
+  context_state_messages.clear();
+  user_data->RemoveLensCrop();
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
+  EXPECT_THAT(context_state_messages.back().input_types(),
+              testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_TRUE(context_state_messages.back().has_has_explicit_context());
+  EXPECT_FALSE(context_state_messages.back().has_explicit_context());
+  EXPECT_FALSE(user_data->HasUnsubmittedQuery());
+
+  // 3. Attaching a manual tab sets `has_explicit_context = true`; if that
+  // manual upload fails, only the auto-attached tab remains valid, so
+  // `has_explicit_context` resets to `false`.
+  context_state_messages.clear();
+  const base::UnguessableToken manual_token = base::UnguessableToken::Create();
+  user_data->OnTabContextUploadStarted(manual_token);
+  mock_handle->GetUploadedContextTokensForTesting().push_back(manual_token);
+  mock_handle->AttachTabPendingUpload(manual_token, /*tab_id=*/99,
+                                      GURL("https://example.com/manual"),
+                                      "Manual");
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(context_state_messages.back().context_state(),
+            lens::ClientToSearchMessage::OnContextStateChanged::
+                CONTEXT_STATE_UPLOADING);
+  EXPECT_THAT(context_state_messages.back().input_types(),
+              testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB,
+                                   omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_TRUE(context_state_messages.back().has_explicit_context());
+
+  context_state_messages.clear();
+  user_data->OnContextUploadStatusChanged(
+      manual_token, lens::MimeType::kAnnotatedPageContent,
+      contextual_search::ContextUploadStatus::kValidationFailed, std::nullopt);
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
+  EXPECT_THAT(context_state_messages.back().input_types(),
+              testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_FALSE(context_state_messages.back().has_explicit_context());
+
+  // 4. Removing the remaining auto-attached tab transitions to
+  // `CONTEXT_STATE_NONE` with empty `input_types` and
+  // `has_explicit_context = false`.
+  mock_handle->RemoveUploadedContextToken(manual_token);
+  context_state_messages.clear();
+  user_data->RemoveImplicitTabContext();
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_NONE);
+  EXPECT_THAT(context_state_messages.back().input_types(), testing::IsEmpty());
+  EXPECT_TRUE(context_state_messages.back().has_has_explicit_context());
+  EXPECT_FALSE(context_state_messages.back().has_explicit_context());
+
+  user_data->SetSearchMessageDispatcherForTesting(base::NullCallback());
+  webui::SetBrowserWindowInterface(web_contents_, nullptr);
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataTest,
+    UpdateContextState_ManualTabPromotionAndTabPickerSetsHasExplicitContextTrue) {
+  ui::UnownedUserDataHost unowned_user_data_host;
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(testing::ReturnRef(unowned_user_data_host));
+  testing::NiceMock<MockTabListInterface> mock_tab_list;
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      unowned_user_data_host, mock_tab_list);
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller(
+      &mock_browser_window);
+  ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(mock_panel_controller, GetActiveWebContents())
+      .WillByDefault(testing::Return(web_contents_.get()));
+  ON_CALL(mock_panel_controller, GetPanelWebContentsList())
+      .WillByDefault(testing::Return(
+          std::vector<content::WebContents*>{web_contents_.get()}));
+  webui::SetBrowserWindowInterface(web_contents_, &mock_browser_window);
+
+  content::WebContents* active_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(active_contents,
+                                                   base::NullCallback());
+  const GURL active_url("https://example.com/active");
+  content::WebContentsTester::For(active_contents)
+      ->NavigateAndCommit(active_url);
+  content::WebContentsTester::For(active_contents)->SetTitle(u"Active Tab");
+  const SessionID active_session_id =
+      sessions::SessionTabHelper::IdForTab(active_contents);
+
+  tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetContents())
+      .WillByDefault(testing::Return(active_contents));
+  ON_CALL(mock_active_tab, GetBrowserWindowInterface())
+      .WillByDefault(testing::Return(&mock_browser_window));
+  std::vector<tabs::TabInterface*> all_tabs = {&mock_active_tab};
+  ON_CALL(mock_tab_list, GetActiveTab())
+      .WillByDefault(testing::Return(&mock_active_tab));
+  ON_CALL(mock_tab_list, GetAllTabs())
+      .WillByDefault(testing::ReturnPointee(&all_tabs));
+
+  auto session_handle = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  auto* mock_handle = session_handle.get();
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(session_handle),
+                       /*input_state_model=*/nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+
+  std::vector<lens::ClientToSearchMessage::OnContextStateChanged>
+      context_state_messages;
+  user_data->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+      [&context_state_messages](const lens::ClientToSearchMessage& message) {
+        if (message.has_on_context_state_changed()) {
+          context_state_messages.push_back(message.on_context_state_changed());
+        }
+      }));
+
+  // 1. Start with the active tab auto-attached (`has_explicit_context =
+  // false`).
+  user_data->OnHandshakeComplete();
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
+  EXPECT_THAT(context_state_messages.back().input_types(),
+              testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_FALSE(context_state_messages.back().has_explicit_context());
+
+  // 2. Promoting the auto-attached tab via `OnManualTabContextAdded` flips
+  // `has_explicit_context` to `true` immediately.
+  context_state_messages.clear();
+  user_data->OnManualTabContextAdded(active_url, active_session_id);
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
+  EXPECT_THAT(context_state_messages.back().input_types(),
+              testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_TRUE(context_state_messages.back().has_explicit_context());
+  EXPECT_TRUE(user_data->HasUnsubmittedQuery());
+
+  // 3. Clearing files returns to `CONTEXT_STATE_NONE` with
+  // `has_explicit_context = false`.
+  context_state_messages.clear();
+  user_data->ClearFiles();
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_NONE);
+  EXPECT_THAT(context_state_messages.back().input_types(), testing::IsEmpty());
+  EXPECT_FALSE(context_state_messages.back().has_explicit_context());
+
+  // 4. Re-attach the auto-suggested tab (`has_explicit_context = false`), then
+  // run the tab-picker replacement flow (`OnManualTabContextAdded`, delete the
+  // delayed token, attach the uploading manual token, and complete the upload).
+  context_state_messages.clear();
+  user_data->UpdateImplicitTabContext();
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_FALSE(context_state_messages.back().has_explicit_context());
+  ASSERT_EQ(user_data->GetSelectedTabs().size(), 1u);
+  const base::UnguessableToken delayed_token =
+      user_data->GetSelectedTabs()[0].context_token;
+
+  user_data->OnManualTabContextAdded(active_url, active_session_id);
+  user_data->OnTabContextRemoved(delayed_token);
+  mock_handle->DeleteTabContext(delayed_token);
+
+  context_state_messages.clear();
+  const base::UnguessableToken manual_token = base::UnguessableToken::Create();
+  user_data->OnTabContextUploadStarted(manual_token);
+  mock_handle->GetUploadedContextTokensForTesting().push_back(manual_token);
+  mock_handle->AttachTabPendingUpload(manual_token, active_session_id.id(),
+                                      active_url, "Active Tab");
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(context_state_messages.back().context_state(),
+            lens::ClientToSearchMessage::OnContextStateChanged::
+                CONTEXT_STATE_UPLOADING);
+  EXPECT_THAT(context_state_messages.back().input_types(),
+              testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_TRUE(context_state_messages.back().has_explicit_context());
+
+  context_state_messages.clear();
+  user_data->OnContextUploadStatusChanged(
+      manual_token, lens::MimeType::kAnnotatedPageContent,
+      contextual_search::ContextUploadStatus::kUploadSuccessful, std::nullopt);
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_READY);
+  EXPECT_THAT(context_state_messages.back().input_types(),
+              testing::ElementsAre(omnibox::INPUT_TYPE_BROWSER_TAB));
+  EXPECT_TRUE(context_state_messages.back().has_explicit_context());
+
+  // Removing the manual tab resets to `CONTEXT_STATE_NONE` with
+  // `has_explicit_context = false`.
+  context_state_messages.clear();
+  user_data->DeleteContext(manual_token);
+  ASSERT_EQ(context_state_messages.size(), 1u);
+  EXPECT_EQ(
+      context_state_messages.back().context_state(),
+      lens::ClientToSearchMessage::OnContextStateChanged::CONTEXT_STATE_NONE);
+  EXPECT_THAT(context_state_messages.back().input_types(), testing::IsEmpty());
+  EXPECT_FALSE(context_state_messages.back().has_explicit_context());
+
+  user_data->SetSearchMessageDispatcherForTesting(base::NullCallback());
+  webui::SetBrowserWindowInterface(web_contents_, nullptr);
+}
+#endif
+
+class ContextualTasksWebContentsUserDataMockTimeTest
+    : public ContextualTasksWebContentsUserDataTest {
+ protected:
+  ContextualTasksWebContentsUserDataMockTimeTest()
+      : ContextualTasksWebContentsUserDataTest(
+            base::test::TaskEnvironment::TimeSource::MOCK_TIME) {}
+
+  void TearDown() override {
+    user_data_ = nullptr;
+    session_handle_ptr_ = nullptr;
+    uploaded_files_.clear();
+    submit_responses_.clear();
+    ContextualTasksWebContentsUserDataTest::TearDown();
+  }
+
+  void InitVoiceSubmitSession() {
+    auto mock_handle = std::make_unique<testing::NiceMock<
+        contextual_search::MockContextualSearchSessionHandle>>();
+    session_handle_ptr_ = mock_handle.get();
+    ON_CALL(*session_handle_ptr_, search_session_id())
+        .WillByDefault(testing::Return("mock_session_id"));
+    ON_CALL(*session_handle_ptr_, GetUploadedContextFileInfos())
+        .WillByDefault(testing::ReturnPointee(&uploaded_files_));
+
+    ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+        ->SetTaskSession(std::nullopt, std::move(mock_handle), nullptr);
+
+    user_data_ = ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+        web_contents_);
+    ASSERT_NE(user_data_, nullptr);
+    user_data_->OnHandshakeComplete();
+    user_data_->SetSearchMessageDispatcherForTesting(base::BindLambdaForTesting(
+        [this](const lens::ClientToSearchMessage& message) {
+          if (message.has_on_submit_query_response()) {
+            submit_responses_.push_back(message);
+          }
+        }));
+  }
+
+  void AttachUploadedTab(int32_t tab_id,
+                         uint64_t context_id,
+                         bool clear_existing = true) {
+    if (clear_existing) {
+      uploaded_files_.clear();
+    }
+    const base::UnguessableToken token = base::UnguessableToken::Create();
+    session_handle_ptr_->GetUploadedContextTokensForTesting().push_back(token);
+    session_handle_ptr_->AttachTabPendingUpload(
+        token, tab_id,
+        GURL("https://example.com/" + base::NumberToString(tab_id)),
+        "Tab " + base::NumberToString(tab_id));
+
+    contextual_search::FileInfo file;
+    file.file_token = token;
+    lens::LensOverlayRequestId req;
+    req.set_uuid(context_id);
+    req.set_context_id(static_cast<int64_t>(context_id));
+    file.request_id = req;
+    file.upload_status =
+        contextual_search::ContextUploadStatus::kUploadSuccessful;
+    uploaded_files_.push_back(std::move(file));
+  }
+
+  lens::ClientToSearchMessage::OnSubmitQueryResponse SubmitQuery(
+      std::string_view query_text) {
+    submit_responses_.clear();
+    user_data_->HandleOnSubmitQueryRequest(query_text);
+    EXPECT_EQ(submit_responses_.size(), 1u);
+    return submit_responses_.empty()
+               ? lens::ClientToSearchMessage::OnSubmitQueryResponse()
+               : submit_responses_[0].on_submit_query_response();
+  }
+
+  std::unique_ptr<content::MediaStreamUI> StartAudioCapture(
+      content::WebContents* contents) {
+    scoped_refptr<MediaStreamCaptureIndicator> indicator =
+        MediaCaptureDevicesDispatcher::GetInstance()
+            ->GetMediaStreamCaptureIndicator();
+    blink::mojom::StreamDevices devices;
+    devices.audio_device = blink::MediaStreamDevice(
+        blink::mojom::MediaStreamType::DEVICE_AUDIO_CAPTURE, "mic_id", "Mic");
+    std::unique_ptr<content::MediaStreamUI> stream =
+        indicator->RegisterMediaStream(contents, devices);
+    stream->OnStarted(base::DoNothing(),
+                      content::MediaStreamUI::SourceCallback(), std::string(),
+                      {}, content::MediaStreamUI::StateChangeCallback());
+    return stream;
+  }
+
+  raw_ptr<
+      testing::NiceMock<contextual_search::MockContextualSearchSessionHandle>>
+      session_handle_ptr_ = nullptr;
+  raw_ptr<ContextualTasksWebContentsUserData> user_data_ = nullptr;
+  std::vector<contextual_search::FileInfo> uploaded_files_;
+  std::vector<lens::ClientToSearchMessage> submit_responses_;
+};
+
+TEST_F(
+    ContextualTasksWebContentsUserDataMockTimeTest,
+    HandleOnSubmitQueryRequest_VoiceCaptureExceedingInteractionWindow_AttachesTabAndRegionContexts) {
+  InitVoiceSubmitSession();
+  AttachUploadedTab(/*tab_id=*/1, /*context_id=*/101);
+
+#if !BUILDFLAG(IS_ANDROID)
+  // Also attach a Lens region search crop.
+  const base::UnguessableToken region_token = base::UnguessableToken::Create();
+  contextual_search::FileInfo region_file;
+  region_file.file_token = region_token;
+  region_file.is_implicit_upload = true;
+  lens::LensOverlayRequestId region_req;
+  region_req.set_uuid(202);
+  region_req.set_context_id(202);
+  region_file.request_id = region_req;
+  region_file.upload_status =
+      contextual_search::ContextUploadStatus::kUploadSuccessful;
+  region_file.input_data = std::make_unique<lens::ContextualInputData>();
+  region_file.input_data->upload_type =
+      lens::LensOverlayContextualInputUploadType::
+          CONTEXTUAL_INPUT_UPLOAD_TYPE_CONTEXTUAL_SEARCHBOX_INITIAL_QUERY;
+
+  lens::LensOverlayVisualSearchInteractionData interaction_data;
+  interaction_data.set_interaction_type(
+      lens::LensOverlayInteractionRequestMetadata::REGION_SEARCH);
+  ON_CALL(*session_handle_ptr_,
+          GetVisualSearchInteractionData(
+              region_token, std::optional<std::string>("explain this region")))
+      .WillByDefault(testing::Return(interaction_data));
+  uploaded_files_.push_back(std::move(region_file));
+  user_data_->OnLensThumbnailCreated("data:image/png;base64,crop");
+#endif
+
+  // 1. User clicks the microphone button and starts speaking.
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  std::unique_ptr<content::MediaStreamUI> mic_stream =
+      StartAudioCapture(web_contents_);
+
+  // 2. Utterance + 3s post-speech silence delay exceeds the 5s DOM interaction
+  // window, and `recognition.abort()` stops audio capture right before submit.
+  task_environment_.FastForwardBy(base::Seconds(8));
+  ASSERT_FALSE(web_contents_->HasRecentInteraction());
+  mic_stream.reset();
+  task_environment_.FastForwardBy(base::Milliseconds(100));
+
+  const lens::ClientToSearchMessage::OnSubmitQueryResponse response =
+      SubmitQuery("explain this region");
+  ASSERT_EQ(response.added_contexts_size(), BUILDFLAG(IS_ANDROID) ? 1 : 2);
+#if !BUILDFLAG(IS_ANDROID)
+  EXPECT_EQ(response.added_contexts(0).request_id().uuid(), 202u);
+  EXPECT_TRUE(response.added_contexts(0).has_visual_search_interaction_data());
+#endif
+  EXPECT_EQ(response.added_contexts(BUILDFLAG(IS_ANDROID) ? 0 : 1)
+                .request_id()
+                .context_id(),
+            101);
+
+  // 3. Replaying `OnSubmitQueryRequest` without a new interaction or audio
+  // capture posts an empty response.
+  AttachUploadedTab(/*tab_id=*/2, /*context_id=*/303);
+  EXPECT_EQ(SubmitQuery("replay").added_contexts_size(), 0);
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataMockTimeTest,
+    HandleOnSubmitQueryRequest_DualVoiceStreams_ClosingTrailingStreamDoesNotAllowReplay) {
+  InitVoiceSubmitSession();
+  AttachUploadedTab(/*tab_id=*/1, /*context_id=*/101);
+
+  // Start both speech recognition and waveform monitoring streams on mic click.
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  std::unique_ptr<content::MediaStreamUI> speech_stream =
+      StartAudioCapture(web_contents_);
+  std::unique_ptr<content::MediaStreamUI> waveform_stream =
+      StartAudioCapture(web_contents_);
+
+  task_environment_.FastForwardBy(base::Seconds(8));
+  ASSERT_FALSE(web_contents_->HasRecentInteraction());
+
+  // Speech recognition aborts while the waveform stream is still tearing down.
+  speech_stream.reset();
+  const lens::ClientToSearchMessage::OnSubmitQueryResponse response =
+      SubmitQuery("voice query");
+  ASSERT_EQ(response.added_contexts_size(), 1);
+  EXPECT_EQ(response.added_contexts(0).request_id().context_id(), 101);
+
+  // When the trailing waveform stream closes afterward, it must not open a
+  // second 5s submission window.
+  AttachUploadedTab(/*tab_id=*/2, /*context_id=*/202);
+  waveform_stream.reset();
+  EXPECT_EQ(SubmitQuery("replay").added_contexts_size(), 0);
+  EXPECT_EQ(session_handle_ptr_->GetUploadedContextTokens().size(), 1u);
+}
+
+TEST_F(ContextualTasksWebContentsUserDataMockTimeTest,
+       HandleOnSubmitQueryRequest_UnactivatedAudioCapture_PostsEmptyResponse) {
+  InitVoiceSubmitSession();
+  AttachUploadedTab(/*tab_id=*/1, /*context_id=*/101);
+
+  // Starting audio capture without a recent user interaction does not authorize
+  // context attachment while active or after stopping.
+  ASSERT_FALSE(web_contents_->HasRecentInteraction());
+  std::unique_ptr<content::MediaStreamUI> unactivated_stream =
+      StartAudioCapture(web_contents_);
+  EXPECT_EQ(SubmitQuery("unactivated active").added_contexts_size(), 0);
+
+  unactivated_stream.reset();
+  EXPECT_EQ(SubmitQuery("unactivated ended").added_contexts_size(), 0);
+  EXPECT_EQ(session_handle_ptr_->GetUploadedContextTokens().size(), 1u);
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataMockTimeTest,
+    HandleOnSubmitQueryRequest_ExpiredAudioCaptureGraceWindow_PostsEmptyResponse) {
+  InitVoiceSubmitSession();
+  AttachUploadedTab(/*tab_id=*/1, /*context_id=*/101);
+
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  std::unique_ptr<content::MediaStreamUI> mic_stream =
+      StartAudioCapture(web_contents_);
+  task_environment_.FastForwardBy(base::Seconds(6));
+  mic_stream.reset();
+
+  // Waiting more than 5s after audio capture stops expires the grace window.
+  task_environment_.FastForwardBy(base::Seconds(6));
+  EXPECT_EQ(SubmitQuery("expired voice query").added_contexts_size(), 0);
+  EXPECT_EQ(session_handle_ptr_->GetUploadedContextTokens().size(), 1u);
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataMockTimeTest,
+    HandleOnSubmitQueryRequest_FastVoiceSubmitWithinInteractionWindow_PreventsReplay) {
+  InitVoiceSubmitSession();
+  AttachUploadedTab(/*tab_id=*/1, /*context_id=*/101);
+
+  // Voice submission completing within 5s of the click must consume both the
+  // DOM interaction timestamp and the audio capture token.
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  std::unique_ptr<content::MediaStreamUI> mic_stream =
+      StartAudioCapture(web_contents_);
+  task_environment_.FastForwardBy(base::Seconds(2));
+  mic_stream.reset();
+  ASSERT_TRUE(web_contents_->HasRecentInteraction());
+
+  ASSERT_EQ(SubmitQuery("fast voice query").added_contexts_size(), 1);
+
+  AttachUploadedTab(/*tab_id=*/2, /*context_id=*/202);
+  EXPECT_EQ(SubmitQuery("replay").added_contexts_size(), 0);
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataMockTimeTest,
+    HandleOnSubmitQueryRequest_NavigationAndInputPlateResetClearAudioCaptureState) {
+  content::WebContentsTester::For(web_contents_)
+      ->NavigateAndCommit(GURL("https://www.google.com/search?udm=50"));
+  InitVoiceSubmitSession();
+  AttachUploadedTab(/*tab_id=*/1, /*context_id=*/101);
+
+  // 1. `ClearInputPlateState()` (e.g. task switch) resets recently ended audio
+  // capture state on the same page.
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  std::unique_ptr<content::MediaStreamUI> mic_stream =
+      StartAudioCapture(web_contents_);
+  task_environment_.FastForwardBy(base::Seconds(6));
+  ASSERT_FALSE(web_contents_->HasRecentInteraction());
+  mic_stream.reset();
+
+  user_data_->ClearInputPlateState();
+  user_data_->OnHandshakeComplete();
+  AttachUploadedTab(/*tab_id=*/2, /*context_id=*/202);
+  EXPECT_EQ(SubmitQuery("after ClearInputPlateState").added_contexts_size(), 0);
+
+  // 2. Cross-document navigation and primary main-frame `RenderFrameHost`
+  // swaps (including BFCache deactivation) reset audio capture authorization.
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  mic_stream = StartAudioCapture(web_contents_);
+  task_environment_.FastForwardBy(base::Seconds(6));
+  ASSERT_FALSE(web_contents_->HasRecentInteraction());
+
+  content::WebContentsTester::For(web_contents_)
+      ->NavigateAndCommit(GURL("https://www.google.com/search?udm=50&q=next"));
+  user_data_->OnHandshakeComplete();
+  mic_stream.reset();
+
+  AttachUploadedTab(/*tab_id=*/3, /*context_id=*/303);
+  EXPECT_EQ(SubmitQuery("post-nav query").added_contexts_size(), 0);
+
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  mic_stream = StartAudioCapture(web_contents_);
+  task_environment_.FastForwardBy(base::Seconds(6));
+  mic_stream.reset();
+  std::unique_ptr<content::WebContents> other_contents(
+      content::WebContentsTester::CreateTestWebContents(profile_.get(),
+                                                        nullptr));
+  user_data_->RenderFrameHostChanged(web_contents_->GetPrimaryMainFrame(),
+                                     other_contents->GetPrimaryMainFrame());
+  AttachUploadedTab(/*tab_id=*/4, /*context_id=*/404);
+  EXPECT_EQ(SubmitQuery("after rfh swap").added_contexts_size(), 0);
+}
+
+TEST_F(
+    ContextualTasksWebContentsUserDataMockTimeTest,
+    HandleOnSubmitQueryRequest_SlowMicPermissionPrompt_AttachesWhenGrantedAndRejectsWhenDenied) {
+  ChromePermissionsClient::GetInstance();
+  std::optional<display::test::TestScreen> test_screen;
+  if (!display::Screen::HasScreen()) {
+    test_screen.emplace(/*create_display=*/true, /*register_screen=*/true);
+  }
+  content::WebContentsTester::For(web_contents_)
+      ->NavigateAndCommit(
+          GURL(permissions::MockPermissionRequest::kDefaultOrigin));
+
+  permissions::PermissionRequestManager::CreateForWebContents(web_contents_);
+  auto* permission_request_manager =
+      permissions::PermissionRequestManager::FromWebContents(web_contents_);
+  ASSERT_NE(permission_request_manager, nullptr);
+  auto prompt_factory =
+      std::make_unique<permissions::MockPermissionPromptFactory>(
+          permission_request_manager);
+  permission_request_manager->DocumentOnLoadCompletedInPrimaryMainFrame();
+  task_environment_.FastForwardBy(base::Milliseconds(1));
+
+  InitVoiceSubmitSession();
+  AttachUploadedTab(/*tab_id=*/1, /*context_id=*/101);
+
+  // 1. User clicks the microphone icon and waits >5s on Chrome's native
+  // permission bubble before clicking Allow; the prompt grant refreshes the
+  // window so the subsequent voice stream attaches context.
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  permission_request_manager->AddRequest(
+      web_contents_->GetPrimaryMainFrame(),
+      std::make_unique<permissions::MockPermissionRequest>(
+          permissions::RequestType::kMicStream,
+          permissions::PermissionRequestGestureType::GESTURE));
+  task_environment_.FastForwardBy(base::Milliseconds(1));
+  ASSERT_TRUE(permission_request_manager->IsRequestInProgress());
+
+  task_environment_.FastForwardBy(base::Seconds(120));
+  ASSERT_FALSE(web_contents_->HasRecentInteraction());
+
+  permission_request_manager->Accept(/*prompt_options=*/std::monostate());
+  task_environment_.FastForwardBy(base::Milliseconds(50));
+
+  std::unique_ptr<content::MediaStreamUI> mic_stream =
+      StartAudioCapture(web_contents_);
+  task_environment_.FastForwardBy(base::Seconds(6));
+  mic_stream.reset();
+
+  const lens::ClientToSearchMessage::OnSubmitQueryResponse response =
+      SubmitQuery("query after slow prompt grant");
+  ASSERT_EQ(response.added_contexts_size(), 1);
+  EXPECT_EQ(response.added_contexts(0).request_id().context_id(), 101);
+
+  // 2. Denying a microphone permission prompt does not record a grant, so an
+  // unactivated stream started afterward cannot attach context.
+  AttachUploadedTab(/*tab_id=*/2, /*context_id=*/202);
+  content::WebContentsTester::For(web_contents_)
+      ->TestDidReceiveMouseDownEvent();
+  permission_request_manager->AddRequest(
+      web_contents_->GetPrimaryMainFrame(),
+      std::make_unique<permissions::MockPermissionRequest>(
+          permissions::RequestType::kMicStream,
+          permissions::PermissionRequestGestureType::GESTURE));
+  task_environment_.FastForwardBy(base::Seconds(10));
+  ASSERT_FALSE(web_contents_->HasRecentInteraction());
+
+  permission_request_manager->Deny(/*prompt_options=*/std::monostate());
+  task_environment_.FastForwardBy(base::Milliseconds(1));
+
+  std::unique_ptr<content::MediaStreamUI> unactivated_stream =
+      StartAudioCapture(web_contents_);
+  EXPECT_EQ(SubmitQuery("query after denied prompt").added_contexts_size(), 0);
+  unactivated_stream.reset();
+  prompt_factory.reset();
+}
 
 }  // namespace contextual_tasks

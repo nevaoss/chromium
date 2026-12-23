@@ -16,7 +16,7 @@ import './help_bubble_icons.html.js';
 
 import type {CrButtonElement} from '//resources/cr_elements/cr_button/cr_button.js';
 import type {CrIconButtonElement} from '//resources/cr_elements/cr_icon_button/cr_icon_button.js';
-import {assert, assertNotReached} from '//resources/js/assert.js';
+import {assert, assertNotReachedCase} from '//resources/js/assert.js';
 import {isWindows} from '//resources/js/platform.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
@@ -129,8 +129,6 @@ export class HelpBubbleElement extends CrLitElement {
   fixed: boolean = false;
   focusAnchor: boolean = false;
 
-  private buttonListObserver_: MutationObserver|null = null;
-
   /**
    * HTMLElement corresponding to |this.nativeId|.
    */
@@ -141,13 +139,6 @@ export class HelpBubbleElement extends CrLitElement {
    * The elements are placeholders only.
    */
   protected accessor progressData_: boolean[] = [];
-
-  /**
-   * Watches the offsetParent for resize events, allowing the bubble to be
-   * repositioned in response. Useful for when the content around a help bubble
-   * target can be filtered/expanded/repositioned.
-   */
-  private resizeObserver_: ResizeObserver|null = null;
 
   override willUpdate(changedProperties: PropertyValues<this>) {
     super.willUpdate(changedProperties);
@@ -395,7 +386,8 @@ export class HelpBubbleElement extends CrLitElement {
         classList = 'right-edge ';
         break;
       default:
-        assertNotReached('Unknown help bubble position: ' + this.position);
+        assertNotReachedCase(
+            this.position, 'Unknown help bubble position: ' + this.position);
     }
     // `*-position` classes move arrow along the HelpBubble edge
     switch (this.position) {
@@ -424,7 +416,8 @@ export class HelpBubbleElement extends CrLitElement {
         classList += 'bottom-position';
         break;
       default:
-        assertNotReached('Unknown help bubble position: ' + this.position);
+        assertNotReachedCase(
+            this.position, 'Unknown help bubble position: ' + this.position);
     }
     return classList;
   }
@@ -478,7 +471,7 @@ export class HelpBubbleElement extends CrLitElement {
         offsetX -= (helpBubbleRect.width + ANCHOR_OFFSET + this.padding.left);
         break;
       default:
-        assertNotReached();
+        assertNotReachedCase(this.position);
     }
 
     // Move HelpBubble along the anchorElement edge according to arrow position
@@ -532,7 +525,7 @@ export class HelpBubbleElement extends CrLitElement {
         }
         break;
       default:
-        assertNotReached();
+        assertNotReachedCase(this.position);
     }
 
     this.style.top = offsetY.toString() + 'px';

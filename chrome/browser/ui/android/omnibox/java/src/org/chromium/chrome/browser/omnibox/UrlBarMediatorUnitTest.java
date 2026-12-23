@@ -47,7 +47,9 @@ import org.chromium.components.browser_ui.settings.SettingsNavigation;
 import org.chromium.components.browser_ui.styles.SemanticColorUtils;
 import org.chromium.components.omnibox.AutocompleteInput;
 import org.chromium.components.omnibox.AutocompleteInput.DisplayState;
+import org.chromium.components.omnibox.AutocompleteRequestType;
 import org.chromium.components.omnibox.OmniboxFeatureList;
+import org.chromium.components.omnibox.OmniboxFeatures;
 import org.chromium.components.omnibox.OmniboxFocusReason;
 import org.chromium.components.omnibox.OmniboxUrlEmphasizer.UrlEmphasisColorSpan;
 import org.chromium.components.omnibox.OmniboxUrlEmphasizer.UrlEmphasisSecurityErrorSpan;
@@ -959,6 +961,57 @@ public class UrlBarMediatorUnitTest {
     }
 
     @Test
+    public void testUseNaturalTextIme_drivenByRequestTypeWhenFlagEnabled() {
+        OmniboxFeatures.setUrlBarAimNaturalTextImeForTesting(true);
+        assertFalse(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+
+        var session = new FuseboxSessionState();
+        var input = session.getAutocompleteInput();
+        doReturn(UrlBarData.EMPTY).when(mDelegate).getUrlBarDataForCurrentInput();
+
+        mMediator.beginInput(session);
+        assertFalse(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+
+        input.setRequestType(AutocompleteRequestType.AI_MODE);
+        assertTrue(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+
+        input.setRequestType(AutocompleteRequestType.SEARCH);
+        assertFalse(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+
+        input.setRequestType(AutocompleteRequestType.IMAGE_GENERATION);
+        assertTrue(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+
+        input.setRequestType(AutocompleteRequestType.SEARCH_PREFETCH);
+        assertFalse(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+
+        input.setRequestType(AutocompleteRequestType.DEEP_SEARCH);
+        assertTrue(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+
+        mMediator.endInput();
+        // Ending input detaches the observer without forcing an IME mode switch while UrlBar may
+        // still be focused; subsequent changes on the old session are ignored, and the next
+        // beginInput() updates the mode.
+        input.setRequestType(AutocompleteRequestType.SEARCH);
+        assertTrue(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+
+        var nextSession = new FuseboxSessionState();
+        mMediator.beginInput(nextSession);
+        assertFalse(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+    }
+
+    @Test
+    public void testUseNaturalTextIme_disabledWhenFlagDisabled() {
+        OmniboxFeatures.setUrlBarAimNaturalTextImeForTesting(false);
+        var session = new FuseboxSessionState();
+        var input = session.getAutocompleteInput();
+        doReturn(UrlBarData.EMPTY).when(mDelegate).getUrlBarDataForCurrentInput();
+
+        mMediator.beginInput(session);
+        input.setRequestType(AutocompleteRequestType.AI_MODE);
+        assertFalse(mModel.get(UrlBarProperties.USE_NATURAL_TEXT_IME));
+    }
+
+    @Test
     public void pushTextToModel_draftingNoFocus_scrollToBeginning() {
         var session = new FuseboxSessionState();
         var input = session.getAutocompleteInput();
@@ -973,6 +1026,89 @@ public class UrlBarMediatorUnitTest {
         mMediator.pushTextToModel(/* originChanged= */ false);
         assertEquals(
                 ScrollType.SCROLL_TO_BEGINNING, mModel.get(UrlBarProperties.TEXT_STATE).scrollType);
+    }
+
+    @Test
+    public void textForAutofillServices_draftingNoFocus_reportsSessionPageUrl() {
+        var session = new FuseboxSessionState();
+        var input = session.getAutocompleteInput();
+        input.setPageUrl(JUnitTestGURLs.URL_1);
+        doReturn(UrlBarData.forNonUrlText("query")).when(mDelegate).getUrlBarDataForCurrentInput();
+        mMediator.beginInput(session);
+        assertTextForAutofillServices("query");
+
+        input.setDisplayState(DisplayState.DRAFTING_NO_FOCUS);
+        mMediator.pushTextToModel(/* originChanged= */ false);
+
+        assertTextForAutofillServices(JUnitTestGURLs.URL_1.getSpec());
+    }
+
+    @Test
+    public void textForAutofillServices_draftingNoFocus_republishedForUnchangedText() {
+        var session = new FuseboxSessionState();
+        var input = session.getAutocompleteInput();
+        input.setPageUrl(JUnitTestGURLs.URL_1);
+        UrlBarData data = UrlBarData.forNonUrlText("query");
+        doReturn(data).when(mDelegate).getUrlBarDataForCurrentInput();
+        mMediator.beginInput(session);
+
+        // Same text, scroll type and selection as already shown.
+        input.setDisplayState(DisplayState.DRAFTING_NO_FOCUS);
+        mMediator.setUrlBarData(data, ScrollType.SCROLL_TO_BEGINNING, input.getSelection());
+
+        assertTextForAutofillServices(JUnitTestGURLs.URL_1.getSpec());
+    }
+
+    @Test
+    public void textForAutofillServices_republishedForUnchangedTextOfOtherUrl() {
+        mMediator.setUrlBarData(
+                UrlBarData.forUrlAndText(JUnitTestGURLs.URL_1, "text"),
+                ScrollType.SCROLL_TO_BEGINNING,
+                TextSelection.SELECT_ALL);
+        assertTextForAutofillServices(JUnitTestGURLs.URL_1.getSpec());
+
+        // Same text, scroll type and selection as already shown.
+        mMediator.setUrlBarData(
+                UrlBarData.forUrlAndText(JUnitTestGURLs.URL_2, "text"),
+                ScrollType.SCROLL_TO_BEGINNING,
+                TextSelection.SELECT_ALL);
+        assertTextForAutofillServices(JUnitTestGURLs.URL_2.getSpec());
+    }
+
+    @Test
+    public void textForAutofillServices_republishedForUnchangedTextWhenEditingResumes() {
+        var session = new FuseboxSessionState();
+        var input = session.getAutocompleteInput();
+        input.setPageUrl(JUnitTestGURLs.URL_1);
+        UrlBarData data = UrlBarData.forNonUrlText("query");
+        doReturn(data).when(mDelegate).getUrlBarDataForCurrentInput();
+        mMediator.beginInput(session);
+        input.setDisplayState(DisplayState.DRAFTING_NO_FOCUS);
+        mMediator.setUrlBarData(data, ScrollType.SCROLL_TO_BEGINNING, input.getSelection());
+        assertTextForAutofillServices(JUnitTestGURLs.URL_1.getSpec());
+
+        // Same text, scroll type and selection as already shown.
+        input.setDisplayState(DisplayState.DRAFTING);
+        mMediator.setUrlBarData(data, ScrollType.SCROLL_TO_BEGINNING, input.getSelection());
+
+        assertTextForAutofillServices("query");
+    }
+
+    @Test
+    public void textForAutofillServices_draftingNoFocus_emptyWithoutSessionPageUrl() {
+        var session = new FuseboxSessionState();
+        doReturn(UrlBarData.forNonUrlText("query")).when(mDelegate).getUrlBarDataForCurrentInput();
+        session.getAutocompleteInput().setDisplayState(DisplayState.DRAFTING_NO_FOCUS);
+
+        mMediator.beginInput(session);
+
+        assertTextForAutofillServices("");
+    }
+
+    private void assertTextForAutofillServices(String expected) {
+        assertEquals(
+                expected,
+                mModel.get(UrlBarProperties.TEXT_STATE).textForAutofillServices.toString());
     }
 
     private static SpannableStringBuilder spannable(String text) {

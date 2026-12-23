@@ -89,7 +89,7 @@ class BadgeMediatorTest : public testing::TestWithParam<TestParam> {
       : badge_consumer_([[FakeBadgeConsumer alloc] init]),
         profile_(TestProfileIOS::Builder().Build()),
         browser_(std::make_unique<TestBrowser>(profile())) {
-    feature_list_.InitAndDisableFeature(kProactiveSuggestionsFramework);
+    feature_list_.InitWithFeatures({kGeminiKillSwitch}, {kPageActionMenu});
     overlay_presenter_ = OverlayPresenter::FromBrowser(
         browser(), OverlayModality::kInfobarBanner);
     overlay_presenter_->SetPresentationContext(&overlay_presentation_context_);
@@ -369,35 +369,6 @@ TEST_P(BadgeMediatorTest, PermissionsBadgeButtonTappedShowsPageInfo) {
   [badge_mediator_ permissionsBadgeButtonTapped:button];
 
   EXPECT_OCMOCK_VERIFY(mock_page_info_handler);
-}
-
-// Tests that BadgeTypeForInfobarType and IsBadgeSupportedForInfobarType return
-// kBadgeTypeNone / false for sunset autofill/password infobars.
-TEST_P(BadgeMediatorTest, SunsetAutofillInfobarsHaveNoBadges) {
-  EXPECT_EQ(BadgeTypeForInfobarType(InfobarType::kInfobarTypePasswordSave),
-            kBadgeTypeNone);
-  EXPECT_EQ(BadgeTypeForInfobarType(InfobarType::kInfobarTypePasswordUpdate),
-            kBadgeTypeNone);
-  EXPECT_EQ(BadgeTypeForInfobarType(InfobarType::kInfobarTypeSaveCard),
-            kBadgeTypeNone);
-  EXPECT_EQ(BadgeTypeForInfobarType(
-                InfobarType::kInfobarTypeSaveAutofillAddressProfile),
-            kBadgeTypeNone);
-
-  EXPECT_FALSE(
-      IsBadgeSupportedForInfobarType(InfobarType::kInfobarTypePasswordSave));
-  EXPECT_FALSE(
-      IsBadgeSupportedForInfobarType(InfobarType::kInfobarTypePasswordUpdate));
-  EXPECT_FALSE(
-      IsBadgeSupportedForInfobarType(InfobarType::kInfobarTypeSaveCard));
-  EXPECT_FALSE(IsBadgeSupportedForInfobarType(
-      InfobarType::kInfobarTypeSaveAutofillAddressProfile));
-
-  // Supported badges are unaffected.
-  EXPECT_EQ(BadgeTypeForInfobarType(InfobarType::kInfobarTypeTranslate),
-            kBadgeTypeTranslate);
-  EXPECT_TRUE(
-      IsBadgeSupportedForInfobarType(InfobarType::kInfobarTypeTranslate));
 }
 
 INSTANTIATE_TEST_SUITE_P(/* No InstantiationName */,

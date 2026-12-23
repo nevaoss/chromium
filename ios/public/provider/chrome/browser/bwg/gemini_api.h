@@ -199,6 +199,15 @@ enum class GeminiFeatureMode {
   kNanoBanana,
 };
 
+// Enum representing the type of discovery banner shown in the Gemini UI.
+// This needs to stay in sync with `GCRGeminiDiscoveryBannerType` internally.
+enum class GeminiDiscoveryBannerType {
+  // Unknown or unsupported discovery banner type.
+  kUnknown,
+  // Personalization notice.
+  kPersonalization,
+};
+
 // Configures Gemini with the given startup configuration.
 void ConfigureWithStartupConfiguration(
     GeminiStartupConfiguration* startup_configuration);
@@ -295,6 +304,10 @@ bool IsLiveStopButtonHidden();
 // Sets and gets the number of caption lines in Gemini Live mode.
 void SetLiveCaptionsNumberOfLines(int number_of_lines);
 int GetLiveCaptionsNumberOfLines();
+
+// Returns the Gemini Live voice captions view to embed in Chrome's view
+// hierarchy, or `nil` if Live mode is unavailable.
+UIView* GetLiveVoiceCaptionsView();
 
 // Sets whether the suggestion chips should be shown on the floaty.
 void SetShouldShowSuggestionChips(bool should_show);

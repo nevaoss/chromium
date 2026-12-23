@@ -880,7 +880,10 @@ cc_test("cc_unittests") {
     "metrics/scroll_timing_emitter_unittest.cc",
     "metrics/video_playback_roughness_reporter_unittest.cc",
     "mojo_embedder/async_layer_tree_frame_sink_unittest.cc",
+    "mojom/browser_controls_animation_params_mojom_traits_unittest.cc",
+    "mojom/browser_controls_snap_hint_mojom_traits_unittest.cc",
     "paint/clear_for_opaque_raster_unittest.cc",
+    "paint/deferred_value_generators_unittest.cc",
     "paint/deferred_values_unittest.cc",
     "paint/discardable_image_map_unittest.cc",
     "paint/display_item_list_unittest.cc",
@@ -974,6 +977,7 @@ cc_test("cc_unittests") {
     "trees/swap_promise_manager_unittest.cc",
     "trees/throttle_decider_unittest.cc",
     "trees/tree_synchronizer_unittest.cc",
+    "trees/unbounded_frame_sink_handler_unittest.cc",
     "view_transition/view_transition_request_unittest.cc",
 
     # Animation test files.
@@ -1027,6 +1031,7 @@ cc_test("cc_unittests") {
     "//media",
     "//mojo/core/embedder",
     "//mojo/public/cpp/bindings",
+    "//mojo/public/cpp/test_support:test_utils",
     "//skia",
     "//skia:buildflags",
     "//skia:skcms",
@@ -1152,7 +1157,10 @@ cc_test("cc_perftests") {
 
 if (is_android) {
   java_cpp_enum("cc_android_java_enums_srcjar") {
-    sources = [ "//cc/input/browser_controls_state.h" ]
+    sources = [
+      "//cc/input/browser_controls_snap_hint.h",
+      "//cc/input/browser_controls_state.h",
+    ]
   }
 
   generate_jni("cc_jni_headers") {

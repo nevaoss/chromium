@@ -133,6 +133,7 @@ source_set("impl") {
     "//components/strings:components_strings",
     "//components/strings:components_strings_grit",
     "//components/vector_icons",
+    "//third_party/blink/public/common:headers",
     "//ui/accessibility",
   ]
   if (!is_android) {
@@ -186,6 +187,7 @@ source_set("impl") {
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/browser/ui/views/location_bar",
       "//chrome/browser/ui/views/search_engines",
+      "//chrome/browser/ui/waap:window_creation",
       "//chrome/browser/ui/webui:webui_util",
       "//chrome/browser/ui/webui/cr_components/composebox",
       "//chrome/browser/ui/webui/omnibox_everywhere",
@@ -322,6 +324,7 @@ if (!is_android) {
       "//skia:skia_core_public_headers",
       "//testing/gmock",
       "//testing/gtest",
+      "//third_party/blink/public/common:headers",
       "//third_party/metrics_proto",
       "//third_party/omnibox_proto",
       "//ui/accessibility",
@@ -418,6 +421,7 @@ if (!is_android) {
         "//chrome/browser/ui/location_bar",
         "//chrome/browser/ui/search",
         "//chrome/browser/ui/views/frame:browser_view_header",
+        "//chrome/browser/ui/views/page_action:interactive_test_support",
         "//chrome/browser/ui/views/page_action:page_action_test_support",
         "//chrome/test:test_support",
         "//chrome/test/base:browser_test_waiters",

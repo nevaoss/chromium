@@ -16,6 +16,7 @@
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/memory/raw_ptr_exclusion.h"
+#include "base/memory/weak_ptr.h"
 #include "base/path_service.h"
 #include "base/run_loop.h"
 #include "base/strings/strcat.h"
@@ -28,10 +29,10 @@
 #include "base/test/protobuf_matchers.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
-#include "base/test/with_feature_override.h"
 #include "base/threading/thread_restrictions.h"
 #include "base/values.h"
 #include "build/build_config.h"
+#include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/companion/text_finder/text_highlighter.h"
 #include "chrome/browser/companion/text_finder/text_highlighter_manager.h"
@@ -49,10 +50,12 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/renderer_context_menu/render_view_context_menu_browsertest_util.h"
 #include "chrome/browser/renderer_context_menu/render_view_context_menu_test_util.h"
+#include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
 #include "chrome/browser/sync/sync_service_factory.h"
 #include "chrome/browser/themes/theme_service.h"
 #include "chrome/browser/themes/theme_service_factory.h"
+#include "chrome/browser/ui/actions/chrome_action_id.h"
 #include "chrome/browser/ui/browser_actions.h"
 #include "chrome/browser/ui/browser_command_controller.h"
 #include "chrome/browser/ui/browser_commands.h"
@@ -106,6 +109,7 @@
 #include "chrome/common/pref_names.h"
 #include "chrome/grit/branded_strings.h"
 #include "chrome/test/base/in_process_browser_test.h"
+#include "chrome/test/base/search_test_utils.h"
 #include "chrome/test/base/ui_test_utils.h"
 #include "chrome/test/permissions/permission_request_manager_test_api.h"
 #include "components/base32/base32.h"
@@ -134,6 +138,10 @@
 #include "components/policy/core/browser/browser_policy_connector.h"
 #include "components/policy/core/common/mock_configuration_policy_provider.h"
 #include "components/prefs/pref_service.h"
+#include "components/search/search.h"
+#include "components/search_engines/template_url.h"
+#include "components/search_engines/template_url_data.h"
+#include "components/search_engines/template_url_service.h"
 #include "components/sessions/content/session_tab_helper.h"
 #include "components/sessions/core/session_id.h"
 #include "components/tabs/public/tab_interface.h"
@@ -161,12 +169,12 @@
 #include "net/base/url_search_params.h"
 #include "net/base/url_util.h"
 #include "net/test/embedded_test_server/http_response.h"
-#include "pdf/pdf_features.h"
 #include "services/metrics/public/cpp/ukm_builders.h"
 #include "third_party/blink/public/mojom/context_menu/context_menu.mojom.h"
 #include "third_party/lens_server_proto/lens_overlay_selection_type.pb.h"
 #include "third_party/lens_server_proto/lens_overlay_server.pb.h"
 #include "third_party/lens_server_proto/lens_overlay_service_deps.pb.h"
+#include "ui/actions/actions.h"
 #include "ui/base/clipboard/clipboard.h"
 #include "ui/base/clipboard/clipboard_format_type.h"
 #include "ui/base/clipboard/test/clipboard_test_util.h"
@@ -311,11 +319,8 @@ constexpr base::Time kTestTime = base::Time::FromSecondsSinceUnixEpoch(1000);
 std::string EncodeRequestId(const lens::LensOverlayRequestId& request_id) {
   std::string serialized_request_id;
   CHECK(request_id.SerializeToString(&serialized_request_id));
-  std::string encoded_request_id;
-  base::Base64UrlEncode(serialized_request_id,
-                        base::Base64UrlEncodePolicy::OMIT_PADDING,
-                        &encoded_request_id);
-  return encoded_request_id;
+  return base::Base64UrlEncode(serialized_request_id,
+                               base::Base64UrlEncodePolicy::OMIT_PADDING);
 }
 
 void ClickBubbleDialogButton(
@@ -635,7 +640,7 @@ class LensSearchControllerFake : public lens::TestLensSearchController {
             full_image_callback,
             base::BindRepeating(
                 &LensSearchControllerFake::RecordUrlResponseCallback,
-                base::Unretained(this)),
+                weak_ptr_factory_.GetWeakPtr()),
             interaction_callback, thumbnail_created_callback,
             upload_progress_callback, variations_client, identity_manager,
             profile, invocation_source, use_dark_mode, gen204_controller);
@@ -677,6 +682,7 @@ class LensSearchControllerFake : public lens::TestLensSearchController {
   lens::LensOverlayUrlResponseCallback url_callback_;
   bool full_image_request_should_return_error_ = false;
   int close_side_panel_call_count_ = 0;
+  base::WeakPtrFactory<LensSearchControllerFake> weak_ptr_factory_{this};
 };
 
 namespace {
@@ -5958,12 +5964,9 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserFullscreenDisabled,
   }));
 }
 
-class LensOverlayControllerBrowserPDFTest
-    : public base::test::WithFeatureOverride,
-      public PDFExtensionTestBase {
+class LensOverlayControllerBrowserPDFTest : public PDFExtensionTestBase {
  public:
-  LensOverlayControllerBrowserPDFTest()
-      : base::test::WithFeatureOverride(chrome_pdf::features::kPdfOopif) {
+  LensOverlayControllerBrowserPDFTest() {
     lens_search_controller_override_ = UseFakeLensSearchController();
   }
 
@@ -5976,8 +5979,6 @@ class LensOverlayControllerBrowserPDFTest
     prefs->SetBoolean(lens::prefs::kLensSharingPageScreenshotEnabled, true);
     prefs->SetBoolean(lens::prefs::kLensSharingPageContentEnabled, true);
   }
-
-  bool UseOopif() const override { return GetParam(); }
 
   std::vector<base::test::FeatureRefAndParams> GetEnabledFeatures()
       const override {
@@ -6071,7 +6072,7 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserTest,
                   ->GetAs<lens::LensSidePanelUntrustedUI>());
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFTest,
                        ContextMenuOpensOverlay) {
   // Open the PDF document and wait for it to finish loading.
   const GURL url = embedded_test_server()->GetURL(kPdfDocument);
@@ -6102,7 +6103,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFTest,
 }
 
 // TODO(crbug.com/440876016): Re-enable this test
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFTest,
                        DISABLED_PdfBytesExcludedInRequest) {
   base::HistogramTester histogram_tester;
   ukm::TestAutoSetUkmRecorder test_ukm_recorder;
@@ -6146,7 +6147,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFTest,
   EXPECT_EQ(0u, entries.size());
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFTest,
                        OnScrollToMessage_PDFNotOnMainTab) {
   // State should start in off.
   auto* controller = GetLensOverlayController();
@@ -6193,7 +6194,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFTest,
 // This test is wrapped in this BUILDFLAG block because the fallback region
 // search functionality will not be enabled if the flag is unset.
 #if BUILDFLAG(ENABLE_LENS_DESKTOP_GOOGLE_BRANDED_FEATURES)
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFTest,
                        ContextMenuViaKeyboardDoesNotOpenOverlay) {
   // Open the PDF document and wait for it to finish loading.
   const GURL url = embedded_test_server()->GetURL(kPdfDocument);
@@ -6251,7 +6252,7 @@ class LensOverlayControllerBrowserPDFContextualizationTest
   static constexpr uint32_t kFileSizeLimitBytes = 10000;
 };
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        PdfBytesIncludedInRequest) {
   // Open the PDF document and wait for it to finish loading.
   const GURL url = embedded_test_server()->GetURL(kPdfDocument);
@@ -6292,7 +6293,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
                   .last_received_should_show_contextual_searchbox_);
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        PdfBytesNotExtractedForEmbeddedPdfIframe) {
   // Open an HTML page embedding a PDF in an iframe.
   const GURL url = embedded_test_server()->GetURL("/pdf/test-iframe.html");
@@ -6328,7 +6329,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
   }
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        PartialPdfIncludedInRequest) {
   // Open the PDF document and wait for it to finish loading.
   const GURL url = embedded_test_server()->GetURL(kPdfDocument);
@@ -6359,7 +6360,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
           0));
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        PageUrlIncludedInRequest) {
   // Open the PDF document and wait for it to finish loading.
   const GURL url = embedded_test_server()->GetURL(kPdfDocument);
@@ -6385,7 +6386,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
       [&]() { return fake_query_controller->last_sent_page_url() == url; }));
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        CurrentPageIncludedInRequest) {
   // Open the PDF document and wait for it to finish loading.
   const GURL url = embedded_test_server()->GetURL(kPdfDocument);
@@ -6412,7 +6413,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
                    .pdf_page_number());
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        PdfBytesInFollowUpRequest) {
   base::HistogramTester histogram_tester;
 
@@ -6492,7 +6493,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
       /*expected_count=*/1);
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        LargePdfNotIncludedInRequest) {
   base::HistogramTester histogram_tester;
 
@@ -6548,7 +6549,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
       /*expected_bucket_count=*/1);
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        QueryFlowRestartsOnSearchboxFocus) {
   base::HistogramTester histogram_tester;
 
@@ -6639,7 +6640,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
 #else
 #define MAYBE_Histograms Histograms
 #endif
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        MAYBE_Histograms) {
   ukm::TestAutoSetUkmRecorder test_ukm_recorder;
   base::HistogramTester histogram_tester;
@@ -6784,7 +6785,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
       static_cast<int64_t>(lens::MimeType::kPdf));
 }
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        RecordSearchboxFocusedInSessionNavigationHistograms) {
   base::HistogramTester histogram_tester;
 
@@ -6871,7 +6872,7 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
 // TODO(crbug.com/413042395): This test is not testing overlay logic, but
 // instead the side panel logic. Therefore, this test should be moved to a side
 // panel browsertest file.
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFContextualizationTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFContextualizationTest,
                        SidePanel_SameTabCrossOriginLinkClick_PdfWithFragment) {
   const GURL pdf_url = embedded_test_server()->GetURL(kMultiPagePdf);
   LoadPdfGetExtensionHost(pdf_url);
@@ -6962,7 +6963,7 @@ class LensOverlayControllerBrowserPDFUpdatedContentFieldsTest
   static constexpr uint32_t kFileSizeLimitBytes = 10000;
 };
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFUpdatedContentFieldsTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFUpdatedContentFieldsTest,
                        PartialPdfIncludedInRequest) {
   // Open the PDF document and wait for it to finish loading.
   const GURL url = embedded_test_server()->GetURL(kPdfDocument);
@@ -7020,7 +7021,7 @@ class LensOverlayControllerBrowserPDFIncreaseLimitTest
   static constexpr uint32_t kFileSizeLimitBytes = 200000;
 };
 
-IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFIncreaseLimitTest,
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserPDFIncreaseLimitTest,
                        PartialPdfCharacterLimitReached_IncludedInRequest) {
   // Open the PDF document and wait for it to finish loading.
   const GURL url = embedded_test_server()->GetURL(kMultiPagePdf);
@@ -7056,16 +7057,6 @@ IN_PROC_BROWSER_TEST_P(LensOverlayControllerBrowserPDFIncreaseLimitTest,
           0));
 }
 
-// TODO(crbug.com/40268279): Stop testing both modes after OOPIF PDF viewer
-// launches.
-INSTANTIATE_FEATURE_OVERRIDE_TEST_SUITE(LensOverlayControllerBrowserPDFTest);
-INSTANTIATE_FEATURE_OVERRIDE_TEST_SUITE(
-    LensOverlayControllerBrowserPDFContextualizationTest);
-INSTANTIATE_FEATURE_OVERRIDE_TEST_SUITE(
-    LensOverlayControllerBrowserPDFUpdatedContentFieldsTest);
-INSTANTIATE_FEATURE_OVERRIDE_TEST_SUITE(
-    LensOverlayControllerBrowserPDFIncreaseLimitTest);
-
 // Test with --enable-pixel-output-in-tests enabled, required to actually grab
 // screenshots for color extraction.
 class LensOverlayControllerBrowserWithPixelsTest
@@ -7082,8 +7073,7 @@ class LensOverlayControllerBrowserWithPixelsTest
             contextual_tasks::kContextualTasks,
             contextual_tasks::kContextualTasksSidePanel,
             contextual_tasks::kContextualTasksRearchitecture,
-            contextual_tasks::kContextualTasksSidePanelRearchitecture,
-            lens::features::kLensOverlayVisualSelectionUpdates});
+            contextual_tasks::kContextualTasksSidePanelRearchitecture});
   }
 
   bool IsNotEmptyAndNotTransparentBlack(SkBitmap bitmap) {
@@ -9386,10 +9376,16 @@ class LensOverlayControllerSideBySideBrowserTest
   void SetupFeatureList() override {
     feature_list_.InitWithFeaturesAndParameters(
         {{lens::features::kLensOverlay, {{"use-blur", "true"}}}},
-        {contextual_tasks::kContextualTasks,
-         contextual_tasks::kContextualTasksSidePanel,
-         contextual_tasks::kContextualTasksRearchitecture,
-         contextual_tasks::kContextualTasksSidePanelRearchitecture});
+        /*disabled_features=*/{});
+  }
+
+  void SetUpOnMainThread() override {
+    LensOverlayControllerBrowserTest::SetUpOnMainThread();
+    // Clear default per-entry side panel alignment overrides so tests can
+    // exercise both global horizontal alignment and explicit per-entry
+    // overrides.
+    browser()->GetProfile()->GetPrefs()->SetDict(
+        prefs::kSidePanelAlignmentOverrides, base::DictValue());
   }
 
   bool AreAnyRoundedCornersShowing() {
@@ -9482,11 +9478,12 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerSideBySideBrowserTest,
   ASSERT_TRUE(content::WaitForLoadStop(GetOverlayWebContents()));
 
   // Open a side panel.
-  controller->IssueTextSelectionRequestForTesting(/*text_query=*/"Apples",
-                                                  /*selection_start_index=*/0,
-                                                  /*selection_end_index=*/0);
-  ASSERT_TRUE(
-      base::test::RunUntil([&]() { return IsLensResultsSidePanelShowing(); }));
+  controller->IssueLensRegionRequestForTesting(kTestRegion->Clone(),
+                                               /*is_click=*/false);
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return static_cast<LensOverlayControllerFake*>(controller)
+        ->IsResultsSidePanelShowing();
+  }));
 
   // Expect the side panel rounded corner to exist.
   ASSERT_TRUE(controller->GetOverlayViewForTesting()->layer());
@@ -9513,8 +9510,8 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerSideBySideBrowserTest,
   WaitForPaint();
 
   // State should start in off.
-  auto* controller_1 = GetLensOverlayController();
-  auto* side_panel_coordinator_1 = GetLensOverlaySidePanelCoordinator();
+  auto* controller_1 =
+      static_cast<LensOverlayControllerFake*>(GetLensOverlayController());
   ASSERT_EQ(controller_1->state(), State::kOff);
 
   // Showing UI should change the state to screenshot and eventually to overlay.
@@ -9525,11 +9522,10 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerSideBySideBrowserTest,
   ASSERT_TRUE(content::WaitForLoadStop(GetOverlayWebContents()));
 
   // Open a side panel.
-  controller_1->IssueTextSelectionRequestForTesting(/*text_query=*/"Apples",
-                                                    /*selection_start_index=*/0,
-                                                    /*selection_end_index=*/0);
+  controller_1->IssueLensRegionRequestForTesting(kTestRegion->Clone(),
+                                                 /*is_click=*/false);
   ASSERT_TRUE(base::test::RunUntil(
-      [&]() { return side_panel_coordinator_1->IsEntryShowing(); }));
+      [&]() { return controller_1->IsResultsSidePanelShowing(); }));
 
   // Expect overlay view's corners to be rounded.
   EXPECT_TRUE(controller_1->GetOverlayViewForTesting()->layer() &&
@@ -9546,7 +9542,6 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerSideBySideBrowserTest,
 
   // State should start in off.
   auto* controller_0 = GetLensOverlayController();
-  auto* side_panel_coordinator_0 = GetLensOverlaySidePanelCoordinator();
   ASSERT_EQ(controller_0->state(), State::kOff);
 
   // Showing UI should change the state to screenshot and eventually to overlay.
@@ -9569,7 +9564,7 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerSideBySideBrowserTest,
 
   // Wait for backgrounded state to be restored.
   ASSERT_TRUE(base::test::RunUntil(
-      [&]() { return side_panel_coordinator_0->IsEntryShowing(); }));
+      [&]() { return controller_1->IsResultsSidePanelShowing(); }));
 
   // Expect overlay view's corners to be rounded.
   EXPECT_TRUE(controller_1->GetOverlayViewForTesting()->layer() &&
@@ -9599,11 +9594,12 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerSideBySideBrowserTest,
   ASSERT_TRUE(content::WaitForLoadStop(GetOverlayWebContents()));
 
   // Open a side panel.
-  controller->IssueTextSelectionRequestForTesting(/*text_query=*/"Apples",
-                                                  /*selection_start_index=*/0,
-                                                  /*selection_end_index=*/0);
-  ASSERT_TRUE(
-      base::test::RunUntil([&]() { return IsLensResultsSidePanelShowing(); }));
+  controller->IssueLensRegionRequestForTesting(kTestRegion->Clone(),
+                                               /*is_click=*/false);
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return static_cast<LensOverlayControllerFake*>(controller)
+        ->IsResultsSidePanelShowing();
+  }));
 
   // Expect overlay view's top right corner to be rounded.
   gfx::RoundedCornersF rounded_corners = controller->GetOverlayViewForTesting()
@@ -10600,11 +10596,7 @@ class LensOverlayControllerCoBrowsePreselectionTest
          {lens::features::kLensOverlay,
           {{"results-search-url", kResultsSearchBaseUrl}}},
          {lens::features::kLensOverlayContextualSearchbox, {}}},
-        /*disabled_features=*/{
-            contextual_tasks::kContextualTasks,
-            contextual_tasks::kContextualTasksSidePanel,
-            contextual_tasks::kContextualTasksRearchitecture,
-            contextual_tasks::kContextualTasksSidePanelRearchitecture});
+        /*disabled_features=*/{});
   }
 };
 
@@ -10615,18 +10607,17 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerCoBrowsePreselectionTest,
   auto* controller = GetLensOverlayController();
   ASSERT_EQ(controller->state(), State::kOff);
 
-  // Show UI via kOmniboxPageAction invocation source.
+  auto* fake_controller = static_cast<LensOverlayControllerFake*>(controller);
+  ASSERT_TRUE(fake_controller);
+  fake_controller->set_mock_results_side_panel_showing(true);
+
+  // Show UI via `kOmniboxPageAction` invocation source while the results side
+  // panel is already showing.
   OpenLensOverlay(LensOverlayInvocationSource::kOmniboxPageAction);
   ASSERT_EQ(controller->state(), State::kScreenshot);
   ASSERT_TRUE(base::test::RunUntil(
       [&]() { return controller->state() == State::kOverlay; }));
-
-  auto* fake_controller = static_cast<LensOverlayControllerFake*>(controller);
-  ASSERT_TRUE(fake_controller);
-
-  // Open the results side panel to simulate the panel being visible.
-  fake_controller->OpenSidePanelForTesting();
-  ASSERT_TRUE(IsLensResultsSidePanelShowing());
+  ASSERT_TRUE(fake_controller->IsResultsSidePanelShowing());
 
   // Preselection toast should remain visible even though the results side panel
   // is showing.
@@ -10651,11 +10642,7 @@ class LensOverlayControllerNonBlockingPrivacyNoticeBrowserTest
         /*enabled_features=*/
         {lens::features::kLensOverlayNonBlockingPrivacyNotice,
          lens::features::kLensOverlayContextualSearchbox},
-        /*disabled_features=*/{
-            contextual_tasks::kContextualTasks,
-            contextual_tasks::kContextualTasksSidePanel,
-            contextual_tasks::kContextualTasksRearchitecture,
-            contextual_tasks::kContextualTasksSidePanelRearchitecture});
+        /*disabled_features=*/{});
   }
 
   void SetUpOnMainThread() override {
@@ -10860,11 +10847,7 @@ class LensOverlayControllerPrivacyNoticeFeatureDisabledBrowserTest
         /*enabled_features=*/
         {lens::features::kLensOverlayContextualSearchbox},
         /*disabled_features=*/{
-            lens::features::kLensOverlayNonBlockingPrivacyNotice,
-            contextual_tasks::kContextualTasks,
-            contextual_tasks::kContextualTasksSidePanel,
-            contextual_tasks::kContextualTasksRearchitecture,
-            contextual_tasks::kContextualTasksSidePanelRearchitecture});
+            lens::features::kLensOverlayNonBlockingPrivacyNotice});
   }
 };
 
@@ -11192,4 +11175,95 @@ IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserTest, MediaStayPaused) {
   EXPECT_TRUE(content::EvalJs(tab_contents,
                               "document.getElementById('test_media').paused")
                   .ExtractBool());
+}
+
+IN_PROC_BROWSER_TEST_F(LensOverlayControllerBrowserTest,
+                       CustomGoogleDseKeepsToolbarEntryPointVisible) {
+  WaitForPaint();
+
+  TemplateURLService* const template_url_service =
+      TemplateURLServiceFactory::GetForProfile(browser()->GetProfile());
+  search_test_utils::WaitForTemplateURLServiceToLoad(template_url_service);
+
+  actions::ActionItem* const toolbar_entry_point =
+      actions::ActionManager::Get().FindAction(
+          kActionSidePanelShowLensOverlayResults,
+          BrowserActions::From(browser())->root_action_item());
+  ASSERT_NE(toolbar_entry_point, nullptr);
+  EXPECT_TRUE(toolbar_entry_point->GetEnabled());
+  EXPECT_TRUE(toolbar_entry_point->GetVisible());
+
+  // 1. Custom HTTP Google search URL (e.g. OpenSearch auto-discovered or
+  // user-added entry) fails strict `search::DefaultSearchProviderIsGoogle()`
+  // for suggest security, but should still keep Lens entry points enabled.
+  TemplateURLData http_google_data;
+  http_google_data.SetShortName(u"Custom Google HTTP");
+  http_google_data.SetKeyword(u"ghttp");
+  http_google_data.SetURL("http://www.google.com/search?q={searchTerms}");
+  TemplateURL* const http_google_turl = template_url_service->Add(
+      std::make_unique<TemplateURL>(http_google_data));
+  template_url_service->SetUserSelectedDefaultSearchProvider(http_google_turl);
+
+  EXPECT_FALSE(search::DefaultSearchProviderIsGoogle(template_url_service));
+  EXPECT_TRUE(toolbar_entry_point->GetEnabled());
+  EXPECT_TRUE(toolbar_entry_point->GetVisible());
+  EXPECT_TRUE(
+      chrome::BrowserCommandController::From(browser())->IsCommandEnabled(
+          IDC_CONTENT_CONTEXT_LENS_OVERLAY));
+  EXPECT_TRUE(
+      GetContextMenu()->IsItemPresent(IDC_CONTENT_CONTEXT_LENS_REGION_SEARCH));
+
+  // Verify the image context menu item is also present even though the custom
+  // Google entry has an empty `image_url`.
+  content::WebContents* const web_contents =
+      browser()->GetTabStripModel()->GetActiveWebContents();
+  content::ContextMenuParams image_params;
+  image_params.page_url = web_contents->GetLastCommittedURL();
+  image_params.media_type = blink::mojom::ContextMenuDataMediaType::kImage;
+  image_params.has_image_contents = true;
+  image_params.src_url = GURL("https://example.com/image.png");
+  TestRenderViewContextMenu image_menu(*web_contents->GetPrimaryMainFrame(),
+                                       image_params);
+  image_menu.Init();
+  EXPECT_TRUE(image_menu.IsItemPresent(IDC_CONTENT_CONTEXT_SEARCHLENSFORIMAGE));
+
+  // 2. Custom HTTPS Google search URL with a subdomain or third-party
+  // suggestion URL (e.g. `clients1.google.com` or `suggestqueries.google.com`)
+  // also keeps Lens entry points enabled while strict suggest checks stay off.
+  TemplateURLData subdomain_suggest_data;
+  subdomain_suggest_data.SetShortName(u"Custom Google Suggest Subdomain");
+  subdomain_suggest_data.SetKeyword(u"gsug");
+  subdomain_suggest_data.SetURL(
+      "https://www.google.com/search?q={searchTerms}");
+  subdomain_suggest_data.suggestions_url =
+      "https://suggestqueries.google.com/complete/search?q={searchTerms}";
+  TemplateURL* const subdomain_suggest_turl = template_url_service->Add(
+      std::make_unique<TemplateURL>(subdomain_suggest_data));
+  template_url_service->SetUserSelectedDefaultSearchProvider(
+      subdomain_suggest_turl);
+
+  EXPECT_FALSE(search::DefaultSearchProviderIsGoogle(template_url_service));
+  EXPECT_TRUE(toolbar_entry_point->GetEnabled());
+  EXPECT_TRUE(toolbar_entry_point->GetVisible());
+
+  // 3. A non-Google default search engine disables and hides Lens entry points.
+  TemplateURLData non_google_data;
+  non_google_data.SetShortName(u"Example Search");
+  non_google_data.SetKeyword(u"example");
+  non_google_data.SetURL("https://example.com/search?q={searchTerms}");
+  TemplateURL* const non_google_turl =
+      template_url_service->Add(std::make_unique<TemplateURL>(non_google_data));
+  template_url_service->SetUserSelectedDefaultSearchProvider(non_google_turl);
+
+  EXPECT_FALSE(toolbar_entry_point->GetEnabled());
+  EXPECT_FALSE(toolbar_entry_point->GetVisible());
+  EXPECT_FALSE(
+      chrome::BrowserCommandController::From(browser())->IsCommandEnabled(
+          IDC_CONTENT_CONTEXT_LENS_OVERLAY));
+
+  // 4. Switching back to custom HTTP Google re-enables and shows the toolbar
+  // entry point.
+  template_url_service->SetUserSelectedDefaultSearchProvider(http_google_turl);
+  EXPECT_TRUE(toolbar_entry_point->GetEnabled());
+  EXPECT_TRUE(toolbar_entry_point->GetVisible());
 }

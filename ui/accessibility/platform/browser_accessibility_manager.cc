@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <map>
 #include <memory>
+#include <optional>
 #include <ranges>
 #include <utility>
 
@@ -31,26 +32,10 @@
 #include "ui/accessibility/ax_tree_update_util.h"
 #include "ui/accessibility/platform/ax_node_id_delegate.h"
 #include "ui/accessibility/platform/ax_platform.h"
+#include "ui/accessibility/platform/ax_platform_node.h"
 #include "ui/base/buildflags.h"
 
 namespace ui {
-
-namespace {
-
-bool CanFireGeneratedEventOnTarget(AXEventGenerator::Event event_type,
-                                   BrowserAccessibility* event_target) {
-  if (event_target->CanFireEvents()) {
-    return true;
-  }
-
-  // MENU_POPUP_END can be fired as a menu changes to ignored. Keep that close
-  // event even though the target can no longer fire normal events.
-  return event_type == AXEventGenerator::Event::MENU_POPUP_END &&
-         event_target->GetRole() == ax::mojom::Role::kMenu &&
-         event_target->node()->IsIgnored();
-}
-
-}  // namespace
 
 AXTreeUpdate MakeAXTreeUpdateForTesting(
     const AXNodeData& node1,
@@ -154,15 +139,37 @@ BrowserAccessibilityManager* BrowserAccessibilityManager::Create(
 BrowserAccessibilityManager* BrowserAccessibilityManager::FromID(
     AXTreeID ax_tree_id) {
   CHECK(ax_tree_id != AXTreeIDUnknown(), base::NotFatalUntil::M163);
-  auto* manager = AXTreeManager::FromID(ax_tree_id);
-  // If `manager` does not maintain a list of platform objects (such as
-  // `BrowserAccessibility`) corresponding to each `AXNode` in its managed tree,
-  // then we can't cast it to one that does, in this case a
-  // `BrowserAccessibilityManager`.
+  return FromAXTreeManager(AXTreeManager::FromID(ax_tree_id));
+}
+
+// static
+BrowserAccessibilityManager* BrowserAccessibilityManager::FromAXTreeManager(
+    AXTreeManager* manager) {
   if (!manager || !manager->is_platform_tree_manager()) {
     return nullptr;
   }
-  return static_cast<BrowserAccessibilityManager*>(manager);
+  return static_cast<AXPlatformTreeManager*>(manager)
+      ->AsBrowserAccessibilityManager();
+}
+
+// static
+const BrowserAccessibilityManager*
+BrowserAccessibilityManager::FromAXTreeManager(const AXTreeManager* manager) {
+  if (!manager || !manager->is_platform_tree_manager()) {
+    return nullptr;
+  }
+  return static_cast<const AXPlatformTreeManager*>(manager)
+      ->AsBrowserAccessibilityManager();
+}
+
+BrowserAccessibilityManager*
+BrowserAccessibilityManager::AsBrowserAccessibilityManager() {
+  return this;
+}
+
+const BrowserAccessibilityManager*
+BrowserAccessibilityManager::AsBrowserAccessibilityManager() const {
+  return this;
 }
 
 BrowserAccessibilityManager::BrowserAccessibilityManager(
@@ -175,7 +182,11 @@ BrowserAccessibilityManager::BrowserAccessibilityManager(
       device_scale_factor_(1.0f),
       use_custom_device_scale_factor_for_testing_(false) {}
 
-BrowserAccessibilityManager::~BrowserAccessibilityManager() = default;
+BrowserAccessibilityManager::~BrowserAccessibilityManager() {
+  // Reset the parent child-tree owner's hypertext cache when a child tree
+  // manager is destroyed directly without `DetachFromParentManager()`.
+  ResetParentComputedHypertext();
+}
 
 // A flag for use in tests to ensure events aren't suppressed or delayed.
 // static
@@ -354,15 +365,8 @@ BrowserAccessibility* BrowserAccessibilityManager::GetFromAXNode(
   // TODO(aleventhal) Should we just use |this| as the manager in most cases? It
   // looks like node->GetManager() may be slow because of AXTreeID usage.
   if (const AXTreeManager* manager = node->GetManager()) {
-    // If `manager` does not maintain a list of platform objects (such as
-    // `BrowserAccessibility`) corresponding to each `AXNode` in its managed
-    // tree, then we can't cast it to one that does, in this case a
-    // `BrowserAccessibilityManager`.
-    if (manager->is_platform_tree_manager()) {
-      return static_cast<const BrowserAccessibilityManager*>(manager)
-          ->GetFromID(node->id());
-    }
-    return nullptr;
+    const BrowserAccessibilityManager* bam = FromAXTreeManager(manager);
+    return bam ? bam->GetFromID(node->id()) : nullptr;
   }
   return GetFromID(node->id());
 }
@@ -393,14 +397,6 @@ BrowserAccessibilityManager::GetParentNodeFromParentTreeAsBrowserAccessibility()
   DCHECK(parent_manager) << "Impossible to have null parent_manager if we "
                             "already have a parent AXNode.";
 
-  // There is a chance that the parent manager is not a
-  // `BrowserAccessibilityManager`, like when the manager owns an
-  // `AXTree` with generated content, which is currently not a platform
-  // tree manager.
-  if (!is_platform_tree_manager()) {
-    return nullptr;
-  }
-
   // Return early when on the root frame if we're not yet supporting
   // accessibility tree for views (from the ViewsAX project). When the flag is
   // enabled, the manager on the root frame will be a
@@ -410,7 +406,10 @@ BrowserAccessibilityManager::GetParentNodeFromParentTreeAsBrowserAccessibility()
   }
 
   BrowserAccessibilityManager* parent_manager_wrapper =
-      static_cast<BrowserAccessibilityManager*>(parent_manager);
+      FromAXTreeManager(parent_manager);
+  if (!parent_manager_wrapper) {
+    return nullptr;
+  }
   BrowserAccessibility* parent_node =
       parent_manager_wrapper->GetFromAXNode(parent);
   CHECK_EQ(parent_node->manager(), parent_manager_wrapper,
@@ -660,8 +659,7 @@ bool BrowserAccessibilityManager::OnAccessibilityEvents(
       if (!event_target) {
         continue;  // Drop the event if RetargetForEvents() returns nullptr.
       }
-      if (!CanFireGeneratedEventOnTarget(targeted_event.event_params->event,
-                                         event_target)) {
+      if (!event_target->CanFireEvents()) {
         continue;
       }
 
@@ -715,8 +713,7 @@ bool BrowserAccessibilityManager::OnAccessibilityEvents(
         event_target, RetargetEventType::RetargetEventTypeGenerated);
     if (!event_target)
       continue;  // Drop the event if RetargetForEvents() returns nullptr.
-    if (!CanFireGeneratedEventOnTarget(targeted_event.event_params->event,
-                                       event_target)) {
+    if (!event_target->CanFireEvents()) {
       continue;
     }
 
@@ -1359,6 +1356,23 @@ void BrowserAccessibilityManager::SetValue(const BrowserAccessibility& node,
   AXPlatform::GetInstance().OnActionFromAssistiveTech();
 }
 
+namespace {
+
+// Converts the kind of an `AXPosition` to the offset type sent to the renderer
+// in `AXActionData`. Null positions have no offset type.
+std::optional<ax::mojom::OffsetType> ToOffsetType(AXPositionKind kind) {
+  switch (kind) {
+    case AXPositionKind::NULL_POSITION:
+      return std::nullopt;
+    case AXPositionKind::TREE_POSITION:
+      return ax::mojom::OffsetType::kChild;
+    case AXPositionKind::TEXT_POSITION:
+      return ax::mojom::OffsetType::kText;
+  }
+}
+
+}  // namespace
+
 void BrowserAccessibilityManager::SetSelection(
     const AXActionData& action_data) {
   if (!delegate_)
@@ -1372,17 +1386,19 @@ void BrowserAccessibilityManager::SetSelection(
   if (!delegate_ || range.IsNull())
     return;
 
-  // TODO(crbug.com/527726308): Add position types and affinity to AXActionData
-  // and pass them to blink to avoid ambiguity.
+  // TODO(crbug.com/527726308): Add affinity to AXActionData and pass it to
+  // blink to avoid ambiguity.
   AXActionData action_data;
   action_data.anchor_node_id = range.anchor()->anchor_id();
   action_data.anchor_offset = range.anchor()->IsTextPosition()
                                   ? range.anchor()->text_offset()
                                   : range.anchor()->child_index();
+  action_data.anchor_offset_type = ToOffsetType(range.anchor()->kind());
   action_data.focus_node_id = range.focus()->anchor_id();
   action_data.focus_offset = range.focus()->IsTextPosition()
                                  ? range.focus()->text_offset()
                                  : range.focus()->child_index();
+  action_data.focus_offset_type = ToOffsetType(range.focus()->kind());
   action_data.action = ax::mojom::Action::kSetSelection;
   delegate_->AccessibilityPerformAction(action_data);
   AXPlatform::GetInstance().OnActionFromAssistiveTech();
@@ -1983,7 +1999,7 @@ BrowserAccessibilityManager::GetManagerForRootFrame() const {
     return const_cast<BrowserAccessibilityManager*>(this);
 
   BrowserAccessibilityManager* parent_manager =
-      static_cast<BrowserAccessibilityManager*>(GetParentManager());
+      FromAXTreeManager(GetParentManager());
   if (!parent_manager) {
     // This can occur when the child frame has an embedding token, but the
     // parent element (e.g. <iframe>) does not yet know about the child.
@@ -2052,7 +2068,9 @@ bool BrowserAccessibilityManager::IsRootFrameManager() const {
     BrowserAccessibilityManager* parent_manager =
         BrowserAccessibilityManager::FromID(GetParentTreeID());
     CHECK(parent_manager, base::NotFatalUntil::M163);
-    CHECK(!parent_manager->IsWebContentSource(), base::NotFatalUntil::M163);
+    // TODO(crbug.com/585393827): CHECK-exclusion: Convert to a CHECK once we
+    // are confident it won't be triggered.
+    DCHECK(!parent_manager->IsWebContentSource());
   }
   return is_root_tree;
 }
@@ -2144,10 +2162,20 @@ void BrowserAccessibilityManager::DetachFromParentManager() {
   if (!std::exchange(connected_to_parent_tree_node_, false)) {
     return;
   }
-  // Notify the parent to invalidate its hypertext cache before disconnecting,
-  // otherwise stale hyperlink IDs can cause type confusion after reassignment.
-  if (AXNode* parent = GetParentNodeFromParentTree()) {
-    UpdateAttributesOnParent(parent);
+  // Invalidate the parent's hypertext cache before disconnecting so stale
+  // hyperlink IDs are not retained, without synchronously firing platform
+  // accessibility events during manager teardown.
+  ResetParentComputedHypertext();
+}
+
+void BrowserAccessibilityManager::ResetParentComputedHypertext() {
+  BrowserAccessibility* parent =
+      GetParentNodeFromParentTreeAsBrowserAccessibility();
+  if (!parent) {
+    return;
+  }
+  if (AXPlatformNode* parent_platform_node = parent->GetAXPlatformNode()) {
+    parent_platform_node->ResetComputedHypertext();
   }
 }
 

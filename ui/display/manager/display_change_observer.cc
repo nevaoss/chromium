@@ -16,7 +16,6 @@
 #include "base/check.h"
 #include "base/check_op.h"
 #include "base/command_line.h"
-#include "base/debug/dump_without_crashing.h"
 #include "base/json/json_reader.h"
 #include "base/notreached.h"
 #include "base/values.h"
@@ -238,15 +237,7 @@ void DisplayChangeObserver::OnDisplayConfigurationChanged(
     if (!mode_info)
       continue;
 
-    ManagedDisplayInfo info =
-        CreateManagedDisplayInfoInternal(state, mode_info);
-    if (info.bounds_in_native().IsEmpty()) {
-      LOG(ERROR) << "Received display with empty bounds: " << info.ToString()
-                 << ", internal="
-                 << (IsInternalDisplayId(info.id()) ? "yes" : "no");
-      base::debug::DumpWithoutCrashing();
-    }
-    displays.emplace_back(info);
+    displays.emplace_back(CreateManagedDisplayInfoInternal(state, mode_info));
   }
 
   display_manager_->touch_device_manager()->AssociateTouchscreens(
@@ -409,8 +400,9 @@ void DisplayChangeObserver::UpdateInternalDisplay(
         (force_first_display_internal &&
          (!HasInternalDisplay() || IsInternalDisplayId(state->display_id())))) {
       if (HasInternalDisplay()) {
-        CHECK_EQ(Display::InternalDisplayId(), state->display_id(),
-                 base::NotFatalUntil::M163);
+        // TODO(crbug.com/585411746): CHECK-exclusion: Convert to a CHECK once
+        // we are confident it won't be triggered.
+        DCHECK_EQ(Display::InternalDisplayId(), state->display_id());
       }
       SetInternalDisplayIds({state->display_id()});
 

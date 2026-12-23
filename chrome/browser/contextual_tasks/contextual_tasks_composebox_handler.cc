@@ -200,6 +200,23 @@ lens::LensOverlayDismissalSource ToLensOverlayDismissalSource(
 }
 #endif
 
+// Tells the window's contextual tasks panel that a query was submitted, if
+// `webui_contents` is the panel's active `WebContents`. A query submitted from
+// a Contextual Tasks UI shown in a tab isn't counted for the panel's session.
+void NotifyPanelOfQuerySubmitted(content::WebContents* webui_contents) {
+  BrowserWindowInterface* browser_window_interface =
+      webui::GetBrowserWindowInterface(webui_contents);
+  if (!browser_window_interface) {
+    return;
+  }
+  auto* controller = contextual_tasks::ContextualTasksPanelController::From(
+      browser_window_interface);
+  if (controller && controller->IsPanelOpenForContextualTask() &&
+      controller->GetActiveWebContents() == webui_contents) {
+    controller->OnQuerySubmitted();
+  }
+}
+
 }  // namespace
 
 ContextualTasksComposeboxHandler::ContextualTasksComposeboxHandler(
@@ -421,6 +438,7 @@ void ContextualTasksComposeboxHandler::CreateAndSendQueryMessage(
   }
   base::RecordAction(base::UserMetricsAction(
       "ContextualTasks.Composebox.UserAction.QuerySubmitted"));
+  NotifyPanelOfQuerySubmitted(web_ui_interface_->GetWebUIWebContents());
   auto* session_handle = GetContextualSessionHandle();
 
   // Retrieve the overlay token before closing the overlay, as the controller
@@ -1008,12 +1026,13 @@ void ContextualTasksComposeboxHandler::HandleFileUpload(bool is_image) {
   }
   file_types.include_all_files = true;
 
+  const GURL upload_destination(lens::features::GetLensComposeboxEndpointUrl());
   file_dialog_->SelectFile(ui::SelectFileDialog::SELECT_OPEN_MULTI_FILE,
                            /*title=*/std::u16string(),
                            /*default_path=*/base::FilePath(), &file_types,
                            /*file_type_index=*/0,
                            /*default_extension=*/base::FilePath::StringType(),
-                           parent_window);
+                           parent_window, &upload_destination);
 }
 
 void ContextualTasksComposeboxHandler::FileSelected(
@@ -1068,6 +1087,17 @@ void ContextualTasksComposeboxHandler::MultiFilesSelected(
                        weak_factory_.GetWeakPtr()));
   }
   file_dialog_.reset();
+}
+
+void ContextualTasksComposeboxHandler::AddFileContextFromBytes(
+    std::string file_name,
+    std::string mime_type,
+    std::string bytes) {
+  auto file_data = std::make_unique<FileData>();
+  file_data->name = std::move(file_name);
+  file_data->mime_type = std::move(mime_type);
+  file_data->bytes = std::move(bytes);
+  OnFileRead(std::move(file_data));
 }
 
 void ContextualTasksComposeboxHandler::OnFileRead(
@@ -1399,9 +1429,10 @@ void ContextualTasksComposeboxHandler::DeleteContext(
 
   auto it = delayed_tabs_.find(file_token);
   bool was_delayed = it != delayed_tabs_.end();
-  if (was_delayed) {                           // Delayed tab:
-    MarkDelayedTabUploadFinished(it->second);  // tab id.
+  if (was_delayed) {  // Delayed tab:
+    const int32_t tab_id = it->second;
     delayed_tabs_.erase(it);
+    MarkDelayedTabUploadFinished(tab_id);
   } else {  // File/normal context:
     ComposeboxHandler::DeleteContext(file_token, from_automatic_chip);
     MarkContextUploadFinished(file_token);

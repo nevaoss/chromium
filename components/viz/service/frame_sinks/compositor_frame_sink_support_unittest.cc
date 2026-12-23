@@ -1374,14 +1374,6 @@ TEST_P(CompositorFrameSinkSupportTest,
   GetSurfaceForId(id2)->TakeCopyOutputRequestsFromClient();
   EXPECT_TRUE(GetSurfaceForId(id1)->HasCopyOutputRequests());
   EXPECT_FALSE(GetSurfaceForId(id2)->HasCopyOutputRequests());
-
-  // Also try TakeCopyOutputRequests, to see if its output is consistent with
-  // HasCopyOutputRequests.
-  Surface::CopyRequestsMap requests_map;
-  GetSurfaceForId(id2)->TakeCopyOutputRequests(&requests_map);
-  EXPECT_TRUE(requests_map.empty());
-  GetSurfaceForId(id1)->TakeCopyOutputRequests(&requests_map);
-  EXPECT_FALSE(requests_map.empty());
 }
 
 TEST_P(CompositorFrameSinkSupportTest,
@@ -1417,14 +1409,6 @@ TEST_P(CompositorFrameSinkSupportTest,
   GetSurfaceForId(id2)->TakeCopyOutputRequestsFromClient();
   EXPECT_FALSE(GetSurfaceForId(id1)->HasCopyOutputRequests());
   EXPECT_TRUE(GetSurfaceForId(id2)->HasCopyOutputRequests());
-
-  // Do TakeCopyOutputRequests, to see if its output is consistent with
-  // HasCopyOutputRequests.
-  Surface::CopyRequestsMap requests_map;
-  GetSurfaceForId(id1)->TakeCopyOutputRequests(&requests_map);
-  EXPECT_TRUE(requests_map.empty());
-  GetSurfaceForId(id2)->TakeCopyOutputRequests(&requests_map);
-  EXPECT_FALSE(requests_map.empty());
 }
 
 // Verifies that CopyOutputRequests made at frame sink level are sent to the
@@ -1465,14 +1449,6 @@ TEST_P(CompositorFrameSinkSupportTest,
   GetSurfaceForId(id1)->TakeCopyOutputRequestsFromClient();
   EXPECT_FALSE(GetSurfaceForId(id1)->HasCopyOutputRequests());
   EXPECT_TRUE(GetSurfaceForId(id2)->HasCopyOutputRequests());
-
-  // Also try TakeCopyOutputRequests, to see if its output is consistent with
-  // HasCopyOutputRequests.
-  Surface::CopyRequestsMap requests_map;
-  GetSurfaceForId(id1)->TakeCopyOutputRequests(&requests_map);
-  EXPECT_TRUE(requests_map.empty());
-  GetSurfaceForId(id2)->TakeCopyOutputRequests(&requests_map);
-  EXPECT_FALSE(requests_map.empty());
 }
 
 // Verifies that CopyOutputRequests are released when the embedding
@@ -2655,6 +2631,37 @@ TEST_P(CompositorFrameSinkSupportTest,
   ASSERT_TRUE(props.has_value());
   EXPECT_EQ(kViewportRect, props->render_pass_subrect);
   EXPECT_EQ(kDefaultSize, props->root_render_pass_size);
+}
+
+TEST_P(CompositorFrameSinkSupportTest,
+       GetRequestRegionProperties_EntireTabAndroidViewportClampedToRootSize) {
+  struct TestCase {
+    gfx::Size visible_viewport_size;
+    gfx::Rect expected_subrect;
+  };
+  const TestCase kTestCases[] = {
+      // Emulated mobile viewport taller than the physical window surface.
+      {gfx::Size(10, 40), gfx::Rect(0, 0, 10, kDefaultSize.height())},
+      // Emulated viewport wider than a narrow / split-screen window surface.
+      {gfx::Size(40, 15), gfx::Rect(0, 0, kDefaultSize.width(), 15)},
+      // Emulated viewport exceeding the surface in both dimensions.
+      {gfx::Size(40, 50), gfx::Rect(kDefaultSize)},
+  };
+
+  for (const auto& test_case : kTestCases) {
+    CompositorFrame frame = MakeDefaultCompositorFrame();
+    frame.metadata.visible_viewport_size = test_case.visible_viewport_size;
+
+    support_->SubmitCompositorFrame(local_surface_id_, std::move(frame));
+
+    const auto props =
+        support_->GetRequestRegionProperties(VideoCaptureSubTarget());
+    ASSERT_TRUE(props.has_value());
+    EXPECT_EQ(test_case.expected_subrect, props->render_pass_subrect);
+    EXPECT_EQ(kDefaultSize, props->root_render_pass_size);
+    EXPECT_TRUE(gfx::Rect(props->root_render_pass_size)
+                    .Contains(props->render_pass_subrect));
+  }
 }
 #endif
 

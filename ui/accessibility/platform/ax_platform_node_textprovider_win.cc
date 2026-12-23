@@ -9,7 +9,6 @@
 #include "base/win/scoped_safearray.h"
 #include "ui/accessibility/ax_node_position.h"
 #include "ui/accessibility/ax_selection.h"
-#include "ui/accessibility/ax_tree_data.h"
 #include "ui/accessibility/platform/ax_platform_node_base.h"
 #include "ui/accessibility/platform/ax_platform_node_delegate.h"
 #include "ui/accessibility/platform/ax_platform_node_textrangeprovider_win.h"
@@ -55,23 +54,9 @@ HRESULT AXPlatformNodeTextProviderWin::GetSelection(SAFEARRAY** selection) {
 
   *selection = nullptr;
 
-  // The parent tree can project an iframe selection onto its frame node.
-  // Resolve the actual selection in the focused descendant's tree instead.
-  bool using_focused_delegate = false;
   AXPlatformNodeDelegate* delegate = owner()->GetDelegate();
-  if (AXPlatformNode* focused_node =
-          AXPlatformNode::FromNativeViewAccessible(delegate->GetFocus());
-      focused_node && focused_node->IsDescendantOf(owner())) {
-    AXPlatformNodeDelegate* focused_delegate = focused_node->GetDelegate();
-    if (focused_delegate->GetTreeData().tree_id != AXTreeIDUnknown() &&
-        focused_delegate->GetTreeData().tree_id !=
-            delegate->GetTreeData().tree_id) {
-      delegate = focused_delegate;
-      using_focused_delegate = true;
-    }
-  }
-
   AXSelection unignored_selection = delegate->GetUnignoredSelection();
+
   AXPlatformNode* anchor_object =
       delegate->GetFromNodeID(unignored_selection.anchor_object_id);
   AXPlatformNode* focus_object =
@@ -94,20 +79,12 @@ HRESULT AXPlatformNodeTextProviderWin::GetSelection(SAFEARRAY** selection) {
   // TODO(crbug.com/580103833): CHECK-exclusion: Convert to a CHECK once we are
   // confident it won't be triggered.
   DCHECK(!start->IsNullPosition());
-  CHECK(!end->IsNullPosition(), base::NotFatalUntil::M163);
+  DCHECK(!end->IsNullPosition());
 
   start->SnapToMaxTextOffsetIfBeyond();
   end->SnapToMaxTextOffsetIfBeyond();
   if (*start > *end) {
     std::swap(start, end);
-  }
-
-  // If we resolved against a focused descendant's tree earlier, we
-  // should ensure we have a leaf textposition here, since we need them
-  // to be anchored in the descendant's tree.
-  if (using_focused_delegate) {
-    start = start->AsLeafTextPosition();
-    end = end->AsLeafTextPosition();
   }
 
   Microsoft::WRL::ComPtr<ITextRangeProvider> text_range_provider;
@@ -259,7 +236,9 @@ HRESULT AXPlatformNodeTextProviderWin::RangeFromPoint(
   AXPlatformNodeWin* nearest_node =
       static_cast<AXPlatformNodeWin*>(owner()->NearestLeafToPoint(point));
   CHECK(nearest_node, base::NotFatalUntil::M163);
-  CHECK(nearest_node->IsLeaf(), base::NotFatalUntil::M163);
+  // TODO(crbug.com/587217318): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(nearest_node->IsLeaf());
 
   AXNodePosition::AXPositionInstance start, end;
   start = nearest_node->GetDelegate()->CreateTextPositionAt(

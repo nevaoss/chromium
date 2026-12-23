@@ -27,6 +27,8 @@ GmailOtpBackend* FakeGmailOtpService::GetBackend() {
 
 void FakeGmailOtpService::GetFreshestCachedOtp(
     const url::Origin& origin,
+    GmailOtpFlow flow,
+    ukm::SourceId ukm_source_id,
     bool allow_psl_matching,
     GetFreshestCachedOtpCallback callback) {
   ++num_get_freshest_cached_otp_calls_;
@@ -56,6 +58,8 @@ void FakeGmailOtpService::GetFreshestCachedOtp(
 
 ExpiringSubscription FakeGmailOtpService::Subscribe(
     const url::Origin& origin,
+    GmailOtpFlow flow,
+    ukm::SourceId ukm_source_id,
     bool allow_psl_matching,
     base::Time expiration,
     IncomingTokenCallback callback,

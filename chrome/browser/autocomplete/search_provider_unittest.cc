@@ -10,13 +10,16 @@
 #include <memory>
 #include <string>
 #include <string_view>
+#include <vector>
 
+#include "base/auto_reset.h"
 #include "base/base64.h"
 #include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/metrics/field_trial.h"
+#include "base/metrics/field_trial_params.h"
 #include "base/run_loop.h"
 #include "base/strings/escape.h"
 #include "base/strings/strcat.h"
@@ -125,6 +128,23 @@ class TestSearchProvider : public SearchProvider {
   bool is_success_ = false;
 };
 
+class TestAutocompleteProviderClient : public ChromeAutocompleteProviderClient {
+ public:
+  explicit TestAutocompleteProviderClient(Profile* profile)
+      : ChromeAutocompleteProviderClient(profile) {}
+  ~TestAutocompleteProviderClient() override = default;
+
+  void PrefetchImage(const GURL& url) override {
+    prefetched_image_urls_.push_back(url);
+  }
+
+  const std::vector<GURL>& prefetched_image_urls() const {
+    return prefetched_image_urls_;
+  }
+
+ private:
+  std::vector<GURL> prefetched_image_urls_;
+};
 std::unique_ptr<KeyedService> BuildRemoteSuggestionsServiceWithURLLoader(
     network::TestURLLoaderFactory* test_url_loader_factory,
     content::BrowserContext* context) {
@@ -150,8 +170,8 @@ std::string SerializeAndEncodeEntityInfo(
 
 class SearchProviderFeatureTestComponent {
  public:
-  explicit SearchProviderFeatureTestComponent(
-      const bool command_line_overrides);
+  explicit SearchProviderFeatureTestComponent(const bool command_line_overrides,
+                                              bool isolate_field_trials);
 
   ~SearchProviderFeatureTestComponent() {
     variations::test::ClearAllVariationParams();
@@ -162,7 +182,11 @@ class SearchProviderFeatureTestComponent {
 };
 
 SearchProviderFeatureTestComponent::SearchProviderFeatureTestComponent(
-    const bool command_line_overrides) {
+    const bool command_line_overrides,
+    bool isolate_field_trials) {
+  if (isolate_field_trials) {
+    feature_list_.InitWithEmptyFeatureAndFieldTrialLists();
+  }
   if (command_line_overrides) {
     base::CommandLine::ForCurrentProcess()->AppendSwitchASCII(
         switches::kGoogleBaseURL, "http://www.bar.com/");
@@ -216,8 +240,13 @@ class BaseSearchProviderTest : public testing::Test,
     bool allowed_to_be_default_match;
   };
 
-  explicit BaseSearchProviderTest(const bool command_line_overrides = false)
-      : feature_test_component_(command_line_overrides) {
+  explicit BaseSearchProviderTest(
+      const bool command_line_overrides = false,
+      base::test::TaskEnvironment::TimeSource time_source =
+          base::test::TaskEnvironment::TimeSource::SYSTEM_TIME,
+      bool isolate_field_trials = false)
+      : feature_test_component_(command_line_overrides, isolate_field_trials),
+        task_environment_(time_source) {
     // We need the history service, the template url model, and the signin
     // client and the remote suggestions service initialized with a
     // TestURLLoaderFactory.
@@ -338,7 +367,7 @@ class BaseSearchProviderTest : public testing::Test,
 
   network::TestURLLoaderFactory test_url_loader_factory_;
   std::unique_ptr<TestingProfile> profile_;
-  std::unique_ptr<ChromeAutocompleteProviderClient> client_;
+  std::unique_ptr<TestAutocompleteProviderClient> client_;
   scoped_refptr<TestSearchProvider> provider_;
 
   // See description above class for details of these fields.
@@ -396,7 +425,7 @@ void BaseSearchProviderTest::CustomizableSetUp(
 
   profile_->GetPrefs()->SetBoolean(
       unified_consent::prefs::kUrlKeyedAnonymizedDataCollectionEnabled, true);
-  client_ = std::make_unique<ChromeAutocompleteProviderClient>(profile_.get());
+  client_ = std::make_unique<TestAutocompleteProviderClient>(profile_.get());
   provider_ = new TestSearchProvider(client_.get(), this);
   OmniboxFieldTrial::kDefaultMinimumTimeBetweenSuggestQueriesMs = 0;
 }
@@ -449,7 +478,9 @@ void BaseSearchProviderTest::RunTillProviderDone() {
     return;
 
   base::RunLoop run_loop;
-  run_loop_ = &run_loop;
+  // `OnProviderUpdate()` clears `run_loop_`, but `-Wlifetime-safety` cannot
+  // see across callbacks.
+  base::AutoReset<raw_ptr<base::RunLoop>> auto_reset(&run_loop_, &run_loop);
   run_loop.Run();
 }
 
@@ -622,6 +653,116 @@ class SearchProviderTest : public BaseSearchProviderTest {
         "https://defaultturl2/{searchTerms}");
   }
 };
+
+// Exercise the real SearchProvider scheduling with a mock clock and network.
+class SearchProviderDebouncingTest : public BaseSearchProviderTest,
+                                     public testing::WithParamInterface<bool> {
+ public:
+  SearchProviderDebouncingTest()
+      : BaseSearchProviderTest(
+            false,
+            base::test::TaskEnvironment::TimeSource::MOCK_TIME,
+            /*isolate_field_trials=*/true) {}
+
+  void SetUp() override {
+    ASSERT_TRUE(base::AssociateFieldTrialParams(
+        OmniboxFieldTrial::kBundledExperimentFieldTrialName, "Debouncing",
+        {{OmniboxFieldTrial::kMeasureSuggestPollingDelayFromLastKeystrokeRule,
+          GetParam() ? "true" : "false"},
+         {OmniboxFieldTrial::kSuggestPollingDelayMsRule, "100"}}));
+    base::FieldTrialList::CreateFieldTrial(
+        OmniboxFieldTrial::kBundledExperimentFieldTrialName, "Debouncing");
+    bool from_last_keystroke;
+    int polling_delay_ms;
+    OmniboxFieldTrial::GetSuggestPollingStrategy(&from_last_keystroke,
+                                                 &polling_delay_ms);
+    ASSERT_EQ(from_last_keystroke, GetParam());
+    ASSERT_EQ(polling_delay_ms, 100);
+    CustomizableSetUp("https://search.test/{searchTerms}",
+                      "https://suggest.test/{searchTerms}");
+  }
+
+ protected:
+  void StartQuery(std::u16string_view text, bool synchronous_only = false) {
+    AutocompleteInput input(std::u16string(text),
+                            metrics::OmniboxEventProto::OTHER,
+                            ChromeAutocompleteSchemeClassifier(profile_.get()));
+    input.set_omit_asynchronous_matches(synchronous_only);
+    static_cast<AutocompleteProvider*>(provider_.get())->Start(input, false);
+  }
+
+  // Establish a common last-request time for both polling strategies.
+  void CompleteInitialQuery() {
+    StartQuery(u"first");
+    if (GetParam()) {
+      EXPECT_FALSE(
+          test_url_loader_factory_.IsPending("https://suggest.test/first"));
+      EXPECT_FALSE(provider_->done());
+      task_environment_.FastForwardBy(base::Milliseconds(100));
+    }
+    ASSERT_TRUE(
+        test_url_loader_factory_.IsPending("https://suggest.test/first"));
+    const auto request_time = base::TimeTicks::Now();
+    test_url_loader_factory_.AddResponse("https://suggest.test/first", "");
+    // RunUntil() can advance mock time to unrelated delayed tasks while waiting
+    // for the response. Preserve the request time used by last-request mode.
+    task_environment_.FastForwardBy(base::TimeDelta());
+    ASSERT_TRUE(provider_->done());
+    ASSERT_EQ(base::TimeTicks::Now(), request_time);
+  }
+};
+
+TEST_P(SearchProviderDebouncingTest, FirstRequest) {
+  CompleteInitialQuery();
+}
+
+TEST_P(SearchProviderDebouncingTest, RapidTypingReplacesPendingRequest) {
+  ASSERT_NO_FATAL_FAILURE(CompleteInitialQuery());
+  task_environment_.FastForwardBy(base::Milliseconds(20));
+  StartQuery(u"second");
+  EXPECT_FALSE(provider_->done());
+  EXPECT_FALSE(
+      test_url_loader_factory_.IsPending("https://suggest.test/second"));
+  task_environment_.FastForwardBy(base::Milliseconds(30));
+  StartQuery(u"third");
+  EXPECT_FALSE(provider_->done());
+
+  // Last-keystroke mode waits 100 ms from "third". Last-request mode waits
+  // only until 100 ms after "first", regardless of subsequent keystrokes.
+  task_environment_.FastForwardBy(base::Milliseconds(GetParam() ? 99 : 49));
+  EXPECT_EQ(test_url_loader_factory_.NumPending(), 0);
+  EXPECT_FALSE(provider_->done());
+  task_environment_.FastForwardBy(base::Milliseconds(1));
+  EXPECT_FALSE(
+      test_url_loader_factory_.IsPending("https://suggest.test/second"));
+  ASSERT_TRUE(test_url_loader_factory_.IsPending("https://suggest.test/third"));
+  test_url_loader_factory_.AddResponse("https://suggest.test/third", "");
+  task_environment_.FastForwardBy(base::TimeDelta());
+  EXPECT_TRUE(provider_->done());
+}
+
+TEST_P(SearchProviderDebouncingTest, StopCancelsPendingRequest) {
+  ASSERT_NO_FATAL_FAILURE(CompleteInitialQuery());
+  StartQuery(u"second");
+  EXPECT_FALSE(provider_->done());
+  static_cast<AutocompleteProvider*>(provider_.get())
+      ->Stop(AutocompleteStopReason::kClobbered);
+  task_environment_.FastForwardBy(base::Milliseconds(200));
+  EXPECT_EQ(test_url_loader_factory_.NumPending(), 0);
+  EXPECT_TRUE(provider_->done());
+}
+
+TEST_P(SearchProviderDebouncingTest, SynchronousQueryCancelsPendingRequest) {
+  ASSERT_NO_FATAL_FAILURE(CompleteInitialQuery());
+  StartQuery(u"second");
+  EXPECT_FALSE(provider_->done());
+  StartQuery(u"third", /*synchronous_only=*/true);
+  task_environment_.FastForwardBy(base::Milliseconds(200));
+  EXPECT_EQ(test_url_loader_factory_.NumPending(), 0);
+  EXPECT_TRUE(provider_->done());
+}
+
+INSTANTIATE_TEST_SUITE_P(All, SearchProviderDebouncingTest, testing::Bool());
 
 // Make sure we query history for the default provider and a URLFetcher is
 // created for the default provider suggest results.
@@ -3380,6 +3521,96 @@ TEST_F(SearchProviderTest, ParseEntitySuggestion) {
   }
 }
 
+// Verifies that only entity suggestion images hosted by the search engine
+// itself are prefetched when the engine is not Google.
+TEST_F(SearchProviderTest, EntityImagePrefetchMustBeHostedBySearchEngine) {
+  omnibox::EntityInfo same_domain_entity_info;
+  same_domain_entity_info.set_image_url("https://defaultturl/thumb.png");
+  omnibox::EntityInfo cross_domain_entity_info;
+  cross_domain_entity_info.set_image_url(
+      "https://images.example.com/thumb.png");
+
+  const std::string response_json =
+      R"(
+      [
+        "a",
+        [
+            "ab", "ac"
+        ],
+        [
+            "", ""
+        ],
+        [],
+        {
+        "google:suggestdetail":[
+            {
+              "google:entityinfo": ")" +
+      SerializeAndEncodeEntityInfo(same_domain_entity_info) +
+      R"("
+            },
+            {
+              "google:entityinfo": ")" +
+      SerializeAndEncodeEntityInfo(cross_domain_entity_info) +
+      R"("
+            }
+        ],
+        "google:suggesttype":["ENTITY","ENTITY"]
+      }]
+      )";
+
+  QueryForInputAndWaitForFetcherResponses(u"a", false, response_json,
+                                          std::string());
+
+  // Only the image hosted by the search engine itself gets prefetched.
+  EXPECT_THAT(client_->prefetched_image_urls(),
+              testing::ElementsAre(GURL("https://defaultturl/thumb.png")));
+}
+
+// Verifies that entity suggestion images returned by the keyword provider are
+// prefetched only if the keyword engine itself hosts them.
+TEST_F(SearchProviderTest, EntityImagePrefetchMustBeHostedByKeywordEngine) {
+  omnibox::EntityInfo keyword_domain_entity_info;
+  keyword_domain_entity_info.set_image_url("https://keyword/thumb.png");
+  omnibox::EntityInfo default_domain_entity_info;
+  default_domain_entity_info.set_image_url("https://defaultturl/thumb.png");
+
+  const std::string keyword_response_json =
+      R"(
+      [
+        "a",
+        [
+            "ab", "ac"
+        ],
+        [
+            "", ""
+        ],
+        [],
+        {
+        "google:suggestdetail":[
+            {
+              "google:entityinfo": ")" +
+      SerializeAndEncodeEntityInfo(keyword_domain_entity_info) +
+      R"("
+            },
+            {
+              "google:entityinfo": ")" +
+      SerializeAndEncodeEntityInfo(default_domain_entity_info) +
+      R"("
+            }
+        ],
+        "google:suggesttype":["ENTITY","ENTITY"]
+      }]
+      )";
+
+  QueryForInputAndWaitForFetcherResponses(
+      u"k a", true, R"(["k a",[],[],[],{}])", keyword_response_json);
+
+  // Only the image hosted by the keyword engine itself gets prefetched; the
+  // default engine's domain does not vouch for the keyword engine's images.
+  EXPECT_THAT(client_->prefetched_image_urls(),
+              testing::ElementsAre(GURL("https://keyword/thumb.png")));
+}
+
 // A basic test that verifies the prefetch metadata parsing logic.
 TEST_F(SearchProviderTest, PrefetchMetadataParsing) {
   struct Match {
@@ -4266,6 +4497,48 @@ TEST_F(SearchProviderRequestTest, SendRequestWithLensInteractionResponse) {
   EXPECT_FALSE(provider_->done());
   EXPECT_TRUE(test_url_loader_factory_.IsPending(
       "https://www.google.com/suggest?q=foo&client=chrome-multimodal&iil=xyz"));
+}
+
+// Verifies that entity suggestion images from Google are prefetched no matter
+// which host serves them.
+TEST_F(SearchProviderRequestTest, EntityImagePrefetchAllowedForGoogle) {
+  omnibox::EntityInfo entity_info;
+  entity_info.set_image_url("https://images.example.com/thumb.png");
+
+  const std::string response_json = R"(
+      [
+        "foo",
+        [
+            "foo bar"
+        ],
+        [
+            ""
+        ],
+        [],
+        {
+        "google:suggestdetail":[
+            {
+              "google:entityinfo": ")" +
+                                    SerializeAndEncodeEntityInfo(entity_info) +
+                                    R"("
+            }
+        ],
+        "google:suggesttype":["ENTITY"]
+      }]
+      )";
+
+  QueryForInput(u"foo", false, false);
+  ASSERT_TRUE(test_url_loader_factory_.IsPending(
+      "https://www.google.com/suggest?q=foo&"));
+  test_url_loader_factory_.AddResponse("https://www.google.com/suggest?q=foo&",
+                                       response_json);
+  RunTillProviderDone();
+
+  // Google may serve suggestion images from any host, so the image gets
+  // prefetched even though it is not hosted on the engine's own domain.
+  EXPECT_THAT(
+      client_->prefetched_image_urls(),
+      testing::ElementsAre(GURL("https://images.example.com/thumb.png")));
 }
 
 // SearchProviderInvalidSuggestEndpointTest ------------------------------------

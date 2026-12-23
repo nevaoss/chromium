@@ -50,6 +50,7 @@ class OmniboxPopupUI;
 
 namespace contextual_search {
 class ContextualSearchSessionHandle;
+class InputStateModel;
 }  // namespace contextual_search
 
 class OmniboxPopupUIConfig
@@ -79,8 +80,6 @@ class OmniboxPopupUI : public TopChromeWebUIController,
   ~OmniboxPopupUI() override;
 
   // content::WebUIController:
-  void WebUIRenderFrameCreated(
-      content::RenderFrameHost* render_frame_host) override;
   void PopulateLocalResourceLoaderConfig(
       blink::mojom::LocalResourceLoaderConfig* config,
       const url::Origin& requesting_origin) override;
@@ -89,9 +88,7 @@ class OmniboxPopupUI : public TopChromeWebUIController,
   void OnColorProviderChanged() override;
 
   // Returns the loadTimeData values that depend on `profile`, the profile of
-  // the window that shows the popup. They are in the WebUIDataSource, or passed
-  // to each frame in WebUIRenderFrameCreated() if the data source is shared by
-  // the windows of all profiles, i.e. in TopChromeWebUIProfile.
+  // the window that shows the popup. See AddProfileLoadTimeData().
   static base::DictValue GetProfileLoadTimeData(Profile* profile);
 
   // Instantiates the implementor of the searchbox::mojom::PageHandlerFactory
@@ -147,6 +144,14 @@ class OmniboxPopupUI : public TopChromeWebUIController,
       mojo::PendingReceiver<searchbox::mojom::PageHandler>
           pending_searchbox_handler) override;
   ComposeboxHandler* composebox_handler() { return composebox_handler_.get(); }
+
+  // Enters AI Mode in the compose box, e.g. for the Omnibox AI Mode button.
+  void EnterAimMode();
+
+  // Returns the model behind the compose box. Before `composebox_handler_`
+  // binds, this creates the popup's contextual session and an
+  // `InputStateModel` on the active tab (the model that handler will use).
+  contextual_search::InputStateModel* GetComposeboxInputStateModel();
 
   // Returns the active ContextualSearchboxHandler (either composebox_handler_
   // or omnibox_handler_).

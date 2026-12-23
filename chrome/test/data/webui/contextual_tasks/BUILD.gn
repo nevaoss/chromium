@@ -14,6 +14,7 @@ build_webui_tests("build") {
   files = [
     "app_test.ts",
     "contextual_tasks_webview_browsertest.ts",
+    "internals_app_test.ts",
     "post_message_handler_test.ts",
     "profile_tooltip_test.ts",
     "utils_test.ts",
@@ -75,6 +76,7 @@ build_webui_tests("build") {
   ts_deps = [
     "//chrome/browser/resources/contextual_tasks:build_ts",
     "//chrome/test/data/webui:build_ts",
+    "//ui/webui/resources/cr_components/search:build_ts",
     "//ui/webui/resources/cr_components/searchbox:build_ts",
     "//ui/webui/resources/cr_elements:build_ts",
     "//ui/webui/resources/js:build_ts",
@@ -109,14 +111,12 @@ build_webui_tests("build") {
   }
 
   if (!is_android || enable_webui_contextual_tasks_composebox) {
-    ts_deps += [
-      "//ui/webui/resources/cr_components/composebox:build_ts",
-      "//ui/webui/resources/cr_components/search:build_ts",
-    ]
+    ts_deps += [ "//ui/webui/resources/cr_components/composebox:build_ts" ]
   }
   ts_definitions = [
     "//tools/typescript/definitions/chrome_event.d.ts",
     "//tools/typescript/definitions/chrome_histograms.d.ts",
+    "//tools/typescript/definitions/pending.d.ts",
     "//tools/typescript/definitions/web_request.d.ts",
     "//tools/typescript/definitions/webview_tag.d.ts",
   ]

@@ -30,6 +30,18 @@ TabGroupViewHorizontalLayout::TabGroupViewHorizontalLayout() = default;
 TabGroupViewHorizontalLayout::~TabGroupViewHorizontalLayout() = default;
 
 int TabGroupViewHorizontalLayout::GetCrossoverWidth() const {
+  if (!cached_crossover_width_) {
+    cached_crossover_width_ = CalculateCrossoverWidth();
+  }
+  return *cached_crossover_width_;
+}
+
+void TabGroupViewHorizontalLayout::OnLayoutChanged() {
+  TabGroupView::LayoutManager::OnLayoutChanged();
+  cached_crossover_width_.reset();
+}
+
+int TabGroupViewHorizontalLayout::CalculateCrossoverWidth() const {
   if (!TabGroupView().collection_node_) {
     return 0;
   }
@@ -62,48 +74,16 @@ int TabGroupViewHorizontalLayout::GetCrossoverWidth() const {
   return crossover_width;
 }
 
-gfx::Size TabGroupViewHorizontalLayout::GetMinimumSize(
-    const views::View* host) const {
-  if (!TabGroupView().collection_node_) {
-    return gfx::Size();
-  }
-  const HeaderLayoutInfo header = ComputeHeaderInfo();
-  int min_width = header.total_width();
-  size_t count = 0;
-  if (!TabGroupView().IsCollapsed()) {
-    for (const auto* child :
-         TabGroupView().collection_node_->GetDirectChildren()) {
-      if (!CanBeVisible(child)) {
-        continue;
-      }
-      auto drag_data = TabGroupView().GetVisualDataForDraggedView(*child);
-      if (drag_data && drag_data->should_hide) {
-        continue;
-      }
-      min_width += child->GetMinimumSize().width();
-      count++;
-    }
-  }
-  const int tab_overlap = TabStyle::Get()->GetTabOverlap();
-  if (count > 0 && header.has_header()) {
-    min_width = std::max(0, min_width - header.overlap -
-                                static_cast<int>(count - 1) * tab_overlap);
-  } else if (count > 1) {
-    min_width =
-        std::max(0, min_width - static_cast<int>(count - 1) * tab_overlap);
-  }
-  return gfx::Size(min_width, TabStyle::Get()->GetStandardHeight());
-}
-
 views::ProposedLayout TabGroupViewHorizontalLayout::CalculateProposedLayout(
     const views::SizeBounds& size_bounds) const {
+  const int container_height = TabStyle::Get()->GetStandardHeight();
   views::ProposedLayout layouts;
+  layouts.host_size.set_height(container_height);
   if (!TabGroupView().collection_node_) {
     return layouts;
   }
 
   const int tab_overlap = TabStyle::Get()->GetTabOverlap();
-  const int container_height = TabStyle::Get()->GetStandardHeight();
 
   // Place the Unfocus button and the group header. A header with zero width
   // is laid out hidden so it neither paints nor takes events.
@@ -111,7 +91,7 @@ views::ProposedLayout TabGroupViewHorizontalLayout::CalculateProposedLayout(
   const int header_width = header.total_width();
   if (TabGroupView().group_header_) {
     const int header_y =
-        TabGroupStyle::GetTitleChipOffset(header.header_height).y();
+        TabGroupStyle::GetHeaderOffset(header.header_height).y();
     if (TabGroupView().unfocus_header_) {
       const bool unfocus_visible = TabGroupView().ShouldShowUnfocusButton();
       layouts.child_layouts.emplace_back(
@@ -202,7 +182,22 @@ views::ProposedLayout TabGroupViewHorizontalLayout::CalculateProposedLayout(
                                        show_group_line, group_line_bounds);
   }
 
-  layouts.host_size = gfx::Size(total_group_width, container_height);
+  // If the group is focused and we are handling a drag, we need to account for
+  // the dragged views' trailing bound. In focus mode the focused group owns the
+  // drag instead of the unpinned container, so the group's preferred width is
+  // what lets parent layouts (and the new tab button) follow the drag.
+  int dragged_view_right = 0;
+  if (TabGroupView().IsGroupFocused() && TabGroupView().IsHandlingDrag()) {
+    const gfx::Rect dragging_bounds = TabGroupView().GetDraggingViewsBounds();
+    dragged_view_right = TabGroupView().GetMirroredXForRect(dragging_bounds) +
+                         dragging_bounds.width();
+    if (size_bounds.width().is_bounded()) {
+      dragged_view_right =
+          std::min(dragged_view_right, size_bounds.width().value());
+    }
+  }
+
+  layouts.host_size.set_width(std::max(total_group_width, dragged_view_right));
   return layouts;
 }
 
@@ -218,20 +213,23 @@ TabGroupViewHorizontalLayout::ComputeHeaderInfo() const {
   // as the group gains focus; both reverse as it loses focus. Ephemeral groups
   // always use the focused height and instead collapse horizontally to zero
   // width as they dissolve.
-  const int focused_height = TabGroupStyle::GetFocusedChipHeight();
+  const int focused_height =
+      TabGroupStyle::GetHeaderHeight(/*in_focused_state=*/true);
   info.header_height =
       TabGroupView().is_ephemeral()
           ? focused_height
-          : gfx::Tween::LinearIntValueBetween(focus_progress,
-                                              TabGroupStyle::GetEmptyChipSize(),
-                                              focused_height);
+          : gfx::Tween::LinearIntValueBetween(
+                focus_progress,
+                TabGroupStyle::GetHeaderHeight(/*in_focused_state=*/false),
+                focused_height);
 
   if (TabGroupView().unfocus_header_) {
     info.unfocus_width = gfx::Tween::LinearIntValueBetween(
         focus_progress, 0,
         TabGroupView()
             .unfocus_header_
-            ->GetPreferredSize(views::SizeBounds({}, focused_height))
+            ->GetPreferredSize(
+                views::SizeBounds({}, TabGroupStyle::GetUnfocusButtonHeight()))
             .width());
     if (info.unfocus_width > 0) {
       info.gap = gfx::Tween::LinearIntValueBetween(focus_progress, 0,
@@ -243,7 +241,7 @@ TabGroupViewHorizontalLayout::ComputeHeaderInfo() const {
           .group_header_
           ->GetPreferredSize(views::SizeBounds({}, info.header_height))
           .width();
-  const int target_overlap = TabGroupStyle::GetTabGroupOverlapAdjustment();
+  const int target_overlap = TabGroupStyle::GetOverlapAdjustment();
   info.header_width = TabGroupView().is_ephemeral()
                           ? gfx::Tween::LinearIntValueBetween(
                                 focus_progress, 0, target_header_width)

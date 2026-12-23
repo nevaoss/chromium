@@ -12,6 +12,7 @@
 #include "base/command_line.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
+#include "base/i18n/language_tag.h"
 #include "base/run_loop.h"
 #include "base/test/bind.h"
 #include "base/test/gmock_callback_support.h"
@@ -24,6 +25,7 @@
 #include "chrome/browser/component_updater/indigo_component_installer.h"
 #include "chrome/browser/contextual_cueing/cue_target.h"
 #include "chrome/browser/contextual_cueing/features.h"
+#include "chrome/browser/country_locale_filter/country_locale_filter.h"
 #include "chrome/browser/glic/glic_profile_manager.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_invoke_options.h"
@@ -59,6 +61,8 @@
 #include "chrome/browser/ui/page_action/test_support/mock_page_action_controller.h"
 #include "chrome/browser/ui/side_panel/mock_side_panel_ui.h"
 #include "chrome/browser/ui/views/chrome_layout_provider.h"
+#include "chrome/browser/user_education/user_education_service.h"
+#include "chrome/browser/user_education/user_education_service_factory.h"
 #include "chrome/common/chrome_features.h"
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile.h"
@@ -72,10 +76,13 @@
 #include "components/signin/public/identity_manager/identity_test_environment.h"
 #include "components/skills/mocks/mock_skills_service.h"
 #include "components/skills/public/skill.h"
+#include "components/user_education/common/user_education_data.h"
+#include "components/user_education/common/user_education_storage_service.h"
 #include "content/public/browser/visibility.h"
 #include "content/public/test/browser_task_environment.h"
 #include "content/public/test/navigation_simulator.h"
 #include "content/public/test/test_renderer_host.h"
+#include "mojo/public/cpp/bindings/associated_receiver.h"
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "services/service_manager/public/cpp/interface_provider.h"
 #include "testing/gmock/include/gmock/gmock.h"
@@ -205,11 +212,6 @@ class IndigoPageActionControllerTestBase : public testing::Test {
     if (IsContextualCuesMode()) {
       enabled_features.emplace_back(contextual_cueing::kContextualCueingV2,
                                     base::FieldTrialParams());
-      // Contextual Cueing only considers Indigo's cue target when multi-source
-      // cueing is enabled.
-      enabled_features.emplace_back(
-          contextual_cueing::kContextualCueingV2MultiSource,
-          base::FieldTrialParams());
       enabled_features.emplace_back(features::kIndigoContextualCueingV2,
                                     base::FieldTrialParams());
     } else {
@@ -243,6 +245,7 @@ class IndigoPageActionControllerTestBase : public testing::Test {
     profile_.reset();
     testing_profile_manager_ = nullptr;
     TestingBrowserProcess::GetGlobal()->TearDownGlobalFeaturesForTesting();
+    component_updater::ResetIndigoInstallDirForTesting();
   }
 
   void CreateController(CreateControllerOptions options = {}) {
@@ -403,6 +406,16 @@ class IndigoPageActionControllerTestBase : public testing::Test {
             decision, optimization_guide::OptimizationMetadata()));
   }
 
+  void ExpectNoOptimizationGuideQuery() {
+    EXPECT_CALL(
+        *mock_optimization_guide_,
+        CanApplyOptimization(
+            _, optimization_guide::proto::OptimizationType::INDIGO,
+            testing::An<
+                optimization_guide::OptimizationGuideDecisionCallback>()))
+        .Times(0);
+  }
+
   // Like `ExpectOptimizationGuideDecision()`, but leaves the answer to the
   // test.
   void DeferOptimizationGuideDecision(
@@ -426,6 +439,33 @@ class IndigoPageActionControllerTestBase : public testing::Test {
                   RemoteEligibility{.is_service_supported_for_account = true,
                                     .has_user_image = true});
             }));
+  }
+
+  // Like `SetupEligibleAndOnboarded()`, but the user hasn't onboarded. Stubs
+  // out the onboarding dialog that `InvokeAction()` then opens.
+  void SetupEligibleAndNotOnboarded() {
+    SetupEligibleAndOnboarded();
+    profile_->GetPrefs()->SetBoolean(prefs::kIndigoHasOnboarded, false);
+    IndigoPageActionController::TestApi(controller_.get())
+        .SetOnboardingDialogFactory(base::BindRepeating(
+            [](tabs::TabInterface& tab, const GURL& url,
+               base::OnceCallback<void(const OnboardingResult&)> callback)
+                -> std::unique_ptr<IndigoOnboardingDialog> {
+              return nullptr;
+            }));
+  }
+
+  void SetSnoozeIphLastShown(base::TimeDelta time_since_last_show) {
+    auto& storage =
+        UserEducationServiceFactory::GetForBrowserContext(profile_.get())
+            ->user_education_storage_service();
+    user_education::FeaturePromoData data;
+    data.show_count = 2;
+    data.last_show_time = storage.GetCurrentTime() - time_since_last_show;
+    // An older first show, so tests fail if the time is measured from it.
+    data.first_show_time = data.last_show_time - base::Days(30);
+    storage.SavePromoData(
+        feature_engagement::kIPHIndigoContextMenuSnoozeFeature, data);
   }
 
   void SetModelExecutionCapability(bool can_use_model_execution_features) {
@@ -587,6 +627,8 @@ class IndigoPageActionControllerTestBase : public testing::Test {
   base::test::ScopedFeatureList feature_list_;
   glic::GlicEnabling::ScopedBypassEnablementChecksForTesting
       scoped_glic_bypass_;
+  ScopedRegionSignalsOverrideForTesting region_override_{
+      TestRegion::kUSEnglish};
 
   content::BrowserTaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
@@ -788,6 +830,7 @@ TEST_P(IndigoPageActionControllerTest,
       optimization_guide::features::kOptimizationHints);
 
   CreateController({.expect_register_optimization_types = false});
+  SetupHeuristicConfig();
 
   EXPECT_CALL(*page_action_controller_, Show(_)).Times(0);
   GURL url("https://example.com");
@@ -795,8 +838,62 @@ TEST_P(IndigoPageActionControllerTest,
       url, tab_interface_->GetContents());
   navigation->Commit();
 
-  // Without an optimization guide decision, the eligibility check times out.
-  EXPECT_FALSE(GetEligibilityForCueing());
+  // Without Optimization Guide, there's no decision to wait for, so once the
+  // heuristic has ruled out the page (it isn't on an allowed origin), the page
+  // is found ineligible right away.
+  base::test::TestFuture<bool> future;
+  const base::TimeTicks check_time = base::TimeTicks::Now();
+  controller_->CheckEligibilityForCueing(future.GetCallback());
+  EXPECT_FALSE(future.Get());
+  EXPECT_EQ(base::TimeTicks::Now(), check_time);
+}
+
+TEST_P(IndigoPageActionControllerTest,
+       RegistersOptimizationTypeOnlyInSupportedRegion) {
+  base::test::ScopedFeatureList region_filtering(
+      features::kIndigoRegionFiltering);
+  region_override_.Set({"ca", "", base::i18n::GetKnownLanguageTag("en-GB")});
+  CreateController({.expect_register_optimization_types = false});
+
+  // Outside a supported region, Optimization Guide isn't queried either.
+  ExpectNoOptimizationGuideQuery();
+  auto navigation = content::NavigationSimulator::CreateBrowserInitiated(
+      GURL("https://example.com"), tab_interface_->GetContents());
+  navigation->Commit();
+  testing::Mock::VerifyAndClearExpectations(mock_optimization_guide_);
+
+  EXPECT_CALL(*mock_optimization_guide_,
+              RegisterOptimizationTypes(testing::ElementsAre(
+                  optimization_guide::proto::OptimizationType::INDIGO)));
+  region_override_.Set({"us", "", base::i18n::GetKnownLanguageTag("en-US")});
+  IndigoServiceFactory::GetForProfile(profile_.get())
+      ->OnCountryOrAdminAreaChanged();
+}
+
+TEST_P(IndigoPageActionControllerTest,
+       DoesNotWaitForOptimizationGuideSkippedOutsideSupportedRegion) {
+  base::test::ScopedFeatureList region_filtering(
+      features::kIndigoRegionFiltering);
+  region_override_.Set({"ca", "", base::i18n::GetKnownLanguageTag("en-GB")});
+  CreateController({.expect_register_optimization_types = false});
+  SetupHeuristicConfig();
+  ExpectNoOptimizationGuideQuery();
+  auto navigation = content::NavigationSimulator::CreateBrowserInitiated(
+      GURL("https://example.com"), tab_interface_->GetContents());
+  navigation->Commit();
+  testing::Mock::VerifyAndClearExpectations(mock_optimization_guide_);
+
+  // Once the region is supported, the page doesn't wait for an Optimization
+  // Guide decision that will never arrive.
+  EXPECT_CALL(*mock_optimization_guide_, RegisterOptimizationTypes(_));
+  region_override_.Set({"us", "", base::i18n::GetKnownLanguageTag("en-US")});
+  IndigoServiceFactory::GetForProfile(profile_.get())
+      ->OnCountryOrAdminAreaChanged();
+  base::test::TestFuture<bool> future;
+  const base::TimeTicks check_time = base::TimeTicks::Now();
+  controller_->CheckEligibilityForCueing(future.GetCallback());
+  EXPECT_FALSE(future.Get());
+  EXPECT_EQ(base::TimeTicks::Now(), check_time);
 }
 
 TEST_P(IndigoPageActionControllerTest, HidesWhenNotSignedIn) {
@@ -827,7 +924,6 @@ TEST_P(IndigoPageActionControllerTest, HidesWhenCapabilityIsFalse) {
 
   GURL url("https://example.com");
   ExpectOptimizationGuideDecision(url, OptimizationGuideDecision::kTrue);
-
   auto navigation = content::NavigationSimulator::CreateBrowserInitiated(
       url, tab_interface_->GetContents());
   navigation->Commit();
@@ -1192,7 +1288,7 @@ TEST_P(IndigoPageActionControllerTest, OnCloseResetsReplacements) {
    public:
     FakeImageReplacement() = default;
     void StartReplacement(
-        mojo::PendingRemote<blink::mojom::ImageReplacementHost> host,
+        mojo::PendingAssociatedRemote<blink::mojom::ImageReplacementHost> host,
         std::optional<int32_t> tracked_element_feature_id) override {
       // Do nothing.
     }
@@ -1200,10 +1296,12 @@ TEST_P(IndigoPageActionControllerTest, OnCloseResetsReplacements) {
   };
 
   FakeImageReplacement fake_replacement;
-  mojo::Receiver<blink::mojom::ImageReplacement> receiver(&fake_replacement);
+  mojo::AssociatedReceiver<blink::mojom::ImageReplacement> receiver(
+      &fake_replacement);
 
-  manager->RegisterImageReplacement(receiver.BindNewPipeAndPassRemote(),
-                                    /*is_primary=*/true);
+  manager->RegisterImageReplacement(
+      receiver.BindNewEndpointAndPassDedicatedRemote(),
+      /*is_primary=*/true);
   receiver.set_disconnect_handler(disconnect_future.GetCallback());
 
   controller_->OnClose(nullptr);
@@ -2222,23 +2320,21 @@ TEST_P(IndigoPageActionControllerTest, TriggerSource_Both_PriorityToOptGuide) {
           },
           base::Unretained(&receiver)));
 
-  base::RunLoop run_loop;
-  fake_metadata.SetQuitClosure(run_loop.QuitClosure());
-
-  // Navigate. This will trigger both but not show because signed out.
+  // Navigate. While signed out, OptGuide is queried, but the heuristic isn't
+  // run.
   auto navigation = content::NavigationSimulator::CreateBrowserInitiated(
       url, tab_interface_->GetContents());
   navigation->Commit();
-
-  // Wait for heuristic to complete.
-  run_loop.Run();
+  ASSERT_TRUE(opt_guide_callback);
+  EXPECT_TRUE(fake_metadata.last_allowed_keywords().empty());
 
   // Now we make OptGuide return True.
   std::move(opt_guide_callback)
       .Run(OptimizationGuideDecision::kTrue,
            optimization_guide::OptimizationMetadata());
 
-  // Now we sign in. This should trigger Show.
+  // Now we sign in. Optimization Guide has already decided, so this should
+  // trigger Show without running the heuristic.
   ExpectEntryPointShown();
 
   // Make sure we are eligible.
@@ -2246,6 +2342,11 @@ TEST_P(IndigoPageActionControllerTest, TriggerSource_Both_PriorityToOptGuide) {
 
   identity_test_env_adaptor_->identity_test_env()->MakePrimaryAccountAvailable(
       "user@example.com", signin::ConsentLevel::kSignin);
+  task_environment_.FastForwardBy(
+      features::kIndigoMetadataKeywordHeuristicMaxWaitTime.Get());
+  EXPECT_TRUE(fake_metadata.last_allowed_keywords().empty());
+  histogram_tester.ExpectTotalCount("Indigo.Discovery.MetadataKeywordHeuristic",
+                                    0);
 
   // In contextual cues mode, generating the cue records the trigger source.
   ShowCueIfDelegatedToContextualCueing();
@@ -2877,8 +2978,8 @@ TEST_P(IndigoPageActionControllerTest,
       &mock_browser_window_interface_);
 
   // Shown once per eligible page load unless Indigo is cued via Contextual
-  // Cueing, which requires `kContextualCueingV2`,
-  // `kContextualCueingV2MultiSource` and `kIndigoContextualCueingV2` (all
+  // Cueing, which requires `kContextualCueingV2` and
+  // `kIndigoContextualCueingV2` (all
   // enabled by `IsContextualCuesMode()`, and all disabled otherwise).
   EXPECT_CALL(mock_user_education,
               MaybeShowFeaturePromo(IsFeaturePromo(
@@ -2902,24 +3003,6 @@ TEST_P(IndigoPageActionControllerTest,
   ClickAnchoredMessage();
   controller_->InvokeAction(EntryPoint::kContextMenu);
   testing::Mock::VerifyAndClearExpectations(&mock_user_education);
-
-  // With Contextual Cueing otherwise enabled for Indigo, the promo is still
-  // shown when `kContextualCueingV2MultiSource` is disabled, since Contextual
-  // Cueing then never considers Indigo's cue target.
-  if (IsContextualCuesMode()) {
-    base::test::ScopedFeatureList no_multi_source_list;
-    no_multi_source_list.InitAndDisableFeature(
-        contextual_cueing::kContextualCueingV2MultiSource);
-    EXPECT_CALL(mock_user_education,
-                MaybeShowFeaturePromo(IsFeaturePromo(
-                    feature_engagement::kIPHIndigoContextMenuSnoozeFeature)))
-        .Times(1);
-    GURL url2("https://example.com/pdp2");
-    ExpectOptimizationGuideDecision(url2, OptimizationGuideDecision::kTrue);
-    content::NavigationSimulator::NavigateAndCommitFromBrowser(
-        tab_interface_->GetContents(), url2);
-    testing::Mock::VerifyAndClearExpectations(&mock_user_education);
-  }
 }
 
 TEST_P(IndigoPageActionControllerTest,
@@ -2986,6 +3069,69 @@ TEST_P(IndigoPageActionControllerTest,
   content::NavigationSimulator::NavigateAndCommitFromBrowser(
       tab_interface_->GetContents(), url2);
 }
+
+TEST_F(IndigoPageActionControllerLegacyTest,
+       SnoozeIphStateOnFirstUseRecording) {
+  base::test::ScopedFeatureList local_feature_list;
+  local_feature_list.InitWithFeatures(
+      {features::kIndigoContextMenu,
+       feature_engagement::kIPHIndigoContextMenuSnoozeFeature},
+      {});
+  CreateController();
+  SetupEligibleAndOnboarded();
+
+  testing::NiceMock<MockBrowserUserEducationInterface> mock_user_education(
+      &mock_browser_window_interface_);
+  bool promo_active = false;
+  ON_CALL(mock_user_education,
+          IsFeaturePromoActive(testing::Ref(
+              feature_engagement::kIPHIndigoContextMenuSnoozeFeature)))
+      .WillByDefault(testing::ReturnPointee(&promo_active));
+  ON_CALL(
+      mock_user_education,
+      NotifyFeaturePromoFeatureUsed(
+          testing::Ref(feature_engagement::kIPHIndigoContextMenuSnoozeFeature),
+          FeaturePromoFeatureUsedAction::kClosePromoIfPresent))
+      .WillByDefault(testing::DoAll(testing::Assign(&promo_active, false),
+                                    testing::Return(true)));
+
+  // Onboarded users don't record.
+  base::HistogramTester histogram_tester;
+  controller_->InvokeAction(EntryPoint::kContextMenu);
+  histogram_tester.ExpectTotalCount(kSnoozeIphStateOnFirstUseHistogram, 0);
+
+  // Recorded once per page, so each state is checked on a new page.
+  SetupEligibleAndNotOnboarded();
+  controller_->InvokeAction(EntryPoint::kContextMenu);
+  controller_->InvokeAction(EntryPoint::kContextMenu);
+  histogram_tester.ExpectUniqueSample(
+      kSnoozeIphStateOnFirstUseHistogram,
+      IndigoSnoozeIphStateOnFirstUse::kEligibleNeverShown, 1);
+  histogram_tester.ExpectTotalCount(kTimeSinceSnoozeIphLastShownHistogram, 0);
+
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      tab_interface_->GetContents(), GURL("https://example.com/shown"));
+  SetSnoozeIphLastShown(base::Days(3));
+  controller_->InvokeAction(EntryPoint::kContextMenu);
+  histogram_tester.ExpectBucketCount(kSnoozeIphStateOnFirstUseHistogram,
+                                     IndigoSnoozeIphStateOnFirstUse::kShown, 1);
+  histogram_tester.ExpectUniqueTimeSample(kTimeSinceSnoozeIphLastShownHistogram,
+                                          base::Days(3), 1);
+
+  // Recording after `InvokeAction()` closes the promo would read the stored
+  // show from an hour ago instead of zero.
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      tab_interface_->GetContents(), GURL("https://example.com/showing"));
+  SetSnoozeIphLastShown(base::Hours(1));
+  promo_active = true;
+  controller_->InvokeAction(EntryPoint::kContextMenu);
+  EXPECT_FALSE(promo_active);
+  histogram_tester.ExpectBucketCount(kSnoozeIphStateOnFirstUseHistogram,
+                                     IndigoSnoozeIphStateOnFirstUse::kShown, 2);
+  histogram_tester.ExpectTimeBucketCount(kTimeSinceSnoozeIphLastShownHistogram,
+                                         base::TimeDelta(), 1);
+}
+
 class IndigoPageActionControllerGeicTest
     : public IndigoPageActionControllerTest {
  private:
@@ -3032,4 +3178,3 @@ TEST_P(IndigoPageActionControllerGeicTest,
 
 }  // namespace
 }  // namespace indigo
-

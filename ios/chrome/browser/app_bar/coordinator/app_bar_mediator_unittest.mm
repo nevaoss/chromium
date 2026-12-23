@@ -10,12 +10,15 @@
 
 #import "base/apple/foundation_util.h"
 #import "base/base64.h"
+#import "base/i18n/language_tag.h"
 #import "base/run_loop.h"
 #import "base/strings/sys_string_conversions.h"
 #import "base/test/metrics/histogram_tester.h"
 #import "base/test/metrics/user_action_tester.h"
 #import "base/test/scoped_feature_list.h"
 #import "components/application_locale_storage/application_locale_storage.h"
+#import "components/feature_engagement/public/event_constants.h"
+#import "components/feature_engagement/test/mock_tracker.h"
 #import "components/lens/lens_overlay_permission_utils.h"
 #import "components/omnibox/browser/mock_aim_eligibility_service.h"
 #import "components/omnibox/browser/omnibox_prefs.h"
@@ -35,11 +38,15 @@
 #import "ios/chrome/browser/browser_view/model/browser_view_visibility_notifier_browser_agent.h"
 #import "ios/chrome/browser/browsing_data/model/browsing_data_remover_factory.h"
 #import "ios/chrome/browser/bubble/model/tab_based_iph_browser_agent.h"
+#import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/fullscreen/model/fullscreen_browser_agent.h"
 #import "ios/chrome/browser/fullscreen/model/fullscreen_browser_agent_observer_bridge.h"
 #import "ios/chrome/browser/fullscreen/ui_bundled/test/test_fullscreen_controller.h"
+#import "ios/chrome/browser/intelligence/actor/model/actor_tab_helper.h"
+#import "ios/chrome/browser/intelligence/actor/public/actor_control_state.h"
 #import "ios/chrome/browser/intelligence/bwg/model/fake_gemini_service.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_browser_agent.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_capabilities_manager_factory.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_service_factory.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_tab_helper.h"
 #import "ios/chrome/browser/intelligence/bwg/utils/gemini_constants.h"
@@ -69,13 +76,16 @@
 #import "ios/chrome/browser/shared/public/commands/command_dispatcher.h"
 #import "ios/chrome/browser/shared/public/commands/fullscreen_commands.h"
 #import "ios/chrome/browser/shared/public/commands/gemini_commands.h"
+#import "ios/chrome/browser/shared/public/commands/help_commands.h"
 #import "ios/chrome/browser/shared/public/commands/lens_overlay_commands.h"
 #import "ios/chrome/browser/shared/public/commands/open_new_tab_command.h"
+#import "ios/chrome/browser/shared/public/commands/page_side_swipe_commands.h"
 #import "ios/chrome/browser/shared/public/commands/qr_scanner_commands.h"
 #import "ios/chrome/browser/shared/public/commands/scene_commands.h"
 #import "ios/chrome/browser/shared/public/commands/settings_commands.h"
 #import "ios/chrome/browser/shared/public/commands/tab_grid_commands.h"
 #import "ios/chrome/browser/shared/public/commands/tab_groups_commands.h"
+#import "ios/chrome/browser/shared/public/commands/voice_search_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/signin/model/authentication_service.h"
 #import "ios/chrome/browser/signin/model/authentication_service_factory.h"
@@ -217,22 +227,24 @@ class AppBarMediatorTest : public PlatformTest,
     TestProfileIOS::Builder builder;
     builder.AddTestingFactory(
         IdentityManagerFactory::GetInstance(),
-        base::BindRepeating(&IdentityTestEnvironmentBrowserStateAdaptor::
-                                BuildIdentityManagerForTests));
+        base::BindOnce(&IdentityTestEnvironmentBrowserStateAdaptor::
+                           BuildIdentityManagerForTests));
     builder.AddTestingFactory(
         AuthenticationServiceFactory::GetInstance(),
         AuthenticationServiceFactory::GetDefaultFactory());
     builder.AddTestingFactory(SyncServiceFactory::GetInstance(),
-                              base::BindRepeating(&CreateMockSyncService));
+                              base::BindOnce(&CreateMockSyncService));
     builder.AddTestingFactory(
         GeminiServiceFactory::GetInstance(),
-        base::BindRepeating(
-            [](ProfileIOS* profile) -> std::unique_ptr<KeyedService> {
-              return std::make_unique<FakeGeminiService>();
-            }));
+        base::BindOnce(&std::make_unique<FakeGeminiService>));
     builder.AddTestingFactory(
         OptimizationGuideServiceFactory::GetInstance(),
         OptimizationGuideServiceFactory::GetDefaultFactory());
+    builder.AddTestingFactory(
+        feature_engagement::TrackerFactory::GetInstance(),
+        base::BindOnce(
+            &std::make_unique<
+                testing::NiceMock<feature_engagement::test::MockTracker>>));
     // Initialize VariationsService with a default country to prevent crashes
     // in IsGeminiLocationEligible().
     SetLocationEligible(true);
@@ -280,6 +292,15 @@ class AppBarMediatorTest : public PlatformTest,
         startDispatchingToTarget:mock_browser_coordinator_handler_
                      forProtocol:@protocol(BrowserCoordinatorCommands)];
 
+    mock_voice_search_handler_ =
+        OCMProtocolMock(@protocol(VoiceSearchCommands));
+    [regular_browser_->GetCommandDispatcher()
+        startDispatchingToTarget:mock_voice_search_handler_
+                     forProtocol:@protocol(VoiceSearchCommands)];
+    [incognito_browser_->GetCommandDispatcher()
+        startDispatchingToTarget:mock_voice_search_handler_
+                     forProtocol:@protocol(VoiceSearchCommands)];
+
     mock_qr_scanner_handler_ = OCMProtocolMock(@protocol(QRScannerCommands));
     [regular_browser_->GetCommandDispatcher()
         startDispatchingToTarget:mock_qr_scanner_handler_
@@ -287,6 +308,23 @@ class AppBarMediatorTest : public PlatformTest,
     [incognito_browser_->GetCommandDispatcher()
         startDispatchingToTarget:mock_qr_scanner_handler_
                      forProtocol:@protocol(QRScannerCommands)];
+
+    mock_help_handler_ = OCMProtocolMock(@protocol(HelpCommands));
+    [regular_browser_->GetCommandDispatcher()
+        startDispatchingToTarget:mock_help_handler_
+                     forProtocol:@protocol(HelpCommands)];
+    [incognito_browser_->GetCommandDispatcher()
+        startDispatchingToTarget:mock_help_handler_
+                     forProtocol:@protocol(HelpCommands)];
+
+    mock_page_side_swipe_handler_ =
+        OCMProtocolMock(@protocol(PageSideSwipeCommands));
+    [regular_browser_->GetCommandDispatcher()
+        startDispatchingToTarget:mock_page_side_swipe_handler_
+                     forProtocol:@protocol(PageSideSwipeCommands)];
+    [incognito_browser_->GetCommandDispatcher()
+        startDispatchingToTarget:mock_page_side_swipe_handler_
+                     forProtocol:@protocol(PageSideSwipeCommands)];
 
     UrlLoadingNotifierBrowserAgent::CreateForBrowser(regular_browser_.get());
     UrlLoadingNotifierBrowserAgent::CreateForBrowser(incognito_browser_.get());
@@ -314,7 +352,14 @@ class AppBarMediatorTest : public PlatformTest,
     ClipboardRecentContent::SetInstance(
         std::make_unique<FakeClipboardRecentContent>());
 
-    GeminiBrowserAgent::CreateForBrowser(regular_browser_.get());
+    GeminiBrowserAgent::CreateForBrowser(
+        regular_browser_.get(),
+        IdentityManagerFactory::GetForProfile(regular_profile_.get()),
+        AuthenticationServiceFactory::GetForProfile(regular_profile_.get()),
+        feature_engagement::TrackerFactory::GetForProfile(
+            regular_profile_.get()),
+        GeminiCapabilitiesManagerFactory::GetForProfile(
+            regular_profile_.get()));
 
     aim_eligibility_service_ = CreateMockAimEligibilityService();
     ON_CALL(*aim_eligibility_service_, IsAimEligible())
@@ -475,12 +520,12 @@ class AppBarMediatorTest : public PlatformTest,
       scoped_variations_service_.Get()->OverrideStoredPermanentCountry("us");
       TestingApplicationContext::GetGlobal()
           ->GetApplicationLocaleStorage()
-          ->Set("en-US");
+          ->SetTag(base::i18n::GetKnownLanguageTag("en-US"));
     } else {
       scoped_variations_service_.Get()->OverrideStoredPermanentCountry("fr");
       TestingApplicationContext::GetGlobal()
           ->GetApplicationLocaleStorage()
-          ->Set("fr-FR");
+          ->SetTag(base::i18n::GetKnownLanguageTag("fr-FR"));
     }
   }
 
@@ -619,7 +664,10 @@ class AppBarMediatorTest : public PlatformTest,
   id mock_fullscreen_handler_;
   id mock_scene_handler_;
   id mock_browser_coordinator_handler_;
+  id mock_voice_search_handler_;
   id mock_qr_scanner_handler_;
+  id mock_help_handler_;
+  id mock_page_side_swipe_handler_;
   id mock_settings_handler_;
   id mock_gemini_handler_;
   id mock_tab_groups_handler_;
@@ -1477,7 +1525,7 @@ TEST_F(AppBarMediatorTest,
       setAssistantButtonState:AppBarAssistantButtonState::kAccount
                   highlighted:NO
                       enabled:NO
-                       avatar:[OCMArg any]
+                       avatar:nil
                      signedIn:YES]);
   [mediator_ updateAssistantButton];
   EXPECT_OCMOCK_VERIFY(consumer_);
@@ -1501,7 +1549,7 @@ TEST_F(AppBarMediatorTest,
       setAssistantButtonState:AppBarAssistantButtonState::kAccount
                   highlighted:NO
                       enabled:NO
-                       avatar:[OCMArg any]
+                       avatar:nil
                      signedIn:YES]);
   [mediator_ updateAssistantButton];
   EXPECT_OCMOCK_VERIFY(consumer_);
@@ -1610,8 +1658,8 @@ TEST_F(AppBarMediatorTest, TestAssistantButtonStateEEACountryGated) {
 
   // Set country to France ("fr"), which is in EEA.
   scoped_variations_service_.Get()->OverrideStoredPermanentCountry("fr");
-  TestingApplicationContext::GetGlobal()->GetApplicationLocaleStorage()->Set(
-      "en-US");
+  TestingApplicationContext::GetGlobal()->GetApplicationLocaleStorage()->SetTag(
+      base::i18n::GetKnownLanguageTag("en-US"));
 
   SignInAndSetCapability(true);
   mediator_.overrideLensAvailabilityForTesting = YES;
@@ -1634,8 +1682,8 @@ TEST_F(AppBarMediatorTest, TestAssistantButtonStateJapanCountryGated) {
 
   // Set country to Japan ("jp").
   scoped_variations_service_.Get()->OverrideStoredPermanentCountry("jp");
-  TestingApplicationContext::GetGlobal()->GetApplicationLocaleStorage()->Set(
-      "en-US");
+  TestingApplicationContext::GetGlobal()->GetApplicationLocaleStorage()->SetTag(
+      base::i18n::GetKnownLanguageTag("en-US"));
 
   SignInAndSetCapability(true);
   mediator_.overrideLensAvailabilityForTesting = YES;
@@ -1659,8 +1707,8 @@ TEST_F(AppBarMediatorTest, TestAssistantButtonStateNonEEANonJapanEligible) {
 
   // Set country to Brazil ("br"), which is not in EEA or Japan.
   scoped_variations_service_.Get()->OverrideStoredPermanentCountry("br");
-  TestingApplicationContext::GetGlobal()->GetApplicationLocaleStorage()->Set(
-      "en-US");
+  TestingApplicationContext::GetGlobal()->GetApplicationLocaleStorage()->SetTag(
+      base::i18n::GetKnownLanguageTag("en-US"));
 
   SignInAndSetCapability(true);
 
@@ -1685,7 +1733,12 @@ TEST_F(AppBarMediatorTest, TestAssistantButtonStateLensWhenIneligibleSignedIn) {
   SignInAndSetCapability(false);
 
   // Recreate agent and mediator with the new location eligibility.
-  GeminiBrowserAgent::CreateForBrowser(regular_browser_.get());
+  GeminiBrowserAgent::CreateForBrowser(
+      regular_browser_.get(),
+      IdentityManagerFactory::GetForProfile(regular_profile_.get()),
+      AuthenticationServiceFactory::GetForProfile(regular_profile_.get()),
+      feature_engagement::TrackerFactory::GetForProfile(regular_profile_.get()),
+      GeminiCapabilitiesManagerFactory::GetForProfile(regular_profile_.get()));
 
   BrowserActionFactory* regular_action_factory =
       [[BrowserActionFactory alloc] initWithBrowser:regular_browser_.get()
@@ -2870,6 +2923,77 @@ TEST_F(AppBarMediatorTest, TestAssistantButtonCustomization_Incognito) {
   EXPECT_FALSE(UpdateAssistantButtonAndGetMenu());
 }
 
+// Tests that when assistant customization selects Account and the user is
+// signed in, the account avatar is shown in regular mode and omitted in
+// incognito mode so the generic symbol is displayed.
+TEST_F(AppBarMediatorTest, TestAssistantButtonCustomization_IncognitoSignedIn) {
+  base::test::ScopedFeatureList feature_list(kAppBarAssistantCustomization);
+  SetLocationEligible(true);
+  SignInAndSetCapability(true);
+  SetPreferredAssistantButtonState(
+      AppBarAssistantButtonPreferredState::kAccount);
+
+  OCMExpect([consumer_
+      setAssistantButtonState:AppBarAssistantButtonState::kAccount
+                  highlighted:NO
+                      enabled:YES
+                       avatar:[OCMArg isNotNil]
+                     signedIn:YES]);
+  [mediator_ updateAssistantButton];
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  incognito_state_.incognitoContentVisible = YES;
+  OCMExpect([consumer_
+      setAssistantButtonState:AppBarAssistantButtonState::kAccount
+                  highlighted:NO
+                      enabled:NO
+                       avatar:nil
+                     signedIn:YES]);
+  EXPECT_FALSE(UpdateAssistantButtonAndGetMenu());
+}
+
+// Tests that exiting an empty incognito grid after inserting a new incognito
+// tab does not briefly flash the signed-in avatar before
+// `incognitoContentVisible` becomes YES.
+TEST_F(AppBarMediatorTest,
+       TestAssistantButtonCustomization_OpenNewTabFromEmptyIncognitoGrid) {
+  base::test::ScopedFeatureList feature_list(kAppBarAssistantCustomization);
+  SetLocationEligible(true);
+  SignInAndSetCapability(true);
+  SetPreferredAssistantButtonState(
+      AppBarAssistantButtonPreferredState::kAccount);
+
+  tab_grid_state_.tabGridVisible = YES;
+  tab_grid_state_.currentPage = TabGridPageIncognitoTabs;
+  ASSERT_TRUE(incognito_web_state_list_->empty());
+  ASSERT_FALSE(incognito_state_.incognitoContentVisible);
+
+  // Insert an incognito tab while `incognitoContentVisible` is still NO.
+  auto incognito_web_state = std::make_unique<web::FakeWebState>();
+  incognito_web_state_list_->InsertWebState(
+      std::move(incognito_web_state),
+      WebStateList::InsertionParams::AtIndex(0).Activate());
+
+  OCMReject([consumer_
+      setAssistantButtonState:AppBarAssistantButtonState::kAccount
+                  highlighted:NO
+                      enabled:YES
+                       avatar:[OCMArg isNotNil]
+                     signedIn:YES]);
+  OCMReject([consumer_ setIncognito:NO]);
+
+  tab_grid_state_.tabGridVisible = NO;
+
+  OCMExpect([consumer_
+      setAssistantButtonState:AppBarAssistantButtonState::kAccount
+                  highlighted:NO
+                      enabled:NO
+                       avatar:nil
+                     signedIn:YES]);
+  incognito_state_.incognitoContentVisible = YES;
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
 // Tests that the assistant button keeps showing Lens, disabled, when the user
 // chose Lens and there is no tab, so that the entry point is the same in
 // regular and incognito mode.
@@ -3488,6 +3612,147 @@ TEST_F(AppBarMediatorTest,
     constexpr int kInvalidIndex = -1;
     EXPECT_EQ(kInvalidIndex, raw_nav_manager->last_navigated_index());
   }
+}
+
+// Tests that under `kFiveButtonAppBarLayout`, back and forward buttons are
+// disabled on the consumer and back, forward, and history-menu navigations are
+// blocked while the active tab is `kActorControlled`, then restored when
+// returning to `kInactive`.
+TEST_F(AppBarMediatorTest,
+       TestBackForwardDisabledAndBlockedWhenActorControlled) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kNextOldDesign, kFiveButtonAppBarLayout}, {});
+  RecreateMediator();
+
+  constexpr char kTestURL0[] = "https://example.com/0";
+  constexpr char kTestURL1[] = "https://example.com/1";
+  constexpr char kTestURL2[] = "https://example.com/2";
+  constexpr int kFirstIndex = 0;
+  constexpr int kMiddleIndex = 1;
+  constexpr int kNoNavigatedIndex = -1;
+
+  auto web_state = std::make_unique<web::FakeWebState>();
+  web_state->SetBrowserState(regular_profile_);
+  auto nav_manager = std::make_unique<TestNavigationManager>();
+  TestNavigationManager* raw_nav_manager = nav_manager.get();
+  nav_manager->AddItem(GURL(kTestURL0), ui::PAGE_TRANSITION_LINK);
+  nav_manager->AddItem(GURL(kTestURL1), ui::PAGE_TRANSITION_LINK);
+  nav_manager->AddItem(GURL(kTestURL2), ui::PAGE_TRANSITION_LINK);
+  nav_manager->SetLastCommittedItemIndex(kMiddleIndex);
+  web::NavigationItem* target_item =
+      raw_nav_manager->GetItemAtIndex(kFirstIndex);
+  web_state->SetNavigationManager(std::move(nav_manager));
+
+  ActorTabHelper::CreateForWebState(web_state.get());
+  ActorTabHelper* actor_tab_helper =
+      ActorTabHelper::FromWebState(web_state.get());
+  ASSERT_NE(nullptr, actor_tab_helper);
+
+  OCMExpect([consumer_ setCanNavigateBack:YES forward:YES]);
+  regular_browser_->GetWebStateList()->InsertWebState(
+      std::move(web_state),
+      WebStateList::InsertionParams::AtIndex(0).Activate());
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  auto* mock_tracker = static_cast<feature_engagement::test::MockTracker*>(
+      feature_engagement::TrackerFactory::GetForProfile(regular_profile_));
+  ASSERT_NE(nullptr, mock_tracker);
+
+  OCMExpect([consumer_ setCanNavigateBack:NO forward:NO]);
+  actor_tab_helper->SetControlState(actor::ActorControlState::kActorControlled);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  EXPECT_CALL(
+      *mock_tracker,
+      NotifyEvent(feature_engagement::events::kIOSBackForwardButtonTapped))
+      .Times(0);
+  [mediator_ navigateBack];
+  EXPECT_EQ(kMiddleIndex, raw_nav_manager->GetLastCommittedItemIndex());
+
+  [mediator_ navigateForward];
+  EXPECT_EQ(kMiddleIndex, raw_nav_manager->GetLastCommittedItemIndex());
+
+  [mediator_ navigateToPageForItem:target_item];
+  EXPECT_EQ(kNoNavigatedIndex, raw_nav_manager->last_navigated_index());
+  EXPECT_EQ(kMiddleIndex, raw_nav_manager->GetLastCommittedItemIndex());
+  testing::Mock::VerifyAndClearExpectations(mock_tracker);
+
+  OCMExpect([consumer_ setCanNavigateBack:YES forward:YES]);
+  actor_tab_helper->SetControlState(actor::ActorControlState::kInactive);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  EXPECT_CALL(
+      *mock_tracker,
+      NotifyEvent(feature_engagement::events::kIOSBackForwardButtonTapped))
+      .Times(1);
+  [mediator_ navigateBack];
+  EXPECT_EQ(kFirstIndex, raw_nav_manager->GetLastCommittedItemIndex());
+
+  // Activating a second tab unsubscribes from the first tab's `ActorTabHelper`.
+  auto second_web_state = std::make_unique<web::FakeWebState>();
+  second_web_state->SetBrowserState(regular_profile_);
+  second_web_state->SetNavigationManager(
+      std::make_unique<TestNavigationManager>());
+  ActorTabHelper::CreateForWebState(second_web_state.get());
+  regular_browser_->GetWebStateList()->InsertWebState(
+      std::move(second_web_state),
+      WebStateList::InsertionParams::AtIndex(1).Activate());
+
+  OCMReject([consumer_ setCanNavigateBack:NO forward:NO]);
+  actor_tab_helper->SetControlState(actor::ActorControlState::kActorControlled);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+}
+
+// Tests that `AppBarMediator` pushes `setActorControlled:` to the consumer
+// based on the active tab's actor control state, resetting to `NO` while the
+// Tab Grid or Incognito is visible.
+TEST_F(AppBarMediatorTest, TestActorControlledUpdatesConsumer) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kNextOldDesign, kFiveButtonAppBarLayout}, {});
+  RecreateMediator();
+
+  auto web_state = std::make_unique<web::FakeWebState>();
+  web_state->SetBrowserState(regular_profile_);
+  web_state->SetNavigationManager(std::make_unique<TestNavigationManager>());
+  ActorTabHelper::CreateForWebState(web_state.get());
+  ActorTabHelper* actor_tab_helper =
+      ActorTabHelper::FromWebState(web_state.get());
+  ASSERT_NE(nullptr, actor_tab_helper);
+
+  OCMExpect([consumer_ setActorControlled:NO]);
+  regular_browser_->GetWebStateList()->InsertWebState(
+      std::move(web_state),
+      WebStateList::InsertionParams::AtIndex(0).Activate());
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setActorControlled:YES]);
+  actor_tab_helper->SetControlState(actor::ActorControlState::kActorControlled);
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  // Entering Tab Grid clears `actorControlled` on the consumer; exiting
+  // restores it.
+  OCMExpect([consumer_ setActorControlled:NO]);
+  tab_grid_state_.tabGridVisible = YES;
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setActorControlled:YES]);
+  tab_grid_state_.tabGridVisible = NO;
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  // Switching to Incognito clears `actorControlled`; returning restores it.
+  OCMExpect([consumer_ setActorControlled:NO]);
+  incognito_state_.incognitoContentVisible = YES;
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setActorControlled:YES]);
+  incognito_state_.incognitoContentVisible = NO;
+  EXPECT_OCMOCK_VERIFY(consumer_);
+
+  OCMExpect([consumer_ setActorControlled:NO]);
+  actor_tab_helper->SetControlState(actor::ActorControlState::kInactive);
+  EXPECT_OCMOCK_VERIFY(consumer_);
 }
 
 INSTANTIATE_TEST_SUITE_P(AppBarMediatorTest,

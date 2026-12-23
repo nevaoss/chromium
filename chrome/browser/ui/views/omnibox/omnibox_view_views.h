@@ -54,6 +54,7 @@ class RenderText;
 }  // namespace gfx
 
 namespace ui {
+class InputMethod;
 class OSExchangeData;
 }  // namespace ui
 
@@ -116,6 +117,11 @@ class OmniboxViewViews
   // Initialize, create the underlying views, etc.
   void Init();
 
+  // Returns URL, or search on Windows for CJK input languages. `input_method`
+  // can be null.
+  static ui::TextInputType GetPreferredTextInputType(
+      const ui::InputMethod* input_method);
+
   // Exposes the RenderText for tests.
 #if defined(UNIT_TEST)
   gfx::RenderText* GetRenderText() { return views::Textfield::GetRenderText(); }
@@ -142,6 +148,12 @@ class OmniboxViewViews
   // provider. For example, if Google is the default search provider, this shows
   // "Search Google or type a URL" when the Omnibox is empty and unfocused.
   void InstallPlaceholderText();
+
+  // Completes the logical blur sequence on the edit model and view (saving
+  // selection, reverting unedited text, killing model focus, eliding text,
+  // notifying `location_bar_view_`, and resetting placeholder/accessibility
+  // state).
+  void HandleLogicalBlur();
 
   // Indicates if the cursor is at the end of the input. Requires that both
   // ends of the selection reside there.

@@ -12,17 +12,21 @@ import android.text.style.StyleSpan;
 import android.view.LayoutInflater;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.ViewGroup.MarginLayoutParams;
 
 import androidx.annotation.ColorInt;
+import androidx.annotation.Px;
 import androidx.annotation.StringRes;
 import androidx.core.view.ViewCompat;
 
 import com.airbnb.lottie.LottieAnimationView;
 
 import org.chromium.build.annotations.NullMarked;
+import org.chromium.build.annotations.Nullable;
+import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.glic.R;
-import org.chromium.components.browser_ui.settings.SettingsCustomTabLauncher;
 import org.chromium.components.browser_ui.styles.SemanticColorUtils;
+import org.chromium.components.browser_ui.util.CustomTabLauncher;
 import org.chromium.ui.text.ChromeClickableSpan;
 import org.chromium.ui.text.SpanApplier;
 import org.chromium.ui.text.SpanApplier.SpanInfo;
@@ -36,7 +40,7 @@ class GlicBottomSheetFreCoordinator {
     private final Context mContext;
     private final Runnable mOnAccept;
     private final Runnable mOnDecline;
-    private final SettingsCustomTabLauncher mCustomTabLauncher;
+    private final CustomTabLauncher mCustomTabLauncher;
     private final View mRootView;
     private final ViewGroup mContentContainer;
     private final ViewGroup mSkeletonContainer;
@@ -44,6 +48,7 @@ class GlicBottomSheetFreCoordinator {
     private final TextViewWithClickableSpans mBodyView;
     private final ButtonCompat mAcceptButton;
     private final ChromeImageButton mCloseButton;
+    private @Nullable GlicBottomSheetFreTransitionController mFadeOut;
     private boolean mAccepted;
     private boolean mDeclined;
     private boolean mDestroyed;
@@ -54,7 +59,7 @@ class GlicBottomSheetFreCoordinator {
             ViewGroup parent,
             boolean isEnterpriseAccount,
             @ColorInt int backgroundColor,
-            SettingsCustomTabLauncher customTabLauncher,
+            CustomTabLauncher customTabLauncher,
             Runnable onAccept,
             Runnable onDecline) {
         mContext = context;
@@ -81,7 +86,7 @@ class GlicBottomSheetFreCoordinator {
         mCloseButton = mRootView.findViewById(R.id.glic_fre_close_button);
 
         ViewCompat.setAccessibilityPaneTitle(
-                mRootView, context.getString(R.string.glic_fre_dialog_title));
+                mContentContainer, context.getString(R.string.glic_fre_dialog_title));
 
         mAcceptButton.setOnClickListener(v -> onClick(true));
         mCloseButton.setOnClickListener(v -> onClick(false));
@@ -114,12 +119,19 @@ class GlicBottomSheetFreCoordinator {
         return new SpanInfo("<" + tag + ">", "</" + tag + ">", new StyleSpan(Typeface.BOLD));
     }
 
+    private static @StringRes int getDescriptionStringRes(boolean isEnterpriseAccount) {
+        if (!isEnterpriseAccount) {
+            return R.string.glic_fre_dialog_tab_sharing_description_bold;
+        }
+        return ChromeFeatureList.getFieldTrialParamByFeatureAsBoolean(
+                        ChromeFeatureList.GLIC_NATIVE_FRE_ANDROID,
+                        ChromeFeatureList.GLIC_NATIVE_FRE_ANDROID_USE_TRAIN_ENTERPRISE_COPY)
+                ? R.string.glic_fre_dialog_enterprise_description_bold_v2
+                : R.string.glic_fre_dialog_enterprise_description_bold;
+    }
+
     private void updateBodyText(boolean isEnterpriseAccount) {
-        @StringRes
-        int descriptionRes =
-                isEnterpriseAccount
-                        ? R.string.glic_fre_dialog_enterprise_description_bold
-                        : R.string.glic_fre_dialog_tab_sharing_description_bold;
+        @StringRes int descriptionRes = getDescriptionStringRes(isEnterpriseAccount);
         SpanInfo termsLink = link("link1", R.string.glic_fre_dialog_terms_url);
         SpanInfo privacyLink = link("link2", R.string.glic_fre_dialog_privacy_notice_url);
         SpanInfo[] spans =
@@ -132,22 +144,40 @@ class GlicBottomSheetFreCoordinator {
         mBodyView.setText(SpanApplier.applySpans(text, spans));
     }
 
+    /** Sets the bottom inset, in px, to keep below the content. */
+    void setBottomInset(@Px int bottomInset) {
+        if (mDestroyed) return;
+        MarginLayoutParams params = (MarginLayoutParams) mContentContainer.getLayoutParams();
+        if (params.bottomMargin == bottomInset) return;
+        params.bottomMargin = bottomInset;
+        mContentContainer.setLayoutParams(params);
+    }
+
     View getView() {
         return mRootView;
     }
 
-    View getContentContainer() {
-        return mContentContainer;
-    }
-
-    View getSkeletonContainer() {
-        return mSkeletonContainer;
+    /** Fades the card out, then runs {@code onDone}. {@link #destroy()} cancels the fade. */
+    void fadeOut(Runnable onDone) {
+        if (mDestroyed || mFadeOut != null) return;
+        // TODO(b/578631452): Pass the WebUI load state or remove the skeleton path.
+        GlicBottomSheetFreTransitionController fadeOut =
+                new GlicBottomSheetFreTransitionController(
+                        mRootView,
+                        mContentContainer,
+                        mSkeletonContainer,
+                        /* isWebUiReady= */ true,
+                        /* isWebUiLoadError= */ false,
+                        (wasSkeletonShown, result) -> onDone.run());
+        mFadeOut = fadeOut;
+        fadeOut.onAccepted();
     }
 
     /** Removes the view and stops all callbacks. Safe to call more than once. */
     void destroy() {
         if (mDestroyed) return;
         mDestroyed = true;
+        if (mFadeOut != null) mFadeOut.destroy();
         mHeaderAnimation.cancelAnimation();
         ViewGroup parent = (ViewGroup) mRootView.getParent();
         if (parent != null) parent.removeView(mRootView);

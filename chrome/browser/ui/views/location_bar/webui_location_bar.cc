@@ -8,6 +8,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/notimplemented.h"
@@ -41,6 +42,8 @@
 #include "chrome/browser/ui/views/location_bar/webui_content_setting_image_control.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_aim_presenter.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_closer.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_full_presenter.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_host.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_full_webui.h"
@@ -85,6 +88,7 @@
 #include "ui/views/button_drag_utils.h"
 #include "ui/views/controls/menu/menu_controller.h"
 #include "ui/views/focus/focus_manager.h"
+#include "ui/views/view.h"
 #include "ui/views/widget/widget.h"
 
 #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
@@ -92,6 +96,10 @@
 #endif
 
 namespace {
+
+// How long `in_popup_state_transition_` stays set after a popup state change.
+constinit base::TimeDelta g_popup_state_transition_duration =
+    base::Milliseconds(100);
 
 toolbar_ui_api::mojom::SecurityLevel GetMojoSecurityLevel(
     security_state::SecurityLevel security_level) {
@@ -120,8 +128,9 @@ WebUILocationBar::WebUILocationBar(BrowserWindowInterface* browser,
       delegate_(delegate),
       content_setting_image_control_(this),
       page_action_control_(
-          browser ? BrowserActions::From(browser)->root_action_item()
-                  : nullptr),
+          browser && BrowserActions::From(browser)
+              ? BrowserActions::From(browser)->root_action_item()
+              : nullptr),
       using_full_popup_(omnibox::internal::IsWebUIOmniboxFullPopupEnabled()) {
   permission_dashboard_ = std::make_unique<WebUIPermissionDashboard>(this);
   permission_dashboard_controller_ =
@@ -155,14 +164,24 @@ void WebUILocationBar::Init(WebUIToolbarControlDelegate* delegate) {
       /*update_propagator=*/*this);
 
   if (using_full_popup_) {
-    omnibox_popup_view_ = std::make_unique<OmniboxPopupViewFullWebUI>(
+    auto presenter = std::make_unique<OmniboxPopupFullPresenter>(
+        /*location_bar=*/this, /*presenter_delegate=*/*this,
+        omnibox_controller_.get());
+    omnibox_popup_presenter_ = presenter.get();
+    auto popup_view = std::make_unique<OmniboxPopupViewFullWebUI>(
         /*omnibox_view=*/omnibox_view_.get(),
         /*controller=*/omnibox_controller_.get(), /*location_bar=*/this,
-        /*presenter_delegate=*/*this);
+        std::move(presenter));
+    omnibox_popup_view_ = std::move(popup_view);
   } else {
-    omnibox_popup_view_ = std::make_unique<OmniboxPopupViewWebUI>(
+    auto presenter = std::make_unique<OmniboxPopupPresenter>(
+        /*location_bar=*/this, /*presenter_delegate=*/*this,
+        omnibox_controller_.get());
+    omnibox_popup_presenter_ = presenter.get();
+    auto popup_view = std::make_unique<OmniboxPopupViewWebUI>(
         /*omnibox_view=*/omnibox_view_.get(), omnibox_controller_.get(),
-        /*location_bar=*/this, /*presenter_delegate=*/*this);
+        /*location_bar=*/this, std::move(presenter));
+    omnibox_popup_view_ = std::move(popup_view);
   }
 
   // This location bar implementation isn't used with web apps or devtools
@@ -260,9 +279,33 @@ void WebUILocationBar::PropagateFocusRequest(
 }
 
 void WebUILocationBar::OpenOmniboxIfFullPopup(bool query_zps) {
-  if (using_full_popup_ && !in_popup_state_transition_) {
-    omnibox_popup_view_->OnFocus(query_zps, /*select_all=*/false,
-                                 /*show_full_url=*/false);
+  if (!using_full_popup_) {
+    return;
+  }
+  // `in_popup_state_transition_` debounces popup show/hide races for a short
+  // time after the popup state changes. Handing focus back to a popup that is
+  // already open for a focused omnibox doesn't change the popup state, so it
+  // is not such a race. Dropping it would leave the omnibox focused but the
+  // popup inactive, e.g. when the browser window takes activation (restoring
+  // focus to the toolbar) right after the popup opened.
+  const bool popup_open_for_focused_omnibox =
+      omnibox_controller_ && omnibox_controller_->edit_model()->has_focus() &&
+      omnibox_controller_->popup_state_manager()->popup_state() ==
+          OmniboxPopupState::kFull;
+  if (in_popup_state_transition_ && !popup_open_for_focused_omnibox) {
+    return;
+  }
+  omnibox_popup_view_->OnFocus(query_zps, /*select_all=*/false,
+                               /*show_full_url=*/false);
+}
+
+void WebUILocationBar::OnOmniboxFocusChanged(bool focused) {
+  // Focus state affects whether AI mode button is visible or not.
+  RefreshAiModePageAction();
+
+  // Lets a popup that creates its content on demand start loading it.
+  if (focused && omnibox_popup_view_ && omnibox_popup_view_->popup_host()) {
+    omnibox_popup_view_->popup_host()->OnOmniboxFocused();
   }
 }
 
@@ -295,20 +338,53 @@ WebUILocationBar::OnOmniboxAction(
   return result;
 }
 
+void WebUILocationBar::SetDomFocusWithin(bool focused) {
+  dom_focus_within_ = focused;
+  UpdateFocusWithin();
+}
+
+void WebUILocationBar::RestoreFocusWithinIfDomFocused() {
+  // Full-popup mode derives `IsFocusWithin()` from the omnibox edit model and
+  // handles reactivation in `OnToolbarFocused()`. Also skip while a Views menu
+  // is active (matching `OnToolbarFocused()`).
+  if (using_full_popup_ || views::MenuController::GetActiveInstance() ||
+      !dom_focus_within_) {
+    return;
+  }
+  const views::View* web_view =
+      toolbar_delegate_ ? toolbar_delegate_->GetInternalWebView() : nullptr;
+  if (!web_view || !web_view->HasFocus()) {
+    return;
+  }
+  // Only restore synchronously on `kFocusRestore` or `kDirectFocusChange` (the
+  // latter is required for `ChromeWebContentsViewFocusHelper::RestoreFocus()`,
+  // and also covers `IDC_FOCUS_TOOLBAR` via `ToolbarView::FocusToolbar()` ->
+  // `SetPaneFocus()`, after which `AdjustForToolbarFocus()` sends
+  // `kFirstFocusable` to update DOM focus). Native clicks (`kFocusNativeView`)
+  // and tab traversal (`kFocusTraversal`) may target another toolbar control,
+  // so let the renderer report post-interaction DOM focus instead.
+  if (const views::FocusManager* focus_manager = web_view->GetFocusManager()) {
+    const auto reason = focus_manager->focus_change_reason();
+    if (reason != views::FocusManager::FocusChangeReason::kFocusRestore &&
+        reason != views::FocusManager::FocusChangeReason::kDirectFocusChange) {
+      return;
+    }
+  }
+  SetFocusWithin(/*focused=*/true);
+}
+
+void WebUILocationBar::UpdateFocusWithin() {
+  const views::View* web_view =
+      toolbar_delegate_ ? toolbar_delegate_->GetInternalWebView() : nullptr;
+  SetFocusWithin(dom_focus_within_ && web_view && web_view->HasFocus());
+}
+
 void WebUILocationBar::SetFocusWithin(bool focused) {
   if (focus_within_ == focused) {
     return;
   }
   focus_within_ = focused;
-
-  // Focus state affects whether AI mode button is visible or not.
-  RefreshAiModePageAction();
-
-  // Lets a popup that creates its content on demand start loading it.
-  if (focused && omnibox_popup_view_ && omnibox_popup_view_->presenter()) {
-    omnibox_popup_view_->presenter()->OnOmniboxFocused();
-  }
-
+  OnOmniboxFocusChanged(focused);
   NotifyFocusChanged();
 }
 
@@ -448,7 +524,7 @@ bool WebUILocationBar::ShouldCloseOmniboxPopup(ui::MouseEvent* event) {
 
   // The outer view may be null while the popup is hidden and its widget has
   // been released, in which case the event can't have targeted the popup.
-  auto* const outer_view = omnibox_popup_view_->presenter()->GetOuterView();
+  auto* const outer_view = omnibox_popup_presenter_->GetOuterView();
   if (outer_view && outer_view->Contains(view)) {
     return false;
   }
@@ -972,6 +1048,20 @@ void WebUILocationBar::HandleFocusRequestForFullPopup(
       static_cast<OmniboxPopupViewFullWebUI*>(omnibox_popup_view_.get())
           ->is_focused();
 
+  if (omnibox_popup_view_->IsPopupHandlerReady()) {
+    const bool is_search =
+        target == toolbar_ui_api::mojom::FocusRequestTarget::kSearch;
+    omnibox_popup_view_->OnFocus(
+        /*query_zps=*/is_user_initiated && !is_search,
+        /*select_all=*/is_user_initiated || !omnibox_already_focused,
+        /*show_full_url=*/target == toolbar_ui_api::mojom::FocusRequestTarget::
+                                        kLocationBarUserInitiated);
+    if (is_search) {
+      omnibox_popup_view_->FocusSearchWithDefaultSearchEngineKeywordMode();
+    }
+    return;
+  }
+
   if (is_user_initiated) {
     // TODO(crbug.com/546101626): this seems to fail sometimes because of
     // incorrectly set user_input_in_progress() bit.
@@ -993,12 +1083,14 @@ void WebUILocationBar::HandleFocusRequestForFullPopup(
 
   omnibox_popup_view_->OnFocus(is_user_initiated, /*select_all=*/false,
                                /*show_full_url=*/false);
+}
 
-  // TODO(crbug.com/546101626): This is a bit off; there is risk of races
-  // (but that's true overall), and sometimes this side doesn't know about
-  // unelide results.
-  omnibox_popup_view_->SyncNativeStateToWebUI(is_user_initiated,
-                                              /*show_full_url=*/false);
+// static
+base::AutoReset<base::TimeDelta>
+WebUILocationBar::SetPopupStateTransitionDurationForTesting(
+    base::TimeDelta duration) {
+  return base::AutoReset<base::TimeDelta>(&g_popup_state_transition_duration,
+                                          duration);
 }
 
 void WebUILocationBar::SetSuppressionThresholdForTesting(
@@ -1065,6 +1157,13 @@ void WebUILocationBar::OnLhsChipDrag(
     return;
   }
 
+  // Like LocationBarView::OnLocationIconDragged(), close the popup, so that it
+  // does not cover the drop target, even if there is nothing to drag.
+  if (auto* popup_closer = omnibox::OmniboxPopupCloser::From(browser_.get())) {
+    popup_closer->CloseWithReason(
+        omnibox::PopupCloseReason::kLocationIconDragged);
+  }
+
   content::WebContents* web_contents = GetWebContents();
   if (!web_contents || !web_contents->GetVisibleURL().is_valid() ||
       IsEditingOrEmpty()) {
@@ -1096,6 +1195,10 @@ void WebUILocationBar::AnnounceAlert(const std::u16string& announcement) {
   if (toolbar_delegate_) {
     toolbar_delegate_->AnnounceAlert(announcement);
   }
+}
+
+bool WebUILocationBar::CanAnnounceAlert() const {
+  return toolbar_delegate_ != nullptr;
 }
 
 bool WebUILocationBar::ShouldHideContentSettingImage() {
@@ -1187,7 +1290,7 @@ void WebUILocationBar::OnPopupStateChanged(OmniboxPopupState old_state,
       FROM_HERE,
       base::BindOnce(&WebUILocationBar::ClearInPopupStateTransition,
                      weak_ptr_factory_.GetWeakPtr()),
-      base::Milliseconds(100));
+      g_popup_state_transition_duration);
 
   if (browser_ && base::FeatureList::IsEnabled(
                       features::kGlicHandoffButtonHideWhenOmniboxPopupOpened)) {
@@ -1219,8 +1322,8 @@ void WebUILocationBar::OnPopupStateChanged(OmniboxPopupState old_state,
       }
       break;
     case OmniboxPopupState::kFull:
-      if (omnibox_popup_view_->presenter()) {
-        omnibox_popup_view_->presenter()->Hide();
+      if (omnibox_popup_view_->popup_host()) {
+        omnibox_popup_view_->popup_host()->Hide();
       }
       break;
     case OmniboxPopupState::kAim:
@@ -1239,8 +1342,8 @@ void WebUILocationBar::OnPopupStateChanged(OmniboxPopupState old_state,
       // updating the popup state.
       break;
     case OmniboxPopupState::kFull:
-      if (omnibox_popup_view_->presenter()) {
-        omnibox_popup_view_->presenter()->Show();
+      if (omnibox_popup_view_->popup_host()) {
+        omnibox_popup_view_->popup_host()->Show();
       }
       break;
     case OmniboxPopupState::kAim:
@@ -1337,17 +1440,17 @@ void WebUILocationBar::ClearInPopupStateTransition() {
 // which ensures the omnibox knows as soon as possible and ignores focus-loss
 // events during the whole time that the embedded permission prompt is showing.
 void WebUILocationBar::SetPermissionPromptShowing(bool showing) {
-  OmniboxPopupPresenterBase* presenter = nullptr;
-  // Get Omnibox popup presenter for AIM or normal omnibox, depending
-  // on which is showing.
+  OmniboxPopupHost* popup_host = nullptr;
+  // Get Omnibox popup host for AIM or normal omnibox, depending on which is
+  // showing.
   if (omnibox_popup_aim_presenter_ && omnibox_popup_aim_presenter_->IsShown()) {
-    presenter = omnibox_popup_aim_presenter_.get();
-  } else if (GetOmniboxPopupView() && GetOmniboxPopupView()->presenter() &&
-             GetOmniboxPopupView()->presenter()->IsShown()) {
-    presenter = GetOmniboxPopupView()->presenter();
+    popup_host = omnibox_popup_aim_presenter_.get();
+  } else if (GetOmniboxPopupView() && GetOmniboxPopupView()->popup_host() &&
+             GetOmniboxPopupView()->popup_host()->IsShown()) {
+    popup_host = GetOmniboxPopupView()->popup_host();
   }
-  if (presenter) {
-    presenter->SetPermissionPromptShowing(showing);
+  if (popup_host) {
+    popup_host->SetPermissionPromptShowing(showing);
   }
 }
 
@@ -1415,6 +1518,10 @@ void WebUILocationBar::RefreshAiModePageAction() {
       omnibox::AiModePageActionController::From(browser_);
   if (aim_page_action_controller) {
     aim_page_action_controller->UpdatePageAction();
+  }
+  // Keep the popup's AI Mode button in sync with the page action.
+  if (omnibox_popup_view_) {
+    omnibox_popup_view_->UpdateAimButtonVisibility();
   }
 
   // TODO(crbug.com/491707187): kShowRhsAimHint support, if relevant.

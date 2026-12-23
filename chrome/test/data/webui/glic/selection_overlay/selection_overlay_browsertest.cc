@@ -22,7 +22,37 @@ class GlicSelectionOverlayWebUIBrowserTest : public WebUIMochaBrowserTest {
 IN_PROC_BROWSER_TEST_F(GlicSelectionOverlayWebUIBrowserTest,
                        GlicSelectionOverlay) {
   RunTest("glic/selection_overlay/glic_selection_overlay_test.js",
-          "mocha.run()");
+          "runMochaSuite('GlicSelectionOverlay')");
+}
+
+IN_PROC_BROWSER_TEST_F(GlicSelectionOverlayWebUIBrowserTest,
+                       GlicSelectionOverlayClick) {
+  RunTest("glic/selection_overlay/glic_selection_overlay_test.js",
+          "runMochaSuite('GlicSelectionOverlayClick')");
+}
+
+IN_PROC_BROWSER_TEST_F(GlicSelectionOverlayWebUIBrowserTest,
+                       GlicSelectionOverlayLayoutPromptBox) {
+  RunTest("glic/selection_overlay/glic_selection_overlay_test.js",
+          "runMochaSuite('GlicSelectionOverlayLayout PromptBox')");
+}
+
+IN_PROC_BROWSER_TEST_F(GlicSelectionOverlayWebUIBrowserTest,
+                       GlicSelectionOverlayLayoutPromptBoxFallback) {
+  RunTest("glic/selection_overlay/glic_selection_overlay_test.js",
+          "runMochaSuite('GlicSelectionOverlayLayout PromptBoxFallback')");
+}
+
+IN_PROC_BROWSER_TEST_F(GlicSelectionOverlayWebUIBrowserTest,
+                       GlicSelectionOverlayLayoutChips) {
+  RunTest("glic/selection_overlay/glic_selection_overlay_test.js",
+          "runMochaSuite('GlicSelectionOverlayLayout Chips')");
+}
+
+IN_PROC_BROWSER_TEST_F(GlicSelectionOverlayWebUIBrowserTest,
+                       GlicSelectionOverlayLayoutCard) {
+  RunTest("glic/selection_overlay/glic_selection_overlay_test.js",
+          "runMochaSuite('GlicSelectionOverlayLayout Card')");
 }
 
 IN_PROC_BROWSER_TEST_F(GlicSelectionOverlayWebUIBrowserTest,

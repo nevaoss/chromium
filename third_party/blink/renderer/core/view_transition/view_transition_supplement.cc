@@ -18,6 +18,7 @@
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
 #include "third_party/blink/renderer/core/frame/local_frame_view.h"
+#include "third_party/blink/renderer/core/html/html_capability_element_base.h"
 #include "third_party/blink/renderer/core/layout/layout_object.h"
 #include "third_party/blink/renderer/core/page/page.h"
 #include "third_party/blink/renderer/core/page/page_animator.h"
@@ -50,6 +51,7 @@ DOMViewTransition* ViewTransitionSupplement::StartViewTransitionForElement(
     Element* element,
     V8ViewTransitionCallback* callback,
     const std::optional<Vector<String>>& types,
+    const HeapVector<Member<ShadowRoot>>* shadow_roots,
     ExceptionState& exception_state) {
   DCHECK(script_state);
   if (!element) {
@@ -57,7 +59,7 @@ DOMViewTransition* ViewTransitionSupplement::StartViewTransitionForElement(
   }
 
   return element->GetDocument().GetViewTransitions().StartTransition(
-      *element, callback, types, exception_state);
+      *element, callback, types, shadow_roots, exception_state);
 }
 
 DOMViewTransition* ViewTransitionSupplement::startViewTransition(
@@ -65,8 +67,9 @@ DOMViewTransition* ViewTransitionSupplement::startViewTransition(
     Document& document,
     V8ViewTransitionCallback* callback,
     ExceptionState& exception_state) {
-  return StartViewTransitionForElement(script_state, document.documentElement(),
-                                       callback, std::nullopt, exception_state);
+  return StartViewTransitionForElement(
+      script_state, document.documentElement(), callback, std::nullopt,
+      /*shadow_roots=*/nullptr, exception_state);
 }
 
 DOMViewTransition* ViewTransitionSupplement::startViewTransition(
@@ -75,10 +78,12 @@ DOMViewTransition* ViewTransitionSupplement::startViewTransition(
     ViewTransitionOptions* options,
     ExceptionState& exception_state) {
   CHECK(!options || (options->hasUpdate() && options->hasTypes()));
+  const HeapVector<Member<ShadowRoot>>* shadow_roots =
+      (options && options->hasShadowRoots()) ? &options->shadowRoots() : nullptr;
   return StartViewTransitionForElement(
       script_state, document.documentElement(),
       options ? options->update() : nullptr,
-      options ? options->types() : std::nullopt, exception_state);
+      options ? options->types() : std::nullopt, shadow_roots, exception_state);
 }
 
 DOMViewTransition* ViewTransitionSupplement::startViewTransition(
@@ -88,7 +93,7 @@ DOMViewTransition* ViewTransitionSupplement::startViewTransition(
   return StartViewTransitionForElement(
       script_state, document.documentElement(),
       static_cast<V8ViewTransitionCallback*>(nullptr), std::nullopt,
-      exception_state);
+      /*shadow_roots=*/nullptr, exception_state);
 }
 
 // static
@@ -107,6 +112,7 @@ DOMViewTransition* ViewTransitionSupplement::StartTransition(
     Element& element,
     V8ViewTransitionCallback* callback,
     const std::optional<Vector<String>>& types,
+    const HeapVector<Member<ShadowRoot>>* shadow_roots,
     ExceptionState& exception_state) {
   bool for_document = element.IsDocumentElement();
   Document& document = element.GetDocument();
@@ -140,8 +146,10 @@ DOMViewTransition* ViewTransitionSupplement::StartTransition(
   DCHECK(!GetTransition(element))
       << "SkipTransition() should finish previously active view transition";
 
-  // We need to be connected to a view to have a transition.
-  if (!element.isConnected() || !document.View()) {
+  // We need to be connected to a view to have a transition. Capability
+  // elements cannot host view transitions.
+  if (!element.isConnected() || !document.View() ||
+      IsA<HTMLCapabilityElementBase>(element)) {
     return ViewTransition::CreateSkipped(
                &element, callback,
                ViewTransition::PromiseResponse::kRejectInvalidState,
@@ -150,7 +158,7 @@ DOMViewTransition* ViewTransitionSupplement::StartTransition(
   }
 
   ViewTransition* transition = ViewTransition::CreateFromScript(
-      &element, callback, types, this, active_transition);
+      &element, callback, types, shadow_roots, this, active_transition);
   DCHECK(transition);
 
   if (for_document) {

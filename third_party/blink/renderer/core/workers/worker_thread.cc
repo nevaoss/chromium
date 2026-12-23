@@ -34,6 +34,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/metrics/histogram_functions.h"
+#include "base/no_destructor.h"
 #include "base/synchronization/lock.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/task/single_thread_task_runner.h"
@@ -46,6 +47,7 @@
 #include "third_party/blink/renderer/bindings/core/v8/worker_or_worklet_script_controller.h"
 #include "third_party/blink/renderer/core/execution_context/agent.h"
 #include "third_party/blink/renderer/core/frame/policy_container.h"
+#include "third_party/blink/renderer/core/inspector/console_message.h"
 #include "third_party/blink/renderer/core/inspector/console_message_storage.h"
 #include "third_party/blink/renderer/core/inspector/inspector_issue_storage.h"
 #include "third_party/blink/renderer/core/inspector/inspector_task_runner.h"
@@ -84,8 +86,8 @@ constexpr base::TimeDelta kForcibleTerminationDelay = base::Seconds(2);
 }  // namespace
 
 base::Lock& WorkerThread::ThreadSetLock() {
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(base::Lock, lock, ());
-  return lock;
+  static base::NoDestructor<base::Lock> lock;
+  return *lock;
 }
 
 static std::atomic_int g_unique_worker_thread_id(1);
@@ -377,13 +379,13 @@ unsigned WorkerThread::WorkerThreadCount() {
 }
 
 HashSet<WorkerThread*>& WorkerThread::InitializingWorkerThreads() {
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(HashSet<WorkerThread*>, threads, ());
-  return threads;
+  static base::NoDestructor<HashSet<WorkerThread*>> threads;
+  return *threads;
 }
 
 HashSet<WorkerThread*>& WorkerThread::WorkerThreads() {
-  DEFINE_THREAD_SAFE_STATIC_LOCAL(HashSet<WorkerThread*>, threads, ());
-  return threads;
+  static base::NoDestructor<HashSet<WorkerThread*>> threads;
+  return *threads;
 }
 
 bool WorkerThread::IsForciblyTerminated() {
@@ -660,6 +662,8 @@ void WorkerThread::InitializeOnWorkerThread(
           "Worker.TopLevelScript.Initialization2GlobalScopeCreation",
           timer.Elapsed());
     }
+    auto permissions_policy_console_messages = std::move(
+        global_scope_creation_params->permissions_policy_console_messages);
     global_scope_ =
         CreateWorkerGlobalScope(std::move(global_scope_creation_params));
     worker_scheduler_->InitializeOnWorkerThread(global_scope_);
@@ -668,6 +672,11 @@ void WorkerThread::InitializeOnWorkerThread(
     worker_inspector_controller_ = WorkerInspectorController::Create(
         this, url_for_debugger, inspector_task_runner_,
         std::move(devtools_params));
+
+    for (const auto& [level, message] : permissions_policy_console_messages) {
+      global_scope_->AddConsoleMessage(MakeGarbageCollected<ConsoleMessage>(
+          mojom::blink::ConsoleMessageSource::kSecurity, level, message));
+    }
 
     if (auto* worker_global_scope =
             DynamicTo<WorkerGlobalScope>(GlobalScope())) {

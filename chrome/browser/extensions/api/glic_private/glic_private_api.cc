@@ -82,6 +82,7 @@ constexpr char kGlicApiInvokeSyntheticFieldTrialName[] =
     "GlicApiInvokeSyntheticFieldTrial";
 constexpr char kUniversalCartGroupName[] = "UniversalCart";
 constexpr char kGlicServiceNotAvailable[] = "Glic service not available";
+constexpr char kLockedFullscreen[] = "Browser is in locked fullscreen mode";
 
 using PromptCallback =
     base::OnceCallback<void(extensions::api::glic_private::ErrorCode,
@@ -695,6 +696,31 @@ ExtensionFunction::ResponseAction GlicPrivateHasConversationFunction::Run() {
               params->conversation_id))));
 }
 
+GlicPrivateHasActiveActuationTabFunction::
+    GlicPrivateHasActiveActuationTabFunction() = default;
+GlicPrivateHasActiveActuationTabFunction::
+    ~GlicPrivateHasActiveActuationTabFunction() = default;
+
+ExtensionFunction::ResponseAction
+GlicPrivateHasActiveActuationTabFunction::Run() {
+  std::optional<api::glic_private::HasActiveActuationTab::Params> params =
+      api::glic_private::HasActiveActuationTab::Params::Create(args());
+  EXTENSION_FUNCTION_VALIDATE(params);
+
+  Profile* profile = Profile::FromBrowserContext(browser_context());
+  glic::GlicKeyedService* glic_service =
+      glic::GlicKeyedServiceFactory::GetGlicKeyedService(profile,
+                                                         /*create=*/true);
+  if (!glic_service) {
+    return RespondNow(Error(kGlicServiceNotAvailable));
+  }
+
+  return RespondNow(
+      ArgumentList(api::glic_private::HasActiveActuationTab::Results::Create(
+          glic_service->instance_coordinator().HasActiveActuationTab(
+              params->conversation_id))));
+}
+
 GlicPrivateActivateTabWithConversationFunction::
     GlicPrivateActivateTabWithConversationFunction() = default;
 GlicPrivateActivateTabWithConversationFunction::
@@ -733,6 +759,8 @@ GlicPrivateActivateTabWithConversationFunction::Run() {
     case glic::GlicInstanceCoordinator::ActivateTabResult::kTabNotInWindow:
       return RespondNow(Error(api::glic_private::ToString(
           api::glic_private::ErrorCode::kLocalTabNotInWindow)));
+    case glic::GlicInstanceCoordinator::ActivateTabResult::kLockedFullscreen:
+      return RespondNow(Error(kLockedFullscreen));
   }
 }
 

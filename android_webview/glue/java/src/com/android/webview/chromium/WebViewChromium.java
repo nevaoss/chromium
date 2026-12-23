@@ -132,7 +132,11 @@ class WebViewChromium
     private ContentSettingsAdapter mWebSettings;
     // The WebView wrapper for WebContents and required browser components.
     AwContents mAwContents;
-    // The state associated with this WebView. This exists before `initForReal()` is called.
+    // The state associated with this WebView. This exists before `initForReal()` is called, but is
+    // null until `init()` runs. WebView subclasses can call getters before that, e.g. from an
+    // overridden `requestLayout()` during the framework WebView constructor (crbug.com/586292009).
+    // TODO(crbug.com/586292009): Remove the `mAwWebContent == null` checks once
+    // `WebViewInitInConstructor` launches and `mAwWebContent` is always created in the constructor.
     private AwWebContent mAwWebContent;
     // Receives callbacks from the AwWebContent that this WebViewChromium adopts.
     private final AwWebContent.ViewHost mWebContentHost =
@@ -269,7 +273,7 @@ class WebViewChromium
 
             mAwWebContent = WebContentContextWrapper.getWebContent(mContext);
             if (mAwWebContent == null) {
-                mAwWebContent = new AwWebContent();
+                mAwWebContent = new AwWebContent(mStartupController);
             }
 
             // This will run initForReal synchronously except when the experiment to defer running
@@ -290,11 +294,15 @@ class WebViewChromium
                     sRecordWholeDocumentEnabledByApi
                             || mAppTargetSdkVersion < Build.VERSION_CODES.LOLLIPOP);
 
+            boolean isTransfer = mAwWebContent.isInitialized();
+
             final AwBrowserContext browserContext;
             // Temporary workaround for setting the profile at WebView startup.
             Integer appProfileNameTagKey =
                     ManifestMetadataUtil.getAppMultiProfileProfileNameTagKey();
-            if (appProfileNameTagKey != null
+            if (isTransfer) {
+                browserContext = mAwWebContent.getAwContents().getBrowserContextInternal();
+            } else if (appProfileNameTagKey != null
                     && mWebView.getTag(appProfileNameTagKey) instanceof String profileName) {
                 browserContext = AwBrowserContextStore.getNamedContext(profileName, true);
             } else {
@@ -302,8 +310,6 @@ class WebViewChromium
                         AwBrowserContextStore.getNamedContext(
                                 AwBrowserContext.getDefaultContextName(), true);
             }
-
-            boolean isTransfer = mAwWebContent.isInitialized();
 
             mAwContents =
                     mAwWebContent.adopt(
@@ -423,6 +429,7 @@ class WebViewChromium
         try (TraceEvent event = TraceEvent.scoped("WebView.APICall.Framework.GET_CERTIFICATE")) {
             ApiCallLogger.recordWebViewApiCall(
                     ApiCall.GET_CERTIFICATE, ApiCallUserAction.WEBVIEW_INSTANCE_GET_CERTIFICATE);
+            if (mAwWebContent == null) return null;
             return mAwWebContent.getCertificate();
         }
     }
@@ -496,16 +503,25 @@ class WebViewChromium
 
         mIsDestroyed = true;
 
-        mAwWebContent = getSharedDestroyedAwWebContent();
+        AwBrowserContext browserContext = mAwContents.getBrowserContextInternal();
+        mAwWebContent = getSharedDestroyedAwWebContent(browserContext);
         mAwContents = mAwWebContent.getAwContents();
-        mSharedWebViewChromium.setAwContentsForTransfer(mAwContents);
+        // Calls on this WebView, e.g. an app clearing its clients in onDestroy(), shouldn't change
+        // the WebContent that moved away. Use a new adapter rather than the shared destroyed
+        // AwContents' one so that it doesn't keep clients set here alive.
+        mContentsClientAdapter =
+                new WebViewContentsClientAdapter(mAwContents, mFactory.getWebViewDelegate());
+        mWebSettings = mFactory.createContentSettingsAdapter(mAwContents.getSettings());
+        mSharedWebViewChromium.setAwContentsForTransfer(mAwContents, mContentsClientAdapter);
     }
 
     /** Returns the process-wide destroyed {@link AwWebContent} that detached instances point at. */
-    private AwWebContent getSharedDestroyedAwWebContent() {
+    private AwWebContent getSharedDestroyedAwWebContent(AwBrowserContext browserContext) {
         if (sSharedDestroyedAwWebContent == null) {
             sSharedDestroyedAwWebContent =
                     AwWebContent.createDestroyedAwWebContent(
+                            mStartupController,
+                            browserContext,
                             awContents ->
                                     new WebViewContentsClientAdapter(
                                             awContents, mFactory.getWebViewDelegate()));
@@ -1072,6 +1088,7 @@ class WebViewChromium
         try (TraceEvent event = TraceEvent.scoped("WebView.APICall.Framework.GET_PROGRESS")) {
             ApiCallLogger.recordWebViewApiCall(
                     ApiCall.GET_PROGRESS, ApiCallUserAction.WEBVIEW_INSTANCE_GET_PROGRESS);
+            if (mAwWebContent == null) return 100;
             return mAwWebContent.getMostRecentProgress();
         }
     }
@@ -1085,6 +1102,7 @@ class WebViewChromium
             ApiCallLogger.recordWebViewApiCall(
                     ApiCall.GET_CONTENT_HEIGHT,
                     ApiCallUserAction.WEBVIEW_INSTANCE_GET_CONTENT_HEIGHT);
+            if (mAwWebContent == null) return 0;
             return mAwWebContent.getContentHeightCss();
         }
     }
@@ -1098,6 +1116,7 @@ class WebViewChromium
                     ApiCallUserAction.WEBVIEW_INSTANCE_GET_CONTENT_WIDTH);
             // We don't check that we're on the UI thread because we have not done it historically.
             // Also, this method is only callable via reflection.
+            if (mAwWebContent == null) return 0;
             return mAwWebContent.getContentWidthCss();
         }
     }
@@ -1723,6 +1742,7 @@ class WebViewChromium
             ApiCallLogger.recordWebViewApiCall(
                     ApiCall.CAN_ZOOM_IN, ApiCallUserAction.WEBVIEW_INSTANCE_CAN_ZOOM_IN);
             checkThread();
+            if (mAwWebContent == null) return false;
             return mAwWebContent.canZoomIn();
         }
     }
@@ -1735,6 +1755,7 @@ class WebViewChromium
             ApiCallLogger.recordWebViewApiCall(
                     ApiCall.CAN_ZOOM_OUT, ApiCallUserAction.WEBVIEW_INSTANCE_CAN_ZOOM_OUT);
             checkThread();
+            if (mAwWebContent == null) return false;
             return mAwWebContent.canZoomOut();
         }
     }

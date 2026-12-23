@@ -2,10 +2,12 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <algorithm>
 #include <memory>
 #include <vector>
 
 #include "base/auto_reset.h"
+#include "base/i18n/test/scoped_rtl_for_testing.h"
 #include "base/test/scoped_feature_list.h"
 #include "build/build_config.h"
 #include "chrome/browser/profiles/profile.h"
@@ -16,11 +18,13 @@
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_style.h"
+#include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
 #include "chrome/browser/ui/views/frame/base_tab_strip_region_view.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
 #include "chrome/browser/ui/views/frame/horizontal_tab_strip_region_view.h"
 #include "chrome/browser/ui/views/tabs/common/tab_strip_view.h"
 #include "chrome/browser/ui/views/tabs/common/tab_strip_view_layout.h"
+#include "chrome/browser/ui/views/tabs/horizontal/horizontal_tab_strip_overflow_indicator_view.h"
 #include "chrome/browser/ui/views/tabs/horizontal/tab_scroll_button_container.h"
 #include "chrome/browser/ui/views/tabs/shared/tab_strip_combo_button.h"
 #include "chrome/common/pref_names.h"
@@ -30,9 +34,19 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/test/browser_test.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColor.h"
+#include "ui/compositor/canvas_painter.h"
+#include "ui/compositor/layer.h"
 #include "ui/gfx/animation/animation_test_api.h"
+#include "ui/gfx/geometry/point_f.h"
+#include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/rect_conversions.h"
+#include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/transform.h"
 #include "ui/views/controls/button/button.h"
 #include "ui/views/controls/scroll_view.h"
+#include "ui/views/paint_info.h"
 #include "ui/views/view.h"
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
@@ -125,8 +139,16 @@ class HorizontalTabStripViewLayoutBrowserTest : public InProcessBrowserTest {
   base::test::ScopedFeatureList feature_list_;
 };
 
+// TODO(crbug.com/568066305): Failing on Mac.
+#if BUILDFLAG(IS_MAC)
+#define MAYBE_ContainerOverlapAndZOrderOnOverflow \
+  DISABLED_ContainerOverlapAndZOrderOnOverflow
+#else
+#define MAYBE_ContainerOverlapAndZOrderOnOverflow \
+  ContainerOverlapAndZOrderOnOverflow
+#endif
 IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
-                       ContainerOverlapDisabledOnOverflow) {
+                       MAYBE_ContainerOverlapAndZOrderOnOverflow) {
   AppendPinnedTab();
   SetWindowWidth(800);
 
@@ -137,20 +159,82 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   ASSERT_NE(pinned_scroll, nullptr);
   ASSERT_NE(unpinned_scroll, nullptr);
 
+  auto get_scroll_view_layer = [](views::ScrollView* scroll_view) {
+    return scroll_view->layer() ? scroll_view->layer()
+                                : scroll_view->contents()->parent()->layer();
+  };
+  auto is_drawn_under = [&](views::ScrollView* bottom_scroll,
+                            views::ScrollView* top_scroll) {
+    const views::View::Views z_children = tab_strip_view->GetChildrenInZOrder();
+    auto bottom_view_it = std::ranges::find(z_children, bottom_scroll);
+    auto top_view_it = std::ranges::find(z_children, top_scroll);
+    const auto& layers = tab_strip_view->layer()->children();
+    auto bottom_layer_it =
+        std::ranges::find(layers, get_scroll_view_layer(bottom_scroll));
+    auto top_layer_it =
+        std::ranges::find(layers, get_scroll_view_layer(top_scroll));
+    return bottom_view_it != z_children.end() &&
+           top_view_it != z_children.end() && bottom_view_it < top_view_it &&
+           bottom_layer_it != layers.end() && top_layer_it != layers.end() &&
+           bottom_layer_it < top_layer_it;
+  };
+
   const int tab_overlap = TabStyle::Get()->GetTabOverlap();
+  auto* pinned_right_indicator =
+      tab_strip_view->GetPinnedRightOverflowIndicatorForTesting();
+  auto* unpinned_left_indicator =
+      tab_strip_view->GetUnpinnedLeftOverflowIndicatorForTesting();
+  ASSERT_NE(pinned_right_indicator, nullptr);
+  ASSERT_NE(unpinned_left_indicator, nullptr);
+  auto expect_seam_hit_targets = [&]() {
+    const int seam_x =
+        pinned_scroll->bounds().right() - pinned_right_indicator->overlap();
+    EXPECT_EQ(seam_x, unpinned_scroll->bounds().x() +
+                          unpinned_left_indicator->overlap());
+    EXPECT_TRUE(pinned_scroll->Contains(
+        tab_strip_view->GetEventHandlerForPoint(gfx::Point(seam_x - 3, 20))));
+    EXPECT_TRUE(unpinned_scroll->Contains(
+        tab_strip_view->GetEventHandlerForPoint(gfx::Point(seam_x + 3, 20))));
+  };
 
   // In non-overflowing state, the unpinned container overlaps the pinned
-  // container by `tab_overlap`.
+  // container by `tab_overlap`, and pinned is ordered before unpinned.
   EXPECT_EQ(pinned_scroll->bounds().right() - unpinned_scroll->bounds().x(),
             tab_overlap);
   EXPECT_FALSE(unpinned_scroll->GetDrawOverflowIndicator());
+  EXPECT_TRUE(is_drawn_under(pinned_scroll, unpinned_scroll));
+  expect_seam_hit_targets();
+  EXPECT_EQ(tab_strip_view->GetScrollViewUnmaskedBounds(pinned_scroll),
+            pinned_scroll->GetLocalBounds());
+  EXPECT_EQ(tab_strip_view->GetScrollViewUnmaskedBounds(unpinned_scroll),
+            unpinned_scroll->GetLocalBounds());
 
+  // When the unpinned container overflows and its leading overflow indicator
+  // is visible, the containers still overlap by `tab_overlap`, the overflowing
+  // unpinned container is drawn under the pinned container, and its leading
+  // indicator overlap spans the full `tab_overlap` so its shadow starts
+  // after the last pinned tab.
   SetWindowWidth(500);
   AddTabsUntilScrollable();
+  unpinned_scroll->ScrollToOffset(gfx::PointF(50, 0));
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
 
-  // When overflowing, the containers do not overlap.
   EXPECT_TRUE(unpinned_scroll->GetDrawOverflowIndicator());
-  EXPECT_EQ(unpinned_scroll->bounds().x(), pinned_scroll->bounds().right());
+  EXPECT_FALSE(pinned_right_indicator->GetVisible());
+  EXPECT_TRUE(unpinned_left_indicator->GetVisible());
+  EXPECT_EQ(pinned_scroll->bounds().right() - unpinned_scroll->bounds().x(),
+            tab_overlap);
+  EXPECT_EQ(unpinned_left_indicator->overlap(), tab_overlap);
+  EXPECT_EQ(pinned_right_indicator->overlap(), 0);
+  EXPECT_EQ(
+      views::View::ConvertRectToTarget(
+          GetTabViewAt(0)->parent(), tab_strip_view, GetTabViewAt(0)->bounds())
+          .right(),
+      unpinned_scroll->bounds().x() + unpinned_left_indicator->overlap());
+  EXPECT_TRUE(is_drawn_under(unpinned_scroll, pinned_scroll));
+  expect_seam_hit_targets();
+  EXPECT_EQ(tab_strip_view->GetScrollViewUnmaskedBounds(unpinned_scroll).x(),
+            tab_overlap);
 
   const gfx::Size pinned_size = pinned_scroll->size();
 
@@ -161,11 +245,122 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   }
   SetWindowWidth(800);
   EXPECT_EQ(pinned_scroll->size(), pinned_size);
-
-  // Verify overlap is back once no longer overflowing.
   EXPECT_EQ(pinned_scroll->bounds().right() - unpinned_scroll->bounds().x(),
             tab_overlap);
   EXPECT_FALSE(unpinned_scroll->GetDrawOverflowIndicator());
+  EXPECT_TRUE(is_drawn_under(pinned_scroll, unpinned_scroll));
+
+  // When the pinned container overflows (and the unpinned container does not),
+  // the containers overlap by `tab_overlap / 2`, the overflowing pinned
+  // container is drawn under the unpinned container, and its trailing indicator
+  // overlap ends at the unpinned scroll view's leading edge so the shadow
+  // ends before the first unpinned tab.
+  SetWindowWidth(500);
+  AddPinnedTabsUntilScrollable();
+  pinned_scroll->ScrollToOffset(gfx::PointF(0, 0));
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  EXPECT_TRUE(pinned_scroll->GetDrawOverflowIndicator());
+  EXPECT_FALSE(unpinned_scroll->GetDrawOverflowIndicator());
+  EXPECT_TRUE(pinned_right_indicator->GetVisible());
+  EXPECT_FALSE(unpinned_left_indicator->GetVisible());
+  EXPECT_EQ(pinned_scroll->bounds().right() - unpinned_scroll->bounds().x(),
+            tab_overlap / 2);
+  EXPECT_EQ(pinned_right_indicator->overlap(), tab_overlap / 2);
+  EXPECT_EQ(unpinned_left_indicator->overlap(), 0);
+  const int first_unpinned_index =
+      GetTabStripModel()->IndexOfFirstNonPinnedTab();
+  EXPECT_EQ(
+      views::View::ConvertRectToTarget(
+          GetTabViewAt(first_unpinned_index)->parent(), tab_strip_view,
+          GetTabViewAt(first_unpinned_index)->bounds())
+          .x(),
+      pinned_scroll->bounds().right() - pinned_right_indicator->overlap());
+  EXPECT_TRUE(is_drawn_under(pinned_scroll, unpinned_scroll));
+  expect_seam_hit_targets();
+  EXPECT_EQ(tab_strip_view->GetScrollViewUnmaskedBounds(pinned_scroll).right(),
+            pinned_scroll->width() - pinned_right_indicator->overlap());
+  EXPECT_EQ(tab_strip_view->GetScrollViewUnmaskedBounds(unpinned_scroll).x(),
+            0);
+
+  // When both the pinned and unpinned containers are scrollable and both
+  // adjacent overflow indicators are visible at the overlap seam, the
+  // containers overlap by `tab_overlap / 2`, and the two overflow gradients
+  // meet flush back to back at the unpinned scroll view's leading edge.
+  AddTabsUntilScrollable();
+  pinned_scroll->ScrollToOffset(gfx::PointF(0, 0));
+  unpinned_scroll->ScrollToOffset(gfx::PointF(50, 0));
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  EXPECT_TRUE(pinned_scroll->GetDrawOverflowIndicator());
+  EXPECT_TRUE(unpinned_scroll->GetDrawOverflowIndicator());
+  EXPECT_TRUE(pinned_right_indicator->GetVisible());
+  EXPECT_TRUE(unpinned_left_indicator->GetVisible());
+  EXPECT_EQ(pinned_scroll->bounds().right() - unpinned_scroll->bounds().x(),
+            tab_overlap / 2);
+  EXPECT_EQ(unpinned_left_indicator->overlap(), 0);
+  EXPECT_EQ(pinned_right_indicator->overlap(), tab_overlap / 2);
+  EXPECT_EQ(pinned_scroll->bounds().right() - pinned_right_indicator->overlap(),
+            unpinned_scroll->bounds().x() + unpinned_left_indicator->overlap());
+  EXPECT_TRUE(is_drawn_under(pinned_scroll, unpinned_scroll));
+  expect_seam_hit_targets();
+  EXPECT_EQ(tab_strip_view->GetScrollViewUnmaskedBounds(pinned_scroll).right(),
+            pinned_scroll->width() - pinned_right_indicator->overlap());
+  EXPECT_EQ(tab_strip_view->GetScrollViewUnmaskedBounds(unpinned_scroll).x(),
+            0);
+
+  // Scrolling the unpinned container back to the start hides its left indicator
+  // without moving the seam indicator.
+  unpinned_scroll->ScrollToOffset(gfx::PointF(0, 0));
+  EXPECT_TRUE(pinned_right_indicator->GetVisible());
+  EXPECT_FALSE(unpinned_left_indicator->GetVisible());
+  EXPECT_EQ(pinned_right_indicator->overlap(), tab_overlap / 2);
+  EXPECT_EQ(unpinned_left_indicator->overlap(), 0);
+  EXPECT_EQ(
+      views::View::ConvertRectToTarget(
+          GetTabViewAt(first_unpinned_index)->parent(), tab_strip_view,
+          GetTabViewAt(first_unpinned_index)->bounds())
+          .x(),
+      pinned_scroll->bounds().right() - pinned_right_indicator->overlap());
+  expect_seam_hit_targets();
+
+  // Scrolling the pinned container to the end while the unpinned container is
+  // scrolled keeps the last pinned tab clear of the unpinned left indicator's
+  // shadow without moving the seam indicator.
+  unpinned_scroll->ScrollToOffset(gfx::PointF(50, 0));
+  pinned_scroll->ScrollToOffset(gfx::PointF(
+      pinned_scroll->contents()->width() - pinned_scroll->width(), 0));
+  EXPECT_FALSE(pinned_right_indicator->GetVisible());
+  EXPECT_TRUE(unpinned_left_indicator->GetVisible());
+  EXPECT_EQ(pinned_right_indicator->overlap(), tab_overlap / 2);
+  EXPECT_EQ(unpinned_left_indicator->overlap(), 0);
+  const int last_pinned_index = first_unpinned_index - 1;
+  EXPECT_EQ(views::View::ConvertRectToTarget(
+                GetTabViewAt(last_pinned_index)->parent(), tab_strip_view,
+                GetTabViewAt(last_pinned_index)->bounds())
+                .right(),
+            unpinned_scroll->bounds().x() + unpinned_left_indicator->overlap());
+  expect_seam_hit_targets();
+
+  // Restore mid-scroll on both containers and verify RTL unmasked bounds and
+  // hit targets.
+  pinned_scroll->ScrollToOffset(gfx::PointF(0, 0));
+  unpinned_scroll->ScrollToOffset(gfx::PointF(50, 0));
+  {
+    base::i18n::ScopedRTLForTesting rtl(true);
+    tab_strip_view->InvalidateLayout();
+    tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+    EXPECT_EQ(tab_strip_view->GetScrollViewUnmaskedBounds(pinned_scroll).x(),
+              pinned_right_indicator->overlap());
+    const int rtl_seam_x = tab_strip_view->GetMirroredXInView(
+        pinned_scroll->bounds().right() - pinned_right_indicator->overlap());
+    EXPECT_TRUE(pinned_scroll->Contains(tab_strip_view->GetEventHandlerForPoint(
+        gfx::Point(rtl_seam_x + 3, 20))));
+    EXPECT_TRUE(
+        unpinned_scroll->Contains(tab_strip_view->GetEventHandlerForPoint(
+            gfx::Point(rtl_seam_x - 3, 20))));
+  }
 }
 
 IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
@@ -191,14 +386,19 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   SetWindowWidth(500);
   AddTabsUntilScrollable();
 
-  // When overflowing without pinned tabs, the unpinned container has leading
-  // padding equal to the bottom extension width to avoid overlapping the tab
-  // search button and provide padding for the overflow indicator.
+  // When overflowing without pinned tabs, the unpinned container remains at
+  // x = 0 while its left overflow indicator uses an overlap equal to the
+  // bottom extension width so its shadow starts past the tab search button.
   EXPECT_TRUE(unpinned_scroll->GetDrawOverflowIndicator());
-  EXPECT_EQ(unpinned_scroll->bounds().x(),
+  auto* unpinned_left_indicator =
+      tab_strip_view->GetUnpinnedLeftOverflowIndicatorForTesting();
+  ASSERT_NE(unpinned_left_indicator, nullptr);
+  EXPECT_EQ(unpinned_scroll->bounds().x(), 0);
+  EXPECT_EQ(unpinned_left_indicator->overlap(),
             TabStyle::Get()->GetBottomExtensionWidth());
-  EXPECT_FALSE(unpinned_scroll->GetBoundsInScreen().Intersects(
-      combo_button->GetBoundsInScreen()));
+  EXPECT_LE(combo_button->GetBoundsInScreen().right(),
+            unpinned_scroll->GetBoundsInScreen().x() +
+                unpinned_left_indicator->overlap());
 
   const gfx::Size pinned_size = pinned_scroll->size();
 
@@ -210,7 +410,7 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   SetWindowWidth(800);
   EXPECT_EQ(pinned_scroll->size(), pinned_size);
 
-  // Verify container starts back at x = 0 once no longer overflowing.
+  // Verify container remains at x = 0 once no longer overflowing.
   EXPECT_EQ(unpinned_scroll->bounds().x(), 0);
   EXPECT_FALSE(unpinned_scroll->GetDrawOverflowIndicator());
 }
@@ -236,14 +436,31 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   SetWindowWidth(500);
   AddPinnedTabsUntilScrollable();
 
-  // When overflowing, the pinned container has leading padding equal to the
-  // bottom extension width to avoid overlapping the tab search button and
-  // provide padding for the overflow indicator.
+  // When overflowing, the pinned container remains at x = 0 while its left
+  // overflow indicator uses an overlap equal to the bottom extension
+  // width so its shadow starts past the tab search button.
   EXPECT_TRUE(pinned_scroll->GetDrawOverflowIndicator());
-  EXPECT_EQ(pinned_scroll->bounds().x(),
+  auto* pinned_left_indicator =
+      tab_strip_view->GetPinnedLeftOverflowIndicatorForTesting();
+  ASSERT_NE(pinned_left_indicator, nullptr);
+  EXPECT_EQ(pinned_scroll->bounds().x(), 0);
+  EXPECT_EQ(pinned_left_indicator->overlap(),
             TabStyle::Get()->GetBottomExtensionWidth());
-  EXPECT_FALSE(pinned_scroll->GetBoundsInScreen().Intersects(
-      combo_button->GetBoundsInScreen()));
+  EXPECT_LE(combo_button->GetBoundsInScreen().right(),
+            pinned_scroll->GetBoundsInScreen().x() +
+                pinned_left_indicator->overlap());
+  const int last_pinned_with_unpinned =
+      GetTabStripModel()->IndexOfFirstNonPinnedTab() - 1;
+  EXPECT_EQ(pinned_scroll->contents()->width(),
+            GetTabViewAt(last_pinned_with_unpinned)->bounds().right() +
+                TabStyle::Get()->GetTabOverlap() / 2);
+
+  GetTabStripModel()->SetTabPinned(GetTabStripModel()->count() - 1, true);
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+  EXPECT_EQ(pinned_scroll->contents()->width(),
+            GetTabViewAt(GetTabStripModel()->count() - 1)->bounds().right());
+  GetTabStripModel()->SetTabPinned(GetTabStripModel()->count() - 1, false);
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
 
   // Remove the extra pinned tabs and restore the window width.
   while (GetTabStripModel()->IndexOfFirstNonPinnedTab() > 1) {
@@ -252,7 +469,7 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   }
   SetWindowWidth(800);
 
-  // Verify container starts back at x = 0 once no longer overflowing.
+  // Verify container remains at x = 0 once no longer overflowing.
   EXPECT_EQ(pinned_scroll->bounds().x(), 0);
   EXPECT_FALSE(pinned_scroll->GetDrawOverflowIndicator());
 }
@@ -272,9 +489,15 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   auto* unpinned_scroll = tab_strip_view->unpinned_tabs_scroll_view();
   ASSERT_NE(pinned_scroll, nullptr);
   ASSERT_NE(unpinned_scroll, nullptr);
+  auto* pinned_left_indicator =
+      tab_strip_view->GetPinnedLeftOverflowIndicatorForTesting();
+  auto* unpinned_left_indicator =
+      tab_strip_view->GetUnpinnedLeftOverflowIndicatorForTesting();
+  ASSERT_NE(pinned_left_indicator, nullptr);
+  ASSERT_NE(unpinned_left_indicator, nullptr);
 
-  // Without leading buttons, the unpinned container remains at x = 0 even when
-  // overflowing.
+  // Without leading buttons, the unpinned container remains at x = 0 with zero
+  // leading overlap even when overflowing.
   EXPECT_EQ(unpinned_scroll->bounds().x(), 0);
   EXPECT_FALSE(unpinned_scroll->GetDrawOverflowIndicator());
 
@@ -283,6 +506,7 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
 
   EXPECT_TRUE(unpinned_scroll->GetDrawOverflowIndicator());
   EXPECT_EQ(unpinned_scroll->bounds().x(), 0);
+  EXPECT_EQ(unpinned_left_indicator->overlap(), 0);
 
   while (GetTabStripModel()->count() > 1) {
     GetTabStripModel()->CloseWebContentsAt(GetTabStripModel()->count() - 1,
@@ -293,7 +517,7 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   EXPECT_FALSE(unpinned_scroll->GetDrawOverflowIndicator());
 
   // With pinned tabs and no leading buttons, the pinned container also remains
-  // at x = 0 when overflowing.
+  // at x = 0 with zero leading overlap when overflowing.
   AppendPinnedTab();
   SetWindowWidth(800);
   EXPECT_EQ(pinned_scroll->bounds().x(), 0);
@@ -304,6 +528,7 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
 
   EXPECT_TRUE(pinned_scroll->GetDrawOverflowIndicator());
   EXPECT_EQ(pinned_scroll->bounds().x(), 0);
+  EXPECT_EQ(pinned_left_indicator->overlap(), 0);
 
   while (GetTabStripModel()->IndexOfFirstNonPinnedTab() > 1) {
     GetTabStripModel()->CloseWebContentsAt(0,
@@ -412,7 +637,9 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   EXPECT_EQ(region_view->new_tab_button_for_testing()->GetBoundsInScreen().x() -
                 last_tab_visual_right,
             padding);
-  EXPECT_EQ(region_view->new_tab_button_for_testing()->bounds().y(), padding);
+  EXPECT_EQ(region_view->new_tab_button_for_testing()->bounds().y() +
+                region_view->new_tab_button_for_testing()->GetInsets().top(),
+            padding);
 }
 
 IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
@@ -471,4 +698,204 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
   EXPECT_EQ(region_view->new_tab_button_for_testing()->GetBoundsInScreen().x() -
                 pinned_scroll->GetBoundsInScreen().right(),
             GetLayoutConstant(LayoutConstant::kTabStripPadding));
+}
+
+IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
+                       ScrollToFitViewsAccountsForPostScrollOverflowIndicator) {
+  AppendPinnedTab();
+  SetWindowWidth(500);
+  AddTabsUntilScrollable();
+  AppendTab();
+  AppendTab();
+
+  auto* tab_strip_view = GetTabStripView();
+  ASSERT_NE(tab_strip_view, nullptr);
+  auto* unpinned_scroll = tab_strip_view->unpinned_tabs_scroll_view();
+  ASSERT_NE(unpinned_scroll, nullptr);
+  auto* unpinned_left_indicator =
+      tab_strip_view->GetUnpinnedLeftOverflowIndicatorForTesting();
+  ASSERT_NE(unpinned_left_indicator, nullptr);
+
+  const int first_unpinned_index =
+      GetTabStripModel()->IndexOfFirstNonPinnedTab();
+  GetTabStripModel()->ActivateTabAt(first_unpinned_index + 1);
+  unpinned_scroll->ScrollToOffset(gfx::PointF(0, 0));
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+  ASSERT_FALSE(unpinned_left_indicator->GetVisible());
+
+  views::View* primary_tab = GetTabViewAt(first_unpinned_index + 1);
+  ASSERT_NE(primary_tab, nullptr);
+  int secondary_tab_index = -1;
+  views::View* secondary_tab = nullptr;
+  const int right_unoccluded_edge =
+      unpinned_scroll->width() -
+      HorizontalTabStripOverflowIndicatorView::kShadowThickness;
+  for (int i = first_unpinned_index + 2; i < GetTabStripModel()->count(); ++i) {
+    views::View* candidate = GetTabViewAt(i);
+    if (candidate->bounds().right() > right_unoccluded_edge) {
+      secondary_tab_index = i;
+      secondary_tab = candidate;
+      break;
+    }
+  }
+  ASSERT_NE(secondary_tab, nullptr);
+
+  tab_strip_view->OnChildrenAdded(
+      {GetTabStripModel()->GetTabAtIndex(secondary_tab_index)->GetHandle()});
+  unpinned_scroll->InvalidateLayout();
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  EXPECT_EQ(unpinned_scroll->GetVisibleRect().x(), 0);
+  EXPECT_FALSE(unpinned_left_indicator->GetVisible());
+
+  GetTabStripModel()->ActivateTabAt(secondary_tab_index);
+  tab_strip_view->OnChildrenAdded({GetTabStripModel()
+                                       ->GetTabAtIndex(first_unpinned_index + 1)
+                                       ->GetHandle()});
+  unpinned_scroll->InvalidateLayout();
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  EXPECT_GT(unpinned_scroll->GetVisibleRect().x(), 0);
+  EXPECT_TRUE(unpinned_left_indicator->GetVisible());
+  EXPECT_LE(secondary_tab->bounds().right(),
+            unpinned_scroll->GetVisibleRect().right() -
+                HorizontalTabStripOverflowIndicatorView::kShadowThickness);
+
+  GetTabStripModel()->ActivateTabAt(secondary_tab_index - 1);
+  tab_strip_view->OnChildrenAdded(
+      {GetTabStripModel()->GetTabAtIndex(first_unpinned_index)->GetHandle()});
+  unpinned_scroll->InvalidateLayout();
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  EXPECT_EQ(unpinned_scroll->GetVisibleRect().x(), 0);
+  EXPECT_FALSE(unpinned_left_indicator->GetVisible());
+}
+
+IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
+                       OverflowViewportClipAndTransparentIndicatorSeam) {
+  SetWindowWidth(560);
+  AddTabsUntilScrollable();
+  auto* region_view = GetTabStripRegionView();
+  auto* tab_strip_view = GetTabStripView();
+  auto* pinned_scroll = tab_strip_view->pinned_tabs_scroll_view();
+  auto* unpinned_scroll = tab_strip_view->unpinned_tabs_scroll_view();
+  auto* unpinned_left_indicator =
+      tab_strip_view->GetUnpinnedLeftOverflowIndicatorForTesting();
+  ui::Layer* pinned_viewport_layer =
+      pinned_scroll->contents()->parent()->layer();
+  ui::Layer* unpinned_viewport_layer =
+      unpinned_scroll->contents()->parent()->layer();
+
+  unpinned_scroll->ScrollToOffset(gfx::PointF(50, 0));
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+  const gfx::Rect initial_region_bounds = region_view->bounds();
+  const int leading_overlap = tab_strip_view->leading_overlap();
+  ASSERT_GT(leading_overlap, 0);
+  gfx::Rect narrow_region_bounds = initial_region_bounds;
+  narrow_region_bounds.set_width(
+      initial_region_bounds.width() -
+      (unpinned_scroll->width() - leading_overlap / 2));
+  region_view->SetBoundsRect(narrow_region_bounds);
+
+  ASSERT_GT(unpinned_scroll->width(), 0);
+  ASSERT_LE(unpinned_scroll->width(), leading_overlap);
+  EXPECT_FALSE(unpinned_viewport_layer->clip_rect().IsEmpty());
+  EXPECT_TRUE(gfx::IntersectRects(unpinned_scroll->GetLocalBounds(),
+                                  unpinned_viewport_layer->clip_rect())
+                  .IsEmpty());
+
+  region_view->SetBoundsRect(initial_region_bounds);
+  AppendPinnedTab();
+  AppendPinnedTab();
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+  unpinned_scroll->ScrollToOffset(gfx::PointF(50, 0));
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+  SkBitmap indicator_bitmap;
+  {
+    ui::CanvasPainter painter(&indicator_bitmap,
+                              unpinned_left_indicator->size(), 1.0f,
+                              SK_ColorTRANSPARENT, /*is_pixel_canvas=*/true);
+    unpinned_left_indicator->Paint(views::PaintInfo::CreateRootPaintInfo(
+        painter.context(), unpinned_left_indicator->size()));
+  }
+
+  const int seam_width = TabStyle::Get()->GetTabOverlap();
+  ASSERT_TRUE(unpinned_left_indicator->GetVisible());
+  ASSERT_EQ(unpinned_left_indicator->overlap(), seam_width);
+  const int y = unpinned_left_indicator->GetContentsBounds().CenterPoint().y();
+  for (int x = 0; x < seam_width; ++x) {
+    EXPECT_EQ(SkColorGetA(indicator_bitmap.getColor(x, y)),
+              SK_AlphaTRANSPARENT);
+  }
+  EXPECT_GT(SkColorGetA(indicator_bitmap.getColor(seam_width, y)),
+            SK_AlphaTRANSPARENT);
+  EXPECT_EQ(unpinned_viewport_layer->clip_rect(),
+            gfx::Rect(seam_width, 0, unpinned_scroll->width() - seam_width,
+                      unpinned_scroll->height()));
+  EXPECT_TRUE(pinned_viewport_layer->clip_rect().IsEmpty());
+
+  unpinned_scroll->ScrollToOffset(gfx::PointF(0, 0));
+  EXPECT_TRUE(unpinned_viewport_layer->clip_rect().IsEmpty());
+}
+
+IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
+                       PinnedOverflowViewportClipMatchesUnmaskedBoundsInRTL) {
+  SetWindowWidth(560);
+  AddTabsUntilScrollable();
+  AddPinnedTabsUntilScrollable();
+  auto* tab_strip_view = GetTabStripView();
+  auto* pinned_scroll = tab_strip_view->pinned_tabs_scroll_view();
+  auto* unpinned_scroll = tab_strip_view->unpinned_tabs_scroll_view();
+  ui::Layer* pinned_viewport_layer =
+      pinned_scroll->contents()->parent()->layer();
+  ui::Layer* unpinned_viewport_layer =
+      unpinned_scroll->contents()->parent()->layer();
+
+  base::i18n::ScopedRTLForTesting rtl(true);
+  pinned_scroll->ScrollToOffset(gfx::PointF(20, 0));
+  unpinned_scroll->ScrollToOffset(gfx::PointF(50, 0));
+  pinned_scroll->InvalidateLayout();
+  unpinned_scroll->InvalidateLayout();
+  tab_strip_view->InvalidateLayout();
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  const int leading_inset = TabStyle::Get()->GetBottomExtensionWidth();
+  const int trailing_inset = TabStyle::Get()->GetTabOverlap() / 2;
+  EXPECT_EQ(pinned_viewport_layer->clip_rect(),
+            gfx::Rect(leading_inset, 0,
+                      pinned_scroll->width() - leading_inset - trailing_inset,
+                      pinned_scroll->height()));
+  EXPECT_EQ(gfx::ToRoundedRect(pinned_viewport_layer->transform().MapRect(
+                gfx::RectF(pinned_viewport_layer->clip_rect()))),
+            tab_strip_view->GetScrollViewUnmaskedBounds(pinned_scroll));
+  EXPECT_TRUE(unpinned_viewport_layer->clip_rect().IsEmpty());
+}
+
+IN_PROC_BROWSER_TEST_F(HorizontalTabStripViewLayoutBrowserTest,
+                       ScrollButtonsReappearAfterSwitchingFromVerticalTabs) {
+  SetWindowWidth(500);
+  AddTabsUntilScrollable();
+
+  auto* tab_strip_view = GetTabStripView();
+  ASSERT_NE(tab_strip_view, nullptr);
+  ASSERT_NE(tab_strip_view->GetScrollButtonContainer(), nullptr);
+  EXPECT_TRUE(tab_strip_view->GetScrollButtonContainer()->GetVisible());
+
+  auto* vertical_tabs_controller =
+      tabs::VerticalTabStripStateController::From(browser());
+  ASSERT_NE(vertical_tabs_controller, nullptr);
+
+  vertical_tabs_controller->SetVerticalTabsEnabled(true);
+  RunScheduledLayouts();
+  EXPECT_EQ(GetTabStripView(), nullptr);
+
+  vertical_tabs_controller->SetVerticalTabsEnabled(false);
+  RunScheduledLayouts();
+
+  tab_strip_view = GetTabStripView();
+  ASSERT_NE(tab_strip_view, nullptr);
+  auto* scroll_buttons = tab_strip_view->GetScrollButtonContainer();
+  ASSERT_NE(scroll_buttons, nullptr);
+  EXPECT_TRUE(scroll_buttons->IsDrawn());
+  EXPECT_TRUE(scroll_buttons->GetVisible());
 }

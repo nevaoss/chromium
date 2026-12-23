@@ -88,10 +88,14 @@ BASE_FEATURE(kWebAuthnUseInsecureSoftwareUnexportableKeys,
 BASE_FEATURE(kWebAuthnEnclaveAuthenticatorDelay,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Not yet enabled by default.
+// Enabled by default for the Origin Trial. Do not remove until the Origin Trial
+// expires.
 BASE_FEATURE(kWebAuthnAmbientSignin,
              "WebAuthenticationAmbientSignin",
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
+// Experiment flag. Enabled by default in M159. Removed when no longer needed.
+BASE_FEATURE(kWebAuthnAmbientChipOnlyTimeout, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Deprecation flag. Disabled by default in M145. Remove in or after M148.
 #if BUILDFLAG(IS_ANDROID)
@@ -118,6 +122,10 @@ BASE_FEATURE(kWebAuthnCrossDeviceFallbackUrl,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kWebAuthnRemoteClientDataJson, base::FEATURE_DISABLED_BY_DEFAULT);
+
+// Enabled by default in M160. Remove in or after M163.
+BASE_FEATURE(kWebAuthnHybridUseFrameNetworkContext,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Enabled by default in M148. Remove in or after M152.
 BASE_FEATURE(kWebAuthnDoNotAlwaysTerminateStateMachineDuringIdentityChange,
@@ -180,4 +188,8 @@ constexpr base::FeatureParam<LocalGpmPasskeysMode>
     kWebAuthnLocalGpmPasskeysMode{&kWebAuthnLocalGpmPasskeys, "mode",
                                   LocalGpmPasskeysMode::kNewUsersOnly,
                                   &kWebAuthnLocalGpmPasskeysModes};
+
+// Enabled by default in M160. Remove in or after M163.
+BASE_FEATURE(kWebAuthnOmitExtensionsInSilentGetAssertion,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 }  // namespace device

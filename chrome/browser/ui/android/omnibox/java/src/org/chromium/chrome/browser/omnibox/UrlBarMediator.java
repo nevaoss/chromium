@@ -29,9 +29,11 @@ import org.chromium.chrome.browser.ui.theme.BrandedColorScheme;
 import org.chromium.components.browser_ui.styles.SemanticColorUtils;
 import org.chromium.components.omnibox.AutocompleteInput;
 import org.chromium.components.omnibox.AutocompleteInput.DisplayState;
+import org.chromium.components.omnibox.AutocompleteRequestType;
 import org.chromium.components.omnibox.OmniboxFeatures;
 import org.chromium.components.omnibox.OmniboxUrlEmphasizer.UrlEmphasisSpan;
 import org.chromium.components.omnibox.TextSelection;
+import org.chromium.components.omnibox.ToolModeUtils;
 import org.chromium.ui.base.Clipboard;
 import org.chromium.ui.base.DeviceFormFactor;
 import org.chromium.ui.modelutil.PropertyModel;
@@ -56,11 +58,16 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
     // and we couldn't change it by the branded color scheme.
     private boolean mIsHintTextFixedForNtp;
     private boolean mShowOriginOnly;
+    // The text for Autofill services that goes with mUrlBarData. Like mUrlBarData, it follows the
+    // text typed by the user, which does not pass through the model.
+    private @Nullable CharSequence mTextForAutofillServices;
     private boolean mIsReparenting;
     private final @Nullable Callback<String> mTextChangeListener;
     private final @Nullable Callback<UrlBarTextChangeInfo> mRichTextChangeListener;
     private final Callback<@DisplayState Integer> mDisplayStateObserver =
             this::onDisplayStateChanged;
+    private final Callback<@AutocompleteRequestType Integer> mRequestTypeObserver =
+            this::onRequestTypeChanged;
 
     /**
      * Creates a URLBarMediator.
@@ -82,6 +89,7 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
 
         mModel.set(UrlBarProperties.TEXT_CONTEXT_MENU_DELEGATE, this);
         mModel.set(UrlBarProperties.ALLOW_MULTILINE_INPUT, false);
+        mModel.set(UrlBarProperties.USE_NATURAL_TEXT_IME, false);
         mModel.set(UrlBarProperties.HAS_URL_SUGGESTIONS, false);
         mModel.set(UrlBarProperties.TEXT_CHANGE_LISTENER, this::onTextChanged);
         mModel.set(UrlBarProperties.RICH_TEXT_CHANGE_LISTENER, this::onRichTextChanged);
@@ -96,9 +104,7 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
     }
 
     public void destroy() {
-        if (mCurrentInput != null) {
-            mCurrentInput.getDisplayStateSupplier().removeObserver(mDisplayStateObserver);
-        }
+        detachCurrentInputObservers();
         mModel.set(UrlBarProperties.TEXT_CONTEXT_MENU_DELEGATE, null);
         mModel.set(UrlBarProperties.TEXT_CHANGE_LISTENER, null);
         mModel.set(UrlBarProperties.RICH_TEXT_CHANGE_LISTENER, null);
@@ -107,20 +113,21 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
 
     /** Signals that the Omnibox input session has begun. */
     void beginInput(FuseboxSessionState sessionState) {
-        if (mCurrentInput != null) {
-            mCurrentInput.getDisplayStateSupplier().removeObserver(mDisplayStateObserver);
-        }
+        detachCurrentInputObservers();
         mCurrentInput = sessionState.getAutocompleteInput();
         mCurrentInput
                 .getDisplayStateSupplier()
                 .addSyncObserverAndCallIfNonNull(mDisplayStateObserver);
+        mCurrentInput
+                .getRequestTypeSupplier()
+                .addSyncObserverAndCallIfNonNull(mRequestTypeObserver);
         pushCurrentInputToModel();
     }
 
     /** Signals that the Omnibox input session has ended. */
     void endInput() {
         if (!isInInputSession()) return;
-        mCurrentInput.getDisplayStateSupplier().removeObserver(mDisplayStateObserver);
+        detachCurrentInputObservers();
         mModel.set(UrlBarProperties.ALLOW_MULTILINE_INPUT, false);
         var pageUrl = mCurrentInput.getPageUrl();
         mCurrentInput = null;
@@ -131,9 +138,22 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
         setUrlBarData(data, ScrollType.SCROLL_TO_TLD, TextSelection.SELECT_END);
     }
 
+    private void detachCurrentInputObservers() {
+        if (mCurrentInput == null) return;
+        mCurrentInput.getDisplayStateSupplier().removeObserver(mDisplayStateObserver);
+        mCurrentInput.getRequestTypeSupplier().removeObserver(mRequestTypeObserver);
+    }
+
     private void onDisplayStateChanged(@DisplayState int displayState) {
         boolean allowMultiline = displayState == DisplayState.SUGGESTIONS;
         mModel.set(UrlBarProperties.ALLOW_MULTILINE_INPUT, allowMultiline);
+    }
+
+    private void onRequestTypeChanged(@AutocompleteRequestType int requestType) {
+        boolean useNaturalTextIme =
+                OmniboxFeatures.isUrlBarAimNaturalTextImeEnabled()
+                        && ToolModeUtils.isAimRequest(requestType);
+        mModel.set(UrlBarProperties.USE_NATURAL_TEXT_IME, useNaturalTextIme);
     }
 
     /** Sets the current selection for the active input session. */
@@ -208,6 +228,7 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
             UrlBarData typedData = UrlBarData.forNonUrlText(text);
             if (!isNewTextEquivalentToExistingText(mUrlBarData, typedData)) {
                 mUrlBarData = typedData;
+                mTextForAutofillServices = text;
             }
         }
         if (mTextChangeListener != null) {
@@ -272,7 +293,15 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
                                 && TextUtils.isEmpty(mUrlBarData.displayText));
         boolean selectionEquivalent = !isInInputSession() || mSelection.equals(selection);
 
-        if (textEquivalent && scrollTypeEquivalent && selectionEquivalent) {
+        // The text reported to Autofill services does not always derive from the UrlBar text, so
+        // it can change while everything else stays the same.
+        boolean textForAutofillServicesEquivalent =
+                TextUtils.equals(mTextForAutofillServices, getTextForAutofillServices(data));
+
+        if (textEquivalent
+                && scrollTypeEquivalent
+                && selectionEquivalent
+                && textForAutofillServicesEquivalent) {
             return false;
         }
 
@@ -290,22 +319,9 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
     }
 
     /* package */ void pushTextToModel(boolean originChanged) {
-        CharSequence text;
-        if (mShowOriginOnly && mUrlBarData.originStartIndex != mUrlBarData.originEndIndex) {
-            text =
-                    mUrlBarData.displayText.subSequence(
-                            mUrlBarData.originStartIndex, mUrlBarData.originEndIndex);
-        } else {
-            text =
-                    !isInInputSession()
-                            ? mUrlBarData.displayText
-                            : mUrlBarData.getEditingOrDisplayText();
-        }
-        CharSequence textForAutofillServices = text;
-
-        if (!(isInInputSession() || TextUtils.isEmpty(text) || mUrlBarData.url == null)) {
-            textForAutofillServices = mUrlBarData.url.getSpec();
-        }
+        CharSequence text = getTextToShow(mUrlBarData);
+        CharSequence textForAutofillServices = getTextForAutofillServices(mUrlBarData);
+        mTextForAutofillServices = textForAutofillServices;
 
         @ScrollType
         int scrollType =
@@ -314,7 +330,6 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
                                         != DisplayState.DRAFTING_NO_FOCUS)
                         ? ScrollType.NO_SCROLL
                         : mScrollType;
-        if (text == null) text = "";
 
         UrlBarTextState state =
                 new UrlBarTextState(
@@ -326,6 +341,50 @@ class UrlBarMediator implements UrlBarTextContextMenuDelegate {
                         originChanged);
         mModel.set(UrlBarProperties.TEXT_STATE, state);
         updateShowHintText(text.toString());
+    }
+
+    /**
+     * Returns the text the UrlBar shows for the supplied data in the current state.
+     *
+     * @param data The data to derive the text from.
+     */
+    private CharSequence getTextToShow(UrlBarData data) {
+        CharSequence text;
+        if (mShowOriginOnly && data.originStartIndex != data.originEndIndex) {
+            text = data.displayText.subSequence(data.originStartIndex, data.originEndIndex);
+        } else {
+            text = !isInInputSession() ? data.displayText : data.getEditingOrDisplayText();
+        }
+        return text == null ? "" : text;
+    }
+
+    /**
+     * Returns the text reported to Autofill services in place of the UrlBar text.
+     *
+     * <p>Autofill services use this text to tell which page the web content belongs to, so it has
+     * to identify the page whenever the web content can be interacted with:
+     *
+     * <ul>
+     *   <li>Outside of an input session, this is the URL being displayed.
+     *   <li>In {@link DisplayState#DRAFTING_NO_FOCUS} the input is retained while the page is
+     *       interactive again. The input does not identify the page, so the page URL of the session
+     *       is reported, which LocationBarMediator keeps up to date with the tab.
+     *   <li>While the UrlBar is being edited the web content is not focused, and the edited text is
+     *       reported.
+     * </ul>
+     *
+     * @param data The data about to be shown in the UrlBar.
+     */
+    private CharSequence getTextForAutofillServices(UrlBarData data) {
+        CharSequence text = getTextToShow(data);
+        if (!isInInputSession()) {
+            if (TextUtils.isEmpty(text) || data.url == null) return text;
+            return data.url.getSpec();
+        }
+        if (mCurrentInput.getDisplayState() == DisplayState.DRAFTING_NO_FOCUS) {
+            return mCurrentInput.getPageUrl().getSpec();
+        }
+        return text;
     }
 
     @VisibleForTesting

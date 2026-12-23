@@ -25,6 +25,10 @@
 #include "services/network/public/mojom/url_loader.mojom.h"
 #include "third_party/blink/public/common/tokens/tokens.h"
 
+namespace blink {
+class StorageKey;
+}  // namespace blink
+
 namespace net {
 class IsolationInfo;
 }  // namespace net
@@ -43,8 +47,9 @@ class ServiceWorkerMainResourceLoaderInterceptor;
 // NavigationLoaderInterceptor to intercept the request with its own loader, and
 // goes to |default_loader_factory| otherwise. Once a loader is started, this
 // class acts as the URLLoaderClient for it, forwarding messages to the outer
-// client. On redirects, it starts over with the new request URL, possibly
-// starting a new loader and becoming the client of that.
+// client. On valid redirects, it starts over with the new request URL, possibly
+// starting a new loader and becoming the client of that (redirects from
+// local-scheme URLs or to unsafe targets fail with `net::ERR_UNSAFE_REDIRECT`).
 //
 // Lives on the UI thread.
 class CONTENT_EXPORT WorkerScriptLoader
@@ -62,6 +67,7 @@ class CONTENT_EXPORT WorkerScriptLoader
   WorkerScriptLoader(
       ChildProcessId process_id,
       const DedicatedOrSharedWorkerToken& worker_token,
+      const blink::StorageKey& worker_storage_key,
       int32_t request_id,
       uint32_t options,
       const network::ResourceRequest& resource_request,

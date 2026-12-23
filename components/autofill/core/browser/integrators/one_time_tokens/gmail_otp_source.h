@@ -60,7 +60,6 @@ class GmailOtpSource : public OtpSource {
       const OtpTarget& target) const override;
   void MarkConsumed(const OtpTokenIdentity& identity) override;
   void ClearVerifiedCacheForOrigin(const url::Origin& origin) override;
-  void ClearAllVerifiedCache() override;
   // `observer` may be null to unregister; if non-null, `GmailOtpSource` retains
   // an unowned pointer and `*observer` must outlive `this` or unregister via
   // `SetObserver(nullptr)` before destruction.
@@ -81,7 +80,10 @@ class GmailOtpSource : public OtpSource {
                     const OtpTokenIdentity& rhs) const;
   };
 
-  void EnsureContinuousSubscriptionForOrigin(const url::Origin& origin);
+  // Take `origin` by value so callers may pass a key of
+  // `continuous_subscriptions_per_origin_`.
+  void ProlongSubscriptionForOrigin(url::Origin origin);
+  void CreateNewSubscriptionForOrigin(url::Origin origin);
   void FetchFreshestCachedOtpForOrigin(const url::Origin& origin);
   one_time_tokens::ExpiringSubscription SubscribeToService(
       const url::Origin& origin,

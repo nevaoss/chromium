@@ -28,6 +28,7 @@
 #include "content/browser/renderer_host/frame_tree_node.h"
 #include "content/browser/renderer_host/navigation_request.h"
 #include "content/browser/renderer_host/policy_container_host.h"
+#include "content/browser/security/cpsp/child_process_security_policy_impl.h"
 #include "content/browser/service_worker/service_worker_client.h"
 #include "content/browser/service_worker/service_worker_container_host.h"
 #include "content/browser/service_worker/service_worker_context_core.h"
@@ -60,6 +61,7 @@
 #include "services/network/public/mojom/service_worker_router_info.mojom.h"
 #include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/service_worker/service_worker_loader_helpers.h"
+#include "third_party/blink/public/mojom/service_worker/service_worker_database.mojom-forward.h"
 #include "third_party/blink/public/mojom/service_worker/service_worker_fetch_handler_bypass_option.mojom-shared.h"
 #include "third_party/blink/public/mojom/service_worker/service_worker_fetch_response_callback.mojom.h"
 #include "third_party/blink/public/mojom/use_counter/metrics/web_feature.mojom-shared.h"
@@ -538,7 +540,7 @@ bool ServiceWorkerMainResourceLoader::MaybeStartAutoPreload(
   // <webview> initiated requests have a dedicated storage partition.
   if (base::FeatureList::IsEnabled(
           features::kOptimizeWebRequestProxyForServiceWorkerAutoPreload) &&
-      context->storage_partition()->is_guest()) {
+      context->storage_partition()->IsGuest()) {
     RecordAutoPreloadDispatchResult(
         ServiceWorkerAutoPreloadDispatchResult::kGuestStoragePartition,
         /*is_outermost_main_frame=*/true);
@@ -725,9 +727,12 @@ void ServiceWorkerMainResourceLoader::CommitResponseBody(
   }
 
   auto head = response_head.Clone();
-  if (response_head_.get() == response_head.get()) {
-    head->cache_storage_side_data_writer =
-        std::move(cache_storage_side_data_writer_);
+  if (response_head_.get() == response_head.get() &&
+      cache_storage_side_data_writer_) {
+    auto side_data_writer = std::move(cache_storage_side_data_writer_);
+    if (CanForwardCacheStorageSideDataWriter()) {
+      head->cache_storage_side_data_writer = std::move(side_data_writer);
+    }
   }
 
   url_loader_client_->OnReceiveResponse(
@@ -1143,7 +1148,16 @@ void ServiceWorkerMainResourceLoader::Fallback(
 bool ServiceWorkerMainResourceLoader::MaybeStartSyntheticNetworkRequest(
     scoped_refptr<ServiceWorkerContextWrapper> context_wrapper,
     scoped_refptr<ServiceWorkerVersion> version) {
+  // Synthetic responses apply only to synthetic registrations (`id <=
+  // kSyntheticResponseServiceWorkerRegistrationId`); real registrations use
+  // non-negative IDs. Bail out before embedder preload interception or
+  // eligibility histograms so real service workers never have prefetches
+  // hijacked, fetch handlers bypassed, or controlled responses marked with
+  // `from_synthetic_response` (crbug.com/582423396).
   if (!service_worker_client_ || !resource_request_.is_outermost_main_frame ||
+      !version ||
+      version->registration_id() >
+          blink::mojom::kSyntheticResponseServiceWorkerRegistrationId ||
       !service_worker_loader_helpers::IsEligibleForSyntheticResponse(
           context_wrapper->browser_context(),
           context_wrapper->storage_partition(), resource_request_.url)) {
@@ -1191,9 +1205,20 @@ bool ServiceWorkerMainResourceLoader::MaybeStartSyntheticNetworkRequest(
         service_worker_client_.get(),
         blink::mojom::ServiceWorkerFetchHandlerBypassOption::
             kSyntheticResponse);
+    mojo::PendingRemote<network::mojom::URLLoaderClient> client_to_pass =
+        url_loader_client_.Unbind();
+    if (blink::features::
+            kServiceWorkerSyntheticResponseCaptureInterceptedHeaders.Get() &&
+        !service_worker_loader_helpers::
+            IsSyntheticResponseDryRunModeEnabled()) {
+      // Observe `OnReceiveResponse` on the client pipe only; `receiver_` stays
+      // bound to the preload loader so the body is never buffered here.
+      client_to_pass = ServiceWorkerSyntheticResponseManager::
+          MaybeWrapClientToStoreResponseHeaders(version,
+                                                std::move(client_to_pass));
+    }
     std::move(handler.value())
-        .Run(resource_request_, receiver_.Unbind(),
-             url_loader_client_.Unbind());
+        .Run(resource_request_, receiver_.Unbind(), std::move(client_to_pass));
     return true;
   }
 
@@ -1386,10 +1411,8 @@ void ServiceWorkerMainResourceLoader::StartResponse(
              network::mojom::FetchResponseType::kBasic ||
          response_head_->response_type ==
              network::mojom::FetchResponseType::kDefault)) ||
-       (response_head_->parsed_headers &&
-        network::TimingAllowOriginCheck(
-            response_head_->parsed_headers->timing_allow_origin,
-            *resource_request_.request_initiator)))) {
+       PassesTimingAllowOriginCheck(*response,
+                                    *resource_request_.request_initiator))) {
     response_head_->timing_allow_passed = true;
   }
 
@@ -2128,6 +2151,23 @@ void ServiceWorkerMainResourceLoader::TransitionToStatus(Status new_status) {
 
 bool ServiceWorkerMainResourceLoader::IsMainResourceLoader() {
   return true;
+}
+
+bool ServiceWorkerMainResourceLoader::CanForwardCacheStorageSideDataWriter()
+    const {
+  // CSP-sandboxed workers are handled by the worker hosts once the policy
+  // container is known, and navigations never receive the writer because
+  // `URLResponseHead::Clone()` drops it. Here, only refuse to hand the writer
+  // to a worker process that is not allowed to access the client's origin.
+  if (!service_worker_client_) {
+    return false;
+  }
+  if (!service_worker_client_->IsContainerForWorkerClient()) {
+    return true;
+  }
+  return ChildProcessSecurityPolicyImpl::GetInstance()->CanAccessDataForOrigin(
+      service_worker_client_->GetProcessId().GetUnsafeValue(),
+      service_worker_client_->key().origin());
 }
 
 void ServiceWorkerMainResourceLoader::CreateAndRunCacheMatcher(

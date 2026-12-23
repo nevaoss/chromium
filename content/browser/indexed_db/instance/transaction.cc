@@ -58,6 +58,7 @@ using blink::IndexedDBIndexMetadata;
 using blink::IndexedDBKey;
 using blink::IndexedDBKeyPath;
 using blink::IndexedDBObjectStoreMetadata;
+using blink::mojom::IDBTransactionMode::VersionChange;
 
 namespace content::indexed_db {
 
@@ -347,9 +348,7 @@ void Transaction::CreateObjectStore(int64_t object_store_id,
                                     const std::u16string& name,
                                     const IndexedDBKeyPath& key_path,
                                     bool auto_increment) {
-  if (!connection_
-           ->GetTransactionAndVerifyState(
-               id(), blink::mojom::IDBTransactionMode::VersionChange)
+  if (!connection_->GetTransactionAndVerifyState(id(), VersionChange)
            .has_value()) {
     return;
   }
@@ -387,9 +386,7 @@ void Transaction::CreateObjectStore(int64_t object_store_id,
 }
 
 void Transaction::DeleteObjectStore(int64_t object_store_id) {
-  if (!connection_
-           ->GetTransactionAndVerifyState(
-               id(), blink::mojom::IDBTransactionMode::VersionChange)
+  if (!connection_->GetTransactionAndVerifyState(id(), VersionChange)
            .has_value()) {
     return;
   }
@@ -402,7 +399,7 @@ void Transaction::DeleteObjectStore(int64_t object_store_id) {
                 object_store_id);
           },
           object_store_id),
-      ObjectStoreMustExist(object_store_id));
+      ObjectStoreMustBeValid(object_store_id));
 }
 
 void Transaction::Put(int64_t object_store_id,
@@ -477,14 +474,15 @@ void Transaction::Put(int64_t object_store_id,
 
   // This is decremented in DoPut.
   in_flight_memory_ += value.SizeEstimate();
+  auto [bad_message1, bad_message2] =
+      base::SplitOnceCallback(receiver_.GetBadMessageCallback());
   ScheduleTask(
       "PutRecord",
       base::BindOnce(&Transaction::DoPut, base::Unretained(this),
                      object_store_id, std::move(value), std::move(key), mode,
                      std::move(index_keys), std::move(wrapped_callback),
-                     // The validation checks are a bit too complex to squeeze
-                     // into a lambda, so they're performed in `DoPut`.
-                     receiver_.GetBadMessageCallback()));
+                     std::move(bad_message1)),
+      ObjectStoreMustBeValid(object_store_id, std::move(bad_message2)));
 }
 
 Status Transaction::DoPut(int64_t object_store_id,
@@ -510,16 +508,10 @@ Status Transaction::DoPut(int64_t object_store_id,
             blink::mojom::IDBError::New(code, message)));
   };
 
-  const IndexedDBObjectStoreMetadata* object_store =
-      connection_->database()->GetObjectStoreMetadataIfExists(object_store_id);
-  if (!object_store) {
-    ReportBadMessage(BadMessageReason::kTransactionDoPutInvalidObjectStoreId,
-                     "Invalid object_store_id",
-                     std::move(bad_message_callback));
-    return Status::InvalidArgument("Invalid object_store_id.");
-  }
+  const IndexedDBObjectStoreMetadata& object_store =
+      connection_->database()->GetObjectStoreMetadata(object_store_id);
   for (const IndexedDBIndexKeys& it : index_keys) {
-    if (!object_store->indexes.contains(it.id)) {
+    if (!object_store.indexes.contains(it.id)) {
       ReportBadMessage(BadMessageReason::kTransactionDoPutInvalidIndexId,
                        "Invalid index id", std::move(bad_message_callback));
       return Status::InvalidArgument("Invalid index id");
@@ -527,7 +519,7 @@ Status Transaction::DoPut(int64_t object_store_id,
   }
 
   if (put_mode != blink::mojom::IDBPutMode::CursorUpdate &&
-      object_store->auto_increment && !key.IsValid()) {
+      object_store.auto_increment && !key.IsValid()) {
     IndexedDBKey auto_inc_key = GenerateAutoIncrementKey(object_store_id);
     key_was_generated = true;
     if (!auto_inc_key.IsValid()) {
@@ -560,7 +552,7 @@ Status Transaction::DoPut(int64_t object_store_id,
 
   ASSIGN_OR_RETURN(
       std::vector<std::unique_ptr<IndexWriter>> index_writers,
-      MakeIndexWriters(this, *object_store, key, key_was_generated,
+      MakeIndexWriters(this, object_store, key, key_was_generated,
                        std::move(index_keys)),
       [&](IndexWriterError error) {
         switch (error.type) {
@@ -607,7 +599,7 @@ Status Transaction::DoPut(int64_t object_store_id,
     }
   }
 
-  if (object_store->auto_increment &&
+  if (object_store.auto_increment &&
       put_mode != blink::mojom::IDBPutMode::CursorUpdate &&
       key.type() == blink::mojom::IDBKeyType::Number) {
     TRACE_EVENT1("IndexedDB", "Database::PutOperation.AutoIncrement", "txn.id",
@@ -628,7 +620,7 @@ Status Transaction::DoPut(int64_t object_store_id,
   }
 
   bucket_context().delegate().on_content_changed.Run(
-      connection_->database()->name(), object_store->name);
+      connection_->database()->name(), object_store.name);
   return Status::OK();
 }
 
@@ -639,7 +631,7 @@ void Transaction::SetIndexKeys(int64_t object_store_id,
     return;
   }
 
-  if (mode() != blink::mojom::IDBTransactionMode::VersionChange) {
+  if (mode() != VersionChange) {
     ReportBadMessage(
         BadMessageReason::kTransactionSetIndexKeysWrongMode,
         "SetIndexKeys must be called from a version change transaction.");
@@ -658,7 +650,7 @@ void Transaction::SetIndexKeys(int64_t object_store_id,
                base::BindOnce(&Transaction::DoSetIndexKeys,
                               base::Unretained(this), object_store_id,
                               std::move(primary_key), std::move(index_keys)),
-               ObjectStoreAndIndexMustExist(object_store_id, index_id));
+               ObjectStoreAndIndexMustBeValid(object_store_id, index_id));
 }
 
 Status Transaction::DoSetIndexKeys(int64_t object_store_id,
@@ -667,7 +659,7 @@ Status Transaction::DoSetIndexKeys(int64_t object_store_id,
                                    Transaction* transaction) {
   CHECK_EQ(this, transaction);
   TRACE_EVENT1("IndexedDB", "Database::SetIndexKeysOperation", "txn.id", id());
-  CHECK_EQ(mode(), blink::mojom::IDBTransactionMode::VersionChange);
+  CHECK_EQ(mode(), VersionChange);
 
   ASSIGN_OR_RETURN(std::optional<BackingStore::RecordIdentifier> found_record,
                    BackingStoreTransaction()->KeyExistsInObjectStore(
@@ -720,7 +712,7 @@ void Transaction::SetIndexKeysDone() {
     return;
   }
 
-  if (mode() != blink::mojom::IDBTransactionMode::VersionChange) {
+  if (mode() != VersionChange) {
     ReportBadMessage(
         BadMessageReason::kTransactionSetIndexKeysDoneWrongMode,
         "SetIndexKeysDone must be called from a version change transaction.");
@@ -1004,7 +996,7 @@ Status Transaction::CommitPhaseTwo() {
   if (committed) {
     if (mode() != blink::mojom::IDBTransactionMode::ReadOnly) {
       const bool did_sync =
-          mode() == blink::mojom::IDBTransactionMode::VersionChange ||
+          mode() == VersionChange ||
           durability_ == blink::mojom::IDBTransactionDurability::Strict;
       bucket_context_->delegate().on_files_written.Run(did_sync);
     }
@@ -1254,8 +1246,7 @@ void Transaction::CloseOpenCursors() {
 
   // Cursor::Close() indirectly mutates |open_cursors_|, when it calls
   // Transaction::UnregisterOpenCursor().
-  std::set<raw_ptr<Cursor, SetExperimental>> open_cursors =
-      std::move(open_cursors_);
+  std::set<raw_ptr<Cursor>> open_cursors = std::move(open_cursors_);
   open_cursors_.clear();
   for (Cursor* cursor : open_cursors) {
     cursor->Close();
@@ -1300,13 +1291,16 @@ blink::mojom::IDBValuePtr Transaction::BuildMojoValue(IndexedDBValue value) {
 }
 
 // static
-Transaction::VerificationCallback Transaction::ObjectStoreMustExist(
-    int64_t object_store_id) {
+Transaction::VerificationCallback Transaction::ObjectStoreMustBeValid(
+    int64_t object_store_id,
+    mojo::ReportBadMessageCallback report_bad_message_callback) {
   return base::BindOnce(
       [](int64_t object_store_id,
          mojo::ReportBadMessageCallback report_bad_message_callback,
          Transaction& transaction) {
-        if (!transaction.connection_->database()->IsObjectStoreIdInMetadata(
+        // For VC txns, check the object store metadata.
+        if (transaction.mode() == VersionChange &&
+            !transaction.connection_->database()->IsObjectStoreIdInMetadata(
                 object_store_id)) {
           ReportBadMessage(
               BadMessageReason::kTransactionObjectStoreMustExistInvalidId,
@@ -1315,13 +1309,23 @@ Transaction::VerificationCallback Transaction::ObjectStoreMustExist(
           return Status::InvalidArgument("Invalid object_store_id.");
         }
 
+        // For non-VC txns, check the txn scope, which was validated against
+        // metadata at creation time.
+        if (transaction.mode() != VersionChange &&
+            !transaction.scope().contains(object_store_id)) {
+          std::move(report_bad_message_callback)
+              .Run("Object store is outside transaction scope");
+          return Status::InvalidArgument(
+              "Object store is outside transaction scope.");
+        }
+
         return Status::OK();
       },
-      object_store_id, mojo::GetBadMessageCallback());
+      object_store_id, std::move(report_bad_message_callback));
 }
 
 // static
-Transaction::VerificationCallback Transaction::ObjectStoreAndIndexMustExist(
+Transaction::VerificationCallback Transaction::ObjectStoreAndIndexMustBeValid(
     int64_t object_store_id,
     std::optional<int64_t> index_id) {
   return base::BindOnce(
@@ -1336,10 +1340,23 @@ Transaction::VerificationCallback Transaction::ObjectStoreAndIndexMustExist(
               "index_id must be valid", std::move(report_bad_message_callback));
           return Status::InvalidArgument("index_id must be valid.");
         }
-        if (!transaction.connection_->database()
-                 ->IsObjectStoreIdAndMaybeIndexIdInMetadata(
-                     object_store_id,
-                     index_id.value_or(IndexedDBIndexMetadata::kInvalidId))) {
+        if (transaction.mode() != VersionChange &&
+            !transaction.scope().contains(object_store_id)) {
+          std::move(report_bad_message_callback)
+              .Run("Object store is outside transaction scope");
+          return Status::InvalidArgument(
+              "Object store is outside transaction scope.");
+        }
+
+        // As above, validating the object store ID against the complete object
+        // store list in the metadata is redundant with the scope check for
+        // non-VC txns.
+        const Database& database = *transaction.connection_->database();
+        if ((transaction.mode() == VersionChange &&
+             !database.IsObjectStoreIdInMetadata(object_store_id)) ||
+            (index_id.has_value() &&
+             !database.GetObjectStoreMetadata(object_store_id)
+                  .indexes.contains(*index_id))) {
           ReportBadMessage(
               BadMessageReason::
                   kTransactionObjectStoreAndIndexMustExistInvalidIds,

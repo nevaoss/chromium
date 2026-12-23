@@ -14,8 +14,6 @@
 #include <utility>
 #include <vector>
 
-#include "base/base64.h"
-#include "base/containers/flat_map.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ref.h"
@@ -40,17 +38,17 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
 #include "chrome/browser/contextual_tasks/entry_point_eligibility_manager.h"
-#include "chrome/browser/contextual_tasks/list_accounts_response.pb.h"
 #include "chrome/browser/optimization_guide/optimization_guide_keyed_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_avatar_icon_util.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
-#include "chrome/browser/tab_list/tab_list_interface.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/navigator/browser_navigator.h"
 #include "chrome/browser/ui/navigator/browser_navigator_params.h"
+#include "chrome/browser/ui/webui/sanitized_image/sanitized_image_source.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
+#include "chrome/common/channel_info.h"
 #include "chrome/common/pref_names.h"
 #include "chrome/common/url_constants.h"
 #include "chrome/common/webui_url_constants.h"
@@ -65,11 +63,14 @@
 #include "components/omnibox/browser/aim_eligibility_service.h"
 #include "components/omnibox/common/composebox_features.h"
 #include "components/prefs/pref_service.h"
+#include "components/signin/public/base/consent_level.h"
 #include "components/signin/public/identity_manager/account_info.h"
 #include "components/signin/public/identity_manager/accounts_in_cookie_jar_info.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
+#include "components/signin/public/identity_manager/primary_account_change_event.h"
 #include "components/strings/grit/components_strings.h"
 #include "components/tabs/public/tab_interface.h"
+#include "components/version_info/channel.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/web_contents.h"
@@ -117,7 +118,6 @@
 #include "chrome/browser/ui/toolbar/pinned_toolbar/pinned_toolbar_actions_model.h"
 #include "chrome/browser/ui/user_education/browser_user_education_interface.h"
 #include "chrome/browser/ui/views/permissions/chip/permission_chip_view.h"
-#include "chrome/browser/ui/webui/sanitized_image/sanitized_image_source.h"
 #include "chrome/browser/ui/webui/theme_source.h"
 #include "chrome/browser/ui/webui/webui_toolbar/webui_toolbar_layout_css_helper.h"
 #include "chrome/grit/webui_toolbar_shared_resources.h"
@@ -172,63 +172,11 @@ struct ProfileIndicatorInfo {
   uint32_t signed_in_account_count = 0;
 };
 
-struct ListedAccountExtraInfo {
-  std::string display_name;
-  std::string photo_url;
-};
-
-// TODO(crbug.com/578566401): Converge with `gaia::ParseBinaryListAccountsData`
-// and the standard `google_apis/gaia/list_accounts_response.proto` once
-// `display_name` and `photo_url` are unreserved there.
-bool ParseOffTheRecordListAccountsData(
-    std::string_view base64_data,
-    std::vector<gaia::ListedAccount>& accounts,
-    base::flat_map<GaiaId, ListedAccountExtraInfo>& extra_info_map) {
-  accounts.clear();
-  extra_info_map.clear();
-
-  std::string decoded;
-  if (!base::Base64Decode(base64_data, &decoded,
-                          base::Base64DecodePolicy::kForgiving)) {
-    return false;
-  }
-
-  contextual_tasks::ListAccountsResponse parsed_result;
-  if (!parsed_result.ParseFromString(decoded)) {
-    return false;
-  }
-
-  for (const auto& account : parsed_result.account()) {
-    if (account.display_email().empty() || account.obfuscated_id().empty()) {
-      continue;
-    }
-
-    gaia::ListedAccount listed_account;
-    listed_account.email = gaia::CanonicalizeEmail(account.display_email());
-    listed_account.gaia_id = GaiaId(account.obfuscated_id());
-    listed_account.valid =
-        !account.has_valid_session() || account.valid_session();
-    listed_account.signed_out =
-        account.has_signed_out() && account.signed_out();
-    listed_account.verified =
-        !account.has_is_verified() || account.is_verified();
-    listed_account.raw_email = account.display_email();
-
-    extra_info_map.insert_or_assign(listed_account.gaia_id,
-                                    ListedAccountExtraInfo{
-                                        .display_name = account.display_name(),
-                                        .photo_url = account.photo_url(),
-                                    });
-    accounts.push_back(std::move(listed_account));
-  }
-  return true;
-}
-
 ProfileIndicatorInfo GetProfileIndicatorInfoFromAccounts(
     const std::vector<gaia::ListedAccount>& accounts,
     signin::IdentityManager* identity_manager,
     const GURL& url,
-    const base::flat_map<GaiaId, ListedAccountExtraInfo>& extra_info_map = {}) {
+    bool use_listed_account_profile_info = false) {
   size_t user_index = contextual_tasks::GetUserIndex(url).value_or(0);
   if (user_index >= accounts.size()) {
     return {};
@@ -242,23 +190,22 @@ ProfileIndicatorInfo GetProfileIndicatorInfoFromAccounts(
       identity_manager
           ? identity_manager->FindExtendedAccountInfoByGaiaId(account.gaia_id)
           : AccountInfo();
-  auto extra_it = extra_info_map.find(account.gaia_id);
   GURL avatar_url;
   if (!extended_info.IsEmpty() && extended_info.GetAvatarImage().has_value()) {
     avatar_url = GURL(
         base::StrCat({chrome::kChromeUIContextualTasksURL,
                       kProfileAvatarPathPrefix, account.gaia_id.ToString()}));
-  } else if (extra_it != extra_info_map.end() &&
-             GURL(extra_it->second.photo_url).SchemeIs(url::kHttpsScheme)) {
-    avatar_url = GURL(base::StrCat(
-        {chrome::kChromeUIImageURL, "?", extra_it->second.photo_url}));
+  } else if (use_listed_account_profile_info &&
+             GURL(account.photo_url).SchemeIs(url::kHttpsScheme)) {
+    avatar_url =
+        GURL(base::StrCat({chrome::kChromeUIImageURL, "?", account.photo_url}));
   } else {
     avatar_url = GURL(profiles::GetPlaceholderAvatarIconUrl());
   }
 
   std::string full_name(extended_info.GetFullName().value_or(""));
-  if (full_name.empty() && extra_it != extra_info_map.end()) {
-    full_name = extra_it->second.display_name;
+  if (full_name.empty() && use_listed_account_profile_info) {
+    full_name = account.display_name;
   }
 
   uint32_t signed_in_account_count = base::checked_cast<uint32_t>(
@@ -342,7 +289,8 @@ bool ShouldHandleContextualTasksRequest(const std::string& path) {
     return true;
   }
 #endif
-  return base::StartsWith(path, kProfileAvatarPathPrefix);
+  return contextual_tasks::IsContextualTasksSidePanelRearchitectureEnabled() &&
+         base::StartsWith(path, kProfileAvatarPathPrefix);
 }
 
 void HandleContextualTasksRequest(
@@ -392,6 +340,9 @@ class ContextualTasksUIBase::CookieJarObserver
  public:
   CookieJarObserver(ContextualTasksUIBase& owner, Profile* profile)
       : owner_(owner), profile_(profile) {
+    if (!contextual_tasks::IsContextualTasksSidePanelRearchitectureEnabled()) {
+      return;
+    }
     if (auto* identity_manager =
             IdentityManagerFactory::GetForProfile(profile_)) {
       observation_.Observe(identity_manager);
@@ -418,16 +369,27 @@ class ContextualTasksUIBase::CookieJarObserver
     if (!otr_accounts_fresh_) {
       return ProfileIndicatorInfo{};
     }
-    return GetProfileIndicatorInfoFromAccounts(otr_accounts_,
-                                               /*identity_manager=*/nullptr,
-                                               url, otr_extra_account_info_);
+    return GetProfileIndicatorInfoFromAccounts(
+        otr_accounts_,
+        /*identity_manager=*/nullptr, url,
+        /*use_listed_account_profile_info=*/true);
   }
 
   // signin::IdentityManager::Observer:
+  void OnPrimaryAccountChanged(
+      const signin::PrimaryAccountChangeEvent& event_details) override {
+    owner_->UpdateProfileIndicator();
+  }
   void OnAccountsInCookieUpdated(
       const signin::AccountsInCookieJarInfo& accounts_in_cookie_jar_info,
       const GoogleServiceAuthError& error) override {
     owner_->UpdateProfileIndicator();
+  }
+  void OnExtendedAccountInfoUpdated(const AccountInfo& info) override {
+    MaybeUpdateProfileIndicatorForAccount(info);
+  }
+  void OnExtendedAccountInfoRemoved(const AccountInfo& info) override {
+    MaybeUpdateProfileIndicatorForAccount(info);
   }
   void OnIdentityManagerShutdown(
       signin::IdentityManager* identity_manager) override {
@@ -447,8 +409,7 @@ class ContextualTasksUIBase::CookieJarObserver
   // GaiaAuthConsumer:
   void OnListAccountsSuccess(const std::string& data) override {
     gaia_auth_fetcher_.reset();
-    if (!ParseOffTheRecordListAccountsData(data, otr_accounts_,
-                                           otr_extra_account_info_)) {
+    if (!gaia::ParseBinaryListAccountsData(data, &otr_accounts_)) {
       otr_accounts_fresh_ = false;
       owner_->UpdateProfileIndicator();
       return;
@@ -464,6 +425,21 @@ class ContextualTasksUIBase::CookieJarObserver
   }
 
  private:
+  void MaybeUpdateProfileIndicatorForAccount(const AccountInfo& info) {
+    signin::IdentityManager* identity_manager = observation_.GetSource();
+    if (!identity_manager ||
+        identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin)) {
+      return;
+    }
+    signin::AccountsInCookieJarInfo cookie_jar =
+        identity_manager->GetAccountsInCookieJar();
+    if (cookie_jar.AreAccountsFresh() &&
+        std::ranges::contains(cookie_jar.GetAllAccounts(), info.GetGaiaId(),
+                              &gaia::ListedAccount::gaia_id)) {
+      owner_->UpdateProfileIndicator();
+    }
+  }
+
   void FetchOffTheRecordAccounts() {
     gaia_auth_fetcher_.reset();
     weak_ptr_factory_.InvalidateWeakPtrs();
@@ -494,7 +470,6 @@ class ContextualTasksUIBase::CookieJarObserver
         });
     if (!has_gaia_signin_cookie) {
       otr_accounts_.clear();
-      otr_extra_account_info_.clear();
       otr_accounts_fresh_ = true;
       owner_->UpdateProfileIndicator();
       return;
@@ -529,7 +504,6 @@ class ContextualTasksUIBase::CookieJarObserver
       cookie_listener_receiver_{this};
   std::unique_ptr<GaiaAuthFetcher> gaia_auth_fetcher_;
   std::vector<gaia::ListedAccount> otr_accounts_;
-  base::flat_map<GaiaId, ListedAccountExtraInfo> otr_extra_account_info_;
   bool otr_accounts_fresh_ = false;
   base::WeakPtrFactory<CookieJarObserver> weak_ptr_factory_{this};
 };
@@ -539,7 +513,8 @@ ContextualTasksUIBase::ContextualTasksUIBase(content::WebUI* web_ui)
                               /*enable_chrome_send=*/true,
                               /*enable_chrome_histograms=*/true) {
   Profile* profile = GetProfile();
-  if (profile) {
+  if (profile &&
+      contextual_tasks::IsContextualTasksSidePanelRearchitectureEnabled()) {
     cookie_jar_observer_ = std::make_unique<CookieJarObserver>(*this, profile);
   }
   is_contextual_tasks_eligible_on_init_ =
@@ -680,13 +655,15 @@ content::WebUIDataSource* ContextualTasksUIBase::RegisterWebUIDataSource(
 #endif
 
 #if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-  source->AddResourcePaths(kContextualTasksExtensionResources);
+  if (contextual_tasks::IsContextualTasksRearchitectureEnabled()) {
+    source->AddResourcePaths(kContextualTasksExtensionResources);
+  }
 #endif
 
-#if !BUILDFLAG(IS_ANDROID)
-  content::URLDataSource::Add(profile, std::make_unique<ThemeSource>(profile));
   content::URLDataSource::Add(profile,
                               std::make_unique<SanitizedImageSource>(profile));
+#if !BUILDFLAG(IS_ANDROID)
+  content::URLDataSource::Add(profile, std::make_unique<ThemeSource>(profile));
   source->AddResourcePaths(kWebuiToolbarSharedResources);
 #endif
   source->SetRequestFilter(
@@ -725,6 +702,7 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
       {"googleAccount", IDS_CONTEXTUAL_TASKS_AVATAR_TOOLTIP_HEADER},
       {"help", IDS_CONTEXTUAL_TASKS_MENU_HELP},
       {"learnMore", IDS_LEARN_MORE},
+      {"logoButtonTooltip", IDS_TOOLTIP_LOCATION_ICON},
       {"moreOptionsTooltip",
        IDS_CONTEXTUAL_TASKS_SIDE_PANEL_MORE_OPTIONS_TOOL_TIP},
       {"myActivity", IDS_CONTEXTUAL_TASKS_MENU_MY_ACTIVITY},
@@ -814,10 +792,18 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
           is_eligible &&
           contextual_tasks::GetExpandButtonOption() ==
               contextual_tasks::ExpandButtonOption::kSidePanelExpandButton);
-  dict.Set("profileAvatarUrl", GetProfileAvatarUrl(profile, GURL()).spec());
+  dict.Set("profileAvatarUrl",
+           contextual_tasks::IsContextualTasksSidePanelRearchitectureEnabled()
+               ? GetProfileAvatarUrl(profile, GURL()).spec()
+               : std::string());
 
   dict.Set("isSmallDeviceFormFactor",
            ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_PHONE);
+  // Suppress the default webpage right-click menu on the side panel toolbar
+  // for branded release channels while keeping it available on local
+  // developer builds (Channel::UNKNOWN) for DevTools inspection.
+  dict.Set("suppressContextMenu",
+           chrome::GetChannel() != version_info::Channel::UNKNOWN);
 #if BUILDFLAG(IS_ANDROID)
   dict.Set("isUserFeedbackAllowed",
            profile->GetPrefs()->GetBoolean(prefs::kUserFeedbackAllowed));
@@ -826,6 +812,7 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
 #endif
   dict.Set("contextualTasksUnboundedMenuEnabled",
            contextual_tasks::IsContextualTasksUnboundedMenuEnabled());
+  dict.Merge(GetDogfoodFeedbackLoadTimeData());
 
   const bool use_google_com_sign_out_label = base::FeatureList::IsEnabled(
       contextual_tasks::kContextualTasksAccountMenuGoogleComSignOutLabel);
@@ -841,6 +828,28 @@ base::DictValue ContextualTasksUIBase::GetContextualTasksLoadTimeData(
               ? IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT_OF_ALL_GOOGLE_COM_ACCOUNTS
               : IDS_CONTEXTUAL_TASKS_ACCOUNT_MENU_SIGN_OUT_OF_ALL_ACCOUNTS));
 
+  return dict;
+}
+
+// static
+base::DictValue ContextualTasksUIBase::GetDogfoodFeedbackLoadTimeData() {
+  base::DictValue dict;
+  // The dogfood feedback form can only be opened on desktop.
+#if BUILDFLAG(IS_ANDROID)
+  const bool enabled = false;
+  const char* attribute = "";
+#else
+  const bool enabled =
+      contextual_tasks::IsContextualTasksDogfoodFeedbackEnabled();
+  const char* attribute = enabled ? "dogfood-feedback-enabled" : "";
+#endif
+  dict.Set("contextualTasksDogfoodFeedbackEnabled", enabled);
+  // tab_picker.html doesn't load strings.m.js, so it sets this as an attribute
+  // of <tab-picker-app> through a template replacement instead.
+  dict.Set("contextualTasksDogfoodFeedbackAttribute", attribute);
+  // Dogfood only, so not translated.
+  dict.Set("dogfoodFeedbackTooltip",
+           "Submit Contextual Tasks Dogfood Feedback");
   return dict;
 }
 
@@ -957,19 +966,22 @@ void ContextualTasksUIBase::OpenFeedbackUi() {
   if (!browser) {
     return;
   }
-  content::WebContents* web_contents = GetWebUIWebContents();
-  GURL page_url = web_contents ? web_contents->GetLastCommittedURL() : GURL();
-  if (auto* tab_list = TabListInterface::From(browser)) {
-    if (auto* active_tab = tab_list->GetActiveTab()) {
-      if (active_tab->GetContents()) {
-        page_url = active_tab->GetContents()->GetLastCommittedURL();
-      }
-    }
+
+  if (auto* ui_service = GetUiService()) {
+    ui_service->OpenFeedbackUi(
+        browser, GetFeedbackPageUrl(browser, GetWebUIWebContents()));
+  }
+}
+
+void ContextualTasksUIBase::OpenDogfoodFeedback() {
+  BrowserWindowInterface* browser = GetBrowser();
+  if (!browser) {
+    return;
   }
 
-  if (auto* ui_service =
-          ContextualTasksUiServiceFactory::GetForBrowserContext(GetProfile())) {
-    ui_service->OpenFeedbackUi(browser, page_url);
+  if (auto* ui_service = GetUiService()) {
+    ui_service->OpenDogfoodFeedbackUi(
+        browser, GetFeedbackPageUrl(browser, GetWebUIWebContents()));
   }
 }
 
@@ -1147,6 +1159,17 @@ void ContextualTasksUIBase::CreateNewThread() {
                  : ui_service->GetDefaultAiPageUrl();
   url = ui_service->AddRequiredSidePanelUrlChanges(url, target_contents);
 
+  // Keep the entry point attribution of the current thread, matching the
+  // legacy WebUI new thread handler.
+  const GURL& current_url = target_contents->GetLastCommittedURL();
+  for (const char* key : {"source", "aep"}) {
+    std::string value;
+    if (net::GetValueForKeyInQuery(current_url, key, &value) &&
+        !value.empty()) {
+      url = net::AppendOrReplaceQueryParameter(url, key, value);
+    }
+  }
+
   content::NavigationController::LoadURLParams params(url);
   params.transition_type = ui::PAGE_TRANSITION_AUTO_TOPLEVEL;
   target_contents->GetController().LoadURLWithParams(params);
@@ -1245,7 +1268,7 @@ void ContextualTasksUIBase::MaybeTriggerPinningPromo() {
     return;
   }
 
-  // Anchored to `kContextualTasksEphemeralToolbarButtonElementId`,
+  // Anchored to `kPinnedToolbarActionShowSidePanelContextualTasksElementId`,
   // so it only shows if the ephemeral button is visible.
   BrowserWindowInterface* browser_window = GetBrowser();
   if (!browser_window) {
@@ -1462,7 +1485,11 @@ void ContextualTasksUIBase::OnChipCollapseAnimationEnded(
 }
 
 void ContextualTasksUIBase::OnChipMousePressed(
-    toolbar_ui_api::mojom::LhsChipIdentifier identifier) {}
+    toolbar_ui_api::mojom::LhsChipIdentifier identifier) {
+  if (ContextualTasksPermissionController* controller = GetActiveController()) {
+    controller->OnChipMousePressed(identifier);
+  }
+}
 
 void ContextualTasksUIBase::OnChipPointerEntered(
     toolbar_ui_api::mojom::LhsChipIdentifier identifier) {
@@ -1495,6 +1522,9 @@ void ContextualTasksUIBase::UpdateProfileIndicator() {
 }
 
 void ContextualTasksUIBase::UpdateProfileIndicator(const GURL& url) {
+  if (!contextual_tasks::IsContextualTasksSidePanelRearchitectureEnabled()) {
+    return;
+  }
   if (auto* toolbar_page = GetToolbarPageRemote()) {
     ProfileIndicatorInfo info;
     if (cookie_jar_observer_) {

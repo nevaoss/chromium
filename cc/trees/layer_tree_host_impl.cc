@@ -13,8 +13,10 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <ranges>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/auto_reset.h"
@@ -60,6 +62,7 @@
 #include "cc/input/browser_controls_offset_manager_cib.h"
 #include "cc/input/browser_controls_offset_manager_interface.h"
 #include "cc/input/browser_controls_offset_tag_modifications.h"
+#include "cc/input/browser_controls_snap_hint.h"
 #include "cc/input/page_scale_animation.h"
 #include "cc/input/scrollbar_animation_controller.h"
 #include "cc/layers/append_quads_context.h"
@@ -507,6 +510,37 @@ void RemoveRenderPassesOptimized(FrameData* frame) {
   }
 }
 
+// Returns the unbounded element's surface that `render_surface`'s render target
+// chain reaches (`render_surface` itself included), if the unbounded element
+// feature is enabled and that surface draws a pass (it is the root of the
+// unbounded frame). Returns null otherwise.
+const RenderSurfaceImpl* FindDrawnUnboundedRenderTarget(
+    const RenderSurfaceImpl& render_surface,
+    const LayerTreeSettings& settings) {
+  if (!settings.enable_unbounded_element) {
+    return nullptr;
+  }
+  const RenderSurfaceImpl* surface = &render_surface;
+  while (!surface->IsUnbounded()) {
+    const RenderSurfaceImpl* target = surface->render_target();
+    CHECK(target);
+    // The root surface is its own render target.
+    if (target == surface) {
+      return nullptr;
+    }
+    surface = target;
+  }
+  if (!surface->contributes_to_drawn_surface() &&
+      !surface->CopyOfOutputRequired()) {
+    return nullptr;
+  }
+  return surface;
+}
+
+// Kill-swtich to remove RGBA4444 which is only used on low-end <=512 MiB
+// devices. Remove once M160 reaches stable.
+BASE_FEATURE(kUseRGBA4444, base::FEATURE_DISABLED_BY_DEFAULT);
+
 #define VERBOSE_LOG() \
   VLOG_IF(3, VerboseLogEnabled()) << ClientNameForVerboseLog() << ": "
 
@@ -652,7 +686,7 @@ void LayerTreeHostImpl::UpdateBrowserControlsState(
       constraints, current, animate, offset_tag_modifications);
 }
 
-void LayerTreeHostImpl::SetBrowserControlsAnimation(
+void LayerTreeHostImpl::StartBrowserControlsAnimation(
     const BrowserControlsAnimationParams& params) {
   browser_controls_offset_manager_->SetAnimation(params);
 }
@@ -1295,7 +1329,7 @@ DrawResult LayerTreeHostImpl::CalculateRenderPasses(FrameData* frame,
                 ? active_tree_->root_layer()->bounds().ToString()
                 : "null");
         SCOPED_CRASH_KEY_NUMBER("cc", "surface_count",
-                                frame->render_surface_list->size());
+                                active_tree_->GetRenderSurfaceList().size());
         SCOPED_CRASH_KEY_STRING32(
             "cc", "top_controls",
             base::NumberToString(active_tree_->CurrentTopControlsShownRatio()));
@@ -1334,10 +1368,11 @@ DrawResult LayerTreeHostImpl::CalculateRenderPasses(FrameData* frame,
     return DrawResult::kSuccess;
   }
 
-  TRACE_EVENT_BEGIN("cc,benchmark", "LayerTreeHostImpl::CalculateRenderPasses",
-                    "render_surface_list.size()",
-                    static_cast<uint64_t>(frame->render_surface_list->size()),
-                    "RequiresHighResToDraw", RequiresHighResToDraw());
+  TRACE_EVENT_BEGIN(
+      "cc,benchmark", "LayerTreeHostImpl::CalculateRenderPasses",
+      "render_surface_list.size()",
+      static_cast<uint64_t>(active_tree_->GetRenderSurfaceList().size()),
+      "RequiresHighResToDraw", RequiresHighResToDraw());
 
   // HandleVisibilityChanged contributed to the above damage check, so reset it
   // now that we're going to draw.
@@ -1357,10 +1392,9 @@ DrawResult LayerTreeHostImpl::CalculateRenderPasses(FrameData* frame,
   CHECK(active_tree_->RootRenderSurface()->BackdropFilters().IsEmpty());
 
   // Create the render passes in dependency order.
-  size_t render_surface_list_size = frame->render_surface_list->size();
-  for (size_t i = 0; i < render_surface_list_size; ++i) {
-    const size_t surface_index = render_surface_list_size - 1 - i;
-    int effect_id = (*frame->render_surface_list)[surface_index];
+  const RenderSurfaceList& render_surface_list =
+      active_tree_->GetRenderSurfaceList();
+  for (int effect_id : std::views::reverse(render_surface_list)) {
     RenderSurfaceImpl* render_surface =
         active_tree_->GetRenderSurface(effect_id);
 
@@ -1372,9 +1406,13 @@ DrawResult LayerTreeHostImpl::CalculateRenderPasses(FrameData* frame,
     const auto& view_transition_element_resource_id =
         render_surface->ViewTransitionElementResourceId();
     if (should_draw_into_render_pass) {
-      auto& target_list = render_surface->IsUnbounded()
-                              ? frame->unbounded_render_passes
-                              : frame->render_passes;
+      // A render surface whose render target chain reaches an unbounded
+      // element's surface draws into the unbounded frame, so its render pass
+      // goes there with its RenderPassDrawQuad.
+      auto& target_list =
+          FindDrawnUnboundedRenderTarget(*render_surface, settings_)
+              ? frame->unbounded_render_passes
+              : frame->render_passes;
 
       // Create a capture render pass if we're in the capture phase for this
       // render surface.
@@ -1760,7 +1798,6 @@ DrawResult LayerTreeHostImpl::PrepareToDraw(FrameData* frame,
     frame->checkerboarded_needs_raster = !tile_manager_.PrepareToDraw();
   }
 
-  frame->render_surface_list = &active_tree_->GetRenderSurfaceList();
   frame->render_passes.clear();
   frame->unbounded_render_passes.clear();
   frame->will_draw_layers.clear();
@@ -2548,6 +2585,15 @@ void LayerTreeHostImpl::ReportScrollJankStats(uint32_t total_frames,
 #endif
 }
 
+void LayerTreeHostImpl::ReportBrowserControlsSnapHint(
+    const BrowserControlsSnapHint& hint) {
+#if BUILDFLAG(IS_ANDROID)
+  if (render_frame_metadata_observer_) {
+    render_frame_metadata_observer_->ReportBrowserControlsSnapHint(hint);
+  }
+#endif
+}
+
 void LayerTreeHostImpl::OnCanDrawStateChangedForTree() {
   delegate_->OnCanDrawStateChanged(CanDraw());
 }
@@ -2875,6 +2921,9 @@ std::optional<SubmitInfo> LayerTreeHostImpl::DrawLayers(FrameData* frame) {
 
     active_tree()->ResetAllChangeTracking();
 
+    // Ticks without damage moved nothing visible.
+    animated_scroll_element_ids_.clear();
+
     // Drop pending event metrics for UI when the frame has no damage because
     // it could leave the event metrics pending indefinitely and also breaks the
     // association between input events and screen updates.
@@ -3067,8 +3116,9 @@ std::optional<SubmitInfo> LayerTreeHostImpl::DrawLayers(FrameData* frame) {
 
   // The next frame should start by assuming nothing has changed, and changes
   // are noted as they occur.
-  for (size_t i = 0; i < frame->render_surface_list->size(); i++) {
-    int effect_id = (*frame->render_surface_list)[i];
+  // Draw properties may have been marked dirty since PrepareToDraw(), but the
+  // list still reflects the surfaces that were drawn in this frame.
+  for (int effect_id : active_tree_->GetLastComputedRenderSurfaceList()) {
     auto* surface = active_tree_->GetRenderSurface(effect_id);
     surface->damage_tracker()->DidDrawDamagedArea();
   }
@@ -3113,7 +3163,7 @@ std::optional<SubmitInfo> LayerTreeHostImpl::DrawLayers(FrameData* frame) {
     }
   }
 
-  return SubmitInfo{
+  SubmitInfo submit_info{
       frame_token,
       submit_time,  // submit time for CFs; branch time in TreesInViz mode.
       frame->checkerboarded_needs_raster,
@@ -3126,6 +3176,9 @@ std::optional<SubmitInfo> LayerTreeHostImpl::DrawLayers(FrameData* frame) {
       trees_in_viz_submit_time  // submit time for UpdateLayerTree in TreesInViz
                                 // mode, empty otherwise.
   };
+  submit_info.animated_scroll_element_ids =
+      std::exchange(animated_scroll_element_ids_, {});
+  return submit_info;
 }
 
 viz::CompositorFrame LayerTreeHostImpl::GenerateCompositorFrame(
@@ -3137,8 +3190,8 @@ viz::CompositorFrame LayerTreeHostImpl::GenerateCompositorFrame(
 
   if (debug_state_.ShowDebugRects()) {
     debug_rect_history_->SaveDebugRectsForCurrentFrame(
-        active_tree(), active_tree_->hud_layer(), *frame->render_surface_list,
-        debug_state_);
+        active_tree(), active_tree_->hud_layer(),
+        active_tree_->GetLastComputedRenderSurfaceList(), debug_state_);
   }
 
   TRACE_EVENT_INSTANT("cc", "Scroll Delta This Frame", "x",
@@ -3196,7 +3249,7 @@ viz::CompositorFrame LayerTreeHostImpl::GenerateCompositorFrame(
     ViewTransitionRequest::ViewTransitionElementMap view_transition_element_map;
     const auto& capture_view_transition_tokens =
         active_tree_->GetCaptureViewTransitionTokens();
-    for (int effect_id : *frame->render_surface_list) {
+    for (int effect_id : active_tree_->GetLastComputedRenderSurfaceList()) {
       RenderSurfaceImpl* render_surface =
           active_tree_->GetRenderSurface(effect_id);
       const auto& view_transition_element_resource_id =
@@ -3455,7 +3508,9 @@ viz::CompositorFrame LayerTreeHostImpl::GenerateCompositorFrame(
   // Build and submit the dedicated CompositorFrame for the unbounded passes.
   if (!frame->unbounded_render_passes.empty() && delegate_ &&
       unbounded_frame_sink_handler_) {
-    // Unbounded element is not implemented for TreesInViz yet.
+    // Unbounded CompositorFrames are submitted either directly by the renderer
+    // (when TreesInViz is disabled) or by the Viz display tree (when TreesInViz
+    // is enabled), but never by the TreesInViz client process.
     CHECK(!settings_.TreesInVizInClientProcess());
     CHECK(settings_.enable_unbounded_element);
 
@@ -3647,7 +3702,8 @@ void LayerTreeHostImpl::UpdateRasterCapabilities() {
   const bool is_graphite_enabled =
       gpu_feature_info.status_values[gpu::GPU_FEATURE_TYPE_SKIA_GRAPHITE] ==
       gpu::kGpuFeatureStatusEnabled;
-  const bool use_rgba_4444 = settings_.prefer_rgba_4444 && !is_graphite_enabled;
+  bool use_rgba_4444 = base::FeatureList::IsEnabled(kUseRGBA4444) &&
+                       settings_.prefer_rgba_4444 && !is_graphite_enabled;
 
   if (settings_.gpu_rasterization_disabled ||
       gpu_feature_info
@@ -3738,7 +3794,8 @@ bool LayerTreeHostImpl::WillBeginImplFrame(const viz::BeginFrameArgs& args) {
   current_begin_frame_tracker_.Start(args);
   frame_trackers_.NotifyBeginImplFrame(args);
   compositor_frame_reporting_controller_->SetNeedsRasterPropertiesAnimated(
-      paint_worklet_tracker_.HasInputPropertiesAnimatedOnImpl());
+      paint_worklet_tracker_.HasInputPropertiesAnimatedOnImpl() ||
+      mutator_host_->NeedsUpdateDeferredValues());
   if (!GetSettings().is_layer_tree_for_ui) {
     devtools_instrumentation::DidBeginFrame(id_, args.frame_time,
                                             args.frame_id.sequence_number);
@@ -3779,6 +3836,12 @@ bool LayerTreeHostImpl::WillBeginImplFrame(const viz::BeginFrameArgs& args) {
   if (!settings().trees_in_viz_in_viz_process ||
       settings().TreeAnimationsInVizInVizProcess()) {
     Animate();
+    // Ticking may have changed a deferred value generator's progress, which is
+    // only sampled when a sync tree updates.
+    if (mutator_host_->NeedsUpdateDeferredValues()) {
+      delegate_->SetNeedsImplSideInvalidation(
+          /*needs_first_draw_on_activation=*/true);
+    }
   }
 
   if (image_animation_controller_) {
@@ -4163,6 +4226,7 @@ void LayerTreeHostImpl::SetVisible(bool visible) {
     active_tree()->TakeEventsMetrics();
     active_tree()->TakeRasterEventsMetrics();
     events_metrics_manager_.TakeSavedEventsMetrics();
+    animated_scroll_element_ids_.clear();
     if (pending_tree()) {
       pending_tree()->TakeEventsMetrics();
       pending_tree()->TakeRasterEventsMetrics();
@@ -4404,7 +4468,7 @@ void LayerTreeHostImpl::QueueImageDecode(int request_id,
       paint_image.GetKeyForFrame(PaintImage::kDefaultFrameIndex).ToString());
   // Optimistically specify the current raster color space, since we assume that
   // it won't change.
-  DrawImage image_copy(
+  DrawImageWithTarget image_copy(
       image, /*scale_adjustment=*/1.0,
       /*frame_index=*/PaintImage::kDefaultFrameIndex,
       GetTargetColorParams(paint_image.GetContentColorUsage()));
@@ -4582,6 +4646,11 @@ void LayerTreeHostImpl::ReleaseLayerTreeFrameSink() {
   // this assumption is violated, we may modify resources no longer considered
   // as exported while the display compositor is still making use of them,
   // leading to visual mistakes.
+  // The unbounded frame sink's frames use these resources too, so it can't be
+  // used anymore either. Dismissing it first releases its own exports.
+  if (unbounded_frame_sink_handler_) {
+    unbounded_frame_sink_handler_->DismissFrameSink();
+  }
   resource_provider_->ReleaseAllExportedResources(/*lose=*/true);
 
   // We don't know if the next LayerTreeFrameSink will support GPU
@@ -4818,10 +4887,11 @@ void LayerTreeHostImpl::WillScrollContent(ElementId element_id) {
 void LayerTreeHostImpl::DidScrollContent(ElementId element_id,
                                          bool animated,
                                          const gfx::Vector2dF& scroll_delta) {
-  // An animated scroll has not moved content yet; the movement lands on later
-  // animation ticks that do not reach here.
+  // An animated update has not moved content yet, but its animation starts one
+  // frame in (see `ScrollAnimationCreate()`), so this update's frame presents
+  // the first movement. Later frames are covered by animation ticks.
   if (compositor_frame_reporting_controller_->has_scroll_timing_buffer() &&
-      !animated && element_id && !scroll_delta.IsZero()) {
+      element_id && !scroll_delta.IsZero()) {
     events_metrics_manager_.RecordAppliedScrollObservation(element_id);
   }
 
@@ -5928,6 +5998,10 @@ bool LayerTreeHostImpl::InProtectedSequence() const {
   return false;
 }
 
+bool LayerTreeHostImpl::InWillCommit() const {
+  return false;
+}
+
 void LayerTreeHostImpl::WaitForProtectedSequenceCompletion() const {}
 
 bool LayerTreeHostImpl::IsElementInPropertyTrees(
@@ -6045,13 +6119,45 @@ void LayerTreeHostImpl::SetElementScrollOffsetMutated(
     ElementId element_id,
     ElementListType list_type,
     const gfx::PointF& scroll_offset) {
-  if (list_type == ElementListType::ACTIVE) {
-    SetTreeLayerScrollOffsetMutated(element_id, active_tree(), scroll_offset);
-    ShowScrollbarsForImplScroll(element_id);
-  } else {
+  if (list_type != ElementListType::ACTIVE) {
     SetTreeLayerScrollOffsetMutated(element_id, pending_tree(), scroll_offset);
     SetTreeLayerScrollOffsetMutated(element_id, recycle_tree(), scroll_offset);
+    return;
   }
+
+  const ScrollTree& scroll_tree =
+      active_tree()->property_trees()->scroll_tree();
+  std::optional<gfx::PointF> offset_before_tick;
+  if (compositor_frame_reporting_controller_->has_scroll_timing_buffer() &&
+      mutator_host_->ElementHasImplOnlyScrollAnimation(element_id)) {
+    offset_before_tick = scroll_tree.current_scroll_offset(element_id);
+  }
+
+  SetTreeLayerScrollOffsetMutated(element_id, active_tree(), scroll_offset);
+
+  // A tick can leave the offset unchanged, e.g. when it is clamped.
+  if (offset_before_tick &&
+      *offset_before_tick != scroll_tree.current_scroll_offset(element_id)) {
+    auto record_moved = [this](ElementId moved_element_id) {
+      if (!std::ranges::contains(animated_scroll_element_ids_,
+                                 moved_element_id)) {
+        animated_scroll_element_ids_.push_back(moved_element_id);
+      }
+    };
+    record_moved(element_id);
+
+    // Viewport input is normally identified by the outer viewport, while smooth
+    // scrolling can animate the inner viewport. Some root-scroller
+    // configurations identify input by the inner viewport itself, so record
+    // both the inner and outer viewport element IDs.
+    const ScrollNode* inner_viewport = InnerViewportScrollNode();
+    const ScrollNode* outer_viewport = OuterViewportScrollNode();
+    if (inner_viewport && outer_viewport &&
+        inner_viewport->element_id == element_id) {
+      record_moved(outer_viewport->element_id);
+    }
+  }
+  ShowScrollbarsForImplScroll(element_id);
 }
 
 void LayerTreeHostImpl::ElementIsAnimatingChanged(
@@ -6434,6 +6540,12 @@ void LayerTreeHostImpl::SetUnboundedLocalSurfaceId(
   if (unbounded_frame_sink_handler_) {
     unbounded_frame_sink_handler_->SetLocalSurfaceId(local_surface_id);
   }
+}
+
+void LayerTreeHostImpl::ReclaimUnboundedResources(
+    std::vector<viz::ReturnedResource> resources) {
+  CHECK(unbounded_frame_sink_handler_);
+  unbounded_frame_sink_handler_->ReclaimResources(std::move(resources));
 }
 
 }  // namespace cc

@@ -15,6 +15,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/metrics/field_trial_params.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/trace_event/trace_event.h"
 #include "build/build_config.h"
 #include "chrome/app/vector_icons/vector_icons.h"
@@ -69,8 +70,11 @@
 #include "chrome/browser/ui/views/omnibox/omnibox_context_menu.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_aim_presenter.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_closer.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_full_presenter.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_host.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_location_bar_host.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_presenter_base.h"
-#include "chrome/browser/ui/views/omnibox/omnibox_popup_view_browser_view.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_full_webui.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_views.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_view_webui.h"
@@ -259,8 +263,8 @@ LocationBarView::LocationBarView(BrowserWindowInterface* browser,
               v->is_full_webui_omnibox_ &&
               v->GetOmniboxController()->popup_state_manager()->popup_state() ==
                   OmniboxPopupState::kFull &&
-              v->omnibox_popup_view_ && v->omnibox_popup_view_->presenter() &&
-              v->omnibox_popup_view_->presenter()
+              v->omnibox_popup_view_ && v->omnibox_popup_view_->popup_host() &&
+              v->omnibox_popup_view_->popup_host()
                   ->CompletedFirstVisuallyNonEmptyPaint();
           return v->GetOmniboxController()->edit_model()->is_caret_visible() &&
                  !v->ShouldUsePopupOpenAppearance() &&
@@ -297,6 +301,7 @@ LocationBarView::~LocationBarView() {
   // is destroyed before the omnibox controller (a member variable), since it
   // holds a raw_ptr to the omnibox controller.
   popup_state_changed_subscription_ = base::CallbackListSubscription();
+  omnibox_popup_presenter_ = nullptr;
   omnibox_popup_view_.reset();
   RemoveChildViewT(omnibox_view_.ExtractAsDangling());
 }
@@ -381,26 +386,51 @@ void LocationBarView::Init() {
 
     if (web_ui_popup_dropdown_only &&
         !base::FeatureList::IsEnabled(omnibox::kWebUIOmniboxPopupDebug)) {
-      omnibox_popup_view_ = std::make_unique<OmniboxPopupViewWebUI>(
+      auto presenter = std::make_unique<OmniboxPopupPresenter>(
+          /*location_bar=*/this, /*presenter_delegate=*/*this,
+          omnibox_controller_.get());
+      omnibox_popup_presenter_ = presenter.get();
+      auto popup_view = std::make_unique<OmniboxPopupViewWebUI>(
           /*omnibox_view=*/omnibox_view_,
           /*controller=*/omnibox_controller_.get(), /*location_bar=*/this,
-          /*presenter_delegate=*/*this);
-    } else if (omnibox::IsWebUIOmniboxInBrowserViewEnabled()) {
-      omnibox_popup_view_ =
-          std::make_unique<OmniboxPopupViewBrowserView>(this, browser_);
+          std::move(presenter));
+      omnibox_popup_view_ = std::move(popup_view);
     } else if (is_full_webui_omnibox_) {
-      omnibox_popup_view_ = std::make_unique<OmniboxPopupViewFullWebUI>(
+      std::unique_ptr<OmniboxPopupHost> popup_host;
+      if (omnibox::ShouldHostUnboundedOmniboxInLocationBar()) {
+        popup_host = std::make_unique<OmniboxPopupLocationBarHost>(
+            *this, *omnibox_controller_);
+      } else {
+        auto presenter = std::make_unique<OmniboxPopupFullPresenter>(
+            /*location_bar=*/this, /*presenter_delegate=*/*this,
+            omnibox_controller_.get());
+        omnibox_popup_presenter_ = presenter.get();
+        popup_host = std::move(presenter);
+      }
+      auto popup_view = std::make_unique<OmniboxPopupViewFullWebUI>(
           /*omnibox_view=*/omnibox_view_,
           /*controller=*/omnibox_controller_.get(), /*location_bar=*/this,
-          /*presenter_delegate=*/*this,
-          base::BindOnce(&LocationBarView::OnFullWebUiOmniboxReady,
-                         weak_factory_.GetWeakPtr()));
+          std::move(popup_host),
+          base::BindRepeating(&LocationBarView::OnFullWebUiOmniboxReady,
+                              weak_factory_.GetWeakPtr()));
+      omnibox_popup_view_ = std::move(popup_view);
     }
 
     if (is_full_webui_omnibox_) {
       // NOTE: In classic mode, `OmniboxViewViews` provides the accessible name.
       GetViewAccessibility().SetName(
           l10n_util::GetStringUTF16(IDS_ACCNAME_LOCATION));
+
+      // `browser_` may not have a window yet, so find its `BrowserView` through
+      // this view's widget.
+      if (auto* browser_view = BrowserView::GetBrowserViewForNativeWindow(
+              GetWidget()->GetNativeWindow())) {
+        tab_dragging_status_subscription_ =
+            browser_view->browser_widget()->RegisterTabDraggingStatusChanged(
+                base::BindRepeating(
+                    &LocationBarView::OnTabDraggingStatusChanged,
+                    base::Unretained(this)));
+      }
     }
   }
 
@@ -492,8 +522,7 @@ void LocationBarView::Init() {
       .icon_insets = GetLayoutInsets(LOCATION_BAR_PAGE_ACTION_ICON_PADDING),
       .between_icon_spacing = kBetweenIconSpacing,
       .icon_label_bubble_delegate = this,
-      .font_list = &page_action_font_list,
-      .should_bridge_containers = false,
+      .font_list = page_action_font_list,
       .hide_icon_on_space_constraint = false};
   page_action_container_ =
       AddChildView(std::make_unique<page_actions::PageActionContainerView>(
@@ -502,7 +531,7 @@ void LocationBarView::Init() {
   if (base::FeatureList::IsEnabled(
           omnibox::kComposeboxPersistentAimButtonOmnibox)) {
     if (auto* ai_mode_page_action_view =
-            page_action_container_->GetPageActionView(kActionAiMode)) {
+            page_action_container_->EnsurePageActionView(kActionAiMode)) {
       ai_mode_page_action_view->SetFontList(omnibox_chip_font_list);
     }
   }
@@ -663,6 +692,11 @@ OmniboxPopupView* LocationBarView::GetOmniboxPopupView() {
 
 OmniboxPopupPresenterDelegate* LocationBarView::GetPresenterDelegate() {
   return this;
+}
+
+OmniboxPopupPresenterBase*
+LocationBarView::GetOmniboxPopupPresenterForTesting() {
+  return omnibox_popup_presenter_;
 }
 
 OmniboxController* LocationBarView::GetOmniboxController() {
@@ -1071,8 +1105,7 @@ void LocationBarView::Update(WebContents* contents) {
     base::AutoReset<bool> in_update(&in_update_, skip_redundant_updates);
     if (contents) {
       omnibox_view_->OnTabChanged(contents);
-      if (is_full_webui_omnibox_ &&
-          !omnibox::IsWebUIOmniboxInBrowserViewEnabled()) {
+      if (is_full_webui_omnibox_) {
         omnibox_popup_view_->OnTabChanged(contents);
       }
     } else {
@@ -1266,6 +1299,23 @@ void LocationBarView::OnPopupFirstVisuallyNonEmptyPaint() {
   }
 }
 
+void LocationBarView::OnPopupWebUIContentsReleased() {
+  if (!is_full_webui_omnibox_) {
+    return;
+  }
+  // The full popup's page moved to another window or was dropped. As before
+  // WebUI first became ready, `omnibox_view_` takes focus until this window
+  // has a ready page again, which runs `OnFullWebUiOmniboxReady()`.
+  if (auto* focus_manager = GetFocusManager();
+      focus_manager && focus_manager->GetStoredFocusView() == this) {
+    focus_manager->SetStoredFocusView(omnibox_view_.get());
+  }
+  UpdateFocusBehavior(is_toolbar_visible_);
+  if (auto* focus_ring = views::FocusRing::Get(this)) {
+    focus_ring->Refresh();
+  }
+}
+
 views::View* LocationBarView::GetLocationBarFocusRestoreView() {
   if (IsFullWebUiOmniboxReady()) {
     return this;
@@ -1283,19 +1333,65 @@ bool LocationBarView::is_full_webui_omnibox() const {
 // ensures the omnibox knows as soon as possible and ignores focus-loss events
 // during the whole time that the embedded permission prompt is showing.
 void LocationBarView::SetPermissionPromptShowing(bool showing) {
-  OmniboxPopupPresenterBase* presenter = nullptr;
-  // Get Omnibox popup presenter for AIM or normal omnibox, depending
-  // on which is showing.
+  OmniboxPopupHost* popup_host = nullptr;
+  // Get Omnibox popup host for AIM or normal omnibox, depending on which is
+  // showing.
   if (auto* aim_presenter = GetOmniboxPopupAimPresenter();
       aim_presenter && aim_presenter->IsShown()) {
-    presenter = aim_presenter;
+    popup_host = aim_presenter;
   } else if (auto* popup_view = GetOmniboxPopupView();
-             popup_view && popup_view->presenter() &&
-             popup_view->presenter()->IsShown()) {
-    presenter = popup_view->presenter();
+             popup_view && popup_view->popup_host() &&
+             popup_view->popup_host()->IsShown()) {
+    popup_host = popup_view->popup_host();
   }
-  if (presenter) {
-    presenter->SetPermissionPromptShowing(showing);
+  if (popup_host) {
+    popup_host->SetPermissionPromptShowing(showing);
+  }
+}
+
+void LocationBarView::OnTabDraggingStatusChanged(bool is_dragging) {
+  // The Views omnibox is blurred and refocused by `TabDragController`, which
+  // clears and restores this window's Views focus. The Full WebUI omnibox
+  // holds focus in its popup widget instead, so mirror that here.
+  if (is_dragging) {
+    tab_drag_focused_web_contents_ = nullptr;
+    content::WebContents* web_contents = GetWebContents();
+    if (!web_contents || !GetOmniboxController()->edit_model()->has_focus()) {
+      return;
+    }
+    tab_drag_focused_web_contents_ = web_contents->GetWeakPtr();
+    // Blur the omnibox, as `TabDragController::SaveFocus()` does for the Views
+    // omnibox, so the dragged tab saves an unfocused omnibox and a new window
+    // it's dropped into doesn't focus it. Blurring saves the selection to
+    // restore if the tab comes back.
+    if (auto* popup_view = GetOmniboxPopupView()) {
+      popup_view->Blur();
+    }
+    return;
+  }
+
+  // Like `TabDragController::RestoreFocus()`, refocus the omnibox if the tab
+  // ended up back in this window. A canceled drag resets the drag status before
+  // reselecting the dragged tab, so check once that's done.
+  if (base::WeakPtr<content::WebContents> web_contents =
+          std::exchange(tab_drag_focused_web_contents_, nullptr)) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE,
+        base::BindOnce(&LocationBarView::RestoreFocusAfterTabDrag,
+                       weak_factory_.GetWeakPtr(), std::move(web_contents)));
+  }
+}
+
+void LocationBarView::RestoreFocusAfterTabDrag(
+    base::WeakPtr<content::WebContents> web_contents) {
+  if (!web_contents || GetWebContents() != web_contents.get() ||
+      !GetWidget() || GetWidget()->IsMinimized() ||
+      GetOmniboxController()->edit_model()->has_focus()) {
+    return;
+  }
+  if (auto* focus_manager = GetFocusManager()) {
+    focus_manager->SetFocusedViewWithReason(
+        this, views::FocusManager::FocusChangeReason::kFocusRestore);
   }
 }
 
@@ -1532,6 +1628,10 @@ void LocationBarView::RefreshAiModePageAction() {
   if (aim_page_action_controller) {
     aim_page_action_controller->UpdatePageAction();
   }
+  // Keep the popup's AI Mode button in sync with the page action.
+  if (omnibox_popup_view_) {
+    omnibox_popup_view_->UpdateAimButtonVisibility();
+  }
 
   if (omnibox::kShowRhsAimHint.Get()) {
     if (omnibox_controller_->popup_state_manager()->popup_state() ==
@@ -1693,6 +1793,7 @@ bool LocationBarView::IsContentSettingImageVisible(size_t index) {
 
 void LocationBarView::OnBoundsChanged(const gfx::Rect& previous_bounds) {
   RefreshBackground();
+  bounds_in_widget_ = ConvertRectToWidget(GetLocalBounds());
   NotifyBoundsChanged();
 }
 
@@ -1703,6 +1804,16 @@ bool LocationBarView::GetNeedsNotificationWhenVisibleBoundsChange() const {
 void LocationBarView::OnVisibleBoundsChanged() {
   if (GetOmniboxController()->IsPopupOpen()) {
     omnibox_popup_view_->UpdatePopupAppearance();
+  }
+
+  // An ancestor's layout can move this view within the widget without changing
+  // its own bounds, so `OnBoundsChanged()` isn't called. E.g. in a narrow
+  // window, resizing the vertical tab strip moves the toolbar, while the
+  // toolbar's other children absorb the width change.
+  const gfx::Rect bounds_in_widget = ConvertRectToWidget(GetLocalBounds());
+  if (bounds_in_widget != bounds_in_widget_) {
+    bounds_in_widget_ = bounds_in_widget;
+    NotifyBoundsChanged();
   }
 }
 
@@ -1760,11 +1871,44 @@ void LocationBarView::OnFocus() {
   if (is_full_webui_omnibox_) {
     // In Full WebUI mode, `LocationBarView` is the focusable Views proxy for
     // the WebUI omnibox. When `FocusManager` moves focus here on its own (tab
-    // traversal, focus restoration), forward to WebUI without triggering an
-    // unexpected Zero-Prefix Suggestion (ZPS) query.
+    // traversal, focus restoration), open and focus the popup as
+    // `OmniboxViewViews::OnFocus()` would focus the Views omnibox: select all
+    // on focus traversal, and otherwise restore the selection saved on blur,
+    // without triggering an unexpected Zero-Prefix Suggestion (ZPS) query.
     if (!moving_focus_to_webui_) {
-      ForwardFocusToWebUI(/*query_zps=*/false, /*select_all=*/false,
-                          /*show_full_url=*/false);
+      auto* focus_manager = GetFocusManager();
+      if (omnibox::ShouldHostUnboundedOmniboxInLocationBar() && focus_manager &&
+          focus_manager->focus_change_reason() ==
+              views::FocusManager::FocusChangeReason::kFocusRestore) {
+        // On activation by a click, `FocusManager` restores focus before the
+        // click is dispatched; let the click take focus first.
+        base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+            FROM_HERE,
+            base::BindOnce(
+                [](base::WeakPtr<LocationBarView> self) {
+                  // `LocationBarView::HasFocus()` checks `edit_model()`, not
+                  // Views focus.
+                  if (!self || !self->views::View::HasFocus()) {
+                    return;
+                  }
+                  if (auto* popup_view = self->GetOmniboxPopupView()) {
+                    popup_view->OnFocus(/*query_zps=*/false,
+                                        /*select_all=*/false,
+                                        /*show_full_url=*/false);
+                  }
+                },
+                weak_factory_.GetWeakPtr()));
+        return;
+      }
+      if (auto* popup_view = GetOmniboxPopupView()) {
+        const bool is_focus_traversal =
+            focus_manager &&
+            focus_manager->focus_change_reason() ==
+                views::FocusManager::FocusChangeReason::kFocusTraversal;
+        popup_view->OnFocus(/*query_zps=*/false,
+                            /*select_all=*/is_focus_traversal,
+                            /*show_full_url=*/false);
+      }
     }
     return;
   }
@@ -1977,8 +2121,8 @@ void LocationBarView::OnPopupStateChanged(OmniboxPopupState old_state,
       }
       break;
     case OmniboxPopupState::kFull:
-      if (omnibox_popup_view_->presenter()) {
-        omnibox_popup_view_->presenter()->Hide();
+      if (omnibox_popup_view_->popup_host()) {
+        omnibox_popup_view_->popup_host()->Hide();
       }
       break;
     case OmniboxPopupState::kAim:
@@ -1997,8 +2141,8 @@ void LocationBarView::OnPopupStateChanged(OmniboxPopupState old_state,
       // updating the popup state.
       break;
     case OmniboxPopupState::kFull:
-      if (omnibox_popup_view_->presenter()) {
-        omnibox_popup_view_->presenter()->Show();
+      if (omnibox_popup_view_->popup_host()) {
+        omnibox_popup_view_->popup_host()->Show();
       }
       break;
     case OmniboxPopupState::kAim:
@@ -2021,6 +2165,20 @@ void LocationBarView::OnPopupStateChanged(OmniboxPopupState old_state,
           }
         }
         GetOmniboxController()->edit_model()->OnKillFocus();
+      } else if (old_state == OmniboxPopupState::kAim &&
+                 GetOmniboxController()->edit_model()->has_focus()) {
+        // When the AIM popup closes without returning focus (or stored focus)
+        // to `omnibox_view_`, run the full logical blur so the edit model and
+        // view do not stay in a focused state.
+        auto* focus_manager = GetFocusManager();
+        const bool omnibox_will_hold_focus =
+            omnibox_view_->HasFocus() ||
+            (focus_manager &&
+             (focus_manager->GetFocusedView() == omnibox_view_.get() ||
+              focus_manager->GetStoredFocusView() == omnibox_view_.get()));
+        if (!omnibox_will_hold_focus) {
+          omnibox_view_->HandleLogicalBlur();
+        }
       }
       break;
   }
@@ -2154,6 +2312,10 @@ void LocationBarView::AnnounceAlert(const std::u16string& announcement) {
   GetViewAccessibility().AnnounceAlert(announcement);
 }
 
+bool LocationBarView::CanAnnounceAlert() const {
+  return GetWidget() != nullptr;
+}
+
 const LocationBarModel* LocationBarView::GetLocationBarModel() const {
   return delegate_->GetLocationBarModel();
 }
@@ -2174,8 +2336,8 @@ void LocationBarView::OnOmniboxFocused() {
 
   // Lets a popup that creates its content on demand start loading it.
   if (OmniboxPopupView* popup_view = GetOmniboxPopupView()) {
-    if (OmniboxPopupPresenterBase* presenter = popup_view->presenter()) {
-      presenter->OnOmniboxFocused();
+    if (OmniboxPopupHost* popup_host = popup_view->popup_host()) {
+      popup_host->OnOmniboxFocused();
     }
   }
 }
@@ -2183,6 +2345,10 @@ void LocationBarView::OnOmniboxFocused() {
 void LocationBarView::OpenOmniboxPopup(bool query_zps) {
   if (is_full_webui_omnibox_ && !in_popup_state_transition_) {
     if (auto* popup_view = GetOmniboxPopupView()) {
+      // The native view hands off a selection the user just made (e.g. by
+      // clicking or dragging), which replaces the one saved on blur, as a
+      // click in `OmniboxViewViews` sets the selection after `OnFocus()`.
+      popup_view->ClearSavedSelectionForFocusChange();
       popup_view->OnFocus(query_zps, /*select_all=*/false,
                           /*show_full_url=*/false);
     }

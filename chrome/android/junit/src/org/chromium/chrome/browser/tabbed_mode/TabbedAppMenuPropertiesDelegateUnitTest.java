@@ -84,6 +84,8 @@ import org.chromium.chrome.browser.bookmarks.FakeBookmarkModel;
 import org.chromium.chrome.browser.bookmarks.PowerBookmarkUtils;
 import org.chromium.chrome.browser.bookmarks.bar.BookmarkBarUtils;
 import org.chromium.chrome.browser.commerce.ShoppingServiceFactory;
+import org.chromium.chrome.browser.contextual_tasks.ContextualTasksUtils;
+import org.chromium.chrome.browser.contextual_tasks.ContextualTasksUtilsJni;
 import org.chromium.chrome.browser.device.DeviceConditions;
 import org.chromium.chrome.browser.enterprise.util.ManagedBrowserUtils;
 import org.chromium.chrome.browser.enterprise.util.ManagedBrowserUtilsJni;
@@ -164,11 +166,11 @@ import org.chromium.components.favicon.LargeIconBridge;
 import org.chromium.components.favicon.LargeIconBridgeJni;
 import org.chromium.components.feature_engagement.FeatureConstants;
 import org.chromium.components.feature_engagement.Tracker;
-import org.chromium.components.power_bookmarks.PowerBookmarkMeta;
 import org.chromium.components.prefs.PrefService;
 import org.chromium.components.search_engines.TemplateUrlService;
 import org.chromium.components.signin.identitymanager.IdentityManager;
 import org.chromium.components.sync.SyncService;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.components.tab_groups.TabGroupsFeatureMap;
 import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.components.user_prefs.UserPrefsJni;
@@ -257,6 +259,7 @@ public class TabbedAppMenuPropertiesDelegateUnitTest {
 
     @Mock private Tab mTab;
     @Mock private WebContents mWebContents;
+    @Mock private ContextualTasksUtils.Natives mContextualTasksUtilsJni;
     @Mock private NativePage mNativePage;
     @Mock private NavigationController mNavigationController;
     @Mock private MultiWindowModeStateDispatcher mMultiWindowModeStateDispatcher;
@@ -420,7 +423,6 @@ public class TabbedAppMenuPropertiesDelegateUnitTest {
         when(mPane.getPaneId()).thenReturn(PaneId.TAB_SWITCHER);
 
         PowerBookmarkUtils.setPriceTrackingEligibleForTesting(false);
-        PowerBookmarkUtils.setPowerBookmarkMetaForTesting(PowerBookmarkMeta.newBuilder().build());
 
         mBookmarkModel = FakeBookmarkModel.createModel();
         mBookmarkModel.setEditBookmarksEnabled(true);
@@ -2556,6 +2558,26 @@ public class TabbedAppMenuPropertiesDelegateUnitTest {
 
     @Test
     @Config(sdk = 31)
+    public void testPageMenuItems_multiInstance_ntpShowsNewWindowInsteadOfMoveToOtherWindow() {
+        setUpMocksForPageMenu();
+        when(mTab.getUrl()).thenReturn(JUnitTestGURLs.NTP_URL);
+        MultiWindowTestUtils.enableMultiInstance();
+        MultiWindowTestUtils.createInstance(
+                /* instanceId= */ 0,
+                /* url= */ "https://url0",
+                /* tabCount= */ 1,
+                /* taskId= */ 123);
+
+        mIsMultiWindowApiSupported = true;
+        mIsMoveToOtherWindowSupported = true;
+
+        ModelList modelList = createMenuForMultiWindow();
+        assertTrue(isMenuVisible(modelList, R.id.new_window_menu_id));
+        assertFalse(isMenuVisible(modelList, R.id.move_to_other_window_menu_id));
+    }
+
+    @Test
+    @Config(sdk = 31)
     public void testPageMenuItems_multiInstance_manageAllWindow() {
         setUpMocksForPageMenu();
         when(mTab.getUrl()).thenReturn(JUnitTestGURLs.SEARCH_URL);
@@ -3449,6 +3471,23 @@ public class TabbedAppMenuPropertiesDelegateUnitTest {
     }
 
     @Test
+    public void testShouldShowNewMenu_phoneOnNtp_returnsTrue() {
+        mActivityTabProvider.setForTesting(mTab);
+        when(mTab.getUrl()).thenReturn(JUnitTestGURLs.NTP_URL);
+        assertTrue(
+                doTestShouldShowNewMenu(
+                        /* isAutomotive= */ false,
+                        /* isMultiInstanceEnabled= */ true,
+                        /* currentWindowInstances= */ 1,
+                        /* isTabletSizeScreen= */ false,
+                        /* isChromeRunningInAdjacentWindow= */ false,
+                        /* isInMultiWindowMode= */ false,
+                        /* isInMultiDisplayMode= */ false,
+                        /* isMultiInstanceRunning= */ false));
+        verify(mTabbedAppMenuPropertiesDelegate, atLeastOnce()).isTabletSizeScreen();
+    }
+
+    @Test
     public void testShouldShowNewMenu_multiInstanceRunning_returnsFalse() {
         assertFalse(
                 doTestShouldShowNewMenu(
@@ -3521,6 +3560,17 @@ public class TabbedAppMenuPropertiesDelegateUnitTest {
                         /* isInMultiDisplayMode= */ true,
                         /* isMoveToOtherWindowSupported= */ false));
         verify(mTabbedAppMenuPropertiesDelegate, never()).isTabletSizeScreen();
+    }
+
+    @Test
+    public void testShouldShowMoveToOtherWindow_onNtp_returnsFalse() {
+        mActivityTabProvider.setForTesting(mTab);
+        when(mTab.getUrl()).thenReturn(JUnitTestGURLs.NTP_URL);
+        assertFalse(
+                doTestShouldShowMoveToOtherWindowMenu(
+                        /* isInMultiDisplayMode= */ false,
+                        /* isMoveToOtherWindowSupported= */ true));
+        verify(mMultiWindowModeStateDispatcher, never()).isMoveToOtherWindowSupported(any());
     }
 
     @Test
@@ -3699,8 +3749,8 @@ public class TabbedAppMenuPropertiesDelegateUnitTest {
     public void testAddToGroup() {
         setUpMocksForPageMenu();
         Token token1 = new Token(1L, 1L);
-        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(token1));
-        when(mTabModel.containsTabGroup(token1)).thenReturn(true);
+        when(mTabModel.getAllTabGroupIds()).thenReturn(Set.of(TabGroupId.fromRawToken(token1)));
+        when(mTabModel.containsTabGroup(TabGroupId.fromOptionalToken(token1))).thenReturn(true);
         when(mTab.getUrl()).thenReturn(GURL.emptyGURL());
         ModelList modelList = mTabbedAppMenuPropertiesDelegate.getMenuItems();
         assertTrue(isMenuVisible(modelList, R.id.tab_groups_parent_menu_id));
@@ -4300,6 +4350,24 @@ public class TabbedAppMenuPropertiesDelegateUnitTest {
 
     @Test
     @EnableFeatures(ChromeFeatureList.TTC)
+    @Config(qualifiers = "sw600dp")
+    public void ttcItemEnabled_LargeScreen() {
+        setUpMocksForPageMenu();
+        when(mTab.isIncognito()).thenReturn(false);
+        when(mTabModel.getCount()).thenReturn(1);
+        TtcKeyedService service = mock(TtcKeyedService.class);
+        when(service.isEnabled()).thenReturn(true);
+        TtcKeyedServiceFactory.setForTesting(service);
+
+        assertEquals(MenuGroup.PAGE_MENU, mTabbedAppMenuPropertiesDelegate.getMenuGroup());
+        ModelList modelList = mTabbedAppMenuPropertiesDelegate.getMenuItems();
+
+        // Also on large screens, where the toolbar shortcut may not be TTC or may not fit.
+        assertTrue(isMenuVisible(modelList, R.id.ttc_menu_id));
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.TTC)
     public void ttcItemDisabled_Incognito() {
         setUpMocksForPageMenu();
         when(mTab.isIncognito()).thenReturn(true);
@@ -4396,10 +4464,14 @@ public class TabbedAppMenuPropertiesDelegateUnitTest {
         when(anotherSelector.getModel(false)).thenReturn(anotherTabModel);
         when(anotherTabModel.getTabGroupCount()).thenReturn(1);
         Token groupId = Token.createRandom();
-        when(anotherTabModel.getAllTabGroupIds()).thenReturn(Set.of(groupId));
-        when(anotherTabModel.containsTabGroup(groupId)).thenReturn(true);
-        when(anotherTabModel.getTabGroupTitle(groupId)).thenReturn("Group");
-        when(anotherTabModel.getTabsInGroup(groupId)).thenReturn(List.of());
+        when(anotherTabModel.getAllTabGroupIds())
+                .thenReturn(Set.of(TabGroupId.fromRawToken(groupId)));
+        when(anotherTabModel.containsTabGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(true);
+        when(anotherTabModel.getTabGroupTitle(TabGroupId.fromRawToken(groupId)))
+                .thenReturn("Group");
+        when(anotherTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(groupId)))
+                .thenReturn(List.of());
 
         when(tabWindowManager.getAllTabModelSelectors())
                 .thenReturn(Arrays.asList(mTabModelSelector, anotherSelector));
@@ -4617,6 +4689,26 @@ public class TabbedAppMenuPropertiesDelegateUnitTest {
 
         when(mPrefService.getBoolean(Pref.PRINTING_ENABLED)).thenReturn(false);
         assertFalse(isPrintVisible(/* isDesktop= */ false));
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.CONTEXTUAL_TASKS_ENTRY_POINTS)
+    public void askGoogleItemEnabled() {
+        setUpMocksForPageMenu();
+        ContextualTasksUtilsJni.setInstanceForTesting(mContextualTasksUtilsJni);
+        doReturn(true).when(mContextualTasksUtilsJni).shouldShowAskGoogleEntryPoints(mWebContents);
+        ModelList modelList = mTabbedAppMenuPropertiesDelegate.getMenuItems();
+        assertTrue(isMenuVisible(modelList, R.id.ask_google_about_page_menu_id));
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.CONTEXTUAL_TASKS_ENTRY_POINTS)
+    public void askGoogleItemDisabled() {
+        setUpMocksForPageMenu();
+        ContextualTasksUtilsJni.setInstanceForTesting(mContextualTasksUtilsJni);
+        doReturn(false).when(mContextualTasksUtilsJni).shouldShowAskGoogleEntryPoints(mWebContents);
+        ModelList modelList = mTabbedAppMenuPropertiesDelegate.getMenuItems();
+        assertFalse(isMenuVisible(modelList, R.id.ask_google_about_page_menu_id));
     }
 
     private MenuItem getExpectedBookmarksParentMenuTitle() {

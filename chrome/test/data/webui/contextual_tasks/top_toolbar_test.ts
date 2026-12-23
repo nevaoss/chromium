@@ -5,12 +5,10 @@
 import 'chrome://contextual-tasks/top_toolbar.js';
 import 'chrome://contextual-tasks/sources_menu.js';
 
-import {BrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_browser_proxy.js';
 import {ToolbarBrowserProxyImpl} from 'chrome://contextual-tasks/contextual_tasks_toolbar_browser_proxy.js';
 import type {ContextualTasksFaviconGroupElement} from 'chrome://contextual-tasks/favicon_group.js';
 import type {ProfileTooltipElement} from 'chrome://contextual-tasks/profile_tooltip.js';
 import type {TopToolbarElement} from 'chrome://contextual-tasks/top_toolbar.js';
-import type {UnboundedDialog} from 'chrome://contextual-tasks/utils.js';
 import type {CrIconElement} from 'chrome://resources/cr_elements/cr_icon/cr_icon.js';
 import type {CrIconButtonElement} from 'chrome://resources/cr_elements/cr_icon_button/cr_icon_button.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
@@ -19,8 +17,8 @@ import {fakeMetricsPrivate} from 'chrome://webui-test/metrics_test_support.js';
 import {MockTimer} from 'chrome://webui-test/mock_timer.js';
 import {eventToPromise, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
-import {assertHTMLElement} from './contextual_tasks_test_utils.js';
-import {TestContextualTasksBrowserProxy, TestToolbarBrowserProxy} from './test_contextual_tasks_browser_proxy.js';
+import {assertHTMLElement, setupTestHandler} from './contextual_tasks_test_utils.js';
+import {TestToolbarBrowserProxy} from './test_contextual_tasks_browser_proxy.js';
 
 // clang-format off
 // <if expr="not is_android">
@@ -33,7 +31,6 @@ import type {TestContextualTasksToolbarUiService} from './test_contextual_tasks_
 
 suite('TopToolbarTest', () => {
   let topToolbar: TopToolbarElement;
-  let proxy: TestContextualTasksBrowserProxy;
   let toolbarProxy: TestToolbarBrowserProxy;
 
   // Ignore OS-level window blur/resize events (e.g. from parallel browser_tests
@@ -57,13 +54,12 @@ suite('TopToolbarTest', () => {
   });
 
   setup(() => {
-    proxy = new TestContextualTasksBrowserProxy(
-        'chrome://webui-test/contextual_tasks/test.html');
-    BrowserProxyImpl.setInstance(proxy);
+    setupTestHandler('chrome://webui-test/contextual_tasks/test.html');
     toolbarProxy = new TestToolbarBrowserProxy();
     ToolbarBrowserProxyImpl.setInstance(toolbarProxy);
     loadTimeData.overrideValues({
       contextManagementInComposeboxEnabled: false,
+      contextualTasksDogfoodFeedbackEnabled: false,
       contextualTasksEnableSpatialModelToolbarLayout: false,
       contextualTasksEnableSpatialModelToolbarLayoutNewThreadInOverflow: false,
       contextualTasksUnboundedMenuEnabled: false,
@@ -469,6 +465,8 @@ suite('TopToolbarTest', () => {
               '.top-toolbar-logo-button');
           assertHTMLElement(logo);
           assertFalse(logo.classList.contains('clickable'));
+          assertEquals('', logo.title);
+          assertEquals(null, logo.getAttribute('aria-label'));
 
           logo.click();
           assertEquals(
@@ -476,6 +474,25 @@ suite('TopToolbarTest', () => {
           assertEquals(
               0,
               metrics.count('ContextualTasks.WebUI.UserAction.OpenPageInfo'));
+        });
+
+    test(
+        'logo button has hover tooltip and accessible name when flag enabled',
+        async () => {
+          document.body.innerHTML = window.trustedTypes!.emptyHTML;
+          loadTimeData.overrideValues({
+            contextualTasksSidePanelRearchitectureEnabled: true,
+          });
+          topToolbar = document.createElement('top-toolbar');
+          document.body.appendChild(topToolbar);
+          await microtasksFinished();
+
+          const logo = topToolbar.shadowRoot.querySelector<HTMLElement>(
+              '.top-toolbar-logo-button');
+          assertHTMLElement(logo);
+          assertEquals('View site information', logo.title);
+          assertEquals(
+              'View site information', logo.getAttribute('aria-label'));
         });
 
     test(
@@ -1070,7 +1087,7 @@ suite('TopToolbarTest', () => {
     const menu = topToolbar.$.overflowMenu.get();
     // Stubbed so the test never depends on real platform surface support.
     // The unbounded lifecycle itself is covered by unbounded_menu_test.ts.
-    const dialogEl = menu.$.menu.getDialog() as UnboundedDialog;
+    const dialogEl = menu.$.menu.getDialog() as UnboundedDialogElement;
     dialogEl.showUnboundedElement = () => Promise.resolve();
     dialogEl.hideUnboundedElement = () => Promise.resolve();
 
@@ -1119,6 +1136,17 @@ suite('TopToolbarTest', () => {
       document.body.innerHTML = window.trustedTypes!.emptyHTML;
       toolbarUiService = toolbarProxy.toolbarUiService;
       topToolbar = document.createElement('top-toolbar');
+      // Provide layout constants normally loaded by toolbar_app's
+      // layout_constants.css when top-toolbar is mounted standalone in tests.
+      topToolbar.style.setProperty('--location-bar-height', '34px');
+      topToolbar.style.setProperty(
+          '--location-bar-page-info-icon-vertical-padding', '5px');
+      topToolbar.style.setProperty('--location-bar-chip-padding', '4px');
+      topToolbar.style.setProperty('--location-bar-chip-icon-size', '16px');
+      topToolbar.style.setProperty(
+          '--location-bar-child-corner-radius', '12px');
+      topToolbar.style.setProperty(
+          '--location-bar-child-internal-spacing', '4px');
       document.body.appendChild(topToolbar);
       await microtasksFinished();
     });
@@ -1145,8 +1173,8 @@ suite('TopToolbarTest', () => {
           // Create request chip.
           const fakeState = {
             indicatorChip: createFakeChip(),
-            requestChip:
-                createFakeChip({isVisible: true, iconName: 'kMicIcon'}),
+            requestChip: createFakeChip(
+                {isVisible: true, iconName: 'webui-toolbar-shared:mic'}),
             isDividerVisible: false,
           };
 
@@ -1206,8 +1234,8 @@ suite('TopToolbarTest', () => {
 
           // Create indicator chip.
           const fakeState = {
-            indicatorChip:
-                createFakeChip({isVisible: true, iconName: 'kCameraIcon'}),
+            indicatorChip: createFakeChip(
+                {isVisible: true, iconName: 'webui-toolbar-shared:videocam'}),
             requestChip: createFakeChip(),
             isDividerVisible: false,
           };
@@ -1254,8 +1282,8 @@ suite('TopToolbarTest', () => {
           const observerRemote = toolbarProxy.bindToolbarUiObserverRemote();
           const pushedState = {
             indicatorChip: createFakeChip(),
-            requestChip:
-                createFakeChip({isVisible: true, iconName: 'kMicIcon'}),
+            requestChip: createFakeChip(
+                {isVisible: true, iconName: 'webui-toolbar-shared:mic'}),
             isDividerVisible: false,
           };
           observerRemote.onPermissionDashboardStateChanged(pushedState);
@@ -1269,8 +1297,11 @@ suite('TopToolbarTest', () => {
     test('forwards permission chip delegate calls to service', async () => {
       topToolbar.permissionDashboardState = {
         indicatorChip: createFakeChip(),
-        requestChip: createFakeChip(
-            {isVisible: true, isFullyCollapsed: true, iconName: 'kMicIcon'}),
+        requestChip: createFakeChip({
+          isVisible: true,
+          isFullyCollapsed: true,
+          iconName: 'webui-toolbar-shared:mic',
+        }),
         isDividerVisible: false,
       };
       await microtasksFinished();
@@ -1328,6 +1359,51 @@ suite('TopToolbarTest', () => {
                   id === 'kContextualTasksSuperGButtonElementId');
           assertTrue(!!gButtonStatus);
           assertTrue(gButtonStatus[1]);
+        });
+
+    test(
+        'matches logo-to-title spacing when permission chip replaces logo',
+        async () => {
+          topToolbar.style.width = '360px';
+          topToolbar.title = 'Sample thread title';
+          topToolbar.isAimEligible = true;
+          await microtasksFinished();
+
+          const topRow =
+              topToolbar.shadowRoot.querySelector<HTMLElement>('#top-row')!;
+          const logoContainer =
+              topRow.querySelector<HTMLElement>('.top-toolbar-logo-container')!;
+          const titleEl =
+              topRow.querySelector<HTMLElement>('.top-toolbar-title')!;
+          const dashboard =
+              topRow.querySelector<HTMLElement>('permission-dashboard')!;
+
+          const logoToTitleGap = titleEl.getBoundingClientRect().left -
+              logoContainer.getBoundingClientRect().right;
+          assertEquals(12, Math.round(logoToTitleGap));
+
+          topToolbar.permissionDashboardState = {
+            indicatorChip: createFakeChip(),
+            requestChip: createFakeChip({
+              isVisible: true,
+              isFullyCollapsed: true,
+              iconName: 'webui-toolbar-shared:mic',
+            }),
+            isDividerVisible: false,
+          };
+          await microtasksFinished();
+
+          assertTrue(!!dashboard.shadowRoot);
+          const requestChip =
+              dashboard.shadowRoot.querySelector<HTMLElement>('#request-chip');
+          assertTrue(!!requestChip);
+          assertEquals(
+              24, Math.round(requestChip.getBoundingClientRect().width));
+          assertEquals(
+              24, Math.round(requestChip.getBoundingClientRect().height));
+          const chipToTitleGap = titleEl.getBoundingClientRect().left -
+              requestChip.getBoundingClientRect().right;
+          assertEquals(12, Math.round(chipToTitleGap));
         });
   });
   // </if>
@@ -1690,6 +1766,54 @@ suite('TopToolbarTest', () => {
       assertEquals(
           2,
           metrics.count('ContextualTasks.WebUI.AccountMenuButton.Shown', true));
+    });
+  });
+
+  suite('Dogfood feedback', () => {
+    async function createTopToolbar(dogfoodFeedbackEnabled: boolean) {
+      loadTimeData.overrideValues({
+        contextualTasksDogfoodFeedbackEnabled: dogfoodFeedbackEnabled,
+      });
+      document.body.innerHTML = window.trustedTypes!.emptyHTML;
+      topToolbar = document.createElement('top-toolbar');
+      document.body.appendChild(topToolbar);
+      await microtasksFinished();
+    }
+
+    test('hides dogfood feedback button when disabled', async () => {
+      await createTopToolbar(/*dogfoodFeedbackEnabled=*/ false);
+
+      assertEquals(
+          null, topToolbar.shadowRoot.querySelector('#dogfoodFeedbackButton'));
+    });
+
+    test('shows dogfood feedback button when enabled', async () => {
+      await createTopToolbar(/*dogfoodFeedbackEnabled=*/ true);
+
+      const button = topToolbar.shadowRoot.querySelector<CrIconButtonElement>(
+          '#dogfoodFeedbackButton');
+      assertTrue(!!button);
+      assertEquals('Submit Contextual Tasks Dogfood Feedback', button.title);
+      assertEquals(
+          'Submit Contextual Tasks Dogfood Feedback',
+          button.getAttribute('aria-label'));
+      // Placed first in the action buttons, so the other buttons keep their
+      // positions.
+      const actionButtons =
+          topToolbar.shadowRoot.querySelector('.top-toolbar-action-buttons');
+      assertTrue(!!actionButtons);
+      assertEquals(button, actionButtons.firstElementChild);
+    });
+
+    test('dogfood feedback button opens feedback form', async () => {
+      await createTopToolbar(/*dogfoodFeedbackEnabled=*/ true);
+
+      const button = topToolbar.shadowRoot.querySelector<CrIconButtonElement>(
+          '#dogfoodFeedbackButton');
+      assertTrue(!!button);
+      button.click();
+      await toolbarProxy.handler.whenCalled('openDogfoodFeedback');
+      assertEquals(1, toolbarProxy.handler.getCallCount('openDogfoodFeedback'));
     });
   });
 });

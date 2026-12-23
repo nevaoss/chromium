@@ -26,6 +26,7 @@ import android.content.Context;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.os.Bundle;
+import android.widget.TextView;
 
 import androidx.fragment.app.FragmentManager;
 import androidx.lifecycle.Lifecycle.State;
@@ -43,6 +44,7 @@ import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 import org.robolectric.RuntimeEnvironment;
 import org.robolectric.Shadows;
+import org.robolectric.shadows.ShadowLooper;
 
 import org.chromium.base.ContextUtils;
 import org.chromium.base.DeviceInfo;
@@ -61,7 +63,6 @@ import org.chromium.chrome.browser.glic.R;
 import org.chromium.chrome.browser.preferences.ChromePreferenceKeys;
 import org.chromium.chrome.browser.preferences.ChromeSharedPreferences;
 import org.chromium.chrome.browser.prefs.LocalStatePrefs;
-import org.chromium.chrome.browser.prefs.LocalStatePrefsJni;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.settings.SettingsNavigationFactory;
 import org.chromium.chrome.browser.toolbar.adaptive.AdaptiveToolbarButtonVariant;
@@ -70,10 +71,11 @@ import org.chromium.chrome.browser.toolbar.adaptive.settings.AdaptiveToolbarSett
 import org.chromium.chrome.browser.ui.actions.ActionId;
 import org.chromium.chrome.browser.ui.bottombar.BottomBarActionEligibility;
 import org.chromium.chrome.browser.ui.bottombar.BottomBarConfigUtils;
+import org.chromium.components.browser_ui.settings.ChromeExpandableSwitchPreference;
 import org.chromium.components.browser_ui.settings.ChromeSwitchPreference;
-import org.chromium.components.browser_ui.settings.SettingsCustomTabLauncher;
 import org.chromium.components.browser_ui.settings.SettingsNavigation;
 import org.chromium.components.browser_ui.settings.search.SettingsIndexData;
+import org.chromium.components.browser_ui.util.CustomTabLauncher;
 import org.chromium.components.prefs.PrefChangeRegistrar;
 import org.chromium.components.prefs.PrefChangeRegistrarJni;
 import org.chromium.components.prefs.PrefService;
@@ -105,12 +107,10 @@ public class GlicSettingsUnitTest {
     @Mock private Profile mProfileMock;
     @Mock private UserPrefs.Natives mUserPrefsJniMock;
     @Mock private PrefService mPrefServiceMock;
-    @Mock private SettingsCustomTabLauncher mCustomTabLauncher;
+    @Mock private CustomTabLauncher mCustomTabLauncher;
     @Mock private PrefChangeRegistrar.Natives mPrefChangeRegistrarJniMock;
     @Mock private GlicKeyedService mGlicKeyedServiceMock;
     @Mock private GlicEnabling.Natives mGlicEnablingJniMock;
-    @Mock private LocalStatePrefs.Natives mLocalStatePrefsJniMock;
-    @Mock private PrefService mLocalPrefServiceMock;
     @Mock private SettingsIndexData mSearchIndexDataMock;
     @Mock private SettingsNavigation mSettingsNavigation;
 
@@ -122,14 +122,11 @@ public class GlicSettingsUnitTest {
         GlicKeyedServiceFactory.setForTesting(mGlicKeyedServiceMock);
         SettingsNavigationFactory.setInstanceForTesting(mSettingsNavigation);
         GlicEnablingJni.setInstanceForTesting(mGlicEnablingJniMock);
-        LocalStatePrefsJni.setInstanceForTesting(mLocalStatePrefsJniMock);
-        LocalStatePrefs.setNativePrefsLoadedForTesting(true);
 
         when(mProfileMock.getOriginalProfile()).thenReturn(mProfileMock);
         when(mUserPrefsJniMock.get(mProfileMock)).thenReturn(mPrefServiceMock);
         when(mGlicEnablingJniMock.shouldShowWebActuationToggle(any())).thenReturn(true);
         when(mGlicEnablingJniMock.shouldShowSettingsPage(any())).thenReturn(true);
-        when(mLocalStatePrefsJniMock.getPrefService()).thenReturn(mLocalPrefServiceMock);
         doNothing().when(mCustomTabLauncher).openUrlInCct(any(Context.class), anyString());
         BottomBarActionEligibility.setCachedCandidateExtraActionForTesting(ActionId.GLIC);
 
@@ -517,6 +514,33 @@ public class GlicSettingsUnitTest {
         verify(mGlicKeyedServiceMock).setUserEnabledActuationOnWeb(false);
     }
 
+    private String getAutoBrowseConsider2Text() {
+        GlicSettings fragment = launchFragment();
+        ChromeExpandableSwitchPreference preference =
+                fragment.findPreference("glic_permissions_auto_browse");
+        preference.setExpanded(true);
+        fragment.scrollToPreference(preference);
+        ShadowLooper.idleMainLooper();
+        TextView consider2 =
+                fragment.getView()
+                        .findViewById(
+                                R.id.glic_auto_browse_consider_user_responsibility_description);
+        return consider2.getText().toString();
+    }
+
+    @Test
+    public void testAutoBrowseConsider2_Default() {
+        when(mGlicEnablingJniMock.shouldUseWebActuationDisclosureCountryVariant())
+                .thenReturn(false);
+        assertTrue(getAutoBrowseConsider2Text().contains("You are responsible"));
+    }
+
+    @Test
+    public void testAutoBrowseConsider2_CountryVariant() {
+        when(mGlicEnablingJniMock.shouldUseWebActuationDisclosureCountryVariant()).thenReturn(true);
+        assertTrue(getAutoBrowseConsider2Text().contains("It can make mistakes"));
+    }
+
     @Test
     public void testSparkAutoBrowseToggle_HiddenByDefault() {
         // shouldShowExperimentalTriggeringToggle defaults to false in the mock, so the toggle
@@ -842,6 +866,7 @@ public class GlicSettingsUnitTest {
     @EnableFeatures(BOTTOM_BAR_WITH_GLIC_TOGGLE)
     @DisableFeatures(ChromeFeatureList.ENABLE_ANDROID_SIDE_PANEL)
     public void testSearchIndex_GeminiShortcut() {
+        when(mGlicEnablingJniMock.isEnabledForProfile(any())).thenReturn(true);
         GlicSettings.SEARCH_INDEX_DATA_PROVIDER.updateDynamicPreferences(
                 RuntimeEnvironment.getApplication(), mSearchIndexDataMock, mProfileMock);
         String prefFrag = GlicSettings.class.getName();
@@ -876,11 +901,9 @@ public class GlicSettingsUnitTest {
     @EnableFeatures(ChromeFeatureList.ENABLE_ANDROID_SIDE_PANEL)
     public void testLauncherToggle_InitialState_Enabled() {
         DeviceInfo.setIsDesktopForTesting(true);
-        when(mLocalPrefServiceMock.getBoolean(GlicPrefNames.GLIC_LAUNCHER_ENABLED))
-                .thenReturn(true);
         GlicSettings fragment = launchFragment();
         ChromeSwitchPreference togglePref = fragment.findPreference("glic_launcher_enabled");
-        assertTrue("Launcher toggle should be checked", togglePref.isChecked());
+        assertTrue("Launcher toggle should be checked by default", togglePref.isChecked());
 
         Preference hotkeyPref = fragment.findPreference("glic_launcher_hotkey");
         assertTrue(
@@ -895,8 +918,7 @@ public class GlicSettingsUnitTest {
     @Test
     @EnableFeatures(ChromeFeatureList.ENABLE_ANDROID_SIDE_PANEL)
     public void testLauncherToggle_InitialState_Disabled() {
-        when(mLocalPrefServiceMock.getBoolean(GlicPrefNames.GLIC_LAUNCHER_ENABLED))
-                .thenReturn(false);
+        LocalStatePrefs.get().setString(GlicPrefNames.GLIC_LAUNCHER_HOTKEY, "");
         GlicSettings fragment = launchFragment();
         ChromeSwitchPreference togglePref = fragment.findPreference("glic_launcher_enabled");
         assertFalse("Launcher toggle should not be checked", togglePref.isChecked());
@@ -913,10 +935,20 @@ public class GlicSettingsUnitTest {
 
     @Test
     @EnableFeatures(ChromeFeatureList.ENABLE_ANDROID_SIDE_PANEL)
+    public void testLauncherToggle_MigratesLegacyDisabledPref() {
+        LocalStatePrefs.get().setBoolean(GlicPrefNames.GLIC_LAUNCHER_ENABLED, false);
+        GlicSettings fragment = launchFragment();
+        ChromeSwitchPreference togglePref = fragment.findPreference("glic_launcher_enabled");
+        assertFalse("Launcher toggle should migrate disabled state", togglePref.isChecked());
+        assertFalse(LocalStatePrefs.get().hasPrefPath(GlicPrefNames.GLIC_LAUNCHER_ENABLED));
+        assertEquals("", LocalStatePrefs.get().getString(GlicPrefNames.GLIC_LAUNCHER_HOTKEY));
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.ENABLE_ANDROID_SIDE_PANEL)
     public void testLauncherToggle_Click() {
         DeviceInfo.setIsDesktopForTesting(true);
-        when(mLocalPrefServiceMock.getBoolean(GlicPrefNames.GLIC_LAUNCHER_ENABLED))
-                .thenReturn(false);
+        LocalStatePrefs.get().setString(GlicPrefNames.GLIC_LAUNCHER_HOTKEY, "");
         GlicSettings fragment = launchFragment();
         ChromeSwitchPreference togglePref = fragment.findPreference("glic_launcher_enabled");
         Preference hotkeyPref = fragment.findPreference("glic_launcher_hotkey");
@@ -928,13 +960,14 @@ public class GlicSettingsUnitTest {
 
         // Simulate toggling On
         togglePref.getOnPreferenceChangeListener().onPreferenceChange(togglePref, true);
-        verify(mLocalPrefServiceMock).setBoolean(GlicPrefNames.GLIC_LAUNCHER_ENABLED, true);
+        assertFalse(LocalStatePrefs.get().hasPrefPath(GlicPrefNames.GLIC_LAUNCHER_HOTKEY));
         assertTrue("Hotkey preference should become visible", hotkeyPref.isVisible());
         assertTrue("Navigation shortcut should become visible", navShortcutPref.isVisible());
 
         // Simulate toggling Off
         togglePref.getOnPreferenceChangeListener().onPreferenceChange(togglePref, false);
-        verify(mLocalPrefServiceMock).setBoolean(GlicPrefNames.GLIC_LAUNCHER_ENABLED, false);
+        assertTrue(LocalStatePrefs.get().hasPrefPath(GlicPrefNames.GLIC_LAUNCHER_HOTKEY));
+        assertEquals("", LocalStatePrefs.get().getString(GlicPrefNames.GLIC_LAUNCHER_HOTKEY));
         assertFalse("Hotkey preference should become invisible", hotkeyPref.isVisible());
         assertFalse("Navigation shortcut should become invisible", navShortcutPref.isVisible());
     }
@@ -945,8 +978,6 @@ public class GlicSettingsUnitTest {
         // Even if launcher is enabled, the navigation shortcut should be invisible if the form
         // factor does not support the side panel. A phone never does.
         DeviceInfo.setIsDesktopForTesting(false);
-        when(mLocalPrefServiceMock.getBoolean(GlicPrefNames.GLIC_LAUNCHER_ENABLED))
-                .thenReturn(true);
         GlicSettings fragment = launchFragment();
         Preference navShortcutPreference =
                 fragment.findPreference(GlicSettings.PREF_NAVIGATION_SHORTCUT);
@@ -961,8 +992,6 @@ public class GlicSettingsUnitTest {
     public void testLauncherPreferences_HardKeyboardDisconnected() {
         setHardKeyboardConnected(false);
         DeviceInfo.setIsDesktopForTesting(true);
-        when(mLocalPrefServiceMock.getBoolean(GlicPrefNames.GLIC_LAUNCHER_ENABLED))
-                .thenReturn(true);
         GlicSettings fragment = launchFragment();
 
         Preference togglePref = fragment.findPreference(GlicSettings.PREF_LAUNCHER_ENABLED);
@@ -980,8 +1009,6 @@ public class GlicSettingsUnitTest {
     @Test
     public void testLauncherPreferences_PhoneWithHardKeyboardConnected() {
         GlicUtils.setIsSidePanelFormFactorForTesting(false);
-        when(mLocalPrefServiceMock.getBoolean(GlicPrefNames.GLIC_LAUNCHER_ENABLED))
-                .thenReturn(true);
         GlicSettings fragment = launchFragment();
 
         Preference togglePref = fragment.findPreference(GlicSettings.PREF_LAUNCHER_ENABLED);
@@ -1146,6 +1173,7 @@ public class GlicSettingsUnitTest {
                     + "/move_toolbar_settings_to_appearance/false")
     @DisableFeatures(ChromeFeatureList.ENABLE_ANDROID_SIDE_PANEL)
     public void testBottomBarGlicButtonToggle_ManagedProfileAllowed_RemainsEditable() {
+        when(mGlicEnablingJniMock.isEnabledForProfile(any())).thenReturn(true);
         when(mGlicEnablingJniMock.isProfileManaged(any())).thenReturn(true);
         when(mGlicEnablingJniMock.isDisabledByPolicy(any())).thenReturn(false);
 

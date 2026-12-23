@@ -115,8 +115,7 @@ NotificationDisplayServiceImpl::NotificationDisplayServiceImpl(Profile* profile)
         std::move(screen_capture_blocker));
 
 #if !BUILDFLAG(IS_CHROMEOS)
-    if (default_browser::IsDefaultBrowserFrameworkEnabled() &&
-        default_browser::IsDefaultBrowserChangedOsNotificationEnabled()) {
+    if (default_browser::IsDefaultBrowserChangedOsNotificationEnabled()) {
       AddNotificationHandler(
           NotificationHandler::Type::DEFAULT_BROWSER_CHANGED,
           std::make_unique<
@@ -149,7 +148,9 @@ void NotificationDisplayServiceImpl::ProcessNotificationOperation(
     const std::optional<bool>& is_suspicious,
     base::OnceClosure on_completed_cb) {
   NotificationHandler* handler = GetNotificationHandler(notification_type);
-  CHECK(handler, base::NotFatalUntil::M161);
+  // TODO(crbug.com/586355582): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(handler);
   if (!handler) {
     LOG(ERROR) << "Unable to find a handler for "
                << static_cast<int>(notification_type);

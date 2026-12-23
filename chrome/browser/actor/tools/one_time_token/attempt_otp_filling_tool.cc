@@ -14,6 +14,7 @@
 
 #include "base/command_line.h"
 #include "base/containers/span.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/metrics/histogram_functions.h"
@@ -33,6 +34,7 @@
 #include "chrome/common/actor.mojom-forward.h"
 #include "chrome/common/actor/action_result.h"
 #include "chrome/common/actor_webui.mojom.h"
+#include "chrome/common/chrome_features.h"
 #include "components/actor/core/actor_switches.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/actor/core/shared_types.h"
@@ -293,7 +295,7 @@ AttemptOtpFillingTool::~AttemptOtpFillingTool() {
   }
 }
 
-void AttemptOtpFillingTool::Validate(ToolCallback callback) {
+void AttemptOtpFillingTool::Validate(DeprecatedToolCallback callback) {
   if (!GetMockOtpValue().empty()) {
     LogJournalEvent("AttemptOtpFillingTool::Validate",
                     JournalDetailsBuilder()
@@ -340,7 +342,7 @@ void AttemptOtpFillingTool::Validate(ToolCallback callback) {
 }
 
 void AttemptOtpFillingTool::OnUserDataProcessingConsentFetched(
-    ToolCallback callback,
+    DeprecatedToolCallback callback,
     base::TimeTicks start_time,
     bool gmail_otp_filling_enabled,
     bool within_cool_off_period,
@@ -419,7 +421,7 @@ void AttemptOtpFillingTool::OnUserDataProcessingConsentFetched(
 }
 
 void AttemptOtpFillingTool::OnGmailOtpOptInResponse(
-    ToolCallback callback,
+    DeprecatedToolCallback callback,
     webui::mojom::GmailOtpOptInResultPtr response) {
   // The awaited step has finished; see `pending_cancellation_event_` for more
   // details.
@@ -536,7 +538,7 @@ mojom::ActionResultPtr AttemptOtpFillingTool::TimeOfUseValidation(
   return action_result;
 }
 
-void AttemptOtpFillingTool::Invoke(ToolCallback callback) {
+void AttemptOtpFillingTool::Invoke(DeprecatedToolCallback callback) {
   journal().Log(JournalURL(), task_id(), "AttemptOtpFillingTool::Invoke",
                 JournalDetailsBuilder()
                     .Add("trigger_fields_count", trigger_field_ids_.size())
@@ -630,7 +632,7 @@ void AttemptOtpFillingTool::Invoke(ToolCallback callback) {
 }
 
 void AttemptOtpFillingTool::OnActorLoginFlowChecked(
-    ToolCallback callback,
+    DeprecatedToolCallback callback,
     ActorLoginFlowVerifier::Result result) {
   // The awaited step has finished; see `pending_cancellation_event_` for more
   // details.
@@ -666,6 +668,10 @@ void AttemptOtpFillingTool::OnActorLoginFlowChecked(
     return;
   }
 
+  const bool allow_psl_matching =
+      is_actor_login ||
+      base::FeatureList::IsEnabled(
+          features::kGlicActorAutofillOneTimePasswordPslMatching);
   LogJournalEvent(
       "AttemptOtpFillingTool::OnActorLoginFlowChecked",
       JournalDetailsBuilder().Add("status", "Calling RetrieveOtp").Build());
@@ -673,16 +679,16 @@ void AttemptOtpFillingTool::OnActorLoginFlowChecked(
       AttemptOtpFillingToolEvent::kCancelledDuringOtpRetrieval;
   tool_delegate().GetActorOneTimeTokenFillingService().RetrieveOtp(
       GetWebContentsForOtpFilling(actor_surface_handle_),
-      otp_frame->GetLastCommittedOrigin(), trigger_field_ids_, is_actor_login,
-      ToServicePredictedOtpType(predicted_otp_type_),
+      otp_frame->GetLastCommittedOrigin(), trigger_field_ids_,
+      allow_psl_matching, ToServicePredictedOtpType(predicted_otp_type_),
       base::BindOnce(&AttemptOtpFillingTool::OnOtpRetrieved,
                      weak_factory_.GetWeakPtr(), std::move(callback)));
 }
 
 void AttemptOtpFillingTool::OnOtpRetrieved(
-    ToolCallback callback,
-    base::expected<std::string, one_time_tokens::OneTimeTokenRetrievalError>
-        result) {
+    DeprecatedToolCallback callback,
+    base::expected<autofill::ActorOneTimeTokenFillingService::RetrievedOtp,
+                   one_time_tokens::OneTimeTokenRetrievalError> result) {
   // The awaited step has finished; see `pending_cancellation_event_` for more
   // details.
   pending_cancellation_event_.reset();
@@ -752,7 +758,8 @@ void AttemptOtpFillingTool::OnOtpRetrieved(
     return;
   }
 
-  std::string retrieved_otp = result.value();
+  autofill::ActorOneTimeTokenFillingService::RetrievedOtp retrieved_otp =
+      std::move(result.value());
 
   const autofill::FormFillingContextValidationResult context_result =
       tool_delegate()
@@ -782,14 +789,13 @@ void AttemptOtpFillingTool::OnOtpRetrieved(
         JournalDetailsBuilder()
             .Add("status", "Requesting to show the confirmation dialog")
             .Build());
-    std::string otp_code = retrieved_otp;
     pending_cancellation_event_ =
         AttemptOtpFillingToolEvent::kCancelledDuringConfirmationDialog;
     tool_delegate().RequestToShowGmailOtpConfirmationDialog(
-        otp_code,
+        retrieved_otp.value, retrieved_otp.sender_address,
         base::BindOnce(&AttemptOtpFillingTool::OnGmailOtpConfirmationResponse,
                        weak_factory_.GetWeakPtr(), std::move(callback),
-                       std::move(retrieved_otp)));
+                       retrieved_otp.value));
     return;
   }
 
@@ -803,12 +809,13 @@ void AttemptOtpFillingTool::OnOtpRetrieved(
       AttemptOtpFillingToolEvent::kCancelledDuringFillOtp;
   tool_delegate().GetActorOneTimeTokenFillingService().FillOtp(
       GetWebContentsForOtpFilling(actor_surface_handle_), trigger_field_ids_,
-      std::move(retrieved_otp),
+      retrieved_otp.value,
       base::BindOnce(&AttemptOtpFillingTool::OnOtpFilled,
                      weak_factory_.GetWeakPtr(), std::move(callback)));
 }
 
-void AttemptOtpFillingTool::OnOtpFilled(ToolCallback callback, bool success) {
+void AttemptOtpFillingTool::OnOtpFilled(DeprecatedToolCallback callback,
+                                        bool success) {
   // The awaited step has finished; see `pending_cancellation_event_` for more
   // details.
   pending_cancellation_event_.reset();
@@ -865,7 +872,7 @@ ActorSurfaceHandle AttemptOtpFillingTool::GetTargetActorSurface() const {
 }
 
 void AttemptOtpFillingTool::OnGmailOtpConfirmationResponse(
-    ToolCallback callback,
+    DeprecatedToolCallback callback,
     std::string otp,
     webui::mojom::GmailOtpConfirmationResultPtr response) {
   // The awaited step has finished; see `pending_cancellation_event_` for more

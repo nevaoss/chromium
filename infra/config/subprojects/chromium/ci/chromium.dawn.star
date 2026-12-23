@@ -564,7 +564,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_compat_telemetry_tests",
         ],
@@ -592,10 +592,6 @@ ci.thin_tester(
             ),
             # ci_only for bots where capacity is constrained.
             "webgpu_cts_with_validation_tests": targets.mixin(
-                ci_only = True,
-            ),
-            # ci_only for bots where capacity is constrained.
-            "webgpu_swiftshader_web_platform_cts_with_validation_tests": targets.mixin(
                 ci_only = True,
             ),
         },
@@ -634,7 +630,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_compat_telemetry_tests",
         ],
@@ -657,6 +653,47 @@ ci.thin_tester(
     console_view_entry = consoles.console_view_entry(
         category = "DEPS|Linux|Nvidia",
         short_name = "x64",
+    ),
+    cq_mirrors_console_view = "mirrors",
+)
+
+ci.thin_tester(
+    name = "Dawn Linux x64 DEPS Release (Software)",
+    branch_selector = branches.selector.LINUX_BRANCHES,
+    description_html = "Runs DEPS-ed in Dawn tests on Linux with software renderers",
+    parent = "ci/Dawn Linux x64 DEPS Builder",
+    builder_spec = builder_config.builder_spec(
+        execution_mode = builder_config.execution_mode.TEST,
+        gclient_config = builder_config.gclient_config(
+            config = "chromium",
+        ),
+        chromium_config = builder_config.chromium_config(
+            config = "chromium",
+            apply_configs = [
+                "mb",
+            ],
+            build_config = builder_config.build_config.RELEASE,
+            target_bits = 64,
+            target_platform = builder_config.target_platform.LINUX,
+        ),
+        run_tests_serially = True,
+    ),
+    targets = targets.bundle(
+        targets = [
+            "dawn_chromium_isolated_scripts_software",
+            "gpu_dawn_web_platform_webgpu_cts_force_swiftshader",
+        ],
+        mixins = [
+            "gpu_linux_gce_stable",
+        ],
+    ),
+    targets_settings = targets.settings(
+        browser_config = targets.browser_config.RELEASE,
+        os_type = targets.os_type.LINUX,
+    ),
+    console_view_entry = consoles.console_view_entry(
+        category = "DEPS|Linux",
+        short_name = "sw",
     ),
     cq_mirrors_console_view = "mirrors",
 )
@@ -1198,10 +1235,6 @@ ci.thin_tester(
             # "webgpu_cts_with_validation_tests": targets.mixin(
             #     ci_only = True,
             # ),
-            # # ci_only for bots where capacity is constrained.
-            # "webgpu_swiftshader_web_platform_cts_with_validation_tests": targets.mixin(
-            #     ci_only = True,
-            # ),
         },
     ),
     targets_settings = targets.settings(
@@ -1242,9 +1275,7 @@ ci.thin_tester(
         # should be running the same tests as 'Dawn Linux x64 Release (NVIDIA
         # GTX 1660)'.
         targets = [
-            "dawn_chromium_isolated_scripts",
-            "gpu_common_gtests_passthrough",
-            "gpu_dawn_compat_telemetry_tests",
+            "gpu_noop_sleep_telemetry_test",
         ],
         mixins = [
             "linux_nvidia_gtx_1660_experimental",
@@ -1256,10 +1287,10 @@ ci.thin_tester(
         os_type = targets.os_type.LINUX,
     ),
     # Uncomment this entry when this experimental tester is actually in use.
-    console_view_entry = consoles.console_view_entry(
-        category = "ToT|Linux|Nvidia",
-        short_name = "exp",
-    ),
+    # console_view_entry = consoles.console_view_entry(
+    #     category = "ToT|Linux|Nvidia",
+    #     short_name = "exp",
+    # ),
     list_view = "chromium.gpu.experimental",
 )
 
@@ -1285,7 +1316,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_compat_telemetry_tests",
             "gpu_dawn_webgpu_cts_default_features",
@@ -1317,10 +1348,6 @@ ci.thin_tester(
             ),
             # ci_only for bots where capacity is constrained.
             "webgpu_cts_with_validation_tests": targets.mixin(
-                ci_only = True,
-            ),
-            # ci_only for bots where capacity is constrained.
-            "webgpu_swiftshader_web_platform_cts_with_validation_tests": targets.mixin(
                 ci_only = True,
             ),
         },
@@ -1357,7 +1384,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_compat_telemetry_tests",
         ],
@@ -1407,7 +1434,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_compat_telemetry_tests",
         ],
@@ -1430,6 +1457,45 @@ ci.thin_tester(
     console_view_entry = consoles.console_view_entry(
         category = "ToT|Linux|Nvidia",
         short_name = "x64",
+    ),
+)
+
+ci.thin_tester(
+    name = "Dawn Linux x64 Release (Software)",
+    description_html = "Runs ToT Dawn tests on Linux with software renderers",
+    parent = "Dawn Linux x64 Builder",
+    builder_spec = builder_config.builder_spec(
+        execution_mode = builder_config.execution_mode.TEST,
+        gclient_config = builder_config.gclient_config(
+            config = "chromium",
+        ),
+        chromium_config = builder_config.chromium_config(
+            config = "chromium",
+            apply_configs = [
+                "mb",
+            ],
+            build_config = builder_config.build_config.RELEASE,
+            target_bits = 64,
+            target_platform = builder_config.target_platform.LINUX,
+        ),
+        run_tests_serially = True,
+    ),
+    targets = targets.bundle(
+        targets = [
+            "dawn_chromium_isolated_scripts_software",
+            "gpu_dawn_web_platform_webgpu_cts_force_swiftshader",
+        ],
+        mixins = [
+            "gpu_linux_gce_stable",
+        ],
+    ),
+    targets_settings = targets.settings(
+        browser_config = targets.browser_config.RELEASE,
+        os_type = targets.os_type.LINUX,
+    ),
+    console_view_entry = consoles.console_view_entry(
+        category = "ToT|Linux",
+        short_name = "sw",
     ),
 )
 
@@ -2265,7 +2331,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_webgpu_cts_asan",
         ],
@@ -2343,7 +2409,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_webgpu_cts_asan",
         ],
@@ -2593,6 +2659,9 @@ ci.thin_tester(
             "dawn_chromium_isolated_scripts",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_telemetry_win_x64_tests",
+            # Software test coverage kept on this config since there are no
+            # Win/ARM64 GCE instances.
+            "gpu_dawn_web_platform_webgpu_cts_force_swiftshader",
         ],
         mixins = [
             "win11_qualcomm_snapdragon_x_elite_stable",
@@ -2651,6 +2720,9 @@ ci.thin_tester(
             "dawn_chromium_isolated_scripts",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_telemetry_win_x64_tests",
+            # Software test coverage kept on this config since there are no
+            # Win/ARM64 GCE instances.
+            "gpu_dawn_web_platform_webgpu_cts_force_swiftshader",
         ],
         mixins = [
             "win11_qualcomm_snapdragon_x_elite_stable",
@@ -2709,7 +2781,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_telemetry_win_x64_tests",
         ],
@@ -2730,9 +2802,6 @@ ci.thin_tester(
                 reason = "We only need coverage on one GPU per OS, so remove from lower capacity configs.",
             ),
             "webgpu_cts_with_validation_tests": targets.remove(
-                reason = "Remove from bots where capacity is constrained.",
-            ),
-            "webgpu_swiftshader_web_platform_cts_with_validation_tests": targets.remove(
                 reason = "Remove from bots where capacity is constrained.",
             ),
         },
@@ -2771,7 +2840,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_telemetry_win_x64_tests",
         ],
@@ -2798,6 +2867,47 @@ ci.thin_tester(
     cq_mirrors_console_view = "mirrors",
     # Can hit the default build timeout if no tasks end up being deduped.
     execution_timeout = 4 * time.hour,
+)
+
+ci.thin_tester(
+    name = "Dawn Win x64 DEPS Release (Software)",
+    branch_selector = branches.selector.WINDOWS_BRANCHES,
+    description_html = "Runs DEPS-ed in Dawn tests on Windows with software renderers",
+    parent = "ci/Dawn Win10 x64 DEPS Builder",
+    builder_spec = builder_config.builder_spec(
+        execution_mode = builder_config.execution_mode.TEST,
+        gclient_config = builder_config.gclient_config(
+            config = "chromium",
+        ),
+        chromium_config = builder_config.chromium_config(
+            config = "chromium",
+            apply_configs = [
+                "mb",
+            ],
+            build_config = builder_config.build_config.RELEASE,
+            target_bits = 64,
+            target_platform = builder_config.target_platform.WIN,
+        ),
+        run_tests_serially = True,
+    ),
+    targets = targets.bundle(
+        targets = [
+            "dawn_chromium_isolated_scripts_software",
+            "gpu_dawn_web_platform_webgpu_cts_force_swiftshader",
+        ],
+        mixins = [
+            "gpu_win_gce_stable",
+        ],
+    ),
+    targets_settings = targets.settings(
+        browser_config = targets.browser_config.RELEASE_X64,
+        os_type = targets.os_type.WINDOWS,
+    ),
+    console_view_entry = consoles.console_view_entry(
+        category = "DEPS|Windows|x64",
+        short_name = "sw",
+    ),
+    cq_mirrors_console_view = "mirrors",
 )
 
 ci.thin_tester(
@@ -2848,9 +2958,6 @@ ci.thin_tester(
             # "webgpu_cts_with_validation_tests": targets.remove(
             #     reason = "Remove from bots where capacity is constrained.",
             # ),
-            # "webgpu_swiftshader_web_platform_cts_with_validation_tests": targets.remove(
-            #     reason = "Remove from bots where capacity is constrained.",
-            # ),
         },
     ),
     targets_settings = targets.settings(
@@ -2887,7 +2994,7 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
             "gpu_dawn_telemetry_win_x64_tests",
         ],
@@ -2908,9 +3015,6 @@ ci.thin_tester(
                 reason = "We only need coverage on one GPU per OS, so remove from lower capacity configs.",
             ),
             "webgpu_cts_with_validation_tests": targets.remove(
-                reason = "Remove from bots where capacity is constrained.",
-            ),
-            "webgpu_swiftshader_web_platform_cts_with_validation_tests": targets.remove(
                 reason = "Remove from bots where capacity is constrained.",
             ),
         },
@@ -2949,7 +3053,7 @@ ci.thin_tester(
         targets = [
             "gpu_dawn_telemetry_win_x64_tests",
             "gpu_dawn_integration_gtests_passthrough_win_x64",
-            "gpu_dawn_isolated_scripts",
+            "gpu_dawn_isolated_scripts_hardware",
         ],
         mixins = [
             "win10_intel_uhd_770_stable",
@@ -3015,42 +3119,22 @@ ci.thin_tester(
         # should be running the same test_suites as
         # 'Dawn Win10 x64 Release (NVIDIA)'
         targets = [
-            "dawn_chromium_isolated_scripts",
-            "gpu_common_gtests_passthrough",
-            targets.bundle(
-                targets = "gpu_dawn_telemetry_win_x64_tests",
-                mixins = [
-                    targets.mixin(
-                        args = [
-                            # TODO(crbug.com/574658973): Remove this once the
-                            # driver shader cache slowdown is resolved.
-                            "--clear-system-shader-cache",
-                        ],
-                    ),
-                ],
-            ),
+            "gpu_noop_sleep_telemetry_test",
         ],
         mixins = [
             "limited_capacity_bot",
             "win10_nvidia_gtx_1660_experimental",
         ],
-        per_test_modifications = {
-            "gl_unittests": targets.mixin(
-                args = [
-                    "--test-launcher-filter-file=../../testing/buildbot/filters/win.nvidia.gtx.1660.gl_unittests.filter",
-                ],
-            ),
-        },
     ),
     targets_settings = targets.settings(
         browser_config = targets.browser_config.RELEASE_X64,
         os_type = targets.os_type.WINDOWS,
     ),
     # Uncomment this entry when this experimental tester is actually in use.
-    console_view_entry = consoles.console_view_entry(
-        category = "ToT|Windows|x64|Nvidia",
-        short_name = "exp",
-    ),
+    # console_view_entry = consoles.console_view_entry(
+    #     category = "ToT|Windows|x64|Nvidia",
+    #     short_name = "exp",
+    # ),
     list_view = "chromium.gpu.experimental",
     execution_timeout = 6 * time.hour,
 )
@@ -3077,10 +3161,21 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
-            "gpu_dawn_telemetry_win_x64_tests",
             "gpu_dawn_webgpu_cts_default_features",
+            targets.bundle(
+                targets = "gpu_dawn_telemetry_win_x64_tests",
+                mixins = [
+                    targets.mixin(
+                        args = [
+                            # TODO(crbug.com/574658973): Remove this once the
+                            # driver shader cache slowdown is resolved.
+                            "--clear-system-shader-cache",
+                        ],
+                    ),
+                ],
+            ),
         ],
         mixins = [
             "win10_nvidia_gtx_1660_stable",
@@ -3107,6 +3202,45 @@ ci.thin_tester(
     ),
     # Can hit the default build timeout if no tasks end up being deduped.
     execution_timeout = 4 * time.hour,
+)
+
+ci.thin_tester(
+    name = "Dawn Win x64 Release (Software)",
+    description_html = "Runs ToT Dawn tests on Windows with software renderers",
+    parent = "Dawn Win10 x64 Builder",
+    builder_spec = builder_config.builder_spec(
+        execution_mode = builder_config.execution_mode.TEST,
+        gclient_config = builder_config.gclient_config(
+            config = "chromium",
+        ),
+        chromium_config = builder_config.chromium_config(
+            config = "chromium",
+            apply_configs = [
+                "mb",
+            ],
+            build_config = builder_config.build_config.RELEASE,
+            target_bits = 64,
+            target_platform = builder_config.target_platform.WIN,
+        ),
+        run_tests_serially = True,
+    ),
+    targets = targets.bundle(
+        targets = [
+            "dawn_chromium_isolated_scripts_software",
+            "gpu_dawn_web_platform_webgpu_cts_force_swiftshader",
+        ],
+        mixins = [
+            "gpu_win_gce_stable",
+        ],
+    ),
+    targets_settings = targets.settings(
+        browser_config = targets.browser_config.RELEASE_X64,
+        os_type = targets.os_type.WINDOWS,
+    ),
+    console_view_entry = consoles.console_view_entry(
+        category = "ToT|Windows|x64",
+        short_name = "sw",
+    ),
 )
 
 shared_gpu.ci.windows_builder(
@@ -3219,9 +3353,9 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
-            "gpu_dawn_telemetry_tests_fxc",
+            "gpu_dawn_webgpu_cts_fxc",
         ],
         mixins = [
             "win10_intel_uhd_630_stable",
@@ -3232,9 +3366,6 @@ ci.thin_tester(
                     "Disable testing with validation on x86 where they frequently OOM.",
                     "See crbug.com/1444815.",
                 ],
-            ),
-            "webgpu_swiftshader_web_platform_cts_with_validation_tests": targets.remove(
-                reason = "Remove from bots where capacity is constrained.",
             ),
         },
     ),
@@ -3272,14 +3403,20 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
-            "gpu_dawn_telemetry_tests_fxc",
+            "gpu_dawn_webgpu_cts_fxc",
         ],
         mixins = [
             "win10_nvidia_gtx_1660_stable",
         ],
         per_test_modifications = {
+            "webgpu_blink_web_tests": targets.remove(
+                reason = "crbug.com/570690123",
+            ),
+            "webgpu_blink_web_tests_with_backend_validation": targets.remove(
+                reason = "crbug.com/570690123",
+            ),
             "webgpu_cts_fxc_with_validation_tests": targets.remove(
                 reason = [
                     "Disable testing with validation on x86 where they frequently OOM.",
@@ -3295,6 +3432,55 @@ ci.thin_tester(
     console_view_entry = consoles.console_view_entry(
         category = "DEPS|Windows|x86|Nvidia",
         short_name = "1660",
+    ),
+    cq_mirrors_console_view = "mirrors",
+)
+
+ci.thin_tester(
+    name = "Dawn Win x86 DEPS Release (Software)",
+    branch_selector = branches.selector.WINDOWS_BRANCHES,
+    description_html = "Runs DEPS-ed in Dawn tests on Windows with software renderers",
+    parent = "ci/Dawn Win10 x86 DEPS Builder",
+    builder_spec = builder_config.builder_spec(
+        execution_mode = builder_config.execution_mode.TEST,
+        gclient_config = builder_config.gclient_config(
+            config = "chromium",
+        ),
+        chromium_config = builder_config.chromium_config(
+            config = "chromium",
+            apply_configs = [
+                "mb",
+            ],
+            build_config = builder_config.build_config.RELEASE,
+            target_bits = 32,
+            target_platform = builder_config.target_platform.WIN,
+        ),
+        run_tests_serially = True,
+    ),
+    targets = targets.bundle(
+        targets = [
+            "dawn_chromium_isolated_scripts_software",
+            "gpu_dawn_web_platform_webgpu_cts_force_swiftshader",
+        ],
+        mixins = [
+            "gpu_win_gce_stable",
+        ],
+        per_test_modifications = {
+            "webgpu_swiftshader_blink_web_tests": targets.remove(
+                reason = "crbug.com/570690123",
+            ),
+            "webgpu_swiftshader_blink_web_tests_with_backend_validation": targets.remove(
+                reason = "crbug.com/570690123",
+            ),
+        },
+    ),
+    targets_settings = targets.settings(
+        browser_config = targets.browser_config.RELEASE,
+        os_type = targets.os_type.WINDOWS,
+    ),
+    console_view_entry = consoles.console_view_entry(
+        category = "DEPS|Windows|x86",
+        short_name = "sw",
     ),
     cq_mirrors_console_view = "mirrors",
 )
@@ -3347,9 +3533,6 @@ ci.thin_tester(
             # "webgpu_cts_shared_worker_tests": targets.remove(
             #     reason = "We only need coverage on one GPU per OS, so remove from lower capacity configs.",
             # ),
-            # "webgpu_swiftshader_web_platform_cts_with_validation_tests": targets.remove(
-            #     reason = "Remove from bots where capacity is constrained.",
-            # ),
         },
     ),
     targets_settings = targets.settings(
@@ -3391,7 +3574,7 @@ ci.thin_tester(
         # (NVIDIA)'.
         targets = [
             targets.bundle(
-                targets = "gpu_dawn_telemetry_tests_fxc",
+                targets = "gpu_dawn_webgpu_cts_fxc",
                 mixins = [
                     targets.mixin(
                         args = [
@@ -3403,7 +3586,7 @@ ci.thin_tester(
                 ],
             ),
             "gpu_dawn_integration_gtests_passthrough",
-            "gpu_dawn_isolated_scripts",
+            "gpu_dawn_isolated_scripts_hardware",
         ],
         mixins = [
             "limited_capacity_bot",
@@ -3455,9 +3638,9 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
-            "gpu_dawn_telemetry_tests_fxc",
+            "gpu_dawn_webgpu_cts_fxc",
         ],
         mixins = [
             "win10_intel_uhd_630_stable",
@@ -3468,9 +3651,6 @@ ci.thin_tester(
                     "Disable testing with validation on x86 where they frequently OOM.",
                     "See crbug.com/1444815.",
                 ],
-            ),
-            "webgpu_swiftshader_web_platform_cts_with_validation_tests": targets.remove(
-                reason = "Remove from bots where capacity is constrained.",
             ),
         },
     ),
@@ -3506,14 +3686,20 @@ ci.thin_tester(
     ),
     targets = targets.bundle(
         targets = [
-            "dawn_chromium_isolated_scripts",
+            "dawn_chromium_isolated_scripts_hardware",
             "gpu_common_gtests_passthrough",
-            "gpu_dawn_telemetry_tests_fxc",
+            "gpu_dawn_webgpu_cts_fxc",
         ],
         mixins = [
             "win10_nvidia_gtx_1660_stable",
         ],
         per_test_modifications = {
+            "webgpu_blink_web_tests": targets.remove(
+                reason = "crbug.com/570690123",
+            ),
+            "webgpu_blink_web_tests_with_backend_validation": targets.remove(
+                reason = "crbug.com/570690123",
+            ),
             "webgpu_cts_fxc_with_validation_tests": targets.remove(
                 reason = [
                     "Disable testing with validation on x86 where they frequently OOM.",
@@ -3529,5 +3715,52 @@ ci.thin_tester(
     console_view_entry = consoles.console_view_entry(
         category = "ToT|Windows|x86|Nvidia",
         short_name = "1660",
+    ),
+)
+
+ci.thin_tester(
+    name = "Dawn Win x86 Release (Software)",
+    description_html = "Runs ToT Dawn tests on Windows with software renderers",
+    parent = "Dawn Win10 x86 Builder",
+    builder_spec = builder_config.builder_spec(
+        execution_mode = builder_config.execution_mode.TEST,
+        gclient_config = builder_config.gclient_config(
+            config = "chromium",
+        ),
+        chromium_config = builder_config.chromium_config(
+            config = "chromium",
+            apply_configs = [
+                "mb",
+            ],
+            build_config = builder_config.build_config.RELEASE,
+            target_bits = 32,
+            target_platform = builder_config.target_platform.WIN,
+        ),
+        run_tests_serially = True,
+    ),
+    targets = targets.bundle(
+        targets = [
+            "dawn_chromium_isolated_scripts_software",
+            "gpu_dawn_web_platform_webgpu_cts_force_swiftshader",
+        ],
+        mixins = [
+            "gpu_win_gce_stable",
+        ],
+        per_test_modifications = {
+            "webgpu_swiftshader_blink_web_tests": targets.remove(
+                reason = "crbug.com/570690123",
+            ),
+            "webgpu_swiftshader_blink_web_tests_with_backend_validation": targets.remove(
+                reason = "crbug.com/570690123",
+            ),
+        },
+    ),
+    targets_settings = targets.settings(
+        browser_config = targets.browser_config.RELEASE,
+        os_type = targets.os_type.WINDOWS,
+    ),
+    console_view_entry = consoles.console_view_entry(
+        category = "ToT|Windows|x86",
+        short_name = "sw",
     ),
 )

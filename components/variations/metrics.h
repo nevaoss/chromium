@@ -17,7 +17,8 @@ enum class FirstRunSeedImportResult {
   kFailNoFirstRunSeed = 2,
   kFailStoreFailed = 3,
   kFailInvalidResponseDate = 4,
-  kMaxValue = kFailInvalidResponseDate
+  kSkippedSeedAlreadyStored = 5,
+  kMaxValue = kSkippedSeedAlreadyStored
 };
 
 // The result of attempting to load a variations seed during startup.
@@ -104,7 +105,8 @@ enum class VerifySignatureResult {
   // kInvalidPublicKey = 2, // no longer used
   kInvalidSeedSignature = 3,
   kValidSignature = 4,
-  kMaxValue = kValidSignature,
+  kLegacyKeyDistrusted = 5,
+  kMaxValue = kLegacyKeyDistrusted,
 };
 
 // The result of attempting to prepare runtime mutable changes from a new seed.

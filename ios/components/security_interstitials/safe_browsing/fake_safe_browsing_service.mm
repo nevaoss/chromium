@@ -137,7 +137,8 @@ class FakeSafeBrowsingUrlCheckerImpl
             /*is_async_check=*/false,
             /*tab_id=*/SessionID::InvalidValue(),
             /*referring_app_info=*/std::nullopt,
-            /*v5_get_hash_protocol_manager=*/nullptr) {}
+            /*v5_get_hash_protocol_manager=*/nullptr,
+            /*profile_mode_suffix=*/"Regular") {}
 
   FakeSafeBrowsingUrlCheckerImpl(
       network::mojom::RequestDestination request_destination,
@@ -300,8 +301,7 @@ bool FakeSafeBrowsingService::CanCheckUrl(const GURL& url) const {
 
 scoped_refptr<network::SharedURLLoaderFactory>
 FakeSafeBrowsingService::GetURLLoaderFactory() {
-  return base::MakeRefCounted<network::WeakWrapperSharedURLLoaderFactory>(
-      &url_loader_factory_);
+  return url_loader_factory_.GetSafeWeakWrapper();
 }
 
 scoped_refptr<safe_browsing::SafeBrowsingDatabaseManager>
@@ -324,4 +324,9 @@ void FakeSafeBrowsingService::SetDatabaseManager(
     scoped_refptr<safe_browsing::SafeBrowsingDatabaseManager>
         database_manager) {
   database_manager_ = database_manager;
+}
+
+network::TestURLLoaderFactory*
+FakeSafeBrowsingService::GetTestURLLoaderFactory() {
+  return &url_loader_factory_;
 }

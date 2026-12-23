@@ -173,6 +173,11 @@ class CORE_EXPORT LocalFrameView final
     // rendering pipeline.
     virtual void DidFinishPostLifecycleSteps(const LocalFrameView&) {}
 
+    // Called when the view's display lock state changes. A display-locked view
+    // is throttled, so observers registered with kSuppressWhenThrottled get no
+    // other notifications while locked.
+    virtual void DisplayLockedStateChanged(const LocalFrameView&) {}
+
     // Called when the LocalFrameView is being disposed (e.g. during
     // Document::Shutdown).
     virtual void WillDisposeView() {}
@@ -402,6 +407,10 @@ class CORE_EXPORT LocalFrameView final
   // desired state.
   bool UpdateAllLifecyclePhasesExceptPaint(DocumentUpdateReason reason);
 
+  // Same as above, for a hit test with `request`. If this is a local root and
+  // the hit test can't enter child frames, they are skipped as if throttled.
+  bool UpdateLifecyclePhasesForHitTest(const HitTestRequest& request);
+
   // Printing needs everything up-to-date except paint (which will be done
   // specially). We may also print a detached frame or a descendant of a
   // detached frame and need special handling of the frame.
@@ -510,6 +519,7 @@ class CORE_EXPORT LocalFrameView final
                           bool same_document_navigation,
                           bool should_scroll = true);
   FragmentAnchor* GetFragmentAnchor() { return fragment_anchor_.Get(); }
+  void SetFragmentAnchor(FragmentAnchor*);
   void InvokeFragmentAnchor();
   void ClearFragmentAnchor();
 
@@ -1293,6 +1303,8 @@ class CORE_EXPORT LocalFrameView final
   bool allow_throttling_ = false;
   // Used by ForceThrottlingScope
   bool force_throttling_ = false;
+  // Used by UpdateLifecyclePhasesForHitTest()
+  bool throttle_child_frames_ = false;
 
   // This is set on the local root frame view only.
   DocumentLifecycle::LifecycleState target_state_;

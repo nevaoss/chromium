@@ -34,24 +34,8 @@ public final class SigninFeatureMap extends FeatureMap {
                     SigninFeatures.MIGRATE_ACCOUNT_MANAGER_DELEGATE,
                     /* defaultValue= */ false,
                     /* defaultValueInTests= */ true);
-    public static final CachedFlag sProfileDiscOnAllPages =
-            new CachedFlag(
-                    sInstance,
-                    SigninFeatures.PROFILE_DISC_ON_ALL_PAGES,
-                    /* defaultValue= */ true,
-                    /* defaultValueInTests= */ true);
-    public static final CachedFlag sSigninLevelUpButton =
-            new CachedFlag(
-                    sInstance,
-                    SigninFeatures.SIGNIN_LEVEL_UP_BUTTON,
-                    /* defaultValue= */ true,
-                    /* defaultValueInTests= */ true);
     public static final List<CachedFlag> sCachedFlags =
-            List.of(
-                    sFullscreenSigninMediatorStateMachine,
-                    sMigrateAccountManagerDelegate,
-                    sProfileDiscOnAllPages,
-                    sSigninLevelUpButton);
+            List.of(sFullscreenSigninMediatorStateMachine, sMigrateAccountManagerDelegate);
 
     /**
      * Returns whether the activityless sign-in is enabled for all entry points.
@@ -76,8 +60,14 @@ public final class SigninFeatureMap extends FeatureMap {
     }
 
     /**
-     * @return the singleton SigninFeatureMap.
+     * Returns whether the avatar of the Account page gets an edit badge and opens the Google
+     * Account profile picture picker when tapped.
      */
+    public boolean isGaiaAndAvatarCustomizationEnabled() {
+        return isEnabledInNative(SigninFeatures.GAIA_AND_AVATAR_CUSTOMIZATION);
+    }
+
+    /** Returns the singleton SigninFeatureMap. */
     public static SigninFeatureMap getInstance() {
         return sInstance;
     }

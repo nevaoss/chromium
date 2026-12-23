@@ -3,10 +3,20 @@
 # found in the LICENSE file.
 
 if (!is_android) {
+  source_set("dogfood_feedback") {
+    sources = [ "omnibox_dogfood_feedback.cc" ]
+    public = [ "omnibox_dogfood_feedback.h" ]
+    public_deps = [ "//chrome/browser/feedback:feedback_enum" ]
+    deps = [
+      "//base",
+      "//chrome/browser/feedback",
+      "//chrome/browser/profiles:profile",
+    ]
+  }
+
   source_set("omnibox_popup") {
     sources = [
       "full_webui_omnibox_layout_helper.cc",
-      "omnibox_dogfood_feedback.cc",
       "omnibox_popup_aim_handler.cc",
       "omnibox_popup_handler.cc",
       "omnibox_popup_ui.cc",
@@ -14,13 +24,13 @@ if (!is_android) {
     ]
     public = [
       "full_webui_omnibox_layout_helper.h",
-      "omnibox_dogfood_feedback.h",
       "omnibox_popup_aim_handler.h",
       "omnibox_popup_handler.h",
       "omnibox_popup_ui.h",
       "omnibox_popup_web_contents_helper.h",
     ]
     deps = [
+      ":dogfood_feedback",
       "//base",
       "//chrome/browser/autocomplete:aim_eligibility_service",
       "//chrome/browser/contextual_search",
@@ -40,6 +50,7 @@ if (!is_android) {
       "//chrome/browser/ui/user_education",
       "//chrome/browser/ui/views/omnibox",
       "//chrome/browser/ui/webui:favicon_source",
+      "//chrome/browser/ui/webui:theme_colors_source_manager",
       "//chrome/browser/ui/webui:webui_util",
       "//chrome/browser/ui/webui/cr_components/searchbox:plural_string_provider",
       "//chrome/browser/ui/webui/metrics_reporter",
@@ -58,12 +69,15 @@ if (!is_android) {
       "//components/omnibox/browser:suggest_template_info_mojo_utils",
       "//components/omnibox/common:features",
       "//components/search_engines",
+      "//components/strings",
       "//components/user_education/common",
       "//components/user_education/webui",
       "//content/public/browser",
       "//ui/base",
+      "//ui/base/ime:text_input_types",
       "//ui/gfx/geometry",
       "//ui/native_theme",
+      "//ui/views",
       "//ui/webui/resources/cr_components/composebox:mojo_bindings",
       "//ui/webui/resources/cr_components/help_bubble:mojo_bindings",
       "//ui/webui/tracked_element",
@@ -83,6 +97,7 @@ if (!is_android) {
       "omnibox_popup_ui_unittest.cc",
     ]
     deps = [
+      ":dogfood_feedback",
       ":omnibox_popup",
       "//base/test:test_support",
       "//chrome/browser/contextual_search",
@@ -94,8 +109,10 @@ if (!is_android) {
       "//chrome/browser/ui/webui/webui_toolbar:layout_css_helper",
       "//chrome/test:test_support",
       "//chrome/test/base:chrome_render_view_host_test_harness",
+      "//components/contextual_search:public",
       "//components/omnibox/browser:mojo_bindings",
       "//components/omnibox/browser:test_support",
+      "//components/omnibox/common:features",
       "//components/security_state/core",
       "//content/test:test_support",
       "//net",

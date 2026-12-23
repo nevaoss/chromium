@@ -13,7 +13,6 @@ if (is_chrome_branded) {
     input_files = [
       "copy.svg",
       "copy_image.svg",
-      "download.svg",
       "encrypted.svg",
       "lens.svg",
       "search.svg",
@@ -67,6 +66,7 @@ build_webui("build_overlay") {
     "color_utils.ts",
     "cubic_bezier.ts",
     "find_words_in_region.ts",
+    "help_bubble_mixin.ts",
     "hit.ts",
     "language_browser_proxy.ts",
     "metrics_utils.ts",

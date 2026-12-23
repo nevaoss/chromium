@@ -20,11 +20,12 @@ class TestCueTarget : public CueTarget {
   std::set<CueIntrusiveness> supported_intrusiveness = {
       CueIntrusiveness::kLoud, CueIntrusiveness::kQuiet};
   std::optional<optimization_guide::proto::ContextualCue> generate_result;
-  bool page_eligible = true;
   CueActionData click_data = std::monostate();
   CueActionData edit_prompt_data = std::monostate();
   bool chip_shown = false;
   bool chip_clicked = false;
+  bool dismissed = false;
+  bool suggestions_settings_opened = false;
   std::optional<page_actions::PageActionPriorityCategory>
       anchored_message_shown_priority;
 
@@ -43,15 +44,14 @@ class TestCueTarget : public CueTarget {
   void CheckEligibility(base::WeakPtr<content::WebContents> web_contents,
                         CueIntrusiveness intrusiveness,
                         EligibilityCallback callback) override;
-  bool IsPageEligible(
-      const page_content_annotations::PageContentAnnotationsResult& result,
-      content::WebContents* active_web_contents) const override;
   void OnChipShown() override;
   void OnChipClicked() override;
   void OnAnchoredMessageShown(
       page_actions::PageActionPriorityCategory priority) override;
   void OnAnchoredMessageClicked(CueActionData data) override;
   void OnEditPrompt(CueActionData data) override;
+  void OnDismissed() override;
+  void OnSuggestionsSettingsOpened() override;
   ui::ImageModel GetAnchoredMessageIcon() const override;
   ui::ImageModel GetOmniboxChipIcon() const override;
   CueActionData CueActionDataFromResponse(

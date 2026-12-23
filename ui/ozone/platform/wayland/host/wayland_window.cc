@@ -13,6 +13,7 @@
 #include <utility>
 
 #include "base/auto_reset.h"
+#include "base/containers/adapters.h"
 #include "base/functional/bind.h"
 #include "base/logging.h"
 #include "base/memory/scoped_refptr.h"
@@ -59,6 +60,8 @@
 #include "ui/ozone/platform/wayland/host/wayland_seat.h"
 #include "ui/ozone/platform/wayland/host/wayland_subsurface.h"
 #include "ui/ozone/platform/wayland/host/wayland_surface.h"
+#include "ui/ozone/platform/wayland/host/wayland_tablet_seat.h"
+#include "ui/ozone/platform/wayland/host/wayland_toplevel_window.h"
 #include "ui/ozone/platform/wayland/mojom/wayland_overlay_config.mojom.h"
 #include "ui/platform_window/common/platform_window_defaults.h"
 #include "ui/platform_window/wm/wm_drag_handler.h"
@@ -110,6 +113,25 @@ WaylandWindow::WaylandWindow(PlatformWindowDelegate* delegate,
   SetWmDragHandler(this, this);
 }
 
+WaylandWindow::PendingSubsurfaceDestroy::PendingSubsurfaceDestroy(
+    int64_t after_seq,
+    gfx::AcceleratedWidget child_widget,
+    std::unique_ptr<WaylandSurface> surface,
+    wl::Object<wl_subsurface> subsurface)
+    : after_seq(after_seq),
+      child_widget(child_widget),
+      surface(std::move(surface)),
+      subsurface(std::move(subsurface)) {}
+
+WaylandWindow::PendingSubsurfaceDestroy::PendingSubsurfaceDestroy(
+    PendingSubsurfaceDestroy&&) noexcept = default;
+
+WaylandWindow::PendingSubsurfaceDestroy&
+WaylandWindow::PendingSubsurfaceDestroy::operator=(
+    PendingSubsurfaceDestroy&&) noexcept = default;
+
+WaylandWindow::PendingSubsurfaceDestroy::~PendingSubsurfaceDestroy() = default;
+
 WaylandWindow::~WaylandWindow() {
   CHECK(ui_task_runner_->BelongsToCurrentThread());
   shutting_down_ = true;
@@ -118,7 +140,7 @@ WaylandWindow::~WaylandWindow() {
 
   ReleaseCapture();
 
-  if (wayland_overlay_delegation_enabled_) {
+  if (wayland_overlay_delegation_enabled_ && primary_subsurface_) {
     connection_->window_manager()->RemoveSubsurface(GetWidget(),
                                                     primary_subsurface_.get());
     connection_->window_manager()->RecycleSubsurface(
@@ -128,7 +150,7 @@ WaylandWindow::~WaylandWindow() {
     connection_->window_manager()->RemoveSubsurface(GetWidget(),
                                                     widget_subsurface.get());
   }
-  if (root_surface_) {
+  if (connection_->window_manager()->IsWindowValid(this)) {
     connection_->window_manager()->RemoveWindow(GetWidget());
   }
 
@@ -137,6 +159,12 @@ WaylandWindow::~WaylandWindow() {
   if (parent_window_ && parent_window_->child_popup() == this) {
     parent_window_->set_child_popup(nullptr);
   }
+
+  WaylandToplevelWindow* root =
+      GetRootParentWindow()->AsWaylandToplevelWindow();
+  base::WeakPtr<WaylandWindow> weak_root =
+      root && root != this ? root->AsWeakPtr() : nullptr;
+  const bool was_bubble_ancestor = weak_root && root->IsInBubbleAncestry(this);
 
   // `child_popup_` only tracks the most recently shown popup. Other windows
   // (e.g. hidden popups or popups that were replaced as `child_popup_`) may
@@ -161,12 +189,20 @@ WaylandWindow::~WaylandWindow() {
   for (auto bubble : child_bubbles_) {
     bubble->set_parent_window(nullptr);
   }
+  pending_subsurface_destroys_.clear();
 
   if (focus_client_) {
     focus_client_->OnKeyboardFocusChanged(false);
     if (connection_->SupportsTextInputFocus()) {
       focus_client_->OnTextInputFocusChanged(false);
     }
+  }
+
+  // `this` is no longer in the window manager, so `root`'s destructor can't
+  // reset `parent_window_` if `SetActiveBubble()` destroys `root`.
+  parent_window_ = nullptr;
+  if (was_bubble_ancestor && weak_root) {
+    root->SetActiveBubble(nullptr);
   }
 }
 
@@ -232,60 +268,55 @@ void WaylandWindow::AddBubble(WaylandBubble* window) {
 }
 
 void WaylandWindow::RemoveBubble(WaylandBubble* window) {
-  if (active_bubble_ == window) {
-    active_bubble_ = nullptr;
-    if (IsActive()) {
-      auto weak_this = AsWeakPtr();
-      delegate()->OnActivationChanged(true);
-      if (!weak_this) {
-        return;
-      }
-    }
-  }
-  auto it = std::find(child_bubbles_.begin(), child_bubbles_.end(), window);
-  if (it != child_bubbles_.end()) {
-    child_bubbles_.erase(it);
-  }
+  std::erase(child_bubbles_, window);
 }
 
-void WaylandWindow::ActivateBubble(WaylandBubble* window) {
-  CHECK(!window || std::ranges::contains(child_bubbles_, window));
-  CHECK(!window || (window->AsWaylandBubble() &&
-                    window->AsWaylandBubble()->activatable()));
-  if (active_bubble_ == window) {
-    return;
+wl::Object<wl_subsurface> WaylandWindow::RemoveChildSubsurface(
+    gfx::AcceleratedWidget child,
+    std::unique_ptr<WaylandSurface> surface,
+    wl::Object<wl_subsurface> subsurface) {
+  if (!surface && !subsurface) {
+    std::erase_if(pending_subsurface_destroys_, [child](const auto& e) {
+      return !e.surface && e.child_widget == child;
+    });
+    return {};
   }
 
-  base::WeakPtr<WaylandWindow> weak_window =
-      window ? window->AsWeakPtr() : nullptr;
-
-  if (active_bubble_) {
-    auto weak_this = AsWeakPtr();
-    active_bubble_->delegate()->OnActivationChanged(false);
-    if (!weak_this) {
-      return;
+  if (surface && !subsurface) {
+    for (auto& e : pending_subsurface_destroys_) {
+      if (!e.surface && e.child_widget == child) {
+        e.surface = std::move(surface);
+        return {};
+      }
     }
+    return {};
   }
 
-  if (window && !weak_window) {
-    return;
-  }
-
-  active_bubble_ = window;
-
-  if (active_bubble_) {
-    auto weak_this = AsWeakPtr();
-    delegate()->OnActivationChanged(false);
-    if (!weak_this) {
-      return;
+  const std::optional<int64_t> after_seq = GetInFlightAppliedVizSeq();
+  if (!after_seq.has_value()) {
+    if (surface) {
+      subsurface.reset();
+      return {};
     }
-    if (active_bubble_) {
-      active_bubble_->delegate()->OnActivationChanged(true);
-    }
-  } else {
-    auto weak_this = AsWeakPtr();
-    delegate()->OnActivationChanged(IsActive());
+    return subsurface;
   }
+
+  // Per the wl_subsurface protocol specification, destroying a subsurface takes
+  // effect immediately. When this window has an unlatched state transition in
+  // flight (e.g. a compositor-initiated fullscreen exit during which Mutter
+  // freezes the window's surface actors until the resized parent buffer is
+  // committed), synchronize removal with the parent commit by switching to sync
+  // mode, attaching a null buffer, and deferring wl_subsurface destruction
+  // until OnFrameCommitted() commits that frame.
+  wl_subsurface_set_sync(subsurface.get());
+  if (surface) {
+    wl_surface_attach(surface->surface(), nullptr, 0, 0);
+    surface->Commit(false);
+    connection_->Flush();
+  }
+  pending_subsurface_destroys_.emplace_back(
+      *after_seq, child, std::move(surface), std::move(subsurface));
+  return {};
 }
 
 void WaylandWindow::SetWindowScale(float new_scale) {
@@ -401,6 +432,10 @@ void WaylandWindow::OnTextInputFocusChanged(bool focused) {
   if (focus_client_) {
     focus_client_->OnTextInputFocusChanged(focused);
   }
+  // Bubbles share the text input focus of their xdg parent window.
+  for (auto bubble : child_bubbles_) {
+    bubble->OnTextInputFocusChanged(focused);
+  }
 }
 
 bool WaylandWindow::HasPointerFocus() const {
@@ -411,6 +446,13 @@ bool WaylandWindow::HasPointerFocus() const {
 bool WaylandWindow::HasKeyboardFocus() const {
   return this ==
          connection_->window_manager()->GetCurrentKeyboardFocusedWindow();
+}
+
+scoped_refptr<BitmapCursor> WaylandWindow::GetLoadedCursor() const {
+  if (!async_cursor_ || !async_cursor_->loaded()) {
+    return nullptr;
+  }
+  return async_cursor_->bitmap_cursor();
 }
 
 void WaylandWindow::RemoveEnteredOutput(uint32_t output_id) {
@@ -511,12 +553,35 @@ void WaylandWindow::Hide() {
     wl_surface_attach(root_surface_->surface(), nullptr, 0, 0);
     root_surface_->Commit(false);
   }
+
+  pending_subsurface_destroys_.clear();
 }
 
 void WaylandWindow::ClearInFlightRequestsSerial() {
   for (auto& request : in_flight_requests_) {
     request.serial = -1;
   }
+}
+
+void WaylandWindow::OnFrameCommitted(int64_t seq) {
+  if (std::erase_if(pending_subsurface_destroys_, [seq](const auto& e) {
+        return seq == -1 || e.after_seq <= seq;
+      })) {
+    connection_->Flush();
+  }
+}
+
+std::optional<int64_t> WaylandWindow::GetInFlightAppliedVizSeq() {
+  if (!IsSurfaceConfigured() ||
+      applied_state_.window_state == PlatformWindowState::kMinimized) {
+    return std::nullopt;
+  }
+  for (const auto& req : base::Reversed(in_flight_requests_)) {
+    if (req.applied) {
+      return req.viz_seq;
+    }
+  }
+  return std::nullopt;
 }
 
 void WaylandWindow::OnChannelDestroyed() {
@@ -693,13 +758,9 @@ PlatformWindowState WaylandWindow::GetPlatformWindowState() const {
   return applied_state().window_state;
 }
 
-void WaylandWindow::Activate() {
-  ActivateBubble(nullptr);
-}
+void WaylandWindow::Activate() {}
 
-void WaylandWindow::Deactivate() {
-  ActivateBubble(nullptr);
-}
+void WaylandWindow::Deactivate() {}
 
 void WaylandWindow::SetUseNativeFrame(bool use_native_frame) {
   // Do nothing here since only shell surfaces can handle server-side
@@ -899,20 +960,14 @@ uint32_t WaylandWindow::DispatchEvent(const PlatformEvent& native_event) {
   }
 
   if (event->IsKeyEvent()) {
-    if (active_bubble()) {
+    auto* root = GetRootParentWindow();
+    if (auto* toplevel = root->AsWaylandToplevelWindow();
+        toplevel && toplevel->active_bubble()) {
       // Typically wl_keyboard.enter and leave are not called for
-      // wl_subsurfaces. So automatically dispatch to active_bubble() as they
-      // need it to traverse menu options, or type in text boxes.
-      auto* bubble = active_bubble();
-      while (bubble->active_bubble()) {
-        bubble = bubble->active_bubble();
-      }
-      return bubble->DispatchEventToDelegate(event);
-    } else {
-      // When no active_bubble present, dispatch all keyboard events to the root
-      // window.
-      return GetRootParentWindow()->DispatchEventToDelegate(event);
+      // wl_subsurfaces, so route key events to the active subsurface bubble.
+      return toplevel->active_bubble()->DispatchEventToDelegate(event);
     }
+    return root->DispatchEventToDelegate(event);
   }
 
   return DispatchEventToDelegate(event);
@@ -1296,6 +1351,10 @@ WaylandWindow* WaylandWindow::GetRootParentWindow() {
   return parent_window_ ? parent_window_->GetRootParentWindow() : this;
 }
 
+const WaylandWindow* WaylandWindow::GetRootParentWindow() const {
+  return parent_window_ ? parent_window_->GetRootParentWindow() : this;
+}
+
 void WaylandWindow::OnEnteredOutput() {
   // Wayland does weird things for menus so instead of tracking outputs that
   // we entered or left, we take that from the parent window and ignore this
@@ -1345,6 +1404,12 @@ void WaylandWindow::HideChildPopups() {
   }
 }
 
+bool WaylandWindow::HasVisibleSecuritySurfaceBubble() const {
+  return std::ranges::any_of(child_bubbles_, [](const WaylandBubble* bubble) {
+    return bubble->is_security_surface() && bubble->IsVisible();
+  });
+}
+
 bool WaylandWindow::IsOpaqueWindow() const {
   return opacity_ == ui::PlatformWindowOpacity::kOpaqueWindow;
 }
@@ -1358,6 +1423,8 @@ bool WaylandWindow::IsSuspended() const {
   return false;
 }
 
+void WaylandWindow::OnFrameCallbackOcclusionChanged() {}
+
 WaylandBubble* WaylandWindow::AsWaylandBubble() {
   return nullptr;
 }
@@ -1367,6 +1434,10 @@ WaylandPopup* WaylandWindow::AsWaylandPopup() {
 }
 
 WaylandToplevelWindow* WaylandWindow::AsWaylandToplevelWindow() {
+  return nullptr;
+}
+
+const WaylandToplevelWindow* WaylandWindow::AsWaylandToplevelWindow() const {
   return nullptr;
 }
 
@@ -1386,6 +1457,10 @@ uint32_t WaylandWindow::DispatchEventToDelegate(
 std::unique_ptr<WaylandSurface> WaylandWindow::TakeWaylandSurface() {
   CHECK(shutting_down_, base::NotFatalUntil::M163);
   CHECK(root_surface_, base::NotFatalUntil::M163);
+  // Clear pending and submitted frames referencing `root_surface_` before
+  // transferring ownership, as the caller may destroy the returned surface
+  // before `~WaylandWindow()` destroys `frame_manager_`.
+  frame_manager_->ClearStates();
   root_surface_->UnsetRootWindow();
   return std::move(root_surface_);
 }
@@ -1583,7 +1658,10 @@ void WaylandWindow::UpdateCursorShape(scoped_refptr<BitmapCursor> cursor) {
 
 void WaylandWindow::OnCursorLoaded(scoped_refptr<WaylandAsyncCursor> cursor,
                                    scoped_refptr<BitmapCursor> bitmap_cursor) {
-  if (HasPointerFocus() && async_cursor_ == cursor && bitmap_cursor) {
+  if (async_cursor_ != cursor || !bitmap_cursor) {
+    return;
+  }
+  if (HasPointerFocus()) {
     UpdateCursorShape(bitmap_cursor);
 
     ///@name IS_NEVA_APPRUNTIME
@@ -1592,6 +1670,11 @@ void WaylandWindow::OnCursorLoaded(scoped_refptr<WaylandAsyncCursor> cursor,
       custom_cursor_mode_ = CustomCursorMode::APPLIED;
     }
     ///@}
+  }
+  // Tablet tools have cursors of their own, separate from wl_pointer's, and
+  // may be in proximity of this window while wl_pointer is elsewhere.
+  if (auto* seat = connection_->seat(); seat && seat->tablet_seat()) {
+    seat->tablet_seat()->UpdateCursor(this, bitmap_cursor.get());
   }
 }
 
@@ -1814,7 +1897,11 @@ void WaylandWindow::ProcessSequencePoint(int64_t viz_seq) {
   }
 
   // Latch the latest state which was actually applied.
+  auto weak_this = AsWeakPtr();
   LatchStateRequest(*iter);
+  if (!weak_this) {
+    return;
+  }
 
   in_flight_requests_.erase(in_flight_requests_.begin(), ++iter);
 
@@ -1948,6 +2035,18 @@ void WaylandWindow::MaybeApplyLatestStateRequest(bool force) {
     return;
   }
   latest.viz_seq = viz_seq;
+  if (viz_seq == -1) {
+    if (std::erase_if(pending_subsurface_destroys_,
+                      [](const auto& e) { return e.after_seq == -1; })) {
+      connection_->Flush();
+    }
+  } else {
+    for (auto& e : pending_subsurface_destroys_) {
+      if (e.after_seq == -1) {
+        e.after_seq = viz_seq;
+      }
+    }
+  }
   OnStateRequestApplied(old, latest.state, viz_seq, latest.from_client);
 
   if (UseTestConfigForPlatformWindows()) {
@@ -1992,6 +2091,9 @@ void WaylandWindow::MaybeApplyLatestStateRequest(bool force) {
   // Otherwise, such tests as interactive_ui_tests fail.
   if (UseTestConfigForPlatformWindows() && latch_immediately_for_testing_) {
     ProcessSequencePoint(INT64_MAX);
+    if (weak_this) {
+      pending_subsurface_destroys_.clear();
+    }
   }
 }
 
@@ -2021,6 +2123,20 @@ int64_t WaylandWindow::GetVizSequenceIdForLatchedState() const {
 
 void WaylandWindow::SetLatchImmediately(bool latch_immediately) {
   latch_immediately_for_testing_ = latch_immediately;
+}
+
+void WaylandWindow::ActivateWithinToplevel() {
+  auto* root = GetRootParentWindow()->AsWaylandToplevelWindow();
+  if (!root || (!root->IsActive() && !root->active_bubble())) {
+    return;
+  }
+  if (auto* bubble = AsWaylandBubble()) {
+    if (bubble->IsVisible() && bubble->activatable()) {
+      root->SetActiveBubble(bubble);
+    }
+  } else if (this == root || root->IsInBubbleAncestry(this)) {
+    root->SetActiveBubble(nullptr);
+  }
 }
 
 void WaylandWindow::ForceApplyWindowStateDoNotUse(

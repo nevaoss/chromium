@@ -80,13 +80,14 @@ void RemoteActorCredentialSharingController::Start(
     std::string_view task_id,
     ResultCallback callback) {
   CHECK(callback_.is_null());
+  CHECK(!result_logged_);
   gaia_id_ = gaia_id;
   task_id_ = task_id;
   callback_ = std::move(callback);
 
   std::optional<url::Origin> origin =
       GetOriginFromDomainOrOrigin(domain_or_origin);
-  if (!client_ || !origin) {
+  if (!client_ || !origin || task_id.empty()) {
     LogResult(RemoteActorCredentialSharingResult::kOtherError);
     RespondWithError(RemoteActorCredentialSharingResult::kOtherError);
     return;
@@ -118,6 +119,19 @@ bool RemoteActorCredentialSharingController::IsActive() const {
   return !callback_.is_null();
 }
 
+void RemoteActorCredentialSharingController::Cancel() {
+  if (!IsActive()) {
+    return;
+  }
+  weak_ptr_factory_.InvalidateWeakPtrs();
+  if (device_authenticator_) {
+    device_authenticator_->Cancel();
+    device_authenticator_.reset();
+  }
+  callback_.Reset();
+  LogResult(RemoteActorCredentialSharingResult::kUserCancelledDialog);
+}
+
 void RemoteActorCredentialSharingController::
     OnGetPasswordStoreResultsOrErrorFrom(
         PasswordStoreInterface* store,
@@ -137,6 +151,11 @@ void RemoteActorCredentialSharingController::
         sync_util::IsSyncFeatureActiveIncludingPasswords(sync_service_);
 
     for (StoredCredential& login : logins) {
+      if (login.blocked_by_user ||
+          login.scheme != PasswordForm::Scheme::kHtml ||
+          login.federation_origin.IsValid() || login.password_value.empty()) {
+        continue;
+      }
       password_manager_util::GetLoginMatchType match_type =
           password_manager_util::GetMatchType(login);
       if (match_type != password_manager_util::GetLoginMatchType::kExact &&
@@ -144,10 +163,9 @@ void RemoteActorCredentialSharingController::
           match_type != password_manager_util::GetLoginMatchType::kPSL) {
         continue;
       }
-      PasswordForm form = ToPasswordForm(std::move(login));
-      if (form.IsUsingAccountStore() ||
-          (form.IsUsingProfileStore() && is_sync_active)) {
-        credentials_.push_back(std::move(form));
+      if (login.IsUsingAccountStore() ||
+          (login.IsUsingProfileStore() && is_sync_active)) {
+        credentials_.push_back(std::move(login));
       }
     }
   }
@@ -227,17 +245,22 @@ void RemoteActorCredentialSharingController::OnAllLoginsRetrieved() {
     return;
   }
 
-  if (credentials_.empty()) {
-    LogResult(
-        RemoteActorCredentialSharingResult::kNoPasswordsFound);
+  std::vector<StoredCredential> best_matches =
+      password_manager_util::FindBestMatches(credentials_);
+  credentials_.clear();
+
+  if (best_matches.empty()) {
+    LogResult(RemoteActorCredentialSharingResult::kNoPasswordsFound);
     std::move(callback_).Run(
         RemoteActorCredentialSharingResult::kNoPasswordsFound);
     return;
   }
 
   std::vector<std::unique_ptr<PasswordForm>> credentials_ptr;
-  for (PasswordForm& form : credentials_) {
-    credentials_ptr.push_back(std::make_unique<PasswordForm>(std::move(form)));
+  credentials_ptr.reserve(best_matches.size());
+  for (StoredCredential& match : best_matches) {
+    credentials_ptr.push_back(
+        std::make_unique<PasswordForm>(ToPasswordForm(std::move(match))));
   }
 
   delegate_->ShowCredentialSelection(
@@ -382,7 +405,11 @@ void RemoteActorCredentialSharingController::RunResultCallback(
 }
 
 void RemoteActorCredentialSharingController::LogResult(
-    RemoteActorCredentialSharingResult result) const {
+    RemoteActorCredentialSharingResult result) {
+  if (result_logged_) {
+    return;
+  }
+  result_logged_ = true;
   LogRemoteActorCredentialSharingResult(result, actor_type_);
 }
 

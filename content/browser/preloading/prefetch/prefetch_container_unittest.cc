@@ -5,6 +5,7 @@
 #include "content/browser/preloading/prefetch/prefetch_container.h"
 
 #include <algorithm>
+#include <string>
 
 #include "base/byte_size.h"
 #include "base/strings/strcat.h"
@@ -32,6 +33,7 @@
 #include "content/public/browser/preload_pipeline_info.h"
 #include "content/public/browser/storage_partition.h"
 #include "content/public/browser/web_contents.h"
+#include "content/public/common/content_client.h"
 #include "content/public/common/content_features.h"
 #include "content/public/test/navigation_simulator.h"
 #include "content/public/test/test_browser_context.h"
@@ -45,7 +47,11 @@
 #include "services/network/public/mojom/network_context.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/common/features.h"
+#include "third_party/blink/public/common/global_privacy_control/global_privacy_control_util.h"
+#include "third_party/blink/public/common/loader/loader_constants.h"
 #include "third_party/blink/public/common/navigation/preloading_headers.h"
+#include "third_party/blink/public/common/renderer_preferences/renderer_preferences.h"
 
 namespace content {
 
@@ -153,7 +159,7 @@ class PrefetchContainerTestBase : public PrefetchingMetricsTestBase,
     auto pre_prefetch_container = future.Take();
 
     std::unique_ptr<const PrefetchRequest> prefetch_request =
-        pre_prefetch_container->TakePrefetchRequestOnUI();
+        pre_prefetch_container->TakePrefetchRequestOnUIThread();
 
     return PrefetchContainer::CreateForTesting(
         std::move(prefetch_request), std::move(pre_prefetch_container));
@@ -526,7 +532,6 @@ TEST_P(PrefetchContainerTest, CookieCopy) {
   // prefetch. If its still in progress, it registers a callback to be called
   // once the copy is complete.
   EXPECT_TRUE(serving_handle.IsIsolatedCookieCopyInProgressForTesting());
-  serving_handle.OnInterceptorCheckCookieCopyForTesting();
   task_environment()->FastForwardBy(base::Milliseconds(40));
   bool callback_called = false;
   serving_handle.SetOnCookieCopyCompleteCallbackForTesting(
@@ -544,9 +549,6 @@ TEST_P(PrefetchContainerTest, CookieCopy) {
   histogram_tester().ExpectUniqueTimeSample(
       "PrefetchProxy.AfterClick.Mainframe.CookieWriteTime",
       base::Milliseconds(60), 1);
-  histogram_tester().ExpectUniqueTimeSample(
-      "PrefetchProxy.AfterClick.Mainframe.CookieCopyStartToInterceptorCheck",
-      base::Milliseconds(30), 1);
   histogram_tester().ExpectUniqueTimeSample(
       "PrefetchProxy.AfterClick.Mainframe.CookieCopyTime",
       base::Milliseconds(70), 1);
@@ -598,7 +600,6 @@ TEST_P(PrefetchContainerTest, CookieCopyWithRedirects) {
   // prefetch. If its still in progress, it registers a callback to be called
   // once the copy is complete.
   EXPECT_TRUE(serving_handle.IsIsolatedCookieCopyInProgressForTesting());
-  serving_handle.OnInterceptorCheckCookieCopyForTesting();
   task_environment()->FastForwardBy(base::Milliseconds(40));
   bool callback_called = false;
   serving_handle.SetOnCookieCopyCompleteCallbackForTesting(
@@ -623,7 +624,6 @@ TEST_P(PrefetchContainerTest, CookieCopyWithRedirects) {
   task_environment()->FastForwardBy(base::Milliseconds(20));
   EXPECT_TRUE(serving_handle.IsIsolatedCookieCopyInProgressForTesting());
 
-  serving_handle.OnInterceptorCheckCookieCopyForTesting();
   task_environment()->FastForwardBy(base::Milliseconds(40));
 
   callback_called = false;
@@ -648,7 +648,6 @@ TEST_P(PrefetchContainerTest, CookieCopyWithRedirects) {
   task_environment()->FastForwardBy(base::Milliseconds(20));
   EXPECT_TRUE(serving_handle.IsIsolatedCookieCopyInProgressForTesting());
 
-  serving_handle.OnInterceptorCheckCookieCopyForTesting();
   task_environment()->FastForwardBy(base::Milliseconds(40));
 
   callback_called = false;
@@ -666,9 +665,6 @@ TEST_P(PrefetchContainerTest, CookieCopyWithRedirects) {
   histogram_tester().ExpectUniqueTimeSample(
       "PrefetchProxy.AfterClick.Mainframe.CookieWriteTime",
       base::Milliseconds(60), 3);
-  histogram_tester().ExpectUniqueTimeSample(
-      "PrefetchProxy.AfterClick.Mainframe.CookieCopyStartToInterceptorCheck",
-      base::Milliseconds(30), 3);
   histogram_tester().ExpectUniqueTimeSample(
       "PrefetchProxy.AfterClick.Mainframe.CookieCopyTime",
       base::Milliseconds(70), 3);
@@ -980,27 +976,27 @@ TEST_P(PrefetchContainerTest, BlockUntilHeadHistograms) {
       "Prerender.SpeculationRule_Immediate2",
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Served."
       "SpeculationRule_Immediate2",
       base::Milliseconds(0), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NotServed."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NotServed."
       "SpeculationRule_Immediate2",
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "Served.SpeculationRule_Immediate2",
       base::Milliseconds(0), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "NotServed.SpeculationRule_Immediate2",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender.Served."
       "SpeculationRule_Immediate2",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender."
       "NotServed.SpeculationRule_Immediate2",
       0);
 
@@ -1022,27 +1018,27 @@ TEST_P(PrefetchContainerTest, BlockUntilHeadHistograms) {
       "Prerender.SpeculationRule_Eager2",
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Served."
       "SpeculationRule_Eager2",
       base::Milliseconds(10), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NotServed."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NotServed."
       "SpeculationRule_Eager2",
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "Served.SpeculationRule_Eager2",
       base::Milliseconds(10), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "NotServed.SpeculationRule_Eager2",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender.Served."
       "SpeculationRule_Eager2",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender."
       "NotServed.SpeculationRule_Eager2",
       0);
 
@@ -1051,27 +1047,27 @@ TEST_P(PrefetchContainerTest, BlockUntilHeadHistograms) {
       "Prerender.SpeculationRule_Moderate",
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Served."
       "SpeculationRule_Moderate",
       base::Milliseconds(10), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NotServed."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NotServed."
       "SpeculationRule_Moderate",
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "Served.SpeculationRule_Moderate",
       base::Milliseconds(10), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "NotServed.SpeculationRule_Moderate",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender.Served."
       "SpeculationRule_Moderate",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender."
       "NotServed.SpeculationRule_Moderate",
       0);
 
@@ -1088,27 +1084,27 @@ TEST_P(PrefetchContainerTest, BlockUntilHeadHistograms) {
       "Prerender.SpeculationRule_Conservative",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Served."
       "SpeculationRule_Conservative",
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NotServed."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NotServed."
       "SpeculationRule_Conservative",
       base::Milliseconds(0), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "Served.SpeculationRule_Conservative",
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "NotServed.SpeculationRule_Conservative",
       base::Milliseconds(0), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender.Served."
       "SpeculationRule_Conservative",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender."
       "NotServed.SpeculationRule_Conservative",
       0);
 
@@ -1123,32 +1119,32 @@ TEST_P(PrefetchContainerTest, BlockUntilHeadHistograms) {
                     test::kPreloadingEmbedderHistogramSuffixForTesting}),
       0);
   histogram_tester().ExpectTotalCount(
-      base::StrCat({"Prefetch.BlockUntilHeadDuration.PerMatchingCandidate."
+      base::StrCat({"Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate."
                     "Served.Embedder_",
                     test::kPreloadingEmbedderHistogramSuffixForTesting}),
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      base::StrCat({"Prefetch.BlockUntilHeadDuration.PerMatchingCandidate."
+      base::StrCat({"Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate."
                     "NotServed.Embedder_",
                     test::kPreloadingEmbedderHistogramSuffixForTesting}),
       base::Milliseconds(20), 1);
   histogram_tester().ExpectTotalCount(
-      base::StrCat({"Prefetch.BlockUntilHeadDuration.PerMatchingCandidate."
+      base::StrCat({"Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate."
                     "NonPrerender.Served.Embedder_",
                     test::kPreloadingEmbedderHistogramSuffixForTesting}),
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      base::StrCat({"Prefetch.BlockUntilHeadDuration.PerMatchingCandidate."
+      base::StrCat({"Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate."
                     "NonPrerender.NotServed.Embedder_",
                     test::kPreloadingEmbedderHistogramSuffixForTesting}),
       base::Milliseconds(20), 1);
   histogram_tester().ExpectTotalCount(
-      base::StrCat({"Prefetch.BlockUntilHeadDuration.PerMatchingCandidate."
+      base::StrCat({"Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate."
                     "Prerender.Served.Embedder_",
                     test::kPreloadingEmbedderHistogramSuffixForTesting}),
       0);
   histogram_tester().ExpectTotalCount(
-      base::StrCat({"Prefetch.BlockUntilHeadDuration.PerMatchingCandidate."
+      base::StrCat({"Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate."
                     "Prerender.NotServed.Embedder_",
                     test::kPreloadingEmbedderHistogramSuffixForTesting}),
       0);
@@ -1205,29 +1201,76 @@ TEST_P(PrefetchContainerTest, BlockUntilHeadHistograms_Prerender) {
       "Prerender.SpeculationRule_Immediate2",
       true, 1);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Served."
       "SpeculationRule_Immediate2",
       test_case.blocked_duration.value_or(base::Seconds(0)), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NotServed."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NotServed."
       "SpeculationRule_Immediate2",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "Served.SpeculationRule_Immediate2",
       0);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.NonPrerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.NonPrerender."
       "NotServed.SpeculationRule_Immediate2",
       0);
   histogram_tester().ExpectUniqueTimeSample(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender.Served."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender.Served."
       "SpeculationRule_Immediate2",
       test_case.blocked_duration.value_or(base::Seconds(0)), 1);
   histogram_tester().ExpectTotalCount(
-      "Prefetch.BlockUntilHeadDuration.PerMatchingCandidate.Prerender."
+      "Prefetch.BlockUntilHeadDuration2.PerMatchingCandidate.Prerender."
       "NotServed.SpeculationRule_Immediate2",
       0);
+}
+
+// Verifies `BlockUntilHeadDuration2` separates durations above 10 seconds into
+// distinct buckets rather than collapsing them into a 10-second overflow
+// bucket, while temporarily dual-logging to `BlockUntilHeadDuration`.
+TEST_P(PrefetchContainerTest, BlockUntilHeadHistograms_ExceedsTenSeconds) {
+  const GURL prefetch_url = GURL("https://test.example/?nvsparam=1");
+  const GURL navigated_url = GURL("https://test.example/");
+
+  for (base::TimeDelta duration : {base::Seconds(15), base::Seconds(60)}) {
+    auto prefetch_container = CreateEmbedderPrefetchContainer(prefetch_url);
+    prefetch_container->OnUnregisterCandidate(
+        navigated_url, /*is_served=*/true,
+        PrefetchPotentialCandidateServingResult::kServed,
+        /*is_nav_prerender=*/false, duration);
+  }
+
+  for (const std::string& histogram_name : {
+           base::StrCat({"Prefetch.BlockUntilHeadDuration2."
+                         "PerMatchingCandidate.Served.Embedder_",
+                         test::kPreloadingEmbedderHistogramSuffixForTesting}),
+           base::StrCat({"Prefetch.BlockUntilHeadDuration2."
+                         "PerMatchingCandidate.NonPrerender.Served.Embedder_",
+                         test::kPreloadingEmbedderHistogramSuffixForTesting}),
+       }) {
+    SCOPED_TRACE(histogram_name);
+    histogram_tester().ExpectTotalCount(histogram_name, 2);
+    histogram_tester().ExpectTimeBucketCount(histogram_name, base::Seconds(15),
+                                             1);
+    histogram_tester().ExpectTimeBucketCount(histogram_name, base::Seconds(60),
+                                             1);
+    EXPECT_EQ(histogram_tester().GetAllSamples(histogram_name).size(), 2u);
+  }
+
+  for (const std::string& legacy_histogram_name : {
+           base::StrCat({"Prefetch.BlockUntilHeadDuration."
+                         "PerMatchingCandidate.Served.Embedder_",
+                         test::kPreloadingEmbedderHistogramSuffixForTesting}),
+           base::StrCat({"Prefetch.BlockUntilHeadDuration."
+                         "PerMatchingCandidate.NonPrerender.Served.Embedder_",
+                         test::kPreloadingEmbedderHistogramSuffixForTesting}),
+       }) {
+    SCOPED_TRACE(legacy_histogram_name);
+    histogram_tester().ExpectTotalCount(legacy_histogram_name, 2);
+    EXPECT_EQ(histogram_tester().GetAllSamples(legacy_histogram_name).size(),
+              1u);
+  }
 }
 
 TEST_P(PrefetchContainerTest, RecordRedirectChainSize) {
@@ -1808,6 +1851,135 @@ TEST_P(PrefetchContainerTest, SpeculationRulesNoTagAddedToRequestHeader) {
   EXPECT_EQ(
       request->headers.GetHeader(blink::kSecSpeculationTagsHeaderName).value(),
       "null");
+}
+
+TEST_P(PrefetchContainerTest, PrivacyHeaders) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {blink::features::kGlobalPrivacyControlApi,
+       blink::features::kGlobalPrivacyControlAlwaysSample},
+      {});
+  NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents(), GURL("https://test.com/referrer"));
+
+  // By default, neither Sec-GPC nor DNT is set.
+  {
+    auto request = MakeInitialResourceRequestForPrefetch(
+        *CreateSpeculationRulesPrefetchRequest(GURL("https://test.com"), {}),
+        /*is_decoy=*/false);
+    EXPECT_FALSE(
+        request->headers.HasHeader(blink::kGlobalPrivacyControlHeader));
+    EXPECT_FALSE(request->headers.HasHeader(blink::kDoNotTrackHeader));
+    histogram_tester().ExpectTotalCount(
+        "Network.GlobalPrivacyControlSource.Subsampled", 0);
+  }
+
+  // Enable GPC and DNT in the WebContents's RendererPreferences.
+  web_contents()
+      ->GetMutableRendererPrefs()
+      ->is_global_privacy_control_setting_enabled = true;
+  web_contents()->GetMutableRendererPrefs()->enable_do_not_track = true;
+  {
+    auto request = MakeInitialResourceRequestForPrefetch(
+        *CreateSpeculationRulesPrefetchRequest(GURL("https://test.com"), {}),
+        /*is_decoy=*/false);
+    EXPECT_EQ(request->headers.GetHeader(blink::kGlobalPrivacyControlHeader),
+              std::optional<std::string>("1"));
+    EXPECT_EQ(request->headers.GetHeader(blink::kDoNotTrackHeader),
+              std::optional<std::string>("1"));
+    histogram_tester().ExpectUniqueSample(
+        "Network.GlobalPrivacyControlSource.Subsampled",
+        blink::GPCSignalSourceType::kPrefetch, 1);
+  }
+
+  // Disabling the `kPrefetchPrivacyHeaders` killswitch suppresses the headers.
+  {
+    base::test::ScopedFeatureList disable_killswitch;
+    disable_killswitch.InitAndDisableFeature(features::kPrefetchPrivacyHeaders);
+    auto request = MakeInitialResourceRequestForPrefetch(
+        *CreateSpeculationRulesPrefetchRequest(GURL("https://test.com"), {}),
+        /*is_decoy=*/false);
+    EXPECT_FALSE(
+        request->headers.HasHeader(blink::kGlobalPrivacyControlHeader));
+    EXPECT_FALSE(request->headers.HasHeader(blink::kDoNotTrackHeader));
+  }
+
+  // Reset the WebContents's RendererPreferences so that the following cases
+  // exercise the `UpdateRendererPreferencesForWorkerHelper()` fallback.
+  web_contents()
+      ->GetMutableRendererPrefs()
+      ->is_global_privacy_control_setting_enabled = false;
+  web_contents()->GetMutableRendererPrefs()->enable_do_not_track = false;
+
+  class PrivacyHeadersTestContentBrowserClient
+      : public TestContentBrowserClient {
+   public:
+    PrivacyHeadersTestContentBrowserClient() {
+      old_browser_client_ = SetBrowserClientForTesting(this);
+    }
+    ~PrivacyHeadersTestContentBrowserClient() override {
+      EXPECT_EQ(this, SetBrowserClientForTesting(old_browser_client_));
+    }
+
+    void UpdateRendererPreferencesForWorker(
+        BrowserContext* browser_context,
+        blink::RendererPreferences* out_prefs) override {
+      out_prefs->is_global_privacy_control_setting_enabled = true;
+      out_prefs->enable_do_not_track = true;
+    }
+
+   private:
+    raw_ptr<ContentBrowserClient> old_browser_client_ = nullptr;
+  };
+  PrivacyHeadersTestContentBrowserClient test_browser_client;
+
+  // Browser-initiated prefetches without a RenderFrameHost use
+  // `UpdateRendererPreferencesForWorker()`.
+  {
+    auto request = MakeInitialResourceRequestForPrefetch(
+        *CreateBrowserContextPrefetchRequest(GURL("https://test.com")),
+        /*is_decoy=*/false);
+    EXPECT_EQ(request->headers.GetHeader(blink::kGlobalPrivacyControlHeader),
+              std::optional<std::string>("1"));
+    EXPECT_EQ(request->headers.GetHeader(blink::kDoNotTrackHeader),
+              std::optional<std::string>("1"));
+    histogram_tester().ExpectUniqueSample(
+        "Network.GlobalPrivacyControlSource.Subsampled",
+        blink::GPCSignalSourceType::kPrefetch, 2);
+  }
+
+  // Renderer-initiated prefetches whose initiator RenderFrameHost has been
+  // detached also fall back to `UpdateRendererPreferencesForWorker()`.
+  {
+    auto* subframe_rfh = static_cast<RenderFrameHostImpl*>(
+        RenderFrameHostTester::For(main_rfh())->AppendChild("subframe"));
+    auto detached_rfh_prefetch_request =
+        PrefetchRequest::CreateRendererInitiated(
+            *subframe_rfh, subframe_rfh->GetDocumentToken(),
+            GURL("https://test.com"),
+            PrefetchType(PreloadingTriggerType::kSpeculationRule,
+                         /*use_prefetch_proxy=*/true,
+                         blink::mojom::SpeculationEagerness::kImmediate),
+            blink::mojom::Referrer(),
+            /*speculation_rules_tags=*/std::nullopt,
+            /*no_vary_search_hint=*/std::nullopt, /*priority=*/std::nullopt,
+            /*prefetch_document_manager=*/nullptr,
+            PreloadPipelineInfo::Create(
+                /*planned_max_preloading_type=*/PreloadingType::kPrefetch));
+    RenderFrameHostTester::For(subframe_rfh)->Detach();
+    ASSERT_FALSE(detached_rfh_prefetch_request->GetRendererInitiatorInfo()
+                     ->GetRenderFrameHost());
+
+    auto request = MakeInitialResourceRequestForPrefetch(
+        *detached_rfh_prefetch_request, /*is_decoy=*/false);
+    EXPECT_EQ(request->headers.GetHeader(blink::kGlobalPrivacyControlHeader),
+              std::optional<std::string>("1"));
+    EXPECT_EQ(request->headers.GetHeader(blink::kDoNotTrackHeader),
+              std::optional<std::string>("1"));
+    histogram_tester().ExpectUniqueSample(
+        "Network.GlobalPrivacyControlSource.Subsampled",
+        blink::GPCSignalSourceType::kPrefetch, 3);
+  }
 }
 
 class TestPrefetchContainerObserver final : public PrefetchContainerObserver {

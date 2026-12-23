@@ -21,6 +21,7 @@
 #include "base/test/gmock_callback_support.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_command_line.h"
+#include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "base/time/time.h"
 #include "base/types/expected.h"
@@ -34,6 +35,7 @@
 #include "chrome/browser/autofill/actor/one_time_tokens/actor_one_time_token_filling_service.h"
 #include "chrome/common/actor.mojom.h"
 #include "chrome/common/actor_webui.mojom.h"
+#include "chrome/common/chrome_features.h"
 #include "chrome/test/base/testing_profile.h"
 #include "components/actor/core/actor_switches.h"
 #include "components/actor/core/aggregated_journal.h"
@@ -64,6 +66,7 @@ namespace actor {
 
 using ::testing::_;
 using ::testing::Return;
+using RetrievedOtp = autofill::ActorOneTimeTokenFillingService::RetrievedOtp;
 
 class MockActorOneTimeTokenFillingService
     : public autofill::ActorOneTimeTokenFillingService {
@@ -94,18 +97,15 @@ class MockActorOneTimeTokenFillingService
               GetLoginContextShouldUseStrongMatching,
               (),
               (const, override));
-  MOCK_METHOD(
-      void,
-      RetrieveOtp,
-      (content::WebContents*,
-       const url::Origin&,
-       const std::vector<autofill::FieldGlobalId>&,
-       bool,
-       autofill::ActorOneTimeTokenFillingService::PredictedOtpType,
-       base::OnceCallback<
-           void(base::expected<std::string,
-                               one_time_tokens::OneTimeTokenRetrievalError>)>),
-      (override));
+  MOCK_METHOD(void,
+              RetrieveOtp,
+              (content::WebContents*,
+               const url::Origin&,
+               const std::vector<autofill::FieldGlobalId>&,
+               bool,
+               autofill::ActorOneTimeTokenFillingService::PredictedOtpType,
+               RetrieveOtpCallback),
+              (override));
   MOCK_METHOD(void,
               FillOtp,
               (content::WebContents*,
@@ -169,7 +169,9 @@ class FakeToolDelegate : public ToolDelegate {
 
   MOCK_METHOD(void,
               RequestToShowGmailOtpConfirmationDialog,
-              (const std::string&, GmailOtpConfirmationCallback),
+              (const std::string&,
+               const std::string&,
+               GmailOtpConfirmationCallback),
               (override));
 
   MockActorOneTimeTokenFillingService& mock_otp_service() {
@@ -309,6 +311,7 @@ class AttemptOtpFillingToolTest : public testing::Test {
   // Invokes the tool with `FillOtp()` pending, destroys the tool and expects
   // `kCancelledDuringFillOtp` as the only sample.
   void InvokeAndExpectCancelledDuringFillOtp();
+  void InvokeAndExpectAllowPslMatching(bool expected_allow_psl_matching);
 
   // Ensures `tool` passes time-of-use validation for `target` by setting up an
   // `AnnotatedPageContent` with an element corresponding to `target`.
@@ -716,7 +719,7 @@ TEST_F(AttemptOtpFillingToolTest,
   EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
       .WillOnce(Return(CreateValidLoginContext()));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   EXPECT_CALL(delegate().mock_otp_service(), FillOtp(_, _, "123456", _))
       .WillOnce(RunOnceCallback<3>(true));
   SetAutofillGmailOtpFillingEnabled(prefs(), true);
@@ -794,9 +797,10 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_DestroyedDuringConfirmationDialog) {
   EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
       .WillOnce(Return(std::nullopt));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   // Never replies, so the tool keeps waiting.
-  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog("123456", _));
+  EXPECT_CALL(delegate(),
+              RequestToShowGmailOtpConfirmationDialog("123456", _, _));
   PageTarget target(gfx::Point(10, 10));
   {
     AttemptOtpFillingTool tool = CreateTool({target});
@@ -843,7 +847,7 @@ TEST_F(AttemptOtpFillingToolTest,
   EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
       .WillOnce(Return(CreateValidLoginContext()));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog).Times(0);
   InvokeAndExpectCancelledDuringFillOtp();
 }
@@ -853,9 +857,10 @@ TEST_F(AttemptOtpFillingToolTest,
   EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
       .WillOnce(Return(std::nullopt));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
-  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog("123456", _))
-      .WillOnce(RunOnceCallback<1>(
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
+  EXPECT_CALL(delegate(),
+              RequestToShowGmailOtpConfirmationDialog("123456", _, _))
+      .WillOnce(RunOnceCallback<2>(
           webui::mojom::GmailOtpConfirmationResult::NewResponse(
               webui::mojom::GmailOtpConfirmationResponse::New(
                   /*permission_granted=*/true))));
@@ -976,7 +981,7 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_HappyPath) {
           _, _, _, _,
           autofill::ActorOneTimeTokenFillingService::PredictedOtpType::kEmail,
           _))
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   EXPECT_CALL(delegate().mock_otp_service(), FillOtp(_, _, "123456", _))
       .WillOnce(RunOnceCallback<3>(true));
   PageTarget target(gfx::Point(10, 10));
@@ -1050,7 +1055,7 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_ErrorFilling) {
   EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
       .WillOnce(Return(CreateValidLoginContext()));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   EXPECT_CALL(delegate().mock_otp_service(), FillOtp(_, _, "123456", _))
       .WillOnce(RunOnceCallback<3>(false));
   PageTarget target(gfx::Point(10, 10));
@@ -1065,6 +1070,103 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_ErrorFilling) {
   histogram_tester_.ExpectBucketCount(
       kAttemptOtpFillingToolHistogram,
       AttemptOtpFillingToolEvent::kFillingOtpError, 1);
+}
+
+// Shared by the `Invoke_*_AllowPslMatching*` tests below. Invokes the tool and
+// expects `RetrieveOtp()` to be called with `expected_allow_psl_matching`.
+void AttemptOtpFillingToolTest::InvokeAndExpectAllowPslMatching(
+    bool expected_allow_psl_matching) {
+  EXPECT_CALL(delegate().mock_otp_service(),
+              RetrieveOtp(_, _, _, expected_allow_psl_matching, _, _))
+      .WillOnce(RunOnceCallback<5>(base::unexpected(
+          one_time_tokens::OneTimeTokenRetrievalError::kSubscriptionExpired)));
+  PageTarget target(gfx::Point(10, 10));
+  AttemptOtpFillingTool tool = CreateTool({target});
+  SetAutofillGmailOtpFillingEnabled(prefs(), true);
+  SetupSuccessfulTimeOfUseValidation(tool, target);
+
+  TestFuture<ActionResultPtr> future;
+  tool.Invoke(future.GetCallback());
+  EXPECT_TRUE(future.Wait());
+}
+
+// Login flows always allow PSL matching.
+TEST_F(AttemptOtpFillingToolTest, Invoke_LoginFlow_AllowPslMatching) {
+  EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
+      .WillOnce(Return(CreateValidLoginContext()));
+  InvokeAndExpectAllowPslMatching(/*expected_allow_psl_matching=*/true);
+}
+
+// Non-login flows don't allow PSL matching when
+// `kGlicActorAutofillOneTimePasswordPslMatching` is disabled.
+TEST_F(AttemptOtpFillingToolTest,
+       Invoke_NotLoginFlow_FeatureDisabled_DisallowPslMatching) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndDisableFeature(
+      features::kGlicActorAutofillOneTimePasswordPslMatching);
+  EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
+      .WillOnce(Return(std::nullopt));
+  InvokeAndExpectAllowPslMatching(/*expected_allow_psl_matching=*/false);
+}
+
+// Non-login flows allow PSL matching when
+// `kGlicActorAutofillOneTimePasswordPslMatching` is enabled.
+TEST_F(AttemptOtpFillingToolTest,
+       Invoke_NotLoginFlow_FeatureEnabled_AllowPslMatching) {
+  base::test::ScopedFeatureList feature_list(
+      features::kGlicActorAutofillOneTimePasswordPslMatching);
+  EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
+      .WillOnce(Return(std::nullopt));
+  InvokeAndExpectAllowPslMatching(/*expected_allow_psl_matching=*/true);
+}
+
+// Non-login flows pass the OTP sender address to the confirmation dialog.
+TEST_F(AttemptOtpFillingToolTest,
+       Invoke_NotLoginFlow_PassesSenderAddressToConfirmation) {
+  EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
+      .WillOnce(Return(std::nullopt));
+  EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{
+          .value = "123456", .sender_address = "no-reply@mail.example.com"}));
+  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog(
+                              "123456", "no-reply@mail.example.com", _))
+      .WillOnce(RunOnceCallback<2>(
+          webui::mojom::GmailOtpConfirmationResult::NewResponse(
+              webui::mojom::GmailOtpConfirmationResponse::New(
+                  /*permission_granted=*/true))));
+  EXPECT_CALL(delegate().mock_otp_service(), FillOtp(_, _, "123456", _))
+      .WillOnce(RunOnceCallback<3>(true));
+
+  PageTarget target(gfx::Point(10, 10));
+  AttemptOtpFillingTool tool = CreateTool({target}, /*for_signin=*/false);
+  SetupSuccessfulTimeOfUseValidation(tool, target);
+
+  TestFuture<ActionResultPtr> future;
+  tool.Invoke(future.GetCallback());
+
+  EXPECT_EQ(kOk, future.Take()->code);
+}
+
+// Login flows bypass the confirmation dialog.
+TEST_F(AttemptOtpFillingToolTest,
+       Invoke_LoginFlow_DoesNotShowConfirmationDialog) {
+  EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
+      .WillOnce(Return(CreateValidLoginContext()));
+  EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{
+          .value = "123456", .sender_address = "no-reply@mail.example.com"}));
+  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog).Times(0);
+  EXPECT_CALL(delegate().mock_otp_service(), FillOtp(_, _, "123456", _))
+      .WillOnce(RunOnceCallback<3>(true));
+
+  PageTarget target(gfx::Point(10, 10));
+  AttemptOtpFillingTool tool = CreateTool({target}, /*for_signin=*/true);
+  SetupSuccessfulTimeOfUseValidation(tool, target);
+
+  TestFuture<ActionResultPtr> future;
+  tool.Invoke(future.GetCallback());
+
+  EXPECT_EQ(kOk, future.Take()->code);
 }
 
 struct RetrieveOtpErrorTestCase {
@@ -1535,14 +1637,15 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_ActorLoginVerificationFailed) {
   EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
       .WillOnce(Return(CreateValidLoginContext()));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
 
   // The confirmation dialog is shown. User declines it.
   webui::mojom::GmailOtpConfirmationResponsePtr response =
       webui::mojom::GmailOtpConfirmationResponse::New(
           /*permission_granted=*/false);
-  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog("123456", _))
-      .WillOnce(RunOnceCallback<1>(
+  EXPECT_CALL(delegate(),
+              RequestToShowGmailOtpConfirmationDialog("123456", _, _))
+      .WillOnce(RunOnceCallback<2>(
           webui::mojom::GmailOtpConfirmationResult::NewResponse(
               std::move(response))));
 
@@ -1602,7 +1705,7 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_InsecureBeforeFilling) {
   EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
       .WillOnce(Return(CreateValidLoginContext()));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   // `TimeOfUseValidation()` is called during setup and invokes
   // `ValidateFormFillingContext()`. `Invoke()` calls it a second time during
   // OTP filling. This test specifically tests the call in `Invoke()`.
@@ -1634,7 +1737,7 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_FormNotFoundBeforeFilling) {
   EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
       .WillOnce(Return(CreateValidLoginContext()));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   EXPECT_CALL(delegate().mock_otp_service(), ValidateFormFillingContext)
       // `TimeOfUseValidation()`
       .WillOnce(Return(autofill::FormFillingContextValidationResult::kSecure))
@@ -1662,7 +1765,7 @@ TEST_F(AttemptOtpFillingToolTest,
   EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
       .WillOnce(Return(std::nullopt));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   // `OnGmailOtpConfirmationResponse()` calls `ValidateFormFillingContext()`,
   // and this test fails that check.
   EXPECT_CALL(delegate().mock_otp_service(), ValidateFormFillingContext)
@@ -1673,8 +1776,9 @@ TEST_F(AttemptOtpFillingToolTest,
       // `OnGmailOtpConfirmationResponse()`
       .WillOnce(Return(
           autofill::FormFillingContextValidationResult::kTabNotAvailable));
-  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog("123456", _))
-      .WillOnce(RunOnceCallback<1>(
+  EXPECT_CALL(delegate(),
+              RequestToShowGmailOtpConfirmationDialog("123456", _, _))
+      .WillOnce(RunOnceCallback<2>(
           webui::mojom::GmailOtpConfirmationResult::NewResponse(
               webui::mojom::GmailOtpConfirmationResponse::New(
                   /*permission_granted=*/true))));
@@ -1698,7 +1802,7 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_DomNode_HappyPath) {
   EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
       .WillOnce(Return(CreateValidLoginContext()));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   EXPECT_CALL(delegate().mock_otp_service(), FillOtp(_, _, "123456", _))
       .WillOnce(RunOnceCallback<3>(true));
   std::string doc_token =
@@ -1720,7 +1824,7 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_NoLoginContextAvailable_Approved) {
   EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
       .WillOnce(Return(std::nullopt));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   // `ValidateFormFillingContext()` is called once per step: in
   // `TimeOfUseValidation()`, after the OTP is retrieved, and after the
   // confirmation dialog is approved.
@@ -1733,8 +1837,9 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_NoLoginContextAvailable_Approved) {
   webui::mojom::GmailOtpConfirmationResponsePtr response =
       webui::mojom::GmailOtpConfirmationResponse::New(
           /*permission_granted=*/true);
-  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog("123456", _))
-      .WillOnce(RunOnceCallback<1>(
+  EXPECT_CALL(delegate(),
+              RequestToShowGmailOtpConfirmationDialog("123456", _, _))
+      .WillOnce(RunOnceCallback<2>(
           webui::mojom::GmailOtpConfirmationResult::NewResponse(
               std::move(response))));
 
@@ -1773,7 +1878,7 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_ValidationFailsAfterConfirmation) {
   EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
       .WillOnce(Return(std::nullopt));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   EXPECT_CALL(delegate().mock_otp_service(), ValidateFormFillingContext)
       .WillOnce(Return(autofill::FormFillingContextValidationResult::kSecure))
       .WillOnce(Return(autofill::FormFillingContextValidationResult::kSecure))
@@ -1782,8 +1887,9 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_ValidationFailsAfterConfirmation) {
   webui::mojom::GmailOtpConfirmationResponsePtr response =
       webui::mojom::GmailOtpConfirmationResponse::New(
           /*permission_granted=*/true);
-  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog("123456", _))
-      .WillOnce(RunOnceCallback<1>(
+  EXPECT_CALL(delegate(),
+              RequestToShowGmailOtpConfirmationDialog("123456", _, _))
+      .WillOnce(RunOnceCallback<2>(
           webui::mojom::GmailOtpConfirmationResult::NewResponse(
               std::move(response))));
   EXPECT_CALL(delegate().mock_otp_service(), FillOtp).Times(0);
@@ -1813,14 +1919,15 @@ TEST_F(AttemptOtpFillingToolTest, Invoke_NoLoginContextAvailable_Declined) {
   EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
       .WillOnce(Return(std::nullopt));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
 
   // The confirmation dialog is shown. User declines it.
   webui::mojom::GmailOtpConfirmationResponsePtr response =
       webui::mojom::GmailOtpConfirmationResponse::New(
           /*permission_granted=*/false);
-  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog("123456", _))
-      .WillOnce(RunOnceCallback<1>(
+  EXPECT_CALL(delegate(),
+              RequestToShowGmailOtpConfirmationDialog("123456", _, _))
+      .WillOnce(RunOnceCallback<2>(
           webui::mojom::GmailOtpConfirmationResult::NewResponse(
               std::move(response))));
 
@@ -1851,11 +1958,12 @@ TEST_F(AttemptOtpFillingToolTest,
   EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
       .WillOnce(Return(std::nullopt));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
 
   // The confirmation dialog returns an error.
-  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog("123456", _))
-      .WillOnce(RunOnceCallback<1>(
+  EXPECT_CALL(delegate(),
+              RequestToShowGmailOtpConfirmationDialog("123456", _, _))
+      .WillOnce(RunOnceCallback<2>(
           webui::mojom::GmailOtpConfirmationResult::NewErrorReason(
               webui::mojom::GmailOtpErrorReason::kRequestPromiseNoSubscriber)));
 
@@ -1947,12 +2055,13 @@ TEST_F(AttemptOtpFillingToolTest,
   EXPECT_CALL(delegate().mock_otp_service(), GetLoginContextOrigin())
       .WillOnce(Return(std::nullopt));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
 
   // The confirmation dialog returns a null response.
   webui::mojom::GmailOtpConfirmationResultPtr response;
-  EXPECT_CALL(delegate(), RequestToShowGmailOtpConfirmationDialog("123456", _))
-      .WillOnce(RunOnceCallback<1>(std::move(response)));
+  EXPECT_CALL(delegate(),
+              RequestToShowGmailOtpConfirmationDialog("123456", _, _))
+      .WillOnce(RunOnceCallback<2>(std::move(response)));
 
   // OTP should NOT be filled.
   EXPECT_CALL(delegate().mock_otp_service(), FillOtp).Times(0);
@@ -1981,7 +2090,7 @@ TEST_F(AttemptOtpFillingToolTest,
   EXPECT_CALL(delegate().mock_otp_service(), ConsumeLoginContext())
       .WillOnce(Return(CreateValidLoginContext()));
   EXPECT_CALL(delegate().mock_otp_service(), RetrieveOtp)
-      .WillOnce(RunOnceCallback<5>("123456"));
+      .WillOnce(RunOnceCallback<5>(RetrievedOtp{.value = "123456"}));
   EXPECT_CALL(delegate().mock_otp_service(), FillOtp)
       .WillOnce(RunOnceCallback<3>(true));
 

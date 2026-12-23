@@ -387,23 +387,11 @@ class LensOverlayQueryControllerTest : public testing::Test {
               lens::RENDERING_ENV_LENS_OVERLAY);
   }
 
-  void CheckClusterInfoRequestMatchesUpdatedClientContextRequest(
-      const lens::LensOverlayServerClusterInfoRequest& cluster_info_request) {
-    ASSERT_TRUE(cluster_info_request.enable_search_session_id());
-    ASSERT_EQ(cluster_info_request.surface(), lens::SURFACE_LENS_OVERLAY);
-    ASSERT_EQ(cluster_info_request.platform(), lens::PLATFORM_LENS_OVERLAY);
-    ASSERT_EQ(cluster_info_request.rendering_context().rendering_environment(),
-              lens::RENDERING_ENV_UNSPECIFIED);
-  }
-
   std::string GetEncodedRequestId(lens::LensOverlayRequestId request_id) {
     std::string serialized_proto;
     EXPECT_TRUE(request_id.SerializeToString(&serialized_proto));
-    std::string encoded_proto;
-    base::Base64UrlEncode(serialized_proto,
-                          base::Base64UrlEncodePolicy::OMIT_PADDING,
-                          &encoded_proto);
-    return encoded_proto;
+    return base::Base64UrlEncode(serialized_proto,
+                                 base::Base64UrlEncodePolicy::OMIT_PADDING);
   }
 
   void InitFeaturesWithClusterInfoOptimization() {
@@ -412,15 +400,6 @@ class LensOverlayQueryControllerTest : public testing::Test {
         {{lens::features::kLensOverlayLatencyOptimizations,
           {{"enable-cluster-info-optimization", "true"}}},
          kDefaultLensOverlayContextualSearchboxParams},
-        {});
-  }
-
-  void InitFeaturesWithClusterInfoOptimizationAndUpdatedClientContext() {
-    feature_list_.Reset();
-    feature_list_.InitWithFeaturesAndParameters(
-        {{lens::features::kLensOverlayLatencyOptimizations,
-          {{"enable-cluster-info-optimization", "true"}}},
-         {lens::features::kLensOverlayUpdatedClientContext, {}}},
         {});
   }
 
@@ -579,76 +558,6 @@ TEST_F(LensOverlayQueryControllerTest, FetchInitialQuery_ReturnsResponse) {
   ASSERT_NE(query_controller.sent_client_logs().paella_id(), 0u);
 }
 
-TEST_F(LensOverlayQueryControllerTest,
-       FetchInitialQuery_UpdatedClientContext_ReturnsResponse) {
-  InitFeaturesWithClusterInfoOptimizationAndUpdatedClientContext();
-  base::test::TestFuture<std::vector<lens::mojom::OverlayObjectPtr>,
-                         lens::mojom::TextPtr, bool>
-      full_image_response_future;
-  TestLensOverlayQueryController query_controller(
-      full_image_response_future.GetRepeatingCallback(), base::NullCallback(),
-      base::NullCallback(), base::NullCallback(), base::NullCallback(),
-      fake_variations_client_.get(),
-      IdentityManagerFactory::GetForProfile(profile()), profile(),
-      lens::LensOverlayInvocationSource::kAppMenu,
-      /*use_dark_mode=*/false, GetGen204Controller());
-
-  // Set up the query controller responses.
-  lens::LensOverlayObjectsResponse fake_objects_response;
-  fake_objects_response.mutable_cluster_info()->set_server_session_id(
-      kTestServerSessionId);
-  query_controller.set_fake_objects_response(fake_objects_response);
-
-  SkBitmap bitmap = CreateNonEmptyBitmap(100, 100);
-  query_controller.StartQueryFlow(
-      bitmap, bitmap, GURL(kTestPageUrl),
-      std::make_optional<std::string>(kTestPageTitle),
-      std::vector<lens::mojom::CenterRotatedBoxPtr>(),
-      /*underlying_page_contents=*/{},
-      /*primary_content_type=*/lens::MimeType::kUnknown,
-      /*pdf_current_page=*/std::nullopt, 0, base::TimeTicks::Now());
-
-  ASSERT_TRUE(full_image_response_future.Wait());
-  CheckClusterInfoRequestMatchesUpdatedClientContextRequest(
-      *query_controller.last_cluster_info_request());
-  query_controller.EndQuery();
-
-  // Check initial fetch objects request is correct.
-  auto sent_object_request = query_controller.sent_full_image_objects_request();
-  ASSERT_EQ(sent_object_request.request_context().request_id().sequence_id(),
-            1);
-  ASSERT_EQ(sent_object_request.image_data().image_metadata().width(), 100);
-  ASSERT_EQ(sent_object_request.image_data().image_metadata().height(), 100);
-  ASSERT_EQ(sent_object_request.request_context()
-                .client_context()
-                .locale_context()
-                .language(),
-            kLocale);
-  ASSERT_EQ(sent_object_request.request_context()
-                .client_context()
-                .locale_context()
-                .region(),
-            kRegion);
-  ASSERT_EQ(sent_object_request.request_context()
-                .client_context()
-                .locale_context()
-                .time_zone(),
-            kTimeZone);
-  ASSERT_EQ(query_controller.latency_gen_204_counter(
-                LatencyType::kFullPageObjectsRequestFetchLatency),
-            1);
-  ASSERT_EQ(query_controller.latency_gen_204_counter(
-                LatencyType::kInvocationToInitialFullPageObjectsRequestSent),
-            1);
-  ASSERT_EQ(
-      query_controller.latency_gen_204_counter(
-          LatencyType::kInvocationToInitialFullPageObjectsResponseReceived),
-      1);
-  ASSERT_EQ(query_controller.sent_client_logs().lens_overlay_entry_point(),
-            lens::LensOverlayClientLogs::APP_MENU);
-  ASSERT_NE(query_controller.sent_client_logs().paella_id(), 0u);
-}
-
 // Tests that the query controller attaches the server session id from the
 // cluster info response to the full image request.
 TEST_F(LensOverlayQueryControllerTest,
@@ -718,9 +627,10 @@ TEST_F(LensOverlayQueryControllerTest,
 TEST_F(LensOverlayQueryControllerTest,
        ClusterInfoExpires_RefetchesClusterInfo) {
   feature_list_.Reset();
-  feature_list_.InitAndEnableFeatureWithParameters(
-      lens::features::kLensOverlayLatencyOptimizations,
-      {{"enable-cluster-info-optimization", "true"}});
+  feature_list_.InitWithFeaturesAndParameters(
+      {{lens::features::kLensOverlayLatencyOptimizations,
+        {{"enable-cluster-info-optimization", "true"}}}},
+      {lens::features::kLensComposeboxIdentityDelegation});
 
   // Prep the Primary account.
   signin::IdentityTestEnvironment identity_test_env;
@@ -5558,6 +5468,133 @@ TEST_F(LensOverlayQueryControllerTest,
   histogram_tester.ExpectUniqueSample(
       "Lens.Overlay.ClusterInfo.Status",
       lens::LensOverlayClusterInfoStatus::kSuccess, 1);
+
+  query_controller.EndQuery();
+}
+
+TEST_F(
+    LensOverlayQueryControllerTest,
+    SendPartialPageContentRequest_ClearedOnResetPageContentDataBeforeDeferredFetch) {
+  InitFeaturesWithClusterInfoOptimization();
+
+  profile()->GetPrefs()->SetBoolean(
+      lens::prefs::kLensSharingPageScreenshotEnabled, false);
+  profile()->GetPrefs()->SetBoolean(lens::prefs::kLensSharingPageContentEnabled,
+                                    false);
+
+  base::test::TestFuture<std::vector<lens::mojom::OverlayObjectPtr>,
+                         lens::mojom::TextPtr, bool>
+      full_image_response_future;
+  TestLensOverlayQueryController query_controller(
+      full_image_response_future.GetRepeatingCallback(), base::DoNothing(),
+      base::NullCallback(), base::DoNothing(), base::NullCallback(),
+      fake_variations_client_.get(),
+      IdentityManagerFactory::GetForProfile(profile()), profile(),
+      lens::LensOverlayInvocationSource::kAppMenu,
+      /*use_dark_mode=*/false, GetGen204Controller());
+
+  lens::LensOverlayServerClusterInfoResponse fake_cluster_info_response;
+  fake_cluster_info_response.set_server_session_id(kTestServerSessionId);
+  fake_cluster_info_response.set_search_session_id(kTestSearchSessionId);
+  query_controller.set_fake_cluster_info_response(fake_cluster_info_response);
+  lens::LensOverlayObjectsResponse fake_objects_response;
+  fake_objects_response.mutable_cluster_info()->set_server_session_id(
+      kTestServerSessionId);
+  query_controller.set_fake_objects_response(fake_objects_response);
+
+  SkBitmap bitmap = CreateNonEmptyBitmap(100, 100);
+  std::vector<lens::PageContent> page_contents(kFakePdfPageContents.begin(),
+                                               kFakePdfPageContents.end());
+  query_controller.StartQueryFlow(
+      bitmap, bitmap, GURL(kTestPageUrl),
+      std::make_optional<std::string>(kTestPageTitle),
+      std::vector<lens::mojom::CenterRotatedBoxPtr>(), page_contents,
+      lens::MimeType::kPdf, /*pdf_current_page=*/std::nullopt, 0,
+      base::TimeTicks::Now());
+
+  std::vector<std::u16string> partial_content = {
+      u"this is a page with enough content to make it substantial",
+      u"this is a second page substantial enough content"};
+  query_controller.SendPartialPageContentRequest(partial_content);
+  EXPECT_EQ(query_controller.num_partial_page_content_requests_sent(), 0);
+
+  // Reset page content data and clear caller storage before the deferred
+  // cluster info response runs.
+  query_controller.ResetPageContentData();
+  page_contents.clear();
+  page_contents.shrink_to_fit();
+  partial_content.clear();
+  partial_content.shrink_to_fit();
+
+  query_controller.GrantPermissionForSession();
+  query_controller.MaybeRestartQueryFlow();
+  ASSERT_TRUE(full_image_response_future.Wait());
+
+  EXPECT_EQ(query_controller.num_full_image_requests_sent(), 1);
+  EXPECT_EQ(query_controller.num_page_content_update_requests_sent(), 0);
+  EXPECT_EQ(query_controller.num_partial_page_content_requests_sent(), 0);
+
+  query_controller.EndQuery();
+}
+
+TEST_F(LensOverlayQueryControllerTest,
+       SendPartialPageContentRequest_RetainsOwnedCopyAcrossDeferredFetch) {
+  InitFeaturesWithClusterInfoOptimization();
+
+  profile()->GetPrefs()->SetBoolean(
+      lens::prefs::kLensSharingPageScreenshotEnabled, false);
+  profile()->GetPrefs()->SetBoolean(lens::prefs::kLensSharingPageContentEnabled,
+                                    false);
+
+  base::test::TestFuture<std::vector<lens::mojom::OverlayObjectPtr>,
+                         lens::mojom::TextPtr, bool>
+      full_image_response_future;
+  TestLensOverlayQueryController query_controller(
+      full_image_response_future.GetRepeatingCallback(), base::DoNothing(),
+      base::NullCallback(), base::DoNothing(), base::NullCallback(),
+      fake_variations_client_.get(),
+      IdentityManagerFactory::GetForProfile(profile()), profile(),
+      lens::LensOverlayInvocationSource::kAppMenu,
+      /*use_dark_mode=*/false, GetGen204Controller());
+
+  lens::LensOverlayServerClusterInfoResponse fake_cluster_info_response;
+  fake_cluster_info_response.set_server_session_id(kTestServerSessionId);
+  fake_cluster_info_response.set_search_session_id(kTestSearchSessionId);
+  query_controller.set_fake_cluster_info_response(fake_cluster_info_response);
+  lens::LensOverlayObjectsResponse fake_objects_response;
+  fake_objects_response.mutable_cluster_info()->set_server_session_id(
+      kTestServerSessionId);
+  query_controller.set_fake_objects_response(fake_objects_response);
+
+  SkBitmap bitmap = CreateNonEmptyBitmap(100, 100);
+  query_controller.StartQueryFlow(
+      bitmap, bitmap, GURL(kTestPageUrl),
+      std::make_optional<std::string>(kTestPageTitle),
+      std::vector<lens::mojom::CenterRotatedBoxPtr>(), kFakePdfPageContents,
+      lens::MimeType::kPdf, /*pdf_current_page=*/std::nullopt, 0,
+      base::TimeTicks::Now());
+
+  {
+    std::vector<std::u16string> partial_content = {
+        u"this is a page with enough content to make it substantial",
+        u"this is a second page substantial enough content"};
+    query_controller.SendPartialPageContentRequest(partial_content);
+  }
+  EXPECT_EQ(query_controller.num_partial_page_content_requests_sent(), 0);
+
+  query_controller.GrantPermissionForSession();
+  query_controller.MaybeRestartQueryFlow();
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return query_controller.num_partial_page_content_requests_sent() == 1;
+  }));
+
+  const auto& partial_pdf_document =
+      query_controller.last_sent_partial_content();
+  ASSERT_EQ(2, partial_pdf_document.pages_size());
+  EXPECT_EQ("this is a page with enough content to make it substantial",
+            partial_pdf_document.pages(0).text_segments(0));
+  EXPECT_EQ("this is a second page substantial enough content",
+            partial_pdf_document.pages(1).text_segments(0));
 
   query_controller.EndQuery();
 }

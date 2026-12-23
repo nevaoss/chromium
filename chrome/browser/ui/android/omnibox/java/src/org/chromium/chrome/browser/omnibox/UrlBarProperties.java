@@ -21,8 +21,6 @@ import org.chromium.ui.modelutil.PropertyModel.WritableBooleanPropertyKey;
 import org.chromium.ui.modelutil.PropertyModel.WritableIntPropertyKey;
 import org.chromium.ui.modelutil.PropertyModel.WritableObjectPropertyKey;
 
-import java.util.Locale;
-
 /** The model properties for the URL bar text component. */
 @NullMarked
 class UrlBarProperties {
@@ -60,17 +58,6 @@ class UrlBarProperties {
             this.selection = selection;
             this.originChanged = originChanged;
         }
-
-        @Override
-        public String toString() {
-            return String.format(
-                    Locale.US,
-                    "%s: text: %s; scrollType: %d; selectionState: %s",
-                    getClass().getSimpleName(),
-                    text,
-                    scrollType,
-                    selection);
-        }
     }
 
     /** Contains the necessary information to display inline autocomplete text. */
@@ -99,19 +86,6 @@ class UrlBarProperties {
             this.autocompleteText = autocompleteText;
             this.additionalText = additionalText;
             this.siteSearchLabel = siteSearchLabel;
-        }
-
-        @Override
-        public String toString() {
-            return String.format(
-                    Locale.US,
-                    "%s: user text: %s; autocomplete text: %s; additional text: %s; site search"
-                            + " label: %s",
-                    getClass().getSimpleName(),
-                    userText,
-                    autocompleteText,
-                    additionalText,
-                    siteSearchLabel);
         }
     }
 
@@ -219,6 +193,10 @@ class UrlBarProperties {
     public static final WritableObjectPropertyKey<Callback<Integer>> URL_DIRECTION_LISTENER =
             new WritableObjectPropertyKey<>();
 
+    /** Whether the URL bar should configure the IME for natural text composition. */
+    public static final WritableBooleanPropertyKey USE_NATURAL_TEXT_IME =
+            new WritableBooleanPropertyKey();
+
     /** Whether the URL bar should use a small text size. */
     public static final WritableBooleanPropertyKey USE_SMALL_TEXT =
             new WritableBooleanPropertyKey();
@@ -252,6 +230,7 @@ class UrlBarProperties {
                 TEXT_STATE,
                 TEXT_WRAPPED_CALLBACK,
                 URL_DIRECTION_LISTENER,
+                USE_NATURAL_TEXT_IME,
                 USE_SMALL_TEXT
                 // go/keep-sorted end
             };

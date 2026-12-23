@@ -22,6 +22,7 @@
 #include "third_party/blink/public/common/input/web_mouse_wheel_event.h"
 #include "third_party/blink/public/common/input/web_touch_event.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/aura/client/aura_constants.h"
 #include "ui/aura/client/screen_position_client.h"
 #include "ui/aura/client/transient_window_client.h"
 #include "ui/aura/client/window_parenting_client.h"
@@ -340,6 +341,9 @@ bool UnboundedSurfaceWindowAura::InitWindow(const gfx::Rect& bounds_in_screen) {
       std::make_unique<aura::Window>(this, aura::client::WINDOW_TYPE_MENU);
   window_->Init(ui::LayerType::LAYER_SURFACE);
   window_->SetTransparent(true);
+  // The popped-out DOM surface must appear on its first frame; a window
+  // manager fade-in crossfades with the page that stopped painting it.
+  window_->SetProperty(aura::client::kAnimationsDisabledKey, true);
   if (base::FeatureList::IsEnabled(
           features::kOmitNativeFrameOnShadowlessMenus)) {
     wm::SetShadowElevation(window_.get(), wm::kShadowElevationNone);
@@ -378,6 +382,8 @@ bool UnboundedSurfaceWindowAura::InitWindow(const gfx::Rect& bounds_in_screen) {
   gfx::Rect relative_bounds =
       ConvertRectFromScreen(window_.get(), bounds_in_screen);
   window_->SetBounds(relative_bounds);
+  last_surface_size_ = bounds_in_screen.size();
+  last_device_scale_factor_ = window_->layer()->device_scale_factor();
   // TODO(crbug.com/508672616): See the note above about transparent background.
   window_->layer()->AsSurface()->SetShowSurface(
       viz::SurfaceId(frame_sink_id_, GetLocalSurfaceId()),
@@ -408,6 +414,13 @@ void UnboundedSurfaceWindowAura::SetBounds(const gfx::Rect& bounds_in_screen) {
   gfx::Rect relative_bounds =
       ConvertRectFromScreen(window_.get(), bounds_in_screen);
   window_->SetBounds(relative_bounds);
+  const float device_scale_factor = window_->layer()->device_scale_factor();
+  if (bounds_in_screen.size() == last_surface_size_ &&
+      device_scale_factor == last_device_scale_factor_) {
+    return;
+  }
+  last_surface_size_ = bounds_in_screen.size();
+  last_device_scale_factor_ = device_scale_factor;
   local_surface_id_allocator_.GenerateId();
   window_->layer()->AsSurface()->SetShowSurface(
       viz::SurfaceId(frame_sink_id_, GetLocalSurfaceId()),

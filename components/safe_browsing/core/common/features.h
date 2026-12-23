@@ -61,11 +61,6 @@ BASE_DECLARE_FEATURE(kBundledSecuritySettings);
 // Security settings bundle.
 BASE_DECLARE_FEATURE(kBundledSecuritySettingsAskBeforeHttp);
 
-// Enables new Secure DNS V2 UI in Bundled Security Settings UI on the
-// chrome://settings/security page. Requires that kBundledSecuritySettings is
-// also enabled.
-BASE_DECLARE_FEATURE(kBundledSecuritySettingsSecureDnsV2);
-
 // Allows a list of ClientSideDetectionType to bypass the priority tier check.
 BASE_DECLARE_FEATURE(kClientSideDetectionBypassTiers);
 // The tier list below will be in form of the integer value of the
@@ -95,6 +90,10 @@ extern const base::FeatureParam<bool> kCSDClipboardCopyApiSuspiciousTokenFilter;
 // When enabled, the browser process owns the `Scorer` instead of distributing
 // the phishing models to renderers.
 BASE_DECLARE_FEATURE(kClientSideDetectionCopyFromSurface);
+// Maximum time viz may take to produce the page capture before it is treated
+// as failed. Zero disables viz's timeout, leaving only the browser-side
+// watchdog (this value plus a fixed allowance).
+BASE_DECLARE_FEATURE_PARAM(base::TimeDelta, kCsdCopyFromSurfaceTimeout);
 
 // Enables sending a CSD ping on the detection of a credit card form.
 BASE_DECLARE_FEATURE(kClientSideDetectionCreditCardForm);
@@ -219,6 +218,15 @@ BASE_DECLARE_FEATURE(kClientSideDetectionServerModelMultimodal);
 // multimodal scam detection.
 extern const base::FeatureParam<bool>
     kClientSideDetectionServerModelMultimodalExcludeLowEndDevices;
+// Maximum size in bytes of the captured PNG screenshot to attach to a
+// multimodal intelligent scan request. A negative value disables the size
+// limit.
+extern const base::FeatureParam<int>
+    kClientSideDetectionServerModelMultimodalMaxScreenshotBytes;
+// Timeout for capturing a viewport screenshot for multimodal scam detection
+// via CopyFromSurface. A non-positive value disables the timeout.
+extern const base::FeatureParam<base::TimeDelta>
+    kClientSideDetectionServerModelMultimodalCopyFromSurfaceTimeout;
 
 #if BUILDFLAG(IS_ANDROID)
 // Dedicated long-lived feature flag to control future server model rollout and
@@ -276,12 +284,6 @@ BASE_DECLARE_FEATURE(kCreateNotificationsAcceptedClientSafeBrowsingReports);
 
 // Creates and sends CSBRRs when warnings are first shown to users.
 BASE_DECLARE_FEATURE(kCreateWarningShownClientSafeBrowsingReports);
-
-// Controls whether the delayed warning experiment is enabled.
-BASE_DECLARE_FEATURE(kDelayedWarnings);
-// True if mouse clicks should undelay the warnings immediately when delayed
-// warnings feature is enabled.
-extern const base::FeatureParam<bool> kDelayedWarningsEnableMouseClicks;
 
 // Sends the WebProtect content scanning request to the corresponding regional
 // DLP endpoint based on ChromeDataRegionSetting policy.
@@ -549,12 +551,12 @@ extern const base::FeatureParam<int>
 // the C++ implementation.
 BASE_DECLARE_FEATURE(kSafeBrowsingRustDmgParser);
 
-// Skips Safe Browsing Real-Time URL lookups when the device is offline.
-BASE_DECLARE_FEATURE(kSafeBrowsingSkipRealTimeLookupIfOffline);
-
 // Allows Safe Browsing Real-Time URL lookups to wait for DNS resolution of the
 // main frame URL.
 BASE_DECLARE_FEATURE(kSafeBrowsingWaitForDnsForRealTimeLookup);
+// Specifies the timeout duration when waiting for DNS resolution for
+// Real-Time URL lookups.
+BASE_DECLARE_FEATURE_PARAM(base::TimeDelta, kSafeBrowsingWaitForDnsTimeout);
 
 // Enables saving gaia password hash from the Profile Picker sign-in flow.
 BASE_DECLARE_FEATURE(kSavePasswordHashFromProfilePicker);

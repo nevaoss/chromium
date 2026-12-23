@@ -32,11 +32,13 @@
 #include <variant>
 
 #include "base/auto_reset.h"
+#include "base/check.h"
 #include "base/check_is_test.h"
 #include "base/containers/span.h"
 #include "base/feature_list.h"
 #include "base/memory/ptr_util.h"
 #include "base/metrics/histogram_functions.h"
+#include "base/no_destructor.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/to_string.h"
 #include "base/synchronization/lock.h"
@@ -59,6 +61,7 @@
 #include "third_party/blink/renderer/core/core_probes_inl.h"
 #include "third_party/blink/renderer/core/css/style_change_reason.h"
 #include "third_party/blink/renderer/core/css/style_engine.h"
+#include "third_party/blink/renderer/core/display_lock/display_lock_utilities.h"
 #include "third_party/blink/renderer/core/dom/attribute.h"
 #include "third_party/blink/renderer/core/dom/dom_exception.h"
 #include "third_party/blink/renderer/core/dom/element_traversal.h"
@@ -129,6 +132,7 @@
 #include "third_party/blink/renderer/platform/wtf/text/format.h"
 #include "third_party/blink/renderer/platform/wtf/text/strcat.h"
 #include "third_party/blink/renderer/platform/wtf/vector.h"
+#include "third_party/blink/renderer/platform/wtf/wtf.h"
 #include "ui/accessibility/accessibility_features.h"
 #include "ui/display/screen_info.h"
 
@@ -230,10 +234,11 @@ String UrlForLoggingMedia(const KURL& url) {
 }
 
 DocumentElementSetMap& DocumentToElementSetMap() {
+  DCHECK(IsMainThread());
   using DocumentElementSetMapHolder = DisallowNewWrapper<DocumentElementSetMap>;
-  DEFINE_STATIC_LOCAL(Persistent<DocumentElementSetMapHolder>, holder,
-                      (MakeGarbageCollected<DocumentElementSetMapHolder>()));
-  return holder->Value();
+  static base::NoDestructor<Persistent<DocumentElementSetMapHolder>> holder(
+      MakeGarbageCollected<DocumentElementSetMapHolder>());
+  return (*holder)->Value();
 }
 
 void AddElementToDocumentMap(HTMLMediaElement* element, Document* document) {
@@ -271,7 +276,7 @@ String BuildElementErrorMessage(const String& error) {
   return builder.ToString();
 }
 
-class AudioSourceProviderClientLockScope {
+class [[nodiscard]] AudioSourceProviderClientLockScope {
   STACK_ALLOCATED();
 
  public:
@@ -638,6 +643,7 @@ void HTMLMediaElement::DidMoveToNewDocument(Document& old_document) {
   }
 
   HTMLElement::DidMoveToNewDocument(old_document);
+  UpdateContentVisibilityState();
 }
 bool HTMLMediaElement::ShouldReusePlayer(Document& old_document,
                                          Document& new_document) const {
@@ -930,6 +936,12 @@ Node::InsertionNotificationRequest HTMLMediaElement::InsertedInto(
 
   HTMLElement::InsertedInto(insertion_point);
   if (insertion_point.isConnected()) {
+    if (RuntimeEnabledFeatures::ContentVisibilityMediaPlaybackEnabled()) {
+      if (auto* view = insertion_point.GetDocument().View()) {
+        view->RegisterForLifecycleNotifications(this);
+      }
+    }
+    UpdateContentVisibilityState();
     if (auto* frame = insertion_point.GetDocument().GetFrame()) {
       frame->AddVisibilityObserver(this);
       is_frame_hidden_ = frame->IsHiddenForMediaPlayback();
@@ -969,8 +981,15 @@ void HTMLMediaElement::RemovedFrom(ContainerNode& insertion_point) {
   if (auto* frame = insertion_point.GetDocument().GetFrame()) {
     frame->RemoveVisibilityObserver(this);
   }
+  if (insertion_point.isConnected() &&
+      RuntimeEnabledFeatures::ContentVisibilityMediaPlaybackEnabled()) {
+    if (auto* view = insertion_point.GetDocument().View()) {
+      view->UnregisterFromLifecycleNotifications(this);
+    }
+  }
 
   HTMLElement::RemovedFrom(insertion_point);
+  UpdateContentVisibilityState();
 }
 
 void HTMLMediaElement::AttachLayoutTree(AttachContext& context) {
@@ -1806,6 +1825,7 @@ void HTMLMediaElement::StartPlayerLoad() {
   // wrapper.
   audio_source_provider_.Wrap(web_media_player_->GetAudioSourceProvider());
   web_media_player_->SetVolume(EffectiveMediaVolume());
+  UpdateVolumeMultiplier();
 
   web_media_player_->SetPoster(PosterImageURL());
 
@@ -3506,6 +3526,57 @@ double HTMLMediaElement::EffectiveMediaVolume() const {
   return volume_;
 }
 
+double HTMLMediaElement::ComputeVolumeMultiplier() const {
+  return muted_by_content_visibility_ ? 0 : volume_multiplier_;
+}
+
+void HTMLMediaElement::UpdateVolumeMultiplier() {
+  if (web_media_player_) {
+    web_media_player_->SetVolumeMultiplier(ComputeVolumeMultiplier());
+  }
+}
+
+void HTMLMediaElement::DidFinishPostLifecycleSteps(const LocalFrameView&) {
+  UpdateContentVisibilityState();
+}
+
+void HTMLMediaElement::DisplayLockedStateChanged(const LocalFrameView&) {
+  UpdateContentVisibilityState();
+}
+
+void HTMLMediaElement::UpdateContentVisibilityState() {
+  if (!RuntimeEnabledFeatures::ContentVisibilityMediaPlaybackEnabled()) {
+    return;
+  }
+
+  bool should_mute = false;
+  if (isConnected()) {
+    // DOM mutation notifications (InsertedInto, RemovedFrom) run under
+    // SlotAssignmentRecalcForbiddenScope, where the flat-tree traversal below
+    // is not allowed. DidFinishPostLifecycleSteps recomputes the state once
+    // the tree is stable again.
+    if (GetDocument().IsSlotAssignmentRecalcForbidden()) {
+      return;
+    }
+    // A Picture-in-Picture video is presented in its own window, so a skipped
+    // in-page subtree does not hide it from the user. Only subtrees skipped
+    // by `content-visibility: hidden` count; `auto` contents may remain
+    // relevant to the user (e.g. playing audio scrolled out of view).
+    should_mute = GetDisplayType() !=
+                      WebMediaPlayer::DisplayType::kVideoPictureInPicture &&
+                  DisplayLockUtilities::
+                      IsKnownInContentVisibilityHiddenSubtreeCrossingFrames(
+                          *this, kIncludeSelf);
+  }
+  if (muted_by_content_visibility_ == should_mute) {
+    return;
+  }
+
+  muted_by_content_visibility_ = should_mute;
+  UpdateVolumeMultiplier();
+  async_event_queue_->SetFrozen(should_mute);
+}
+
 // The spec says to fire periodic timeupdate events (those sent while playing)
 // every "15 to 250ms", we choose the slowest frequency
 static const base::TimeDelta kMaxTimeupdateEventFrequency =
@@ -3534,6 +3605,17 @@ void HTMLMediaElement::PlaybackProgressTimerFired() {
 
   if (!seeking_)
     ScheduleTimeupdateEvent(true);
+
+  // Counts media that css-contain-2 would mute and whose events it would
+  // defer: playing while its contents are skipped by
+  // 'content-visibility: hidden'.
+  if (!paused_ && DisplayLockUtilities::
+                      IsKnownInContentVisibilityHiddenSubtreeCrossingFrames(
+                          *this, kIncludeSelf)) {
+    UseCounter::Count(
+        GetDocument(),
+        WebFeature::kMediaElementPlayingWhileContentVisibilityHidden);
+  }
 
   // Playback progress is chosen here for simplicity as a proxy for a good
   // periodic time to also update the attached MediaSource, if any, with our
@@ -5426,8 +5508,8 @@ void HTMLMediaElement::RequestMute(bool mute) {
 }
 
 void HTMLMediaElement::SetVolumeMultiplier(double multiplier) {
-  if (web_media_player_)
-    web_media_player_->SetVolumeMultiplier(multiplier);
+  volume_multiplier_ = multiplier;
+  UpdateVolumeMultiplier();
 }
 
 void HTMLMediaElement::SetPowerExperimentState(bool enabled) {

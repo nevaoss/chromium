@@ -110,7 +110,8 @@ class SafeBrowsingUrlCheckerImpl : public mojom::SafeBrowsingUrlChecker {
       bool is_async_check,
       SessionID tab_id,
       std::optional<internal::ReferringAppInfo> referring_app_info,
-      base::WeakPtr<V5GetHashProtocolManager> v5_get_hash_protocol_manager);
+      base::WeakPtr<V5GetHashProtocolManager> v5_get_hash_protocol_manager,
+      std::string profile_mode_suffix);
 
   SafeBrowsingUrlCheckerImpl(const SafeBrowsingUrlCheckerImpl&) = delete;
   SafeBrowsingUrlCheckerImpl& operator=(const SafeBrowsingUrlCheckerImpl&) =
@@ -246,9 +247,6 @@ class SafeBrowsingUrlCheckerImpl : public mojom::SafeBrowsingUrlChecker {
     STATE_NONE,
     // We have one outstanding URL-check.
     STATE_CHECKING_URL,
-    // A warning must be shown, but it's delayed because of the Delayed Warnings
-    // experiment.
-    STATE_DELAYED_BLOCKING_PAGE,
     // We're displaying a blocking page.
     STATE_DISPLAYING_BLOCKING_PAGE,
     // The blocking page has returned *not* to proceed.
@@ -347,6 +345,11 @@ class SafeBrowsingUrlCheckerImpl : public mojom::SafeBrowsingUrlChecker {
 
   // The protocol manager used for Safe Browsing v5 get hash requests.
   base::WeakPtr<V5GetHashProtocolManager> v5_get_hash_protocol_manager_;
+
+  // Suffix indicating the profile mode (e.g., "Regular", "Incognito", or
+  // "Guest") for logging profile-mode-specific check result metrics. Must not
+  // be empty.
+  std::string profile_mode_suffix_;
 
   base::WeakPtrFactory<SafeBrowsingUrlCheckerImpl> weak_factory_{this};
 };

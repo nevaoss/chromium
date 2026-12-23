@@ -193,13 +193,17 @@ class ContextualSearchboxHandler
 
   // Returns recent tabs from the tab list associated with
   // `browser_window_interface` sorted by recency. If `max_tab_suggestions` is
-  // set, the result is capped to that number of tabs. Tabs whose `SessionID` is
-  // in `always_include_tab_ids` are included even if they are internal pages
-  // (e.g. an NTP tab attached via Lens Overlay).
+  // set, the result is capped to that number of tabs. If
+  // `exclude_page_context_ineligible_tabs` is true, tabs known to be
+  // page-context-ineligible (`kNotEligible`) are excluded. Tabs whose
+  // `SessionID` is in `always_include_tab_ids` are included even if they are
+  // internal, AI Mode or page-context-ineligible pages (e.g. an NTP tab
+  // attached via Lens Overlay).
   static std::vector<searchbox::mojom::TabInfoPtr> GetRecentTabInfos(
       BrowserWindowInterface* browser_window_interface,
       std::optional<int> max_tab_suggestions = std::nullopt,
-      const base::flat_set<SessionID>& always_include_tab_ids = {});
+      const base::flat_set<SessionID>& always_include_tab_ids = {},
+      bool exclude_page_context_ineligible_tabs = false);
 
   void GetRecentTabs(GetRecentTabsCallback callback) override;
   void GetTabPreview(int32_t tab_id, GetTabPreviewCallback callback) override;
@@ -273,6 +277,7 @@ class ContextualSearchboxHandler
       std::vector<drive_picker_host::mojom::DriveFilePtr> files) override;
   void OnCancel() override;
   void OnError(drive_picker_host::mojom::DrivePickerError error) override;
+  void OnPickerLoaded() override;
 #endif
 
   // Returns true if smart tab sharing is active for the current query.
@@ -386,6 +391,14 @@ class ContextualSearchboxHandler
   // uses. Called by the NTP and Omnibox popup when their feature is enabled.
   void OptInToDynamicAimFulfillment();
 
+  // Returns the input state model that a handler in `web_contents` uses for
+  // `session_handle`, creating it if needed. For the Omnibox popup, that's the
+  // model of the active tab.
+  static base::WeakPtr<contextual_search::InputStateModel>
+  GetOrCreateInputStateModelForSession(
+      content::WebContents* web_contents,
+      contextual_search::ContextualSearchSessionHandle& session_handle);
+
   // Map of context tokens (frontend) to tab IDs (backend);
   // used for determining which tabs to underline based on frontend changes, and
   // for sending `tabID`s to cobrowsing when going from an AIM entrypoint to
@@ -420,6 +433,9 @@ class ContextualSearchboxHandler
       std::map<std::string, std::string> additional_params,
       bool is_voice_search);
 
+  // When this handler opted in to dynamic AIM fulfillment, opens AIM or the
+  // Search results page as the input state model and `additional_params`
+  // decide.
   void ComputeAndOpenQueryUrl(
       const std::string& query_text,
       ui::mojom::WindowOpenDisposition disposition,
@@ -592,6 +608,10 @@ class ContextualSearchboxHandler
 
   std::unique_ptr<ContextualSearchboxTabFaviconHelper> tab_favicon_helper_;
   base::CallbackListSubscription aim_eligibility_subscription_;
+
+  // Passes the server SRP input mode from `AimEligibilityService` to the
+  // `InputStateModel` if opted in to dynamic AIM fulfillment.
+  void UpdateServerSrpInputMode();
 
   // Whether `OptInToDynamicAimFulfillment()` was called.
   bool opted_in_to_dynamic_aim_fulfillment_ = false;

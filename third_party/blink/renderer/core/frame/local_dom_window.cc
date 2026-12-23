@@ -270,6 +270,7 @@ void LocalDOMWindow::Initialize() {
 
 void LocalDOMWindow::ClearForReuse() {
   is_dom_window_reused_ = true;
+  storage_access_api_status_ = net::StorageAccessApiStatus::kNone;
   // update event listener counts before clearing document_
   if (document_ && HasEventListeners()) {
     GetEventTargetData()->event_listener_map.ForAllEventListenerTypes(
@@ -537,6 +538,7 @@ String LocalDOMWindow::CheckAndGetJavascriptUrl(
     const DOMWrapperWorld* world,
     const KURL& url,
     Element* element,
+    ExecutionContext* initiator_context,
     network::mojom::CSPDisposition csp_disposition) {
   const int kJavascriptSchemeLength = sizeof("javascript:") - 1;
   String decoded_url = DecodeUrlEscapeSequences(
@@ -569,8 +571,8 @@ String LocalDOMWindow::CheckAndGetJavascriptUrl(
 
   // https://w3c.github.io/trusted-types/dist/spec/#require-trusted-types-for-pre-navigation-check
   // 4.9.1.1. require-trusted-types-for Pre-Navigation check
-  script_source =
-      TrustedTypesCheckForJavascriptURLinNavigation(script_source, this);
+  script_source = TrustedTypesCheckForJavascriptURLinNavigation(
+      script_source, initiator_context ? initiator_context : this);
 
   return script_source;
 }
@@ -679,7 +681,8 @@ void LocalDOMWindow::ReportPermissionsPolicyViolation(
 
   PermissionsPolicyViolationReportBody* body =
       MakeGarbageCollected<PermissionsPolicyViolationReportBody>(
-          feature_name, message, disp_str);
+          feature_name, message, disp_str, /*allow_attribute=*/g_empty_string,
+          /*src_attribute=*/g_empty_string, this);
 
   Report* report = MakeGarbageCollected<Report>(
       ReportType::kPermissionsPolicyViolation, Url().GetString(), body);
@@ -719,7 +722,8 @@ void LocalDOMWindow::ReportPotentialPermissionsPolicyViolation(
 
   PermissionsPolicyViolationReportBody* body =
       MakeGarbageCollected<PermissionsPolicyViolationReportBody>(
-          feature_name, message, disp_str, allow_attribute, src_attribute);
+          feature_name, message, disp_str, allow_attribute, src_attribute,
+          this);
 
   Report* report = MakeGarbageCollected<Report>(
       ReportType::kPotentialPermissionsPolicyViolation, Url().GetString(),
@@ -760,8 +764,11 @@ void LocalDOMWindow::ReportDocumentPolicyViolation(
                      : GetSecurityContext().GetDocumentPolicy();
 
   DocumentPolicyViolationReportBody* body =
-      MakeGarbageCollected<DocumentPolicyViolationReportBody>(
-          feature_name, message, disp_str, source_file);
+      source_file.empty()
+          ? MakeGarbageCollected<DocumentPolicyViolationReportBody>(
+                feature_name, message, disp_str, this)
+          : MakeGarbageCollected<DocumentPolicyViolationReportBody>(
+                feature_name, message, disp_str, source_file);
 
   Report* report = MakeGarbageCollected<Report>(
       ReportType::kDocumentPolicyViolation, Url().GetString(), body);
@@ -785,10 +792,7 @@ void LocalDOMWindow::ReportDocumentPolicyViolation(
   const std::optional<std::string> endpoint =
       relevant_document_policy->GetFeatureEndpoint(feature);
 
-  if (is_report_only) {
-    UMA_HISTOGRAM_ENUMERATION("Blink.UseCounter.DocumentPolicy.ReportOnly",
-                              feature);
-  } else {
+  if (!is_report_only) {
     UMA_HISTOGRAM_ENUMERATION("Blink.UseCounter.DocumentPolicy.Enforced",
                               feature);
   }

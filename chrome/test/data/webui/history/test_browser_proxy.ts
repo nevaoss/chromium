@@ -3,9 +3,8 @@
 // found in the LICENSE file.
 
 import type {BrowserProxy, HistoryIdentityState} from 'chrome://history/history.js';
-import {HistorySignInState, SyncState} from 'chrome://history/history.js';
-import {OpenConversationResult, PageCallbackRouter, PageHandlerRemote} from 'chrome://resources/cr_components/history/history.mojom-webui.js';
-import type {AccessPoint, Device, PageRemote, TimePeriodOption} from 'chrome://resources/cr_components/history/history.mojom-webui.js';
+import {HistoryPageCallbackRouter, HistoryPageHandlerRemote, HistorySignInState, OpenConversationResult, SyncState} from 'chrome://history/history.js';
+import type {PageRemote, TimePeriodOption} from 'chrome://resources/cr_components/history/history.mojom-webui.js';
 import {assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {TestBrowserProxy as BaseTestBrowserProxy} from 'chrome://webui-test/test_browser_proxy.js';
 import {TestMock} from 'chrome://webui-test/test_mock.js';
@@ -14,36 +13,30 @@ import {createHistoryInfo} from './test_util.js';
 
 export class TestHistoryBrowserProxy extends BaseTestBrowserProxy implements
     BrowserProxy {
-  handler: TestMock<PageHandlerRemote>&PageHandlerRemote;
-  callbackRouter: PageCallbackRouter;
+  handler: TestMock<HistoryPageHandlerRemote>&HistoryPageHandlerRemote;
+  callbackRouter: HistoryPageCallbackRouter;
   pageRemote: PageRemote;
   histogramMap: {[key: string]: {[key: string]: number}} = {};
   actionMap: {[key: string]: number} = {};
-  private initialIdentityState_: HistoryIdentityState;
 
   constructor() {
     super([
-      'getInitialIdentityState',
-      'navigateToUrl',
-      'otherDevicesInitialized',
       'recordAction',
       'recordBooleanHistogram',
       'recordHistogram',
       'recordLongTime',
-      'recordSigninPendingOffered',
       'recordTime',
-      'startTurnOnSyncFlow',
     ]);
 
-    this.handler = TestMock.fromClass(PageHandlerRemote);
-    this.callbackRouter = new PageCallbackRouter();
+    this.handler = TestMock.fromClass(HistoryPageHandlerRemote);
+    this.callbackRouter = new HistoryPageCallbackRouter();
     this.pageRemote = this.callbackRouter.$.bindNewPipeAndPassRemote();
 
-    this.initialIdentityState_ = {
-      signIn: HistorySignInState.SIGNED_OUT,
-      tabsSync: SyncState.TURNED_OFF,
-      historySync: SyncState.TURNED_OFF,
-    };
+    this.setInitialIdentityState({
+      signIn: HistorySignInState.kSignedOut,
+      tabsSync: SyncState.kTurnedOff,
+      historySync: SyncState.kTurnedOff,
+    });
 
     this.handler.setResultFor('queryHistory', Promise.resolve({
       results: {
@@ -89,21 +82,9 @@ export class TestHistoryBrowserProxy extends BaseTestBrowserProxy implements
     // </if>
   }
 
-  getInitialIdentityState(): Promise<HistoryIdentityState> {
-    this.methodCalled('getInitialIdentityState');
-    return Promise.resolve(this.initialIdentityState_);
-  }
-
   setInitialIdentityState(identityState: HistoryIdentityState) {
-    this.initialIdentityState_ = identityState;
-  }
-
-  navigateToUrl(url: string, _target: string, _e: MouseEvent) {
-    this.methodCalled('navigateToUrl', url);
-  }
-
-  otherDevicesInitialized() {
-    this.methodCalled('otherDevicesInitialized');
+    this.handler.setResultFor(
+        'getInitialIdentityState', Promise.resolve({identityState}));
   }
 
   recordAction(action: string) {
@@ -141,18 +122,6 @@ export class TestHistoryBrowserProxy extends BaseTestBrowserProxy implements
 
   recordLongTime(histogram: string, value: number) {
     this.methodCalled('recordLongTime', histogram, value);
-  }
-
-  recordSigninPendingOffered(accessPoint: AccessPoint) {
-    this.methodCalled('recordSigninPendingOffered', accessPoint);
-  }
-
-  startTurnOnSyncFlow() {
-    this.methodCalled('startTurnOnSyncFlow');
-  }
-
-  getSyncedDevicesForFiltering(): Promise<{devices: Device[]}> {
-    return this.handler.getSyncedDevicesForFiltering();
   }
 
   getTimePeriodOptions(): Promise<{options: TimePeriodOption[]}> {

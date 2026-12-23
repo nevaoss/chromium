@@ -10,9 +10,9 @@
 #include <cstdio>
 #include <map>
 #include <optional>
+#include <string>
 #include <utility>
 
-#include "base/compiler_specific.h"
 #include "base/containers/flat_set.h"
 #include "base/containers/span.h"
 #include "base/containers/to_vector.h"
@@ -29,6 +29,7 @@
 #include "base/trace_event/trace_event.h"
 #include "build/build_config.h"
 #include "components/sync/base/data_type.h"
+#include "components/sync/base/sync_util.h"
 #include "components/sync/base/time.h"
 #include "components/sync/engine/commit_and_get_updates_types.h"
 #include "components/sync/model/data_type_activation_request.h"
@@ -122,14 +123,13 @@ SpecificsToPhoneAsASecurityKeyInfo(const DeviceInfoSpecifics& specifics) {
   if (from.secret().size() != to.secret.size()) {
     return std::nullopt;
   }
-  UNSAFE_TODO(memcpy(to.secret.data(), from.secret().data(), to.secret.size()));
+  base::span(to.secret).copy_from(base::as_byte_span(from.secret()));
 
   if (from.peer_public_key_x962().size() != to.peer_public_key_x962.size()) {
     return std::nullopt;
   }
-  UNSAFE_TODO(memcpy(to.peer_public_key_x962.data(),
-                     from.peer_public_key_x962().data(),
-                     to.peer_public_key_x962.size()));
+  base::span(to.peer_public_key_x962)
+      .copy_from(base::as_byte_span(from.peer_public_key_x962()));
 
   return to;
 }
@@ -170,9 +170,12 @@ std::string GetVersionNumberFromSpecifics(
   return specifics.chrome_version();
 }
 
-// Returns true if |speifics| represents a client that is
-// chromium-based and hence exposed in DeviceInfoTracker.
+// Returns true if `specifics` represents a Chrome browser client that should be
+// exposed in `DeviceInfoTracker`.
 bool IsChromeClient(const DeviceInfoSpecifics& specifics) {
+  if (IsIgsaSyncUserAgent(specifics.sync_user_agent())) {
+    return false;
+  }
   return specifics.has_chrome_version_info() || specifics.has_chrome_version();
 }
 
@@ -219,6 +222,18 @@ SpecificsToPersonalContextInfo(const DeviceInfoSpecifics& specifics) {
       .eligible_for_spii = fields.eligible_for_spii()};
 }
 
+std::optional<DeviceInfo::BrowserActuatorInfo> SpecificsToBrowserActuatorInfo(
+    const DeviceInfoSpecifics& specifics) {
+  const std::string& keyset =
+      specifics.browser_actuator_fields().colocation_serialized_tink_keyset();
+  if (keyset.empty()) {
+    return std::nullopt;
+  }
+  return DeviceInfo::BrowserActuatorInfo{
+      .colocation_serialized_tink_keyset =
+          base::ToVector(base::as_byte_span(keyset))};
+}
+
 // Converts DeviceInfoSpecifics into DeviceInfo.
 DeviceInfo SpecificsToModel(const DeviceInfoSpecifics& specifics) {
   const DeviceInfo::FormFactor device_form_factor =
@@ -263,7 +278,8 @@ DeviceInfo SpecificsToModel(const DeviceInfoSpecifics& specifics) {
       SpecificsToGlicExperimentalTriggeringVersion(specifics),
       SpecificsToGlicExperimentalTriggeringCapabilities(specifics),
       android_os_build_fingerprint_prefix,
-      SpecificsToPersonalContextInfo(specifics));
+      SpecificsToPersonalContextInfo(specifics),
+      SpecificsToBrowserActuatorInfo(specifics));
 }
 
 // Allocate a EntityData and copies |specifics| into it.
@@ -327,10 +343,14 @@ std::unique_ptr<DeviceInfoSpecifics> MakeLocalDeviceSpecifics(
   specifics->set_pulse_interval_in_minutes(info.pulse_interval().InMinutes());
 
   FeatureSpecificFields* feature_fields = specifics->mutable_feature_fields();
+  // Set `send_tab_to_self_receiving_enabled` to `false` for `iGSA` (which
+  // embeds `//ios/web_view` without `SEND_TAB_TO_SELF` support) and `true` for
+  // Chrome browser clients.
   // TODO(crbug.com/573435919): Stop populating
   // `send_tab_to_self_receiving_enabled` once M157 (which still reads it with a
   // default of `false`) passes the Sync client support horizon.
-  feature_fields->set_send_tab_to_self_receiving_enabled(true);
+  feature_fields->set_send_tab_to_self_receiving_enabled(
+      !IsIgsaSyncUserAgent(info.sync_user_agent()));
   feature_fields->set_send_tab_to_self_receiving_type(
       ToSendTabReceivingTypeProto(info.send_tab_to_self_receiving_type()));
 
@@ -422,6 +442,18 @@ std::unique_ptr<DeviceInfoSpecifics> MakeLocalDeviceSpecifics(
     specifics->clear_personal_context_fields();
   }
 
+  const std::optional<DeviceInfo::BrowserActuatorInfo>& browser_actuator_info =
+      info.browser_actuator_info();
+  if (browser_actuator_info &&
+      !browser_actuator_info->colocation_serialized_tink_keyset.empty()) {
+    specifics->mutable_browser_actuator_fields()
+        ->set_colocation_serialized_tink_keyset(
+            browser_actuator_info->colocation_serialized_tink_keyset.data(),
+            browser_actuator_info->colocation_serialized_tink_keyset.size());
+  } else {
+    specifics->clear_browser_actuator_fields();
+  }
+
   return specifics;
 }
 
@@ -472,7 +504,8 @@ bool IsStoredLocalDeviceInfoStillAccurate(const DeviceInfo* stored,
              stored->glic_experimental_triggering_version() &&
          current->glic_experimental_triggering_capabilities() ==
              stored->glic_experimental_triggering_capabilities() &&
-         current->personal_context_info() == stored->personal_context_info();
+         current->personal_context_info() == stored->personal_context_info() &&
+         current->browser_actuator_info() == stored->browser_actuator_info();
 }
 
 int CalculateMaxConcurrentEvents(const std::multimap<base::Time, int>& events) {
@@ -1083,10 +1116,18 @@ bool DeviceInfoSyncBridge::ReconcileLocalAndStored() {
   auto iter = all_data_.find(current_info->guid());
   CHECK(iter != all_data_.end());
 
-  // Convert |iter->second| to a DeviceInfo for comparison.
+  // Convert `iter->second` to a `DeviceInfo` for comparison, and verify that
+  // the persisted `send_tab_to_self_receiving_enabled` proto field matches the
+  // local client type.
   const DeviceInfo& previous_device_info = iter->second.device_info();
+  const bool expected_send_tab_receiving_enabled =
+      !IsIgsaSyncUserAgent(current_info->sync_user_agent());
   if (IsStoredLocalDeviceInfoStillAccurate(&previous_device_info,
                                            current_info) &&
+      iter->second.specifics()
+              .feature_fields()
+              .send_tab_to_self_receiving_enabled() ==
+          expected_send_tab_receiving_enabled &&
       !force_reupload_for_test_) {
     if (pulse_timer_.IsRunning()) {
       // No need to update the |pulse_timer| since nothing has changed.

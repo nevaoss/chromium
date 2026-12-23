@@ -216,6 +216,20 @@ std::string_view ToString(GlicHostApiRequestId request_id) {
       return "OnInputFocused";
     case GlicHostApiRequestId::kOnTooltipImpression:
       return "OnTooltipImpression";
+    case GlicHostApiRequestId::kOnTooltipHidden:
+      return "OnTooltipHidden";
+    case GlicHostApiRequestId::kOnOptinRejected:
+      return "OnOptinRejected";
+    case GlicHostApiRequestId::kOnUserInputHeldForOnboarding:
+      return "OnUserInputHeldForOnboarding";
+    case GlicHostApiRequestId::kSetGuestUrlQueryParam:
+      return "SetGuestUrlQueryParam";
+    case GlicHostApiRequestId::kSwitchAssistant:
+      return "SwitchAssistant";
+    case GlicHostApiRequestId::kShowDrivePicker:
+      return "ShowDrivePicker";
+    case GlicHostApiRequestId::kSubscribeToActionFirstSuggestions:
+      return "SubscribeToActionFirstSuggestions";
   }
   return "";
 }

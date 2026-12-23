@@ -202,10 +202,9 @@ bool DisplayLockDocumentState::ActivatableDisplayLocksForced(
 }
 
 void DisplayLockDocumentState::ElementAddedToTopLayer(Element* element) {
-  // If flat tree traversal is forbidden, then we need to schedule an event to
-  // do this work later.
-  if (document_->IsFlatTreeTraversalForbidden() ||
-      document_->GetSlotAssignmentEngine().HasPendingSlotAssignmentRecalc()) {
+  // If slot assignment is dirty, then we need to schedule an event to do this
+  // work later.
+  if (document_->GetSlotAssignmentEngine().HasPendingSlotAssignmentRecalc()) {
     for (auto context : display_lock_contexts_) {
       // If making every DisplayLockContext check whether its in the top layer
       // is too slow, then we could actually repeat
@@ -231,10 +230,9 @@ void DisplayLockDocumentState::ElementAddedToTopLayer(Element* element) {
 }
 
 void DisplayLockDocumentState::ElementRemovedFromTopLayer(Element*) {
-  // If flat tree traversal is forbidden, then we need to schedule an event to
-  // do this work later.
-  if (document_->IsFlatTreeTraversalForbidden() ||
-      document_->GetSlotAssignmentEngine().HasPendingSlotAssignmentRecalc()) {
+  // If slot assignment is dirty, then we need to schedule an event to do this
+  // work later.
+  if (document_->GetSlotAssignmentEngine().HasPendingSlotAssignmentRecalc()) {
     for (auto context : display_lock_contexts_) {
       // If making every DisplayLockContext check whether its in the top layer
       // is too slow, then we could actually repeat

@@ -503,6 +503,10 @@ class AppShimManager
   // Updates the badge for the specified host.
   void UpdateApplicationBadge(ProfileState* profile_state);
 
+  // Records metrics when `AppShim::SetBadgeLabel` completes for a non-empty
+  // profile badge update.
+  void OnBadgeUpdated(chrome::mojom::AppShimBadgeResult result);
+
   // Retrieve the ProfileState for a given (Profile, AppId) pair. If one
   // does not exist, create one.
   ProfileState* GetOrCreateProfileState(Profile* profile,
@@ -539,6 +543,11 @@ class AppShimManager
   void OnAppsDeactivatedForBrowserClose(
       Profile* profile,
       std::vector<std::string> apps_to_deactivate);
+
+  // Decrements `app_state`'s `keep_alive_count` and deletes the `AppState`
+  // (and terminates Chrome if appropriate) if `ShouldDeleteAppState()` becomes
+  // true. Posted asynchronously from `~ScopedAppShimKeepAlive()`.
+  void ReleaseKeepAlive(base::WeakPtr<AppState> app_state);
 
   std::unique_ptr<Delegate> delegate_;
 

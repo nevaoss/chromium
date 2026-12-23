@@ -21,8 +21,7 @@ void AddNativeChromeColorMixer(ui::ColorProvider* provider,
   mixer[kColorNavMenuItemBackgroundSelected] = {
       ui::kColorSysSecondaryContainer};
 
-  // History page colors. They map onto the Material roles that
-  // ColorProviderBridgeImpl reads from the Android theme.
+  // History page colors.
   const bool dark_mode =
       key.color_mode == ui::ColorProviderKey::ColorMode::kDark;
   mixer[kColorHistoryPageCardBackground] = {
@@ -34,4 +33,10 @@ void AddNativeChromeColorMixer(ui::ColorProvider* provider,
                 : ui::kColorSysSurfaceContainerLowest};
   mixer[kColorHistoryPageSelectionToolbarBackground] = {
       dark_mode ? ui::kColorSysSurface : ui::kColorSysSurfaceContainerHigh};
+
+  // New Tab Page action chips colors. `kColorNewTabPageActionChipTextBody`
+  // drives both the chip subtitle and the chip icon fill color.
+  mixer[kColorNewTabPageActionChipBackground] = {ui::kColorSysSurfaceContainer};
+  mixer[kColorNewTabPageActionChipTextTitle] = {ui::kColorSysOnSurface};
+  mixer[kColorNewTabPageActionChipTextBody] = {ui::kColorSysOnSurface};
 }

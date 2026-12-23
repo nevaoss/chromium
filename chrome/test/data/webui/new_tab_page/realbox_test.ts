@@ -10,13 +10,12 @@ import {ContextType} from 'chrome://resources/cr_components/composebox/common.js
 import type {ComposeboxState, DriveUpload, FileUpload, TabUpload} from 'chrome://resources/cr_components/composebox/common.js';
 import type {ContextualEntrypointAndMenuElement} from 'chrome://resources/cr_components/composebox/contextual_entrypoint_and_menu.js';
 import type {SearchAnimatedGlowElement} from 'chrome://resources/cr_components/search/animated_glow.js';
-import {createAutocompleteResultForTesting, createSearchMatchForTesting} from 'chrome://resources/cr_components/searchbox/searchbox_browser_proxy.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {PageMetricsCallbackRouter} from 'chrome://resources/js/metrics_reporter.mojom-webui.js';
 import {DriveDisclaimerStatus} from 'chrome://resources/mojo/components/omnibox/browser/searchbox.mojom-webui.js';
 import {InputType, ModelMode, ToolMode} from 'chrome://resources/mojo/components/omnibox/composebox/composebox_query.mojom-webui.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertTrue} from 'chrome://webui-test/chai_assert.js';
-import {assertStyle, MockInputState} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
+import {assertStyle, createAutocompleteResult, createSearchMatch, MockInputState} from 'chrome://webui-test/cr_components/searchbox/searchbox_test_utils.js';
 import {TestSearchboxBrowserProxy} from 'chrome://webui-test/cr_components/searchbox/test_searchbox_browser_proxy.js';
 import type {MetricsTracker} from 'chrome://webui-test/metrics_test_support.js';
 import {fakeMetricsPrivate} from 'chrome://webui-test/metrics_test_support.js';
@@ -31,6 +30,7 @@ const SAMPLE_INPUT_STATE = new MockInputState({
       menuLabel: 'Deep Search',
       disableActiveModelSelection: false,
       chipLabel: '',
+      chipA11yLabel: '',
       hintText: '',
       aimUrlParams: [],
       menuTooltip: '',
@@ -41,6 +41,7 @@ const SAMPLE_INPUT_STATE = new MockInputState({
       menuLabel: 'Generate Image',
       disableActiveModelSelection: false,
       chipLabel: '',
+      chipA11yLabel: '',
       hintText: '',
       aimUrlParams: [],
       menuTooltip: '',
@@ -373,6 +374,39 @@ suite('NewTabPageRealboxNextTest', () => {
     assertEquals(ToolMode.kImageGen, event.detail.mode);
   });
 
+  test('hides the "+" entrypoint when PEC allows no inputs', async () => {
+    const entrypointAndMenu =
+        realbox.shadowRoot.querySelector<ContextualEntrypointAndMenuElement>(
+            '#context');
+    assertTrue(!!entrypointAndMenu);
+    assertTrue(entrypointAndMenu.usePecApi);
+    assertTrue(!!entrypointAndMenu.shadowRoot.querySelector(
+        'cr-composebox-contextual-entrypoint-button'));
+
+    testProxy.callbackRouterRemote.onInputStateChanged(new MockInputState());
+    await testProxy.callbackRouterRemote.$.flushForTesting();
+    await microtasksFinished();
+
+    assertFalse(!!entrypointAndMenu.shadowRoot.querySelector(
+        'cr-composebox-contextual-entrypoint-button'));
+  });
+
+  test('reports the "+" element as it is added and removed', async () => {
+    const whenRemoved = eventToPromise<CustomEvent<HTMLElement|null>>(
+        'contextual-entrypoint-changed', realbox);
+    testProxy.callbackRouterRemote.onInputStateChanged(new MockInputState());
+    await testProxy.callbackRouterRemote.$.flushForTesting();
+    assertEquals(null, (await whenRemoved).detail);
+
+    const whenAdded = eventToPromise<CustomEvent<HTMLElement|null>>(
+        'contextual-entrypoint-changed', realbox);
+    testProxy.callbackRouterRemote.onInputStateChanged(SAMPLE_INPUT_STATE);
+    await testProxy.callbackRouterRemote.$.flushForTesting();
+    const entrypoint = (await whenAdded).detail;
+    assertTrue(!!entrypoint);
+    assertEquals('entrypoint', entrypoint.id);
+  });
+
   test('pasting files opens composebox', async () => {
     loadTimeData.overrideValues({composeboxFileMaxCount: 2});
     realbox = await createAndAppendRealbox({ntpRealboxNextEnabled: true});
@@ -651,13 +685,13 @@ suite('NewTabPageRealboxNextTest', () => {
     realbox.$.input.inputElement.dispatchEvent(new InputEvent('input'));
     await microtasksFinished();
 
-    const matches = [createSearchMatchForTesting({
+    const matches = [createSearchMatch({
       allowedToBeDefaultMatch: true,
       inlineAutocompletion: 'gle',
     })];
 
     testProxy.callbackRouterRemote.autocompleteResultChanged(
-        createAutocompleteResultForTesting({
+        createAutocompleteResult({
           queryId: realbox.activeQueryId,
           input: realbox.$.input.inputElement.value.trimStart(),
           matches: matches,
@@ -693,7 +727,7 @@ suite('NewTabPageRealboxNextTest', () => {
     await microtasksFinished();
 
     testProxy.callbackRouterRemote.autocompleteResultChanged(
-        createAutocompleteResultForTesting({
+        createAutocompleteResult({
           queryId: realbox.activeQueryId,
           input: realbox.$.input.inputElement.value.trimStart(),
           matches: matches,
@@ -957,13 +991,13 @@ suite('NewTabPageRealboxNextTest', () => {
         inputEl.shadowRoot.querySelector('#input')!.dispatchEvent(
             new InputEvent('input'));
 
-        const matches = [createSearchMatchForTesting({
+        const matches = [createSearchMatch({
           allowedToBeDefaultMatch: true,
           isSearchType: false,
         })];
 
         testProxy.callbackRouterRemote.autocompleteResultChanged(
-            createAutocompleteResultForTesting({
+            createAutocompleteResult({
               input: 'https://example.com',
               matches: matches,
             }));
@@ -1003,13 +1037,13 @@ suite('NewTabPageRealboxNextTest', () => {
         inputEl.shadowRoot.querySelector('#input')!.dispatchEvent(
             new InputEvent('input'));
 
-        const matches = [createSearchMatchForTesting({
+        const matches = [createSearchMatch({
           allowedToBeDefaultMatch: true,
           isSearchType: false,
         })];
 
         testProxy.callbackRouterRemote.autocompleteResultChanged(
-            createAutocompleteResultForTesting({
+            createAutocompleteResult({
               input: 'https://example.com',
               matches: matches,
             }));
@@ -1061,11 +1095,11 @@ suite('NewTabPageRealboxNextTest', () => {
         assertTrue(!!composeButton);
 
         // Simulate autocomplete result with a URL suggestion as default match.
-        const urlMatch = createSearchMatchForTesting({
+        const urlMatch = createSearchMatch({
           isSearchType: false,
           allowedToBeDefaultMatch: true,
         });
-        realbox.result = createAutocompleteResultForTesting({
+        realbox.result = createAutocompleteResult({
           matches: [urlMatch],
         });
         await microtasksFinished();
@@ -1076,11 +1110,11 @@ suite('NewTabPageRealboxNextTest', () => {
         assertFalse(!!composeButton);
 
         // Simulate autocomplete result with a Search suggestion as default match.
-        const searchMatch = createSearchMatchForTesting({
+        const searchMatch = createSearchMatch({
           isSearchType: true,
           allowedToBeDefaultMatch: true,
         });
-        realbox.result = createAutocompleteResultForTesting({
+        realbox.result = createAutocompleteResult({
           matches: [searchMatch],
         });
         await microtasksFinished();
@@ -1103,11 +1137,11 @@ suite('NewTabPageRealboxNextTest', () => {
         await microtasksFinished();
 
         // Simulate ZPS result: first match is a URL but not allowed to be default.
-        const urlMatch = createSearchMatchForTesting({
+        const urlMatch = createSearchMatch({
           isSearchType: false,
           allowedToBeDefaultMatch: false,
         });
-        realbox.result = createAutocompleteResultForTesting({
+        realbox.result = createAutocompleteResult({
           matches: [urlMatch],
         });
         await microtasksFinished();

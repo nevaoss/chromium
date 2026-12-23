@@ -6,24 +6,29 @@
 
 #include <algorithm>
 
+#include "base/i18n/test/scoped_rtl_for_testing.h"
 #include "base/test/run_until.h"
 #include "build/build_config.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/ui/animation/browser_animation_controller.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
+#include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/layout_constants.h"
 #include "chrome/browser/ui/tabs/features.h"
 #include "chrome/browser/ui/tabs/tab_group_attention_indicator.h"
 #include "chrome/browser/ui/tabs/tab_group_features.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
+#include "chrome/browser/ui/tabs/tab_group_theme.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
 #include "chrome/browser/ui/tabs/tab_style.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/animations/focus_mode_animations.h"
 #include "chrome/browser/ui/views/frame/base_tab_strip_region_view.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
+#include "chrome/browser/ui/views/frame/browser_widget.h"
 #include "chrome/browser/ui/views/interaction/browser_elements_views.h"
+#include "chrome/browser/ui/views/tabs/common/horizontal_tab_style_views.h"
 #include "chrome/browser/ui/views/tabs/common/root_tab_collection_node.h"
 #include "chrome/browser/ui/views/tabs/common/tab_collection_animating_layout_manager.h"
 #include "chrome/browser/ui/views/tabs/common/tab_collection_node.h"
@@ -36,20 +41,26 @@
 #include "chrome/browser/ui/views/tabs/common/tab_strip_view.h"
 #include "chrome/browser/ui/views/tabs/common/tab_view.h"
 #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
+#include "chrome/browser/ui/views/tabs/horizontal/horizontal_tab_closing_helper.h"
 #include "chrome/browser/ui/views/tabs/shared/tab_strip_types.h"
 #include "chrome/browser/ui/views/tabs/tab_style_views.h"
 #include "chrome/browser/ui/views/test/vertical_tabs_browser_test_mixin.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "components/data_sharing/public/features.h"
+#include "components/tab_groups/tab_group_color.h"
 #include "components/tab_groups/tab_group_id.h"
+#include "components/tab_groups/tab_group_visual_data.h"
 #include "components/tabs/public/tab_collection_types.h"
 #include "components/tabs/public/tab_group.h"
 #include "components/tabs/public/tab_interface.h"
 #include "components/vector_icons/vector_icons.h"
 #include "content/public/test/browser_test.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "third_party/skia/include/core/SkPath.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/ui_base_features.h"
+#include "ui/color/color_id.h"
+#include "ui/color/color_provider.h"
 #include "ui/compositor/layer.h"
 #include "ui/events/base_event_utils.h"
 #include "ui/events/event_constants.h"
@@ -58,9 +69,11 @@
 #include "ui/gfx/animation/animation_test_api.h"
 #include "ui/gfx/animation/slide_animation.h"
 #include "ui/gfx/canvas.h"
+#include "ui/gfx/color_utils.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/skia_conversions.h"
 #include "ui/gfx/scoped_animation_duration_scale_mode.h"
+#include "ui/views/background.h"
 #include "ui/views/controls/button/label_button.h"
 #include "ui/views/focus/focus_search.h"
 #include "ui/views/view_utils.h"
@@ -715,6 +728,94 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest, FocusTraversalInFocusMode) {
 // the group view down cleanly and animates the remaining tabs back in across
 // both orientations.
 IN_PROC_BROWSER_TEST_P(TabGroupViewTest,
+                       SeparatorHiddenUntilCollapseAnimationEnds) {
+  if (!is_horizontal()) {
+    GTEST_SKIP() << "Separators are only painted in the horizontal tab strip.";
+  }
+  // Tabs layout:
+  // Tab 0: ungrouped (active)
+  // Tab 1: Group
+  // Tab 2: ungrouped
+  AppendTab();
+  AppendTab();
+  TabStripModel* const model = browser()->GetTabStripModel();
+  const tab_groups::TabGroupId group_id = model->AddToNewGroup({1});
+  model->ActivateTabAt(0);
+  RunScheduledLayouts();
+  TabGroupView* const group_view = GetTabGroupView(group_id);
+  ASSERT_NE(group_view, nullptr);
+  views::View* const grouped_tab =
+      root_node()
+          ->GetNodeForHandle(model->GetTabAtIndex(1)->GetHandle())
+          ->view();
+
+  // While the collapse animation runs, the grouped tab is still visible, so the
+  // header doesn't paint a separator over it.
+  EnableFocusAnimations();
+  group_view->ToggleCollapsedState(ToggleTabGroupCollapsedStateOrigin::kMouse);
+  ASSERT_TRUE(group_view->IsCollapsed());
+  ASSERT_TRUE(grouped_tab->GetVisible());
+  EXPECT_EQ(group_view->GetSeparatorOpacities().right, 0.0f);
+
+  // Once the animation ends and the grouped tab is hidden, the separator is
+  // shown.
+  EXPECT_TRUE(
+      base::test::RunUntil([&]() { return !grouped_tab->GetVisible(); }));
+  EXPECT_EQ(group_view->GetSeparatorOpacities().right, 1.0f);
+}
+
+IN_PROC_BROWSER_TEST_P(TabGroupViewTest,
+                       SeparatorHiddenDuringFocusModeTransitions) {
+  if (!is_horizontal()) {
+    GTEST_SKIP() << "Separators are only painted in the horizontal tab strip.";
+  }
+  DisableFocusAnimations();
+  // Tabs layout:
+  // Tab 0: ungrouped (active)
+  // Tab 1: Group A (collapsed)
+  // Tab 2: ungrouped
+  // Tab 3: Group B
+  AppendTab();
+  AppendTab();
+  AppendTab();
+  TabStripModel* const model = browser()->GetTabStripModel();
+  const tab_groups::TabGroupId group_a = model->AddToNewGroup({1});
+  const tab_groups::TabGroupId group_b = model->AddToNewGroup({3});
+  model->ActivateTabAt(0);
+  RunScheduledLayouts();
+  TabGroupView* const group_view_a = GetTabGroupView(group_a);
+  ASSERT_NE(group_view_a, nullptr);
+  group_view_a->ToggleCollapsedState(
+      ToggleTabGroupCollapsedStateOrigin::kMenuAction);
+  RunScheduledLayouts();
+  ASSERT_EQ(group_view_a->GetSeparatorOpacities().right, 1.0f);
+
+  // Group A is shrunk away while Group B is focused, so it doesn't paint a
+  // separator while focus mode is entered, active, or exited.
+  EnableFocusAnimations();
+  model->EnterFocusMode(group_b);
+  AdvanceFocusMotion(base::Milliseconds(100));
+  ASSERT_TRUE(BrowserAnimationController::From(browser())->IsAnimating(
+      FocusModeAnimations::kFocusMode));
+  EXPECT_EQ(group_view_a->GetSeparatorOpacities().right, 0.0f);
+
+  FinishFocusMotion();
+  ASSERT_EQ(model->GetFocusedGroup(), group_b);
+  EXPECT_EQ(group_view_a->GetSeparatorOpacities().right, 0.0f);
+
+  model->ExitFocusMode();
+  AdvanceFocusMotion(base::Milliseconds(100));
+  ASSERT_TRUE(BrowserAnimationController::From(browser())->IsAnimating(
+      FocusModeAnimations::kFocusMode));
+  EXPECT_EQ(group_view_a->GetSeparatorOpacities().right, 0.0f);
+
+  // Once focus mode is fully exited, the separator is shown again.
+  FinishFocusMotion();
+  ASSERT_FALSE(model->GetFocusedGroup().has_value());
+  EXPECT_EQ(group_view_a->GetSeparatorOpacities().right, 1.0f);
+}
+
+IN_PROC_BROWSER_TEST_P(TabGroupViewTest,
                        FocusModeGroupClosedMidEnterAnimation) {
   DisableFocusAnimations();
   tab_groups::TabGroupId group_id = CreateInactiveTabGroup();
@@ -745,6 +846,187 @@ IN_PROC_BROWSER_TEST_P(TabGroupViewTest,
     EXPECT_TRUE(child->GetVisible());
     EXPECT_EQ(child->layer(), nullptr);
   }
+}
+
+IN_PROC_BROWSER_TEST_P(
+    TabGroupViewTest,
+    FocusingCollapsedGroupDoesNotStartCompetingLayoutAnimation) {
+  DisableFocusAnimations();
+  const tab_groups::TabGroupId group_id = CreateInactiveTabGroup();
+  TabGroupView* const group_view = GetTabGroupView(group_id);
+  ASSERT_NE(group_view, nullptr);
+
+  group_view->ToggleCollapsedState(
+      ToggleTabGroupCollapsedStateOrigin::kMenuAction);
+  RunScheduledLayouts();
+  ASSERT_TRUE(group_view->IsCollapsed());
+
+  EnableFocusAnimations();
+  const BrowserAnimationController* const anim_controller =
+      BrowserAnimationController::From(browser());
+  browser()->GetTabStripModel()->EnterFocusMode(group_id);
+  RunScheduledLayouts();
+
+  // Auto-expanding a collapsed group as part of entering focus mode must snap
+  // into the focus motion rather than running a competing layout animation.
+  EXPECT_FALSE(group_view->IsCollapsed());
+  EXPECT_TRUE(anim_controller->IsAnimating(FocusModeAnimations::kFocusMode));
+  EXPECT_FALSE(IsAnyTabLayoutAnimating());
+
+  FinishFocusMotion();
+  EXPECT_TRUE(group_view->unfocus_header()->GetVisible());
+}
+
+IN_PROC_BROWSER_TEST_P(TabGroupViewTest,
+                       NonAnimatedFocusChangeInvalidatesCachedGroupSizes) {
+  DisableFocusAnimations();
+  AppendTab();
+  AppendTab();
+  AppendTab();
+  TabStripModel* const model = browser()->GetTabStripModel();
+  const tab_groups::TabGroupId group_a = model->AddToNewGroup({0, 1});
+  const tab_groups::TabGroupId group_b = model->AddToNewGroup({2, 3});
+  const tab_groups::TabGroupVisualData visual_data(
+      u"", tab_groups::TabGroupColorId::kBlue);
+  model->ChangeTabGroupVisuals(group_a, visual_data, /*is_customized=*/false);
+  model->ChangeTabGroupVisuals(group_b, visual_data, /*is_customized=*/false);
+
+  model->EnterFocusMode(group_a);
+  RunScheduledLayouts();
+
+  TabGroupView* const group_view_a = GetTabGroupView(group_a);
+  TabGroupView* const group_view_b = GetTabGroupView(group_b);
+  ASSERT_NE(group_view_a, nullptr);
+  ASSERT_NE(group_view_b, nullptr);
+  ASSERT_TRUE(group_view_a->unfocus_header()->GetVisible());
+  ASSERT_FALSE(group_view_b->unfocus_header()->GetVisible());
+
+  const gfx::Size a_focused_min = group_view_a->GetMinimumSize();
+  const int a_focused_crossover = group_view_a->GetCrossoverWidth();
+  const gfx::Size a_focused_pref =
+      group_view_a->GetPreferredSize(views::SizeBounds());
+  const gfx::Size b_unfocused_min = group_view_b->GetMinimumSize();
+  const int b_unfocused_crossover = group_view_b->GetCrossoverWidth();
+  const gfx::Size b_unfocused_pref =
+      group_view_b->GetPreferredSize(views::SizeBounds());
+
+  // Switch focus to `group_b` via the non-animated `Reset()` path
+  // (`!ShouldAnimateLayout()`), with identical group colors so
+  // `Widget::ThemeChanged()` does not mask missing layout invalidation.
+  model->RemoveObserver(root_node());
+  model->EnterFocusMode(group_b);
+  model->AddObserver(root_node());
+
+  TabStripCollectionController* const controller = collection_controller();
+  ASSERT_NE(controller, nullptr);
+  ASSERT_FALSE(controller->ShouldAnimateLayout());
+  controller->TabGroupFocusChanged(group_b, group_a);
+  RunScheduledLayouts();
+
+  EXPECT_FALSE(group_view_a->unfocus_header()->GetVisible());
+  EXPECT_TRUE(group_view_b->unfocus_header()->GetVisible());
+  if (GetParam() == TabStripOrientation::kHorizontal) {
+    EXPECT_LT(group_view_a->GetMinimumSize().width(), a_focused_min.width());
+    EXPECT_LT(group_view_a->GetCrossoverWidth(), a_focused_crossover);
+    EXPECT_LT(group_view_a->GetPreferredSize(views::SizeBounds()).width(),
+              a_focused_pref.width());
+    EXPECT_GT(group_view_b->GetMinimumSize().width(), b_unfocused_min.width());
+    EXPECT_GT(group_view_b->GetCrossoverWidth(), b_unfocused_crossover);
+    EXPECT_GT(group_view_b->GetPreferredSize(views::SizeBounds()).width(),
+              b_unfocused_pref.width());
+  } else {
+    EXPECT_LT(group_view_a->GetMinimumSize().height(), a_focused_min.height());
+    EXPECT_LT(group_view_a->GetPreferredSize(views::SizeBounds()).height(),
+              a_focused_pref.height());
+    EXPECT_GT(group_view_b->GetMinimumSize().height(),
+              b_unfocused_min.height());
+    EXPECT_GT(group_view_b->GetPreferredSize(views::SizeBounds()).height(),
+              b_unfocused_pref.height());
+  }
+}
+
+// Promoting a focused ephemeral (non-group focus) group turns it into a regular
+// focused group without changing which group is focused. The Unfocus button
+// must switch from the neutral ephemeral colors to the group's color, and the
+// browser must take on the group's focus theme.
+IN_PROC_BROWSER_TEST_P(TabGroupViewTest,
+                       PromotingEphemeralGroupAppliesGroupColors) {
+  DisableFocusAnimations();
+  AppendTab();
+  AppendTab();
+  TabStripModel* const model = browser()->GetTabStripModel();
+  const tab_groups::TabGroupId group_id = model->EnterFocusMode({1, 2});
+  RunScheduledLayouts();
+  ASSERT_TRUE(model->IsEphemeralTabGroup(group_id));
+
+  TabGroupView* const group_view = GetTabGroupView(group_id);
+  ASSERT_NE(group_view, nullptr);
+  const TabGroupUnfocusButton* const unfocus_button =
+      group_view->unfocus_header();
+  ASSERT_TRUE(unfocus_button->GetVisible());
+  BrowserWidget* const browser_widget =
+      BrowserView::GetBrowserViewForBrowser(browser())->browser_widget();
+
+  // The color provider changes when the browser theme does, so these read it
+  // each time.
+  const auto button_color = [&]() {
+    return unfocus_button->GetBackground()->color().ResolveToSkColor(
+        unfocus_button->GetColorProvider());
+  };
+  const auto ephemeral_color = [&]() {
+    return unfocus_button->GetColorProvider()->GetColor(
+        unfocus_button->GetWidget()->ShouldPaintAsActive()
+            ? kColorTabGroupEphemeralHeaderBackgroundFrameActive
+            : kColorTabGroupEphemeralHeaderBackgroundFrameInactive);
+  };
+  const auto group_color = [&]() {
+    return unfocus_button->GetColorProvider()->GetColor(
+        GetTabGroupTabStripColorId(
+            model->group_model()->GetTabGroup(group_id)->visual_data()->color(),
+            unfocus_button->GetWidget()->ShouldPaintAsActive()));
+  };
+  // On shared browser_tests runners, the OS cursor may rest over the unfocus
+  // button, causing TabGroupUnfocusButton::GetBackgroundColor() to composite
+  // kColorSysStateHoverOnSubtle over the base color.
+  const auto hovered_color = [&](SkColor base_color) {
+    return color_utils::GetResultingPaintColor(
+        unfocus_button->GetColorProvider()->GetColor(
+            ui::kColorSysStateHoverOnSubtle),
+        base_color);
+  };
+  const auto button_matches = [&](SkColor base_color) {
+    const SkColor actual = button_color();
+    return actual == base_color || actual == hovered_color(base_color);
+  };
+
+  // Ephemeral groups use neutral colors and do not theme the browser.
+  EXPECT_THAT(button_color(), testing::AnyOf(ephemeral_color(),
+                                             hovered_color(ephemeral_color())));
+  EXPECT_EQ(browser_widget->user_color_override(), std::nullopt);
+
+  model->PromoteEphemeralTabGroup(group_id);
+  RunScheduledLayouts();
+  ASSERT_FALSE(model->IsEphemeralTabGroup(group_id));
+  ASSERT_EQ(model->GetFocusedGroup(), group_id);
+  ASSERT_NE(group_color(), ephemeral_color());
+  EXPECT_NE(browser_widget->user_color_override(), std::nullopt);
+  // The theme change that refreshes the button can be delivered in a later
+  // task.
+  EXPECT_TRUE(
+      base::test::RunUntil([&]() { return button_matches(group_color()); }));
+
+  // A later color change is applied to the now-regular group.
+  const tab_groups::TabGroupColorId new_color =
+      model->group_model()->GetTabGroup(group_id)->visual_data()->color() ==
+              tab_groups::TabGroupColorId::kRed
+          ? tab_groups::TabGroupColorId::kBlue
+          : tab_groups::TabGroupColorId::kRed;
+  model->ChangeTabGroupVisuals(
+      group_id, tab_groups::TabGroupVisualData(u"Promoted", new_color));
+  RunScheduledLayouts();
+  EXPECT_THAT(button_color(),
+              testing::AnyOf(group_color(), hovered_color(group_color())));
+  EXPECT_NE(browser_widget->user_color_override(), std::nullopt);
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -1094,7 +1376,7 @@ IN_PROC_BROWSER_TEST_F(VerticalTabGroupViewBrowserTest,
   EXPECT_EQ(group_view_b->layer(), nullptr);
 }
 
-// Exiting focus on an ephemeral (non-group focus) group defers dissolving the
+// Exiting focus on an ephemeral (non-group focus) group defers removing the
 // group in the model until the exit motion finishes, so the group view stays
 // alive and shrinks both its unfocus button and header away while the
 // unrelated tabs grow back.
@@ -1162,13 +1444,13 @@ IN_PROC_BROWSER_TEST_F(VerticalTabGroupViewBrowserTest,
   EXPECT_TRUE(unrelated_tab_view->GetVisible());
 
   FinishFocusMotion();
-  // Dissolving the ephemeral group at the end of kExit must not kick off a
+  // Removing the ephemeral group at the end of kExit must not kick off a
   // secondary layout animation.
   EXPECT_FALSE(IsAnyTabLayoutAnimating());
   EXPECT_FALSE(model->group_model()->ContainsTabGroup(group_id));
   EXPECT_EQ(find_group_view(), nullptr);
   EXPECT_EQ(unrelated_tab_view->height(), unrelated_tab_height);
-  // The dissolved group's tabs were reparented into the container as the exit
+  // The removed group's tabs were reparented into the container as the exit
   // motion ended; neither they nor the unrelated tab keep a fade layer.
   for (views::View* child : unpinned_view->children()) {
     EXPECT_EQ(child->layer(), nullptr);
@@ -1357,7 +1639,10 @@ class HorizontalTabGroupViewBrowserTest : public InProcessBrowserTest {
   HorizontalTabGroupViewBrowserTest()
       : animation_mode_reset_(gfx::AnimationTestApi::SetRichAnimationRenderMode(
             gfx::Animation::RichAnimationRenderMode::FORCE_DISABLED)) {
-    feature_list_.InitAndEnableFeature(tabs::kTabStripUnification);
+    feature_list_.InitWithFeatures(
+        {tabs::kTabStripUnification, features::kTabGroupsFocusing,
+         features::kNonGroupFocus},
+        {});
   }
 
  protected:
@@ -1622,12 +1907,12 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
   auto* header_view = group_view->group_header();
   ASSERT_NE(header_view, nullptr);
 
-  // Unnamed group header chip height and width should match legacy chip size
+  // Unnamed group header height and width should match legacy header size
   // (20x20).
-  EXPECT_EQ(header_view->bounds().height(), TabGroupStyle::GetEmptyChipSize());
-  EXPECT_EQ(header_view->bounds().width(), TabGroupStyle::GetEmptyChipSize());
+  EXPECT_EQ(header_view->bounds().height(), TabGroupStyle::GetHeaderHeight());
+  EXPECT_EQ(header_view->bounds().width(), TabGroupStyle::GetHeaderHeight());
   // Header should be vertically centered.
-  EXPECT_EQ(header_view->bounds().y(), TabGroupStyle::GetTitleChipOffset().y());
+  EXPECT_EQ(header_view->bounds().y(), TabGroupStyle::GetHeaderOffset().y());
 
   // Set a title.
   GetTabStripModel()->ChangeTabGroupVisuals(
@@ -1637,11 +1922,11 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
       false);
   tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
 
-  // Named group header chip height should remain 20 DIPs, vertically centered,
+  // Named group header height should remain 20 DIPs, vertically centered,
   // and width should expand to fit the label.
-  EXPECT_EQ(header_view->bounds().height(), TabGroupStyle::GetEmptyChipSize());
-  EXPECT_GT(header_view->bounds().width(), TabGroupStyle::GetEmptyChipSize());
-  EXPECT_EQ(header_view->bounds().y(), TabGroupStyle::GetTitleChipOffset().y());
+  EXPECT_EQ(header_view->bounds().height(), TabGroupStyle::GetHeaderHeight());
+  EXPECT_GT(header_view->bounds().width(), TabGroupStyle::GetHeaderHeight());
+  EXPECT_EQ(header_view->bounds().y(), TabGroupStyle::GetHeaderOffset().y());
 }
 
 IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
@@ -1771,8 +2056,8 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
   ASSERT_NE(header_view, nullptr);
 
   // Visually, the header overlaps the pinned tab by
-  // TabGroupStyle::GetTabGroupOverlapAdjustment() (2 DIPs).
-  const int header_overlap = TabGroupStyle::GetTabGroupOverlapAdjustment();
+  // TabGroupStyle::GetOverlapAdjustment() (2 DIPs).
+  const int header_overlap = TabGroupStyle::GetOverlapAdjustment();
   EXPECT_EQ(pinned_tab_view->GetBoundsInScreen().right() -
                 header_view->GetBoundsInScreen().x(),
             header_overlap);
@@ -2007,6 +2292,510 @@ IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
   EXPECT_EQ(
       unpinned_container->GetEventHandlerForPoint(point_in_last_grouped_tab),
       last_grouped_tab_view);
+}
+
+IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
+                       FocusingMouseCollapsedGroupInClosingMode) {
+  TabGroupView* const group_view =
+      SetUpTrailingGroup(/*ungrouped_tabs=*/5, /*window_width=*/800);
+  ASSERT_NE(group_view, nullptr);
+  const tab_groups::TabGroupId group_id = group_view->GetTabGroup().id();
+
+  ToggleCollapse(group_view, /*expected_collapsed=*/true,
+                 ToggleTabGroupCollapsedStateOrigin::kMouse);
+  HorizontalTabClosingHelper* const closing_helper =
+      root_node()->GetController()->tab_closing_helper();
+  ASSERT_NE(closing_helper, nullptr);
+  ASSERT_TRUE(closing_helper->in_tab_close());
+
+  GetTabStripModel()->EnterFocusMode(group_id);
+  tab_strip_view()->GetWidget()->LayoutRootViewIfNecessary();
+
+  EXPECT_EQ(GetTabStripModel()->GetFocusedGroup(), group_id);
+  EXPECT_FALSE(group_view->IsCollapsed());
+  EXPECT_FALSE(closing_helper->in_tab_close());
+  EXPECT_TRUE(group_view->unfocus_header()->GetVisible());
+  EXPECT_LE(group_view->GetMinimumSize().width(),
+            group_view->GetCrossoverWidth());
+  EXPECT_LE(group_view->GetCrossoverWidth(),
+            group_view->GetPreferredSize(views::SizeBounds()).width());
+}
+
+IN_PROC_BROWSER_TEST_F(
+    HorizontalTabGroupViewBrowserTest,
+    CachedGroupSizesRemainConsistentDuringSelectionChangeNotification) {
+  TabGroupView* const group_view =
+      SetUpTrailingGroup(/*ungrouped_tabs=*/5, /*window_width=*/800);
+  ASSERT_NE(group_view, nullptr);
+  const tab_groups::TabGroupId group_id = group_view->GetTabGroup().id();
+  views::Widget* const widget = tab_strip_view()->GetWidget();
+
+  // Keep active tab 5 inside `group_id` while also selecting ungrouped tab 0 so
+  // `EnterFocusMode()` deselects tab 0 (`selection_changed() == true`,
+  // `active_tab_changed() == false`), invalidating `UnpinnedTabContainerView`
+  // before `OnTabGroupFocusChanged()` invalidates `group_view`.
+  ui::ListSelectionModel initial_selection;
+  initial_selection.AddIndexToSelection(0);
+  initial_selection.AddIndexToSelection(5);
+  initial_selection.set_active(5);
+  initial_selection.set_anchor(5);
+  GetTabStripModel()->SetSelectionFromModel(std::move(initial_selection));
+  widget->LayoutRootViewIfNecessary();
+  ASSERT_EQ(GetTabStripModel()->active_index(), 5);
+  ASSERT_FALSE(group_view->unfocus_header()->GetVisible());
+
+  struct SelectionObserver : public TabStripModelObserver {
+    SelectionObserver(views::Widget* widget,
+                      TabGroupView* group_view,
+                      tab_groups::TabGroupId group_id)
+        : widget_(widget), group_view_(group_view), group_id_(group_id) {}
+
+    void OnTabStripModelChanged(
+        TabStripModel* tab_strip_model,
+        const TabStripModelChange& change,
+        const TabStripSelectionChange& selection) override {
+      if (!selection.selection_changed()) {
+        return;
+      }
+      observed_selection_change = true;
+      EXPECT_EQ(tab_strip_model->GetFocusedGroup(), group_id_);
+      observed_min = group_view_->GetMinimumSize().width();
+      observed_crossover = group_view_->GetCrossoverWidth();
+      observed_pref =
+          group_view_->GetPreferredSize(views::SizeBounds()).width();
+      EXPECT_LE(observed_min, observed_crossover);
+      EXPECT_LE(observed_crossover, observed_pref);
+      widget_->LayoutRootViewIfNecessary();
+    }
+
+    raw_ptr<views::Widget> widget_;
+    raw_ptr<TabGroupView> group_view_;
+    tab_groups::TabGroupId group_id_;
+    bool observed_selection_change = false;
+    int observed_min = 0;
+    int observed_crossover = 0;
+    int observed_pref = 0;
+  };
+
+  SelectionObserver observer(widget, group_view, group_id);
+  GetTabStripModel()->AddObserver(&observer);
+  GetTabStripModel()->EnterFocusMode(group_id);
+  GetTabStripModel()->RemoveObserver(&observer);
+  ASSERT_TRUE(observer.observed_selection_change);
+
+  widget->LayoutRootViewIfNecessary();
+  EXPECT_TRUE(group_view->unfocus_header()->GetVisible());
+  const int focused_min = group_view->GetMinimumSize().width();
+  const int focused_crossover = group_view->GetCrossoverWidth();
+  const int focused_pref =
+      group_view->GetPreferredSize(views::SizeBounds()).width();
+  EXPECT_GT(focused_min, observer.observed_min);
+  EXPECT_GT(focused_crossover, observer.observed_crossover);
+  EXPECT_GT(focused_pref, observer.observed_pref);
+  EXPECT_LE(focused_min, focused_crossover);
+  EXPECT_LE(focused_crossover, focused_pref);
+
+  GetTabStripModel()->ExitFocusMode();
+  widget->LayoutRootViewIfNecessary();
+  EXPECT_FALSE(group_view->unfocus_header()->GetVisible());
+  EXPECT_EQ(group_view->GetMinimumSize().width(), observer.observed_min);
+  EXPECT_EQ(group_view->GetCrossoverWidth(), observer.observed_crossover);
+  EXPECT_EQ(group_view->GetPreferredSize(views::SizeBounds()).width(),
+            observer.observed_pref);
+}
+
+// Adding multiple tabs to a new group in RTL animates them smoothly leftward in
+// RTL visual order (tab 0 stays to the right of tab 1) without reversing or
+// crossing over.
+IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
+                       AddingTabsToNewGroupAnimatesInRTLOrder) {
+  base::i18n::ScopedRTLForTesting scoped_rtl(true);
+
+  AppendTab();
+  AppendTab();
+  views::Widget* const widget = tab_strip_view()->GetWidget();
+  widget->LayoutRootViewIfNecessary();
+
+  TabCollectionNode* const unpinned =
+      root_node()->GetChildNodeOfType(TabCollectionNode::Type::UNPINNED);
+  ASSERT_NE(unpinned, nullptr);
+  ASSERT_GE(unpinned->children().size(), 3u);
+
+  views::View* const tab0_view = unpinned->children()[0]->view();
+  views::View* const tab1_view = unpinned->children()[1]->view();
+  const int initial_tab0_x = tab0_view->GetBoundsInScreen().x();
+  const int initial_tab1_x = tab1_view->GetBoundsInScreen().x();
+  ASSERT_GT(initial_tab0_x, initial_tab1_x);
+
+  ResetAnimationMode();
+  auto animation_mode_reset = gfx::AnimationTestApi::SetRichAnimationRenderMode(
+      gfx::Animation::RichAnimationRenderMode::FORCE_ENABLED);
+  gfx::ScopedAnimationDurationScaleMode normal_duration_mode(
+      gfx::ScopedAnimationDurationScaleMode::NORMAL_DURATION);
+
+  GetTabStripModel()->AddToNewGroup({0, 1});
+  widget->LayoutRootViewIfNecessary();
+
+  auto* const controller = root_node()->GetController();
+  ASSERT_NE(controller, nullptr);
+  EXPECT_TRUE(controller->animation_coordinator().IsAnimating());
+  EXPECT_EQ(tab0_view->GetBoundsInScreen().x(), initial_tab0_x);
+  EXPECT_EQ(tab1_view->GetBoundsInScreen().x(), initial_tab1_x);
+
+  int prev_tab0_x = initial_tab0_x;
+  int prev_tab1_x = initial_tab1_x;
+  gfx::SlideAnimation progress(nullptr);
+  for (double value : {0.25, 0.5, 0.75}) {
+    progress.Reset(value);
+    controller->animation_coordinator().AnimationProgressed(&progress);
+    widget->LayoutRootViewIfNecessary();
+
+    const int curr_tab0_x = tab0_view->GetBoundsInScreen().x();
+    const int curr_tab1_x = tab1_view->GetBoundsInScreen().x();
+    EXPECT_GT(curr_tab0_x, curr_tab1_x) << "at progress " << value;
+    EXPECT_LE(curr_tab0_x, prev_tab0_x) << "at progress " << value;
+    EXPECT_LE(curr_tab1_x, prev_tab1_x) << "at progress " << value;
+    prev_tab0_x = curr_tab0_x;
+    prev_tab1_x = curr_tab1_x;
+  }
+
+  controller->animation_coordinator().AnimationEnded(nullptr);
+  widget->LayoutRootViewIfNecessary();
+  EXPECT_GT(tab0_view->GetBoundsInScreen().x(),
+            tab1_view->GetBoundsInScreen().x());
+  EXPECT_LT(tab0_view->GetBoundsInScreen().x(), initial_tab0_x);
+  EXPECT_LT(tab1_view->GetBoundsInScreen().x(), initial_tab1_x);
+}
+
+IN_PROC_BROWSER_TEST_F(
+    VerticalTabGroupViewBrowserTest,
+    FocusModeExitKeepsUnfocusButtonVisibleOnStartNotification) {
+  DisableFocusAnimations();
+  TabGroupView* group_view = nullptr;
+  bool observed_exit_start = false;
+
+  // Subscribe before creating `group_view` so this callback runs right after
+  // `UnpinnedTabContainerView::OnFocusAnimationUpdated()` on `kStarted`.
+  base::CallbackListSubscription sub =
+      BrowserAnimationController::From(browser())->Subscribe(
+          FocusModeAnimations::kFocusMode,
+          base::BindRepeating(
+              [](TabGroupView** group_view_ptr, bool* observed_exit_start,
+                 TabStripModel* model, const BrowserAnimationController*,
+                 BrowserAnimationUpdate status) {
+                if (status == BrowserAnimationUpdate::kStarted &&
+                    *group_view_ptr && !model->GetFocusedGroup().has_value()) {
+                  *observed_exit_start = true;
+                  EXPECT_TRUE((*group_view_ptr)->ShouldShowUnfocusButton());
+                }
+              },
+              &group_view, &observed_exit_start,
+              browser()->GetTabStripModel()));
+
+  const tab_groups::TabGroupId group_id = CreateActiveTabGroup();
+  group_view = GetTabGroupView(group_id);
+  ASSERT_NE(group_view, nullptr);
+
+  browser()->GetTabStripModel()->EnterFocusMode(group_id);
+  RunScheduledLayouts();
+  FinishFocusMotion();
+  ASSERT_TRUE(group_view->unfocus_header()->GetVisible());
+
+  EnableFocusAnimations();
+  browser()->GetTabStripModel()->ExitFocusMode();
+  RunScheduledLayouts();
+
+  EXPECT_TRUE(observed_exit_start);
+  FinishFocusMotion();
+  EXPECT_FALSE(group_view->unfocus_header()->GetVisible());
+}
+
+IN_PROC_BROWSER_TEST_F(VerticalTabGroupViewBrowserTest,
+                       FocusModeInterruptedSwitchSettlesOutgoingGroupCleanly) {
+  DisableFocusAnimations();
+  AppendTab();
+  AppendTab();
+  AppendTab();
+  TabStripModel* const model = browser()->GetTabStripModel();
+  const tab_groups::TabGroupId group_a = model->AddToNewGroup({1});
+  const tab_groups::TabGroupId group_b = model->AddToNewGroup({2});
+  const tab_groups::TabGroupId group_c = model->AddToNewGroup({3});
+  TabGroupView* const group_view_a = GetTabGroupView(group_a);
+  TabGroupView* const group_view_b = GetTabGroupView(group_b);
+  TabGroupView* const group_view_c = GetTabGroupView(group_c);
+  ASSERT_NE(group_view_a, nullptr);
+  ASSERT_NE(group_view_b, nullptr);
+  ASSERT_NE(group_view_c, nullptr);
+
+  model->EnterFocusMode(group_a);
+  RunScheduledLayouts();
+  FinishFocusMotion();
+
+  EnableFocusAnimations();
+  // Interrupting `group_a -> group_b` mid-switch by switching again to
+  // `group_c` settles `group_view_a` immediately without starting a secondary
+  // layout animation.
+  model->EnterFocusMode(group_b);
+  AdvanceFocusMotion(base::Milliseconds(25));
+  ASSERT_TRUE(group_view_a->unfocus_header()->GetVisible());
+  ASSERT_NE(group_view_a->GetFocusSwitchSlideOffset(), 0);
+
+  model->EnterFocusMode(group_c);
+  RunScheduledLayouts();
+  EXPECT_FALSE(group_view_a->unfocus_header()->GetVisible());
+  EXPECT_EQ(group_view_a->GetFocusSwitchSlideOffset(), 0);
+  EXPECT_FALSE(IsAnyTabLayoutAnimating());
+
+  // Interrupting `group_b -> group_c` mid-switch with `ExitFocusMode` settles
+  // `group_view_b` immediately without starting a secondary layout animation.
+  AdvanceFocusMotion(base::Milliseconds(25));
+  ASSERT_TRUE(group_view_b->unfocus_header()->GetVisible());
+  ASSERT_NE(group_view_b->GetFocusSwitchSlideOffset(), 0);
+
+  model->ExitFocusMode();
+  RunScheduledLayouts();
+  EXPECT_FALSE(group_view_b->unfocus_header()->GetVisible());
+  EXPECT_EQ(group_view_b->GetFocusSwitchSlideOffset(), 0);
+  EXPECT_FALSE(IsAnyTabLayoutAnimating());
+
+  FinishFocusMotion();
+  EXPECT_FALSE(group_view_c->unfocus_header()->GetVisible());
+}
+
+IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
+                       SeparatorBetweenCollapsedTabGroups) {
+  // Tabs layout:
+  // Tab 0: ungrouped (active)
+  // Tab 1, 2: Group 1
+  // Tab 3, 4: Group 2
+  // Tab 5: ungrouped
+  AppendTab();
+  AppendTab();
+  AppendTab();
+  AppendTab();
+  AppendTab();
+  GetTabStripModel()->ActivateTabAt(0);
+
+  tab_groups::TabGroupId group_id1 = GetTabStripModel()->AddToNewGroup({1, 2});
+  tab_groups::TabGroupId group_id2 = GetTabStripModel()->AddToNewGroup({3, 4});
+
+  auto* base_region_view = views::AsViewClass<BaseTabStripRegionView>(
+      BrowserView::GetBrowserViewForBrowser(browser())->tab_strip_view());
+  ASSERT_NE(base_region_view, nullptr);
+
+  auto* tab_strip_view =
+      views::AsViewClass<TabStripView>(base_region_view->GetTabStripView());
+  ASSERT_NE(tab_strip_view, nullptr);
+
+  auto* unpinned_container = tab_strip_view->GetUnpinnedTabsContainer();
+  ASSERT_NE(unpinned_container, nullptr);
+
+  auto* group_node1 =
+      root_node()->GetNodeForHandle(GetTabStripModel()
+                                        ->group_model()
+                                        ->GetTabGroup(group_id1)
+                                        ->GetCollectionHandle());
+  ASSERT_NE(group_node1, nullptr);
+  auto* group_view1 = views::AsViewClass<TabGroupView>(group_node1->view());
+  ASSERT_NE(group_view1, nullptr);
+
+  auto* group_node2 =
+      root_node()->GetNodeForHandle(GetTabStripModel()
+                                        ->group_model()
+                                        ->GetTabGroup(group_id2)
+                                        ->GetCollectionHandle());
+  ASSERT_NE(group_node2, nullptr);
+  auto* group_view2 = views::AsViewClass<TabGroupView>(group_node2->view());
+  ASSERT_NE(group_view2, nullptr);
+
+  auto* header_view1 = group_view1->group_header();
+  ASSERT_NE(header_view1, nullptr);
+  const int padding = TabGroupStyle::GetLeadingGroupHeaderPadding();
+
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  // When both groups are expanded, neither group shows a trailing separator.
+  EXPECT_EQ(group_view1->GetSeparatorOpacities().right, 0.0f);
+  EXPECT_EQ(group_view2->GetSeparatorOpacities().right, 0.0f);
+
+  // Collapse both groups.
+  group_view1->ToggleCollapsedState(ToggleTabGroupCollapsedStateOrigin::kMouse);
+  group_view2->ToggleCollapsedState(ToggleTabGroupCollapsedStateOrigin::kMouse);
+  EXPECT_TRUE(base::test::RunUntil([&]() {
+    return group_view1->IsCollapsed() && group_view2->IsCollapsed();
+  }));
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  // Both groups are collapsed -> both show their trailing separator.
+  EXPECT_EQ(group_view1->GetSeparatorOpacities().right, 1.0f);
+  EXPECT_EQ(group_view2->GetSeparatorOpacities().right, 1.0f);
+
+  // The tab following Group 2 must not paint a leading separator on top of the
+  // one painted by Group 2's header.
+  auto* tab5 = views::AsViewClass<TabView>(
+      root_node()
+          ->GetNodeForHandle(GetTabStripModel()->GetTabAtIndex(5)->GetHandle())
+          ->view());
+  ASSERT_NE(tab5, nullptr);
+  EXPECT_EQ(tab5->tab_styling()->GetSeparatorOpacitiesForTesting().left, 0.0f);
+
+  // The separators are painted by the parent container, so the group view
+  // keeps clipping its children to its bounds.
+  EXPECT_TRUE(group_view1->clip_path().isEmpty());
+
+  // When the tab following Group 2 is active it has a visible background, so
+  // Group 2's header doesn't paint a separator next to it. Group 1 is followed
+  // by Group 2's header, so it is unaffected.
+  GetTabStripModel()->ActivateTabAt(5);
+  EXPECT_EQ(group_view1->GetSeparatorOpacities().right, 1.0f);
+  EXPECT_EQ(group_view2->GetSeparatorOpacities().right, 0.0f);
+  GetTabStripModel()->ActivateTabAt(0);
+  EXPECT_EQ(group_view2->GetSeparatorOpacities().right, 1.0f);
+
+  // Verify the container paints Group 1's trailing separator next to where its
+  // header is drawn, past the group's trailing edge.
+  gfx::Canvas canvas(unpinned_container->size(), 1.0f, false);
+  unpinned_container->OnPaint(&canvas);
+  gfx::Point header_origin;
+  views::View::ConvertPointToTarget(header_view1, unpinned_container,
+                                    &header_origin);
+  const gfx::Rect reference_bounds(header_origin.x() - padding, 0,
+                                   header_view1->width() + 2 * padding,
+                                   TabStyle::Get()->GetStandardHeight());
+  gfx::RectF separator_bounds =
+      HorizontalTabStyleViews::GetSeparatorBounds(reference_bounds, 1.0f,
+                                                  /*stroke_thickness=*/0)
+          .trailing;
+  separator_bounds.Offset(reference_bounds.OffsetFromOrigin());
+  EXPECT_GT(separator_bounds.x(), group_view1->GetMirroredBounds().right());
+  EXPECT_NE(canvas.GetBitmap().getColor(separator_bounds.CenterPoint().x(),
+                                        separator_bounds.CenterPoint().y()),
+            SK_ColorTRANSPARENT);
+
+  // When Group 2 is expanded, Group 1 is still collapsed so its trailing
+  // separator remains visible, while Group 2 no longer shows one.
+  group_view2->ToggleCollapsedState(ToggleTabGroupCollapsedStateOrigin::kMouse);
+  EXPECT_TRUE(
+      base::test::RunUntil([&]() { return !group_view2->IsCollapsed(); }));
+  tab_strip_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  EXPECT_EQ(group_view1->GetSeparatorOpacities().right, 1.0f);
+  EXPECT_EQ(group_view2->GetSeparatorOpacities().right, 0.0f);
+
+  // A group in focus mode is shown expanded, so its header doesn't paint a
+  // separator.
+  GetTabStripModel()->EnterFocusMode(group_id1);
+  EXPECT_EQ(group_view1->GetSeparatorOpacities().right, 0.0f);
+}
+
+IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
+                       SeparatorFollowsMirroredHeaderInRTL) {
+  base::i18n::ScopedRTLForTesting scoped_rtl(true);
+
+  // Tabs layout:
+  // Tab 0: ungrouped (active)
+  // Tab 1, 2: Group
+  AppendTab();
+  AppendTab();
+  GetTabStripModel()->ActivateTabAt(0);
+  tab_groups::TabGroupId group_id = GetTabStripModel()->AddToNewGroup({1, 2});
+
+  auto* group_node = root_node()->GetNodeForHandle(GetTabStripModel()
+                                                       ->group_model()
+                                                       ->GetTabGroup(group_id)
+                                                       ->GetCollectionHandle());
+  ASSERT_NE(group_node, nullptr);
+  auto* group_view = views::AsViewClass<TabGroupView>(group_node->view());
+  ASSERT_NE(group_view, nullptr);
+  auto* header_view = group_view->group_header();
+  ASSERT_NE(header_view, nullptr);
+
+  group_view->ToggleCollapsedState(ToggleTabGroupCollapsedStateOrigin::kMouse);
+  EXPECT_TRUE(
+      base::test::RunUntil([&]() { return group_view->IsCollapsed(); }));
+  group_view->GetWidget()->LayoutRootViewIfNecessary();
+
+  // In RTL, the trailing separator is on the physical left.
+  const TabStyle::SeparatorOpacities opacities =
+      group_view->GetSeparatorOpacities();
+  EXPECT_EQ(opacities.left, 1.0f);
+  EXPECT_EQ(opacities.right, 0.0f);
+
+  // Make the group wider than its header, as it is e.g. while the collapse
+  // animation runs. The header stays at logical x = 0, which is drawn on the
+  // physical right of the group in RTL.
+  const int padding = TabGroupStyle::GetLeadingGroupHeaderPadding();
+  group_view->SetSize(
+      gfx::Size(header_view->width() + 3 * padding, group_view->height()));
+  ASSERT_EQ(header_view->x(), 0);
+  ASSERT_GT(header_view->GetMirroredX(), 2 * padding);
+
+  UnpinnedTabContainerView* const container =
+      views::AsViewClass<UnpinnedTabContainerView>(group_view->parent());
+  ASSERT_NE(container, nullptr);
+  gfx::Canvas canvas(container->size(), 1.0f, false);
+  container->OnPaint(&canvas);
+
+  // The separator must be painted next to where the header is drawn.
+  gfx::Point header_origin;
+  views::View::ConvertPointToTarget(header_view, container, &header_origin);
+  const gfx::Rect reference_bounds(header_origin.x() - padding, 0,
+                                   header_view->width() + 2 * padding,
+                                   TabStyle::Get()->GetStandardHeight());
+  gfx::RectF separator_bounds =
+      HorizontalTabStyleViews::GetSeparatorBounds(reference_bounds, 1.0f,
+                                                  /*stroke_thickness=*/0)
+          .leading;
+  separator_bounds.Offset(reference_bounds.OffsetFromOrigin());
+  EXPECT_NE(canvas.GetBitmap().getColor(separator_bounds.CenterPoint().x(),
+                                        separator_bounds.CenterPoint().y()),
+            SK_ColorTRANSPARENT);
+}
+
+// The separator following a collapsed group depends on the slot after the
+// group, which can change without the group itself changing (e.g. while a tab
+// is dragged between two groups), so the container repaints the separators
+// whenever it lays out its children.
+IN_PROC_BROWSER_TEST_F(HorizontalTabGroupViewBrowserTest,
+                       SeparatorRepaintedOnContainerLayout) {
+  // Tabs layout:
+  // Tab 0: ungrouped (active)
+  // Tab 1: Group
+  // Tab 2: ungrouped
+  AppendTab();
+  AppendTab();
+  GetTabStripModel()->ActivateTabAt(0);
+  const tab_groups::TabGroupId group_id =
+      GetTabStripModel()->AddToNewGroup({1});
+  auto* group_node = root_node()->GetNodeForHandle(GetTabStripModel()
+                                                       ->group_model()
+                                                       ->GetTabGroup(group_id)
+                                                       ->GetCollectionHandle());
+  ASSERT_NE(group_node, nullptr);
+  auto* group_view = views::AsViewClass<TabGroupView>(group_node->view());
+  ASSERT_NE(group_view, nullptr);
+  UnpinnedTabContainerView* const container =
+      tab_strip_view()->GetUnpinnedTabsContainer();
+  ASSERT_EQ(group_view->parent(), container);
+
+  ToggleCollapse(group_view, /*expected_collapsed=*/true);
+  ASSERT_EQ(group_view->GetSeparatorOpacities().right, 1.0f);
+  const gfx::Rect separator_rect = group_view->ConvertRectToParent(
+      group_view->GetSeparatorReferenceBounds());
+  // The separator extends past the group's bounds.
+  ASSERT_GT(separator_rect.right(), group_view->GetMirroredBounds().right());
+
+  container->TakeScheduledPaintRectForTesting();
+  container->InvalidateLayout();
+  tab_strip_view()->GetWidget()->LayoutRootViewIfNecessary();
+  EXPECT_TRUE(
+      container->TakeScheduledPaintRectForTesting().Contains(separator_rect));
+
+  // Changing the collapsed state repaints the separators too.
+  ToggleCollapse(group_view, /*expected_collapsed=*/false);
+  EXPECT_EQ(group_view->GetSeparatorOpacities().right, 0.0f);
+  EXPECT_TRUE(
+      container->TakeScheduledPaintRectForTesting().Contains(separator_rect));
 }
 
 // TODO(crbug.com/490428062): Create Tests to Verify Focus Order of Tab Group

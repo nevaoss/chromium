@@ -149,6 +149,12 @@ class ContextualTasksPanelController {
   // or was closed and can be reopened to resume those results.
   virtual bool HasResults() const = 0;
 
+  // Returns true if the active tab's side panel has unsubmitted input in AIM
+  // zero state (e.g. text in the input plate, an added tab, or a Lens crop),
+  // whether the side panel is currently open or was closed. Together with
+  // `HasResults()`, this indicates a session the user can resume.
+  virtual bool HasUnsubmittedInput() const = 0;
+
   // Returns the entry source of the currently active panel.
   virtual EntrySource GetActiveEntrySource() const = 0;
 
@@ -174,6 +180,8 @@ class ContextualTasksPanelController {
   // Called when a user clicks a link inside the panel. Also counts as an AI
   // interaction.
   virtual void OnLinkClicked() = 0;
+  // Called when the user submits a query from the panel's composebox.
+  virtual void OnQuerySubmitted() = 0;
 
   // Sets a task to be used once the side panel opens. Used to open a specific
   // task without associating a web contents (which would inherently get added
@@ -229,6 +237,9 @@ class ContextualTasksPanelController {
   virtual void ShowPageInfoBubble(bool is_pointer_interaction) = 0;
   virtual void OnLogoPointerDown() = 0;
   virtual ContextualTasksPermissionController* permission_controller() = 0;
+
+  // Announces `text` as an accessibility alert on the panel's toolbar view.
+  virtual void AnnounceAlert(const std::u16string& text) = 0;
 
   // Records the time to handshake complete metric for the given WebContents.
   virtual void RecordTimeToHandshakeComplete(

@@ -195,8 +195,6 @@ void SetRuntimeFeaturesFromChromiumFeatures() {
            features::kSecurePaymentConfirmation},
           {wf::EnableSecurePaymentConfirmationDebug,
            features::kSecurePaymentConfirmationDebug},
-          {wf::EnableSendBeaconThrowForBlobWithNonSimpleType,
-           features::kSendBeaconThrowForBlobWithNonSimpleType},
           {wf::EnableSharedArrayBuffer, features::kSharedArrayBuffer},
 #if BUILDFLAG(IS_ANDROID)
           {wf::EnableSmartZoom, features::kSmartZoom},
@@ -204,7 +202,10 @@ void SetRuntimeFeaturesFromChromiumFeatures() {
           {wf::EnableTouchDragAndDrop, features::kTouchDragAndDrop},
           {wf::EnableTouchDragAndContextMenu,
            features::kTouchDragAndContextMenu},
-          {wf::EnableWebAuthenticationAmbient, device::kWebAuthnAmbientSignin},
+          // LINT.IfChange(WebAuthenticationAmbient)
+          {wf::EnableWebAuthenticationAmbient, device::kWebAuthnAmbientSignin,
+           kSetOnlyIfOverridden},
+          // LINT.ThenChange(//third_party/blink/renderer/platform/runtime_enabled_features.json5:WebAuthenticationAmbient)
           {wf::EnableWebAuthenticationCrossDeviceFallbackUrl,
            device::kWebAuthnCrossDeviceFallbackUrl},
           {wf::EnableWebAuthenticationRemoteClientDataJson,
@@ -220,8 +221,6 @@ void SetRuntimeFeaturesFromChromiumFeatures() {
           {wf::EnableWebIdentityDigitalCredentialsCreation,
            features::kWebIdentityDigitalCredentialsCreation, kDefault},
           {wf::EnableWebOTP, features::kWebOTP, kSetOnlyIfOverridden},
-          {wf::EnableWebOTPAssertionFeaturePolicy,
-           features::kWebOTPAssertionFeaturePolicy, kSetOnlyIfOverridden},
           {wf::EnableWebUSB, features::kWebUsb},
           {wf::EnableWebXR, features::kWebXr},
 #if BUILDFLAG(ENABLE_VR)
@@ -251,8 +250,6 @@ void SetRuntimeFeaturesFromChromiumFeatures() {
   // EnableFeatureFromString.
   const RuntimeFeatureToChromiumFeatureMap<const char*>
       runtime_feature_name_to_chromium_feature_mapping[] = {
-          {"AllowContentInitiatedDataUrlNavigations",
-           features::kAllowContentInitiatedDataUrlNavigations},
           {"AllowURNsInIframes", blink::features::kAllowURNsInIframes},
           {"AllowURNsInIframes", features::kPrivacySandboxAdsAPIsOverride,
            kSetOnlyIfOverridden},
@@ -359,8 +356,6 @@ void SetRuntimeFeaturesFromCommandLine(const base::CommandLine& command_line) {
       {wrf::EnableScriptedSpeechSynthesis, switches::kDisableSpeechSynthesisAPI,
        false},
       {wrf::EnableSharedWorker, switches::kDisableSharedWorkers, false},
-      {wrf::EnableStandardizedBrowserZoom,
-       blink::switches::kDisableStandardizedBrowserZoom, false},
       {wrf::EnableTextFragmentIdentifiers,
        switches::kDisableScrollToTextFragment, false},
       {wrf::EnableWebAuthenticationRemoteDesktopSupport,
@@ -373,8 +368,6 @@ void SetRuntimeFeaturesFromCommandLine(const base::CommandLine& command_line) {
        switches::kEnableWebGPUDeveloperFeatures, true},
       {wrf::EnableWebGPUExperimentalFeatures, switches::kEnableUnsafeWebGPU,
        true},
-      {wrf::EnableWebAudioBypassOutputBufferingOptOut,
-       blink::switches::kWebAudioBypassOutputBufferingOptOut, true},
 #if BUILDFLAG(IS_ANDROID)
       {wrf::EnableMediaSession, switches::kDisableMediaSessionAPI, false},
 #endif
@@ -556,6 +549,18 @@ void ResolveInvalidConfigurations() {
   }
 
   if (!base::FeatureList::IsEnabled(
+          blink::features::kPermissionsPolicyForDedicatedWorkers)) {
+    LOG_IF(WARNING,
+           WebRuntimeFeatures::IsPermissionsPolicyForDedicatedWorkersEnabled())
+        << "PermissionsPolicyForDedicatedWorkers cannot be enabled in this "
+           "configuration. Use --"
+        << switches::kEnableFeatures << "="
+        << blink::features::kPermissionsPolicyForDedicatedWorkers.name
+        << " instead.";
+    WebRuntimeFeatures::EnablePermissionsPolicyForDedicatedWorkers(false);
+  }
+
+  if (!base::FeatureList::IsEnabled(
           blink::features::kPermissionsPolicyForSharedWorkers)) {
     LOG_IF(WARNING,
            WebRuntimeFeatures::IsPermissionsPolicyForSharedWorkersEnabled())
@@ -623,11 +628,8 @@ void SetRuntimeFeaturesDefaultsAndUpdateFromArgs(
     WebRuntimeFeatures::EnableFeatureFromString(feature, false);
   }
 
-  if (command_line.HasSwitch(blink::switches::kXSLTEnabledPolicy)) {
-    std::string value =
-        command_line.GetSwitchValueASCII(blink::switches::kXSLTEnabledPolicy);
-    WebRuntimeFeatures::EnableXSLT(value == "true");
-  }
+  WebRuntimeFeatures::ApplyEnterprisePolicySwitchesFromCommandLine(
+      command_line);
 
   ResolveInvalidConfigurations();
 }

@@ -3,11 +3,10 @@
 // found in the LICENSE file.
 
 import 'chrome://webui-toolbar.top-chrome/webui_toolbar.js';
-import 'chrome://webui-toolbar.top-chrome/lazy_load.js';
 
 import {assertEquals, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {microtasksFinished} from 'chrome://webui-test/test_util.js';
-import {AppMenuIconType, AppMenuSeverity, IconTable, IconType} from 'chrome://webui-toolbar.top-chrome/webui_toolbar.js';
+import {AppMenuIconType, AppMenuSeverity, IconTable, IconType, PinnedToolbarActionEngagedIndicatorStyle} from 'chrome://webui-toolbar.top-chrome/webui_toolbar.js';
 
 suite('IPH', function() {
   // Distinct fake colors so that the normal and IPH colors can be told apart.
@@ -104,10 +103,18 @@ suite('IPH', function() {
     hostWithHighlight.classList.add('help-anchor-highlight');
     await microtasksFinished();
 
+    const prefersReducedMotion =
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     assertEquals(
-        'pulse',
+        'rgba(0, 0, 0, 0)',
+        window.getComputedStyle(visualTarget).backgroundColor,
+        `Button ${tagName} should suppress its background during the IPH`);
+    assertEquals(
+        prefersReducedMotion ? 'none' : 'pulse',
         window.getComputedStyle(visualTarget, '::before').animationName,
-        `Button ${tagName} should pulse when help-anchor-highlight is active`);
+        `Button ${tagName} should ${
+            prefersReducedMotion ? 'suppress pulse' : 'pulse'} when ` +
+            `help-anchor-highlight is active`);
     assertEquals(
         '1', window.getComputedStyle(visualTarget, '::before').opacity,
         `Button ${tagName} pulse layer should have opacity: 1`);
@@ -179,14 +186,14 @@ suite('IPH', function() {
 
   test('SplitTabsButton', async () => {
     await testIPH('split-tabs-button', (el) => {
-      el.state = {isCurrentTabSplit: false};
+      el.state = {...el.state, isCurrentTabSplit: false};
     });
   });
 
   test('SplitTabsButtonEngaged', async () => {
     // Native SplitTabsToolbarButton keeps the engaged color during the IPH.
     await testIPH('split-tabs-button', (el) => {
-      el.state = {isCurrentTabSplit: true};
+      el.state = {...el.state, isCurrentTabSplit: true};
     }, /*expectIconRecolor=*/ false);
   });
 
@@ -202,6 +209,7 @@ suite('IPH', function() {
 
     await testIPH('pinned-toolbar-action', (el) => {
       el.state = {
+        ...el.state,
         action: 1,
         enabled: true,
         tooltip: 'Pinned Action',
@@ -211,16 +219,38 @@ suite('IPH', function() {
   });
 
   test('PinnedToolbarActionEngaged', async () => {
-    // Native PinnedActionToolbarButton keeps the engaged color during the IPH.
+    // Native PinnedActionToolbarButton keeps the engaged color during the IPH
+    // when using the underline indicator style.
     await testIPH('pinned-toolbar-action', (el) => {
       el.state = {
+        ...el.state,
         action: 1,
         enabled: true,
         activated: true,
+        engagedIndicatorStyle:
+            PinnedToolbarActionEngagedIndicatorStyle.kUnderline,
         tooltip: 'Pinned Action',
         icon: {handleId: 0n},
       };
     }, /*expectIconRecolor=*/ false);
+  });
+
+  test('PinnedToolbarActionEngagedCircleHighlight', async () => {
+    // Native PinnedActionToolbarButton::UpdateIcon() only overrides the icon
+    // color for kUnderline; kCircleHighlight uses the normal/IPH foreground
+    // color.
+    await testIPH('pinned-toolbar-action', (el) => {
+      el.state = {
+        ...el.state,
+        action: 1,
+        enabled: true,
+        activated: true,
+        engagedIndicatorStyle:
+            PinnedToolbarActionEngagedIndicatorStyle.kCircleHighlight,
+        tooltip: 'Pinned Action',
+        icon: {handleId: 0n},
+      };
+    });
   });
 
   test('AppMenuButton', async () => {

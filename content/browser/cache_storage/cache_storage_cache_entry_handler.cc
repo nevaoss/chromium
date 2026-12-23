@@ -135,8 +135,6 @@ class EntryReaderImpl : public storage::mojom::BlobDataItemReader {
         std::move(callback), std::move(adapter)));
   }
 
-  void ReadSideData(ReadSideDataCallback callback) override { NOTREACHED(); }
-
  private:
   const scoped_refptr<CacheStorageCacheEntryHandler::DiskCacheBlobEntry>
       blob_entry_;
@@ -363,8 +361,7 @@ void CacheStorageCacheEntryHandler::InvalidateDiskCacheBlobEntrys() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   // Calling Invalidate() can cause the CacheStorageCacheEntryHandler to be
   // destroyed. Be careful not to touch |this| after calling Invalidate().
-  std::set<raw_ptr<DiskCacheBlobEntry, SetExperimental>> entries =
-      std::move(blob_entries_);
+  std::set<raw_ptr<DiskCacheBlobEntry>> entries = std::move(blob_entries_);
   for (DiskCacheBlobEntry* entry : entries) {
     entry->Invalidate();
   }
@@ -418,8 +415,6 @@ blink::mojom::SerializedBlobPtr CacheStorageCacheEntryHandler::CreateBlob(
 
   auto element = storage::mojom::BlobDataItem::New();
   element->size = blob_entry->GetSize(disk_cache_index);
-  element->side_data_size = 0;
-  element->type = storage::mojom::BlobDataItemType::kCacheStorage;
 
   auto handle = std::make_unique<EntryReaderImpl>(std::move(blob_entry),
                                                   disk_cache_index);

@@ -7,7 +7,7 @@ import './composebox_submit.js';
 
 import {AudioProcessor} from '//resources/cr_components/search/audio_processor.service.js';
 import {I18nMixinLit} from '//resources/cr_elements/i18n_mixin_lit.js';
-import {assert} from '//resources/js/assert.js';
+import {assert, assertNotReachedCase} from '//resources/js/assert.js';
 import {loadTimeData} from '//resources/js/load_time_data.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
@@ -45,6 +45,22 @@ const ERROR_TIMEOUT_LONG_MS: number = 24000;
  * NO_MATCH error occurs (when the error timer is enabled).
  */
 const ERROR_TIMEOUT_SHORT_MS: number = 9000;
+
+/**
+ * Minimum and maximum number of visible transcript lines before scrolling in
+ * audio-wave mode (see `:host([audio-wave-enabled]) #input` in
+ * `composebox_voice_search.css`).
+ */
+const MIN_TRANSCRIPT_LINES: number = 1;
+const MAX_TRANSCRIPT_LINES: number = 7;
+
+/**
+ * Top padding and line height in pixels of `#input` in audio-wave mode, used to
+ * compute the number of rendered transcript lines from `scrollHeight` (see
+ * `:host([audio-wave-enabled]) #input` in `composebox_voice_search.css`).
+ */
+const TRANSCRIPT_TOP_PADDING_PX: number = 20;
+const TRANSCRIPT_LINE_HEIGHT_PX: number = 24;
 
 // The set of controller states.
 enum State {
@@ -230,6 +246,7 @@ export class ComposeboxVoiceSearchElement extends
       },
       transcriptLines: {
         type: Number,
+        notify: true,
         reflect: true,
         attribute: 'transcript-lines',
       },
@@ -302,7 +319,7 @@ export class ComposeboxVoiceSearchElement extends
   accessor liveTranscriptEnabled: boolean = true;
   accessor manualSubmitIdleTimeout: number|undefined = undefined;
   accessor metricSource: string = '';
-  accessor transcriptLines: number = 1;
+  accessor transcriptLines: number = MIN_TRANSCRIPT_LINES;
   // Accept page callback router attribute asynchronously, so that the parent
   // and voice search component can share the same mojo connection and source of
   // truth (to avoid race conditions).
@@ -416,13 +433,18 @@ export class ComposeboxVoiceSearchElement extends
       if (input && this.audioWaveEnabled && this.liveTranscriptEnabled) {
         input.scrollTop = input.scrollHeight;
         const lines = !this.transcript_ ?
-            1 :
+            MIN_TRANSCRIPT_LINES :
             Math.min(
-                7, Math.max(1, Math.round((input.scrollHeight - 20) / 24)));
+                MAX_TRANSCRIPT_LINES,
+                Math.max(
+                    MIN_TRANSCRIPT_LINES,
+                    Math.round(
+                        (input.scrollHeight - TRANSCRIPT_TOP_PADDING_PX) /
+                        TRANSCRIPT_LINE_HEIGHT_PX)));
         this.transcriptLines = lines;
-        this.hasMultilineTranscript = lines > 1;
+        this.hasMultilineTranscript = lines > MIN_TRANSCRIPT_LINES;
       } else {
-        this.transcriptLines = 1;
+        this.transcriptLines = MIN_TRANSCRIPT_LINES;
         this.hasMultilineTranscript = false;
       }
     }
@@ -679,9 +701,13 @@ export class ComposeboxVoiceSearchElement extends
       case State.RESULT_RECEIVED:
         // Normal, expected states for processing results.
         break;
-      default:
+      case State.UNINITIALIZED:
+      case State.ERROR_RECEIVED:
+      case State.RESULT_FINAL:
         // Not expecting results in any other states.
         return;
+      default:
+        assertNotReachedCase(this.state_);
     }
     const results = e.results;
     if (results.length === 0) {
@@ -807,8 +833,7 @@ export class ComposeboxVoiceSearchElement extends
       case State.RESULT_FINAL:
         return;
       default:
-        this.onError_(VoiceSearchError.OTHER);
-        return;
+        assertNotReachedCase(this.state_);
     }
   }
 
@@ -999,12 +1024,13 @@ export class ComposeboxVoiceSearchElement extends
       case VoiceSearchError.BAD_GRAMMAR:
       case VoiceSearchError.ABORTED:
       case VoiceSearchError.OTHER:
-      default:
         return loadTimeData.getString('otherError');
+      default:
+        assertNotReachedCase(error);
     }
   }
 
-  protected voiceModeEndCleanup_() {
+  private voiceModeEndCleanup_() {
     this.removeOutsideListeners_();
     abortRecognition(this.voiceRecognition_);
     this.resetState_();
@@ -1058,7 +1084,7 @@ export class ComposeboxVoiceSearchElement extends
     this.errorMessage_ = '';
     this.detailedError = null;
     this.hasMultilineTranscript = false;
-    this.transcriptLines = 1;
+    this.transcriptLines = MIN_TRANSCRIPT_LINES;
     this.androidPreviousTranscript_ = '';
     this.androidRestartsWithoutResult_ = 0;
     WindowProxy.getInstance().clearTimeout(this.timerId_);

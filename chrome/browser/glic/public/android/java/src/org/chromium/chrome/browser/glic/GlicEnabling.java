@@ -19,6 +19,7 @@ import org.chromium.chrome.browser.profiles.Profile;
 public class GlicEnabling {
 
     private static @Nullable Boolean sIsEnabledForTesting;
+    private static @Nullable Boolean sShareImageEnabledForTesting;
 
     /**
      * Returns whether the global Glic feature is enabled for Chrome. This status will not change at
@@ -54,13 +55,6 @@ public class GlicEnabling {
         return GlicEnablingJni.get().isEnabledAndConsentForProfile(profile);
     }
 
-    /** Returns true if the user was previously determined to be ineligible for Glic. */
-    public static boolean wasPreviouslyNotAllowed(@Nullable Profile profile) {
-        if (profile == null) return false;
-        if (sIsEnabledForTesting != null) return sIsEnabledForTesting;
-        return GlicEnablingJni.get().wasPreviouslyNotAllowed(profile);
-    }
-
     /** Returns true if the Glic settings page should be shown for the given profile. */
     public static boolean shouldShowSettingsPage(@Nullable Profile profile) {
         if (profile == null) return false;
@@ -85,11 +79,33 @@ public class GlicEnabling {
         return GlicEnablingJni.get().shouldShowExperimentalTriggeringToggle(profile);
     }
 
+    /**
+     * Returns true if Auto Browse settings should show the country variant of the "things to
+     * consider" disclosure.
+     */
+    public static boolean shouldUseWebActuationDisclosureCountryVariant() {
+        return GlicEnablingJni.get().shouldUseWebActuationDisclosureCountryVariant();
+    }
+
     /** Returns true if Glic is ready to be used for the given profile. */
     public static boolean isReadyForProfile(@Nullable Profile profile) {
         if (profile == null) return false;
         if (sIsEnabledForTesting != null) return sIsEnabledForTesting;
         return GlicEnablingJni.get().isReadyForProfile(profile);
+    }
+
+    /** Returns true if Glic image sharing is enabled for the given profile. */
+    public static boolean isShareImageEnabledForProfile(@Nullable Profile profile) {
+        if (profile == null) return false;
+        if (sShareImageEnabledForTesting != null) return sShareImageEnabledForTesting;
+        if (sIsEnabledForTesting != null) return sIsEnabledForTesting;
+        return GlicEnablingJni.get().isShareImageEnabledForProfile(profile);
+    }
+
+    /** Overrides {@link #isShareImageEnabledForProfile} for testing. */
+    public static void setShareImageEnabledForTesting(boolean isEnabled) {
+        sShareImageEnabledForTesting = isEnabled;
+        ResettersForTesting.register(() -> sShareImageEnabledForTesting = null);
     }
 
     /**
@@ -168,8 +184,6 @@ public class GlicEnabling {
 
         boolean isEnabledAndConsentForProfile(@JniType("Profile*") Profile profile);
 
-        boolean wasPreviouslyNotAllowed(@JniType("Profile*") Profile profile);
-
         boolean shouldShowSettingsPage(@JniType("Profile*") Profile profile);
 
         boolean shouldShowWebActuationToggle(@JniType("Profile*") Profile profile);
@@ -178,7 +192,11 @@ public class GlicEnabling {
 
         boolean isReadyForProfile(@JniType("Profile*") Profile profile);
 
+        boolean isShareImageEnabledForProfile(@JniType("Profile*") Profile profile);
+
         boolean isDisabledByPolicy(@JniType("Profile*") Profile profile);
+
+        boolean shouldUseWebActuationDisclosureCountryVariant();
 
         boolean isProfileManaged(@JniType("Profile*") Profile profile);
 

@@ -14,29 +14,50 @@
 #import "base/test/test_future.h"
 #import "ios/chrome/browser/assistant/coordinator/assistant_container_commands.h"
 #import "ios/chrome/browser/assistant/ui/assistant_container_detent.h"
+#import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/intelligence/bwg/coordinator/gemini_container_mediator.h"
+#import "ios/chrome/browser/intelligence/bwg/model/fake_gemini_block_data_types.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_browser_agent.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_capabilities_manager_factory.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_custom_ui_handler.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_gateway_manager.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_session_handler.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_snackbar_data_types.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_tab_helper.h"
 #import "ios/chrome/browser/intelligence/bwg/utils/gemini_constants.h"
 #import "ios/chrome/browser/intelligence/features/features.h"
+#import "ios/chrome/browser/intelligence/proto_wrappers/fake_page_context_wrapper.h"
+#import "ios/chrome/browser/intelligence/proto_wrappers/fake_page_context_wrapper_factory.h"
+#import "ios/chrome/browser/optimization_guide/model/optimization_guide_service_factory.h"
 #import "ios/chrome/browser/shared/model/browser/browser_list.h"
 #import "ios/chrome/browser/shared/model/browser/browser_list_factory.h"
 #import "ios/chrome/browser/shared/model/browser/test/test_browser.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_ios.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_manager_ios.h"
+#import "ios/chrome/browser/shared/model/web_state_list/web_state_list.h"
 #import "ios/chrome/browser/shared/public/commands/command_dispatcher.h"
 #import "ios/chrome/browser/shared/public/commands/fullscreen_commands.h"
 #import "ios/chrome/browser/shared/public/commands/gemini_commands.h"
 #import "ios/chrome/browser/shared/public/commands/settings_commands.h"
 #import "ios/chrome/browser/shared/public/commands/snackbar_commands.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
+#import "ios/chrome/browser/shared/public/snackbar/snackbar_message.h"
+#import "ios/chrome/browser/signin/model/authentication_service_factory.h"
 #import "ios/chrome/browser/signin/model/fake_system_identity.h"
+#import "ios/chrome/browser/signin/model/identity_manager_factory.h"
 #import "ios/chrome/browser/signin/model/signin_test_util.h"
+#import "ios/chrome/browser/sync/model/sync_service_factory.h"
+#import "ios/chrome/browser/sync/model/test_sync_service_utils.h"
+#import "ios/chrome/browser/web/model/web_view_proxy/web_view_proxy_tab_helper.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
 #import "ios/chrome/test/scoped_key_window.h"
+#import "ios/web/public/test/fakes/fake_navigation_manager.h"
+#import "ios/web/public/test/fakes/fake_web_state.h"
 #import "ios/web/public/test/web_task_environment.h"
 #import "testing/platform_test.h"
 #import "third_party/ocmock/OCMock/OCMock.h"
 #import "third_party/ocmock/gtest_support.h"
+#import "ui/base/device_form_factor.h"
 #import "url/gurl.h"
 
 namespace {
@@ -46,23 +67,41 @@ const char kTestURL[] = "https://gemini.google.com/quiz/123";
 }  // namespace
 
 @interface GeminiContainerCoordinator (Testing)
-- (void)dismissGeminiFromOtherWindowsWithCompletion:(ProceduralBlock)completion;
+- (void)dismissGeminiFromOtherWindowsWithCompletion:
+    (base::OnceClosure)completion;
 @end
 
 class GeminiContainerCoordinatorTest : public PlatformTest {
  public:
   GeminiContainerCoordinatorTest() {
     feature_list_.InitWithFeatures(
-        {kAssistantContainer, kIOSGeminiBottomSheetMigration}, {});
+        {kPageActionMenu, kAssistantContainer, kIOSGeminiBottomSheetMigration},
+        {});
 
+    TestProfileIOS::Builder builder;
+    builder.AddTestingFactory(
+        OptimizationGuideServiceFactory::GetInstance(),
+        OptimizationGuideServiceFactory::GetDefaultFactory());
+    builder.AddTestingFactory(SyncServiceFactory::GetInstance(),
+                              base::BindOnce(&CreateTestSyncService));
+    builder.AddTestingFactory(
+        AuthenticationServiceFactory::GetInstance(),
+        AuthenticationServiceFactory::GetDefaultFactory());
     personal_profile_ =
-        profile_manager_.AddProfileWithBuilder(TestProfileIOS::Builder());
+        profile_manager_.AddProfileWithBuilder(std::move(builder));
 
     browser_ = std::make_unique<TestBrowser>(personal_profile_);
     BrowserList* browser_list =
         BrowserListFactory::GetForProfile(personal_profile_);
     browser_list->AddBrowser(browser_.get());
-    GeminiBrowserAgent::CreateForBrowser(browser_.get());
+    GeminiBrowserAgent::CreateForBrowser(
+        browser_.get(),
+        IdentityManagerFactory::GetForProfile(personal_profile_.get()),
+        AuthenticationServiceFactory::GetForProfile(personal_profile_.get()),
+        feature_engagement::TrackerFactory::GetForProfile(
+            personal_profile_.get()),
+        GeminiCapabilitiesManagerFactory::GetForProfile(
+            personal_profile_.get()));
 
     mock_fullscreen_handler_ = OCMProtocolMock(@protocol(FullscreenCommands));
     mock_gemini_handler_ = OCMProtocolMock(@protocol(GeminiCommands));
@@ -110,6 +149,22 @@ class GeminiContainerCoordinatorTest : public PlatformTest {
         });
   }
 
+  // Returns a block node carrying a start-task confirmation card.
+  FakeGeminiBlockNode* MakeConfirmationCardBlock() {
+    FakeGeminiBlockNode* block = [[FakeGeminiBlockNode alloc] init];
+    block.browserActuationConfirmationCard =
+        [[FakeGeminiBrowserActuationConfirmationCard alloc] init];
+    return block;
+  }
+
+  // Returns the custom UI handler of the container mediator the coordinator
+  // showed the container with.
+  GeminiCustomUIHandler* CustomUIHandlerOf(
+      id<AssistantContainerDelegate> delegate) {
+    return base::apple::ObjCCastStrict<GeminiContainerMediator>(delegate)
+        .gatewayManager.customUIHandler;
+  }
+
   web::WebTaskEnvironment task_environment_;
   base::test::ScopedFeatureList feature_list_;
   IOSChromeScopedTestingLocalState scoped_testing_local_state_;
@@ -132,8 +187,7 @@ TEST_F(GeminiContainerCoordinatorTest,
        TestDismissGeminiFromOtherWindowsWhenNoOtherBrowsers) {
   base::test::TestFuture<void> future;
   [coordinator_
-      dismissGeminiFromOtherWindowsWithCompletion:base::CallbackToBlock(
-                                                      future.GetCallback())];
+      dismissGeminiFromOtherWindowsWithCompletion:future.GetCallback()];
   EXPECT_TRUE(future.Wait());
 }
 
@@ -165,8 +219,7 @@ TEST_F(GeminiContainerCoordinatorTest, TestDismissGeminiFromOtherWindows) {
 
   base::test::TestFuture<void> future;
   [coordinator_
-      dismissGeminiFromOtherWindowsWithCompletion:base::CallbackToBlock(
-                                                      future.GetCallback())];
+      dismissGeminiFromOtherWindowsWithCompletion:future.GetCallback()];
   EXPECT_TRUE(future.Wait());
   EXPECT_OCMOCK_VERIFY(mock_second_handler);
 
@@ -234,6 +287,93 @@ TEST_F(GeminiContainerCoordinatorTest,
   [coordinator_ stop];
   EXPECT_FALSE(agent->is_floaty_invoked());
 
+  [second_browser->GetCommandDispatcher()
+      stopDispatchingForProtocol:@protocol(GeminiCommands)];
+  [browser_->GetCommandDispatcher()
+      stopDispatchingForProtocol:@protocol(AssistantContainerCommands)];
+  second_browser_list->RemoveBrowser(second_browser.get());
+}
+
+// Tests that `start` with an auto-submit prompt waits for page context
+// generation before dismissing Gemini from other windows and presenting the
+// assistant container.
+TEST_F(GeminiContainerCoordinatorTest,
+       TestStartWithAutoSubmitDefersDismissalFromOtherWindowsAndPresentation) {
+  FakePageContextWrapperFactory page_context_wrapper_factory;
+  auto web_state = std::make_unique<web::FakeWebState>();
+  web_state->SetBrowserState(personal_profile_);
+  web_state->SetCurrentURL(GURL("https://example.com"));
+  web_state->SetContentsMimeType("text/html");
+  web_state->WasShown();
+  web_state->SetNavigationManager(
+      std::make_unique<web::FakeNavigationManager>());
+  GeminiTabHelper::CreateForWebState(web_state.get(),
+                                     &page_context_wrapper_factory);
+  WebViewProxyTabHelper::CreateForWebState(web_state.get());
+  browser_->GetWebStateList()->InsertWebState(
+      std::move(web_state),
+      WebStateList::InsertionParams::Automatic().Activate(true));
+
+  id mock_container_handler =
+      OCMProtocolMock(@protocol(AssistantContainerCommands));
+  [browser_->GetCommandDispatcher()
+      startDispatchingToTarget:mock_container_handler
+                   forProtocol:@protocol(AssistantContainerCommands)];
+
+  TestProfileIOS* managed_profile = AddManagedProfileWithBuilder(
+      profile_manager_, [FakeSystemIdentity fakeManagedIdentity]);
+  std::unique_ptr<TestBrowser> second_browser =
+      std::make_unique<TestBrowser>(managed_profile);
+  BrowserList* second_browser_list =
+      BrowserListFactory::GetForProfile(managed_profile);
+  second_browser_list->AddBrowser(second_browser.get());
+
+  id mock_second_gemini_handler = OCMProtocolMock(@protocol(GeminiCommands));
+  [second_browser->GetCommandDispatcher()
+      startDispatchingToTarget:mock_second_gemini_handler
+                   forProtocol:@protocol(GeminiCommands)];
+
+  __block BOOL other_window_dismissed = NO;
+  OCMStub([mock_second_gemini_handler
+      dismissGeminiFlowWithCompletion:[OCMArg checkWithBlock:^BOOL(
+                                                  ProceduralBlock completion) {
+        other_window_dismissed = YES;
+        CHECK(completion);
+        completion();
+        return YES;
+      }]]);
+
+  __block BOOL container_presented = NO;
+  OCMStub([mock_container_handler
+              showAssistantContainerWithContent:[OCMArg any]
+                                       delegate:[OCMArg any]])
+      .andDo(^(NSInvocation* invocation) {
+        container_presented = YES;
+      });
+
+  startup_state_.prepopulatedPrompt = @"Explain this page";
+  startup_state_.shouldAutoSubmit = YES;
+
+  GeminiBrowserAgent* agent = GeminiBrowserAgent::FromBrowser(browser_.get());
+  ASSERT_TRUE(agent);
+
+  [coordinator_ start];
+
+  // Neither multi-window dismissal nor container presentation occurs while
+  // waiting for page context generation.
+  EXPECT_FALSE(other_window_dismissed);
+  EXPECT_FALSE(container_presented);
+  EXPECT_FALSE(agent->is_floaty_invoked());
+
+  FakePageContextWrapper* wrapper = page_context_wrapper_factory.last_wrapper();
+  ASSERT_TRUE(wrapper);
+  [wrapper completeWithEmptyPageContext];
+
+  EXPECT_TRUE(other_window_dismissed);
+  EXPECT_TRUE(container_presented);
+  EXPECT_TRUE(agent->is_floaty_invoked());
+
+  [coordinator_ stop];
   [second_browser->GetCommandDispatcher()
       stopDispatchingForProtocol:@protocol(GeminiCommands)];
   [browser_->GetCommandDispatcher()
@@ -313,6 +453,132 @@ TEST_F(GeminiContainerCoordinatorTest,
   OCMExpect([mock_fullscreen_handler_ exitForceFullscreen]);
   [mediator.fullscreenHandler exitForceFullscreen];
   EXPECT_OCMOCK_VERIFY(mock_fullscreen_handler_);
+
+  [coordinator_ stop];
+  [dispatcher stopDispatchingForProtocol:@protocol(AssistantContainerCommands)];
+}
+
+// Tests that `start` wires `SnackbarCommands` to the session handler so SDK
+// snackbar requests are forwarded in the bottom sheet flow.
+TEST_F(GeminiContainerCoordinatorTest, TestStartWiresSessionSnackbarHandler) {
+  id mock_container_handler =
+      OCMProtocolMock(@protocol(AssistantContainerCommands));
+  CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
+  [dispatcher startDispatchingToTarget:mock_container_handler
+                           forProtocol:@protocol(AssistantContainerCommands)];
+
+  __block id<AssistantContainerDelegate> captured_delegate = nil;
+  OCMExpect([mock_container_handler
+      showAssistantContainerWithContent:[OCMArg any]
+                               delegate:[OCMArg
+                                            checkWithBlock:^BOOL(
+                                                id<AssistantContainerDelegate>
+                                                    delegate) {
+                                              captured_delegate = delegate;
+                                              return YES;
+                                            }]]);
+
+  [coordinator_ start];
+  EXPECT_OCMOCK_VERIFY(mock_container_handler);
+
+  GeminiContainerMediator* mediator =
+      base::apple::ObjCCastStrict<GeminiContainerMediator>(captured_delegate);
+  GeminiSessionHandler* session_handler =
+      mediator.gatewayManager.sessionHandler;
+  ASSERT_NE(session_handler.snackbarHandler, nil);
+
+  OCMExpect([mock_snackbar_handler_
+      showSnackbarMessage:[OCMArg checkWithBlock:^BOOL(SnackbarMessage* msg) {
+        return [msg.title isEqualToString:@"Response copied"];
+      }]]);
+  GeminiSnackbar* snackbar =
+      [[GeminiSnackbar alloc] initWithType:GeminiSnackbarType::kResponseCopied
+                                   message:@"Response copied"];
+  [session_handler showSnackbar:snackbar];
+  EXPECT_OCMOCK_VERIFY(mock_snackbar_handler_);
+
+  [coordinator_ stop];
+  [dispatcher stopDispatchingForProtocol:@protocol(AssistantContainerCommands)];
+}
+
+// Tests that, with the actor flags enabled, `start` registers a provider for
+// the start-task confirmation card on non-Duo iPhones before the container is
+// shown and unregisters it on `stop`, while leaving it unregistered on iPad and
+// iPhone Duo.
+TEST_F(GeminiContainerCoordinatorTest,
+       TestStartRegistersConfirmationCardProviderWhenActorEnabled) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kPageActionMenu, kActorTools, kGeminiActor}, {});
+
+  id mock_container_handler =
+      OCMProtocolMock(@protocol(AssistantContainerCommands));
+  CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
+  [dispatcher startDispatchingToTarget:mock_container_handler
+                           forProtocol:@protocol(AssistantContainerCommands)];
+
+  FakeGeminiBlockNode* card_block = MakeConfirmationCardBlock();
+  __block GeminiCustomUIHandler* handler = nil;
+  __block BOOL card_claimed_when_shown = NO;
+  OCMExpect([mock_container_handler
+      showAssistantContainerWithContent:[OCMArg any]
+                               delegate:
+                                   [OCMArg checkWithBlock:^BOOL(
+                                               id<AssistantContainerDelegate>
+                                                   delegate) {
+                                     handler = CustomUIHandlerOf(delegate);
+                                     card_claimed_when_shown = [handler
+                                         providesCustomContentViewForBlockNode:
+                                             card_block];
+                                     return YES;
+                                   }]]);
+
+  [coordinator_ start];
+  EXPECT_OCMOCK_VERIFY(mock_container_handler);
+  ASSERT_TRUE(handler);
+  const bool is_unsupported_form_factor =
+      ui::GetDeviceFormFactor() == ui::DEVICE_FORM_FACTOR_TABLET ||
+      IsDuoDevice();
+  if (is_unsupported_form_factor) {
+    EXPECT_FALSE(card_claimed_when_shown);
+    EXPECT_FALSE([handler providesCustomContentViewForBlockNode:card_block]);
+  } else {
+    EXPECT_TRUE(card_claimed_when_shown);
+    EXPECT_TRUE([handler providesCustomContentViewForBlockNode:card_block]);
+  }
+
+  [coordinator_ stop];
+  EXPECT_FALSE([handler providesCustomContentViewForBlockNode:card_block]);
+  [dispatcher stopDispatchingForProtocol:@protocol(AssistantContainerCommands)];
+}
+
+// Tests that, with the actor disabled, the start-task confirmation card is
+// not claimed.
+TEST_F(GeminiContainerCoordinatorTest,
+       TestStartDoesNotRegisterConfirmationCardProviderWhenActorDisabled) {
+  id mock_container_handler =
+      OCMProtocolMock(@protocol(AssistantContainerCommands));
+  CommandDispatcher* dispatcher = browser_->GetCommandDispatcher();
+  [dispatcher startDispatchingToTarget:mock_container_handler
+                           forProtocol:@protocol(AssistantContainerCommands)];
+
+  __block GeminiCustomUIHandler* handler = nil;
+  OCMExpect([mock_container_handler
+      showAssistantContainerWithContent:[OCMArg any]
+                               delegate:[OCMArg
+                                            checkWithBlock:^BOOL(
+                                                id<AssistantContainerDelegate>
+                                                    delegate) {
+                                              handler =
+                                                  CustomUIHandlerOf(delegate);
+                                              return YES;
+                                            }]]);
+
+  [coordinator_ start];
+  EXPECT_OCMOCK_VERIFY(mock_container_handler);
+  ASSERT_TRUE(handler);
+  EXPECT_FALSE([handler
+      providesCustomContentViewForBlockNode:MakeConfirmationCardBlock()]);
 
   [coordinator_ stop];
   [dispatcher stopDispatchingForProtocol:@protocol(AssistantContainerCommands)];

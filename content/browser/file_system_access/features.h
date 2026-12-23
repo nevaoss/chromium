@@ -16,6 +16,8 @@ namespace content::features {
 // be documented alongside the definition of their values in the .cc file.
 
 // Alphabetical:
+CONTENT_EXPORT BASE_DECLARE_FEATURE(kFileSystemAccessAsBlobBlocklistCheck);
+CONTENT_EXPORT BASE_DECLARE_FEATURE(kFileSystemAccessDeserializeBlocklistCheck);
 CONTENT_EXPORT BASE_DECLARE_FEATURE(
     kFileSystemAccessDirectoryIterationBlocklistCheck);
 CONTENT_EXPORT BASE_DECLARE_FEATURE(kFileSystemAccessObserverQuotaLimit);

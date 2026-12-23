@@ -6,8 +6,6 @@
 
 namespace password_manager::features {
 
-BASE_FEATURE(kIOSStatelessFillDataFlow, base::FEATURE_ENABLED_BY_DEFAULT);
-
 BASE_FEATURE(kIOSPasswordAutoSubmission, base::FEATURE_ENABLED_BY_DEFAULT);
 
 const base::FeatureParam<AutoSubmissionType>::Option
@@ -24,5 +22,13 @@ const base::FeatureParam<AutoSubmissionType> kAutoSubmissionTypeParam{
 
 const base::FeatureParam<int> kAutoSubmissionWaitPeriodMsParam{
     &kIOSPasswordAutoSubmission, "auto-submission-wait-period-ms", 0};
+
+BASE_FEATURE(kRemoteActorCredentialSharingNoPasswordsUI,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
+bool IsRemoteActorCredentialSharingNoPasswordsUIEnabled() {
+  return base::FeatureList::IsEnabled(
+      kRemoteActorCredentialSharingNoPasswordsUI);
+}
 
 }  // namespace password_manager::features

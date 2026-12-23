@@ -4,6 +4,8 @@
 
 #include "third_party/blink/renderer/modules/breakout_box/media_stream_track_processor.h"
 
+#include <utility>
+
 #include "base/run_loop.h"
 #include "base/test/gmock_callback_support.h"
 #include "base/test/metrics/histogram_tester.h"
@@ -30,11 +32,14 @@
 #include "third_party/blink/renderer/modules/breakout_box/pushable_media_stream_audio_source.h"
 #include "third_party/blink/renderer/modules/breakout_box/pushable_media_stream_video_source.h"
 #include "third_party/blink/renderer/modules/breakout_box/stream_test_utils.h"
+#include "third_party/blink/renderer/modules/breakout_box/transferred_frame_queue_underlying_source.h"
 #include "third_party/blink/renderer/modules/mediastream/media_stream_track.h"
 #include "third_party/blink/renderer/modules/mediastream/media_stream_video_track.h"
 #include "third_party/blink/renderer/modules/mediastream/mock_media_stream_audio_sink.h"
 #include "third_party/blink/renderer/modules/mediastream/mock_media_stream_video_sink.h"
 #include "third_party/blink/renderer/modules/mediastream/mock_media_stream_video_source.h"
+#include "third_party/blink/renderer/modules/webcodecs/video_frame.h"
+#include "third_party/blink/renderer/modules/webcodecs/video_frame_monitor.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
 #include "third_party/blink/renderer/platform/heap/persistent.h"
 #include "third_party/blink/renderer/platform/mediastream/media_stream_audio_source.h"
@@ -45,6 +50,7 @@
 #include "third_party/blink/renderer/platform/testing/io_task_runner_testing_platform_support.h"
 #include "third_party/blink/renderer/platform/testing/task_environment.h"
 #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
+#include "third_party/blink/renderer/platform/wtf/functional.h"
 
 using testing::_;
 
@@ -102,6 +108,8 @@ class TestVideoFrameQueueUnderlyingSource
     : public VideoFrameQueueUnderlyingSource {
  public:
   using VideoFrameQueueUnderlyingSource::ClearTransferredSource;
+  using VideoFrameQueueUnderlyingSource::GetRealmRunner;
+  using VideoFrameQueueUnderlyingSource::Queue;
   using VideoFrameQueueUnderlyingSource::TransferSource;
   using VideoFrameQueueUnderlyingSource::VideoFrameQueueUnderlyingSource;
 
@@ -567,6 +575,178 @@ TEST_F(MediaStreamTrackProcessorTest, TransferAfterClearDoesNotTransfer) {
   EXPECT_EQ(source_a->DiscardedFrames(), 1u);
 }
 
+namespace {
+
+// Returns {host, transferred}: a host source whose stream was transferred to a
+// source sharing its queue, as when a MediaStreamTrackProcessor's readable is
+// transferred to a worker.
+std::pair<TestVideoFrameQueueUnderlyingSource*,
+          TestVideoFrameQueueUnderlyingSource*>
+CreateTransferredSources(ScriptState* script_state,
+                         const std::string& device_id) {
+  auto* host = MakeGarbageCollected<TestVideoFrameQueueUnderlyingSource>(
+      script_state, /*queue_size=*/1u, device_id, /*frame_pool_size=*/2u,
+      std::nullopt);
+  auto* transferred = MakeGarbageCollected<TestVideoFrameQueueUnderlyingSource>(
+      script_state, host);
+  host->TransferSource(transferred);
+  return {host, transferred};
+}
+
+}  // namespace
+
+// Checks that a frame that reaches the host after the transferred source has
+// closed does not leak a VideoFrameMonitor entry when the host closes.
+TEST_F(MediaStreamTrackProcessorTest,
+       TransferredSourceClosedFirstDoesNotLeakMonitoredFrames) {
+  V8TestingScope v8_scope;
+  const std::string kDeviceId = "monitor_leak_transferred_closed_first";
+  auto [host, transferred] =
+      CreateTransferredSources(v8_scope.GetScriptState(), kDeviceId);
+
+  // The transferred source closes first, as when a worker cancels the
+  // transferred stream. A frame then reaches the host before the host closes.
+  transferred->Close();
+  host->QueueFrame(media::VideoFrame::CreateBlackFrame(gfx::Size(10, 5)));
+
+  // The frame was dropped without being monitored.
+  EXPECT_EQ(VideoFrameMonitor::Instance().NumFrames(kDeviceId), 0u);
+  EXPECT_EQ(host->TotalFrames(), 1u);
+  EXPECT_EQ(host->DiscardedFrames(), 1u);
+
+  host->Close();
+
+  EXPECT_EQ(VideoFrameMonitor::Instance().NumFrames(kDeviceId), 0u);
+}
+
+// Same as above, but the host releases the queue in ClearTransferredSource()
+// rather than Close(). A closing transferred source posts the host's Close()
+// before ClearTransferredSource(), so this order is only a defensive check.
+TEST_F(MediaStreamTrackProcessorTest,
+       TransferredSourceClosedThenClearedDoesNotLeakMonitoredFrames) {
+  V8TestingScope v8_scope;
+  const std::string kDeviceId = "monitor_leak_transferred_closed_then_cleared";
+  auto [host, transferred] =
+      CreateTransferredSources(v8_scope.GetScriptState(), kDeviceId);
+
+  transferred->Close();
+  host->QueueFrame(media::VideoFrame::CreateBlackFrame(gfx::Size(10, 5)));
+
+  // The frame was dropped without being monitored.
+  EXPECT_EQ(VideoFrameMonitor::Instance().NumFrames(kDeviceId), 0u);
+  EXPECT_EQ(host->TotalFrames(), 1u);
+  EXPECT_EQ(host->DiscardedFrames(), 1u);
+
+  host->ClearTransferredSource();
+
+  EXPECT_EQ(VideoFrameMonitor::Instance().NumFrames(kDeviceId), 0u);
+}
+
+// Checks that a frame that reaches an unmonitored host after the transferred
+// source has closed is dropped right away, instead of staying in the queue
+// until the host releases it.
+TEST_F(MediaStreamTrackProcessorTest,
+       TransferredSourceClosedFirstDropsUnmonitoredFrames) {
+  V8TestingScope v8_scope;
+  // An empty device ID means the host doesn't use the VideoFrameMonitor.
+  auto [host, transferred] =
+      CreateTransferredSources(v8_scope.GetScriptState(), /*device_id=*/"");
+
+  transferred->Close();
+  scoped_refptr<media::VideoFrame> frame =
+      media::VideoFrame::CreateBlackFrame(gfx::Size(10, 5));
+  host->QueueFrame(frame);
+
+  // Only `frame` holds a reference, so the closed queue didn't keep it.
+  EXPECT_TRUE(frame->HasOneRef());
+  EXPECT_EQ(host->TotalFrames(), 1u);
+  EXPECT_EQ(host->DiscardedFrames(), 1u);
+}
+
+// Checks that no VideoFrameMonitor entry leaks when the host closes before the
+// transferred source, as when the host's track ends.
+TEST_F(MediaStreamTrackProcessorTest,
+       HostClosedFirstDoesNotLeakMonitoredFrames) {
+  V8TestingScope v8_scope;
+  const std::string kDeviceId = "monitor_leak_host_closed_first";
+  auto [host, transferred] =
+      CreateTransferredSources(v8_scope.GetScriptState(), kDeviceId);
+
+  host->QueueFrame(media::VideoFrame::CreateBlackFrame(gfx::Size(10, 5)));
+  host->Close();
+  transferred->Close();
+
+  EXPECT_EQ(VideoFrameMonitor::Instance().NumFrames(kDeviceId), 0u);
+}
+
+// Checks that a frame left in the shared queue when its read is rejected
+// survives a transfer and is delivered to a read on the transferred stream.
+TEST_F(MediaStreamTrackProcessorTest,
+       QueuedFrameAfterReleaseLockSurvivesTransfer) {
+  V8TestingScope v8_scope;
+  ScriptState* script_state = v8_scope.GetScriptState();
+  ExceptionState& exception_state = v8_scope.GetExceptionState();
+  const std::string kDeviceId = "release_lock_transfer";
+  auto* host = MakeGarbageCollected<TestVideoFrameQueueUnderlyingSource>(
+      script_state, /*queue_size=*/1u, kDeviceId, /*frame_pool_size=*/2u,
+      std::nullopt);
+  VideoFrameMonitor& monitor = VideoFrameMonitor::Instance();
+
+  auto* host_stream =
+      ReadableStream::CreateWithCountQueueingStrategy(script_state, host, 0);
+  auto* reader =
+      host_stream->GetDefaultReaderForTesting(script_state, exception_state);
+
+  // Read once to register a pending pull, and enqueue a frame for it.
+  ScriptPromiseTester read_tester(script_state,
+                                  reader->read(script_state, exception_state));
+  v8_scope.PerformMicrotaskCheckpoint();
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return host->NumPendingPullsForTesting() == 1; }));
+
+  auto frame = media::VideoFrame::CreateBlackFrame(gfx::Size(10, 10));
+  const media::VideoFrame::ID frame_id = frame->unique_id();
+  host->QueueFrame(std::move(frame));
+  EXPECT_EQ(monitor.NumFrames(kDeviceId), 1u);
+
+  // Release the lock before the delivery task runs: the read is rejected and
+  // the frame stays in the shared queue.
+  auto realm_task_runner = v8_scope.GetExecutionContext()->GetTaskRunner(
+      TaskType::kInternalMediaRealTime);
+  realm_task_runner->PostTask(
+      FROM_HERE,
+      BindOnce(
+          [](ReadableStreamDefaultReader* reader, ScriptState* script_state) {
+            NonThrowableExceptionState exception_state;
+            reader->releaseLock(script_state, exception_state);
+          },
+          WrapPersistent(reader), WrapPersistent(script_state)));
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return read_tester.IsFulfilled() || read_tester.IsRejected(); }));
+  EXPECT_TRUE(read_tester.IsRejected());
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return host->NumPendingPullsForTesting() == 0; }));
+  EXPECT_EQ(monitor.NumFrames(kDeviceId), 1u);
+  EXPECT_EQ(host->DiscardedFrames(), 0u);
+
+  // The transferred source shares the queue with the host, so the frame
+  // queued above is delivered to its first read.
+  auto* transferred = MakeGarbageCollected<TestVideoFrameQueueUnderlyingSource>(
+      script_state, host);
+  host->TransferSource(transferred);
+  auto* transferred_stream = ReadableStream::CreateWithCountQueueingStrategy(
+      script_state, transferred, 0);
+  auto* transferred_reader = transferred_stream->GetDefaultReaderForTesting(
+      script_state, exception_state);
+  VideoFrame* video_frame =
+      ReadObjectFromStream<VideoFrame>(v8_scope, transferred_reader);
+  EXPECT_EQ(video_frame->frame()->unique_id(), frame_id);
+  EXPECT_EQ(monitor.NumFrames(kDeviceId), 1u);
+
+  video_frame->close();
+  EXPECT_EQ(monitor.NumFrames(kDeviceId), 0u);
+}
+
 TEST_F(MediaStreamTrackProcessorTest,
        OptimizationAfterContextDestroyedDoesNotTransfer) {
   V8TestingScope host_scope;
@@ -674,9 +854,9 @@ TEST_F(MediaStreamTrackProcessorTest,
   EXPECT_EQ(video_track->CountSinks(), 0u);
 }
 
-// Checks that a transferred source that starts after its host is gone closes
-// itself. Nothing else would close it, and reads on the transferred stream
-// would never complete.
+// Checks that a transferred source closes itself if it starts after its host
+// closed the shared queue and was collected. Nothing else would close it, and
+// reads on the transferred stream would never complete.
 TEST_F(MediaStreamTrackProcessorTest, TransferredSourceClosesIfHostIsGone) {
   V8TestingScope host_scope;
   ScriptState* host_script_state = host_scope.GetScriptState();
@@ -714,7 +894,7 @@ TEST_F(MediaStreamTrackProcessorTest, TransferredSourceClosesIfHostIsGone) {
   ASSERT_FALSE(weak_track_processor);
 
   // Create the transferred source in the destination realm. Creating a stream
-  // for it starts it, which asks the host to start frame delivery.
+  // for it starts it, and since the host closed the queue, it closes itself.
   V8TestingScope dest_scope;
   ScriptState* dest_script_state = dest_scope.GetScriptState();
   UnderlyingSourceBase* transferred_source =
@@ -726,6 +906,134 @@ TEST_F(MediaStreamTrackProcessorTest, TransferredSourceClosesIfHostIsGone) {
 
   EXPECT_TRUE(
       base::test::RunUntil([&]() { return transferred_stream->IsClosed(); }));
+}
+
+// Checks that a transferred source closes itself if its host is collected
+// before the transferred source's request to start frame delivery runs. This
+// is a fallback for a host that closes and is collected after the transferred
+// source started on the still-open queue. To start the transferred source on
+// an open queue, the test collects a host that never closed.
+TEST_F(MediaStreamTrackProcessorTest,
+       TransferredSourceClosesIfHostIsCollectedBeforeDeliveryStarts) {
+  V8TestingScope v8_scope;
+  ScriptState* script_state = v8_scope.GetScriptState();
+  WeakPersistent<TestVideoFrameQueueUnderlyingSource> weak_host;
+  Persistent<ReadableStream> transferred_stream;
+  {
+    auto* host = MakeGarbageCollected<TestVideoFrameQueueUnderlyingSource>(
+        script_state, /*queue_size=*/1u, std::nullopt);
+    weak_host = host;
+    auto* transferred_source =
+        MakeGarbageCollected<TransferredFrameQueueUnderlyingSource<
+            scoped_refptr<media::VideoFrame>>>(
+            script_state, host->Queue(), host->GetRealmRunner(),
+            MakeCrossThreadWeakHandle<VideoFrameQueueUnderlyingSource>(host));
+    // Starting the transferred source on the open queue posts a request for
+    // the host to start frame delivery.
+    transferred_stream = ReadableStream::CreateWithCountQueueingStrategy(
+        script_state, transferred_source, /*high_water_mark=*/0);
+  }
+
+  WebHeap::CollectAllGarbageForTesting();
+  ASSERT_FALSE(weak_host);
+
+  // The request finds the host gone, so it closes the transferred source.
+  EXPECT_TRUE(
+      base::test::RunUntil([&]() { return transferred_stream->IsClosed(); }));
+}
+
+// Checks that a transferred source closes itself when it starts if its host
+// closed before the transferred source was created. Nothing else would close
+// it.
+TEST_F(MediaStreamTrackProcessorTest,
+       TransferredSourceClosesIfHostClosedBeforeOptimization) {
+  V8TestingScope host_scope;
+  ScriptState* host_script_state = host_scope.GetScriptState();
+  PushableMediaStreamVideoSource* pushable_video_source =
+      CreatePushableVideoSource();
+  MediaStreamTrackProcessor* track_processor =
+      MediaStreamTrackProcessor::Create(
+          host_script_state,
+          CreateVideoMediaStreamTrack(host_scope.GetExecutionContext(),
+                                      pushable_video_source),
+          host_scope.GetExceptionState());
+  MediaStreamVideoTrack* video_track =
+      MediaStreamVideoTrack::From(track_processor->InputTrack()->Component());
+  ReadableStream* readable = track_processor->readable(host_script_state);
+  auto optimizer = readable->TakeTransferringOptimizer();
+
+  // The host is closed while its stream is being transferred, before the
+  // destination realm creates the transferred source.
+  ScriptPromiseTester cancel_tester(
+      host_script_state,
+      readable->cancel(host_script_state, host_scope.GetExceptionState()));
+  cancel_tester.WaitUntilSettled();
+
+  V8TestingScope dest_scope;
+  ScriptState* dest_script_state = dest_scope.GetScriptState();
+  UnderlyingSourceBase* transferred_source =
+      optimizer->PerformInProcessOptimization(dest_script_state);
+  ASSERT_TRUE(transferred_source);
+  Persistent<ReadableStream> transferred_stream =
+      ReadableStream::CreateWithCountQueueingStrategy(
+          dest_script_state, transferred_source, /*high_water_mark=*/0);
+
+  // Nothing else would ever close the transferred stream.
+  EXPECT_TRUE(
+      base::test::RunUntil([&]() { return transferred_stream->IsClosed(); }));
+  // The closed host was not reconnected to the track.
+  RunIOUntilIdle();
+  EXPECT_EQ(video_track->CountSinks(), 0u);
+}
+
+// Checks that the host's TransferSource() closes the transferred source if the
+// host closed after the transferred source was created, but before
+// TransferSource() ran. Nothing else would close it.
+TEST_F(MediaStreamTrackProcessorTest,
+       TransferredSourceClosesIfHostClosedBeforeTransferSource) {
+  V8TestingScope host_scope;
+  ScriptState* host_script_state = host_scope.GetScriptState();
+  PushableMediaStreamVideoSource* pushable_video_source =
+      CreatePushableVideoSource();
+  MediaStreamTrackProcessor* track_processor =
+      MediaStreamTrackProcessor::Create(
+          host_script_state,
+          CreateVideoMediaStreamTrack(host_scope.GetExecutionContext(),
+                                      pushable_video_source),
+          host_scope.GetExceptionState());
+  MediaStreamVideoTrack* video_track =
+      MediaStreamVideoTrack::From(track_processor->InputTrack()->Component());
+  ReadableStream* readable = track_processor->readable(host_script_state);
+  auto optimizer = readable->TakeTransferringOptimizer();
+
+  V8TestingScope dest_scope;
+  ScriptState* dest_script_state = dest_scope.GetScriptState();
+  UnderlyingSourceBase* transferred_source =
+      optimizer->PerformInProcessOptimization(dest_script_state);
+  ASSERT_TRUE(transferred_source);
+
+  // The host is closed after the transferred source is created, but before it
+  // runs TransferSource(), so its Close() has no transferred source to close.
+  ScriptPromiseTester cancel_tester(
+      host_script_state,
+      readable->cancel(host_script_state, host_scope.GetExceptionState()));
+  cancel_tester.WaitUntilSettled();
+
+  // TransferSource(), which PerformInProcessOptimization() posted, then runs on
+  // the closed host and closes the transferred source before it starts.
+  auto* transferred_frame_queue_source =
+      static_cast<VideoFrameQueueUnderlyingSource*>(transferred_source);
+  EXPECT_TRUE(base::test::RunUntil(
+      [&]() { return transferred_frame_queue_source->IsClosed(); }));
+
+  Persistent<ReadableStream> transferred_stream =
+      ReadableStream::CreateWithCountQueueingStrategy(
+          dest_script_state, transferred_source, /*high_water_mark=*/0);
+  EXPECT_TRUE(
+      base::test::RunUntil([&]() { return transferred_stream->IsClosed(); }));
+  // The closed host was not reconnected to the track.
+  RunIOUntilIdle();
+  EXPECT_EQ(video_track->CountSinks(), 0u);
 }
 
 TEST_F(MediaStreamTrackProcessorTest, AudioStats) {

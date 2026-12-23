@@ -36,11 +36,13 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
+#include "chrome/browser/contextual_tasks/mock_contextual_tasks_panel_controller.h"
 #include "chrome/browser/contextual_tasks/smart_tab_sharing_metrics.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/tab_list/tab_list_interface.h"
 #include "chrome/browser/ui/browser_tabstrip.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
+#include "chrome/browser/ui/browser_window/test/mock_browser_window_interface.h"
 #include "chrome/browser/ui/contextual_search/desktop_query_contextualizer_delegate.h"
 #include "chrome/browser/ui/contextual_search/tab_contextualization_controller.h"
 #include "chrome/browser/ui/lens/lens_query_flow_router.h"
@@ -73,6 +75,7 @@
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/storage_partition.h"
 #include "content/public/test/browser_test.h"
+#include "content/public/test/file_system_chooser_test_helpers.h"
 #include "content/public/test/test_navigation_observer.h"
 #include "content/public/test/test_web_ui.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
@@ -87,6 +90,7 @@
 #include "third_party/omnibox_proto/chrome_aim_entry_point.pb.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/base/page_transition_types.h"
+#include "ui/shell_dialogs/select_file_dialog.h"
 #include "url/gurl.h"
 #include "url/url_constants.h"
 
@@ -500,6 +504,14 @@ class ContextualTasksComposeboxHandlerTest
     // Reset handler first to destroy the omnibox client which observes the
     // lens controller.
     handler_.reset();
+    if (web_contents()) {
+      if (auto* helper = ContextualSearchWebContentsHelper::FromWebContents(
+              web_contents())) {
+        helper->SetTaskSession(std::nullopt, nullptr, nullptr);
+      }
+    }
+    upload_observers_.Clear();
+    controller_weak_factory_.reset();
     mock_controller_ = nullptr;
     mock_contextual_tasks_service_ptr_ = nullptr;
     mock_tab_controller_ = nullptr;
@@ -654,6 +666,82 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksComposeboxHandlerTest,
 
   handler_->CreateAndSendQueryMessage(kQuery, /*is_voice_search=*/false,
                                       kCgiParams);
+}
+
+// Fixture for verifying that query submissions are reported to the panel.
+// Points the WebUI's browser window at a mock that hosts a mock panel
+// controller so the test can dictate whether the panel is open and which
+// `WebContents` it shows.
+class ContextualTasksComposeboxHandlerPanelTest
+    : public ContextualTasksComposeboxHandlerTest {
+ public:
+  void SetUpOnMainThread() override {
+    ContextualTasksComposeboxHandlerTest::SetUpOnMainThread();
+    mock_browser_window_ =
+        std::make_unique<testing::NiceMock<MockBrowserWindowInterface>>();
+    mock_panel_controller_ = std::make_unique<testing::NiceMock<
+        contextual_tasks::MockContextualTasksPanelController>>(
+        mock_browser_window_.get());
+    webui::SetBrowserWindowInterface(web_contents(),
+                                     mock_browser_window_.get());
+  }
+
+  void TearDownOnMainThread() override {
+    // Restore the real browser window before the mocks go away so nothing is
+    // left pointing at a destroyed object.
+    webui::SetBrowserWindowInterface(web_contents(), browser());
+    mock_panel_controller_.reset();
+    mock_browser_window_.reset();
+    ContextualTasksComposeboxHandlerTest::TearDownOnMainThread();
+  }
+
+  void SetPanelState(bool is_open, content::WebContents* active_web_contents) {
+    ON_CALL(*mock_panel_controller_, IsPanelOpenForContextualTask())
+        .WillByDefault(testing::Return(is_open));
+    ON_CALL(*mock_panel_controller_, GetActiveWebContents())
+        .WillByDefault(testing::Return(active_web_contents));
+  }
+
+  // Submits a query without a task ID, so it takes the early path that skips
+  // recontextualization.
+  void SubmitQueryWithoutTask() {
+    EXPECT_CALL(*mock_ui_, GetTaskId())
+        .WillRepeatedly(testing::ReturnRefOfCopy(std::optional<base::Uuid>()));
+    EXPECT_CALL(*mock_controller_, CreateClientToAimRequest(testing::_))
+        .WillOnce(testing::Return(lens::ClientToAimMessage()));
+    EXPECT_CALL(*mock_ui_, PostAimMessage(testing::_));
+    handler_->CreateAndSendQueryMessage("panel query",
+                                        /*is_voice_search=*/false);
+  }
+
+ protected:
+  std::unique_ptr<testing::NiceMock<MockBrowserWindowInterface>>
+      mock_browser_window_;
+  std::unique_ptr<
+      testing::NiceMock<contextual_tasks::MockContextualTasksPanelController>>
+      mock_panel_controller_;
+};
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksComposeboxHandlerPanelTest,
+                       QuerySubmitted_NotifiesPanelShowingThisWebUi) {
+  SetPanelState(/*is_open=*/true, web_contents());
+  EXPECT_CALL(*mock_panel_controller_, OnQuerySubmitted()).Times(1);
+  SubmitQueryWithoutTask();
+}
+
+IN_PROC_BROWSER_TEST_F(
+    ContextualTasksComposeboxHandlerPanelTest,
+    QuerySubmitted_DoesNotNotifyPanelShowingOtherWebContents) {
+  SetPanelState(/*is_open=*/true, /*active_web_contents=*/nullptr);
+  EXPECT_CALL(*mock_panel_controller_, OnQuerySubmitted()).Times(0);
+  SubmitQueryWithoutTask();
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksComposeboxHandlerPanelTest,
+                       QuerySubmitted_DoesNotNotifyClosedPanel) {
+  SetPanelState(/*is_open=*/false, web_contents());
+  EXPECT_CALL(*mock_panel_controller_, OnQuerySubmitted()).Times(0);
+  SubmitQueryWithoutTask();
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksComposeboxHandlerTest,
@@ -3961,6 +4049,22 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksComposeboxHandlerTest,
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksComposeboxHandlerTest,
+                       HandleFileUpload_PassesUploadDestinationCaller) {
+  content::SelectFileDialogParams dialog_params;
+  ui::SelectFileDialog::SetFactory(
+      std::make_unique<content::CancellingSelectFileDialogFactory>(
+          &dialog_params));
+
+  handler_->HandleFileUpload(/*is_image=*/false);
+  ui::SelectFileDialog::SetFactory(nullptr);
+
+  EXPECT_EQ(dialog_params.type, ui::SelectFileDialog::SELECT_OPEN_MULTI_FILE);
+  ASSERT_TRUE(dialog_params.caller.has_value());
+  EXPECT_EQ(*dialog_params.caller,
+            GURL(lens::features::GetLensComposeboxEndpointUrl()));
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksComposeboxHandlerTest,
                        UpdateStateFromUrl_SoftNavigation) {
   // Arrange: Setup local config with Canvas tool and its url params.
   omnibox::SearchboxConfig config;
@@ -4504,6 +4608,94 @@ IN_PROC_BROWSER_TEST_F(
       .Times(0);
   handler_->InitializeInputStateModel();
   searchbox_page_receiver_.FlushForTesting();
+
+  mock_ui_->SetSessionHandle(nullptr);
+}
+
+IN_PROC_BROWSER_TEST_F(
+    ContextualTasksComposeboxHandlerTestWithContextManagementEnabled,
+    DeleteContext_Delayed_SendsPendingQueryAndRestoresSubmittedTab) {
+  tabs::TabInterface* tab1 =
+      tabs::TabLookupFromWebContents::FromWebContents(web_contents_)->model();
+  ASSERT_NE(tab1, nullptr);
+  const int32_t tab1_id = tab1->GetHandle().raw_value();
+  const SessionID session_id1 =
+      sessions::SessionTabHelper::FromWebContents(tab1->GetContents())
+          ->session_id();
+
+  auto mock_session = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  ON_CALL(*mock_session, GetController())
+      .WillByDefault(testing::Return(mock_controller_.get()));
+  EXPECT_CALL(*mock_session, GetSubmittedContextFileInfos())
+      .WillRepeatedly(
+          testing::Return(std::vector<contextual_search::FileInfo>()));
+  mock_ui_->SetSessionHandle(mock_session.get());
+
+  SetUpHandler();
+  ASSERT_NE(handler_, nullptr);
+
+  EXPECT_CALL(*mock_ui_, GetTaskId())
+      .WillRepeatedly(testing::ReturnRefOfCopy(std::optional<base::Uuid>()));
+  EXPECT_CALL(*mock_controller_, CreateClientToAimRequest(testing::_))
+      .WillOnce(testing::Return(lens::ClientToAimMessage()));
+
+  // Add the tab as a delayed tab context.
+  std::optional<base::UnguessableToken> delayed_token_opt;
+  base::MockCallback<ContextualSearchboxHandler::AddTabContextCallback>
+      add_callback;
+  EXPECT_CALL(add_callback, Run(testing::_)).WillOnce([&](const auto& result) {
+    ASSERT_TRUE(result.has_value());
+    delayed_token_opt = result.value();
+  });
+  handler_->AddTabContext(tab1_id, /*delay_upload=*/true,
+                          searchbox::mojom::TabAttachmentSource::kContextMenu,
+                          add_callback.Get());
+  ASSERT_TRUE(delayed_token_opt.has_value());
+  EXPECT_EQ(handler_->GetNumTabsDelayed(), 1);
+  EXPECT_TRUE(handler_->IsAnyContextUploading());
+
+  // Submit a query while the delayed tab is pending so the query is stashed.
+  handler_->CreateAndSendQueryMessage("pending query",
+                                      /*is_voice_search=*/false);
+  EXPECT_TRUE(handler_->HasPendingQueryForTesting());
+
+  // Configure the session handle to report the same tab in its submitted
+  // context file infos when the pending query is finalized and cached.
+  contextual_search::FileInfo submitted_tab_info;
+  submitted_tab_info.tab_url = GURL("about:blank#1");
+  submitted_tab_info.tab_title = "About Blank 1";
+  submitted_tab_info.tab_session_id = session_id1;
+  submitted_tab_info.mime_type = lens::MimeType::kHtml;
+  submitted_tab_info.selection_time = base::Time::Now();
+  EXPECT_CALL(*mock_session, GetSubmittedContextFileInfos())
+      .WillRepeatedly(testing::Return(
+          std::vector<contextual_search::FileInfo>{submitted_tab_info}));
+
+  // Deleting the delayed tab unblocks the pending query and synchronously
+  // caches submitted tabs via `SetAimThreadRestoredTabs()`. Verify
+  // `delayed_tabs_` is already erased synchronously when `PostAimMessage()`
+  // runs (before `SetAimThreadRestoredTabs()` clears it) so non-ASan builds
+  // also catch the pre-fix ordering bug.
+  EXPECT_CALL(*mock_ui_, PostAimMessage(testing::_)).WillOnce([&](const auto&) {
+    EXPECT_TRUE(handler_->GetSelectedTabIds().empty());
+  });
+  EXPECT_CALL(mock_searchbox_page_, SetAimThreadRestoredTabs(testing::_))
+      .WillOnce([&](const std::vector<searchbox::mojom::TabInfoPtr>& tabs) {
+        EXPECT_TRUE(handler_->GetSelectedTabIds().empty());
+        ASSERT_EQ(tabs.size(), 1u);
+        EXPECT_EQ(tabs[0]->tab_id, tab1_id);
+        EXPECT_EQ(tabs[0]->url, GURL("about:blank#1"));
+        EXPECT_EQ(tabs[0]->title, "About Blank 1");
+      });
+
+  handler_->DeleteContext(*delayed_token_opt, /*from_automatic_chip=*/true);
+  searchbox_page_receiver_.FlushForTesting();
+
+  EXPECT_EQ(handler_->GetNumTabsDelayed(), 0);
+  EXPECT_FALSE(handler_->IsAnyContextUploading());
+  EXPECT_FALSE(handler_->HasPendingQueryForTesting());
+  EXPECT_TRUE(handler_->GetSelectedTabIds().empty());
 
   mock_ui_->SetSessionHandle(nullptr);
 }

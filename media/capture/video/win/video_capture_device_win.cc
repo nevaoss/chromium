@@ -20,6 +20,7 @@
 #include "base/dcheck_is_on.h"
 #include "base/feature_list.h"
 #include "base/logging.h"
+#include "base/memory/ptr_util.h"
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/metrics/histogram_functions.h"
@@ -317,35 +318,94 @@ void VideoCaptureDeviceWin::ScopedMediaType::DeleteMediaType(
 VideoCaptureDeviceWin::VideoCaptureDeviceWin(
     const VideoCaptureDeviceDescriptor& device_descriptor,
     ComPtr<IBaseFilter> capture_filter)
+    : VideoCaptureDeviceWin(device_descriptor,
+                            std::move(capture_filter),
+                            /*graph_builder=*/nullptr,
+                            /*capture_graph_builder=*/nullptr) {}
+
+// static
+std::unique_ptr<VideoCaptureDeviceWin> VideoCaptureDeviceWin::CreateForTesting(
+    const VideoCaptureDeviceDescriptor& device_descriptor,
+    ComPtr<IBaseFilter> capture_filter,
+    ComPtr<IGraphBuilder> graph_builder,
+    ComPtr<ICaptureGraphBuilder2> capture_graph_builder) {
+  return base::WrapUnique(new VideoCaptureDeviceWin(
+      device_descriptor, std::move(capture_filter), std::move(graph_builder),
+      std::move(capture_graph_builder)));
+}
+
+VideoCaptureDeviceWin::VideoCaptureDeviceWin(
+    const VideoCaptureDeviceDescriptor& device_descriptor,
+    ComPtr<IBaseFilter> capture_filter,
+    ComPtr<IGraphBuilder> graph_builder,
+    ComPtr<ICaptureGraphBuilder2> capture_graph_builder)
     : device_descriptor_(device_descriptor),
       state_(kIdle),
-      capture_filter_(std::move(capture_filter)),
       white_balance_mode_manual_(false),
       exposure_mode_manual_(false),
       focus_mode_manual_(false),
       enable_get_photo_state_(
-          base::FeatureList::IsEnabled(media::kDirectShowGetPhotoState)) {
+          base::FeatureList::IsEnabled(media::kDirectShowGetPhotoState)),
+      // The sink filter used for receiving captured frames.
+      sink_filter_(base::MakeRefCounted<SinkFilter>(this)),
+      input_sink_pin_(sink_filter_->GetPin(0)),
+      graph_builder_(std::move(graph_builder)),
+      capture_graph_builder_(std::move(capture_graph_builder)),
+      capture_filter_(std::move(capture_filter)) {
   // TODO(mcasas): Check that CoInitializeEx() has been called with the
   // appropriate Apartment model, i.e., Single Threaded.
 }
 
 VideoCaptureDeviceWin::~VideoCaptureDeviceWin() {
   DCHECK(thread_checker_.CalledOnValidThread());
-  if (media_control_.Get())
+
+  // Detach |this| from the sink pin first. This waits for a streaming thread
+  // that is still inside SinkInputPin::Receive(), which the capture filter's
+  // Stop() doesn't guarantee against. Once it returns, no FrameReceived() or
+  // FrameDropped() call is in progress and none will start.
+  sink_filter_->Shutdown();
+
+  if (media_control_) {
     media_control_->Stop();
-
-  if (graph_builder_.Get()) {
-    if (sink_filter_.get()) {
-      graph_builder_->RemoveFilter(sink_filter_.get());
-      sink_filter_.reset();
-    }
-
-    if (capture_filter_.Get())
-      graph_builder_->RemoveFilter(capture_filter_.Get());
   }
 
-  if (capture_graph_builder_.Get())
-    capture_graph_builder_.Reset();
+  if (graph_builder_) {
+    graph_builder_->RemoveFilter(sink_filter_.get());
+    if (capture_filter_) {
+      graph_builder_->RemoveFilter(capture_filter_.Get());
+    }
+  }
+
+  // Disconnect the input pin even if the graph didn't, e.g. because Stop()
+  // failed. Otherwise it keeps a reference to the capture filter's output pin,
+  // which typically shares the filter's reference count, so the capture filter
+  // would always look externally referenced below.
+  input_sink_pin_->Disconnect();
+
+  // Release the capture filter now, after everything else of ours that holds a
+  // reference to it, to find out whether that was the last reference. If it
+  // was, its streaming thread (if any) has been joined. If something else
+  // still holds the filter, that thread may outlive |this| and keep calling the
+  // input pin through a pointer it cached. The returned count is only a hint,
+  // but leaking the sink filter, which no longer references |this| and keeps
+  // the input pin alive, is cheap compared to freeing the pin under that
+  // thread.
+  output_capture_pin_.Reset();
+  camera_control_.Reset();
+  video_control_.Reset();
+  if (capture_filter_.Reset() != 0) {
+    DLOG(WARNING) << "DirectShow capture filter still referenced after "
+                     "teardown; leaking the sink filter.";
+    sink_filter_->AddRef();
+  } else {
+    // Clear the pin's pointer to the sink filter while it's still referenced,
+    // so that QueryPinInfo() on a thread that retained the pin can't race
+    // with the sink filter's destruction.
+    sink_filter_->DetachPinOwner();
+  }
+
+  // The remaining DirectShow objects are released in member destruction
+  // order, see the comment on |sink_filter_| in the header.
 }
 
 bool VideoCaptureDeviceWin::Init() {
@@ -357,22 +417,25 @@ bool VideoCaptureDeviceWin::Init() {
     return false;
   }
 
-  // Create the sink filter used for receiving Captured frames.
-  sink_filter_ = base::MakeRefCounted<SinkFilter>(this);
-  input_sink_pin_ = sink_filter_->GetPin(0);
+  HRESULT hr = S_OK;
+  if (!graph_builder_) {
+    hr = ::CoCreateInstance(CLSID_FilterGraph, nullptr, CLSCTX_INPROC_SERVER,
+                            IID_PPV_ARGS(&graph_builder_));
+    DLOG_IF_FAILED_WITH_HRESULT("Failed to create capture filter", hr);
+    if (FAILED(hr)) {
+      return false;
+    }
+  }
 
-  HRESULT hr =
-      ::CoCreateInstance(CLSID_FilterGraph, nullptr, CLSCTX_INPROC_SERVER,
-                         IID_PPV_ARGS(&graph_builder_));
-  DLOG_IF_FAILED_WITH_HRESULT("Failed to create capture filter", hr);
-  if (FAILED(hr))
-    return false;
-
-  hr = ::CoCreateInstance(CLSID_CaptureGraphBuilder2, nullptr, CLSCTX_INPROC,
-                          IID_PPV_ARGS(&capture_graph_builder_));
-  DLOG_IF_FAILED_WITH_HRESULT("Failed to create the Capture Graph Builder", hr);
-  if (FAILED(hr))
-    return false;
+  if (!capture_graph_builder_) {
+    hr = ::CoCreateInstance(CLSID_CaptureGraphBuilder2, nullptr, CLSCTX_INPROC,
+                            IID_PPV_ARGS(&capture_graph_builder_));
+    DLOG_IF_FAILED_WITH_HRESULT("Failed to create the Capture Graph Builder",
+                                hr);
+    if (FAILED(hr)) {
+      return false;
+    }
+  }
 
   hr = capture_graph_builder_->SetFiltergraph(graph_builder_.Get());
   DLOG_IF_FAILED_WITH_HRESULT("Failed to give graph to capture graph builder",

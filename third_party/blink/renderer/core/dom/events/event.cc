@@ -48,8 +48,19 @@
 #include "third_party/blink/renderer/platform/bindings/script_state.h"
 #include "third_party/blink/renderer/platform/instrumentation/use_counter.h"
 #include "third_party/blink/renderer/platform/runtime_enabled_features.h"
+#include "third_party/blink/renderer/platform/wtf/size_assertions.h"
 
 namespace blink {
+
+struct SameSizeAsEvent : public ScriptWrappable, public DOMOriginUtils {
+  AtomicString type;
+  probe::AsyncTaskContext async_task_context;
+  base::TimeTicks platform_time_stamp;
+  Member<void*> members[5];
+  uint8_t flags_and_enums[4];
+};
+
+ASSERT_SIZE(Event, SameSizeAsEvent);
 
 Event::Event() : Event(g_empty_atom, Bubbles::kNo, Cancelable::kNo) {
   was_initialized_ = false;
@@ -81,6 +92,10 @@ Event::Event(const AtomicString& event_type,
              ComposedMode composed_mode,
              base::TimeTicks platform_time_stamp)
     : type_(event_type),
+      platform_time_stamp_(platform_time_stamp),
+      current_target_(nullptr),
+      handling_passive_(PassiveMode::kNotPassiveDefault),
+      event_phase_(Event::PhaseType::kNone),
       bubbles_(bubbles == Bubbles::kYes),
       cancelable_(cancelable == Cancelable::kYes),
       composed_(composed_mode == ComposedMode::kComposed),
@@ -94,11 +109,7 @@ Event::Event(const AtomicString& event_type,
       legacy_did_listeners_throw_flag_(false),
       fire_only_capture_listeners_at_target_(false),
       fire_only_non_capture_listeners_at_target_(false),
-      copy_event_path_from_underlying_event_(false),
-      handling_passive_(PassiveMode::kNotPassiveDefault),
-      event_phase_(Event::PhaseType::kNone),
-      current_target_(nullptr),
-      platform_time_stamp_(platform_time_stamp) {}
+      copy_event_path_from_underlying_event_(false) {}
 
 Event::Event(const AtomicString& event_type,
              const EventInit* initializer,
@@ -260,10 +271,25 @@ void Event::preventDefault() {
 }
 
 EventTarget* Event::target() const {
-  DCHECK(!target_ || !target_->ToNode() ||
-         !target_->ToNode()->IsPseudoElement())
-      << "Event target should not be a pseudo-element, but got "
-      << target_->ToNode()->DebugName();
+  // Pseudo-elements must never be exposed to script, but `target_` can be one
+  // while script can observe this event. For example, while default event
+  // handlers run, `target_` is a pseudo-element with activation behavior (see
+  // EventDispatcher::DispatchEventPostProcess()), and script run from there
+  // (e.g. a DOMActivate listener) can read the target of an event it kept.
+  // Also, the targets of coalesced and predicted pointer events are set to the
+  // raw dispatch node. Expose the originating element instead, or null if the
+  // pseudo-element is no longer connected (e.g. it has been disposed).
+  Node* node = target_ ? target_->ToNode() : nullptr;
+  if (auto* pseudo_element = DynamicTo<PseudoElement>(node)) {
+    if (!pseudo_element->isConnected()) {
+      return nullptr;
+    }
+    Element* originating_element =
+        &pseudo_element->UltimateOriginatingElement();
+    DCHECK(!originating_element->IsPseudoElement());
+    return originating_element;
+  }
+  DCHECK(!node || !node->IsPseudoElement());
   return target_.Get();
 }
 

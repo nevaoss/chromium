@@ -167,6 +167,12 @@ enum ActionResultCode {
   // different profile than the active task.
   kActionTargetCrossProfile = 52,
 
+  // 53 and 54 are used by result codes that are defined outside of Chromium.
+  // Do not reuse them.
+
+  // The tab is already controlled by another task (active or paused).
+  kTabOwnedByAnotherTask = 55,
+
   // Please see the comment above about adding new values.
 
   ///////////////////////////////////////////////////////////////////////
@@ -348,8 +354,8 @@ enum ActionResultCode {
   // The page changed before the credential selected by the user was filled.
   kLoginPageChangedDuringSelection = 905,
 
-  // The task is in a background tab and filling requires device reauth. The
-  // user needs to focus that tab first.
+  // Filling requires device reauth, but the task's page isn't focused, e.g.
+  // it's in a background tab or is a headless page.
   kLoginDeviceReauthRequired = 906,
 
   // The screen-lock-based authentication attempt failed (likely the user
@@ -637,6 +643,23 @@ enum ActionResultCode {
 
   // The target surface is not in a tab.
   kGeminiPanelNotInTab = 2202,
+
+  ///////////////////////////////////////////////////////////////////////
+  // Codes 2300-2399: Errors for the ExecuteJs tool.
+
+  // The script threw an exception, or the promise it returned was rejected.
+  kExecuteJsScriptFailed = 2300,
+
+  // The script, or the promise it returned, did not finish within the timeout.
+  kExecuteJsTimeout = 2301,
+
+  // The target frame started a cross-document navigation while the script was
+  // running, for example because the script submitted a form.
+  kExecuteJsNavigated = 2302,
+
+  // The target document is not the tab's main frame document. ExecuteJs only
+  // runs in the main frame.
+  kExecuteJsTargetNotMainFrame = 2303,
 
   // Please see the comment above about adding new values.
 };

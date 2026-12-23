@@ -127,7 +127,6 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
       searchOptions_: {type: Object},
       recentlyClosedDefaultItemDisplayCount_: {type: Number},
       activeSelectionId_: {type: String},
-      webuiRoundedIconsEnabled_: {type: Boolean},
     };
   }
 
@@ -141,10 +140,6 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
       Array<TitleItem|TabData|TabGroupData|SplitViewData> = [];
   private accessor searchOptions_:
       SearchOptions<TabData|TabGroupData|SplitViewData> = {
-        includeScore: true,
-        includeMatches: true,
-        ignoreLocation: false,
-        threshold: 0.0,
         distance: 200,
         keys:
             [
@@ -170,7 +165,7 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
   protected accessor searchResultText_: string = '';
   private accessor activeSelectionId_: string|undefined;
   protected accessor shortcut_: string = loadTimeData.getString('shortcutText');
-  protected accessor webuiRoundedIconsEnabled_: boolean =
+  protected readonly webuiRoundedIconsEnabled_: boolean =
       loadTimeData.getBoolean('webuiRoundedIconsEnabled');
   override autofocus: boolean = false;
 
@@ -327,7 +322,7 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
   private updateTabs_() {
     const isMarkOverlap =
         this.metricsReporter.hasLocalMark('TabListDataReceived');
-    chrome.histograms.recordBoolean(
+    chrome.metricsPrivate.recordBoolean(
         'Tabs.TabSearch.WebUI.TabListDataReceived2.IsOverlap', isMarkOverlap);
     if (!isMarkOverlap) {
       this.metricsReporter.mark('TabListDataReceived');
@@ -529,7 +524,7 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
   private recordMetricsForAction(action: TabSearchAction, tabIndex: number) {
     const withSearch = !!this.searchText_;
     if (action === 'SwitchTab' || action === 'SwitchTabOtherWindow') {
-      chrome.histograms.recordEnumerationValue(
+      chrome.metricsPrivate.recordEnumerationValue(
           'Tabs.TabSearch.WebUI.TabSwitchAction',
           withSearch ? TabSwitchAction.WITH_SEARCH :
                        TabSwitchAction.WITHOUT_SEARCH,
@@ -538,7 +533,7 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
 
     switch (action) {
       case 'OpenRecentlyClosedEntry':
-        chrome.histograms.recordEnumerationValue(
+        chrome.metricsPrivate.recordEnumerationValue(
             'Tabs.TabSearch.WebUI.Action',
             withSearch ?
                 TabSearchUserAction.IN_FILTERED_LIST_OPEN_RECENTLY_CLOSED :
@@ -546,14 +541,14 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
             8);
         break;
       case 'SwitchTab':
-        chrome.histograms.recordEnumerationValue(
+        chrome.metricsPrivate.recordEnumerationValue(
             'Tabs.TabSearch.WebUI.Action',
             withSearch ? TabSearchUserAction.IN_FILTERED_LIST_SWITCHED_TAB :
                          TabSearchUserAction.IN_UNFILTERED_LIST_SWITCHED_TAB,
             8);
         break;
       case 'SwitchTabOtherWindow':
-        chrome.histograms.recordEnumerationValue(
+        chrome.metricsPrivate.recordEnumerationValue(
             'Tabs.TabSearch.WebUI.Action',
             withSearch ?
                 TabSearchUserAction.IN_FILTERED_LIST_SWITCHED_OTHER_WINDOW_TAB :
@@ -562,7 +557,7 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
             8);
         break;
       case 'CloseTab':
-        chrome.histograms.recordEnumerationValue(
+        chrome.metricsPrivate.recordEnumerationValue(
             'Tabs.TabSearch.WebUI.Action',
             withSearch ? TabSearchUserAction.IN_FILTERED_LIST_CLOSED_TAB :
                          TabSearchUserAction.IN_UNFILTERED_LIST_CLOSED_TAB,
@@ -575,7 +570,7 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
     if (action === 'SwitchTabOtherWindow') {
       action = 'SwitchTab';
     }
-    chrome.histograms.recordSmallCount(
+    chrome.metricsPrivate.recordSmallCount(
         withSearch ? `Tabs.TabSearch.WebUI.IndexOf${action}InFilteredList` :
                      `Tabs.TabSearch.WebUI.IndexOf${action}InUnfilteredList`,
         tabIndex);
@@ -590,7 +585,7 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
     switch (itemData.type) {
       case TabItemType.OPEN_TAB:
         const isMarkOverlap = this.metricsReporter.hasLocalMark('SwitchToTab');
-        chrome.histograms.recordBoolean(
+        chrome.metricsPrivate.recordBoolean(
             'Tabs.TabSearch.Mojo.SwitchToTab.IsOverlap', isMarkOverlap);
         if (!isMarkOverlap) {
           this.metricsReporter.mark('SwitchToTab');
@@ -633,9 +628,9 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
         action = 'OpenRecentlyClosedEntry';
         break;
       default:
-        throw new Error('ItemData is of invalid type.');
+        assertNotReachedCase(itemData.type, 'ItemData is of invalid type.');
     }
-    chrome.histograms.recordTime(
+    chrome.metricsPrivate.recordTime(
         `Tabs.TabSearch.WebUI.TimeTo${action}In${state}List`,
         Math.round(Date.now() - this.windowShownTimestamp_));
   }
@@ -1102,7 +1097,6 @@ export class TabSearchPageElement extends TabSearchSearchFieldBase {
     tabsList.setSelected(
         Math.min(Math.max(selectedIndex, 0), this.lastSelectableIndex_()));
   }
-
 
   protected onSelectedChange_(
       e: CustomEvent<

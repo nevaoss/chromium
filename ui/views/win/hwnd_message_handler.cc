@@ -237,6 +237,11 @@ void EnableMenuItemByCommand(HMENU menu, UINT command, bool enabled) {
 constexpr int kAutoHideTaskbarThicknessPx = 2;
 
 ui::EventType GetTouchEventType(POINTER_FLAGS pointer_flags) {
+  // A canceled pointer also has POINTER_FLAG_UP or POINTER_FLAG_UPDATE set, so
+  // check this first.
+  if (pointer_flags & POINTER_FLAG_CANCELED) {
+    return ui::EventType::kTouchCancelled;
+  }
   if (pointer_flags & POINTER_FLAG_DOWN) {
     return ui::EventType::kTouchPressed;
   }
@@ -366,20 +371,24 @@ bool IsAtTopOfZOrderBand(HWND hwnd) {
 
 }  // namespace
 
-class HWNDMessageHandler::ScopedWndProcDepth {
+class HWNDMessageHandler::ScopedMessageHandlingDepth {
  public:
-  explicit ScopedWndProcDepth(base::WeakPtr<HWNDMessageHandler> handler)
+  explicit ScopedMessageHandlingDepth(base::WeakPtr<HWNDMessageHandler> handler)
       : handler_(std::move(handler)) {
     if (handler_) {
-      ++handler_->in_wnd_proc_depth_;
+      ++handler_->message_handling_depth_;
     }
   }
 
-  ~ScopedWndProcDepth() {
+  ScopedMessageHandlingDepth(const ScopedMessageHandlingDepth&) = delete;
+  ScopedMessageHandlingDepth& operator=(const ScopedMessageHandlingDepth&) =
+      delete;
+
+  ~ScopedMessageHandlingDepth() {
     if (!handler_) {
       return;
     }
-    if (--handler_->in_wnd_proc_depth_ == 0 && handler_->delete_pending_) {
+    if (--handler_->message_handling_depth_ == 0 && handler_->delete_pending_) {
       base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
           FROM_HERE,
           base::BindOnce(&HWNDMessageHandler::DeleteIfStackUnwound, handler_));
@@ -628,7 +637,7 @@ void HWNDMessageHandler::DestroyHandler() {
 }
 
 void HWNDMessageHandler::DeleteIfStackUnwound() {
-  if (in_wnd_proc_depth_ > 0) {
+  if (message_handling_depth_ > 0) {
     return;
   }
   delete this;
@@ -1308,7 +1317,8 @@ HICON HWNDMessageHandler::GetSmallWindowIcon() const {
 LRESULT HWNDMessageHandler::OnWndProc(UINT message,
                                       WPARAM w_param,
                                       LPARAM l_param) {
-  ScopedWndProcDepth scoped_depth(msg_handler_weak_factory_.GetWeakPtr());
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
   if (delete_pending_) {
     return ::DefWindowProc(hwnd(), message, w_param, l_param);
   }
@@ -1399,11 +1409,17 @@ void HWNDMessageHandler::OnInputMethodDestroyed(
   DestroyAXSystemCaret();
 }
 
+bool HWNDMessageHandler::CanDispatchEvent() const {
+  return !delete_pending_ && delegate_;
+}
+
 LRESULT HWNDMessageHandler::HandleMouseMessage(unsigned int message,
                                                WPARAM w_param,
                                                LPARAM l_param,
                                                bool* handled) {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     *handled = false;
     return 0;
   }
@@ -1418,7 +1434,9 @@ LRESULT HWNDMessageHandler::HandleKeyboardMessage(unsigned int message,
                                                   WPARAM w_param,
                                                   LPARAM l_param,
                                                   bool* handled) {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     *handled = false;
     return 0;
   }
@@ -1436,7 +1454,9 @@ LRESULT HWNDMessageHandler::HandleTouchMessage(unsigned int message,
                                                WPARAM w_param,
                                                LPARAM l_param,
                                                bool* handled) {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     *handled = false;
     return 0;
   }
@@ -1449,7 +1469,9 @@ LRESULT HWNDMessageHandler::HandlePointerMessage(unsigned int message,
                                                  WPARAM w_param,
                                                  LPARAM l_param,
                                                  bool* handled) {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     *handled = false;
     return 0;
   }
@@ -1462,7 +1484,9 @@ LRESULT HWNDMessageHandler::HandleInputMessage(unsigned int message,
                                                WPARAM w_param,
                                                LPARAM l_param,
                                                bool* handled) {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     *handled = false;
     return 0;
   }
@@ -1475,7 +1499,9 @@ LRESULT HWNDMessageHandler::HandleScrollMessage(unsigned int message,
                                                 WPARAM w_param,
                                                 LPARAM l_param,
                                                 bool* handled) {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     *handled = false;
     return 0;
   }
@@ -1488,7 +1514,9 @@ LRESULT HWNDMessageHandler::HandleNcHitTestMessage(unsigned int message,
                                                    WPARAM w_param,
                                                    LPARAM l_param,
                                                    bool* handled) {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     *handled = false;
     return 0;
   }
@@ -1499,7 +1527,9 @@ LRESULT HWNDMessageHandler::HandleNcHitTestMessage(unsigned int message,
 }
 
 void HWNDMessageHandler::ApplyPinchZoomScale(float scale) {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     return;
   }
   POINT cursor_pos = GetCursorPos();
@@ -1515,7 +1545,9 @@ void HWNDMessageHandler::ApplyPinchZoomScale(float scale) {
 }
 
 void HWNDMessageHandler::ApplyPinchZoomBegin() {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     return;
   }
   POINT cursor_pos = GetCursorPos();
@@ -1530,7 +1562,9 @@ void HWNDMessageHandler::ApplyPinchZoomBegin() {
 }
 
 void HWNDMessageHandler::ApplyPinchZoomEnd() {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     return;
   }
   POINT cursor_pos = GetCursorPos();
@@ -1549,7 +1583,9 @@ void HWNDMessageHandler::ApplyPanGestureEvent(
     int scroll_y,
     ui::EventMomentumPhase momentum_phase,
     ui::ScrollEventPhase phase) {
-  if (!delegate_) {
+  ScopedMessageHandlingDepth scoped_depth(
+      msg_handler_weak_factory_.GetWeakPtr());
+  if (!CanDispatchEvent()) {
     return;
   }
   gfx::Vector2d offset{scroll_x, scroll_y};
@@ -2531,6 +2567,12 @@ LRESULT HWNDMessageHandler::OnPointerEvent(UINT message,
 
   switch (pointer_type) {
     case PT_PEN:
+      // TODO(crbug.com/585663523): Handle WM_POINTERCAPTURECHANGED and
+      // POINTER_FLAG_CANCELED in PenEventProcessor so touch-mode stylus
+      // contacts release their id_generator_ ID and clear touch_ids_down_.
+      if (message == WM_POINTERCAPTURECHANGED) {
+        break;
+      }
       return HandlePointerEventTypePenClient(message, w_param, l_param);
     case PT_TOUCH:
       return HandlePointerEventTypeTouchOrNonClient(message, w_param, l_param);
@@ -2790,7 +2832,16 @@ LRESULT HWNDMessageHandler::OnNCHitTest(const gfx::Point& point) {
     return HTCLIENT;
   }
 
+  // Allow the delegate to handle the hittest before handing the message off to
+  // DWM or DefWindowProc.
+  POINT temp = {point.x(), point.y()};
+  MapWindowPoints(HWND_DESKTOP, hwnd(), &temp, 1);
+  int component = delegate_->GetNonClientComponent(gfx::Point(temp));
+
   if (!delegate_->HasNonClientView()) {
+    if (component != HTNOWHERE) {
+      return component;
+    }
     SetMsgHandled(FALSE);
     return 0;
   }
@@ -2801,12 +2852,6 @@ LRESULT HWNDMessageHandler::OnNCHitTest(const gfx::Point& point) {
   // If the hittest returned from the search for a view returns HTCLIENT
   // then it means that we have a view overlapping the non client area.
   // In all other cases we can fallback to the system default handling.
-
-  // Allow the NonClientView to handle the hittest to see if we have a view
-  // overlapping the non client area of the window.
-  POINT temp = {point.x(), point.y()};
-  MapWindowPoints(HWND_DESKTOP, hwnd(), &temp, 1);
-  int component = delegate_->GetNonClientComponent(gfx::Point(temp));
   if (component == HTCLIENT) {
     return component;
   }
@@ -3725,9 +3770,17 @@ LRESULT HWNDMessageHandler::HandlePointerEventTypeTouchOrNonClient(
     SetMsgHandled(FALSE);
     return -1;
   }
+  return HandlePointerEventTypeTouch(message, pointer_id, l_param,
+                                     pointer_touch_info);
+}
 
+LRESULT HWNDMessageHandler::HandlePointerEventTypeTouch(
+    UINT message,
+    UINT32 pointer_id,
+    LPARAM l_param,
+    const POINTER_TOUCH_INFO& pointer_touch_info) {
   TRACE_EVENT1(
-      "ui", "HWNDMessageHandler::HandlePointerEventTypeTouchOrNonClient",
+      "ui", "HWNDMessageHandler::HandlePointerEventTypeTouch",
       "POINTER_TOUCH_INFO",
       base::StringPrintf(
           "pointerId: %" PRIu32 "\npointerFlags: %" PRIu32
@@ -3773,15 +3826,27 @@ LRESULT HWNDMessageHandler::HandlePointerEventTypeTouchOrNonClient(
   // for now. POINTER_FLAG_INCONTACT indicates this pointer is in contact with
   // the digitizer surface, which means pressing the screen.
   if ((message == WM_POINTERUPDATE) &&
-      !(pointer_flags & POINTER_FLAG_INCONTACT)) {
+      !(pointer_flags & (POINTER_FLAG_INCONTACT | POINTER_FLAG_CANCELED))) {
     SetMsgHandled(TRUE);
+    return 0;
+  }
+
+  // After losing capture of a pointer, this window typically receives no
+  // further messages for it, including WM_POINTERUP. Cancel the touch so its id
+  // is released and Aura does not keep reporting it as down. Ignore non-press
+  // messages for pointers this window is not tracking.
+  const bool capture_changed = message == WM_POINTERCAPTURECHANGED;
+  ui::EventType event_type = capture_changed ? ui::EventType::kTouchCancelled
+                                             : GetTouchEventType(pointer_flags);
+  if (event_type != ui::EventType::kTouchPressed &&
+      !id_generator_.HasGeneratedIDFor(pointer_id)) {
+    SetMsgHandled(FALSE);
     return 0;
   }
 
   POINT client_point = pointer_info.ptPixelLocationRaw;
   ::ScreenToClient(hwnd(), &client_point);
   gfx::Point touch_point = gfx::Point(client_point.x, client_point.y);
-  ui::EventType event_type = GetTouchEventType(pointer_flags);
   const base::TimeTicks event_time = ui::EventTimeForNow();
   auto mapped_pointer_id =
       static_cast<ui::PointerId>(id_generator_.GetGeneratedID(pointer_id));
@@ -3806,13 +3871,16 @@ LRESULT HWNDMessageHandler::HandlePointerEventTypeTouchOrNonClient(
       ui::PointerDetails(ui::EventPointerType::kTouch, mapped_pointer_id,
                          radius_x, radius_y, pressure, rotation_angle),
       ui::GetModifiersFromKeyState());
-  ui::ComputeEventLatencyOSFromPOINTER_INFO(event_type, pointer_info,
-                                            event_time);
+  if (!capture_changed) {
+    ui::ComputeEventLatencyOSFromPOINTER_INFO(event_type, pointer_info,
+                                              event_time);
+  }
   event.latency()->AddLatencyNumberWithTimestamp(
       ui::INPUT_EVENT_LATENCY_ORIGINAL_COMPONENT, event_time);
 
-  // Release the pointer id for touch release events.
-  if (event_type == ui::EventType::kTouchReleased) {
+  // Release the pointer id for touch release and cancel events.
+  if (event_type == ui::EventType::kTouchReleased ||
+      event_type == ui::EventType::kTouchCancelled) {
     id_generator_.ReleaseNumber(pointer_id);
   }
 
@@ -3821,22 +3889,32 @@ LRESULT HWNDMessageHandler::HandlePointerEventTypeTouchOrNonClient(
   delegate_->HandleTouchEvent(&event);
 
   if (!IsDestroyed()) {
-    // Mark touch released events handled. These will usually turn into tap
-    // gestures, and doing this avoids propagating the event to other windows.
+    if (capture_changed) {
+      // WM_POINTERCAPTURECHANGED is a notification; leave it unhandled so
+      // DefWindowProc still sees it as before.
+      SetMsgHandled(FALSE);
+      return 0;
+    }
+    // Mark touch released and canceled events handled. Releases will usually
+    // turn into tap gestures, and doing this avoids propagating the event to
+    // other windows.
     if (delegate_->GetFrameMode() == FrameMode::SYSTEM_DRAWN) {
-      // WM_NCPOINTERUP must be DefWindowProc'ed in order for the system caption
-      // buttons to work correctly.
-      if (message == WM_POINTERUP) {
+      // WM_NCPOINTERUP and WM_NCPOINTERUPDATE must be DefWindowProc'ed in order
+      // for the system caption buttons to work correctly.
+      if (message == WM_POINTERUP ||
+          (message == WM_POINTERUPDATE &&
+           event_type == ui::EventType::kTouchCancelled)) {
         event.SetHandled();
       }
-    } else {
+    } else if (event_type == ui::EventType::kTouchReleased ||
+               event_type == ui::EventType::kTouchCancelled) {
       // Messages on HTCAPTION should be DefWindowProc'ed, as we let Windows
       // take care of dragging the window and double-tapping to maximize.
       const bool on_titlebar =
           ::SendMessage(hwnd(), WM_NCHITTEST, 0, l_param) == HTCAPTION;
       // Unlike above, we must mark both WM_POINTERUP and WM_NCPOINTERUP as
       // handled, in order for the custom caption buttons to work correctly.
-      if (event_type == ui::EventType::kTouchReleased && !on_titlebar) {
+      if (!on_titlebar) {
         event.SetHandled();
       }
     }
