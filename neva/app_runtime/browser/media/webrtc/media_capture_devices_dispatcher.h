@@ -28,6 +28,7 @@
 #include "components/webrtc/media_stream_device_enumerator_impl.h"
 #include "content/public/browser/media_observer.h"
 #include "content/public/browser/media_stream_request.h"
+#include "content/public/common/child_process_id.h"
 #include "neva/app_runtime/browser/media/media_access_handler.h"
 
 namespace content {
@@ -88,7 +89,7 @@ class MediaCaptureDevicesDispatcher
                                  int page_request_id,
                                  blink::mojom::MediaStreamType stream_type,
                                  bool is_secure) override;
-  void OnCreatingAudioStream(int render_process_id,
+  void OnCreatingAudioStream(content::ChildProcessId render_process_id,
                              int render_frame_id) override {}
   void OnAudioCaptureDevicesChanged() override {}
   void OnVideoCaptureDevicesChanged() override {}
