@@ -150,7 +150,6 @@
 <translation id="1543035591122163372">Մուտք գործեք՝ ձեր գաղտնաբառերը և այլ տվյալներ <ph name="DEVICE_TYPE" /> օգտագործելու համար</translation>
 <translation id="1544084554881119930">Վճարման եղանակները և հասցեները չեն գաղտնագրվի։ Chrome-ի այցելությունների պատմությունը չի համաժամացվի։
 Միայն ձեր անցաբառն ունեցող մարդիկ կարող են կարդալ ձեր գաղտնագրված տվյալները։ Անցաբառը չի ուղարկվում Google-ին կամ պահվում նրա կողմից։ Եթե մոռացել եք ձեր անցաբառը կամ ուզում եք փոխել այս կարգավորումը, <ph name="BEGIN_LINK" />մաքրեք Chrome-ի տվյալները ձեր հաշվում<ph name="END_LINK" />։</translation>
-<translation id="1544826120773021464">Google հաշիվը կառավարելու համար հպեք «Կառավարել հաշիվը» կոճակին</translation>
 <translation id="1549000191223877751">Տեղափոխել այլ պատուհան</translation>
 <translation id="1553358976309200471">Թարմացնել Chrome-ը</translation>
 <translation id="1554352084785952638"><ph name="SEARCH_ENGINE" />՝ «<ph name="SEARCH_TERMS" />»</translation>
@@ -167,7 +166,6 @@
 <translation id="1600756129506222718"><ph name="TAB_TITLE" />, ներդիր, որը հասանելի է այլ օգտատերերի</translation>
 <translation id="1601378265092360672">Այցելությունների պատմությունը ներառում է ձեր այցելած կայքերի պատմությունը, քուքիները և կայքերի այլ տվյալներ, քեշում պահված պատկերներն ու ֆայլերը, ինչպես նաև բացված ներդիրները</translation>
 <translation id="160275202205869636">Երբ պարամետրը միացված է, կարող եք օգտագործել և պահել տվյալները ձեր Google հաշվում։ Հակառակ դեպքում տվյալները կպահվեն միայն այս սարքում։</translation>
-<translation id="160403827062749147">Բարի գալուստ Google Chrome՝ աշխարհի ամենաապահով դիտարկիչը</translation>
 <translation id="1628019612362412531">{NUM_SELECTED,plural, =1{Հեռացնել ընտրված 1 տարրը}one{Հեռացնել ընտրված # տարրը}other{Հեռացնել ընտրված # տարրերը}}</translation>
 <translation id="1639239467298939599">Բեռնում</translation>
 <translation id="1641113438599504367">Անվտանգ դիտարկում</translation>
@@ -283,6 +281,7 @@
 <translation id="2122601567107267586">Չհաջողվեց բացել հավելվածը</translation>
 <translation id="2128579426409352593"><ph name="TAB_TITLE" />, ընտրված մի քանի ներդիրներից մեկը, որն ամրացված է և հասանելի է այլ օգտատերերի</translation>
 <translation id="213279576345780926">Փակված <ph name="TAB_TITLE" /></translation>
+<translation id="2133857665503360653">Նորից փորձել <ph name="FILE_NAME" /> ֆայլը</translation>
 <translation id="2138283760993967204">«Կառավարել» պատկերակ</translation>
 <translation id="2138632817776076519"><ph name="TAB_TITLE" />, ընտրված ներդիր, որում տեսագրում է արվում</translation>
 <translation id="2141396931810938595">Ձեր օգտագործման հիման վրա</translation>
@@ -450,6 +449,7 @@
 <translation id="2762000892062317888">հենց նոր</translation>
 <translation id="276378135349383280">Ցույց տալ Gemini-ը ներքևի գործիքագոտում</translation>
 <translation id="276969039800130567">Դուք մուտք եք գործել <ph name="USER_EMAIL_ADDRESS" /> հաշիվ:</translation>
+<translation id="2770082596325051055">Դադարեցնել <ph name="FILE_NAME" /> ֆայլի ներբեռնումը</translation>
 <translation id="2777555524387840389">Մնացել է <ph name="SECONDS" /> վրկ</translation>
 <translation id="2779651927720337254">չհաջողվեց ներբեռնել</translation>
 <translation id="2781151931089541271">Մնացել է 1 վրկ</translation>
@@ -791,6 +791,7 @@
 <translation id="4121654769234887259">Այս գաղտնաբառը հիշելու կարիք չկա։ Այն կպահվի <ph name="USERNAME" /> հաշվի Google գաղտնաբառերի կառավարչում։</translation>
 <translation id="4128312955780560730">Կողպեք ձեր ինկոգնիտո ներդիրները</translation>
 <translation id="4132137475637520539">Թույլ տալ հղումն ունեցող ցանկացած օգտատիրոջ միանալ</translation>
+<translation id="4132969033912447558">Վերսկսել <ph name="FILE_NAME" /> ֆայլի ներբեռնումը</translation>
 <translation id="4136632885151622181"><ph name="TAB_TITLE" />, ընտրված մի քանի ներդիրներից մեկը, որն ամրացված է, և որում տեսագրում է արվում</translation>
 <translation id="4137746084635924146">Սարքի ընթացիկ լեզուն</translation>
 <translation id="414128724510021958">Կայքերի համակարգչային տարբերակները պահանջվում են ըստ կանխադրման</translation>
@@ -866,7 +867,6 @@
 <translation id="4374192654218566997">\n\nԴուք նաև կարող եք այս տվյալները հեռացնել սարքից՝</translation>
 <translation id="4378154925671717803">Հեռախոս</translation>
 <translation id="4380055775103003110">Եթե խնդիրը չվերանա, փորձեք մուտքի այլ եղանակներ՝ <ph name="SITE_ETLD_PLUS_ONE" /> կայքում ձեր աշխատանքը շարունակելու համար։</translation>
-<translation id="4381351546374507910">Մուտք գործեք՝ ձեր էջանիշները, գաղտնաբառերը և ինքնալրացման տվյալները բոլոր սարքերում օգտագործելու համար։</translation>
 <translation id="4384468725000734951">Օգտագործվում է Sogou որոնման համակարգը</translation>
 <translation id="4387647248986092471">Ստեղծել մեքենայի պրոֆիլի կողպում</translation>
 <translation id="4387817230000841154">Բացել ներբեռնումները</translation>
@@ -981,7 +981,6 @@
 <translation id="4777866634702576038">Ջնջե՞լ ներդիրների խումբը</translation>
 <translation id="4778653490315793244">Բովանդակություն չկա</translation>
 <translation id="4782929588435725897">Ձեր կանխադրված որոնողական համակարգը՝ <ph name="SEARCH_ENGINE" /></translation>
-<translation id="4784349455504343791"><ph name="WEBSITE_ORIGIN" />-ը ցանկանում է օգտագործել ձեր թվային դրամապանակի անձնական տեղեկությունները։</translation>
 <translation id="4787736314074622408">Ջնջե՞լ <ph name="ITEM_TITLE" /> տարրը</translation>
 <translation id="4793679854893018356">Ինչպես է Chrome-ն ապահով պահում ձեր տվյալները</translation>
 <translation id="4794291718671962615">(<ph name="MEGABYTES" />) <ph name="URL" /></translation>
@@ -1893,6 +1892,7 @@
 <translation id="8152331954420209374">Բացել Տեսապակին</translation>
 <translation id="8153206878708357851">Միացնել/անջատել ակտիվ նշորդի ռեժիմը</translation>
 <translation id="8154784523622173959">Անհատականացրեք այս էջի ֆոնը</translation>
+<translation id="8161480780962562636">Համոզվեք, որ ձեր գաղտնաբառերը վտանգված չեն, պարզեք՝ արդյոք դրանք չեն կոտրվել, և ստացեք խորհուրդներ, որոնք կօգնեն ձեզ պաշտպանվել համացանցում</translation>
 <translation id="8163820386638255770">Հաստատեք ձեր ինքնությունը՝ Google հաշվում գաղտնաբառեր օգտագործելու և պահելու համար</translation>
 <translation id="8174047975335711832">Սարքի մասին տեղեկություններ</translation>
 <translation id="8175940240143658258">{ARCHIVED_TAB_COUNT,plural, =1{(1) ոչ ակտիվ տարր}one{(#) ոչ ակտիվ տարր}other{(#) ոչ ակտիվ տարր}}</translation>
@@ -1907,7 +1907,6 @@
 <translation id="8210770465353466621">Ձեր ներդիրները կգտնեք այստեղ</translation>
 <translation id="8212799748012101103">Բացել ներդիրների որոնումը</translation>
 <translation id="8215740705341534369">Կողային էկրան</translation>
-<translation id="8218622182176210845">Կառավարեք ձեր հաշիվը</translation>
 <translation id="8221985041778490865">Այցելությունների պատմության ջնջում</translation>
 <translation id="8223642481677794647">Լրահոսի քարտի ընտրացանկ</translation>
 <translation id="82296173028782770">Փոփոխել որոնման «<ph name="SEARCH_QUERY" />» հարցումը</translation>
@@ -2038,6 +2037,7 @@
 <translation id="8676789164135894283">Ծանուցումներ մուտքի մասին</translation>
 <translation id="867914734596684889">Ցուցադրել կամ թաքցնել էջանիշների գոտին</translation>
 <translation id="8683039184091909753">պատկեր</translation>
+<translation id="8687103160920393343">Չեղարկել <ph name="FILE_NAME" /> ֆայլի ներբեռնումը</translation>
 <translation id="8688183792442786085"><ph name="TAB_TITLE" />, ընտրված ներդիր</translation>
 <translation id="8694622119922491927"><ph name="APP_NAME" />-ին այս կայքի համար անհրաժեշտ է HID սարքերն օգտագործելու թույլտվություն։ Այս կարգավորումը կարող եք փոխել ավելի ուշ՝ անցնելով Կարգավորումներ &gt; Հավելվածներ &gt; Հատուկ հասանելիություն հավելվածների համար։</translation>
 <translation id="8696297579102085705">Ուղարկել իմ սարքին</translation>
@@ -2166,7 +2166,6 @@
 <translation id="9153056436992761257">Ընտրեք ձեր նախընտրած դիրքը</translation>
 <translation id="9157212632995922070">Ընտրեք հաշիվ՝ <ph name="SITE_ETLD_PLUS_ONE" /> կայքում շարունակելու համար</translation>
 <translation id="9158770349521403363">Կիսվել միայն բովանդակությամբ</translation>
-<translation id="9161172953291434881">Վստահո՞ւմ եք այս կայքին ձեր տվյալները։</translation>
 <translation id="916607977885256133">Նկար նկարի մեջ</translation>
 <translation id="9168847423516963845">Հասցեագոտին տեղափոխել ներքև</translation>
 <translation id="9169507124922466868">Նավիգացիայի պատմության թերթը կիսաբացված է</translation>

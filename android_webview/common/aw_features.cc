@@ -143,7 +143,17 @@ BASE_FEATURE(kWebViewEarlyTracingInit, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kWebViewEnableApiCallUserActions,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
-// This enables WebView crashes.
+// This enables WebView crashes. Note: this does NOT work by itself. This
+// feature flag also requires you to pick the type of crash using a commandline
+// switch. You must provide either --webview-force-crash-java or
+// --webview-force-crash-native. It works this way for testing reasons:
+// 1. Make a build where this BASE_FEATURE is hardcoded to enabled-by-default
+//    (temporarily). This is safe because real user devices don't have either
+//    commandline switch enabled.
+// 2. On a test device, enable the commandline switch for either native or Java
+//    crashes.
+// 3. Deploy a kill switch config to disable the BASE_FEATURE and confirm this
+//    stops the test device from crashing.
 BASE_FEATURE(kWebViewEnableCrash, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // Enables the resolution of hostnames via platform DNS APIs in WebView.
@@ -270,6 +280,12 @@ BASE_FEATURE(kWebViewLatchedCookiePolicy, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kWebViewLimitCrossOriginNonActivatedPaintHolding,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
+// When enabled, the renderer process that WebView warms up during startup is
+// lowered to a WAIVED binding if it is still unused after a delay, so the OS
+// can reclaim it if the app never creates a WebView.
+BASE_FEATURE(kWebViewLowerWarmUpProcessPriority,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Install the profiling client with memory_system::Initializer. If this is
 // enabled the profiler MAY be started by
 // HeapProfilerController::StartIfEnabled, which is controlled by the
@@ -357,6 +373,12 @@ BASE_FEATURE(kWebViewPrefetchPruneStaleWrappers,
 // Kill switch for reporting `PreloadServingMetrics` for WebView.
 BASE_FEATURE(kWebViewPreloadServingMetrics, base::FEATURE_ENABLED_BY_DEFAULT);
 
+// Kill switch for not flushing BackForwardCache when the supported hardware
+// accelerated features are toggled, which happens on every window detach and
+// attach.
+BASE_FEATURE(kWebViewPreserveBackForwardCacheOnDetach,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
 // Kill switch for preserving Google Account mirroring configuration when
 // AwContents adopts a new native instance (e.g., for popup windows).
 BASE_FEATURE(kWebViewPreserveGoogleAccountMirroring,
@@ -426,6 +448,10 @@ BASE_FEATURE(kWebViewRemoveInstantAppSupport,
 // enabled.
 BASE_FEATURE(kWebViewRenderDocument, base::FEATURE_ENABLED_BY_DEFAULT);
 
+// When enabled, clipboard paste is restricted to focused frames and requires
+// a browser-observed user paste command in addition to user interaction.
+BASE_FEATURE(kWebViewRestrictClipboardPaste, base::FEATURE_ENABLED_BY_DEFAULT);
+
 // Enables using a single shared gpu::SharedContextState across all
 // OutputSurfaceProviderWebView instances.
 BASE_FEATURE(kWebViewSingleSharedContextState,
@@ -453,6 +479,11 @@ BASE_FEATURE(kWebViewStaticMethodsNotTriggerStartup,
 // TODO(crbug.com/497094708): Remove this flag and apply
 // https://crrev.com/c/8159020 in ~5 months (~January 2027).
 BASE_FEATURE(kWebViewSubFrameCreatedDoNotUpdateClientMap,
+             base::FEATURE_ENABLED_BY_DEFAULT);
+
+// Uses SurfaceControl transaction completion callbacks and present fences to
+// compute accurate presentation timestamps in WebView.
+BASE_FEATURE(kWebViewSurfaceControlPresentationTimestamps,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
 // A Feature used for WebView variations tests. Not used in production. Please

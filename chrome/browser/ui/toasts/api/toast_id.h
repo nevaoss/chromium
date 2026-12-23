@@ -75,7 +75,7 @@ enum class ToastId {
   kEnterpriseCopyBlocked = 52,
   kIndigoDeleteError = 53,
   kIndigoDeleteSuccess = 54,
-  kAtMemorySpiiFetchErrorMessage = 55,
+  // kAtMemorySpiiFetchErrorMessage = 55,
   kDictationNoMicrophoneError = 56,
   kEmailVerificationLoading = 57,
   kScheduledRestartOnIdle = 58,
@@ -92,7 +92,8 @@ enum class ToastId {
   kTtcSpeakerMuted = 69,
   kTtcSpeakerVolumeLow = 70,
   kContextualTasksCitationNotFound = 71,
-  kMaxValue = kContextualTasksCitationNotFound,
+  kTtcSafetyBlockedError = 72,
+  kMaxValue = kTtcSafetyBlockedError,
 };
 // LINT.ThenChange(/tools/metrics/histograms/metadata/toasts/enums.xml:ToastId)
 

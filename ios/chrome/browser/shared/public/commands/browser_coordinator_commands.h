@@ -19,10 +19,6 @@ class ScopedClosureRunner;
 }
 @protocol BadgeItem;
 class GURL;
-enum class NotificationOptInAccessPoint;
-namespace signin_metrics {
-enum class AccessPoint;
-}  // namespace signin_metrics
 namespace trusted_vault {
 enum class TrustedVaultUserActionTriggerForUMA;
 }
@@ -48,9 +44,6 @@ enum class TrustedVaultUserActionTriggerForUMA;
 
 // Shows bookmarks manager.
 - (void)showBookmarksManager;
-
-// Shows the downloads folder.
-- (void)showDownloadsFolder;
 
 // Shows recent tabs.
 - (void)showRecentTabs;
@@ -82,13 +75,6 @@ enum class TrustedVaultUserActionTriggerForUMA;
 // interaction with the web page until the returned value is destructed.
 - (base::ScopedClosureRunner)showActivityOverlay;
 
-// Shows the AddCreditCard UI.
-- (void)showAddCreditCard;
-
-// Animates the NTP fakebox to the focused position and focuses the real
-// omnibox.
-- (void)focusFakebox;
-
 // Closes the current tab.
 // TODO(crbug.com/40806293): Refactor this command away; call sites should close
 // via the WebStateList.
@@ -96,14 +82,6 @@ enum class TrustedVaultUserActionTriggerForUMA;
 
 // Shows the spotlight debugger.
 - (void)showSpotlightDebugger;
-
-// Dismiss the card unmask authentication prompt.
-// Deprecated: use AutofillCommands instead.
-- (void)legacyDismissCardUnmaskAuthentication;
-
-// Dismiss the virtual card enrollment bottom sheet.
-// Deprecated: use AutofillCommands instead.
-- (void)legacyDismissVirtualCardEnrollmentBottomSheet;
 
 // Shows the omnibox position choice screen.
 - (void)showOmniboxPositionChoice;
@@ -130,19 +108,6 @@ enum class TrustedVaultUserActionTriggerForUMA;
 // Shows and dismisses the Tab Groups promo.
 - (void)showTabGroupsPromo;
 - (void)dismissTabGroupsPromo;
-
-// Shows the notifications opt-in view from `accessPoint`.
-- (void)showNotificationsOptInFromAccessPoint:
-            (NotificationOptInAccessPoint)accessPoint
-                           baseViewController:
-                               (UIViewController*)baseViewController;
-
-// Dismisses the notifications opt-in view.
-- (void)dismissNotificationsOptIn;
-
-// Show the add account view
-- (void)showAddAccountWithAccessPoint:(signin_metrics::AccessPoint)accessPoint
-                       prefilledEmail:(NSString*)email;
 
 // Dismisses the multimodal actions menu.
 - (void)dismissMultimodalActionsMenu;

@@ -34,13 +34,13 @@ void CountryComboboxModel::SetCountries(
 
   // Insert the default country at the top as well as in the ordered list.
   std::string default_country_code =
-      AutofillCountry::GetDefaultCountryCodeForNewAddress(
-          geo_ip_country_code, app_locale.tag_string())
+      AutofillCountry::GetDefaultCountryCodeForNewAddress(geo_ip_country_code,
+                                                          app_locale)
           .value();
   DCHECK(!default_country_code.empty());
 
-  countries_.push_back(std::make_unique<AutofillCountry>(
-      default_country_code, app_locale.tag_string()));
+  countries_.push_back(
+      std::make_unique<AutofillCountry>(default_country_code, app_locale));
 #if !BUILDFLAG(IS_ANDROID)
   // The separator item. On Android, there are separators after all items, so
   // this is unnecessary.
@@ -54,13 +54,13 @@ void CountryComboboxModel::SetCountries(
   for (const std::string& country_code :
        ::i18n::addressinput::GetRegionCodes()) {
     if (country_data_map->HasCountryCode(country_code)) {
-      sorted_countries.push_back(std::make_unique<AutofillCountry>(
-          country_code, app_locale.tag_string()));
+      sorted_countries.push_back(
+          std::make_unique<AutofillCountry>(country_code, app_locale));
     }
   }
 
-  l10n_util::SortStringsUsingMethod(std::string(app_locale.tag_string()),
-                                    &sorted_countries, &AutofillCountry::name);
+  l10n_util::SortStringsUsingMethod(app_locale, &sorted_countries,
+                                    &AutofillCountry::name);
   std::move(sorted_countries.begin(), sorted_countries.end(),
             std::back_inserter(countries_));
 }

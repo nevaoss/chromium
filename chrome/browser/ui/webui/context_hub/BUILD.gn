@@ -8,6 +8,7 @@ mojom("mojo_bindings") {
   sources = [ "context_hub.mojom" ]
   webui_module_path = "/"
   public_deps = [
+    "//chrome/browser/launchpad/mojom:mojo_bindings",
     "//mojo/public/mojom/base",
     "//skia/public/mojom",
     "//url/mojom:url_mojom_gurl",
@@ -60,10 +61,6 @@ mojom("mojo_bindings") {
           cpp = "::context_hub::AutoTodosGenerationMetadata"
         },
         {
-          mojom = "browser.context_hub.mojom.LaunchpadTask"
-          cpp = "::launchpad::LaunchpadTask"
-        },
-        {
           mojom = "browser.context_hub.mojom.EntryType"
           cpp = "::context_hub::MemoryBankType"
         },
@@ -86,7 +83,6 @@ mojom("mojo_bindings") {
       ]
       traits_headers = [ "context_hub_mojom_traits.h" ]
       traits_sources = [ "context_hub_mojom_traits.cc" ]
-      traits_public_deps = [ "//chrome/browser/launchpad" ]
       traits_deps = [
         "//base",
         "//chrome/browser/context_hub/auto_todos",
@@ -110,6 +106,7 @@ source_set("context_hub_page_handler") {
   public_deps = [
     ":mojo_bindings",
     "//base",
+    "//chrome/browser/launchpad",
     "//content/public/browser",
     "//mojo/public/cpp/bindings",
     "//ui/webui",
@@ -119,7 +116,6 @@ source_set("context_hub_page_handler") {
     "//chrome/browser/context_hub",
     "//chrome/browser/favicon",
     "//chrome/browser/history",
-    "//chrome/browser/launchpad",
     "//chrome/browser/page_image_service",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/ui/browser_window",

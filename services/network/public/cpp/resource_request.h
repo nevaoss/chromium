@@ -133,6 +133,9 @@ struct COMPONENT_EXPORT(NETWORK_CPP_BASE) ResourceRequest {
     // PendingRemotes above, to make ownership and copying semantics more
     // explicit. But scoped_refptr was initially used for simplicity to share
     // ownership of the underlying Mojo handle.
+    // When ORB sniffing is active, the provided pipe must have at least
+    // `net::kMaxBytesToSniff` bytes of writable capacity; otherwise `URLLoader`
+    // fails the request with `net::ERR_INSUFFICIENT_RESOURCES`.
     scoped_refptr<SharedDataPipeProducerHandle> response_body_stream;
     scoped_refptr<net::HttpResponseHeaders>
         expected_response_headers_for_synthetic_response;
@@ -184,6 +187,11 @@ struct COMPONENT_EXPORT(NETWORK_CPP_BASE) ResourceRequest {
   bool EqualsForTesting(const ResourceRequest& request) const;
   bool SendsCookies() const;
   bool SavesCookies() const;
+
+  // Returns true only when `revalidation_etag` or `revalidation_last_modified`
+  // is set; raw conditional headers in `headers` do not count. Gates the CORS
+  // 304 response exemption.
+  bool IsRevalidating() const;
 
   // Updates `*this` upon a redirect. This method is to deduplicate the common
   // `ResourceRequest` modification code based on `RedirectInfo`.
@@ -261,7 +269,6 @@ struct COMPONENT_EXPORT(NETWORK_CPP_BASE) ResourceRequest {
   bool is_reload_navigation = false;
   int previews_state = 0;
   bool upgrade_if_insecure = false;
-  bool is_revalidating = false;
   std::optional<std::string> revalidation_etag;
   std::optional<std::string> revalidation_last_modified;
   std::optional<base::UnguessableToken> throttling_profile_id;

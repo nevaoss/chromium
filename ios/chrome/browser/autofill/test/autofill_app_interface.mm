@@ -370,9 +370,7 @@ class FakeCreditCardServer : public CreditCardSaveManager::ObserverForTest {
         std::make_unique<network::TestURLLoaderFactory>();
     // Set up the URL loader factory for the PaymentsNetworkInterface so we can
     // intercept those network requests.
-    shared_url_loader_factory_ =
-        base::MakeRefCounted<network::WeakWrapperSharedURLLoaderFactory>(
-            test_url_loader_factory_.get());
+    shared_url_loader_factory_ = test_url_loader_factory_->GetSafeWeakWrapper();
 
     payments::PaymentsNetworkInterface* payments_network_interface =
         FakeCreditCardServer::GetPaymentsNetworkInterface();
@@ -489,51 +487,41 @@ class FakeCreditCardServer : public CreditCardSaveManager::ObserverForTest {
 
 + (NSString*)exampleProfileName {
   autofill::AutofillProfile profile = autofill::test::GetFullProfile();
-  std::u16string name =
-      profile.GetInfo(autofill::NAME_FULL, GetApplicationContext()
-                                               ->GetApplicationLocaleStorage()
-                                               ->GetTag()
-                                               .tag_string());
+  std::u16string name = profile.GetInfo(
+      autofill::NAME_FULL,
+      GetApplicationContext()->GetApplicationLocaleStorage()->GetTag());
   return base::SysUTF16ToNSString(name);
 }
 
 + (NSString*)exampleProfileAddress {
   autofill::AutofillProfile profile = autofill::test::GetFullProfile();
-  std::u16string address = profile.GetInfo(autofill::ADDRESS_HOME_LINE1,
-                                           GetApplicationContext()
-                                               ->GetApplicationLocaleStorage()
-                                               ->GetTag()
-                                               .tag_string());
+  std::u16string address = profile.GetInfo(
+      autofill::ADDRESS_HOME_LINE1,
+      GetApplicationContext()->GetApplicationLocaleStorage()->GetTag());
   return base::SysUTF16ToNSString(address);
 }
 
 + (NSString*)exampleProfileCity {
   autofill::AutofillProfile profile = autofill::test::GetFullProfile();
-  std::u16string city = profile.GetInfo(autofill::ADDRESS_HOME_CITY,
-                                        GetApplicationContext()
-                                            ->GetApplicationLocaleStorage()
-                                            ->GetTag()
-                                            .tag_string());
+  std::u16string city = profile.GetInfo(
+      autofill::ADDRESS_HOME_CITY,
+      GetApplicationContext()->GetApplicationLocaleStorage()->GetTag());
   return base::SysUTF16ToNSString(city);
 }
 
 + (NSString*)exampleProfileState {
   autofill::AutofillProfile profile = autofill::test::GetFullProfile();
-  std::u16string state = profile.GetInfo(autofill::ADDRESS_HOME_STATE,
-                                         GetApplicationContext()
-                                             ->GetApplicationLocaleStorage()
-                                             ->GetTag()
-                                             .tag_string());
+  std::u16string state = profile.GetInfo(
+      autofill::ADDRESS_HOME_STATE,
+      GetApplicationContext()->GetApplicationLocaleStorage()->GetTag());
   return base::SysUTF16ToNSString(state);
 }
 
 + (NSString*)exampleProfileZip {
   autofill::AutofillProfile profile = autofill::test::GetFullProfile();
-  std::u16string zip = profile.GetInfo(autofill::ADDRESS_HOME_ZIP,
-                                       GetApplicationContext()
-                                           ->GetApplicationLocaleStorage()
-                                           ->GetTag()
-                                           .tag_string());
+  std::u16string zip = profile.GetInfo(
+      autofill::ADDRESS_HOME_ZIP,
+      GetApplicationContext()->GetApplicationLocaleStorage()->GetTag());
   return base::SysUTF16ToNSString(zip);
 }
 

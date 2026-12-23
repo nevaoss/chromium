@@ -97,10 +97,15 @@ class MockDelegate : public SyncUserSettingsImpl::Delegate {
   ~MockDelegate() override = default;
 
   MOCK_METHOD(bool, IsCustomPassphraseAllowed, (), (const override));
+  MOCK_METHOD(bool, IsTrustedVaultPassphraseAllowed, (), (const override));
   MOCK_METHOD(void,
               IsTrustedVaultEnrollmentPossible,
               (base::OnceCallback<void(bool)>),
-              (const override));
+              (override));
+  MOCK_METHOD(void,
+              EnrollInTrustedVault,
+              (base::OnceCallback<void(bool)>),
+              (override));
   MOCK_METHOD(SyncPrefs::SyncAccountState,
               GetSyncAccountStateForPrefs,
               (),
@@ -136,6 +141,8 @@ class SyncUserSettingsImplTest : public testing::Test {
     sync_service_crypto_->SetEncryptor(GetEncryptorForTest());
 
     ON_CALL(delegate_, IsCustomPassphraseAllowed).WillByDefault(Return(true));
+    ON_CALL(delegate_, IsTrustedVaultPassphraseAllowed)
+        .WillByDefault(Return(true));
     ON_CALL(delegate_, GetSyncAccountStateForPrefs)
         .WillByDefault(Return(SyncPrefs::SyncAccountState::kSyncing));
     ON_CALL(delegate_, GetSyncAccountInfoForPrefs).WillByDefault([]() {
@@ -815,6 +822,26 @@ TEST_F(SyncUserSettingsImplTest, SetInitialSyncFeatureSetupComplete) {
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
 TEST_F(SyncUserSettingsImplTest,
+       IsTrustedVaultPassphraseAllowedReturnsFalseFromDelegate) {
+  std::unique_ptr<SyncUserSettingsImpl> sync_user_settings =
+      MakeSyncUserSettings(GetUserTypes());
+
+  EXPECT_CALL(delegate_, IsTrustedVaultPassphraseAllowed)
+      .WillOnce(Return(false));
+  EXPECT_FALSE(sync_user_settings->IsTrustedVaultPassphraseAllowed());
+}
+
+TEST_F(SyncUserSettingsImplTest,
+       IsTrustedVaultPassphraseAllowedReturnsTrueFromDelegate) {
+  std::unique_ptr<SyncUserSettingsImpl> sync_user_settings =
+      MakeSyncUserSettings(GetUserTypes());
+
+  EXPECT_CALL(delegate_, IsTrustedVaultPassphraseAllowed)
+      .WillOnce(Return(true));
+  EXPECT_TRUE(sync_user_settings->IsTrustedVaultPassphraseAllowed());
+}
+
+TEST_F(SyncUserSettingsImplTest,
        IsTrustedVaultEnrollmentPossibleForwardsToDelegate) {
   std::unique_ptr<SyncUserSettingsImpl> sync_user_settings =
       MakeSyncUserSettings(GetUserTypes());
@@ -836,6 +863,31 @@ TEST_F(SyncUserSettingsImplTest,
   {
     base::test::TestFuture<bool> future;
     sync_user_settings->IsTrustedVaultEnrollmentPossible(future.GetCallback());
+    EXPECT_TRUE(future.Get());
+  }
+}
+
+TEST_F(SyncUserSettingsImplTest, EnrollInTrustedVaultForwardsToDelegate) {
+  std::unique_ptr<SyncUserSettingsImpl> sync_user_settings =
+      MakeSyncUserSettings(GetUserTypes());
+
+  EXPECT_CALL(delegate_, EnrollInTrustedVault)
+      .WillOnce([](base::OnceCallback<void(bool)> callback) {
+        std::move(callback).Run(false);
+      });
+  {
+    base::test::TestFuture<bool> future;
+    sync_user_settings->EnrollInTrustedVault(future.GetCallback());
+    EXPECT_FALSE(future.Get());
+  }
+
+  EXPECT_CALL(delegate_, EnrollInTrustedVault)
+      .WillOnce([](base::OnceCallback<void(bool)> callback) {
+        std::move(callback).Run(true);
+      });
+  {
+    base::test::TestFuture<bool> future;
+    sync_user_settings->EnrollInTrustedVault(future.GetCallback());
     EXPECT_TRUE(future.Get());
   }
 }

@@ -238,6 +238,7 @@ public class CustomTabActivityTabController implements PauseResumeWithNativeObse
     public void retainTabsOnFinish() {
         saveState();
         mTabPersistencePolicy.retireMetadataStateFileAsync();
+        mTabFactory.releaseAppTabModelOrchestrator();
     }
 
     public void saveState() {
@@ -248,6 +249,10 @@ public class CustomTabActivityTabController implements PauseResumeWithNativeObse
 
     public TabModelSelector getTabModelSelector() {
         return mTabFactory.getTabModelSelector();
+    }
+
+    public @Nullable TabModelSelector getTabModelSelectorIfInitialized() {
+        return mTabFactory.getTabModelSelectorIfInitialized();
     }
 
     public void setUpInitialTab(@Nullable Tab hiddenTab) {

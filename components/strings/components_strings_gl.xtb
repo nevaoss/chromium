@@ -62,7 +62,6 @@
 <translation id="1095093219235104018">Buscar e completar con Gemini</translation>
 <translation id="1096545575934602868">Este campo non debe ter máis de <ph name="MAX_ITEMS_LIMIT" /> entradas. Descartaranse todas as restantes.</translation>
 <translation id="1099928364755383720">pantalla superposta automática</translation>
-<translation id="1100782917270858593">Botón para retomar o percorrido. Para retomar o percorrido e ver a actividade relevante do teu historial de Chrome, preme Introducir</translation>
 <translation id="1101672080107056897">Acción incorrecta</translation>
 <translation id="1104409666019087579">Algúns campos obrigatorios están en branco. Cúbreos antes de gardar o formulario.</translation>
 <translation id="1104860668737945357">Botón para xestionar os contrasinais. Actívao para ver e xestionar os teus contrasinais na configuración de Chrome</translation>
@@ -78,6 +77,9 @@
 <translation id="112840717907525620">Caché de política correcta</translation>
 <translation id="1131264053432022307">Imaxe que copiaches</translation>
 <translation id="1132735979845538847"><ph name="ORIGIN" />: Para saír da pantalla completa, arrastra o cursor desde a parte superior e toca o botón para volver</translation>
+<translation id="1132789342529761192">Non se recomenda cargar o contido</translation>
+<translation id="1136582904187541177"><ph name="ITEM_LABEL" />, marcado, elemento do menú. Selecciónao para desactivar a opción de compartir</translation>
+<translation id="11370190534773372">Completouse a información da tarxeta</translation>
 <translation id="1138458427267715730">Recibe alertas cando baixe o prezo en calquera sitio da Web</translation>
 <translation id="1142713751288681188">Tipo de papel</translation>
 <translation id="1142965388643537393">Información de viaxes</translation>
@@ -286,12 +288,12 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="1462951478840426066">Usar os tipos de letra do teu ordenador para que poidas crear contido de alta fidelidade</translation>
 <translation id="1465457928007067810">Gardouse o IBAN na túa Conta de Google</translation>
 <translation id="1467432559032391204">Esquerda</translation>
+<translation id="1468664791493211953">Ofertas</translation>
 <translation id="1472675084647422956">Mostrar máis</translation>
 <translation id="1473183651233018052">JIS B10</translation>
 <translation id="1473495410389165587">Escribe 3 palabras ou máis se queres obter axuda para escribir</translation>
 <translation id="147358896496811705">2A0</translation>
 <translation id="1476595624592550506">Cambia o teu contrasinal</translation>
-<translation id="1481450969185702334">Buscar e completar</translation>
 <translation id="1482372785911828880">Superfino</translation>
 <translation id="1483493594462132177">Enviar</translation>
 <translation id="1484449009683144042">Esta función de axuda de escritura baseada en IA é experimental, polo que non sempre acerta.
@@ -603,6 +605,7 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="2025891858974379949">Contido inseguro</translation>
 <translation id="2027465737841872819">Plástico</translation>
 <translation id="2027707238798802149">A tarxeta non está dispoñible</translation>
+<translation id="2028329426302356196">Non se recomenda descargar o contido</translation>
 <translation id="2032962459168915086"><ph name="BEGIN_LINK" />Comprobar o proxy e o firewall<ph name="END_LINK" /></translation>
 <translation id="2033550997390154638">Esta instancia de Chrome estase executando con funcións experimentais de liña de comandos que se definiron manualmente. Ten en conta que poden cambiar en calquera momento e non contan con asistencia.</translation>
 <translation id="2033900728810589426">O atallo non pode ser igual que a palabra clave do provedor de busca predeterminado definida por <ph name="DEFAULT_SEARCH_PROVIDER_KEYWORD_POLICY_NAME" />: <ph name="SHORTCUT_NAME" /></translation>
@@ -667,7 +670,6 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="2126374524350484896">Produtor do PDF:</translation>
 <translation id="2127090458081644412">O contrasinal gardouse neste dispositivo</translation>
 <translation id="2127747486437921899">Cursiva</translation>
-<translation id="2129163794581571479">Función impulsada por Gemini coa Intelixencia personalizada. As túas solicitudes, os títulos das páxinas e os URL poden revisarse para perfeccionar a función de autocompletar mellorada. <ph name="BEGIN_LINK" />Xestionar a configuración<ph name="END_LINK" /></translation>
 <translation id="2130448033692577677">Os modelos que especificaches poden non aplicarse debido a que non se definiu a política DnsOverHttpsMode.</translation>
 <translation id="2130699163006053678">A3x7</translation>
 <translation id="2131006834960167560">Abriuse a altura completa a opción para activar o completado automático de pagos.</translation>
@@ -690,7 +692,6 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="2155260325161282517">5 x 7 polgadas</translation>
 <translation id="2156467141257470387">Podes usar os enderezos gardados nos produtos de Google. Isto non cambiará o teu enderezo actual do traballo, que se gardará na túa Conta de Google (<ph name="ACCOUNT" />).</translation>
 <translation id="2157640075051554492">Notificacións de seguimento de prezos</translation>
-<translation id="2158964559178498011">A función de autocompletar funciona en máis lugares. Preme Control dúas veces para buscar e completar información</translation>
 <translation id="2161656808144014275">Texto</translation>
 <translation id="2162435186600002085">Logotipo da cabeceira principal</translation>
 <translation id="2162535140284745414">Recibe suxestións en tempo real que che poden axudar a atopar novas formas de navegar coa IA.</translation>
@@ -928,6 +929,7 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="2526062290525841862">Para executar esta aplicación, volve activar o modo de programador das aplicacións web illadas</translation>
 <translation id="2526280916094749336">Podes usar os enderezos gardados nos produtos de Google. Este enderezo gardarase na túa Conta de Google (<ph name="ACCOUNT" />).</translation>
 <translation id="2527451058878391043">O CVC está na parte dianteira da tarxeta. É un código de 4 díxitos que está no recanto superior dereito, enriba do número da tarxeta.</translation>
+<translation id="2527614414460013324"><ph name="ITEM_LABEL" />, marcado</translation>
 <translation id="2529899080962247600">Este campo non debe ter máis de <ph name="MAX_ITEMS_LIMIT" /> entradas. Unha vez alcanzada esa cantidade, ignoraranse as demais entradas.</translation>
 <translation id="2530042584066815841">Bloqueo e uso do rato</translation>
 <translation id="2535585790302968248">Abrir unha nova pestana do modo de incógnito para navegar de forma privada</translation>
@@ -1012,6 +1014,7 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="2666092431469916601">Parte superior</translation>
 <translation id="2666117266261740852">Pecha outras pestanas ou aplicacións</translation>
 <translation id="266935134738038806">Visitar sitio</translation>
+<translation id="2670682833829583790"><ph name="ITEM_LABEL" />, elemento de menú. Selecciónao para activar a opción de compartir</translation>
 <translation id="2672201172023654893">O teu navegador non está xestionado.</translation>
 <translation id="2674170444375937751">Seguro que queres eliminar estas páxinas do teu historial?</translation>
 <translation id="2675716371350192683">O teu contido non se usará para mellorar a IA. A túa organización pode cambiar esta configuración en calquera momento.</translation>
@@ -1217,7 +1220,6 @@ En caso contrario, a configuración de privacidade impedirao. Se o permites, o c
 <translation id="3041584414879052436">A lista de emisores de pago aprazado está pechada.</translation>
 <translation id="3041612393474885105">Información do certificado</translation>
 <translation id="3041835740069544003">Agora Chrome pode detectar e completar máis formularios grazas a una comprensión de formularios máis intelixente. Para facelo, o contido e os URL das páxinas poden procesarse nun espazo privado da nube. Xestiona esta opción na configuración.</translation>
-<translation id="3047054686095898948">Garda a túa información en <ph name="IDS_AUTOFILL_GOOGLE_WALLET_TITLE_1" /> e realiza tarefas máis rápido, como completar formularios nos produtos de Google. Podes <ph name="BEGIN_LINK" />xestionar a túa información<ph name="END_LINK" /> en <ph name="IDS_AUTOFILL_GOOGLE_WALLET_TITLE_2" /> para <ph name="ACCOUNT" /></translation>
 <translation id="305162504811187366">O historial de Escritorio remoto de Chrome, incluso as marcas de tempo, os hosts e os códigos de identificación da sesión do cliente</translation>
 <translation id="3052868890529250114">Adoitas conectarte a este sitio web de maneira segura, pero desta vez Chrome non puido usar unha conexión segura. É posible que un atacante estea tentando espiar ou modificar a túa conexión de rede. <ph name="BEGIN_LEARN_MORE_LINK" />Máis información sobre esta advertencia<ph name="END_LEARN_MORE_LINK" /></translation>
 <translation id="3052964831964880138">Baixada de prezo de <ph name="PRICE_DROP" /> no seguinte produto: <ph name="PRODUCT_NAME" /></translation>
@@ -1459,6 +1461,7 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="3443504041532578451">Disco óptico (satinado)</translation>
 <translation id="3447661539832366887">O propietario deste dispositivo desactivou o xogo do dinosauro.</translation>
 <translation id="3447884698081792621">Mostrar certificado (emitido por <ph name="ISSUER" />)</translation>
+<translation id="3449239216441121005">Non se recomenda imprimir o contido</translation>
 <translation id="3450323514459570273">Pode pedir controlar e reprogramar os teus dispositivos MIDI</translation>
 <translation id="3452404311384756672">Intervalo de recuperación:</translation>
 <translation id="345268527248907593">Non se puido acceder a este sitio</translation>
@@ -1560,7 +1563,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="3614934205542186002"><ph name="RUN_CHROME_SAFETY_CHECK_FOCUSED_FRIENDLY_MATCH_TEXT" />. Se queres executar unha Comprobación de seguranza na configuración de Chrome, preme Tabulador e, a continuación, Introducir</translation>
 <translation id="3615354126333642335"><ph name="TEXT" />, <ph name="SUBTEXT" /></translation>
 <translation id="3620865353340165509">Este IBAN non se puido gardar en Google Wallet. En lugar diso, gardouse en Chrome neste dispositivo. Chrome preguntarache de novo a próxima vez que o uses.</translation>
-<translation id="3621401353678567613">Para recibir alertas se baixan os prezos dos produtos dos que fas un seguimento, activa as notificacións na configuración.</translation>
 <translation id="362276910939193118">Mostrar historial completo</translation>
 <translation id="3623041590998910684">Para usar a cámara, concédelle acceso a Chrome en <ph name="LINK" />.</translation>
 <translation id="3624292976554877583">Etiquetas (mate)</translation>
@@ -1588,7 +1590,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="3655670868607891010">Se esta mensaxe aparece con frecuencia, proba a solucionalo con estas <ph name="HELP_LINK" />.</translation>
 <translation id="3658742229777143148">Revisión</translation>
 <translation id="3659521826520353662">Que sitios web definidos pola persoa administradora se visitan e cando: <ph name="ALLOWLISTED_WEBSITES" /></translation>
-<translation id="3663760610864720538">Función impulsada por Gemini coa Intelixencia personalizada. <ph name="BEGIN_LINK" />Xestionar a configuración<ph name="END_LINK" /></translation>
 <translation id="3664479564786885722">Busca máis opcións de compra noutras tendas nas que se venda este produto.</translation>
 <translation id="3664782872746246217">Palabras clave:</translation>
 <translation id="3670030362669914947">Número</translation>
@@ -1640,7 +1641,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="3727850735097852673">Para poder usar o xestor de contrasinais de Google con Keychain de macOS, reinicia Chrome e dálle acceso a Keychain. Despois do reinicio volverán abrirse as pestanas.</translation>
 <translation id="3728173127485570463">O navegador Chrome xa non necesitará a túa impresión dixital para autocompletar os contrasinais</translation>
 <translation id="3729811201279509483">Engadir as pestanas manualmente</translation>
-<translation id="3732370487905329239">Data de entrega estimada</translation>
 <translation id="3736564442532774454">O navegador Chrome está tentando completar a túa información confidencial en <ph name="APP_NAME" />.</translation>
 <translation id="3738166223076830879">O teu administrador xestiona o teu navegador.</translation>
 <translation id="3739842843727261045">Coa opción Gústame indicas que che gustan estes resultados</translation>
@@ -1863,11 +1863,9 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="4107047499377819067">Iniciouse a instalación dos servizos en segundo plano de VPN. Pode levar uns minutos.</translation>
 <translation id="4110642094637545339">Logotipos de Google Pay e AfterPay</translation>
 <translation id="4110652170750985508">Revisa o pago</translation>
-<translation id="411071007970303441">Todos as entidades</translation>
 <translation id="4112140312785995938">Retroceder</translation>
 <translation id="4114007503059268298">Queres gardar esta tarxeta na túa Conta de Google e neste dispositivo?</translation>
 <translation id="4114146879518089587">Continuar ata o sitio</translation>
-<translation id="4115378294792113321">Maxenta</translation>
 <translation id="4116701314593212016">JIS B7</translation>
 <translation id="4116798170070772848">RA2</translation>
 <translation id="4117700440116928470">Ámbito da política non admitido.</translation>
@@ -1996,6 +1994,7 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="4297502707443874121">Miniatura da páxina <ph name="THUMBNAIL_PAGE" /></translation>
 <translation id="4297937944457164390">Atributo actualizado: <ph name="ATTRIBUTE_NAME" /></translation>
 <translation id="4298148761711700950">Paga ao instante sen cargar un QR</translation>
+<translation id="4298297436255194165"><ph name="WEEKDAY" /> • <ph name="DATE" /></translation>
 <translation id="4298925811540301889">As cookies deste sitio sincronízanse en todos os teus dispositivos ChromeOS. Para xestionar o que sincronizaches, vai a <ph name="SYNC_SETTINGS" />.</translation>
 <translation id="4299360487321267760">Fonte <ph name="SOURCE_INDEX" /> de <ph name="APP_NAME" /></translation>
 <translation id="4299919199185766032">O nome do atallo supera a lonxitude máxima permitida de <ph name="MAX_LENGTH" /> caracteres.</translation>
@@ -2204,8 +2203,8 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="4678379207584374453"><ph name="BEGIN_LINK" />Máis información<ph name="END_LINK" /></translation>
 <translation id="4682496302933121474">Queres traducir a páxina?</translation>
 <translation id="468314109939257734">Ver número de tarxeta virtual</translation>
-<translation id="4684818564800397688">A función de autocompletar funciona en máis lugares. Preme ⌘ dúas veces para buscar e completar información</translation>
 <translation id="4686942373615810936">Creouse agora mesmo</translation>
+<translation id="468826602575103388">Selecciona o elemento para desactivar a opción de compartir</translation>
 <translation id="4690205240253392065">Escolle un fornecedor para pagar máis tarde</translation>
 <translation id="469028408546145398">Botón para pechar as ventás do modo de incógnito. Actívao para pechar todas as ventás do modo de incógnito que estean abertas</translation>
 <translation id="4692623383562244444">Motores de busca</translation>
@@ -2273,6 +2272,7 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="4775456404799771098">Perderás o ficheiro de forma permanente</translation>
 <translation id="477945296921629067">{NUM_POPUPS,plural, =1{Bloqueouse a ventá emerxente}other{Bloqueáronse # ventás emerxentes}}</translation>
 <translation id="4780366598804516005">Caixa de correo 1</translation>
+<translation id="4784349455504343791"><ph name="WEBSITE_ORIGIN" /> quere usar información persoal do teu moedeiro dixital.</translation>
 <translation id="4785273477715803444">Filtra rexistros</translation>
 <translation id="4785376858512657294">Xestionar Conta de Google</translation>
 <translation id="4785689107224900852">Cambia a esta pestana</translation>
@@ -2745,7 +2745,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="5540224163453853">Non se puido atopar o artigo solicitado.</translation>
 <translation id="5541086400771735334">Caixa de correo 7</translation>
 <translation id="5541546772353173584">Engade un correo electrónico</translation>
-<translation id="5541735141423273733">Data de chegada</translation>
 <translation id="5543452229212526547">O teu texto, así como o contido e URL da páxina na que estás escribindo, enviaranse a Google. O noso equipo de revisión non usará o teu contido para mellorar a IA. A túa organización pode cambiar esta configuración en calquera momento.</translation>
 <translation id="5543722831081909240">180 graos</translation>
 <translation id="5546252337258681768">Dispositivo desbloqueado</translation>
@@ -2801,7 +2800,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="5619721953841297650">Opción de configuración predeterminada</translation>
 <translation id="5624120631404540903">Xestionar contrasinais</translation>
 <translation id="5627344039351500898">Cambiar a Precisa</translation>
-<translation id="5628060911499153873">Garda a túa información para realizar tarefas máis rápido nos produtos de Google. A túa información está gardada en <ph name="IDS_AUTOFILL_GOOGLE_WALLET_TITLE" /> (<ph name="ACCOUNT" />).</translation>
 <translation id="5629630648637658800">Erro ao cargar a configuración da política</translation>
 <translation id="5630981295558454585">Botón Pregúntalle a Google sobre esta páxina. Actívao para preguntarlle a Google acerca desta páxina</translation>
 <translation id="5631439013527180824">Token de xestión de dispositivo non válido</translation>
@@ -2838,7 +2836,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="569000877158168851">O valor de DnsOverHttpsTemplates non é relevante e non se utilizará, a non ser que a política DnsOverHttpsMode se defina como <ph name="SECURE_DNS_MODE_AUTOMATIC" /> ou <ph name="SECURE_DNS_MODE_SECURE" />.</translation>
 <translation id="5691848789297492617">Tarxeta de gardado aberta a altura completa.</translation>
 <translation id="5701381305118179107">Centrar</translation>
-<translation id="5707154300732650394">Retomar percorrido</translation>
 <translation id="57094364128775171">Suxerir contrasinal seguro…</translation>
 <translation id="570953204696852961">Vermello 3</translation>
 <translation id="5710907191777451677">Proba a preguntarlle a Gemini en Chrome</translation>
@@ -2866,7 +2863,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="573974402615125334">Para compartir grupos de pestanas, unirte a eles e colaborar, sincroniza o teu historial e as pestanas</translation>
 <translation id="5740911612628596808">Sobre C9</translation>
 <translation id="574392208103952083">Medio</translation>
-<translation id="5744350700955456407">A función de autocompletar mellorada agora pode buscar e completar información (por exemplo, números de pedido e códigos de confirmación de voos) en aplicacións como Gmail e Fotos</translation>
 <translation id="5745586894920491759">Chrome procesa os títulos das páxinas e os URL na nube</translation>
 <translation id="5745733273847572235">Pode pedirche permiso para usar a túa localización</translation>
 <translation id="5750869797196646528">Seguimento das mans</translation>
@@ -2894,7 +2890,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="5787146423283493983">Acordo de claves</translation>
 <translation id="5789643057113097023">.</translation>
 <translation id="5793317771769868848">Este método de pago eliminarase do dispositivo</translation>
-<translation id="5794065675298686371">Activar as notificacións de seguimento de prezos</translation>
 <translation id="5794093550048860249">Número de seguimento</translation>
 <translation id="5796050750059455142">Activa a opción <ph name="BEGIN_LINK" />Funcións intelixentes noutros produtos de Google<ph name="LINK_END" /></translation>
 <translation id="5797916798049571144">Gardouse coa información da túa tarxeta, polo que se completará automaticamente ao tramitar as compras</translation>
@@ -2924,6 +2919,7 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="5851548754964597211">Lista de pestanas</translation>
 <translation id="5851868085455377790">Emisor</translation>
 <translation id="5852909432155870672">RA4</translation>
+<translation id="5857470404774131196">Non se recomenda copiar o contido</translation>
 <translation id="5860491529813859533">Activar</translation>
 <translation id="5862579898803147654">Amontoador 8</translation>
 <translation id="5863515189965725638">Editar IBAN</translation>
@@ -3176,7 +3172,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="6264636978858465832">O xestor de contrasinais necesita máis acceso</translation>
 <translation id="6265794661083428563">Copiar o valor da política <ph name="POLICY_NAME" /></translation>
 <translation id="6271264012613848937">Bloqueouse o teu acceso a <ph name="URL" /> debido ás políticas da túa organización. Se non é o que esperabas, ponte en contacto con quen che administra a conta.</translation>
-<translation id="6272088941196661550">Retomar o percorrido para ver a actividade relevante do teu historial de Chrome</translation>
 <translation id="6272383483618007430">Actualización de Google</translation>
 <translation id="6278015583149890680">Google Drive e OneDrive</translation>
 <translation id="6279228081537458128">Pago aprazado</translation>
@@ -3201,7 +3196,6 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="6311410654831092784">Papel para tarxetas</translation>
 <translation id="6311642842034740437">Localización con nome</translation>
 <translation id="6312113039770857350">A páxina web non está dispoñible</translation>
-<translation id="6313189007657889655">Código do pedido</translation>
 <translation id="6316110367871394043">Púxose en pausa a carga de ficheiros en <ph name="CLOUD_PROVIDER" /></translation>
 <translation id="63172326633386613">Xestionar configuración de accesibilidade</translation>
 <translation id="6319672966240656136">Este sitio permanecerá bloqueado porque estás no programa Protección avanzada de Google. <ph name="BEGIN_LEARN_MORE_LINK" />Máis información sobre esta advertencia<ph name="END_LEARN_MORE_LINK" /></translation>
@@ -3451,6 +3445,7 @@ Para ocultar as opcións de pago aprazado, vai á <ph name="BEGIN_LINK" />config
 <translation id="6727094998759448074">SRA4</translation>
 <translation id="672853333773293432">Iniciouse sesión coa conta</translation>
 <translation id="6732087373923685049">cámara</translation>
+<translation id="6736243959894955139">Enderezo</translation>
 <translation id="6738516213925468394">Os teus datos encriptáronse coa túa <ph name="BEGIN_LINK" />frase de acceso de sincronización<ph name="END_LINK" /> o <ph name="TIME" />. Introdúcea para comezar a sincronización.</translation>
 <translation id="6740851646645036700">Por agora alcanzaches o límite máximo de axuda para escribir. Téntao de novo máis tarde.</translation>
 <translation id="674375294223700098">Erro de certificado de servidor descoñecido.</translation>
@@ -4180,6 +4175,7 @@ Detalles adicionais:
 <translation id="7942349550061667556">Vermello</translation>
 <translation id="7943397946612013052">Bloqueouse a descarga</translation>
 <translation id="7943893128817522649">Pode pedirche permiso para descargar automaticamente varios ficheiros</translation>
+<translation id="7947144323420971076">Selecciona o elemento para activar a opción de compartir</translation>
 <translation id="7947285636476623132">Comproba o ano de caducidade e téntao de novo</translation>
 <translation id="7947813448670013867"><ph name="SEE_CHROME_TIPS_FOCUSED_FRIENDLY_MATCH_TEXT" />. Preme Tabulador e, a continuación, Introducir para obter máis información sobre as funcións de Chrome</translation>
 <translation id="7947964969544524438">Garda o número de viaxeiro coñecido (KTN) de forma segura</translation>
@@ -4307,6 +4303,7 @@ Detalles adicionais:
 <translation id="8172809706700703589">Crea unha lista de cousas para levar na maleta na viaxe</translation>
 <translation id="8174047975335711832">Información do dispositivo</translation>
 <translation id="8175053171643471349">Xestionar as tarxetas de fidelidade</translation>
+<translation id="817536628389054635">Información de contacto completada: <ph name="FILLED_TYPES" /></translation>
 <translation id="8175796834047840627">Chrome permíteche gardar as túas tarxetas na túa Conta de Google porque tes a sesión iniciada. Podes cambiar esta opción na configuración cando queiras.</translation>
 <translation id="8176440868214972690">O administrador deste dispositivo enviou algúns datos (por exemplo, opcións de configuración ou políticas) aos seguintes sitios web.</translation>
 <translation id="818254048113802060">{0,plural, =1{Bloqueouse <ph name="FILE_NAME" /> debido ao contido}other{Bloqueáronse <ph name="FILE_COUNT" /> ficheiros debido ao contido}}</translation>
@@ -4549,6 +4546,7 @@ Detalles adicionais:
 <translation id="8577348305244205642">A tarxeta virtual non está dispoñible</translation>
 <translation id="8579000896558714521">Omisión do teclado</translation>
 <translation id="8579561564816585231">Iniciouse sesión cun servizo de Google, como o xestor de contrasinais</translation>
+<translation id="8580478010934016252">Ir aos métodos de pago</translation>
 <translation id="8581064022803799721">Esta páxina está gardada en <ph name="LAST_BOOKMARKS_FOLDER" />.</translation>
 <translation id="858637041960032120">Engadir número de teléfono</translation>
 <translation id="8587100480629037893">O seguimento das mans non está permitido</translation>
@@ -4762,6 +4760,7 @@ Detalles adicionais:
 <translation id="8975263830901772334">Nomes dos ficheiros que imprimes</translation>
 <translation id="8982884016487650216">Carga do PDF completada</translation>
 <translation id="8983369100812962543">Xa podes cambiar o tamaño da aplicación</translation>
+<translation id="8984453891367472218">Ordenar por grupos</translation>
 <translation id="8984785270737450103">A opción de compartir está desactivada neste momento</translation>
 <translation id="8985112471026018799">Garda a tarxeta para tramitar a compra máis rapidamente</translation>
 <translation id="8987245424886630962"><ph name="VIEW_CHROME_HISTORY_FOCUSED_FRIENDLY_MATCH_TEXT" />. Para consultar o teu historial de navegación en Chrome, preme Tabulador e, a continuación, Introducir</translation>
@@ -4841,7 +4840,6 @@ Detalles adicionais:
 <translation id="9114101423898634479">Engadir o número de viaxeiro coñecido (KTN)</translation>
 <translation id="9114524666733003316">Confirmando tarxeta…</translation>
 <translation id="9114581008513152754">Ningunha compañía ou organización xestiona este navegador. A actividade deste dispositivo pódese xestionar fóra de Chrome. <ph name="BEGIN_LINK" />Máis información<ph name="END_LINK" /></translation>
-<translation id="9118692854637641831"><ph name="HISTORY_CLUSTERS_SEARCH_FOCUSED_FRIENDLY_MATCH_TEXT" />; para retomar o percorrido e ver a actividade relevante do teu historial de Chrome, preme Tabulador e, despois, Introducir</translation>
 <translation id="9119042192571987207">Cargouse</translation>
 <translation id="9119764377203471454">Non se puideron engadir os anexos</translation>
 <translation id="9120593907434185157">Gardar o enderezo</translation>
@@ -4867,6 +4865,7 @@ Detalles adicionais:
 <translation id="9155211586651734179">Os periféricos de audio conectados</translation>
 <translation id="9157595877708044936">Configurando...</translation>
 <translation id="9158491153040481956">Recentemente cambiaches un contrasinal que se atopou nunha violación da seguranza dos datos pública. Se tes problemas, o xestor de contrasinais pode axudarche a iniciar sesión.</translation>
+<translation id="9161172953291434881">Confías neste sitio para que use os teus datos?</translation>
 <translation id="9161794544616754735">{0,plural, =1{<ph name="FILE_NAME" /> pode incluír contido delicado}other{<ph name="FILE_COUNT" /> ficheiros poden incluír contido delicado}}</translation>
 <translation id="9162097962559874470"><ph name="ORIGIN" /> – Para saír da pantalla completa, preme |<ph name="ACCELERATOR" />|</translation>
 <translation id="9163287596625611517">Mensaxe de Slack</translation>

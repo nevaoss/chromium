@@ -15,6 +15,8 @@ SymbolInfo InfoForSymbol(Symbol symbol) {
 
       // Branded symbols.
 #if BUILDFLAG(IOS_USE_BRANDED_ASSETS)
+    case SymbolCheckmarkLoop:
+      return {@"checkmark_loop", SymbolType::kCustom};
     case SymbolGeminiBrandedLogo:
       return {@"gemini_logo", SymbolType::kCustom};
     case SymbolGeminiFull:
@@ -277,8 +279,6 @@ SymbolInfo InfoForSymbol(Symbol symbol) {
       return {@"cart", SymbolType::kSystem};
     case SymbolChartBarXAxis:
       return {@"chart.bar.xaxis", SymbolType::kSystem};
-    case SymbolChartLineDowntrendXYAxis:
-      return {@"chart.line.downtrend.xyaxis", SymbolType::kSystem};
     case SymbolCheckmark:
       return {@"checkmark", SymbolType::kSystem};
     case SymbolCheckmarkCircle:

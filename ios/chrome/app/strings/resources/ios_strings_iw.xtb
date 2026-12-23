@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />מידע נוסף<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">מאז שהשלמת את המשימה "יצירה של קבוצת כרטיסיות"</translation>
 <translation id="147982357559798527">השתנתה</translation>
-<translation id="1481450969185702334">חיפוש ומילוי</translation>
 <translation id="1483493594462132177">שליחה</translation>
 <translation id="1486096554574027028">חיפוש בסיסמאות</translation>
 <translation id="1491277525950327607">יש ללחוץ פעמיים כדי להחליף את מצב ההגדרה</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">שיתוף סיסמאות</translation>
 <translation id="1554043146674176775">‏השבתת מצב AI</translation>
 <translation id="1554477036522844996">חלון חדש</translation>
+<translation id="1555014818414775661">הוספת תמונות</translation>
 <translation id="1557806604681757705">המחשב שלך</translation>
 <translation id="1558391695376153246">סגירת כרטיסיות מצב אנונימי</translation>
 <translation id="1560153516220021659">הכפתור המשני בסרגל הכלים מכווץ</translation>
@@ -360,6 +360,7 @@
 <translation id="2015722694326466240">רוצה להציג את הסיסמאות? תחילה עליך להגדיר קוד גישה במכשיר.</translation>
 <translation id="201759455285471444">הרחבה של קבוצת הכרטיסיות.</translation>
 <translation id="2022431790688770637">‏ניהול ההצעות של Gemini</translation>
+<translation id="2023265063803387188">‏‫Gemini לא זמין במצב פרטי</translation>
 <translation id="2031515492007104071">הרמה הבאה</translation>
 <translation id="2044394949148788042">פתיחה של תצוגת הכרטיסיות</translation>
 <translation id="2044681667265133332">החשבון <ph name="USER_EMAIL" /> מנוהל על ידי <ph name="HOSTED_DOMAIN" />, שיכול להיות שיש לו גישה לחלק מהמידע. <ph name="BEGIN_LINK" />מידע נוסף<ph name="END_LINK" /></translation>
@@ -421,7 +422,6 @@
 <translation id="2236949375853147973">הפעילות שלי</translation>
 <translation id="2237869114829007407">אפשר לקבל סקירה כללית ותובנות מרכזיות על כל דף או נושא</translation>
 <translation id="2240256190924001613">יש פרופיל של הגדרות אישיות</translation>
-<translation id="2244080985779413662">‏האתר הזה מבקש להוריד קובץ ולפתוח אותו ב-Wallet.</translation>
 <translation id="2245007488813216650">בתהליך תרגום…</translation>
 <translation id="2246445006133863463">‏ההרשאה הזו מאפשרת לך לדבר עם Gemini</translation>
 <translation id="2249119578464404734">בחלק העליון של המסך, לוחצים על סמל החיפוש</translation>
@@ -645,7 +645,7 @@
 <translation id="2941680850471407949">צפייה במקורות</translation>
 <translation id="2952278131021475699">‏חיפוש באמצעות המצלמה ב-Lens</translation>
 <translation id="2953821385349876107">‏בחירת חשבון Google אחר</translation>
-<translation id="2957817184363338604">‏השיחות שלך יישמרו בהיסטוריית הפעילות ב-Gemini. ההיסטוריה כוללת את האודיו, הסרטונים ושיתופי המסך מ-Gemini Live, הדברים ששיתפת עם Gemini (כמו פרומפטים, <ph name="BEGIN_LINK" />קבצים מצורפים<ph name="END_LINK" /> ו<ph name="BEGIN_LINK" />צילומי מסך<ph name="END_LINK" />), התשובות של Gemini, משימות וקריאות API לכלי, משוב, מידע מאתרים שביקרת בהם עם Gemini, נתוני שימוש במוצרים, המיקום הכללי של המכשיר, כתובת ה-IP, והכתובת בבית או בעבודה שרשומה בחשבון Google. ההיסטוריה יכולה לכלול גם נתונים מאפליקציות שקישרת ל-Gemini.</translation>
+<translation id="2957817184363338604">‏השיחות שלך יישמרו בהיסטוריית הפעילות ב-Gemini. ההיסטוריה כוללת את אודיו, סרטונים ומסכים ששיתפת עם Gemini Live ודברים ששיתפת עם Gemini (כמו פרומפטים, <ph name="BEGIN_LINK" />קבצים מצורפים<ph name="END_LINK" /> ו<ph name="BEGIN_LINK" />צילומי מסך<ph name="END_LINK" />), התשובות של Gemini, משימות ש-Gemini עושה וקריאות API שהוא שולח לכלים, משוב, מידע מאתרים שביקרת בהם עם Gemini, נתוני שימוש במוצרים, המיקום הכללי של המכשיר, כתובת ה-IP, והכתובת בבית או בעבודה שרשומה בחשבון Google. ההיסטוריה כוללת גם נתונים מאפליקציות שקישרת ל-Gemini.</translation>
 <translation id="2962516096219646456">הצגת כל נתוני המילוי האוטומטי</translation>
 <translation id="2965594942405840553">לא תהיה לך אפשרות לבטל את המחיקה</translation>
 <translation id="2969979262385602596">לא ניתן היה להיכנס לחשבון. יש לנסות שוב מאוחר יותר.</translation>
@@ -912,7 +912,6 @@
 <translation id="3857113360369572832">‏פותחים את <ph name="BEGIN_BOLD" />הגדרות Safari<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">שם</translation>
 <translation id="386224966259596343">‏יש אפשרות לשמור את הפרטים האלה ב-Wallet בפעם הבאה שממלאים טופס רלוונטי.</translation>
-<translation id="3868495844258915202">‏הצגת כתובת ה-URL המלאה</translation>
 <translation id="3870931306085184145">לא נשמרו סיסמאות בשביל <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">איך עושים זאת?</translation>
 <translation id="3878657761594430423">כלי לאיסוף גיליונות</translation>
@@ -1002,13 +1001,11 @@
 <translation id="4133265950310064865">הגנה משופרת</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />,‏ <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google Photos</translation>
-<translation id="4148023517926189160">האתר הזה מבקש להוריד קובץ ולהוסיף אותו ליומן שלך.</translation>
 <translation id="4152011295694446843">הסימניות זמינות כאן</translation>
 <translation id="4154753961803534698">חיפוש באמצעות המצלמה</translation>
 <translation id="4158491215857439601">מנהל הסיסמאות</translation>
 <translation id="4159430626587776301">הצגת ביקורות על מוצרים שעיינת בהם לאחרונה</translation>
 <translation id="4161488339191275792">אפשר ליצור קבוצות של כרטיסיות כדי לארגן את הכרטיסיות הפתוחות</translation>
-<translation id="4162616958842974809">הוספת תמונה</translation>
 <translation id="4163699139741158298">{count,plural, =1{הסימנייה נשמרה בתיקייה ‘{title}'. היא שמורה רק במכשיר הזה.}one{‫{count} סימניות נשמרו בתיקייה ‘{title}'. הן שמורות רק במכשיר הזה.}two{‫{count} סימניות נשמרו בתיקייה ‘{title}'. הן שמורות רק במכשיר הזה.}other{‫{count} סימניות נשמרו בתיקייה ‘{title}'. הן שמורות רק במכשיר הזה.}}</translation>
 <translation id="4164514562270305824">מחיקה אוטומטית של הורדות</translation>
 <translation id="4165986682804962316">הגדרות לאתרים</translation>
@@ -1102,7 +1099,6 @@
 <translation id="443295142249850475">‏‫Chrome ישתמש בכותרות הדפים וכתובות ה-URL של הכרטיסיות הפתוחות כדי להציע לך הצעות רלוונטיות.</translation>
 <translation id="4439968635693513370">תכנון סוף השבוע עם</translation>
 <translation id="4442550905108052454">פותחים את ה<ph name="BEGIN_BOLD" />הגדרות<ph name="END_BOLD" />.</translation>
-<translation id="4444574452810111637">{count,plural, =1{תוצאה אחת ({count}).}one{‫{count} תוצאות.}two{‫{count} תוצאות.}other{‫{count} תוצאות.}}</translation>
 <translation id="4445840280797509738">אפשרויות נוספות של <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">אפשר להחליק את הקצה כדי לעבור אחורה או קדימה.</translation>
 <translation id="4460014764210899310">פיזור הקבוצה</translation>
@@ -1398,7 +1394,6 @@
 <translation id="5300589172476337783">הצגה</translation>
 <translation id="5311061401280561833">יש הרשאות גישה למצלמה ולמיקרופון</translation>
 <translation id="5313967007315987356">הוספת אתר</translation>
-<translation id="5315029634103634221">‏‫Gemini מבוסס על AI ויכול לטעות. <ph name="BEGIN_LINK" />מידע נוסף על נתונים רלוונטיים שנשלחים אל Google<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">אין מה לייבא</translation>
 <translation id="5316356981864168850">‫<ph name="INDEX" /> מתוך <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">כניסה לחשבון <ph name="SITE_DOMAIN" /></translation>
@@ -1787,6 +1782,7 @@
 <translation id="6504541289630702018">גישה נוחה לקבוצות הכרטיסיות במחשב</translation>
 <translation id="6505334220040167806">כיווץ של קבוצת הכרטיסיות.</translation>
 <translation id="6506996418997555004">שיתוף קבוצת הכרטיסיות '<ph name="GROUP_NAME" />'</translation>
+<translation id="650770261448122895">‏אפשר לערוך חיפוש על מה שרואים באמצעות Lens</translation>
 <translation id="6507973708545996744">כדי שרשימת הקריאה תופיע בכל המכשירים שלך, כדאי להיכנס לחשבון.</translation>
 <translation id="6518133107902771759">אימות</translation>
 <translation id="6523575793810663688">איך עושים זאת?</translation>
@@ -2428,6 +2424,7 @@
 <translation id="8439758443371991593">הסתרה של 'הוספה לרשימת הקריאה'</translation>
 <translation id="8443986842926457191">‏כתובת ה-URL מכילה יותר מ-2048 תווים</translation>
 <translation id="8449869326050867919">הסיסמה שותפה</translation>
+<translation id="8473367210869452063">‏כדי לבצע פעולות באתר הזה, צריך לעצור את המשימה הנוכחית או לחכות ש-Gemini יסיים לעבוד</translation>
 <translation id="8473815223723723001">‏צריך לערוך את התמונה עם Gemini</translation>
 <translation id="8473863474539038330">כתובות ועוד</translation>
 <translation id="8474378002946546633">אפשר התראות</translation>

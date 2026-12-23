@@ -920,20 +920,10 @@ constexpr FeatureEntry::FeatureParam
     kGeminiFREExperimentLightweightConvenience[] = {
         {kGeminiFREExperimentParam,
          kGeminiFREExperimentParamLightweightConvenience}};
-constexpr FeatureEntry::FeatureParam
-    kGeminiFREExperimentLightweightPageSharing[] = {
-        {kGeminiFREExperimentParam,
-         kGeminiFREExperimentParamLightweightPageSharing}};
-constexpr FeatureEntry::FeatureParam kGeminiFREExperimentLightweightDiverse[] =
-    {{kGeminiFREExperimentParam, kGeminiFREExperimentParamLightweightDiverse}};
 
 constexpr FeatureEntry::FeatureVariation kGeminiFREExperimentVariations[] = {
     {"Visual Rich", kGeminiFREExperimentVisualRich, nullptr},
-    {"Lightweight (Convenience)", kGeminiFREExperimentLightweightConvenience,
-     nullptr},
-    {"Lightweight (Page Sharing)", kGeminiFREExperimentLightweightPageSharing,
-     nullptr},
-    {"Lightweight (Diverse)", kGeminiFREExperimentLightweightDiverse, nullptr},
+    {"Lightweight", kGeminiFREExperimentLightweightConvenience, nullptr},
 };
 
 constexpr FeatureEntry::FeatureParam
@@ -1056,6 +1046,12 @@ constexpr FeatureEntry::FeatureParam
     kMobilePromoOnDesktopPriceTrackingNotification[] = {
         {kMobilePromoOnDesktopPromoTypeParam, "5"},
         {kMobilePromoOnDesktopNotificationParam, "true"}};
+constexpr FeatureEntry::FeatureParam kMobilePromoOnDesktopSafety[] = {
+    {kMobilePromoOnDesktopPromoTypeParam, "6"},
+    {kMobilePromoOnDesktopNotificationParam, "false"}};
+constexpr FeatureEntry::FeatureParam kMobilePromoOnDesktopSafetyNotification[] =
+    {{kMobilePromoOnDesktopPromoTypeParam, "6"},
+     {kMobilePromoOnDesktopNotificationParam, "true"}};
 
 constexpr FeatureEntry::FeatureVariation kMobilePromoOnDesktopVariations[] = {
     {" - ESB", kMobilePromoOnDesktopESB, nullptr},
@@ -1077,6 +1073,13 @@ constexpr FeatureEntry::FeatureVariation
         {" - Price Tracking", kMobilePromoOnDesktopPriceTracking, nullptr},
         {" - Price Tracking with push notification",
          kMobilePromoOnDesktopPriceTrackingNotification, nullptr},
+};
+
+constexpr FeatureEntry::FeatureVariation
+    kMobilePromoOnDesktopWave2Variations[] = {
+        {" - Safety", kMobilePromoOnDesktopSafety, nullptr},
+        {" - Safety with push notification",
+         kMobilePromoOnDesktopSafetyNotification, nullptr},
 };
 
 constexpr FeatureEntry::FeatureParam kWalletApiPrivatePassesUrl[] = {
@@ -2868,10 +2871,6 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kDefaultBottomOmniboxOnIOSName,
      flag_descriptions::kDefaultBottomOmniboxOnIOSDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kDefaultBottomOmniboxOnIOS)},
-    {"atmemory-context-menu-entry-point",
-     flag_descriptions::kAtMemoryContextMenuEntryPointName,
-     flag_descriptions::kAtMemoryContextMenuEntryPointDescription,
-     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kAtMemoryContextMenuEntryPoint)},
     {"glass-toolbar", flag_descriptions::kGlassToolbarName,
      flag_descriptions::kGlassToolbarDescription, flags_ui::kOsIos,
      FEATURE_VALUE_TYPE(kGlassToolbar)},
@@ -3207,6 +3206,45 @@ constexpr auto kFeatureEntries = std::to_array<flags_ui::FeatureEntry>({
      flag_descriptions::kGeminiModelQualityClientIDName,
      flag_descriptions::kGeminiModelQualityClientIDDescription,
      flags_ui::kOsIos, FEATURE_VALUE_TYPE(kGeminiModelQualityClientID)},
+    {"aim-as-mvt-debug-reactivate",
+     flag_descriptions::kAimAsMvtDebugReactivateName,
+     flag_descriptions::kAimAsMvtDebugReactivateDescription, flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(kAimAsMvtDebugReactivate)},
+    {"mobile-promo-on-desktop-with-reminder-wave-2",
+     flag_descriptions::kMobilePromoOnDesktopWave2Name,
+     flag_descriptions::kMobilePromoOnDesktopWave2Description, flags_ui::kOsIos,
+     FEATURE_WITH_PARAMS_VALUE_TYPE(kMobilePromoOnDesktopWithReminderWave2,
+                                    kMobilePromoOnDesktopWave2Variations,
+                                    "MobilePromoOnDesktopWithReminderWave2")},
+    {"assistant-aim-large-state",
+     flag_descriptions::kAssistantAimLargeStateName,
+     flag_descriptions::kAssistantAimLargeStateDescription, flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(kAssistantAimLargeState)},
+    {"autofill-ai-spii-verification",
+     flag_descriptions::kAutofillAiSpiiVerificationName,
+     flag_descriptions::kAutofillAiSpiiVerificationDescription,
+     flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(autofill::features::kAutofillAiSpiiVerification)},
+    {"autofill-regionalized-private-passes-ux-refine",
+     flag_descriptions::kAutofillRegionalizedPrivatePassesUxRefineName,
+     flag_descriptions::kAutofillRegionalizedPrivatePassesUxRefineDescription,
+     flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(
+         autofill::features::kAutofillRegionalizedPrivatePassesUxRefine)},
+    {"ios-geolocation-site-permissions",
+     flag_descriptions::kIOSGeolocationSitePermissionsName,
+     flag_descriptions::kIOSGeolocationSitePermissionsDescription,
+     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kIOSGeolocationSitePermissions)},
+    {"magic-stack-surface-aware-ranking",
+     flag_descriptions::kMagicStackSurfaceAwareRankingName,
+     flag_descriptions::kMagicStackSurfaceAwareRankingDescription,
+     flags_ui::kOsIos, FEATURE_VALUE_TYPE(kMagicStackSurfaceAwareRanking)},
+    {"remote-actor-credential-sharing-no-passwords-ui",
+     flag_descriptions::kRemoteActorCredentialSharingNoPasswordsUIName,
+     flag_descriptions::kRemoteActorCredentialSharingNoPasswordsUIDescription,
+     flags_ui::kOsIos,
+     FEATURE_VALUE_TYPE(password_manager::features::
+                            kRemoteActorCredentialSharingNoPasswordsUI)},
 });
 
 bool SkipConditionalFeatureEntry(const flags_ui::FeatureEntry& entry) {

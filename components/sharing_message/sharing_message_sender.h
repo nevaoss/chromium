@@ -15,12 +15,15 @@
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/scoped_observation.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/time/time.h"
 #include "components/sharing_message/pending_outgoing_message.h"
 #include "components/sharing_message/proto/sharing_message.pb.h"
 #include "components/sharing_message/sharing_constants.h"
 #include "components/sharing_message/sharing_target_device_info.h"
+#include "components/sync/model/syncable_service.h"
+#include "components/sync/service/sync_service_observer.h"
 
 namespace sharing_message {
 enum MessageType : int;
@@ -28,6 +31,7 @@ enum MessageType : int;
 
 namespace syncer {
 class LocalDeviceInfoProvider;
+class SyncService;
 }  // namespace syncer
 
 namespace sync_pb {
@@ -39,20 +43,26 @@ class SharingChannelSender;
 enum class SharingDevicePlatform;
 enum class SharingSendMessageResult;
 
-class SharingMessageSender {
+class SharingMessageSender : public syncer::SyncServiceObserver {
  public:
   using ResponseCallback = base::OnceCallback<void(
       SharingSendMessageResult,
       std::unique_ptr<components_sharing_message::ResponseMessage>)>;
   using SendAckCallback = base::OnceCallback<void(SharingSendMessageResult)>;
 
+  // `local_device_info_provider` and `sync_service` are retained and must
+  // outlive this object (`sync_service` is also observed and may be destroyed
+  // earlier if `OnSyncShutdown()` is called). Both must be non-null in
+  // production (may be null in tests).
   SharingMessageSender(
       std::unique_ptr<SharingChannelSender> channel_sender,
       syncer::LocalDeviceInfoProvider* local_device_info_provider,
+      syncer::SyncService* sync_service,
+      syncer::SyncableService::StartSyncFlare start_sync_flare,
       scoped_refptr<base::SingleThreadTaskRunner> task_runner);
   SharingMessageSender(const SharingMessageSender&) = delete;
   SharingMessageSender& operator=(const SharingMessageSender&) = delete;
-  virtual ~SharingMessageSender();
+  ~SharingMessageSender() override;
 
   virtual base::OnceClosure SendMessageToDevice(
       const SharingTargetDeviceInfo& device,
@@ -93,6 +103,10 @@ class SharingMessageSender {
 
   // Fails all pending messages with `SharingSendMessageResult::kInternalError`.
   virtual void FailPendingMessages();
+
+  // syncer::SyncServiceObserver:
+  void OnStateChanged(syncer::SyncService* sync_service) override;
+  void OnSyncShutdown(syncer::SyncService* sync_service) override;
 
   // Returns SharingChannelSender for testing.
   SharingChannelSender* GetChannelSenderForTesting() const;
@@ -138,7 +152,8 @@ class SharingMessageSender {
       SendTarget target,
       ResponseCallback callback);
 
-  // Builds an ack `PendingOutgoingMessage` and sends it to `target`.
+  // Builds an ack `PendingOutgoingMessage` and sends or queues it depending on
+  // `sync_service_` state.
   void SendAckMessageToTarget(
       SendTarget target,
       std::string original_message_id,
@@ -149,9 +164,15 @@ class SharingMessageSender {
   // `pending_message` to `channel_sender_`.
   void DoSendMessage(std::unique_ptr<PendingOutgoingMessage> pending_message);
 
-  // Invoked when `local_device_info_provider_` finishes initializing; sends all
-  // queued `pending_outgoing_messages_`.
+  // Invoked when `local_device_info_provider_` finishes initializing.
   void OnLocalDeviceInfoInitialized();
+
+  // Sends or fails queued messages whose readiness conditions are now met.
+  void MaybeSendPendingMessages();
+
+  // Triggers `start_sync_flare_` once if present to kick off deferred Sync
+  // startup.
+  void MaybeRunStartSyncFlare();
 
   static SentMessageMetadata CreateSentMessageMetadata(
       ResponseCallback callback,
@@ -162,14 +183,18 @@ class SharingMessageSender {
   std::unique_ptr<SharingChannelSender> channel_sender_;
 
   raw_ptr<syncer::LocalDeviceInfoProvider> local_device_info_provider_;
+  raw_ptr<syncer::SyncService> sync_service_;
+  syncer::SyncableService::StartSyncFlare start_sync_flare_;
 
   scoped_refptr<base::SingleThreadTaskRunner> task_runner_;
 
+  base::ScopedObservation<syncer::SyncService, syncer::SyncServiceObserver>
+      sync_service_observation_{this};
   // Subscription for `local_device_info_provider_` initialization when
   // outgoing messages are waiting to be sent.
   base::CallbackListSubscription local_device_info_ready_subscription_;
-  // Outgoing messages queued while waiting for `local_device_info_provider_`
-  // to initialize.
+  // Outgoing regular and ack messages queued while waiting for
+  // `local_device_info_provider_` and/or `SHARING_MESSAGE` sync to initialize.
   std::vector<std::unique_ptr<PendingOutgoingMessage>>
       pending_outgoing_messages_;
 

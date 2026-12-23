@@ -19,6 +19,7 @@
 //ios/chrome/test/data/policy/pref_mapping/BrowserSignin.json
 //ios/chrome/test/data/policy/pref_mapping/BrowserThemeColor.json
 //ios/chrome/test/data/policy/pref_mapping/ChromeDataRegionSetting.json
+//ios/chrome/test/data/policy/pref_mapping/ChromeSuggestionsSettings.json
 //ios/chrome/test/data/policy/pref_mapping/ChromeVariations.json
 //ios/chrome/test/data/policy/pref_mapping/CloudManagementEnrollmentToken.json
 //ios/chrome/test/data/policy/pref_mapping/CloudPolicyOverridesPlatformPolicy.json
@@ -46,6 +47,7 @@
 //ios/chrome/test/data/policy/pref_mapping/DefaultSearchProviderSuggestURL.json
 //ios/chrome/test/data/policy/pref_mapping/DefaultSearchProviderSuggestURLPostParams.json
 //ios/chrome/test/data/policy/pref_mapping/DeletingUndecryptablePasswordsEnabled.json
+//ios/chrome/test/data/policy/pref_mapping/DeveloperToolsAvailability.json
 //ios/chrome/test/data/policy/pref_mapping/DisableSafeBrowsingProceedAnyway.json
 //ios/chrome/test/data/policy/pref_mapping/DisableScreenshots.json
 //ios/chrome/test/data/policy/pref_mapping/DownloadManagerSaveToDriveSettings.json
@@ -76,6 +78,7 @@
 //ios/chrome/test/data/policy/pref_mapping/MetricsReportingEnabled.json
 //ios/chrome/test/data/policy/pref_mapping/NTPContentSuggestionsEnabled.json
 //ios/chrome/test/data/policy/pref_mapping/NTPCustomBackgroundEnabled.json
+//ios/chrome/test/data/policy/pref_mapping/NetworkPredictionOptions.json
 //ios/chrome/test/data/policy/pref_mapping/NewTabPageLocation.json
 //ios/chrome/test/data/policy/pref_mapping/OnBulkDataEntryEnterpriseConnector.json
 //ios/chrome/test/data/policy/pref_mapping/OnFileDownloadedEnterpriseConnector.json

@@ -37,6 +37,7 @@
 #include "content/public/browser/security_principal.h"
 #include "content/public/browser/site_isolation_policy.h"
 #include "content/public/browser/storage_partition_config.h"
+#include "content/public/common/child_process_id.h"
 #include "content/public/common/content_client.h"
 #include "content/public/common/content_features.h"
 #include "content/public/common/content_switches.h"
@@ -424,7 +425,7 @@ TEST_P(ChildProcessSecurityPolicyTest, StandardSchemesTest) {
   auto handle = p->CreateHandle(process.GetID());
 
   // Safe to request, redirect or commit.
-  const int renderer_id = process.GetDeprecatedID();
+  const ChildProcessId renderer_id = process.GetID();
   EXPECT_TRUE(p->CanRequestURL(renderer_id, GURL("http://www.google.com/")));
   EXPECT_TRUE(p->CanRequestURL(renderer_id, GURL("https://www.paypal.com/")));
   EXPECT_TRUE(p->CanRequestURL(renderer_id, GURL("data:text/html,<b>Hi</b>")));
@@ -480,7 +481,7 @@ TEST_P(ChildProcessSecurityPolicyTest, BlobSchemeTest) {
 
   GURL localhost_url("http://localhost/");
   MockRenderProcessHost process(browser_context());
-  const int renderer_id = process.GetDeprecatedID();
+  const ChildProcessId renderer_id = process.GetID();
   LockProcessIfNeeded(process.GetID(), browser_context(), localhost_url);
 
   EXPECT_TRUE(
@@ -554,7 +555,7 @@ TEST_P(ChildProcessSecurityPolicyTest, OpaqueBlobAndFileSystemSchemeTest) {
       ChildProcessSecurityPolicyImpl::GetInstance();
   MockRenderProcessHost process(browser_context());
   LockProcessIfNeeded(process.GetID(), browser_context());
-  const int renderer_id = process.GetDeprecatedID();
+  const ChildProcessId renderer_id = process.GetID();
 
   EXPECT_TRUE(p->CanRequestURL(renderer_id, opaque_blob_url));
   EXPECT_TRUE(p->CanCommitURL(renderer_id, opaque_blob_url));
@@ -643,7 +644,7 @@ TEST_P(ChildProcessSecurityPolicyTest, RegisterWebSafeSchemeTest) {
 
   MockRenderProcessHost process(browser_context());
   LockProcessIfNeeded(process.GetID(), browser_context());
-  const int renderer_id = process.GetDeprecatedID();
+  const ChildProcessId renderer_id = process.GetID();
 
   // Currently, "asdf" is destined for ShellExecute, so it is allowed to be
   // requested but not committed.
@@ -680,8 +681,7 @@ TEST_P(ChildProcessSecurityPolicyTest, RegisterWebSafeSchemeTest) {
     MockRenderProcessHost locked_process(browser_context());
     LockProcessIfNeeded(locked_process.GetID(), browser_context(),
                         GURL("asdf:rockers"));
-    EXPECT_TRUE(p->CanCommitURL(locked_process.GetDeprecatedID(),
-                                GURL("asdf:rockers")));
+    EXPECT_TRUE(p->CanCommitURL(locked_process.GetID(), GURL("asdf:rockers")));
   } else {
     // Without site-per-process, the URL doesn't require a dedicated process,
     // so even a used process that isn't locked can commit it.
@@ -712,7 +712,7 @@ TEST_P(ChildProcessSecurityPolicyTest, CanServiceCommandsTest) {
   // A new process shouldn't inherit grants given to another process.
   MockRenderProcessHost new_process(browser_context());
   LockProcessIfNeeded(new_process.GetID(), browser_context());
-  const int new_renderer_id = new_process.GetDeprecatedID();
+  const ChildProcessId new_renderer_id = new_process.GetID();
   EXPECT_FALSE(p->CanRequestURL(new_renderer_id, GURL("file:///etc/passwd")));
   EXPECT_TRUE(p->CanRedirectToURL(GURL("file:///etc/passwd")));
   EXPECT_FALSE(p->CanCommitURL(new_renderer_id, GURL("file:///etc/passwd")));
@@ -782,7 +782,7 @@ TEST_P(ChildProcessSecurityPolicyTest, GoogleChromeScheme) {
 
   MockRenderProcessHost process(browser_context());
   LockProcessIfNeeded(process.GetID(), browser_context());
-  const int renderer_id = process.GetDeprecatedID();
+  const ChildProcessId renderer_id = process.GetID();
 
   GURL test_url("googlechrome://whatever");
 
@@ -840,7 +840,7 @@ TEST_P(ChildProcessSecurityPolicyTest, ExternalFile_Normalization) {
   ASSERT_TRUE(GetContentClientForTesting()->browser()->IsHandledURL(base_url));
 
   MockRenderProcessHost process(browser_context());
-  const int renderer_id = process.GetDeprecatedID();
+  const ChildProcessId renderer_id = process.GetID();
   LockProcessIfNeeded(process.GetID(), browser_context(), base_url);
 
   // Grant request access to the base URL.
@@ -880,7 +880,7 @@ TEST_P(ChildProcessSecurityPolicyTest, ExternalFile) {
       GetContentClientForTesting()->browser()->IsHandledURL(externalfile1));
 
   MockRenderProcessHost process(browser_context());
-  const int renderer_id = process.GetDeprecatedID();
+  const ChildProcessId renderer_id = process.GetID();
   LockProcessIfNeeded(process.GetID(), browser_context(), externalfile2);
 
   // Initially, neither can be requested or committed.
@@ -937,21 +937,13 @@ TEST_P(ChildProcessSecurityPolicyTest, SpecificFile) {
   EXPECT_FALSE(p->CanCommitURL(renderer_id, icon_url));
   EXPECT_FALSE(p->CanCommitURL(renderer_id, sensitive_url));
 
-  // Verify that RevokeAllPermissionsForFile() revokes the permission granted
-  // by GrantRequestOfSpecificFile().
-  p->RevokeAllPermissionsForFile(process.GetID(), icon_path);
-  EXPECT_FALSE(p->CanRequestURL(renderer_id, icon_url));
-  p->GrantRequestOfSpecificFile(process.GetID(), icon_path);
-  EXPECT_TRUE(p->CanRequestURL(renderer_id, icon_url));
-
-  // Verify that GrantRequestOfSpecificFile() and RevokeAllPermissionsForFile()
-  // ignore trailing separators.
-  p->RevokeAllPermissionsForFile(process.GetID(),
-                                 icon_path.AsEndingWithSeparator());
-  EXPECT_FALSE(p->CanRequestURL(renderer_id, icon_url));
-  p->GrantRequestOfSpecificFile(process.GetID(),
+  // Verify that GrantRequestOfSpecificFile() ignores trailing separators.
+  MockRenderProcessHost other_process(browser_context());
+  LockProcessIfNeeded(other_process.GetID(), browser_context(), sensitive_url);
+  EXPECT_FALSE(p->CanRequestURL(other_process.GetDeprecatedID(), icon_url));
+  p->GrantRequestOfSpecificFile(other_process.GetID(),
                                 icon_path.AsEndingWithSeparator());
-  EXPECT_TRUE(p->CanRequestURL(renderer_id, icon_url));
+  EXPECT_TRUE(p->CanRequestURL(other_process.GetDeprecatedID(), icon_url));
 
   p->GrantCommitURL(renderer_id, icon_url);
   EXPECT_TRUE(p->CanRequestURL(renderer_id, icon_url));
@@ -1091,7 +1083,7 @@ TEST_P(ChildProcessSecurityPolicyTest, FileSystemGrantsTest) {
   storage::IsolatedContext::GetInstance()->RevokeFileSystem(delete_from_id);
 }
 
-TEST_P(ChildProcessSecurityPolicyTest, FilePermissionGrantingAndRevoking) {
+TEST_P(ChildProcessSecurityPolicyTest, FilePermissionGranting) {
   ChildProcessSecurityPolicyImpl* p =
       ChildProcessSecurityPolicyImpl::GetInstance();
 
@@ -1114,7 +1106,7 @@ TEST_P(ChildProcessSecurityPolicyTest, FilePermissionGrantingAndRevoking) {
   // Test initially having no permissions.
   CheckHasNoFileSystemFilePermission(p, process_id, renderer_id, file, url);
 
-  // Testing every combination of permissions granting and revoking.
+  // Test granting read permission, then extending it to create/read/write.
   p->GrantReadFile(process_id, file);
   EXPECT_TRUE(p->CanReadFile(process_id, file));
   EXPECT_FALSE(p->CanCreateReadWriteFile(renderer_id, file));
@@ -1124,8 +1116,6 @@ TEST_P(ChildProcessSecurityPolicyTest, FilePermissionGrantingAndRevoking) {
   EXPECT_FALSE(p->CanCreateReadWriteFileSystemFile(process_id, url));
   EXPECT_FALSE(p->CanCopyIntoFileSystemFile(process_id, url));
   EXPECT_FALSE(p->CanDeleteFileSystemFile(process_id, url));
-  p->RevokeAllPermissionsForFile(process_id, file);
-  CheckHasNoFileSystemFilePermission(p, process_id, renderer_id, file, url);
 
   p->GrantCreateReadWriteFile(renderer_id, file);
   EXPECT_TRUE(p->CanReadFile(process_id, file));
@@ -1136,19 +1126,8 @@ TEST_P(ChildProcessSecurityPolicyTest, FilePermissionGrantingAndRevoking) {
   EXPECT_TRUE(p->CanCreateReadWriteFileSystemFile(process_id, url));
   EXPECT_TRUE(p->CanCopyIntoFileSystemFile(process_id, url));
   EXPECT_TRUE(p->CanDeleteFileSystemFile(process_id, url));
-  p->RevokeAllPermissionsForFile(process_id, file);
-  CheckHasNoFileSystemFilePermission(p, process_id, renderer_id, file, url);
 
-  // Test revoke permissions on process removal.
-  p->GrantCreateReadWriteFile(renderer_id, file);
-  EXPECT_TRUE(p->CanReadFile(process_id, file));
-  EXPECT_TRUE(p->CanCreateReadWriteFile(renderer_id, file));
-  EXPECT_TRUE(p->CanReadFileSystemFile(process_id, url));
-  EXPECT_TRUE(p->CanWriteFileSystemFile(process_id, url));
-  EXPECT_TRUE(p->CanCreateFileSystemFile(process_id, url));
-  EXPECT_TRUE(p->CanCreateReadWriteFileSystemFile(process_id, url));
-  EXPECT_TRUE(p->CanCopyIntoFileSystemFile(process_id, url));
-  EXPECT_TRUE(p->CanDeleteFileSystemFile(process_id, url));
+  // Test revoking permissions on process removal.
   process.reset();
   CheckHasNoFileSystemFilePermission(p, process_id, renderer_id, file, url);
 
@@ -1273,13 +1252,6 @@ TEST_P(ChildProcessSecurityPolicyTest, FilePermissions) {
   EXPECT_TRUE(p->HasPermissionsForFile(process_id, granted_file,
                                        base::File::FLAG_WIN_TEMPORARY));
 
-  // Revoke all permissions for the file (it should inherit its permissions
-  // from the directory again).
-  p->RevokeAllPermissionsForFile(process_id, granted_file);
-  EXPECT_TRUE(p->HasPermissionsForFile(
-      process_id, granted_file, base::File::FLAG_OPEN | base::File::FLAG_READ));
-  EXPECT_FALSE(p->HasPermissionsForFile(process_id, granted_file,
-                                        base::File::FLAG_WIN_TEMPORARY));
   p->Remove(process_id);
 
   p->AddForTesting(process_id, browser_context());
@@ -4257,7 +4229,6 @@ TEST_P(ChildProcessSecurityPolicyTest, MAYBE_Shards) {
   const ChildProcessId kLockedProcess = locked_process.GetID();
   const int kIsolatedId = isolated_process.GetDeprecatedID();
   const int kDefaultId = default_process.GetDeprecatedID();
-  const int kUnassignedId = unassigned_process.GetDeprecatedID();
 
   const GURL kIsolatedUrl("http://isolated.com/");
   const GURL kIsolatedSubdomainUrl("http://sub.isolated.com/");
@@ -4343,8 +4314,8 @@ TEST_P(ChildProcessSecurityPolicyTest, MAYBE_Shards) {
 
   // A process that was marked as used without specifying a shard is in the
   // default shard.
-  EXPECT_TRUE(p->CanCommitURL(kUnassignedId, kUnisolatedUrl));
-  EXPECT_FALSE(p->CanCommitURL(kUnassignedId, kIsolatedUrl));
+  EXPECT_TRUE(p->CanCommitURL(kUnassignedProcess, kUnisolatedUrl));
+  EXPECT_FALSE(p->CanCommitURL(kUnassignedProcess, kIsolatedUrl));
 
   // Data access is also restricted to the process's shard, including for
   // opaque origins (e.g. for data: URLs) whose precursor is in that shard.

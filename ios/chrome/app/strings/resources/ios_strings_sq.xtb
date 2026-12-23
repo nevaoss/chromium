@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Mëso më shumë<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">që nga përfundimi i "Krijo një grup skedash"</translation>
 <translation id="147982357559798527">Ndryshuar</translation>
-<translation id="1481450969185702334">Gjej dhe plotëso</translation>
 <translation id="1483493594462132177">Dërgo</translation>
 <translation id="1486096554574027028">Kërko fjalëkalimet</translation>
 <translation id="1491277525950327607">Trokit dy herë për të ndryshuar cilësimin</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Ndaj fjalëkalimet</translation>
 <translation id="1554043146674176775">Çaktivizo "Modalitetin e IA-së"</translation>
 <translation id="1554477036522844996">Dritare e re</translation>
+<translation id="1555014818414775661">Shto imazhe</translation>
 <translation id="1557806604681757705">kompjuteri yt</translation>
 <translation id="1558391695376153246">Mbyll skedat "e fshehta"</translation>
 <translation id="1560153516220021659">Butoni i shiritit dytësor të veglave u palos</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Veçoritë që kanë nevojë për një mikrofon nuk do të funksionojnë</translation>
 <translation id="1622717322707146952">Zgjidh “Shto te 'Kalendari i Google'“ ose “Shto tek Apple Calendar“.</translation>
 <translation id="1629162218487290695">Verifiko që je ti…</translation>
+<translation id="1633084385573994059">Mos e përdor këtë sajt</translation>
 <translation id="1634520742547161889">MM/VV</translation>
 <translation id="1636234353664774105">Merr udhëzime për te destinacioni yt me udhëzime kthesë pas kthese duke përdorur veçorinë e navigimit</translation>
 <translation id="1641113438599504367">Shfletimi i sigurt</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Mos lejo që sajtet të përdorin mikrofonin tënd</translation>
 <translation id="2104436223719117661">Kërkimet në tendencë</translation>
 <translation id="21133533946938348">Gozhdimi i skedës</translation>
+<translation id="2113761902638026426">Të lejohet që Gemini të shkojë në <ph name="SITE_DOMAIN" />?</translation>
 <translation id="2117650889962717098">Mbaje shfletimin privat duke kaluar në modalitetin "I fshehtë"</translation>
 <translation id="2119636449201577317">Hape në…</translation>
 <translation id="2119962645034852864">Disa shërbime nuk ofrohen për llogarinë tënde</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Aktiviteti im</translation>
 <translation id="2237869114829007407">Merr një përmbledhje dhe statistika kryesore për çdo faqe ose temë</translation>
 <translation id="2240256190924001613">Ofrohet profili i konfigurimit</translation>
-<translation id="2244080985779413662">Ky uebsajt kërkon të shkarkojë një skedar dhe ta hapë atë te "Portofoli" yt.</translation>
 <translation id="2245007488813216650">Po përkthen…</translation>
 <translation id="2246445006133863463">Kjo të lejon të bisedosh me Gemini duke përdorur zërin tënd</translation>
 <translation id="2249119578464404734">Në krye të ekranit, trokit tek ikona e "Kërko"</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Modifikimet u ruajtën</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Kjo llogari është e menaxhuar.</translation>
 <translation id="3365529507898144230">Ruaj te "Fotografitë"</translation>
+<translation id="3371168305258344914">Gemini do të veprojë në një sajt që mund të ketë informacionet e tua delikate</translation>
 <translation id="3371831930909698441">Ofrohet "Përkthe". Opsionet ofrohen pranë fundit të ekranit</translation>
 <translation id="3377063233124932127">Tani faqeshënuesit, fjalëkalimet e ruajtura etj. janë në krye.</translation>
 <translation id="3378214228000661758">Krijo një çelës kalimi për</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">Hap <ph name="BEGIN_BOLD" />Safari Settings<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Emri</translation>
 <translation id="386224966259596343">Do të kesh mundësinë që t'i ruash këto informacione te "Portofoli" herën tjetër kur të plotësosh një formular përkatës.</translation>
-<translation id="3868495844258915202">Shfaq URL-në e plotë</translation>
 <translation id="3870931306085184145">Nuk ka fjalëkalime të ruajtura për <ph name="DOMAIN" /></translation>
 <translation id="3875783148670536197">Më trego mënyrën</translation>
 <translation id="3878657761594430423">Marrësja e fletëve</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Mbrojtja e përmirësuar</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Fotografitë e Google</translation>
-<translation id="4148023517926189160">Ky uebsajt dëshiron të shkarkojë një skedar dhe ta shtojë atë në kalendarin tënd.</translation>
 <translation id="4152011295694446843">Këtu do të gjesh faqeshënuesit e tu</translation>
 <translation id="4154753961803534698">Kërko me kamerë</translation>
 <translation id="4158491215857439601">Menaxheri i fjalëkalimeve</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Titujt e faqeve dhe URL-të e skedave të tua të hapura përdoren për të të dhënë sugjerime të përshtatshme.</translation>
 <translation id="4439968635693513370">Planifiko fundjavën tënde me</translation>
 <translation id="4442550905108052454">Hap <ph name="BEGIN_BOLD" />Cilësimet<ph name="END_BOLD" /></translation>
-<translation id="4444574452810111637">{count,plural, =1{Ofrohet {count} rezultat.}other{Ofrohen {count} rezultate.}}</translation>
 <translation id="4445840280797509738">Më shumë opsione për "<ph name="CELL_ACCESSIBILITY_LABEL" />"</translation>
 <translation id="4455710003856931944">Mund të rrëshqasësh shpejt anash për të kaluar pas dhe para.</translation>
 <translation id="4460014764210899310">Mos grupo</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Shfaq</translation>
 <translation id="5311061401280561833">Lejohet qasja te kamera dhe mikrofoni</translation>
 <translation id="5313967007315987356">Shto një sajt</translation>
-<translation id="5315029634103634221">Gemini është IA dhe mund të bëjë gabime. <ph name="BEGIN_LINK" />Më shumë rreth të dhënave përkatëse të dërguara te Google<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Nuk ka asgjë për të importuar</translation>
 <translation id="5316356981864168850"><ph name="INDEX" /> nga <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">Identifikohu në <ph name="SITE_DOMAIN" /></translation>
@@ -1513,6 +1511,7 @@ Handoff duhet gjithashtu të jetë i aktivizuar në seksionin "Të përgjithshme
 <translation id="567881659373499783">Versioni <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">Për të përdorur dhe ruajtur fjalëkalimet në "Llogarinë tënde të Google", verifiko që je ti.</translation>
 <translation id="5684761169742812828">Ky fjalëkalim është ekspozuar në një nxjerrje të paautorizuar të të dhënave në internet. Nëse nuk ke kohë që ta ndryshosh tani, Google rekomandon që ta mbash këtë paralajmërim për t'u kujtuar më vonë.</translation>
+<translation id="5691020463738411542">Sinkronizo preferencat e shfletimit të sigurt nëpër pajisje</translation>
 <translation id="5694848685995373177">U ruajt te "Disku" për <ph name="USER_EMAIL" />.</translation>
 <translation id="570209299585559496">Mund të ndryshosh pamjen e parazgjedhur të sajtit në desktop te cilësimet dhe më pas te cilësimet e përmbajtjes</translation>
 <translation id="5702108177581350218">Kur ndan një kopje të emrit të përdoruesit dhe fjalëkalimit tënd, anëtari i familjes mund t'i plotësojë ato duke përdorur "Menaxherin e fjalëkalimeve të Google".</translation>
@@ -1591,6 +1590,7 @@ Handoff duhet gjithashtu të jetë i aktivizuar në seksionin "Të përgjithshme
 <translation id="5948605885471592910">Shiko dhe menaxho gjithçka që ke hapur</translation>
 <translation id="5952641243319721872">E konfirmon që dëshiron ta heqësh zgjedhjen tënde?</translation>
 <translation id="5956112131836209882">Skeda e grupit të skedave. <ph name="TAB_INDEX_IN_GROUP" /> nga <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Fillo detyrën</translation>
 <translation id="595769230373966252">Kërko me <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">Hapi lidhjet këtu herën tjetër</translation>
 <translation id="5963939892571022323">Nuk mund të krijohet një lidhje për te teksti i theksuar.</translation>
@@ -1811,6 +1811,7 @@ Handoff duhet gjithashtu të jetë i aktivizuar në seksionin "Të përgjithshme
 <translation id="656065428026159829">Shiko më shumë</translation>
 <translation id="6565899972286925956">Krijo gjithçka</translation>
 <translation id="6571070086367343653">Redakto kartën e kreditit</translation>
+<translation id="6571502147204686607">Mbrohu nga sajtet e pasigurta</translation>
 <translation id="6574092468346088891">Aktivizo njoftimet për "Kontrollin e sigurisë"</translation>
 <translation id="6579867704846662339">Mund të zgjedhësh që t'i hapësh URL-të hyrëse nga aplikacionet e tjera në modalitetin "E fshehtë".</translation>
 <translation id="6585618849026997638">Mund të kthehesh te një faqe që është e rëndësishme për ty duke shtuar një faqeshënues</translation>
@@ -2251,6 +2252,7 @@ Mund ta rinisësh në çdo kohë.</translation>
 <translation id="7921559948846049514">Zgjidh një temë, ngjyrë ose më shumë për sfondin</translation>
 <translation id="792357691529995513">Nuk u gjet asnjë problem</translation>
 <translation id="7925108652071887026">Plotëso automatikisht të dhënat</translation>
+<translation id="7926290435065552539">Mbaji të sigurta fjalëkalimet e tua</translation>
 <translation id="7926975587469166629">Pseudonimi i kartës</translation>
 <translation id="792762900715361006">Nxirr një fotografi ose video</translation>
 <translation id="7927711904086083099">Nuk është zgjedhur</translation>
@@ -2669,6 +2671,7 @@ Mund ta rinisësh në çdo kohë.</translation>
 <translation id="9144230693397287797">Merr përditësime për alarmet rikujtuese që cakton ti, si dhe skedat nga pajisjet e tjera</translation>
 <translation id="914781932147356857">Shëno të gjitha…</translation>
 <translation id="9148126808321036104">Identifikohu sërish</translation>
+<translation id="914964947703922647">Rishiko detyrën</translation>
 <translation id="9149866541089851383">Redakto...</translation>
 <translation id="9152637745605628097">Zgjidh nga temat, ngjyrat ose ngarko një imazh</translation>
 <translation id="9153159728062222866">Kapërce "Kopjo dhe ngjit"</translation>

@@ -20,6 +20,7 @@
 #include "base/metrics/user_metrics_action.h"
 #include "base/notreached.h"
 #include "base/strings/string_split.h"
+#include "base/time/time.h"
 #include "base/types/to_address.h"
 #include "build/branding_buildflags.h"
 #include "chrome/app/chrome_command_ids.h"
@@ -272,6 +273,8 @@
 
 #if !BUILDFLAG(IS_CHROMEOS)
 #include "chrome/browser/ui/views/download/bubble/download_toolbar_ui_controller.h"
+#include "chrome/browser/webauthn/passkey_unlock_manager.h"
+#include "components/trusted_vault/trusted_vault_client.h"
 #endif
 
 #if BUILDFLAG(IS_LINUX)
@@ -414,6 +417,15 @@ bool ShouldShowSkillsAndExtensions(Profile* profile) {
   return profile && profile->IsRegularProfile() &&
          skills::SkillsServiceFactory::IsSkillsEnabledForProfile(profile) &&
          base::FeatureList::IsEnabled(features::kSkillsAndExtensionsAppMenu);
+}
+
+// Returns the time of the input event that invoked the action, or a null time
+// if unknown.
+base::TimeTicks GetInvocationEventTime(
+    const actions::ActionInvocationContext& context) {
+  const base::TimeTicks* event_time =
+      context.GetProperty(chrome::kActionInvocationEventTimeKey);
+  return event_time ? *event_time : base::TimeTicks();
 }
 
 }  // namespace
@@ -1201,7 +1213,8 @@ void BrowserActions::InitializeChromeMenuActions() {
                  actions::ActionInvocationContext context) {
                 CHECK(IncognitoModePrefs::IsIncognitoTypeAllowed(
                     profile, IncognitoModePrefs::IncognitoModeType::kStandard));
-                chrome::NewIncognitoWindow(profile);
+                chrome::NewIncognitoWindow(profile,
+                                           GetInvocationEventTime(context));
               },
               profile),
           kActionNewIncognitoWindow, IDS_NEW_INCOGNITO_WINDOW,
@@ -1225,7 +1238,8 @@ void BrowserActions::InitializeChromeMenuActions() {
                  actions::ActionInvocationContext context) {
                 CHECK(enterprise_isolated_mode::IsolatedModeReplacesIncognito(
                     profile));
-                chrome::NewIncognitoWindow(profile);
+                chrome::NewIncognitoWindow(profile,
+                                           GetInvocationEventTime(context));
               },
               profile),
           kActionNewIsolatedWindow, IDS_NEW_ISOLATED_WINDOW,
@@ -2406,7 +2420,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
           base::BindRepeating(
               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                  actions::ActionInvocationContext context) {
-                chrome::NewWindow(bwi);
+                chrome::NewWindow(bwi, GetInvocationEventTime(context));
               },
               bwi))
           .SetActionId(kActionNewWindow)
@@ -2599,8 +2613,6 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
             features::kGlicSelectionOverlayPromptBox) &&
         glic::GetGlicProviderSpec(bwi->GetProfile())
             .SupportsFeature(glic::GlicFeature::kCaptureRegion)) {
-      auto* identity_manager =
-          IdentityManagerFactory::GetForProfileIfExists(bwi->GetProfile());
       root_action_item_->AddChild(
           ChromeMenuAction(
               base::BindRepeating(
@@ -2625,9 +2637,8 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
               IDS_GLIC_TOOLBAR_ASK_ABOUT_THIS_LABEL,
               IDS_GLIC_TOOLBAR_ASK_ABOUT_THIS_LABEL,
               vector_icons::kCropAutoIcon)
-              .SetVisible(identity_manager &&
-                          identity_manager->HasPrimaryAccount(
-                              signin::ConsentLevel::kSignin))
+              .SetEnabled(false)
+              .SetVisible(false)
               .Build());
     }
   }
@@ -3944,7 +3955,9 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
                 if (!DevToolsWindow::AllowDevToolsFor(bwi->GetProfile(),
                                                       web_contents)) {
 #if !BUILDFLAG(IS_ANDROID)
-                  DevToolsPolicyDialog::Show(web_contents);
+                  DevToolsPolicyDialog::Show(
+                      web_contents, DevToolsWindow::GetBlockReasonFor(
+                                        bwi->GetProfile(), web_contents));
 #endif  // !BUILDFLAG(IS_ANDROID)
                 } else {
                   web_contents->GetPrimaryMainFrame()->ViewSource();
@@ -4111,6 +4124,21 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
               },
               bwi))
           .SetActionId(kActionShowSyncPassphraseDialog)
+          .Build());
+
+  root_action_item_->AddChild(
+      actions::ActionItem::Builder(
+          base::BindRepeating(
+              [](BrowserWindowInterface* browser, actions::ActionItem* item,
+                 actions::ActionInvocationContext context) {
+                webauthn::PasskeyUnlockManager::
+                    OpenTabWithPasskeyUnlockChallenge(
+                        browser,
+                        trusted_vault::TrustedVaultUserActionTriggerForUMA::
+                            kPasskeyUnlockAppMenu);
+              },
+              bwi))
+          .SetActionId(kActionShowPasskeyUnlock)
           .Build());
 #endif  // !BUILDFLAG(IS_CHROMEOS)
 
@@ -4536,7 +4564,7 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
           base::BindRepeating(
               [](BrowserWindowInterface* bwi, actions::ActionItem* item,
                  actions::ActionInvocationContext context) {
-                chrome::ShowSettingsSubPage(bwi, chrome::kManageProfileSubPage);
+                chrome::ShowEditProfile(bwi);
               },
               bwi),
           kActionCustomizeChrome, IDS_CUSTOMIZE_CHROME, IDS_CUSTOMIZE_CHROME,
@@ -5214,7 +5242,9 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
                 }
                 if (!DevToolsWindow::AllowDevToolsFor(bwi->GetProfile(),
                                                       web_contents)) {
-                  DevToolsPolicyDialog::Show(web_contents);
+                  DevToolsPolicyDialog::Show(
+                      web_contents, DevToolsWindow::GetBlockReasonFor(
+                                        bwi->GetProfile(), web_contents));
                 } else {
                   chrome::ToggleJavaScriptFromAppleEventsAllowed(bwi);
                 }
@@ -5453,7 +5483,8 @@ void BrowserActions::InitializeToolbarAndMiscActions() {
             .SetText(l10n_util::GetStringUTF16(IDS_ON_DEVICE_AI_READY_TITLE))
             .SetTooltipText(
                 l10n_util::GetStringUTF16(IDS_ON_DEVICE_AI_READY_TITLE))
-            .SetImage(ui::ImageModel::FromVectorIcon(kScreensaverAutoIcon))
+            .SetImage(ui::ImageModel::FromVectorIcon(
+                vector_icons::kWebAssetSparkIcon))
             .Build());
   }
 #endif

@@ -11,6 +11,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.clearInvocations;
@@ -40,9 +41,13 @@ import org.chromium.base.Callback;
 import org.chromium.base.FakeTimeTestRule;
 import org.chromium.base.TimeUtils;
 import org.chromium.base.test.BaseRobolectricTestRunner;
+import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.chrome.browser.download.DownloadStateModel;
 import org.chromium.chrome.browser.download.R;
 import org.chromium.chrome.browser.download.tray.DownloadTrayItemProperties.ActionButton;
+import org.chromium.chrome.browser.download.tray.DownloadTrayMetrics.Action;
+import org.chromium.chrome.browser.download.tray.DownloadTrayMetrics.CompletionPopupNotShownReason;
+import org.chromium.chrome.browser.download.tray.DownloadTrayMetrics.Surface;
 import org.chromium.chrome.browser.profiles.OtrProfileId;
 import org.chromium.components.download.DownloadDangerType;
 import org.chromium.components.offline_items_collection.ContentId;
@@ -99,7 +104,7 @@ public class DownloadTrayMediatorTest {
                             return true;
                         })
                 .when(mPopupController)
-                .showFullTray(any(), any());
+                .showFullTray(any(), any(), anyBoolean());
         mModel = new DownloadStateModel(mProvider);
         verify(mProvider).getAllItems(mGetAllItemsCallbackCaptor.capture());
         mMediator =
@@ -165,7 +170,8 @@ public class DownloadTrayMediatorTest {
 
     /** Returns the rows of the most recently shown full tray. */
     private ModelList captureFullTrayRows() {
-        verify(mPopupController, atLeastOnce()).showFullTray(eq(mAnchor), mRowsCaptor.capture());
+        verify(mPopupController, atLeastOnce())
+                .showFullTray(eq(mAnchor), mRowsCaptor.capture(), anyBoolean());
         return mRowsCaptor.getValue();
     }
 
@@ -177,10 +183,12 @@ public class DownloadTrayMediatorTest {
         return titles;
     }
 
-    private static void assertButton(ActionButton button, int iconRes, int labelRes) {
+    private static void assertButton(
+            ActionButton button, int iconRes, int labelRes, int titledLabelRes) {
         assertNotNull(button);
         assertEquals(iconRes, button.mIconRes);
         assertEquals(labelRes, button.mDescriptionRes);
+        assertEquals(titledLabelRes, button.mTitledDescriptionRes);
     }
 
     @Test
@@ -501,16 +509,23 @@ public class DownloadTrayMediatorTest {
 
         // The full tray lists both, newest first, and needs no new completion to open.
         mCurrentAnchor = null;
-        mMediator.toggleFullTray();
-        verify(mPopupController, never()).showFullTray(any(), any());
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        verify(mPopupController, never()).showFullTray(any(), any(), anyBoolean());
         mCurrentAnchor = mAnchor;
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         assertEquals(List.of("b.pdf", "a.pdf"), titles(captureFullTrayRows()));
 
         // Toggling again closes it.
         clearInvocations(mPopupController);
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         verify(mPopupController).dismiss();
+    }
+
+    @Test
+    public void testFullTray_forwardsOpenedByTouch() {
+        runToState("a", OfflineItemState.COMPLETE);
+        mMediator.toggleFullTray(/* openedByTouch= */ true);
+        verify(mPopupController).showFullTray(eq(mAnchor), any(), eq(true));
     }
 
     @Test
@@ -523,7 +538,7 @@ public class DownloadTrayMediatorTest {
 
         // As on the Downloads page, interrupted downloads are listed, failed and cancelled ones
         // aren't. With no file to open, the row only says the download failed.
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         ModelList rows = captureFullTrayRows();
         assertEquals(List.of("interrupted.pdf", "done.pdf"), titles(rows));
         PropertyModel interrupted = rows.get(0).model;
@@ -566,7 +581,7 @@ public class DownloadTrayMediatorTest {
 
         // As on desktop: running (or waiting to), then paused, then ended, each most recently
         // started first. Dangerous downloads and ones the window doesn't show aren't listed.
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         ModelList rows = captureFullTrayRows();
         assertEquals(
                 List.of("b.pdf", "pending.pdf", "a.pdf", "paused.pdf", "done.pdf"), titles(rows));
@@ -585,7 +600,7 @@ public class DownloadTrayMediatorTest {
         mModel.onItemsAdded(active);
 
         // As on desktop, one cap covers all rows, so only the newer ended download fits.
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         ModelList rows = captureFullTrayRows();
         assertEquals(DownloadStateModel.MAX_RECENT_ITEMS, rows.size());
         assertEquals(
@@ -598,7 +613,7 @@ public class DownloadTrayMediatorTest {
         item.receivedBytes = 2_150_000;
         item.timeRemainingMs = TimeUnit.SECONDS.toMillis(15);
         mModel.onItemsAdded(List.of(item));
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         PropertyModel row = captureFullTrayRows().get(0).model;
         assertEquals(
                 "2.15 MB / 4.30 MB • 15 secs left",
@@ -667,7 +682,7 @@ public class DownloadTrayMediatorTest {
                 List.of(
                         createItem("a", OfflineItemState.IN_PROGRESS),
                         createItem("b", OfflineItemState.IN_PROGRESS)));
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         ModelList rows = captureFullTrayRows();
         assertEquals(List.of("b.pdf", "a.pdf", "done.pdf"), titles(rows));
 
@@ -702,7 +717,7 @@ public class DownloadTrayMediatorTest {
         dismissAndWait();
 
         // Dangerous downloads have their own warning UI rather than a row.
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         assertEquals(List.of("safe.pdf"), titles(captureFullTrayRows()));
     }
 
@@ -711,7 +726,7 @@ public class DownloadTrayMediatorTest {
         runToState("a", OfflineItemState.COMPLETE);
 
         // Opening the tray replaces the completion popup.
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         assertEquals(List.of("a.pdf"), titles(captureFullTrayRows()));
 
         // As on desktop, the tray closes once its last row is gone.
@@ -725,9 +740,9 @@ public class DownloadTrayMediatorTest {
     public void testFullTray_withNothingToList_opensDownloadManagerForWindowProfile() {
         // As on desktop, the button opens the full download history rather than an empty tray.
         mIsIncognitoSelected = true;
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
 
-        verify(mPopupController, never()).showFullTray(any(), any());
+        verify(mPopupController, never()).showFullTray(any(), any(), anyBoolean());
         verify(mDelegate).showDownloadManager(/* isIncognito= */ true);
     }
 
@@ -737,7 +752,7 @@ public class DownloadTrayMediatorTest {
         mMediator.onDismissed();
 
         // As on desktop, opening the tray resets the minimum interval between completion popups.
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         mMediator.onDismissed();
         runToState("b", OfflineItemState.COMPLETE);
 
@@ -749,13 +764,13 @@ public class DownloadTrayMediatorTest {
     public void testFullTrayThatCouldNotShow_changesNothing() {
         runToState("a", OfflineItemState.COMPLETE);
         mMediator.onDismissed();
-        doReturn(false).when(mPopupController).showFullTray(any(), any());
+        doReturn(false).when(mPopupController).showFullTray(any(), any(), anyBoolean());
 
         // Not showing, e.g. for lack of room, the tray isn't taken to be open, so the next press
         // tries to open it again rather than close it.
-        mMediator.toggleFullTray();
-        mMediator.toggleFullTray();
-        verify(mPopupController, times(2)).showFullTray(any(), any());
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        verify(mPopupController, times(2)).showFullTray(any(), any(), anyBoolean());
         verify(mPopupController, never()).dismiss();
 
         // Nor does the download it would have listed count as acted on.
@@ -775,7 +790,7 @@ public class DownloadTrayMediatorTest {
                 /* updateDelta= */ null);
         mMediator.onDismissed();
 
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         assertEquals(List.of("a.pdf"), titles(captureFullTrayRows()));
         mMediator.onDismissed();
 
@@ -787,7 +802,7 @@ public class DownloadTrayMediatorTest {
 
         // With incognito tabs shown, the tray lists both profiles' downloads.
         mMediator.onDismissed();
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         assertEquals(List.of("c.pdf", "b.pdf", "a.pdf"), titles(captureFullTrayRows()));
     }
 
@@ -820,7 +835,7 @@ public class DownloadTrayMediatorTest {
             OfflineItem item = createItem("a", OfflineItemState.PAUSED);
             item.receivedBytes = 2_150_000;
             mModel.onItemsAdded(List.of(item));
-            mMediator.toggleFullTray();
+            mMediator.toggleFullTray(/* openedByTouch= */ false);
             PropertyModel row = captureFullTrayRows().get(0).model;
 
             // The sizes are embedded as left-to-right text (U+202A ... U+202C), as on desktop.
@@ -856,7 +871,7 @@ public class DownloadTrayMediatorTest {
                                         createItem("paused", OfflineItemState.PAUSED),
                                         createItem("interrupted", OfflineItemState.INTERRUPTED),
                                         createItem("complete", OfflineItemState.COMPLETE))));
-        mMediator.toggleFullTray();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
         ModelList rows = captureFullTrayRows();
         // Downloading rows come first, then paused ones, then ended ones, each newest first.
         PropertyModel pending = rows.get(0).model;
@@ -865,17 +880,20 @@ public class DownloadTrayMediatorTest {
         PropertyModel complete = rows.get(3).model;
         PropertyModel interrupted = rows.get(4).model;
         int resume = R.string.download_notification_resume_button;
+        int resumeWithTitle = R.string.download_tray_item_resume_accessibility;
 
         // Downloading, or waiting to: Pause and Cancel.
         for (PropertyModel row : List.of(running, pending)) {
             assertButton(
                     row.get(DownloadTrayItemProperties.PRIMARY_ACTION),
                     R.drawable.ic_pause_white_24dp,
-                    R.string.download_notification_pause_button);
+                    R.string.download_notification_pause_button,
+                    R.string.download_tray_item_pause_accessibility);
             assertButton(
                     row.get(DownloadTrayItemProperties.SECONDARY_ACTION),
                     R.drawable.material_ic_close_24dp,
-                    R.string.download_notification_cancel_button);
+                    R.string.download_notification_cancel_button,
+                    R.string.download_tray_item_cancel_accessibility);
         }
         // Rows share action button instances so PropertyModel equality avoids rebinding.
         assertSame(
@@ -893,14 +911,18 @@ public class DownloadTrayMediatorTest {
 
         // Paused: Resume and Cancel.
         ActionButton resumeButton = paused.get(DownloadTrayItemProperties.PRIMARY_ACTION);
-        assertButton(resumeButton, R.drawable.ic_play_arrow_white_24dp, resume);
+        assertButton(resumeButton, R.drawable.ic_play_arrow_white_24dp, resume, resumeWithTitle);
         resumeButton.mOnClick.onResult(paused.get(DownloadTrayItemProperties.ITEM_ID));
         verify(mProvider).resumeDownload(id("paused"));
         assertNotNull(paused.get(DownloadTrayItemProperties.SECONDARY_ACTION));
 
         // Interrupted: Retry, which resumes as on the Downloads page, and Cancel.
         ActionButton retryButton = interrupted.get(DownloadTrayItemProperties.PRIMARY_ACTION);
-        assertButton(retryButton, R.drawable.ic_refresh_24dp, resume);
+        assertButton(
+                retryButton,
+                R.drawable.ic_refresh_24dp,
+                resume,
+                R.string.download_tray_item_retry_accessibility);
         retryButton.mOnClick.onResult(interrupted.get(DownloadTrayItemProperties.ITEM_ID));
         verify(mProvider).resumeDownload(id("interrupted"));
         interrupted
@@ -923,11 +945,207 @@ public class DownloadTrayMediatorTest {
         assertButton(
                 running.get(DownloadTrayItemProperties.PRIMARY_ACTION),
                 R.drawable.ic_play_arrow_white_24dp,
-                resume);
+                resume,
+                resumeWithTitle);
         runningItem = runningItem.clone();
         runningItem.state = OfflineItemState.COMPLETE;
         mModel.onItemUpdated(runningItem, /* updateDelta= */ null);
         assertNull(running.get(DownloadTrayItemProperties.PRIMARY_ACTION));
         assertNull(running.get(DownloadTrayItemProperties.SECONDARY_ACTION));
+    }
+
+    @Test
+    public void testMetrics_recordsShownOnlyWhenPopupActuallyShows() {
+        // Empty-tray fallback opens download history without showing the tray or recording.
+        HistogramWatcher noRecord =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords(DownloadTrayMetrics.SHOWN_HISTOGRAM)
+                        .expectNoRecords(DownloadTrayMetrics.ACTION_HISTOGRAM)
+                        .build();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        noRecord.assertExpected();
+
+        // Failed completion popup show doesn't record.
+        doReturn(false).when(mPopupController).showCompletions(any(), any());
+        noRecord =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords(DownloadTrayMetrics.SHOWN_HISTOGRAM)
+                        .build();
+        runToState("a", OfflineItemState.COMPLETE);
+        noRecord.assertExpected();
+
+        // Successful completion popup show records COMPLETION_POPUP once.
+        doReturn(true).when(mPopupController).showCompletions(any(), any());
+        HistogramWatcher completionShown =
+                HistogramWatcher.newSingleRecordWatcher(
+                        DownloadTrayMetrics.SHOWN_HISTOGRAM, Surface.COMPLETION_POPUP);
+        runToState("b", OfflineItemState.COMPLETE);
+        completionShown.assertExpected();
+
+        // Failed full tray show doesn't record.
+        doReturn(false).when(mPopupController).showFullTray(any(), any(), anyBoolean());
+        noRecord =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords(DownloadTrayMetrics.SHOWN_HISTOGRAM)
+                        .build();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        noRecord.assertExpected();
+
+        // Successful full tray show records FULL_TRAY once, and progress ticks don't record.
+        doReturn(true).when(mPopupController).showFullTray(any(), any(), anyBoolean());
+        OfflineItem active = createItem("c", OfflineItemState.IN_PROGRESS);
+        mModel.onItemsAdded(List.of(active));
+        HistogramWatcher fullTrayShown =
+                HistogramWatcher.newSingleRecordWatcher(
+                        DownloadTrayMetrics.SHOWN_HISTOGRAM, Surface.FULL_TRAY);
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        OfflineItem tick = active.clone();
+        tick.receivedBytes = 500;
+        mModel.onItemUpdated(tick, /* updateDelta= */ null);
+        fullTrayShown.assertExpected();
+    }
+
+    @Test
+    public void testMetrics_recordsAllActions() {
+        mGetAllItemsCallbackCaptor
+                .getValue()
+                .onResult(
+                        new ArrayList<>(
+                                List.of(
+                                        createItem("running", OfflineItemState.IN_PROGRESS),
+                                        createItem("paused", OfflineItemState.PAUSED),
+                                        createItem("interrupted", OfflineItemState.INTERRUPTED),
+                                        createItem("complete", OfflineItemState.COMPLETE))));
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        ModelList rows = captureFullTrayRows();
+        PropertyModel running = rows.get(0).model;
+        PropertyModel paused = rows.get(1).model;
+        PropertyModel complete = rows.get(2).model;
+        PropertyModel interrupted = rows.get(3).model;
+
+        HistogramWatcher actions =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecords(
+                                DownloadTrayMetrics.ACTION_HISTOGRAM,
+                                Action.PAUSE,
+                                Action.RESUME,
+                                Action.RETRY,
+                                Action.CANCEL,
+                                Action.OPEN,
+                                Action.FULL_HISTORY)
+                        .build();
+        running.get(DownloadTrayItemProperties.PRIMARY_ACTION)
+                .mOnClick
+                .onResult(running.get(DownloadTrayItemProperties.ITEM_ID));
+        paused.get(DownloadTrayItemProperties.PRIMARY_ACTION)
+                .mOnClick
+                .onResult(paused.get(DownloadTrayItemProperties.ITEM_ID));
+        interrupted
+                .get(DownloadTrayItemProperties.PRIMARY_ACTION)
+                .mOnClick
+                .onResult(interrupted.get(DownloadTrayItemProperties.ITEM_ID));
+        running.get(DownloadTrayItemProperties.SECONDARY_ACTION)
+                .mOnClick
+                .onResult(running.get(DownloadTrayItemProperties.ITEM_ID));
+        complete.get(DownloadTrayItemProperties.ON_OPEN).onClick(mAnchor);
+        mMediator.onFullHistoryClicked();
+        actions.assertExpected();
+    }
+
+    @Test
+    public void testMetrics_recordsFullTrayRowCount() {
+        // Empty-tray fallback records 0.
+        HistogramWatcher emptyCount =
+                HistogramWatcher.newSingleRecordWatcher(
+                        DownloadTrayMetrics.FULL_TRAY_ROW_COUNT_HISTOGRAM, 0);
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        emptyCount.assertExpected();
+
+        mGetAllItemsCallbackCaptor
+                .getValue()
+                .onResult(
+                        new ArrayList<>(
+                                List.of(
+                                        createItem("a", OfflineItemState.IN_PROGRESS),
+                                        createItem("b", OfflineItemState.COMPLETE))));
+
+        // Failed showFullTray does not record.
+        doReturn(false).when(mPopupController).showFullTray(any(), any(), anyBoolean());
+        HistogramWatcher noRecord =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords(DownloadTrayMetrics.FULL_TRAY_ROW_COUNT_HISTOGRAM)
+                        .build();
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        noRecord.assertExpected();
+
+        // Successful full tray records the number of shown rows.
+        doReturn(true).when(mPopupController).showFullTray(any(), any(), anyBoolean());
+        HistogramWatcher twoRows =
+                HistogramWatcher.newSingleRecordWatcher(
+                        DownloadTrayMetrics.FULL_TRAY_ROW_COUNT_HISTOGRAM, 2);
+        mMediator.toggleFullTray(/* openedByTouch= */ false);
+        twoRows.assertExpected();
+    }
+
+    @Test
+    public void testMetrics_recordsCompletionPopupNotShownReasons() {
+        HistogramWatcher reasons =
+                HistogramWatcher.newBuilder()
+                        .expectIntRecords(
+                                DownloadTrayMetrics.COMPLETION_POPUP_NOT_SHOWN_REASON_HISTOGRAM,
+                                CompletionPopupNotShownReason.NOTHING_NEW,
+                                CompletionPopupNotShownReason.ALREADY_SHOWING,
+                                CompletionPopupNotShownReason.TOO_SOON,
+                                CompletionPopupNotShownReason.WINDOW_UNFOCUSED,
+                                CompletionPopupNotShownReason.WINDOW_NOT_VISIBLE,
+                                CompletionPopupNotShownReason.WINDOW_NOT_VISIBLE,
+                                CompletionPopupNotShownReason.ANCHOR_HIDDEN,
+                                CompletionPopupNotShownReason.ANCHOR_HIDDEN,
+                                CompletionPopupNotShownReason.SHOW_FAILED)
+                        .build();
+
+        // NOTHING_NEW: completed item started over 24 h ago is excluded from the recent list.
+        OfflineItem old = createItem("old", OfflineItemState.IN_PROGRESS);
+        old.creationTimeMs = TimeUtils.currentTimeMillis() - TimeUnit.HOURS.toMillis(25);
+        mModel.onItemsAdded(List.of(old));
+        OfflineItem oldComplete = old.clone();
+        oldComplete.state = OfflineItemState.COMPLETE;
+        mModel.onItemUpdated(oldComplete, /* updateDelta= */ null);
+
+        // ALREADY_SHOWING: "a" shows the popup; "b" completes while it is up.
+        runToState("a", OfflineItemState.COMPLETE);
+        runToState("b", OfflineItemState.COMPLETE);
+        mMediator.onDismissed();
+
+        // TOO_SOON: completes within the 15-second minimum interval.
+        runToState("c", OfflineItemState.COMPLETE);
+        mFakeTime.advanceMillis(DownloadTrayMediator.MIN_SHOW_INTERVAL_MS);
+
+        // WINDOW_UNFOCUSED: e.g. Custom Tab or another Chrome window has focus.
+        mIsWindowFocused = false;
+        runToState("d", OfflineItemState.COMPLETE);
+        mIsWindowFocused = true;
+
+        // WINDOW_NOT_VISIBLE: stopped window (e.g. Chrome in the background) or detached anchor.
+        mActivity.getWindow().getDecorView().setVisibility(View.INVISIBLE);
+        runToState("e", OfflineItemState.COMPLETE);
+        mActivity.getWindow().getDecorView().setVisibility(View.VISIBLE);
+        mCurrentAnchor = new View(mActivity);
+        runToState("e2", OfflineItemState.COMPLETE);
+        mCurrentAnchor = mAnchor;
+
+        // ANCHOR_HIDDEN: anchor hidden while window is visible (e.g. fullscreen) or null.
+        mAnchor.setVisibility(View.GONE);
+        runToState("f", OfflineItemState.COMPLETE);
+        mAnchor.setVisibility(View.VISIBLE);
+        mCurrentAnchor = null;
+        runToState("g", OfflineItemState.COMPLETE);
+        mCurrentAnchor = mAnchor;
+
+        // SHOW_FAILED: popup controller declines to show.
+        doReturn(false).when(mPopupController).showCompletions(any(), any());
+        runToState("h", OfflineItemState.COMPLETE);
+
+        reasons.assertExpected();
     }
 }

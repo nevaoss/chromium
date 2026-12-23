@@ -18,7 +18,6 @@
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/i18n/language_tag.h"
-#include "base/i18n/tag_converters.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/user_metrics.h"
 #include "base/strings/strcat.h"
@@ -90,7 +89,6 @@
 #include "content/public/browser/web_contents.h"
 #include "extensions/browser/extension_function.h"
 #include "extensions/browser/extension_function_registry.h"
-#include "extensions/browser/extensions_browser_client.h"
 #include "third_party/libaddressinput/src/cpp/include/libaddressinput/address_ui.h"
 #include "third_party/libaddressinput/src/cpp/include/libaddressinput/address_ui_component.h"
 #include "third_party/libaddressinput/src/cpp/include/libaddressinput/localization.h"
@@ -197,16 +195,15 @@ bool HasNameSeparator(const std::string& name) {
 void RecordAlternativeNameSeparatorUsage(
     const autofill::AutofillProfile& profile,
     const autofill::AutofillProfile* existing_profile) {
+  const base::i18n::LanguageTag& app_locale =
+      g_browser_process->GetFeatures()->application_locale_storage()->GetTag();
   const std::u16string existing_alternative_name =
-      existing_profile
-          ? existing_profile->GetInfo(autofill::ALTERNATIVE_FULL_NAME,
-                                      extensions::ExtensionsBrowserClient::Get()
-                                          ->GetApplicationLocale())
-          : std::u16string();
+      existing_profile ? existing_profile->GetInfo(
+                             autofill::ALTERNATIVE_FULL_NAME, app_locale)
+                       : std::u16string();
 
-  const std::u16string saved_alternative_name = profile.GetInfo(
-      autofill::ALTERNATIVE_FULL_NAME,
-      extensions::ExtensionsBrowserClient::Get()->GetApplicationLocale());
+  const std::u16string saved_alternative_name =
+      profile.GetInfo(autofill::ALTERNATIVE_FULL_NAME, app_locale);
 
   if (!saved_alternative_name.empty() &&
       saved_alternative_name != existing_alternative_name) {
@@ -496,9 +493,7 @@ AutofillPrivateGetAddressComponentsFunction::Run() {
 
   autofill::GetAddressComponents(
       parameters->country_code,
-      base::i18n::GetLanguageTagFromString(
-          ExtensionsBrowserClient::Get()->GetApplicationLocale())
-          .value_or(base::i18n::GetKnownLanguageTag("und")),
+      g_browser_process->GetFeatures()->application_locale_storage()->GetTag(),
       /*include_literals=*/false, &lines, &language_code);
   // Convert std::vector<std::vector<::i18n::addressinput::AddressUiComponent>>
   // to AddressComponents

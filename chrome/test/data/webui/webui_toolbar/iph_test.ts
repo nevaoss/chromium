@@ -3,7 +3,6 @@
 // found in the LICENSE file.
 
 import 'chrome://webui-toolbar.top-chrome/webui_toolbar.js';
-import 'chrome://webui-toolbar.top-chrome/lazy_load.js';
 
 import {assertEquals, assertNotEquals, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {microtasksFinished} from 'chrome://webui-test/test_util.js';
@@ -187,14 +186,14 @@ suite('IPH', function() {
 
   test('SplitTabsButton', async () => {
     await testIPH('split-tabs-button', (el) => {
-      el.state = {isCurrentTabSplit: false};
+      el.state = {...el.state, isCurrentTabSplit: false};
     });
   });
 
   test('SplitTabsButtonEngaged', async () => {
     // Native SplitTabsToolbarButton keeps the engaged color during the IPH.
     await testIPH('split-tabs-button', (el) => {
-      el.state = {isCurrentTabSplit: true};
+      el.state = {...el.state, isCurrentTabSplit: true};
     }, /*expectIconRecolor=*/ false);
   });
 

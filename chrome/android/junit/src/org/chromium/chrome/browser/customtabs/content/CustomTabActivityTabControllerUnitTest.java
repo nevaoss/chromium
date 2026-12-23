@@ -63,6 +63,7 @@ import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tab.TabObserver;
+import org.chromium.chrome.browser.tabmodel.AsyncTabParams;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
 import org.chromium.chrome.browser.tabmodel.TabReparentingParams;
 import org.chromium.components.prefs.PrefService;
@@ -626,7 +627,11 @@ public class CustomTabActivityTabControllerUnitTest {
                 .add(
                         tab.getId(),
                         new TabReparentingParams(
-                                tab, sourceSelector, /* shouldReload= */ false, finalizeCallback));
+                                tab,
+                                sourceSelector,
+                                /* shouldReload= */ false,
+                                finalizeCallback,
+                                /* recreationToken= */ AsyncTabParams.NO_RECREATION_TOKEN));
         doAnswer(
                         invocation -> {
                             Runnable callback = invocation.getArgument(3);
@@ -791,5 +796,16 @@ public class CustomTabActivityTabControllerUnitTest {
         assertEquals(childTab, env.tabProvider.getTab());
         verify(mTabController).updateIntentInTab(eq(openerTab), eq(true));
         verify(mTabController, never()).updateIntentInTab(eq(childTab), anyBoolean());
+    }
+
+    @Test
+    public void retainTabsOnFinish_savesRetiresAndReleasesAppTabModelOrchestrator() {
+        mTabController.retainTabsOnFinish();
+
+        InOrder inOrder =
+                inOrder(env.tabModelOrchestrator, env.tabPersistencePolicy, env.tabFactory);
+        inOrder.verify(env.tabModelOrchestrator).saveState();
+        inOrder.verify(env.tabPersistencePolicy).retireMetadataStateFileAsync();
+        inOrder.verify(env.tabFactory).releaseAppTabModelOrchestrator();
     }
 }

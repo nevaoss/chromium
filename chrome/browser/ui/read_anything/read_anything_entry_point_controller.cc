@@ -176,9 +176,9 @@ void RunPdfDistillableHeuristic(
 }
 #endif
 
-pdf::PDFDocumentHelper* GetPdf(content::WebContents& contents) {
+pdf::PDFDocumentHelper* GetFullPagePdf(content::WebContents& contents) {
 #if BUILDFLAG(ENABLE_PDF)
-  return pdf::PDFDocumentHelper::MaybeGetForWebContents(contents);
+  return pdf::PDFDocumentHelper::MaybeGetForFullPagePdf(contents);
 #else
   return nullptr;
 #endif
@@ -196,7 +196,7 @@ void OnReadabilityDecision(base::OnceCallback<void(bool)> result_callback,
 void RunReadabilityHeuristic(content::WebContents* contents,
                              base::OnceCallback<void(bool)> result_callback) {
   CHECK(contents);
-  RunHeuristicsOnWebContents(
+  reader_mode::RunHeuristicsOnWebContents(
       contents,
       base::BindOnce(&OnReadabilityDecision, std::move(result_callback)));
 }
@@ -214,7 +214,7 @@ void OnOptimizationGuideDecision(
 
   // This check is already done in CheckIfShouldSuggestReadingMode but it's
   // possible that the page was not detected as a PDF yet so check again.
-  if (auto* pdf_helper = GetPdf(*contents)) {
+  if (auto* pdf_helper = GetFullPagePdf(*contents)) {
     RunPdfDistillableHeuristic(pdf_helper, std::move(result_callback));
     return;
   }
@@ -411,7 +411,10 @@ void ReadAnythingEntryPointController::UpdatePageActionVisibility(
 
   page_actions::PageActionController* page_action_controller =
       page_actions::PageActionController::From(tab);
-  if (!page_action_controller) {
+  // The action isn't registered when the window has no location bar, e.g. in
+  // unit tests.
+  if (!page_action_controller ||
+      !page_action_controller->ActionExists(kActionSidePanelShowReadAnything)) {
     return;
   }
   auto* const user_ed = BrowserUserEducationInterface::From(bwi);
@@ -520,7 +523,7 @@ void ReadAnythingEntryPointController::CheckIfShouldSuggestReadingMode(
     return;
   }
   content::WebContents* contents = tab->GetContents();
-  if (auto* pdf_helper = GetPdf(*contents)) {
+  if (auto* pdf_helper = GetFullPagePdf(*contents)) {
     RunPdfDistillableHeuristic(pdf_helper, std::move(result_callback));
     return;
   }

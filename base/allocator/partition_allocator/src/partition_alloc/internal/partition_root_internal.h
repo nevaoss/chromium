@@ -296,11 +296,6 @@ PA_ALWAYS_INLINE bool PartitionRoot::brp_enabled() const {
 #endif  // PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT) ||
         // PA_BUILDFLAG(USE_ASAN_BACKUP_REF_PTR)
 
-PA_ALWAYS_INLINE StraightenLargerSlotSpanFreeListsMode
-PartitionRoot::GetStraightenLargerSlotSpanFreeListsMode() {
-  return straighten_larger_slot_span_free_lists_;
-}
-
 #if PA_CONFIG(MOVE_METADATA_OUT_OF_GIGACAGE)
 PA_ALWAYS_INLINE std::ptrdiff_t PartitionRoot::MetadataOffset() const {
   return settings_.metadata_offset_;
@@ -410,7 +405,7 @@ PartitionRoot::AllocFromBucket(Bucket* bucket,
     PA_DCHECK(!slot_span->CanStoreRawSize());
     PA_DCHECK(!slot_span->bucket->is_direct_mapped());
 
-    void* entry = slot_span->PopForAlloc(bucket->slot_size);
+    void* entry = slot_span->PopForAlloc(bucket->slot_size, this);
 
     PA_DCHECK(SlotStart::Unchecked(entry).Untag() == slot_start);
 
@@ -1793,6 +1788,7 @@ PA_ALWAYS_INLINE void* PartitionRoot::ReallocInPlaceOrMove(
   constexpr bool no_hooks = ContainsFlags(alloc_flags, AllocFlags::kNoHooks);
   bool overridden = false;
   size_t old_usable_size = 0;
+  PartitionRoot* old_root = nullptr;
   if (!no_hooks && PartitionAllocHooks::IsReallocOverrideHookEnabled())
       [[unlikely]] {
     overridden = PartitionAllocHooks::ReallocOverrideHookIfEnabled(
@@ -1804,7 +1800,7 @@ PA_ALWAYS_INLINE void* PartitionRoot::ReallocInPlaceOrMove(
     // |ptr| may have been allocated in another root.
     SlotSpanMetadata* slot_span =
         SlotSpanMetadata::FromSlotStart(SlotStart::Unchecked(ptr).Untag());
-    auto* old_root = PartitionRoot::FromSlotSpanMetadata(slot_span);
+    old_root = PartitionRoot::FromSlotSpanMetadata(slot_span);
     bool success = false;
     bool tried_in_place_for_direct_map = false;
     {
@@ -1857,7 +1853,9 @@ PA_ALWAYS_INLINE void* PartitionRoot::ReallocInPlaceOrMove(
 #endif  // !PA_BUILDFLAG(MEMORY_TOOL_REPLACES_ALLOCATOR)
 
   // This realloc cannot be resized in-place. Sadness.
-  void* ret = AllocForRealloc<alloc_flags>(this, new_size, type_name);
+  PartitionRoot* target_root =
+      (old_root && old_root->settings_.intended_leak) ? old_root : this;
+  void* ret = AllocForRealloc<alloc_flags>(target_root, new_size, type_name);
   if (!ret) {
     return nullptr;
   }

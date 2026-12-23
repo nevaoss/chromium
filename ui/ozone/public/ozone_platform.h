@@ -9,6 +9,7 @@
 #include <string>
 #include <vector>
 
+#include "base/callback_list.h"
 #include "base/component_export.h"
 #include "base/containers/flat_set.h"
 #include "base/functional/callback.h"
@@ -48,7 +49,6 @@ class PlatformKeyboardHook;
 class PlatformMenuUtils;
 class PlatformScreen;
 class PlatformSessionManager;
-class PlatformUserInputMonitor;
 class PlatformUtils;
 class SurfaceFactoryOzone;
 class SystemInputInjector;
@@ -348,6 +348,13 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
   // See https://crbug.com/1212555
   virtual bool ShouldUseCustomFrame();
 
+  // Registers a callback invoked on the UI thread when
+  // `GetPlatformProperties().custom_frame_pref_default` changes at runtime
+  // (e.g., when an X11 window manager finishes starting up after the X server
+  // accepted the initial connection).
+  base::CallbackListSubscription RegisterCustomFramePrefDefaultChangedCallback(
+      base::RepeatingClosure callback);
+
   // Returns a struct that contains configuration and requirements for the
   // current platform implementation. This can be called from either host or GPU
   // process at any time.
@@ -382,13 +389,6 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
   // issues.
   virtual void AfterSandboxEntry();
 
-  // Creates a user input monitor.
-  // The user input comes from I/O devices and must be handled on the IO thread.
-  // |io_task_runner| must be bound to the IO thread so the implementation could
-  // ensure that calls happen on the right thread.
-  virtual std::unique_ptr<PlatformUserInputMonitor> GetPlatformUserInputMonitor(
-      const scoped_refptr<base::SingleThreadTaskRunner>& io_task_runner);
-
   virtual void DumpState(std::ostream& out) const {}
 
  protected:
@@ -396,6 +396,8 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
   bool has_initialized_gpu() const { return initialized_gpu_; }
 
   bool single_process() const { return single_process_; }
+
+  void NotifyCustomFramePrefDefaultChanged();
 
   static bool ShouldFailInitializeUIForTest();
 
@@ -429,6 +431,8 @@ class COMPONENT_EXPORT(OZONE) OzonePlatform {
   // modifications to |single_process_| visible by other threads. Mutex is not
   // needed since it's set before other threads are started.
   volatile bool single_process_ = false;
+
+  base::RepeatingClosureList custom_frame_pref_default_changed_callbacks_;
 };
 
 }  // namespace ui

@@ -21,6 +21,7 @@
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "chrome/browser/picture_in_picture/picture_in_picture_occlusion_observer.h"
 #include "chrome/browser/ui/tabs/inactive_window_mouse_event_controller.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/chrome_constrained_window_views_client.h"
@@ -52,6 +53,7 @@
 #include "ui/gfx/geometry/size.h"
 #include "ui/gfx/image/image_skia.h"
 #include "ui/gfx/image/image_unittest_util.h"
+#include "ui/views/input_event_activation_protector.h"
 #include "ui/views/metrics.h"
 #include "ui/views/test/mock_input_event_activation_protector.h"
 #include "ui/views/view_utils.h"
@@ -3364,6 +3366,49 @@ TEST_P(FedCmAccountSelectionViewDesktopClickProtectionTest,
   EXPECT_TRUE(controller->OnAccountSelected(accounts_[0], delayed_event));
 }
 
+// Tests that a picture-in-picture window that stops occluding the dialog
+// re-arms the input event activation protector for both bubble (passive mode)
+// and modal (active mode) dialogs, so that immediate clicks on the uncovered
+// dialog are rejected while delayed clicks after the cooldown period are
+// accepted.
+TEST_P(FedCmAccountSelectionViewDesktopClickProtectionTest,
+       ClickProtectionAfterPictureInPictureUnocclusion) {
+  auto controller = std::make_unique<TestFedCmAccountSelectionView>(
+      delegate_.get(), tab_interface_.get(), this);
+  // Use a real `InputEventActivationProtector`. Set it before showing the
+  // dialog, so that showing the dialog starts the protection as in
+  // production.
+  controller->SetInputEventActivationProtectorForTesting(
+      std::make_unique<views::InputEventActivationProtector>());
+  Show(*controller, accounts_, GetParam());
+
+  // Advance time past the initial 500ms protection window.
+  task_environment()->FastForwardBy(base::Milliseconds(600));
+
+  // A picture-in-picture window occludes the dialog, so clicks are ignored.
+  PictureInPictureOcclusionObserver* occlusion_observer = controller.get();
+  occlusion_observer->OnOcclusionStateChanged(/*occluded=*/true);
+  EXPECT_FALSE(controller->OnAccountSelected(
+      accounts_[0], CreateMouseEvent(base::TimeTicks::Now())));
+
+  // Advance time so that the next click does not count as a repeated click.
+  task_environment()->FastForwardBy(base::Milliseconds(600));
+
+  // The picture-in-picture window stops occluding the dialog.
+  occlusion_observer->OnOcclusionStateChanged(/*occluded=*/false);
+
+  // Immediate click after the dialog is uncovered should be rejected.
+  EXPECT_FALSE(controller->OnAccountSelected(
+      accounts_[0], CreateMouseEvent(base::TimeTicks::Now())));
+
+  // Advance past the 500ms protection window.
+  task_environment()->FastForwardBy(base::Milliseconds(600));
+
+  // Click after delay should be accepted.
+  EXPECT_TRUE(controller->OnAccountSelected(
+      accounts_[0], CreateMouseEvent(base::TimeTicks::Now())));
+}
+
 // Tests that when a bubble dialog is hidden because it cannot fit in the web
 // contents during a window resize, re-showing it upon resizing back re-arms the
 // input event activation protector. (Note: Modal dialogs are tab-modal and
@@ -3996,11 +4041,15 @@ TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
   std::unique_ptr<TestFedCmAccountSelectionView> controller =
       CreateAndShow(accounts_);
 
-  // Only the chip is shown, and the bubble opens when the user clicks it.
+  // Only the chip is shown, and the bubble opens when the user clicks it. Its
+  // button says "Continue".
   ambient_signin::AmbientLoginPermissionRequest* request =
       WaitForAmbientBubble();
   ASSERT_TRUE(request);
   EXPECT_FALSE(request->ShouldBubbleStartOpen());
+  EXPECT_EQ(
+      request->button_label(),
+      ambient_signin::AmbientLoginPermissionRequest::ButtonLabel::kContinue);
 }
 
 TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
@@ -4011,11 +4060,33 @@ TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
   std::unique_ptr<TestFedCmAccountSelectionView> controller =
       CreateAndShow(accounts_);
 
-  // The bubble opens along with the chip.
+  // The bubble opens along with the chip, and its button says "Sign in".
   ambient_signin::AmbientLoginPermissionRequest* request =
       WaitForAmbientBubble();
   ASSERT_TRUE(request);
   EXPECT_TRUE(request->ShouldBubbleStartOpen());
+  EXPECT_EQ(
+      request->button_label(),
+      ambient_signin::AmbientLoginPermissionRequest::ButtonLabel::kSignIn);
+}
+
+TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,
+       SignUpAccountWithoutDisclosureShowsContinue) {
+  accounts_ = CreateAccounts({{kAccountId1, LoginState::kSignUp}}, idp_data_);
+  // No fields are shared, so choosing the account signs up right away.
+  accounts_[0]->fields.clear();
+  std::unique_ptr<TestFedCmAccountSelectionView> controller =
+      CreateAndShow(accounts_);
+
+  // The button still says "Continue", since the account signs up.
+  ambient_signin::AmbientLoginPermissionRequest* request =
+      WaitForAmbientBubble();
+  ASSERT_TRUE(request);
+  ASSERT_EQ(request->federated_credentials().size(), 1u);
+  EXPECT_TRUE(request->federated_credentials()[0].signs_in_directly);
+  EXPECT_EQ(
+      request->button_label(),
+      ambient_signin::AmbientLoginPermissionRequest::ButtonLabel::kContinue);
 }
 
 TEST_F(FedCmAccountSelectionViewAmbientBubbleTest,

@@ -464,8 +464,9 @@ MenuItemView* MenuItemView::AddMenuItemViewImpl(
     }
   }
   const size_t insert_index = index.value_or(submenu_->children().size());
-  CHECK_LE(insert_index, submenu_->children().size(),
-           base::NotFatalUntil::M163);
+  // TODO(crbug.com/590732167): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK_LE(insert_index, submenu_->children().size());
 
   item->SetForegroundColorId(foreground_color);
   item->SetSelectedColorId(selected_color_id);
@@ -1378,16 +1379,9 @@ void MenuItemView::OnPaintImpl(gfx::Canvas* canvas, PaintMode mode) {
   CHECK_EQ(paint_as_selected, last_paint_as_selected_,
            base::NotFatalUntil::M163);
 
-  // A drag image has no MenuScrollViewContainer behind it, so paint the menu
-  // background. Otherwise only the text is drawn, which may be unreadable over
-  // the content below the drag (e.g. light text in dark mode).
-  if (mode == PaintMode::kForDrag) {
-    canvas->DrawColor(GetColorProvider()->GetColor(ui::kColorMenuBackground));
-  }
-
-  // Render the background. As MenuScrollViewContainer draws the background, we
-  // only need the background when we want it to look different, as when we're
-  // selected.
+  // Render the background. MenuScrollViewContainer draws the menu background,
+  // so this only paints it for drag images and when the item should look
+  // different, e.g. when selected.
   PaintBackground(canvas, mode, paint_as_selected);
 
   const Colors colors = CalculateColors(paint_as_selected);
@@ -1459,6 +1453,13 @@ void MenuItemView::OnPaintImpl(gfx::Canvas* canvas, PaintMode mode) {
 void MenuItemView::PaintBackground(gfx::Canvas* canvas,
                                    PaintMode mode,
                                    bool paint_as_selected) {
+  // A drag image has no MenuScrollViewContainer behind it, so paint the menu
+  // background. Otherwise only the text is drawn, which may be unreadable over
+  // the content below the drag (e.g. light text in dark mode).
+  if (mode == PaintMode::kForDrag) {
+    canvas->DrawColor(GetColorProvider()->GetColor(ui::kColorMenuBackground));
+  }
+
   // The background's shape, which the highlight may be clipped to below.
   SkRRect background_rrect;
   if (menu_item_background_.has_value()) {

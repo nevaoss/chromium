@@ -26,6 +26,7 @@
 #endif
 #include "chrome/browser/heavy_ad_intervention/heavy_ad_service_factory.h"
 #include "chrome/browser/history/history_service_factory.h"
+#include "chrome/browser/page_load_metrics/observers/agent_context_page_load_metrics_observer.h"
 #include "chrome/browser/page_load_metrics/observers/bookmark_bar_page_load_metrics_observer.h"
 #include "chrome/browser/page_load_metrics/observers/captcha_metrics_observer.h"
 #include "chrome/browser/page_load_metrics/observers/chrome_gws_abandoned_page_load_metrics_observer.h"
@@ -72,6 +73,7 @@
 #include "components/page_load_metrics/google/browser/gws_abandoned_page_load_metrics_observer.h"
 #include "components/page_load_metrics/google/browser/gws_prewarm_page_load_metrics_observer.h"
 #include "content/public/browser/internal_webui_config.h"
+#include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/preload_serving_metrics_capsule.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/webui_config_map.h"
@@ -96,7 +98,6 @@
 #include "chrome/browser/page_load_metrics/observers/non_tab_webui_page_load_metrics_observer.h"
 #include "chrome/browser/page_load_metrics/observers/top_chrome_webui_metrics_observer.h"
 #include "chrome/browser/ui/read_anything/read_anything_soft_navigation_observer.h"
-#include "chrome/browser/ui/waap/waap_utils.h"  // nogncheck
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_ui.h"
 // The //chrome/browser/ui/webui/top_chrome dep is in the !is_android block of
 // BUILD.gn, but that target now also exists on desktop-android, and gn check
@@ -185,8 +186,10 @@ void PageLoadMetricsEmbedder::RegisterObservers(
   }
 
 #if !BUILDFLAG(IS_ANDROID)
-  if (HasWebUIConfig(navigation_handle->GetURL()) &&
-      waap::IsForInitialWebUI(navigation_handle->GetURL())) {
+  // A navigation to the initial WebUI URL in a WebContents that is not for the
+  // initial WebUI, e.g. a tab, is a regular navigation and is not observed.
+  if (navigation_handle->IsInitialWebUINavigation() &&
+      HasWebUIConfig(navigation_handle->GetURL())) {
     tracker->AddObserver(
         std::make_unique<InitialWebUIPageLoadMetricsObserver>());
   }
@@ -297,6 +300,8 @@ void PageLoadMetricsEmbedder::RegisterObservers(
         std::make_unique<NewTabPageInitiatedPageLoadMetricsObserver>());
     tracker->AddObserver(
         std::make_unique<PreloadServingMetricsPageLoadMetricsObserver>());
+    tracker->AddObserver(
+        std::make_unique<AgentContextPageLoadMetricsObserver>());
   }
   tracker->AddObserver(
       std::make_unique<OmniboxSuggestionUsedMetricsObserver>());

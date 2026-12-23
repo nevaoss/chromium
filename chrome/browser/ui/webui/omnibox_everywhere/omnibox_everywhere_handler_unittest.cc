@@ -17,6 +17,7 @@
 #include "base/test/icu_test_util.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/test/test_future.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/autocomplete/chrome_aim_eligibility_service.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
@@ -56,6 +57,8 @@
 #include "net/base/url_util.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/skia/include/core/SkBitmap.h"
+#include "third_party/skia/include/core/SkColor.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
 #include "url/gurl.h"
@@ -144,7 +147,7 @@ class MockOmniboxEverywhereService : public OmniboxEverywhereService {
                    navigation_handle_callback),
               (override));
   MOCK_METHOD(void,
-              OpenUrlWithInPlaceWindow,
+              OpenUrlInNewWindow,
               (const GURL& url,
                ui::PageTransition transition,
                base::OnceCallback<void(content::NavigationHandle&)>
@@ -157,6 +160,11 @@ class MockOmniboxEverywhereService : public OmniboxEverywhereService {
   MOCK_METHOD(void, OnDrivePickerClosed, (), (override));
   MOCK_METHOD(void, OnHotkeyDropdownOpened, (), (override));
   MOCK_METHOD(void, OnHotkeyDropdownClosed, (), (override));
+  MOCK_METHOD(void,
+              ShowRegionSelectOverlayForDisplays,
+              (RegionSelectDisplaysParams params,
+               RegionSelectedCallback callback),
+              (override));
 };
 
 class OmniboxEverywhereHandlerPublic : public OmniboxEverywhereHandler {
@@ -491,6 +499,29 @@ TEST_F(OmniboxEverywhereHandlerTest, OpenUrlForwardsToService) {
           });
 
   handler_->OpenUrl(test_url, ui::mojom::WindowOpenDisposition::kCurrentTab,
+                    base::NullCallback());
+}
+
+TEST_F(OmniboxEverywhereHandlerTest, OpenUrlOpensNewWindowForAllQueries) {
+  base::test::ScopedFeatureList feature_list(
+      omnibox::kOmniboxEverywhereNewWindowForAllQueries);
+  const GURL test_url("https://www.google.com");
+
+  EXPECT_CALL(*mock_service_, OpenUrl).Times(0);
+  EXPECT_CALL(*mock_service_,
+              OpenUrlInNewWindow(test_url, testing::_, testing::_));
+  handler_->OpenUrl(test_url, ui::mojom::WindowOpenDisposition::kCurrentTab,
+                    base::NullCallback());
+  testing::Mock::VerifyAndClearExpectations(mock_service_.get());
+
+  // An explicit new tab disposition still opens a tab.
+  EXPECT_CALL(*mock_service_, OpenUrlInNewWindow).Times(0);
+  EXPECT_CALL(
+      *mock_service_,
+      OpenUrl(test_url, ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
+              testing::_, testing::_));
+  handler_->OpenUrl(test_url,
+                    ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
                     base::NullCallback());
 }
 
@@ -1028,7 +1059,7 @@ TEST_F(OmniboxEverywhereHandlerTest,
       base::DoNothing(), /*screenshare_delegate=*/nullptr);
 
   // Regular uploaded images (not added via AddFileContextToPage) should open
-  // via OpenUrl, not OpenUrlWithInPlaceWindow.
+  // via OpenUrl, not OpenUrlInNewWindow.
   const base::UnguessableToken uploaded_image_token =
       contextual_session_handle_->CreateContextToken();
   query_controller_->AddFileInfoForTesting(uploaded_image_token,
@@ -1037,7 +1068,7 @@ TEST_F(OmniboxEverywhereHandlerTest,
   const GURL kUploadedImageUrl(
       "https://www.google.com/search?q=uploaded+image+query&udm=50");
   EXPECT_CALL(*factory_service,
-              OpenUrlWithInPlaceWindow(testing::_, testing::_, testing::_))
+              OpenUrlInNewWindow(testing::_, testing::_, testing::_))
       .Times(0);
   EXPECT_CALL(
       *factory_service,
@@ -1059,13 +1090,25 @@ TEST_F(OmniboxEverywhereHandlerTest,
 
   const GURL kScreenshotUrl(
       "https://www.google.com/search?q=screenshot+query&udm=50");
+
+  // An explicit new tab request still opens a tab.
+  EXPECT_CALL(*factory_service, OpenUrlInNewWindow).Times(0);
+  EXPECT_CALL(*factory_service,
+              OpenUrl(kScreenshotUrl,
+                      ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
+                      testing::_, testing::_));
+  composebox_handler.OpenUrl(
+      kScreenshotUrl, ui::mojom::WindowOpenDisposition::kNewBackgroundTab,
+      base::NullCallback());
+  testing::Mock::VerifyAndClearExpectations(factory_service);
+
   GURL captured_url;
   ui::PageTransition captured_transition;
   EXPECT_CALL(*factory_service,
               OpenUrl(testing::_, testing::_, testing::_, testing::_))
       .Times(0);
   EXPECT_CALL(*factory_service,
-              OpenUrlWithInPlaceWindow(testing::_, testing::_, testing::_))
+              OpenUrlInNewWindow(testing::_, testing::_, testing::_))
       .WillOnce(
           [&](const GURL& url, ui::PageTransition transition,
               base::OnceCallback<void(content::NavigationHandle&)> callback) {
@@ -1145,6 +1188,66 @@ TEST_F(OmniboxEverywhereHandlerTest,
                                      profile());
   ASSERT_FALSE(template_url_service()->GetDefaultSearchProvider());
   page_.FlushForTesting();
+}
+
+TEST_F(OmniboxEverywhereHandlerTest,
+       ShowRegionSelectOverlayForDisplaysForwardsToService) {
+  MockOmniboxEverywhereService* factory_service = nullptr;
+  OmniboxEverywhereServiceFactory::GetInstance()->SetTestingFactoryAndUse(
+      profile(),
+      base::BindLambdaForTesting([&](content::BrowserContext* context)
+                                     -> std::unique_ptr<KeyedService> {
+        auto service = std::make_unique<MockOmniboxEverywhereService>(
+            Profile::FromBrowserContext(context));
+        factory_service = service.get();
+        return service;
+      }));
+  ASSERT_TRUE(factory_service);
+
+  SkBitmap input_bitmap;
+  input_bitmap.allocN32Pixels(20, 20);
+  input_bitmap.eraseColor(SK_ColorRED);
+  SkBitmap result_bitmap;
+  result_bitmap.allocN32Pixels(10, 10);
+  result_bitmap.eraseColor(SK_ColorBLUE);
+
+  EXPECT_CALL(*factory_service,
+              ShowRegionSelectOverlayForDisplays(testing::_, testing::_))
+      .WillOnce([&](OmniboxEverywhereService::RegionSelectDisplaysParams params,
+                    OmniboxEverywhereService::RegionSelectedCallback callback) {
+        ASSERT_EQ(params.screenshots.size(), 1u);
+        ASSERT_TRUE(params.screenshots.contains(7));
+        EXPECT_EQ(params.screenshots.at(7).getColor(0, 0), SK_ColorRED);
+        std::move(callback).Run(result_bitmap);
+      });
+
+  OmniboxEverywhereUI ui(&web_ui_);
+  OmniboxEverywhereUI::RegionSelectDisplaysParams params;
+  params.screenshots.emplace(7, input_bitmap);
+  base::test::TestFuture<const SkBitmap&> future;
+  ui.ShowRegionSelectOverlayForDisplays(std::move(params),
+                                        future.GetCallback());
+
+  ASSERT_TRUE(future.IsReady());
+  EXPECT_EQ(future.Get().width(), 10);
+  EXPECT_EQ(future.Get().getColor(0, 0), SK_ColorBLUE);
+}
+
+TEST_F(OmniboxEverywhereHandlerTest,
+       ShowRegionSelectOverlayForDisplaysWithoutServiceCancels) {
+  OmniboxEverywhereServiceFactory::GetInstance()->SetTestingFactory(
+      profile(),
+      base::BindLambdaForTesting(
+          [](content::BrowserContext*) -> std::unique_ptr<KeyedService> {
+            return nullptr;
+          }));
+
+  OmniboxEverywhereUI ui(&web_ui_);
+  base::test::TestFuture<const SkBitmap&> future;
+  ui.ShowRegionSelectOverlayForDisplays({}, future.GetCallback());
+
+  ASSERT_TRUE(future.IsReady());
+  EXPECT_TRUE(future.Get().empty());
 }
 
 }  // namespace

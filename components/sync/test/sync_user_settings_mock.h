@@ -77,6 +77,7 @@ class SyncUserSettingsMock : public SyncUserSettings {
 #endif
 
   MOCK_METHOD(bool, IsCustomPassphraseAllowed, (), (const override));
+  MOCK_METHOD(bool, IsTrustedVaultPassphraseAllowed, (), (const override));
   MOCK_METHOD(bool, IsEncryptEverythingEnabled, (), (const override));
   MOCK_METHOD(DataTypeSet, GetAllEncryptedDataTypes, (), (const override));
   MOCK_METHOD(bool, IsPassphraseRequired, (), (const override));
@@ -95,7 +96,11 @@ class SyncUserSettingsMock : public SyncUserSettings {
   MOCK_METHOD(void,
               IsTrustedVaultEnrollmentPossible,
               (base::OnceCallback<void(bool)>),
-              (const override));
+              (override));
+  MOCK_METHOD(void,
+              EnrollInTrustedVault,
+              (base::OnceCallback<void(bool)>),
+              (override));
   MOCK_METHOD(bool, IsTrustedVaultKeyRequired, (), (const override));
   MOCK_METHOD(bool, IsKeystoreKeyRequiredForTesting, (), (const override));
   MOCK_METHOD(bool,

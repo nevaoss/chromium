@@ -251,6 +251,7 @@ constexpr base::TimeDelta kInitialPageLoadTimeout = base::Seconds(20);
 }
 
 - (void)tearDownHelper {
+  [ChromeEarlGrey clearUserPrefWithName:prefs::kWebInspectorEnabled];
   if (_settingsOpened) {
     [ChromeEarlGrey dismissSettings];
     [ChromeEarlGreyUI waitForAppToIdle];
@@ -269,6 +270,47 @@ constexpr base::TimeDelta kInitialPageLoadTimeout = base::Seconds(20);
   [ChromeEarlGreyUI
       tapSettingsMenuButton:grey_accessibilityID(
                                 kSettingsAutofillAndPasswordsCellId)];
+}
+
+// Opens "Bandwidth" settings and verifies that the "Preload webpages" row is
+// managed, displays `expectedStatusID`, and presents the enterprise popover.
+- (void)verifyNetworkPredictionManagedSettingsUIWithStatusID:
+    (int)expectedStatusID {
+  [self openSettingsMenu];
+  [ChromeEarlGreyUI
+      tapSettingsMenuButton:grey_accessibilityID(kSettingsBandwidthCellId)];
+  [[EarlGrey selectElementWithMatcher:grey_accessibilityID(
+                                          kSettingsManagedPreloadCellId)]
+      assertWithMatcher:grey_accessibilityValue(
+                            l10n_util::GetNSString(expectedStatusID))];
+  VerifyManagedSettingItem(kSettingsManagedPreloadCellId,
+                           kBandwidthSettingsTableViewId);
+}
+
+// Turns the user's Web Inspector setting on, sets DeveloperToolsAvailability to
+// `developerToolsAvailability` and loads chrome://policy filtered to that
+// policy. Then opens Settings > Content Settings and waits for the Web
+// Inspector row to show `webInspectorStatus` (`IDS_IOS_SETTING_ON` or
+// `IDS_IOS_SETTING_OFF`).
+- (void)setDeveloperToolsAvailability:(int)developerToolsAvailability
+         andWaitForWebInspectorStatus:(int)webInspectorStatus {
+  [ChromeEarlGrey setBoolValue:YES forUserPref:prefs::kWebInspectorEnabled];
+  SetPolicy(developerToolsAvailability,
+            policy::key::kDeveloperToolsAvailability);
+  [ChromeEarlGrey loadURL:GURL(kChromeUIPolicyURL)
+                              .Resolve("?filter=DeveloperToolsAvailability")];
+  [ChromeEarlGrey waitForWebStateContainingText:l10n_util::GetStringUTF8(
+                                                    IDS_POLICY_HEADER_NAME)];
+
+  [self openSettingsMenu];
+  [ChromeEarlGreyUI
+      tapSettingsMenuButton:chrome_test_util::ContentSettingsButton()];
+  [ChromeEarlGrey
+      waitForSufficientlyVisibleElementWithMatcher:
+          grey_allOf(grey_accessibilityID(kSettingsWebInspectorCellId),
+                     grey_accessibilityValue(
+                         l10n_util::GetNSString(webInspectorStatus)),
+                     nil)];
 }
 
 - (AppLaunchConfiguration)appConfigurationForTestCase {
@@ -1230,17 +1272,83 @@ constexpr base::TimeDelta kInitialPageLoadTimeout = base::Seconds(20);
   [ChromeEarlGrey
       waitForWebStateNotContainingElement:
           [ElementSelector selectorWithCSSSelector:".runner-canvas"]];
+  // The page creates the snackbar and registers its keydown listener together.
+  [ChromeEarlGrey waitForWebStateContainingElement:
+                      [ElementSelector selectorWithCSSSelector:".snackbar"]];
 
-  // Pressing space on the disabled page shows the disabled message and icon.
-  [[EarlGrey selectElementWithMatcher:chrome_test_util::WebViewMatcher()]
-      performAction:grey_tap()];
-  [ChromeEarlGrey simulatePhysicalKeyboardEvent:@" " flags:0];
+  // A Space keydown on the disabled page shows the disabled message and icon.
+  // The event is dispatched from JavaScript because a simulated hardware key
+  // press does not reach this page on physical devices.
+  [ChromeEarlGrey
+      evaluateJavaScriptForSideEffect:
+          @"document.dispatchEvent(new KeyboardEvent('keydown', {key: ' ', "
+          @"code: 'Space', keyCode: 32, which: 32, bubbles: true, "
+          @"cancelable: true}));"];
   [ChromeEarlGrey
       waitForWebStateContainingElement:
           [ElementSelector selectorWithCSSSelector:".snackbar.snackbar-show"]];
   [ChromeEarlGrey
       waitForWebStateContainingElement:
           [ElementSelector selectorWithCSSSelector:".icon.icon-disabled"]];
+}
+
+// Tests that setting `NetworkPredictionOptions` to `0`
+// (`NetworkPredictionAlways`) locks the "Preload webpages" row to "Always" in
+// "Bandwidth" settings.
+- (void)testNetworkPredictionOptionsAlways {
+  SetPolicy(0, policy::key::kNetworkPredictionOptions);
+  [self verifyNetworkPredictionManagedSettingsUIWithStatusID:
+            IDS_IOS_OPTIONS_DATA_USAGE_ALWAYS];
+}
+
+// Tests that setting `NetworkPredictionOptions` to `1`
+// (`NetworkPredictionWifiOnly`) locks the "Preload webpages" row to
+// "Only on Wi-Fi" in "Bandwidth" settings.
+- (void)testNetworkPredictionOptionsWifiOnly {
+  SetPolicy(1, policy::key::kNetworkPredictionOptions);
+  [self verifyNetworkPredictionManagedSettingsUIWithStatusID:
+            IDS_IOS_OPTIONS_DATA_USAGE_ONLY_WIFI];
+}
+
+// Tests that setting `NetworkPredictionOptions` to `2`
+// (`NetworkPredictionNever`) locks the "Preload webpages" row to "Never" in
+// "Bandwidth" settings.
+- (void)testNetworkPredictionOptionsNever {
+  SetPolicy(2, policy::key::kNetworkPredictionOptions);
+  [self verifyNetworkPredictionManagedSettingsUIWithStatusID:
+            IDS_IOS_OPTIONS_DATA_USAGE_NEVER];
+}
+
+// Tests that DeveloperToolsAvailability = 1 (Allowed) keeps the user's Web
+// Inspector setting, shown as On in Content Settings, and lets the user toggle
+// it in Web Inspector settings.
+- (void)testDeveloperToolsAvailabilityAllowed {
+  [self setDeveloperToolsAvailability:1
+         andWaitForWebInspectorStatus:IDS_IOS_SETTING_ON];
+
+  [[EarlGrey selectElementWithMatcher:grey_accessibilityID(
+                                          kSettingsWebInspectorCellId)]
+      performAction:grey_tap()];
+  [[EarlGrey selectElementWithMatcher:chrome_test_util::TableViewSwitchCell(
+                                          kSettingsWebInspectorSwitchCellId,
+                                          /*is_toggled_on=*/YES)]
+      performAction:chrome_test_util::TurnTableViewSwitchOn(NO)];
+  GREYAssertFalse([ChromeEarlGrey userBooleanPref:prefs::kWebInspectorEnabled],
+                  @"kWebInspectorEnabled should be NO after toggling switch.");
+}
+
+// Tests that DeveloperToolsAvailability = 2 (Disallowed) forces Web Inspector
+// off, shown as Off in Content Settings, even when the user turned it on, and
+// shows the managed setting UI in Web Inspector settings.
+- (void)testDeveloperToolsAvailabilityDisallowed {
+  [self setDeveloperToolsAvailability:2
+         andWaitForWebInspectorStatus:IDS_IOS_SETTING_OFF];
+
+  [[EarlGrey selectElementWithMatcher:grey_accessibilityID(
+                                          kSettingsWebInspectorCellId)]
+      performAction:grey_tap()];
+  VerifyManagedSettingItem(kSettingsWebInspectorManagedCellId,
+                           kWebInspectorSettingsTableViewId);
 }
 
 @end

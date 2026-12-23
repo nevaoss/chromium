@@ -45,6 +45,7 @@ import org.chromium.base.test.util.Criteria;
 import org.chromium.base.test.util.CriteriaHelper;
 import org.chromium.base.test.util.CriteriaNotSatisfiedException;
 import org.chromium.base.test.util.DisableIf;
+import org.chromium.base.test.util.DisableLeakChecks;
 import org.chromium.base.test.util.DisabledTest;
 import org.chromium.base.test.util.Feature;
 import org.chromium.base.test.util.Features.DisableFeatures;
@@ -78,7 +79,7 @@ import org.chromium.chrome.browser.ui.edge_to_edge.EdgeToEdgeController;
 import org.chromium.chrome.browser.ui.edge_to_edge.EdgeToEdgeUtils;
 import org.chromium.chrome.browser.ui.signin.ForcedSigninStatusProvider;
 import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
-import org.chromium.chrome.test.transit.ChromeTriggers;
+import org.chromium.chrome.test.transit.page.WebPageStation;
 import org.chromium.chrome.test.util.ChromeTabUtils;
 import org.chromium.chrome.test.util.FullscreenTestUtils;
 import org.chromium.chrome.test.util.MenuUtils;
@@ -109,6 +110,7 @@ import java.util.concurrent.atomic.AtomicReference;
 @EnableFeatures(ChromeFeatureList.CONTEXTUAL_SEARCH_DISABLE_ONLINE_DETECTION)
 @DisableFeatures({ContentFeatures.ANDROID_DESKTOP_ZOOM_SCALING})
 @Batch(Batch.PER_CLASS)
+@DisableLeakChecks("crbug.com/590143333")
 public class ContextualSearchManagerTest extends ContextualSearchInstrumentationBase {
     @Mock private EdgeToEdgeController mMockEdgeToEdgeController;
     @Mock private ForcedSigninStatusProvider mMockForcedSigninStatusProvider;
@@ -985,10 +987,10 @@ public class ContextualSearchManagerTest extends ContextualSearchInstrumentation
         final ChromeActivity ca = mActivityTestRule.getActivity();
 
         // Create a new tab so |ca| isn't destroyed.
-        ChromeTabUtils.newTabFromMenu(InstrumentationRegistry.getInstrumentation(), ca);
-        ChromeTriggers.selectTabProgrammatically(mActivityTestRule.getActivity(), 0);
+        Tab testTab = mPage.getTab();
+        mPage.openNewTabFast().selectTabFast(testTab, WebPageStation::newBuilder);
 
-        int testTabId = mActivityTestRule.getActivityTab().getId();
+        int testTabId = testTab.getId();
         MenuUtils.invokeCustomMenuActionSync(
                 InstrumentationRegistry.getInstrumentation(),
                 ca,

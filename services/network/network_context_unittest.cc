@@ -63,6 +63,7 @@
 #include "base/time/time.h"
 #include "base/types/expected.h"
 #include "base/values.h"
+#include "build/blink_buildflags.h"
 #include "build/build_config.h"
 #include "components/content_settings/core/common/content_settings.h"
 #include "components/content_settings/core/common/content_settings_pattern.h"
@@ -144,12 +145,15 @@
 #include "net/dns/dns_test_util.h"
 #include "net/dns/host_resolver_manager.h"
 #include "net/dns/mock_host_resolver.h"
+#include "net/dns/public/dns_config_overrides.h"
 #include "net/dns/public/dns_query_type.h"
 #include "net/dns/public/host_resolver_results.h"
 #include "net/dns/public/host_resolver_source.h"
 #include "net/dns/public/secure_dns_policy.h"
 #include "net/dns/resolve_context.h"
 #include "net/http/http_auth.h"
+#include "net/http/http_auth_handler.h"
+#include "net/http/http_auth_handler_factory.h"
 #include "net/http/http_cache.h"
 #include "net/http/http_cache_invalidation_pickle_traits.h"
 #include "net/http/http_network_session.h"
@@ -167,6 +171,7 @@
 #include "net/http/transport_security_state.h"
 #include "net/http/transport_security_state_test_util.h"
 #include "net/log/net_log_source_type.h"
+#include "net/log/net_log_with_source.h"
 #include "net/log/test_net_log.h"
 #include "net/nqe/network_quality_estimator_test_util.h"
 #include "net/proxy_resolution/configured_proxy_resolution_service.h"
@@ -176,6 +181,7 @@
 #include "net/reporting/reporting_target_type.h"
 #include "net/socket/client_socket_pool.h"
 #include "net/socket/transport_client_socket_pool.h"
+#include "net/ssl/ssl_info.h"
 #include "net/storage_access_api/status.h"
 #include "net/test/cert_test_util.h"
 #include "net/test/embedded_test_server/controllable_http_response.h"
@@ -2276,6 +2282,95 @@ TEST_F(NetworkContextTest, QueueEnterpriseReport) {
   EXPECT_EQ(kGroup_, reports[0]->group);
   EXPECT_EQ(kType_, reports[0]->type);
   EXPECT_EQ(net::ReportingTargetType::kEnterprise, reports[0]->target_type);
+}
+
+// ReportingService that runs a callback on shutdown.
+class ReportingServiceWithShutdownCallback : public net::TestReportingService {
+ public:
+  explicit ReportingServiceWithShutdownCallback(
+      base::OnceClosure on_shutdown_callback)
+      : on_shutdown_callback_(std::move(on_shutdown_callback)) {}
+
+  // net::ReportingService implementation:
+  void OnShutdown() override { std::move(on_shutdown_callback_).Run(); }
+
+ private:
+  base::OnceClosure on_shutdown_callback_;
+};
+
+// ~URLRequestContext() shuts down the ReportingService, which cancels its
+// uploads. Cancelling an upload can free up a socket slot, which can
+// synchronously start a connect job for another upload. If that connect job
+// tunnels through an existing HTTP/2 proxy session, it can synchronously create
+// a proxy auth handler. So the HttpAuthPreferences used by the
+// URLRequestContext's HttpAuthHandlerFactory, and everything they reference,
+// must still be alive when the ReportingService is shut down. Rather than
+// setting up that whole scenario, this test creates auth handlers directly when
+// the ReportingService is shut down.
+TEST_F(NetworkContextTest, CreateAuthHandlerOnReportingServiceShutdown) {
+  const url::SchemeHostPort kAllowedProxy(GURL("https://proxy.test"));
+  const url::SchemeHostPort kOtherProxy(GURL("https://other-proxy.test"));
+  const url::SchemeHostPort kAllowedServer(GURL("https://server.test"));
+  const url::SchemeHostPort kOtherServer(GURL("https://other-server.test"));
+  // Digest is only allowed for servers and proxies that the policy allows to
+  // use all schemes.
+  constexpr char kDigestChallenge[] = "Digest realm=\"realm\", nonce=\"nonce\"";
+
+  net::URLRequestContext* url_request_context = nullptr;
+  bool on_shutdown_called = false;
+  auto reporting_service =
+      std::make_unique<ReportingServiceWithShutdownCallback>(
+          base::BindLambdaForTesting([&]() {
+            on_shutdown_called = true;
+            ASSERT_TRUE(url_request_context);
+
+            // Tries to create a Digest HttpAuthHandler, and returns the
+            // result. Uses both the HttpAuthPreferences and the URLMatcher
+            // for `target`, so crashes if either has been destroyed.
+            auto create_digest_handler =
+                [&](net::HttpAuth::Target target,
+                    const url::SchemeHostPort& scheme_host_port) {
+                  std::unique_ptr<net::HttpAuthHandler> handler;
+                  int rv =
+                      url_request_context->http_auth_handler_factory()
+                          ->CreateAuthHandlerFromString(
+                              kDigestChallenge, target, net::SSLInfo(),
+                              net::NetworkAnonymizationKey(), scheme_host_port,
+                              net::NetLogWithSource(),
+                              url_request_context->host_resolver(), &handler);
+                  EXPECT_EQ(rv == net::OK, !!handler);
+                  return rv;
+                };
+
+            EXPECT_THAT(
+                create_digest_handler(net::HttpAuth::AUTH_PROXY, kAllowedProxy),
+                net::test::IsOk());
+            EXPECT_THAT(
+                create_digest_handler(net::HttpAuth::AUTH_PROXY, kOtherProxy),
+                net::test::IsError(net::ERR_UNSUPPORTED_AUTH_SCHEME));
+            EXPECT_THAT(create_digest_handler(net::HttpAuth::AUTH_SERVER,
+                                              kAllowedServer),
+                        net::test::IsOk());
+            EXPECT_THAT(
+                create_digest_handler(net::HttpAuth::AUTH_SERVER, kOtherServer),
+                net::test::IsError(net::ERR_UNSUPPORTED_AUTH_SCHEME));
+          }));
+
+  std::unique_ptr<NetworkContext> network_context = CreateContextWithParams(
+      CreateNetworkContextParamsForTesting(), std::move(reporting_service));
+  url_request_context = network_context->url_request_context();
+
+  mojom::HttpAuthDynamicParamsPtr auth_dynamic_params =
+      mojom::HttpAuthDynamicParams::New();
+  auth_dynamic_params->allowed_schemes = std::vector<std::string>{"basic"};
+  auth_dynamic_params->patterns_allowed_to_use_all_schemes =
+      std::vector<std::string>{"server.test"};
+  auth_dynamic_params->patterns_allowed_to_use_all_schemes_for_proxies =
+      std::vector<std::string>{"proxy.test"};
+  network_context->OnHttpAuthDynamicParamsChanged(auth_dynamic_params.get());
+
+  network_context.reset();
+  EXPECT_TRUE(on_shutdown_called);
 }
 
 #if BUILDFLAG(ENABLE_REPORTING)
@@ -6962,6 +7057,62 @@ TEST_F(NetworkContextResolveHostTest, DirectOnlyProxied) {
             network_context->GetNumOutstandingResolveHostRequestsForTesting());
 }
 
+// Regression test for crbug.com/578685171: ResolveHost with direct_only=true
+// must enforce Connection-Allowlist before evaluating the PAC proxy resolver.
+TEST_F(NetworkContextResolveHostTest,
+       DirectOnlyBlockedByConnectionAllowlistBeforeProxyLookup) {
+  mojom::NetworkContextParamsPtr context_params =
+      CreateNetworkContextParamsForTesting();
+  CapturingMojoProxyResolverFactory proxy_resolver_factory;
+  context_params->proxy_resolver_factory =
+      proxy_resolver_factory.CreateFactoryRemote();
+  context_params->initial_proxy_config = net::ProxyConfigWithAnnotation(
+      net::ProxyConfig::CreateFromCustomPacURL(GURL("data:,FindProxyForURL")),
+      TRAFFIC_ANNOTATION_FOR_TESTS);
+  mojo::Remote<mojom::ProxyConfigClient> config_client;
+  context_params->proxy_config_client_receiver =
+      config_client.BindNewPipeAndPassReceiver();
+
+#if BUILDFLAG(IS_CHROMEOS)
+  context_params->dhcp_wpad_url_client =
+      network::MockMojoDhcpWpadUrlClient::CreateWithSelfOwnedReceiver(
+          std::string());
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithParams(std::move(context_params));
+
+  const base::UnguessableToken nonce = base::UnguessableToken::Create();
+  mojom::IdAndAllowlistedPatternsPtr pattern =
+      CreateIdAndAllowlistedPatterns(nonce);
+  std::vector<mojom::IdAndAllowlistedPatternsPtr> nonces_to_urls;
+  nonces_to_urls.push_back(std::move(pattern));
+  base::test::TestFuture<void> restricted;
+  network_context->RestrictNetworkForIds(std::move(nonces_to_urls),
+                                         restricted.GetCallback());
+  ASSERT_TRUE(restricted.Wait());
+
+  base::RunLoop run_loop;
+  mojom::ResolveHostParametersPtr optional_parameters =
+      mojom::ResolveHostParameters::New();
+  optional_parameters->direct_only = true;
+  optional_parameters->network_restrictions_id = nonce;
+  mojo::PendingRemote<mojom::ResolveHostClient> pending_response_client;
+  TestResolveHostClient response_client(&pending_response_client, &run_loop);
+
+  network_context->ResolveHost(
+      mojom::HostResolverHost::NewSchemeHostPort(
+          url::SchemeHostPort("https", "exfil.test", 443)),
+      net::NetworkAnonymizationKey(), std::move(optional_parameters),
+      std::move(pending_response_client));
+  run_loop.Run();
+
+  EXPECT_EQ(net::ERR_NETWORK_ACCESS_REVOKED,
+            response_client.top_level_result_error());
+  EXPECT_EQ(net::ERR_NETWORK_ACCESS_REVOKED, response_client.result_error());
+  EXPECT_TRUE(proxy_resolver_factory.url().is_empty());
+}
+
 TEST_F(NetworkContextResolveHostTest, Async) {
   auto resolver = std::make_unique<net::MockHostResolver>();
   resolver->rules()->AddRule("async.test", "1.2.3.4");
@@ -8494,6 +8645,34 @@ TEST_F(NetworkContextActivateDohProbesTest, NotPrimaryContext) {
 
   EXPECT_FALSE(state->IsDohProbeRunning());
 }
+
+#if BUILDFLAG(USE_BLINK)
+TEST_F(NetworkContextActivateDohProbesTest,
+       ShutdownBeforeCancelledRunnerDeletion) {
+  auto network_context =
+      CreateContextWithParams(CreateNetworkContextParamsForTesting());
+  auto* manager = network_service_->host_resolver_manager();
+  auto overrides =
+      net::DnsConfigOverrides::CreateOverridingEverythingWithDefaults();
+  overrides.nameservers = std::vector<net::IPEndPoint>{
+      net::IPEndPoint(net::IPAddress::IPv4Localhost(), 53)};
+  overrides.dns_over_https_config =
+      *net::DnsOverHttpsConfig::FromString("https://127.0.0.1/dns-query");
+  overrides.secure_dns_mode = net::SecureDnsMode::kAutomatic;
+  manager->SetDnsConfigOverrides(overrides);
+
+  network_context->ActivateDohProbes();
+  ASSERT_EQ(1u, network_context->url_request_context()->url_requests()->size());
+
+  overrides.secure_dns_mode = net::SecureDnsMode::kOff;
+  manager->SetDnsConfigOverrides(overrides);
+  ASSERT_EQ(1u, network_context->url_request_context()->url_requests()->size());
+
+  // Teardown must cancel the probe's URLRequest without running the queued
+  // runner deletion task first.
+  network_context.reset();
+}
+#endif  // BUILDFLAG(USE_BLINK)
 
 TEST_F(NetworkContextTest,
        ShouldForceIgnoreSiteForCookiesCalledForEveryRedirectHop) {
@@ -11898,8 +12077,11 @@ TEST_F(NetworkContextSplitCacheEnabledTest,
   // Since the initiator is incorporated into the HTTP cache key, the redirect
   // means that it will share a different partition than if we tried to load the
   // redirected URL directly.
-  LoadAndVerifyCached(redirected_url, info.CreateForRedirect(redirected_origin),
-                      /*was_cached=*/false);
+  LoadAndVerifyCached(
+      redirected_url,
+      info.CreateForRedirect(redirected_origin,
+                             /*update_first_party_url_on_redirect=*/true),
+      /*was_cached=*/false);
 
   // A non-navigation resource with the same key and url should be cached now.
   LoadAndVerifyCached(redirected_url, non_navigation_redirected_info,
@@ -15906,6 +16088,43 @@ TEST_F(ConnectionAllowlistReportingTest,
       nonce, url, nak, /*is_redirect=*/false));
   EXPECT_FALSE(network_context->IsNetworkForNetworkRestrictionsIdAndUrlAllowed(
       nonce, url, nak, /*is_redirect=*/true));
+}
+
+TEST_F(ConnectionAllowlistReportingTest,
+       ResolveHostDirectOnlyReportOnlySingleReport) {
+  auto resolver = std::make_unique<net::MockHostResolver>();
+  resolver->rules()->AddRule("blocked.example.com", "1.2.3.4");
+  resolver->set_synchronous_mode(true);
+  network_service_->set_host_resolver_factory_for_testing(
+      std::make_unique<HostResolverFactory>(std::move(resolver)));
+
+  std::unique_ptr<NetworkContext> network_context =
+      CreateContextWithReporting();
+
+  base::UnguessableToken nonce = base::UnguessableToken::Create();
+  network::ConnectionAllowlist report_only;
+  report_only.reporting_endpoint = "report-only-endpoint";
+  RestrictNetworkForIdWithAllowlists(network_context.get(), nonce, std::nullopt,
+                                     std::move(report_only));
+
+  base::RunLoop run_loop;
+  mojom::ResolveHostParametersPtr optional_parameters =
+      mojom::ResolveHostParameters::New();
+  optional_parameters->direct_only = true;
+  optional_parameters->network_restrictions_id = nonce;
+  mojo::PendingRemote<mojom::ResolveHostClient> pending_response_client;
+  TestResolveHostClient response_client(&pending_response_client, &run_loop);
+
+  network_context->ResolveHost(
+      mojom::HostResolverHost::NewSchemeHostPort(
+          url::SchemeHostPort("https", "blocked.example.com", 443)),
+      net::NetworkAnonymizationKey::CreateTransient(),
+      std::move(optional_parameters), std::move(pending_response_client));
+  run_loop.Run();
+
+  EXPECT_EQ(net::OK, response_client.top_level_result_error());
+  VerifyReports(network_context.get(), {{GURL("https://blocked.example.com/"),
+                                         "report-only-endpoint"}});
 }
 #endif  // BUILDFLAG(ENABLE_REPORTING)
 

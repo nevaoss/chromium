@@ -732,14 +732,19 @@ void StandaloneTrustedVaultBackend::OnEnrolled(
 }
 
 void StandaloneTrustedVaultBackend::ClearLocalDataForAccount(
-    const CoreAccountInfo& account_info) {
-  storage_->ClearDataForUser(account_info.gaia);
+    const CoreAccountInfo& account_info,
+    SecurityDomainId security_domain) {
+  CHECK(GetSupportedSecurityDomainIdValues().contains(security_domain));
+  storage_->ClearDomainDataForUser(account_info.gaia, security_domain);
 
-  // This codepath invoked as part of sync reset. While sync reset can cause
-  // resetting primary account, this is not the case for Chrome OS and Butter
-  // mode. Trigger recovery factor registration attempt immediately as it can
-  // succeed in these cases.
-  MaybeRegisterLocalRecoveryFactorsForAllDomains();
+  // This codepath is invoked as part of sync reset. While sync reset can cause
+  // resetting the primary account, this is not the case for ChromeOS and Butter
+  // mode. Trigger recovery factor registration immediately for the primary
+  // account as it can succeed in these cases.
+  if (primary_account_.has_value() &&
+      primary_account_->gaia == account_info.gaia) {
+    MaybeRegisterLocalRecoveryFactors(security_domain);
+  }
   NotifyIdleForTestingIfNecessary();
 }
 
@@ -752,13 +757,6 @@ std::vector<uint8_t>
 StandaloneTrustedVaultBackend::GetLastAddedRecoveryMethodPublicKeyForTesting()
     const {
   return last_added_recovery_method_public_key_for_testing_;
-}
-
-int StandaloneTrustedVaultBackend::GetLastKeyVersionForTesting(
-    const GaiaId& gaia_id,
-    SecurityDomainId security_domain) {
-  CHECK(GetSupportedSecurityDomainIdValues().contains(security_domain));
-  return storage_->GetLastKeyVersion(gaia_id, security_domain);
 }
 
 bool StandaloneTrustedVaultBackend::HasPendingTrustedRecoveryMethodForTesting()

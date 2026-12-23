@@ -16,6 +16,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
@@ -30,7 +31,9 @@ import static org.chromium.chrome.browser.ui.android.webid.AccountSelectionPrope
 import static org.chromium.chrome.browser.ui.android.webid.AccountSelectionProperties.HeaderProperties.RP_CONTEXT;
 import static org.chromium.chrome.browser.ui.android.webid.AccountSelectionProperties.HeaderProperties.TYPE;
 
+import android.content.Context;
 import android.content.Intent;
+import android.graphics.Color;
 import android.view.View;
 import android.widget.TextView;
 
@@ -42,6 +45,7 @@ import org.mockito.Mock;
 import org.robolectric.RuntimeEnvironment;
 
 import org.chromium.base.test.BaseRobolectricTestRunner;
+import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
 import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.blink.mojom.RpContext;
@@ -57,6 +61,7 @@ import org.chromium.chrome.browser.ui.android.webid.AccountSelectionProperties.I
 import org.chromium.chrome.browser.ui.android.webid.AccountSelectionProperties.ShowIdpPickerProperties;
 import org.chromium.chrome.browser.ui.android.webid.data.Account;
 import org.chromium.chrome.browser.ui.android.webid.data.IdentityProviderData;
+import org.chromium.chrome.browser.ui.android.webid.data.IdentityProviderMetadata;
 import org.chromium.chrome.browser.ui.android.webid.data.RelyingPartyData;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetObserver;
@@ -64,6 +69,7 @@ import org.chromium.components.ukm.UkmRecorder;
 import org.chromium.components.ukm.UkmRecorderJni;
 import org.chromium.content.webid.IdentityRequestDialogDismissReason;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.content_public.common.ContentFeatures;
 import org.chromium.ui.modaldialog.ModalDialogManager;
 import org.chromium.ui.modaldialog.ModalDialogProperties;
 import org.chromium.ui.modelutil.MVCListAdapter;
@@ -73,6 +79,7 @@ import org.chromium.url.GURL;
 import java.util.Arrays;
 import java.util.Collections;
 import java.util.List;
+import java.util.function.Consumer;
 
 /** Controller tests verify that the Account Selection Active Mode delegate modifies the model. */
 @RunWith(BaseRobolectricTestRunner.class)
@@ -858,6 +865,474 @@ public class AccountSelectionButtonModeControllerTest extends AccountSelectionJU
     }
 
     @Test
+    public void testIdpPickerReturningAccountLoginVerifiesOverAccountChooser() {
+        showMultiIdpAccountChooser(Arrays.asList(mAnaAccount));
+        clickUseDifferentAccountRow();
+        assertEquals(HeaderType.IDP_PICKER, mModel.get(ItemProperties.HEADER).get(TYPE));
+        clickIdpRow(/* itemIndex= */ 1);
+        mMediator.onModalDialogOpened();
+        clearInvocations(mMockBottomSheetController);
+        mMediator.onModalDialogClosed();
+
+        mMediator.showAccounts(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                Arrays.asList(mAnaAccount, mDanAccount),
+                Arrays.asList(mIdpData, mIdpData2),
+                /* newAccounts= */ Arrays.asList(mDanAccount));
+
+        verify(mMockDelegate).onAccountSelected(mDanAccount);
+        verify(mMockBottomSheetController, times(1)).requestShowContent(any(), anyBoolean());
+        PropertyModel headerModel = mModel.get(ItemProperties.HEADER);
+        assertEquals(HeaderType.VERIFY, headerModel.get(TYPE));
+        assertFalse(headerModel.get(IS_SHOWING_MULTIPLE_IDPS));
+        assertTrue(headerModel.get(IS_MULTI_IDP_REQUEST));
+        assertNull(headerModel.get(IDP_FOR_DISPLAY));
+        assertEquals(0, mSheetAccountItems.size());
+        assertTrue(mModel.get(ItemProperties.SPINNER_ENABLED));
+        TextView subtitle = mContentView.findViewById(R.id.header_subtitle);
+        assertEquals("Choose an account to continue", subtitle.getText().toString());
+    }
+
+    @Test
+    public void testMultiIdpPermissionModalReturningAccountRefreshesHeaderBeforeVerify() {
+        showMultiIdpAccountChooser(Arrays.asList(mNewUserAccount));
+        clickAccountRow(/* itemIndex= */ 0);
+        assertEquals(HeaderType.REQUEST_PERMISSION_MODAL, mMediator.getHeaderType());
+        clearInvocations(mMockBottomSheetController);
+
+        mMediator.showAccounts(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                Arrays.asList(mNewUserAccount, mDanAccount),
+                Arrays.asList(mIdpData, mIdpData2),
+                /* newAccounts= */ Arrays.asList(mDanAccount));
+
+        verify(mMockDelegate).onAccountSelected(mDanAccount);
+        verify(mMockBottomSheetController, times(1)).requestShowContent(any(), anyBoolean());
+        PropertyModel headerModel = mModel.get(ItemProperties.HEADER);
+        assertEquals(HeaderType.VERIFY, headerModel.get(TYPE));
+        assertNull(headerModel.get(IDP_FOR_DISPLAY));
+        assertTrue(mModel.get(ItemProperties.SPINNER_ENABLED));
+        TextView subtitle = mContentView.findViewById(R.id.header_subtitle);
+        assertEquals("Choose an account to continue", subtitle.getText().toString());
+        assertEquals(View.GONE, mContentView.findViewById(R.id.arrow_range_icon).getVisibility());
+    }
+
+    @Test
+    public void testMultiIdpPermissionModalNewAccountUpdatesIdpForDisplay() {
+        showMultiIdpAccountChooser(Arrays.asList(mNewUserAccount));
+        clickAccountRow(/* itemIndex= */ 0);
+        assertEquals(HeaderType.REQUEST_PERMISSION_MODAL, mMediator.getHeaderType());
+        assertEquals(
+                mIdpData.getIdpForDisplay(),
+                mModel.get(ItemProperties.HEADER).get(IDP_FOR_DISPLAY));
+
+        mMediator.showAccounts(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                Arrays.asList(mNewUserAccount, mNewUserAccountForIdp2),
+                Arrays.asList(mIdpData, mIdpData2),
+                /* newAccounts= */ Arrays.asList(mNewUserAccountForIdp2));
+
+        PropertyModel headerModel = mModel.get(ItemProperties.HEADER);
+        assertEquals(HeaderType.REQUEST_PERMISSION_MODAL, headerModel.get(TYPE));
+        assertEquals(mIdpData2.getIdpForDisplay(), headerModel.get(IDP_FOR_DISPLAY));
+        assertEquals(
+                mNewUserAccountForIdp2,
+                mModel.get(ItemProperties.CONTINUE_BUTTON)
+                        .get(ContinueButtonProperties.PROPERTIES)
+                        .mAccount);
+        TextView title = mContentView.findViewById(R.id.header_title);
+        assertTrue(title.getText().toString().contains(mIdpData2.getIdpForDisplay()));
+    }
+
+    @Test
+    public void testSingleIdpPermissionModalReturningAccountKeepsHeaderBeforeVerify() {
+        showRequestPermissionDialog();
+        clearInvocations(mMockBottomSheetController);
+
+        mMediator.showAccounts(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                Arrays.asList(mNewUserAccount, mBobAccount),
+                Arrays.asList(mIdpData),
+                /* newAccounts= */ Arrays.asList(mBobAccount));
+
+        verify(mMockDelegate).onAccountSelected(mBobAccount);
+        verify(mMockBottomSheetController, times(1)).requestShowContent(any(), anyBoolean());
+        PropertyModel headerModel = mModel.get(ItemProperties.HEADER);
+        assertEquals(HeaderType.VERIFY, headerModel.get(TYPE));
+        assertEquals(mIdpData.getIdpForDisplay(), headerModel.get(IDP_FOR_DISPLAY));
+        assertTrue(mModel.get(ItemProperties.SPINNER_ENABLED));
+        TextView subtitle = mContentView.findViewById(R.id.header_subtitle);
+        assertEquals(mTestEtldPlusOne, subtitle.getText().toString());
+    }
+
+    @Test
+    @EnableFeatures(ContentFeatures.FED_CM_ACTIVE_MODE_MULTIPLE_IDENTITY_PROVIDERS)
+    public void testIdpPickerNewAccountWithoutFieldsShowsMultiIdpChooser() {
+        openIdpPickerFromAccountChooser();
+        clickIdpRow(/* itemIndex= */ 0);
+        mMediator.onModalDialogOpened();
+        mMediator.onModalDialogClosed();
+
+        mMediator.showAccounts(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                Arrays.asList(mNewUserAccountWithoutFields, mDanAccount),
+                Arrays.asList(mIdpData, mIdpData2),
+                /* newAccounts= */ Arrays.asList(mNewUserAccountWithoutFields));
+
+        PropertyModel headerModel = mModel.get(ItemProperties.HEADER);
+        assertEquals(HeaderType.SIGN_IN, headerModel.get(TYPE));
+        assertTrue(headerModel.get(IS_SHOWING_MULTIPLE_IDPS));
+        assertTrue(headerModel.get(IS_MULTI_IDP_REQUEST));
+        assertEquals(3, mSheetAccountItems.size());
+        assertFalse(containsItemOfType(mModel, ItemProperties.CONTINUE_BUTTON));
+    }
+
+    @Test
+    @DisableFeatures(ContentFeatures.FED_CM_ACTIVE_MODE_MULTIPLE_IDENTITY_PROVIDERS)
+    public void testMultiIdpNewAccountWithoutFieldsFlagOffPreselectsAccount() {
+        when(mMockBottomSheetController.requestShowContent(any(), anyBoolean())).thenReturn(true);
+        mMediator.showLoadingDialog(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                /* idpForDisplay= */ "",
+                RpContext.SIGN_IN);
+
+        mMediator.showAccounts(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                Arrays.asList(mAnaAccount, mDanAccount),
+                Arrays.asList(mIdpData, mIdpData2),
+                /* newAccounts= */ Arrays.asList(mAnaAccount));
+
+        assertSingleAccountChooserWithoutDisclosureText(mAnaAccount);
+        assertEquals(
+                mIdpData.getIdpForDisplay(),
+                mModel.get(ItemProperties.HEADER).get(IDP_FOR_DISPLAY));
+    }
+
+    @Test
+    public void testPostLoginAccountSelectedSyncDismissDoesNotShowVerifySheet() {
+        showMultiIdpAccountChooser(Arrays.asList(mAnaAccount));
+        completeIdpPickerLogin(/* itemIndex= */ 1);
+        clearInvocations(mMockBottomSheetController);
+        doAnswer(
+                        invocation -> {
+                            mMediator.close();
+                            return null;
+                        })
+                .when(mMockDelegate)
+                .onAccountSelected(mDanAccount);
+
+        assertFalse(
+                mMediator.showAccounts(
+                        new RelyingPartyData(
+                                mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                        Arrays.asList(mAnaAccount, mDanAccount),
+                        Arrays.asList(mIdpData, mIdpData2),
+                        /* newAccounts= */ Arrays.asList(mDanAccount)));
+
+        assertTrue(mMediator.wasDismissed());
+        assertEquals(HeaderType.SIGN_IN, mMediator.getHeaderType());
+        verify(mMockBottomSheetController, never()).requestShowContent(any(), anyBoolean());
+    }
+
+    @Test
+    public void testPostLoginAccountSelectedSyncErrorDialogDoesNotShowVerifySheet() {
+        showMultiIdpAccountChooser(Arrays.asList(mAnaAccount));
+        completeIdpPickerLogin(/* itemIndex= */ 1);
+        clearInvocations(mMockBottomSheetController);
+        doAnswer(
+                        invocation -> {
+                            mMediator.showErrorDialog(
+                                    new RelyingPartyData(
+                                            mTestEtldPlusOne,
+                                            /* iframeForDisplay= */ "",
+                                            /* rpIcon= */ null),
+                                    mIdpData2.getIdpForDisplay(),
+                                    mIdpData2.getIdpMetadata(),
+                                    RpContext.SIGN_IN,
+                                    mTokenError);
+                            return null;
+                        })
+                .when(mMockDelegate)
+                .onAccountSelected(mDanAccount);
+
+        assertTrue(
+                mMediator.showAccounts(
+                        new RelyingPartyData(
+                                mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                        Arrays.asList(mAnaAccount, mDanAccount),
+                        Arrays.asList(mIdpData, mIdpData2),
+                        /* newAccounts= */ Arrays.asList(mDanAccount)));
+
+        assertEquals(HeaderType.SIGN_IN_ERROR, mMediator.getHeaderType());
+        assertNotNull(mMockModalDialogManager.getDialogModel());
+        verify(mMockBottomSheetController, never()).requestShowContent(any(), anyBoolean());
+    }
+
+    @Test
+    public void testDisclosureContinueSyncCloseRecordsContinueHistogram() {
+        showRequestPermissionDialog();
+        clearInvocations(mMockBottomSheetController);
+        doAnswer(
+                        invocation -> {
+                            mMediator.close();
+                            return null;
+                        })
+                .when(mMockDelegate)
+                .onAccountSelected(mNewUserAccount);
+        HistogramWatcher watcher =
+                HistogramWatcher.newSingleRecordWatcher(
+                        "Blink.FedCm.Button.DisclosureDialogResult",
+                        DisclosureDialogResult.CONTINUE);
+
+        clickContinueButton();
+
+        watcher.assertExpected();
+        assertTrue(mMediator.wasDismissed());
+        assertEquals(HeaderType.REQUEST_PERMISSION_MODAL, mMediator.getHeaderType());
+        verify(mMockBottomSheetController, never()).requestShowContent(any(), anyBoolean());
+    }
+
+    @Test
+    public void testDisclosureContinueSyncDismissRecordsContinueHistogram() {
+        showRequestPermissionDialog();
+        clearInvocations(mMockBottomSheetController);
+        doAnswer(
+                        invocation -> {
+                            mMediator.onDismissed(IdentityRequestDialogDismissReason.OTHER);
+                            return null;
+                        })
+                .when(mMockDelegate)
+                .onAccountSelected(mNewUserAccount);
+        HistogramWatcher watcher =
+                HistogramWatcher.newSingleRecordWatcher(
+                        "Blink.FedCm.Button.DisclosureDialogResult",
+                        DisclosureDialogResult.CONTINUE);
+
+        clickContinueButton();
+
+        watcher.assertExpected();
+        assertTrue(mMediator.wasDismissed());
+        assertEquals(HeaderType.REQUEST_PERMISSION_MODAL, mMediator.getHeaderType());
+        verify(mMockBottomSheetController, never()).requestShowContent(any(), anyBoolean());
+    }
+
+    @Test
+    public void testDisclosureContinueSyncErrorDialogRecordsContinueHistogram() {
+        showRequestPermissionDialog();
+        clearInvocations(mMockBottomSheetController);
+        doAnswer(
+                        invocation -> {
+                            mMediator.showErrorDialog(
+                                    new RelyingPartyData(
+                                            mTestEtldPlusOne,
+                                            /* iframeForDisplay= */ "",
+                                            /* rpIcon= */ null),
+                                    mIdpData.getIdpForDisplay(),
+                                    mIdpData.getIdpMetadata(),
+                                    RpContext.SIGN_IN,
+                                    mTokenError);
+                            return null;
+                        })
+                .when(mMockDelegate)
+                .onAccountSelected(mNewUserAccount);
+        HistogramWatcher watcher =
+                HistogramWatcher.newSingleRecordWatcher(
+                        "Blink.FedCm.Button.DisclosureDialogResult",
+                        DisclosureDialogResult.CONTINUE);
+
+        clickContinueButton();
+
+        watcher.assertExpected();
+        assertEquals(HeaderType.SIGN_IN_ERROR, mMediator.getHeaderType());
+        assertNotNull(mMockModalDialogManager.getDialogModel());
+        verify(mMockBottomSheetController, never()).requestShowContent(any(), anyBoolean());
+    }
+
+    @Test
+    public void testShowAccountsRecordsLoadingDialogResultOnlyFromLoading() {
+        when(mMockBottomSheetController.requestShowContent(any(), anyBoolean())).thenReturn(true);
+        mMediator.showLoadingDialog(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                /* idpForDisplay= */ "",
+                RpContext.SIGN_IN);
+
+        HistogramWatcher firstWatcher =
+                HistogramWatcher.newSingleRecordWatcher(
+                        "Blink.FedCm.Button.LoadingDialogResult", LoadingDialogResult.PROCEED);
+        mMediator.showAccounts(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                Arrays.asList(mAnaAccount),
+                Arrays.asList(mIdpData, mIdpData2),
+                /* newAccounts= */ Collections.emptyList());
+        firstWatcher.assertExpected();
+
+        completeIdpPickerLogin(/* itemIndex= */ 1);
+        HistogramWatcher secondWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords("Blink.FedCm.Button.LoadingDialogResult")
+                        .build();
+        mMediator.showAccounts(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                Arrays.asList(mAnaAccount, mDanAccount),
+                Arrays.asList(mIdpData, mIdpData2),
+                /* newAccounts= */ Arrays.asList(mDanAccount));
+        secondWatcher.assertExpected();
+    }
+
+    @Test
+    public void testShowLoadingDialogAfterDismissalNotifiesDelegateAndReturnsFalse() {
+        when(mMockBottomSheetController.requestShowContent(any(), anyBoolean())).thenReturn(true);
+        mMediator.showLoadingDialog(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                mIdpData.getIdpForDisplay(),
+                RpContext.SIGN_IN);
+        mMediator.onDismissed(IdentityRequestDialogDismissReason.OTHER);
+        clearInvocations(mMockBottomSheetController, mTab, mMockDelegate);
+
+        assertFalse(
+                mMediator.showLoadingDialog(
+                        new RelyingPartyData(
+                                mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                        mIdpData2.getIdpForDisplay(),
+                        RpContext.SIGN_IN));
+
+        verify(mMockDelegate).onDismissed(IdentityRequestDialogDismissReason.OTHER);
+        verify(mMockBottomSheetController, never()).requestShowContent(any(), anyBoolean());
+        verify(mTab, never()).addObserver(any());
+        assertEquals(HeaderType.LOADING, mMediator.getHeaderType());
+        assertEquals(
+                mIdpData.getIdpForDisplay(),
+                mModel.get(ItemProperties.HEADER).get(IDP_FOR_DISPLAY));
+    }
+
+    @Test
+    public void testIdpPickerAutoReauthnClearsRowsAndBack() {
+        showMultiIdpAccountChooser(Arrays.asList(mNewUserAccount, mNewUserAccountForIdp2));
+        completeIdpPickerLogin(/* itemIndex= */ 1);
+        assertEquals(HeaderType.IDP_PICKER, mModel.get(ItemProperties.HEADER).get(TYPE));
+        clearInvocations(mMockBottomSheetController);
+
+        assertTrue(
+                mMediator.showVerifyingDialog(
+                        new RelyingPartyData(
+                                mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                        mDanAccount,
+                        /* isAutoReauthn= */ true));
+
+        verify(mMockBottomSheetController, times(1)).requestShowContent(any(), anyBoolean());
+        PropertyModel headerModel = mModel.get(ItemProperties.HEADER);
+        assertEquals(HeaderType.VERIFY_AUTO_REAUTHN, headerModel.get(TYPE));
+        assertFalse(headerModel.get(IS_SHOWING_MULTIPLE_IDPS));
+        assertTrue(headerModel.get(IS_MULTI_IDP_REQUEST));
+        assertNull(headerModel.get(IDP_FOR_DISPLAY));
+        assertEquals(0, mSheetAccountItems.size());
+        assertTrue(mModel.get(ItemProperties.SPINNER_ENABLED));
+        assertFalse(mBottomSheetContent.handleBackPress());
+        TextView subtitle = mContentView.findViewById(R.id.header_subtitle);
+        assertEquals("Choose an account to continue", subtitle.getText().toString());
+    }
+
+    @Test
+    public void testMultiIdpAccountChooserAutoReauthnShowsVerifySheet() {
+        showMultiIdpAccountChooser(Arrays.asList(mNewUserAccount, mNewUserAccountForIdp2));
+        clearInvocations(mMockBottomSheetController);
+
+        assertTrue(
+                mMediator.showVerifyingDialog(
+                        new RelyingPartyData(
+                                mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                        mDanAccount,
+                        /* isAutoReauthn= */ true));
+
+        verify(mMockBottomSheetController, times(1)).requestShowContent(any(), anyBoolean());
+        assertEquals(HeaderType.VERIFY_AUTO_REAUTHN, mModel.get(ItemProperties.HEADER).get(TYPE));
+        assertEquals(0, mSheetAccountItems.size());
+        assertTrue(mModel.get(ItemProperties.SPINNER_ENABLED));
+        assertFalse(mBottomSheetContent.handleBackPress());
+    }
+
+    @Test
+    public void testMultiIdpPermissionModalAutoReauthnRefreshesHeaderBeforeVerify() {
+        showMultiIdpAccountChooser(Arrays.asList(mNewUserAccount, mNewUserAccountForIdp2));
+        clickAccountRow(/* itemIndex= */ 0);
+        assertEquals(HeaderType.REQUEST_PERMISSION_MODAL, mMediator.getHeaderType());
+        clearInvocations(mMockBottomSheetController);
+
+        assertTrue(
+                mMediator.showVerifyingDialog(
+                        new RelyingPartyData(
+                                mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                        mDanAccount,
+                        /* isAutoReauthn= */ true));
+
+        verify(mMockBottomSheetController, times(1)).requestShowContent(any(), anyBoolean());
+        PropertyModel headerModel = mModel.get(ItemProperties.HEADER);
+        assertEquals(HeaderType.VERIFY_AUTO_REAUTHN, headerModel.get(TYPE));
+        assertNull(headerModel.get(IDP_FOR_DISPLAY));
+        assertEquals(0, mSheetAccountItems.size());
+        assertTrue(mModel.get(ItemProperties.SPINNER_ENABLED));
+        assertFalse(mBottomSheetContent.handleBackPress());
+        TextView subtitle = mContentView.findViewById(R.id.header_subtitle);
+        assertEquals("Choose an account to continue", subtitle.getText().toString());
+        assertEquals(View.GONE, mContentView.findViewById(R.id.arrow_range_icon).getVisibility());
+    }
+
+    @Test
+    public void testSingleIdpAccountChooserAutoReauthnShowsVerifySheet() {
+        when(mMockBottomSheetController.requestShowContent(any(), anyBoolean())).thenReturn(true);
+        mMediator.showAccounts(
+                new RelyingPartyData(
+                        mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                Arrays.asList(mNewUserAccount, mNewUserAccountWithoutFields),
+                Arrays.asList(mIdpData),
+                /* newAccounts= */ Collections.emptyList());
+        clearInvocations(mMockBottomSheetController);
+
+        assertTrue(
+                mMediator.showVerifyingDialog(
+                        new RelyingPartyData(
+                                mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                        mAnaAccount,
+                        /* isAutoReauthn= */ true));
+
+        verify(mMockBottomSheetController, times(1)).requestShowContent(any(), anyBoolean());
+        PropertyModel headerModel = mModel.get(ItemProperties.HEADER);
+        assertEquals(HeaderType.VERIFY_AUTO_REAUTHN, headerModel.get(TYPE));
+        assertEquals(mIdpData.getIdpForDisplay(), headerModel.get(IDP_FOR_DISPLAY));
+        assertEquals(0, mSheetAccountItems.size());
+        assertTrue(mModel.get(ItemProperties.SPINNER_ENABLED));
+        assertFalse(mBottomSheetContent.handleBackPress());
+    }
+
+    @Test
+    public void testIdpPickerAutoReauthnReturnsFalseWhenVerifySheetFails() {
+        showMultiIdpAccountChooser(Arrays.asList(mNewUserAccount, mNewUserAccountForIdp2));
+        completeIdpPickerLogin(/* itemIndex= */ 1);
+        assertEquals(HeaderType.IDP_PICKER, mModel.get(ItemProperties.HEADER).get(TYPE));
+        when(mMockBottomSheetController.requestShowContent(any(), anyBoolean())).thenReturn(false);
+
+        assertFalse(
+                mMediator.showVerifyingDialog(
+                        new RelyingPartyData(
+                                mTestEtldPlusOne, /* iframeForDisplay= */ "", /* rpIcon= */ null),
+                        mDanAccount,
+                        /* isAutoReauthn= */ true));
+        assertTrue(mMediator.wasDismissed());
+        verify(mMockDelegate).onDismissed(IdentityRequestDialogDismissReason.OTHER);
+    }
+
+    @Test
     public void testIdpPickerClosedSheetTypeRecordsAccountSelection() {
         showMultiIdpAccountChooser(Collections.emptyList());
         assertEquals(HeaderType.IDP_PICKER, mModel.get(ItemProperties.HEADER).get(TYPE));
@@ -927,6 +1402,13 @@ public class AccountSelectionButtonModeControllerTest extends AccountSelectionJU
         assertEquals(HeaderType.IDP_PICKER, mModel.get(ItemProperties.HEADER).get(TYPE));
     }
 
+    private void completeIdpPickerLogin(int itemIndex) {
+        clickUseDifferentAccountRow();
+        clickIdpRow(itemIndex);
+        mMediator.onModalDialogOpened();
+        mMediator.onModalDialogClosed();
+    }
+
     /** Clicks the "Use a different account" row on a multi-IDP chooser. */
     private void clickUseDifferentAccountRow() {
         mMediator.setComponentShowTime(-1000);
@@ -978,32 +1460,59 @@ public class AccountSelectionButtonModeControllerTest extends AccountSelectionJU
 
     /**
      * Tests that with `FedCmIdpLinks` enabled, the request permission dialog has the identity
-     * provider's links.
+     * provider's links, and records them as shown.
      */
     @Test
     @EnableFeatures(ChromeFeatureList.FED_CM_IDP_LINKS)
     public void testRequestPermissionDialogHasIdpLinks() {
+        HistogramWatcher histogramWatcher = watchIdpLinksShown(/* times= */ 1);
         DataSharingConsentProperties.Properties properties = showRequestPermissionDialog();
         assertEquals(mTestIdpAccountManagementUrl, properties.mIdpAccountManagementUrl);
         assertEquals(mTestIdpPrivacyPolicyUrl, properties.mIdpPrivacyPolicyUrl);
         assertEquals(mTestIdpTermsOfServiceUrl, properties.mIdpTermsOfServiceUrl);
+        histogramWatcher.assertExpected();
     }
 
     /**
      * Tests that without `FedCmIdpLinks`, the request permission dialog doesn't have the identity
-     * provider's links, even though the identity provider has them.
+     * provider's links or record them as shown, even though the identity provider has them.
      */
     @Test
     public void testRequestPermissionDialogHasNoIdpLinksWithoutFlag() {
+        HistogramWatcher histogramWatcher = watchIdpLinksShown(/* times= */ 0);
         DataSharingConsentProperties.Properties properties = showRequestPermissionDialog();
         assertTrue(properties.mIdpAccountManagementUrl.isEmpty());
         assertTrue(properties.mIdpPrivacyPolicyUrl.isEmpty());
         assertTrue(properties.mIdpTermsOfServiceUrl.isEmpty());
+        assertNull(properties.mIdpAccountManagementClickCallback);
+        assertNull(properties.mIdpPrivacyPolicyClickCallback);
+        assertNull(properties.mIdpTermsOfServiceClickCallback);
+        histogramWatcher.assertExpected();
     }
 
     /**
-     * Tests that each of the identity provider's links opens its URL in a Custom Tab, without
-     * recording the RP's link metrics.
+     * Returns a watcher that expects each of the identity provider's links to be recorded as shown
+     * {@code times} times.
+     */
+    private HistogramWatcher watchIdpLinksShown(int times) {
+        HistogramWatcher.Builder builder = HistogramWatcher.newBuilder();
+        for (String histogram :
+                Arrays.asList(
+                        "Blink.FedCm.SignUp.IdpAccountManagementShown",
+                        "Blink.FedCm.SignUp.IdpPrivacyPolicyShown",
+                        "Blink.FedCm.SignUp.IdpTermsOfServiceShown")) {
+            if (times == 0) {
+                builder.expectNoRecords(histogram);
+            } else {
+                builder.expectBooleanRecordTimes(histogram, true, times);
+            }
+        }
+        return builder.build();
+    }
+
+    /**
+     * Tests that each of the identity provider's links opens its URL in a Custom Tab and records
+     * its own histogram, without recording the other link histograms.
      */
     @Test
     // Opening a Custom Tab checks `CCTDontOverrideIntentMimeType`, so it needs a test value.
@@ -1013,20 +1522,45 @@ public class AccountSelectionButtonModeControllerTest extends AccountSelectionJU
     })
     public void testClickIdpLinks() {
         DataSharingConsentProperties.Properties properties = showRequestPermissionDialog();
-        HistogramWatcher histogramWatcher =
+        checkClickIdpLink(
+                properties.mIdpAccountManagementClickCallback,
+                mTestIdpAccountManagementUrl,
+                "Blink.FedCm.SignUp.IdpAccountManagementClicked");
+        checkClickIdpLink(
+                properties.mIdpPrivacyPolicyClickCallback,
+                mTestIdpPrivacyPolicyUrl,
+                "Blink.FedCm.SignUp.IdpPrivacyPolicyClicked");
+        checkClickIdpLink(
+                properties.mIdpTermsOfServiceClickCallback,
+                mTestIdpTermsOfServiceUrl,
+                "Blink.FedCm.SignUp.IdpTermsOfServiceClicked");
+    }
+
+    /**
+     * Clicks one of the identity provider's links in the request permission dialog of an active
+     * mode request through {@code clickCallback}, and checks that it opens {@code url} in a Custom
+     * Tab and records only {@code expectedHistogram}.
+     */
+    private void checkClickIdpLink(
+            Consumer<Context> clickCallback, GURL url, String expectedHistogram) {
+        HistogramWatcher.Builder builder =
                 HistogramWatcher.newBuilder()
+                        .expectBooleanRecord(expectedHistogram, true)
                         .expectNoRecords("Blink.FedCm.SignUp.PrivacyPolicyClicked")
-                        .expectNoRecords("Blink.FedCm.SignUp.TermsOfServiceClicked")
-                        .build();
-        for (GURL url :
+                        .expectNoRecords("Blink.FedCm.SignUp.TermsOfServiceClicked");
+        for (String idpHistogram :
                 Arrays.asList(
-                        properties.mIdpAccountManagementUrl,
-                        properties.mIdpPrivacyPolicyUrl,
-                        properties.mIdpTermsOfServiceUrl)) {
-            properties.mIdpLinkClickCallback.accept(mContext, url);
-            Intent intent = shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity();
-            assertEquals(url.getSpec(), intent.getDataString());
+                        "Blink.FedCm.SignUp.IdpAccountManagementClicked",
+                        "Blink.FedCm.SignUp.IdpPrivacyPolicyClicked",
+                        "Blink.FedCm.SignUp.IdpTermsOfServiceClicked")) {
+            if (!idpHistogram.equals(expectedHistogram)) {
+                builder.expectNoRecords(idpHistogram);
+            }
         }
+        HistogramWatcher histogramWatcher = builder.build();
+        clickCallback.accept(mContext);
+        Intent intent = shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity();
+        assertEquals(url.getSpec(), intent.getDataString());
         histogramWatcher.assertExpected();
     }
 
@@ -1078,13 +1612,28 @@ public class AccountSelectionButtonModeControllerTest extends AccountSelectionJU
     }
 
     /**
-     * Tests that the request permission dialog shown for a passive mode request ignores a click
-     * right after it is shown, e.g. the second tap of a double tap on the passive mode sheet.
+     * Tests that the request permission dialog shown for a passive mode request ignores clicks on
+     * its links and its continue button right after it is shown, e.g. the second tap of a double
+     * tap on the passive mode sheet.
      */
     @Test
     @EnableFeatures(ChromeFeatureList.FED_CM_IDP_LINKS)
     public void testRequestPermissionFromPassiveSheetIgnoresEarlyClick() {
         showRequestPermissionFromPassiveSheet(Arrays.asList(mNewUserAccount));
+
+        HistogramWatcher histogramWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords("Blink.FedCm.SignUp.IdpAccountManagementClicked")
+                        .expectNoRecords("Blink.FedCm.SignUp.PrivacyPolicyClicked")
+                        .build();
+        DataSharingConsentProperties.Properties consentProperties =
+                mModel.get(ItemProperties.DATA_SHARING_CONSENT)
+                        .get(DataSharingConsentProperties.PROPERTIES);
+        assertNotNull(consentProperties.mIdpAccountManagementClickCallback);
+        consentProperties.mIdpAccountManagementClickCallback.accept(mContext);
+        consentProperties.mPrivacyPolicyClickCallback.accept(mContext);
+        assertNull(shadowOf(RuntimeEnvironment.getApplication()).getNextStartedActivity());
+        histogramWatcher.assertExpected();
 
         ContinueButtonProperties.Properties continueButton =
                 mModel.get(ItemProperties.CONTINUE_BUTTON).get(ContinueButtonProperties.PROPERTIES);
@@ -1179,6 +1728,51 @@ public class AccountSelectionButtonModeControllerTest extends AccountSelectionJU
         assertEquals(HeaderType.REQUEST_PERMISSION_MODAL, headerModel.get(TYPE));
         assertEquals(mTestEtldPlusOne2, headerModel.get(IDP_FOR_DISPLAY));
         verify(mMockDelegate, never()).onAccountSelected(any());
+    }
+
+    /**
+     * Tests that clicking one of the identity provider's links in the request permission dialog
+     * shown for a passive mode request records its histogram.
+     */
+    @Test
+    // Opening a Custom Tab checks `CCTDontOverrideIntentMimeType`, so it needs a test value.
+    @EnableFeatures({
+        ChromeFeatureList.FED_CM_IDP_LINKS,
+        ChromeFeatureList.CCT_DONT_OVERRIDE_INTENT_MIME_TYPE
+    })
+    public void testClickIdpLinkOnRequestPermissionFromPassiveSheet() {
+        showRequestPermissionFromPassiveSheet(Arrays.asList(mNewUserAccount));
+        mMediator.setComponentShowTime(-1000);
+        HistogramWatcher histogramWatcher =
+                HistogramWatcher.newSingleRecordWatcher(
+                        "Blink.FedCm.SignUp.IdpPrivacyPolicyClicked", true);
+
+        mModel.get(ItemProperties.DATA_SHARING_CONSENT)
+                .get(DataSharingConsentProperties.PROPERTIES)
+                .mIdpPrivacyPolicyClickCallback
+                .accept(mContext);
+
+        histogramWatcher.assertExpected();
+    }
+
+    /**
+     * Tests that the request permission dialog shown when the active mode sheet replaces the
+     * passive mode one records only the identity provider's links that it shows.
+     */
+    @Test
+    @EnableFeatures(ChromeFeatureList.FED_CM_IDP_LINKS)
+    public void testRequestPermissionFromPassiveSheetRecordsOnlyShownIdpLinks() {
+        HistogramWatcher histogramWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectBooleanRecord("Blink.FedCm.SignUp.IdpAccountManagementShown", true)
+                        .expectNoRecords("Blink.FedCm.SignUp.IdpPrivacyPolicyShown")
+                        .expectBooleanRecord("Blink.FedCm.SignUp.IdpTermsOfServiceShown", true)
+                        .build();
+        showRequestPermissionFromPassiveSheetWithIdpLinks(
+                mTestIdpAccountManagementUrl,
+                /* privacyPolicyUrl= */ GURL.emptyGURL(),
+                mTestIdpTermsOfServiceUrl);
+        histogramWatcher.assertExpected();
     }
 
     /**
@@ -1287,5 +1881,46 @@ public class AccountSelectionButtonModeControllerTest extends AccountSelectionJU
                 accounts,
                 idpDataList,
                 account);
+    }
+
+    /**
+     * Shows the request permission dialog from the passive mode sheet for a single-IdP account
+     * whose identity provider has the given links.
+     */
+    private void showRequestPermissionFromPassiveSheetWithIdpLinks(
+            GURL accountManagementUrl, GURL privacyPolicyUrl, GURL termsOfServiceUrl) {
+        IdentityProviderData idpData =
+                new IdentityProviderData(
+                        mTestEtldPlusOne2,
+                        new IdentityProviderMetadata(
+                                Color.BLUE,
+                                Color.GREEN,
+                                /* brandIconBitmap= */ null,
+                                mTestConfigUrl,
+                                mTestLoginUrl,
+                                accountManagementUrl,
+                                privacyPolicyUrl,
+                                termsOfServiceUrl,
+                                /* showUseDifferentAccountButton= */ false),
+                        mIdpData.getClientMetadata(),
+                        RpContext.SIGN_IN,
+                        DEFAULT_DISCLOSURE_FIELDS,
+                        /* hasLoginStatusMismatch= */ false);
+        Account account =
+                new Account(
+                        "602214076",
+                        "goto@email.example",
+                        "Sam E. Goto",
+                        "Sam",
+                        /* secondaryDescription= */ null,
+                        /* pictureBitmap= */ null,
+                        /* circledBadgedPictureBitmap= */ null,
+                        /* isIdpClaimedSignIn= */ false,
+                        /* isBrowserTrustedSignIn= */ false,
+                        /* isFilteredOut= */ false,
+                        DEFAULT_DISCLOSURE_FIELDS,
+                        idpData);
+        showRequestPermissionFromPassiveSheet(
+                Arrays.asList(account), Arrays.asList(idpData), account);
     }
 }

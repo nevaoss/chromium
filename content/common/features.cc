@@ -32,12 +32,6 @@ BASE_FEATURE(kAccessibilityExpandEventMetadata,
 BASE_FEATURE(kAccessibilityExposeNonAtomicTextFieldChildren,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Enables content-initiated, main frame navigations to data URLs.
-// TODO(meacer): Remove when the deprecation is complete.
-//               https://www.chromestatus.com/feature/5669602927312896
-BASE_FEATURE(kAllowContentInitiatedDataUrlNavigations,
-             base::FEATURE_DISABLED_BY_DEFAULT);
-
 // Enables forwarding WebKeyboardEvent of type kKeyDown from confirmed physical
 // keyboards to KeyPressEventCallback listeners in RenderWidgetHostImpl on
 // Android.
@@ -80,7 +74,7 @@ BASE_FEATURE(kArabicIndicDigitInput, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // If enabled, runs beforeunload handlers asynchronously when the user
 // hasn't interacted with the frame. (See: https://crbug.com/475716933)
-BASE_FEATURE(kAsyncBeforeUnload, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kAsyncBeforeUnload, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE_PARAM(base::TimeDelta,
                    kAsyncBeforeUnloadTimeout,
@@ -242,16 +236,6 @@ BASE_FEATURE(kDocumentIsolationPolicyWithoutSiteIsolation,
 
 // Enable document policy negotiation mechanism.
 BASE_FEATURE(kDocumentPolicyNegotiation, base::FEATURE_DISABLED_BY_DEFAULT);
-
-#if BUILDFLAG(IS_ANDROID)
-// When enabled, sandboxed renderer processes (except spare renderers) are
-// initially bound with a strong (BIND_IMPORTANT) binding right at creation
-// time, putting them immediately in the top-app cpuset group on Android.
-// Owner: khokhlov@google.com
-// TODO(crbug.com/536874828): Remove after the feature reaches 100% Stable.
-BASE_FEATURE(kEarlyTopAppForSandboxedRenderer,
-             base::FEATURE_ENABLED_BY_DEFAULT);
-#endif
 
 // When enabled `EditContext::updateSelection` calls from async selectionchange
 // handlers sync the selection to the browser.
@@ -579,16 +563,6 @@ BASE_FEATURE(kMediaStreamTrackTransfer, base::FEATURE_DISABLED_BY_DEFAULT);
 // If enabled Mojo uses a dedicated background thread to listen for incoming
 // IPCs. Otherwise it's configured to use Content's IO thread for that purpose.
 BASE_FEATURE(kMojoDedicatedThread, base::FEATURE_DISABLED_BY_DEFAULT);
-
-// When enabled, additional spare RPHs will be warmed up when the browser is
-// not busy.
-BASE_FEATURE(kMultipleSpareRPHs, base::FEATURE_ENABLED_BY_DEFAULT);
-
-BASE_FEATURE_PARAM(size_t,
-                   kMultipleSpareRPHsCount,
-                   &kMultipleSpareRPHs,
-                   "count",
-                   1u);
 
 // When enabled, performs a dry run of the Navigation Fast Fetch feature.
 // It determines eligibility of navigations and records metrics to measure
@@ -999,6 +973,15 @@ BASE_FEATURE(kWarmUpNetworkProcess, base::FEATURE_DISABLED_BY_DEFAULT);
 // Enable WebAssembly dynamic tiering (only tier up hot functions).
 BASE_FEATURE(kWebAssemblyDynamicTiering, base::FEATURE_ENABLED_BY_DEFAULT);
 
+// Loads unmodified WebUI resources (both compressed and uncompressed) directly
+// into a payload-sized Mojo data pipe instead of an intermediate buffer.
+// Eligible resources are written synchronously into the pipe regardless of
+// `kWebUISyncDataPipeWrite`, subsuming it for that subset; experiments
+// isolating this optimization should compare {WebUISyncDataPipeWrite} vs
+// {WebUISyncDataPipeWrite, WebUIDirectResourceDecompression}.
+BASE_FEATURE(kWebUIDirectResourceDecompression,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Enables in-process resource loading for WebUI renderer processes.
 BASE_FEATURE(kWebUIInProcessResourceLoading, base::FEATURE_ENABLED_BY_DEFAULT);
 
@@ -1012,9 +995,10 @@ BASE_FEATURE(kWebUIOptimizeLocalResourceLoaderConfig,
 // `mojo::DataPipeProducer` on the `ThreadPool`.
 BASE_FEATURE(kWebUISyncDataPipeWrite, base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Enables WebOTP calls in cross-origin iframes if allowed by Permissions
-// Policy.
-BASE_FEATURE(kWebOTPAssertionFeaturePolicy, base::FEATURE_DISABLED_BY_DEFAULT);
+// Rejects redirects from local-scheme worker main script URLs and sanitizes
+// local-scheme worker main script response metadata.
+BASE_FEATURE(kWorkerScriptLocalSchemeRedirectCheck,
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Please keep features in alphabetical order.
 

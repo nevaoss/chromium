@@ -186,6 +186,7 @@ chromium-metrics-reviews@google.com.
   <variant name=".GeneratedPasswordSaved"/>
   <variant name=".GlicWindowResized"/>
   <variant name=".ImmersivePlaybackConfirmation"/>
+  <variant name=".InAppUpdate"/>
   <variant name=".InstallableAmbientBadge"/>
   <variant name=".IntranetRedirect"/>
   <variant name=".KnownInterceptionDisclosure"/>
@@ -439,6 +440,29 @@ chromium-metrics-reviews@google.com.
 </variants>
 
 <!--  LINT.ThenChange(//android_webview/glue/java/src/com/android/webview/chromium/WebViewChromiumAwInit.java:WebViewChromiumStartupMode) -->
+
+<histogram name="Android.AChoreographer.DeadlineDerivedIntervalResult"
+    enum="DeadlineDerivedIntervalResult" expires_after="2027-05-19">
+  <owner>petrcermak@chromium.org</owner>
+  <owner>kartarsingh@google.com</owner>
+  <owner>woa-performance-team@google.com</owner>
+  <summary>
+    Outcome of
+    `viz::ExternalBeginFrameSourceAndroid::AChoreographerImpl::CalculateDeadlineDerivedInterval()`,
+    which populates `viz::BeginFrameArgs::deadline_derived_interval` from the
+    frame timelines provided by the OS to `AChoreographer_postVsyncCallback` by
+    taking the difference between the presentation timestamps of the first two
+    timelines (optionally snapped to the closest display-supported interval from
+    `SetSupportedRefreshRates()` / `Display.getSupportedModes()` or, when
+    enabled, the OS-provided VSync interval from
+    `AChoreographer_registerRefreshRateCallback`).
+
+    Recorded once per VSync in `AChoreographerImpl::OnVSync()` when VSync
+    notifications are enabled, subsampled with probability 1/100. Not recorded
+    when using the Java `Choreographer` fallback in
+    `ExternalBeginFrameSourceAndroid.java` (e.g. on Android WebView).
+  </summary>
+</histogram>
 
 <histogram name="Android.ActivityStop.NumberOfPinnedTabsUsed" units="count"
     expires_after="2027-04-11">
@@ -2289,6 +2313,103 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Android.DownloadToolbarButton.Clicked"
+    enum="AndroidDownloadToolbarButtonState" expires_after="2027-11-26">
+  <owner>bjfong@google.com</owner>
+  <owner>wylieb@google.com</owner>
+  <owner>clank-downloads@google.com</owner>
+  <summary>
+    Records the visual state of the download toolbar button on Android desktop
+    when the user clicks it (InProgress including paused, CompleteActive during
+    the 1-minute accent window, or CompleteInactive while lingering). Includes
+    clicks that toggle an open tray closed.
+  </summary>
+</histogram>
+
+<histogram name="Android.DownloadToolbarButton.Shown" enum="BooleanHit"
+    expires_after="2027-11-26">
+  <owner>bjfong@google.com</owner>
+  <owner>wylieb@google.com</owner>
+  <owner>clank-downloads@google.com</owner>
+  <summary>
+    Records once per show cycle of the download toolbar button per window on
+    Android desktop: from the first time the button appears until it hides (e.g.
+    on auto-hide, cancellation, or removal). Each window records separately, so
+    N open windows record N times, and opening a new window or recreating an
+    activity while a download is active records immediately. Tracked in memory
+    only, so it resets across process restarts. Temporary hides from switching
+    between incognito and regular tabs do not double-count the same show cycle.
+  </summary>
+</histogram>
+
+<histogram name="Android.DownloadTray.Action" enum="AndroidDownloadTrayAction"
+    expires_after="2027-11-25">
+  <owner>bjfong@google.com</owner>
+  <owner>wylieb@google.com</owner>
+  <owner>clank-downloads@google.com</owner>
+  <summary>
+    Records user actions taken inside the download toolbar button tray on
+    Android desktop (opening a completed item, pausing/resuming/retrying/
+    cancelling a download, opening full download history from the footer, or
+    clicking the header close button).
+  </summary>
+</histogram>
+
+<histogram name="Android.DownloadTray.CompletionPopup.CloseReason"
+    enum="AndroidDownloadTrayCompletionPopupCloseReason"
+    expires_after="2027-11-25">
+  <owner>bjfong@google.com</owner>
+  <owner>wylieb@google.com</owner>
+  <owner>clank-downloads@google.com</owner>
+  <summary>
+    Records why an auto-shown download completion popup closed on Android
+    desktop. Normally logged once for every completion popup that is actually
+    shown. &quot;Other&quot; covers programmatic and environmental dismissals
+    such as all rows being removed, screen size changes, or the window being
+    destroyed.
+  </summary>
+</histogram>
+
+<histogram name="Android.DownloadTray.CompletionPopup.NotShownReason"
+    enum="AndroidDownloadTrayCompletionPopupNotShownReason"
+    expires_after="2027-11-26">
+  <owner>bjfong@google.com</owner>
+  <owner>wylieb@google.com</owner>
+  <owner>clank-downloads@google.com</owner>
+  <summary>
+    Records why a due download completion popup was not shown on Android
+    desktop. Logged when all in-progress downloads have finished and at least
+    one unactioned completion was pending, but an eligibility check or popup
+    show prevented the popup from appearing. &quot;AlreadyShowing&quot; covers
+    both a showing completion popup and an open full tray.
+  </summary>
+</histogram>
+
+<histogram name="Android.DownloadTray.FullTray.RowCount" units="rows"
+    expires_after="2027-11-26">
+  <owner>bjfong@google.com</owner>
+  <owner>wylieb@google.com</owner>
+  <owner>clank-downloads@google.com</owner>
+  <summary>
+    Records the number of rows (0 to 30) when the user opens the full download
+    tray on Android desktop. Bucket 0 is recorded when there are no eligible
+    rows and the tray falls back to opening the full download history; buckets
+    1-30 are recorded when the full tray is shown.
+  </summary>
+</histogram>
+
+<histogram name="Android.DownloadTray.Shown" enum="AndroidDownloadTraySurface"
+    expires_after="2027-11-25">
+  <owner>bjfong@google.com</owner>
+  <owner>wylieb@google.com</owner>
+  <owner>clank-downloads@google.com</owner>
+  <summary>
+    Records each time a download toolbar button tray surface (auto-shown
+    completion popup or user-opened full tray) is actually shown on Android
+    desktop.
+  </summary>
+</histogram>
+
 <histogram name="Android.DragDrop.Files.Count" units="files"
     expires_after="2027-07-26">
   <owner>joelhockey@chromium.org</owner>
@@ -2887,6 +3008,31 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Android.ImmersiveMode.ExitReason"
+    enum="ImmersiveModeExitReason" expires_after="2027-05-15">
+  <owner>eleanorlee@google.com</owner>
+  <owner>twellington@chromium.org</owner>
+  <summary>
+    Records how the user exited Browser immersive mode (back-swipe, long-press
+    Esc key, keyboard shortcut toggle, desktop windowing mode transition,
+    activity backgrounded/destroyed, or other). Recorded once when exiting
+    Browser immersive mode.
+  </summary>
+</histogram>
+
+<histogram name="Android.ImmersiveMode.ExitSnackbarShown"
+    enum="ImmersiveModeExitSnackbarShown" expires_after="2027-05-15">
+  <owner>eleanorlee@google.com</owner>
+  <owner>twellington@chromium.org</owner>
+  <summary>
+    Records when the exit snackbar is shown during a Browser immersive mode
+    session, distinguishing between the initial snackbar shown automatically
+    upon entering Browser immersive mode (InitialEntry) and a reminder snackbar
+    re-shown during the session such as when holding the Esc key for more than
+    0.5 seconds (Retriggered).
+  </summary>
+</histogram>
+
 <histogram name="Android.ImmersiveMode.NavigationsPerSession" units="count"
     expires_after="2027-05-15">
   <owner>eleanorlee@google.com</owner>
@@ -2967,17 +3113,36 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
-<histogram name="Android.InAppUpdate.Discovery.StalenessDays" units="days"
+<histogram name="Android.InAppUpdate.Discovery.Event"
+    enum="InAppUpdateDiscoveryEvent" expires_after="2027-03-10">
+  <owner>anunoy@chromium.org</owner>
+  <owner>chrome-counter-abuse-alerts@google.com</owner>
+  <summary>
+    Records whether Chrome for Android prompted the user about an available
+    in-app update, or why it did not. Recorded once per deferred startup check
+    in which Google Play offers a flexible update, with exactly one value per
+    check. Not recorded in the rare case where the update is started, for
+    example from the app menu, before the check completes. Prompted means the
+    discovery message was enqueued; it may become visible later (see
+    Android.Messages.TimeToFullyShow.InAppUpdate).
+  </summary>
+</histogram>
+
+<histogram name="Android.InAppUpdate.Discovery.StalenessDays2" units="days"
     expires_after="2027-03-10">
   <owner>anunoy@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
     Records how many days the available update had been known to Google Play on
-    this device (AppUpdateInfo.clientVersionStalenessDays()) when an in-app
-    update discovery prompt was shown in Chrome for Android. Recorded at the
-    same point as the discovery prompt impression, and not recorded when Play
-    does not report staleness. Values of 91 days or more are recorded in the
-    overflow bucket.
+    this device (AppUpdateInfo.clientVersionStalenessDays()) in Chrome for
+    Android. Recorded once per deferred startup check that records
+    Android.InAppUpdate.Discovery.Event and for which Google Play reports the
+    update's staleness, before the staleness threshold and backoff are applied,
+    so that the full distribution is visible whatever threshold is configured.
+    Not recorded when Play reports no staleness; the total of
+    Android.InAppUpdate.Discovery.Event minus the total of this histogram is the
+    number of checks with unknown staleness. Values of 91 days or more are
+    recorded in the overflow bucket.
   </summary>
 </histogram>
 
@@ -3418,20 +3583,6 @@ chromium-metrics-reviews@google.com.
     Instead, utilize the true counts with another such as
     MobileStartup.LaunchCause.EXTERNAL_VIEW_INTENT as the denominator to
     determine the proportion of redirects.
-  </summary>
-</histogram>
-
-<histogram name="Android.Intent.InterceptNavigationDeferDuration" units="ms"
-    expires_after="2026-08-09">
-  <owner>mthiesse@chromium.org</owner>
-  <owner>yfriedman@chromium.org</owner>
-  <summary>
-    Records the duration of a deferred navigation due to the
-    InterceptNavigationThrottle, every time a navigation is deferred.
-
-    At time of writing, this can only be caused by the ExternalNavigationHandler
-    on Android, and should only happen when background/early navigations
-    redirect.
   </summary>
 </histogram>
 
@@ -6102,6 +6253,63 @@ chromium-metrics-reviews@google.com.
     Moves fire once per frame, so each of the two move states is recorded at
     most once every 50 ms, which makes them comparable to each other but not to
     the per-event states.
+  </summary>
+</histogram>
+
+<histogram name="Android.SpareChildConnection.AliveWhenRequested"
+    enum="Boolean" expires_after="2027-11-23">
+  <owner>colibie@chromium.org</owner>
+  <owner>src/content/public/android/OWNERS</owner>
+  <summary>
+    Records whether the warmed-up renderer connection was still alive when a
+    renderer could have used it. False means the connection had already died,
+    e.g. because the OS reclaimed it, so the launch had to start a new process.
+    Recorded at most once per spare connection, on the first launch that could
+    have used it. Recorded by both Chrome and WebView.
+  </summary>
+</histogram>
+
+<histogram name="Android.SpareChildConnection.LifecycleEvent"
+    enum="SpareChildConnectionLifecycleEvent" expires_after="2027-11-23">
+  <owner>colibie@chromium.org</owner>
+  <owner>src/content/public/android/OWNERS</owner>
+  <summary>
+    Records the lifecycle of the warmed-up renderer connection: when it is
+    created, when a renderer launch consumes it, and when its process dies. A
+    death is recorded as either unused, died (before any launch consumed it) or
+    Consumed, died while launching (the launch that consumed it failed). Only
+    deaths the browser didn't cause (a crash or the OS killing the process) are
+    recorded, not normal shutdowns or intentional kills. Also records when its
+    binding is lowered while it is unused. Recorded by both Chrome and WebView.
+  </summary>
+</histogram>
+
+<histogram name="Android.SpareChildConnection.LoweredStatus"
+    enum="SpareChildConnectionLoweredStatus" expires_after="2027-11-23">
+  <owner>colibie@chromium.org</owner>
+  <owner>src/content/public/android/OWNERS</owner>
+  <summary>
+    Records the status of the request to lower the warmed up connections's
+    binding. The options are whether a renderer launch consumed it, or its
+    process died while unused, before or after the binding was lowered. Deaths
+    only count crashes and the OS killing the process. Recorded at most once per
+    spare connection, when it is consumed or dies. Only recorded when lowering
+    is scheduled.
+  </summary>
+</histogram>
+
+<histogram name="Android.SpareChildConnection.TimeFromConsumedToDeath"
+    units="ms" expires_after="2027-11-23">
+  <owner>colibie@chromium.org</owner>
+  <owner>src/content/public/android/OWNERS</owner>
+  <summary>
+    Time from a renderer launch consuming the warmed-up renderer connection to
+    that renderer process dying, for launches that finished. Deaths shortly
+    after the launch suggest the process was killed before its raised binding
+    took effect. Only deaths the browser didn't cause (a crash or the OS killing
+    the process) are recorded, not normal shutdowns or intentional kills. Deaths
+    after 3 minutes are recorded in one bucket, which is fine since only early
+    deaths matter here. Recorded by both Chrome and WebView.
   </summary>
 </histogram>
 
@@ -9705,21 +9913,6 @@ chromium-metrics-reviews@google.com.
     This metric is only recorded upon successful completion of the
     initialization process.
   </summary>
-</histogram>
-
-<histogram
-    name="Android.WebView.Startup.ChromiumInitTime.WallClockTime{StartupMode}"
-    units="ms" expires_after="2026-06-30">
-  <owner>colibie@google.com</owner>
-  <owner>src/android_webview/OWNERS</owner>
-  <improvement direction="LOWER_IS_BETTER"/>
-  <summary>
-    The wall clock time it takes to start up Chromium. This is different from
-    (&quot;Android.WebView.Startup.CreationTime.StartChromiumLocked&quot;)
-    because for async startup, it includes the time spent in-between startup
-    tasks.
-  </summary>
-  <token key="StartupMode" variants="WebViewChromiumStartupMode"/>
 </histogram>
 
 <histogram name="Android.WebView.Startup.CreationTime.AssetsAddTime" units="ms"

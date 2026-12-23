@@ -342,7 +342,10 @@ class RealTimeUrlLookupServiceTest : public PlatformTest {
       int cache_duration_sec,
       const std::string& cache_expression,
       RTLookupResponse::ThreatInfo::CacheExpressionMatchType
-          cache_expression_match_type) {
+          cache_expression_match_type,
+      std::optional<ClientSideDetectionType> client_side_detection_type =
+          std::nullopt,
+      std::vector<int> llama_trigger_rule_ids = {}) {
     RTLookupResponse response;
     RTLookupResponse::ThreatInfo* new_threat_info = response.add_threat_info();
     new_threat_info->set_verdict_type(verdict_type);
@@ -351,6 +354,14 @@ class RealTimeUrlLookupServiceTest : public PlatformTest {
     new_threat_info->set_cache_expression_using_match_type(cache_expression);
     new_threat_info->set_cache_expression_match_type(
         cache_expression_match_type);
+    if (client_side_detection_type.has_value()) {
+      response.set_client_side_detection_type(*client_side_detection_type);
+    }
+    for (int rule_id : llama_trigger_rule_ids) {
+      response.mutable_llama_forced_trigger_info()
+          ->add_llama_trigger_rule_infos()
+          ->set_llama_trigger_rule_id(rule_id);
+    }
     rt_service_->MayBeCacheRealTimeUrlVerdict(response);
 
     // Call RunUntilIdle() in order to execute task which was posted by
@@ -364,7 +375,10 @@ class RealTimeUrlLookupServiceTest : public PlatformTest {
       int cache_duration_sec,
       const std::string& cache_expression,
       RTLookupResponse::ThreatInfo::CacheExpressionMatchType
-          cache_expression_match_type) {
+          cache_expression_match_type,
+      std::optional<ClientSideDetectionType> client_side_detection_type =
+          std::nullopt,
+      std::vector<int> llama_trigger_rule_ids = {}) {
     RTLookupResponse response;
     RTLookupResponse::ThreatInfo* new_threat_info = response.add_threat_info();
     RTLookupResponse::ThreatInfo threat_info;
@@ -374,6 +388,14 @@ class RealTimeUrlLookupServiceTest : public PlatformTest {
     threat_info.set_cache_expression_using_match_type(cache_expression);
     threat_info.set_cache_expression_match_type(cache_expression_match_type);
     *new_threat_info = threat_info;
+    if (client_side_detection_type.has_value()) {
+      response.set_client_side_detection_type(*client_side_detection_type);
+    }
+    for (int rule_id : llama_trigger_rule_ids) {
+      response.mutable_llama_forced_trigger_info()
+          ->add_llama_trigger_rule_infos()
+          ->set_llama_trigger_rule_id(rule_id);
+    }
     std::string expected_response_str;
     response.SerializeToString(&expected_response_str);
     test_url_loader_factory_.AddResponse(kRealTimeLookupUrlPrefix,
@@ -538,17 +560,30 @@ INSTANTIATE_TEST_SUITE_P(All,
 
 TEST_P(RealTimeUrlLookupServiceStartFillingRequestProtoTest,
        StartFillingRequestProto) {
+  SetSafeBrowsingState(&test_pref_service_,
+                       SafeBrowsingState::ENHANCED_PROTECTION);
   GURL url("http://example.com/");
 
+  bool include_entry_url = true;
+  bool url_removed_by_policy = false;
   EXPECT_CALL(*referrer_chain_provider_,
               IdentifyReferrerChainByPendingEventURL(_, _, _))
-      .WillRepeatedly([](const GURL& event_url, int user_gesture_count_limit,
-                         ReferrerChain* out_referrer_chain) {
-        out_referrer_chain->Add();
+      .WillRepeatedly([&](const GURL& event_url, int user_gesture_count_limit,
+                          ReferrerChain* out_referrer_chain) {
+        ReferrerChainEntry* entry = out_referrer_chain->Add();
+        if (include_entry_url) {
+          entry->set_url(event_url.spec());
+        }
+        if (url_removed_by_policy) {
+          entry->set_is_url_removed_by_policy(true);
+        }
         return ReferrerChainProvider::SUCCESS;
       });
 
   for (size_t i = 0; i < 2; i++) {
+    // Also verify DNS still runs when only a non-url field (e.g. referrer_url)
+    // was allowlisted.
+    url_removed_by_policy = (i == 1);
     mock_network_context_.ResetRecordedCalls();
     auto result =
         StartFillingRequestProto(url, /*is_sampled_report=*/i % 2 == 0);
@@ -577,7 +612,7 @@ TEST_P(RealTimeUrlLookupServiceStartFillingRequestProtoTest,
       EXPECT_EQ(/* full report */ 1, result->report_type());
     }
     EXPECT_EQ(RTLookupRequest::NAVIGATION, result->lookup_type());
-    EXPECT_EQ(ChromeUserPopulation::SAFE_BROWSING,
+    EXPECT_EQ(ChromeUserPopulation::ENHANCED_PROTECTION,
               result->population().user_population());
     EXPECT_EQ(1, result->frame_type());
 
@@ -592,13 +627,42 @@ TEST_P(RealTimeUrlLookupServiceStartFillingRequestProtoTest,
   }
 
   // Non-HTTP(S) URLs (such as chrome:// in enterprise lookups) should skip DNS.
+  url_removed_by_policy = false;
   mock_network_context_.ResetRecordedCalls();
   ASSERT_TRUE(StartFillingRequestProto(GURL("chrome://settings"),
                                        /*is_sampled_report=*/false));
   EXPECT_EQ(mock_network_context_.resolve_host_called_count(), 0);
+
+  // Entry url cleared by policy should skip DNS.
+  include_entry_url = false;
+  url_removed_by_policy = true;
+  mock_network_context_.ResetRecordedCalls();
+  auto stripped_result =
+      StartFillingRequestProto(url, /*is_sampled_report=*/false);
+  ASSERT_TRUE(stripped_result);
+  EXPECT_EQ(mock_network_context_.resolve_host_called_count(), 0);
+  ASSERT_EQ(stripped_result->referrer_chain_size(), 1);
+  EXPECT_EQ(stripped_result->referrer_chain(0).ip_addresses_size(), 0);
+
+  // MBB-only users should not resolve DNS even when the feature is enabled.
+  include_entry_url = true;
+  url_removed_by_policy = false;
+  SetSafeBrowsingState(&test_pref_service_,
+                       SafeBrowsingState::STANDARD_PROTECTION);
+  EnableMbb();
+  mock_network_context_.ResetRecordedCalls();
+  auto mbb_result = StartFillingRequestProto(url, /*is_sampled_report=*/false);
+  ASSERT_TRUE(mbb_result);
+  EXPECT_EQ(ChromeUserPopulation::SAFE_BROWSING,
+            mbb_result->population().user_population());
+  EXPECT_EQ(mock_network_context_.resolve_host_called_count(), 0);
+  ASSERT_EQ(mbb_result->referrer_chain_size(), 1);
+  EXPECT_EQ(mbb_result->referrer_chain(0).ip_addresses_size(), 0);
 }
 
 TEST_F(RealTimeUrlLookupServiceTest, DnsResolutionFails) {
+  SetSafeBrowsingState(&test_pref_service_,
+                       SafeBrowsingState::ENHANCED_PROTECTION);
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndEnableFeature(kSafeBrowsingWaitForDnsForRealTimeLookup);
   mock_network_context_.set_simulated_error(net::ERR_NAME_NOT_RESOLVED);
@@ -608,7 +672,7 @@ TEST_F(RealTimeUrlLookupServiceTest, DnsResolutionFails) {
               IdentifyReferrerChainByPendingEventURL(_, _, _))
       .WillRepeatedly([](const GURL& event_url, int user_gesture_count_limit,
                          ReferrerChain* out_referrer_chain) {
-        out_referrer_chain->Add();
+        out_referrer_chain->Add()->set_url(event_url.spec());
         return ReferrerChainProvider::SUCCESS;
       });
 
@@ -627,6 +691,8 @@ TEST_F(RealTimeUrlLookupServiceTest, DnsResolutionFails) {
 }
 
 TEST_F(RealTimeUrlLookupServiceTest, DnsResolutionTimesOut) {
+  SetSafeBrowsingState(&test_pref_service_,
+                       SafeBrowsingState::ENHANCED_PROTECTION);
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndEnableFeature(kSafeBrowsingWaitForDnsForRealTimeLookup);
   mock_network_context_.set_simulate_timeout(true);
@@ -636,7 +702,7 @@ TEST_F(RealTimeUrlLookupServiceTest, DnsResolutionTimesOut) {
               IdentifyReferrerChainByPendingEventURL(_, _, _))
       .WillRepeatedly([](const GURL& event_url, int user_gesture_count_limit,
                          ReferrerChain* out_referrer_chain) {
-        out_referrer_chain->Add();
+        out_referrer_chain->Add()->set_url(event_url.spec());
         return ReferrerChainProvider::SUCCESS;
       });
 
@@ -655,6 +721,8 @@ TEST_F(RealTimeUrlLookupServiceTest, DnsResolutionTimesOut) {
 }
 
 TEST_F(RealTimeUrlLookupServiceTest, DnsResolutionSkipped) {
+  SetSafeBrowsingState(&test_pref_service_,
+                       SafeBrowsingState::ENHANCED_PROTECTION);
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndEnableFeature(kSafeBrowsingWaitForDnsForRealTimeLookup);
   mock_network_context_.set_simulated_error(net::ERR_DNS_DIRECT_ONLY);
@@ -664,7 +732,7 @@ TEST_F(RealTimeUrlLookupServiceTest, DnsResolutionSkipped) {
               IdentifyReferrerChainByPendingEventURL(_, _, _))
       .WillRepeatedly([](const GURL& event_url, int user_gesture_count_limit,
                          ReferrerChain* out_referrer_chain) {
-        out_referrer_chain->Add();
+        out_referrer_chain->Add()->set_url(event_url.spec());
         return ReferrerChainProvider::SUCCESS;
       });
 
@@ -688,6 +756,7 @@ class RealTimeUrlLookupServiceWithDmToken : public RealTimeUrlLookupService {
   std::optional<std::string> GetDMTokenString() const override {
     return "dummy-dm-token";
   }
+  bool CanIncludeIpAddressesInReferrerChain() const override { return true; }
 };
 
 TEST_F(RealTimeUrlLookupServiceTest, LocalIpAndDnsResolutionCompletes) {
@@ -740,7 +809,7 @@ TEST_F(RealTimeUrlLookupServiceTest, LocalIpAndDnsResolutionCompletes) {
               IdentifyReferrerChainByPendingEventURL(_, _, _))
       .WillRepeatedly([](const GURL& event_url, int user_gesture_count_limit,
                          ReferrerChain* out_referrer_chain) {
-        out_referrer_chain->Add();
+        out_referrer_chain->Add()->set_url(event_url.spec());
         return ReferrerChainProvider::SUCCESS;
       });
 
@@ -1054,7 +1123,9 @@ TEST_F(RealTimeUrlLookupServiceTest, TestStartLookup_ResponseIsAlreadyCached) {
   MayBeCacheRealTimeUrlVerdictSync(
       RTLookupResponse::ThreatInfo::DANGEROUS,
       RTLookupResponse::ThreatInfo::SOCIAL_ENGINEERING, 60, "example.test/",
-      RTLookupResponse::ThreatInfo::COVERING_MATCH);
+      RTLookupResponse::ThreatInfo::COVERING_MATCH,
+      ClientSideDetectionType::FORCE_REQUEST,
+      /*llama_trigger_rule_ids=*/{12});
 
   base::MockCallback<network::TestURLLoaderFactory::Interceptor>
       request_callback;
@@ -1077,6 +1148,7 @@ TEST_F(RealTimeUrlLookupServiceTest, TestStartLookup_ResponseIsAlreadyCached) {
   histograms.ExpectUniqueSample("SafeBrowsing.RT.ThreatInfoSize",
                                 /* sample */ 0,
                                 /* expected_count */ 0);
+  histograms.ExpectTotalCount("SafeBrowsing.RT.Response.LlamaTriggerRuleId", 0);
 
   // No requests were sent.
   histograms.ExpectTotalCount("SafeBrowsing.RT.Request.Concurrent", 0);
@@ -1250,7 +1322,9 @@ TEST_F(RealTimeUrlLookupServiceTest,
   SetUpRTLookupResponse(RTLookupResponse::ThreatInfo::DANGEROUS,
                         RTLookupResponse::ThreatInfo::SOCIAL_ENGINEERING, 60,
                         "example.test/",
-                        RTLookupResponse::ThreatInfo::COVERING_MATCH);
+                        RTLookupResponse::ThreatInfo::COVERING_MATCH,
+                        ClientSideDetectionType::FORCE_REQUEST,
+                        /*llama_trigger_rule_ids=*/{12, 13});
 
   WaitableMockRTLookupResponseCallback response_callback;
   EXPECT_CALL(response_callback, Run(/* is_rt_lookup_successful */ true,
@@ -1294,6 +1368,11 @@ TEST_F(RealTimeUrlLookupServiceTest,
   histograms.ExpectUniqueSample("SafeBrowsing.RT.ThreatInfoSize",
                                 /* sample */ 1,
                                 /* expected_count */ 1);
+  histograms.ExpectTotalCount("SafeBrowsing.RT.Response.LlamaTriggerRuleId", 2);
+  histograms.ExpectBucketCount("SafeBrowsing.RT.Response.LlamaTriggerRuleId",
+                               12, 1);
+  histograms.ExpectBucketCount("SafeBrowsing.RT.Response.LlamaTriggerRuleId",
+                               13, 1);
   histograms.ExpectUniqueSample("SafeBrowsing.RT.HasAccessTokenFromFetcher",
                                 /*sample=*/true, /*expected_bucket_count=*/1);
   histograms.ExpectUniqueSample(
@@ -1314,7 +1393,9 @@ TEST_F(RealTimeUrlLookupServiceTest,
   SetUpRTLookupResponse(RTLookupResponse::ThreatInfo::DANGEROUS,
                         RTLookupResponse::ThreatInfo::SOCIAL_ENGINEERING, 60,
                         "example.test/",
-                        RTLookupResponse::ThreatInfo::COVERING_MATCH);
+                        RTLookupResponse::ThreatInfo::COVERING_MATCH,
+                        /*client_side_detection_type=*/std::nullopt,
+                        /*llama_trigger_rule_ids=*/{13});
 
   WaitableMockRTLookupResponseCallback response_callback;
   EXPECT_CALL(response_callback, Run(/* is_rt_lookup_successful */ true,
@@ -1350,6 +1431,8 @@ TEST_F(RealTimeUrlLookupServiceTest,
   histograms.ExpectUniqueSample("SafeBrowsing.RT.HasTokenInRequest",
                                 /* sample */ 0,
                                 /* expected_count */ 1);
+  // Not logged because `client_side_detection_type` is not `FORCE_REQUEST`.
+  histograms.ExpectTotalCount("SafeBrowsing.RT.Response.LlamaTriggerRuleId", 0);
 }
 
 TEST_F(RealTimeUrlLookupServiceTest,
@@ -1512,12 +1595,14 @@ TEST_F(RealTimeUrlLookupServiceTest,
                                kTestSubframeReferrerUrl, kTestReferrerUrl,
                                navigation_time_msec)
           .get());
+  returned_referrer_chain.Mutable(0)->add_ip_addresses("1.2.3.4");
   returned_referrer_chain.Add()->Swap(
       CreateReferrerChainEntry(kTestReferrerUrl, /*main_frame_url=*/"",
                                /*referrer_url=*/"",
                                /*referrer_main_frame_url=*/"",
                                navigation_time_msec)
           .get());
+  returned_referrer_chain.Mutable(1)->add_ip_addresses("5.6.7.8");
   EXPECT_CALL(*referrer_chain_provider_,
               IdentifyReferrerChainByPendingEventURL(
                   url, /*user_gesture_count_limit=*/2, _))
@@ -1561,6 +1646,9 @@ TEST_F(RealTimeUrlLookupServiceTest,
         EXPECT_FALSE(request_proto.referrer_chain()
                          .Get(1)
                          .is_subframe_referrer_url_removed());
+        // Server IP addresses are stripped for MBB-only users.
+        EXPECT_EQ(0, request_proto.referrer_chain().Get(0).ip_addresses_size());
+        EXPECT_EQ(0, request_proto.referrer_chain().Get(1).ip_addresses_size());
 
         request_validated = true;
       }));
@@ -1597,12 +1685,14 @@ TEST_F(RealTimeUrlLookupServiceTest,
                                kTestSubframeReferrerUrl, kTestReferrerUrl,
                                navigation_time_msec)
           .get());
+  returned_referrer_chain.Mutable(0)->add_ip_addresses("1.2.3.4");
   returned_referrer_chain.Add()->Swap(
       CreateReferrerChainEntry(kTestSubframeReferrerUrl, kTestReferrerUrl,
                                /*referrer_url=*/"",
                                /*referrer_main_frame_url=*/"",
                                navigation_time_msec)
           .get());
+  returned_referrer_chain.Mutable(1)->add_ip_addresses("5.6.7.8");
   EXPECT_CALL(*referrer_chain_provider_,
               IdentifyReferrerChainByPendingEventURL(
                   url, /*user_gesture_count_limit=*/2, _))
@@ -1640,6 +1730,10 @@ TEST_F(RealTimeUrlLookupServiceTest,
                   request_proto.referrer_chain().Get(1).url());
         EXPECT_FALSE(
             request_proto.referrer_chain().Get(1).is_subframe_url_removed());
+        EXPECT_THAT(request_proto.referrer_chain().Get(0).ip_addresses(),
+                    testing::ElementsAre("1.2.3.4"));
+        EXPECT_THAT(request_proto.referrer_chain().Get(1).ip_addresses(),
+                    testing::ElementsAre("5.6.7.8"));
 
         request_validated = true;
       }));
@@ -2237,6 +2331,5 @@ TEST_F(RealTimeUrlLookupServiceTest, TestVerdictCacheBypass) {
       std::nullopt, false);
   response_callback.Wait();
 }
-
 
 }  // namespace safe_browsing

@@ -7,13 +7,11 @@
 #import <vector>
 
 #import "base/functional/bind.h"
-#import "base/functional/callback_helpers.h"
 #import "base/no_destructor.h"
 #import "base/strings/sys_string_conversions.h"
 #import "base/task/sequenced_task_runner.h"
 #import "base/test/ios/wait_util.h"
 #import "components/actor/core/task_source_info.h"
-#import "components/optimization_guide/proto/features/actions_data.pb.h"
 #import "components/password_manager/core/browser/actor_login/actor_login_types.h"
 #import "ios/chrome/browser/intelligence/actor/coordinator/actuation_worklog_coordinator.h"
 #import "ios/chrome/browser/intelligence/actor/model/actor_service.h"
@@ -23,6 +21,7 @@
 #import "ios/chrome/browser/intelligence/actor/tools/model/actor_form_suggestion.h"
 #import "ios/chrome/browser/intelligence/actor/ui/actuation_worklog_view_controller.h"
 #import "ios/chrome/browser/intelligence/bwg/test/gemini_actuation_worklog_test_helper.h"
+#import "ios/chrome/browser/intelligence/bwg/ui/gemini_container_view_controller.h"
 #import "ios/chrome/browser/shared/model/browser/browser.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
 #import "ios/chrome/browser/shared/ui/util/uikit_ui_util.h"
@@ -56,9 +55,17 @@ std::vector<actor::ActorTaskId>& GetCreatedTaskIds() {
   [coordinator start];
 
   ActuationWorklogViewController* viewController = coordinator.viewController;
-  viewController.displayMode = ActuationWorklogDisplayModeCompact;
-  viewController.modalPresentationStyle = UIModalPresentationFullScreen;
-  [coordinator.baseViewController presentViewController:viewController
+  // Hosts the worklog and its intervention like the Gemini floaty does.
+  GeminiContainerViewController* containerViewController =
+      [[GeminiContainerViewController alloc]
+          initWithWorklogViewController:viewController
+             interventionViewController:coordinator.interventionViewController];
+  [containerViewController
+      setWorklogDisplayMode:ActuationWorklogDisplayModeCompact];
+  [containerViewController setActuationActive:YES];
+  containerViewController.modalPresentationStyle =
+      UIModalPresentationFullScreen;
+  [coordinator.baseViewController presentViewController:containerViewController
                                                animated:NO
                                              completion:nil];
 }
@@ -84,12 +91,6 @@ std::vector<actor::ActorTaskId>& GetCreatedTaskIds() {
 
 + (void)stopObservingWorklogTask {
   [[GeminiActuationWorklogAppInterface sharedWorklogHelper] stopObservingTask];
-}
-
-+ (void)setWorklogDisplayModeExpanded {
-  [GeminiActuationWorklogAppInterface sharedWorklogHelper]
-      .coordinator.viewController.displayMode =
-      ActuationWorklogDisplayModeExpanded;
 }
 
 + (BOOL)hasActiveTask {
@@ -121,8 +122,7 @@ std::vector<actor::ActorTaskId>& GetCreatedTaskIds() {
 
 + (void)startWorklogTaskWithCredentialSuggestions:(NSArray<NSString*>*)usernames
                                 completionHandler:(void (^)(NSString* username))
-                                                      completionHandler
-                                       nextAction:(NSData*)nextActionProto {
+                                                      completionHandler {
   ProfileIOS* profile = chrome_test_util::GetOriginalProfile();
   actor::ActorService* actorService =
       actor::ActorServiceFactory::GetForProfile(profile);
@@ -165,8 +165,6 @@ std::vector<actor::ActorTaskId>& GetCreatedTaskIds() {
         addObject:[[ActorFormSuggestion alloc] initWithCredential:credential]];
   }
 
-  base::WeakPtr<actor::ActorService> weakActorService =
-      actorService->GetWeakPtr();
   [worklogHelper.interventionDelegate
                   actorTask:taskID
       selectFromSuggestions:suggestions
@@ -174,10 +172,7 @@ std::vector<actor::ActorTaskId>& GetCreatedTaskIds() {
                               actor::SuggestionSelection> result) {
                      [GeminiActuationWorklogAppInterface
                          handleSelectedSuggestion:result.value().suggestion
-                                          forTask:taskID
-                                     actorService:weakActorService.get()
-                                completionHandler:completionHandler
-                                       nextAction:nextActionProto];
+                                completionHandler:completionHandler];
                    }];
 }
 
@@ -195,15 +190,9 @@ std::vector<actor::ActorTaskId>& GetCreatedTaskIds() {
 }
 
 // Helper method that invokes `completion` with the username from
-// `selectedSuggestion` (or `nil` if no credential was selected). If a
-// credential was selected and both `nextActionProto` and `actorService` are
-// non-nil, executes the serialized `Action` in `nextActionProto` on
-// `actorService` for `taskID`.
+// `selectedSuggestion` (or `nil` if no credential was selected).
 + (void)handleSelectedSuggestion:(ActorFormSuggestion*)selectedSuggestion
-                         forTask:(actor::ActorTaskId)taskID
-                    actorService:(actor::ActorService*)actorService
-               completionHandler:(void (^)(NSString* username))completion
-                      nextAction:(NSData*)nextActionProto {
+               completionHandler:(void (^)(NSString* username))completion {
   NSString* username = nil;
   if (selectedSuggestion && selectedSuggestion.credential) {
     username =
@@ -211,14 +200,6 @@ std::vector<actor::ActorTaskId>& GetCreatedTaskIds() {
   }
   if (completion) {
     completion(username);
-  }
-  if (username && nextActionProto && actorService) {
-    optimization_guide::proto::Action action;
-    CHECK(action.ParseFromArray([nextActionProto bytes],
-                                [nextActionProto length]));
-    actorService->PerformActions(taskID, {action}, "Next step",
-                                 /*added_writable_mainframe_origins=*/{},
-                                 base::DoNothing());
   }
 }
 

@@ -111,6 +111,12 @@
 #include "third_party/blink/public/mojom/installedapp/related_application.mojom-forward.h"
 #endif  // !BUILDFLAG(IS_ANDROID)
 
+#if BUILDFLAG(IS_WIN)
+namespace app_launch_prefetch {
+enum class SubprocessType;
+}  // namespace app_launch_prefetch
+#endif
+
 namespace net {
 class SiteForCookies;
 class IsolationInfo;
@@ -1233,19 +1239,6 @@ class CONTENT_EXPORT ContentBrowserClient {
   virtual std::string GetWebUIHostnameForCodeCacheMetrics(
       const GURL& webui_url) const;
 
-  // Returns true if WebUI bundled code caching is supported for `site_url`.
-  // This is evaluated once per renderer process, using the site URL the
-  // process was locked with. WebUIs that share a process lock (see
-  // `WebUIConfig::process_lock_host()`) must therefore return the same value.
-  virtual bool IsWebUIBundledCodeCachingEnabled(const GURL& site_url) const;
-
-  // Gets a mapping from the WebUI resource URL to its corresponding bundled
-  // bytecode cache resource ID. These mappings are used at load-time in
-  // renderers to get the appropriate bytecode cache during WebUI resource
-  // fetch. This mapping is propagated once to renderers once shortly after
-  // process-lock to ensure it's available for all subsequent resource fetches.
-  virtual base::flat_map<GURL, int> GetWebUIResourceUrlToCodeCacheMap() const;
-
   // Informs the embedder that a certificate error has occurred. If
   // |overridable| is true and if |strict_enforcement| is false, the user
   // can ignore the error and continue. The embedder can call the callback
@@ -1753,6 +1746,14 @@ class CONTENT_EXPORT ContentBrowserClient {
   // renderer process initialization.
   virtual std::optional<RendererSandboxPolicyExtension>
   GetRendererSandboxPolicyExtension(ChildProcessId render_process_id);
+
+  // Returns the App Launch PreFetch (ALPF) subprocess type for a renderer
+  // process being launched with `command_line`. Called on the UI thread after
+  // `AppendExtraCommandLineSwitches()` has populated embedder switches on
+  // `command_line`. Returns `app_launch_prefetch::SubprocessType::kRenderer`
+  // by default.
+  virtual app_launch_prefetch::SubprocessType GetRendererSubprocessType(
+      const base::CommandLine& command_line);
 
   // This may be called on the PROCESS_LAUNCHER thread before the child process
   // is launched. It gives the embedder a chance to indicate that a process will

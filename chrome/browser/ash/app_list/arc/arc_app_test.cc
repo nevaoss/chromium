@@ -14,6 +14,7 @@
 #include "base/command_line.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/run_loop.h"
 #include "base/strings/stringprintf.h"
 #include "chrome/browser/apps/app_service/app_service_proxy.h"
@@ -162,7 +163,8 @@ void ArcAppTest::PreProfileSetUp() {
   arc_session_manager_ = arc::CreateTestArcSessionManager(
       std::make_unique<arc::ArcSessionRunner>(
           base::BindRepeating(arc::FakeArcSession::Create)),
-      arc_dlc_installer_.get());
+      arc_dlc_installer_.get(),
+      /*android_management_checker_factory=*/base::NullCallback());
   DCHECK(arc::ArcSessionManager::Get());
   arc::ArcSessionManager::SetUiEnabledForTesting(false);
 
@@ -263,7 +265,8 @@ void ArcAppTest::PostProfileSetUp(Profile* profile) {
 
     arc_play_store_enabled_preference_handler_ =
         std::make_unique<arc::ArcPlayStoreEnabledPreferenceHandler>(
-            profile_, arc_session_manager_.get(),
+            TestingBrowserProcess::GetGlobal()->local_state(), profile_,
+            arc_session_manager_.get(),
             ConsentAuditorFactory::GetForProfile(profile_));
     arc_play_store_enabled_preference_handler_->Start();
   }

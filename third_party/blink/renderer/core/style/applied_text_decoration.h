@@ -13,6 +13,7 @@
 #include "third_party/blink/renderer/core/style/text_decoration_thickness.h"
 #include "third_party/blink/renderer/platform/geometry/length.h"
 #include "third_party/blink/renderer/platform/graphics/color.h"
+#include "third_party/blink/renderer/platform/graphics/dom_node_id.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
 #include "third_party/blink/renderer/platform/wtf/allocator/allocator.h"
 
@@ -31,12 +32,26 @@ class CORE_EXPORT AppliedTextDecoration {
     // applies.
     bool is_current_visible = true;
 
+    // The DOMNodeId of the element whose precomputed :hover style changes the
+    // decoration. That's the element with the style, which isn't necessarily
+    // the hovered one (e.g. #a in `#b:hover #a`).
+    DOMNodeId source_id = kInvalidDOMNodeId;
+
     bool operator==(const PrecomputedHoverState&) const = default;
   };
 
   AppliedTextDecoration(TextDecorationLine,
                         ETextDecorationStyle,
                         Color,
+                        TextDecorationThickness,
+                        Length,
+                        TextDecorationInset,
+                        EBoxDecorationBreak);
+  AppliedTextDecoration(TextDecorationLine,
+                        ETextDecorationStyle,
+                        Color unvisited_color,
+                        Color visited_color,
+                        bool is_visited,
                         TextDecorationThickness,
                         Length,
                         TextDecorationInset,
@@ -48,8 +63,11 @@ class CORE_EXPORT AppliedTextDecoration {
   ETextDecorationStyle Style() const {
     return static_cast<ETextDecorationStyle>(style_);
   }
-  Color GetColor() const { return color_; }
-  void SetColor(Color color) { color_ = color; }
+  Color GetColor() const { return is_visited_ ? visited_color_ : color_; }
+  void SetColor(Color color) {
+    color_ = color;
+    visited_color_ = color;
+  }
 
   TextDecorationThickness Thickness() const { return thickness_; }
   Length UnderlineOffset() const { return underline_offset_; }
@@ -82,7 +100,12 @@ class CORE_EXPORT AppliedTextDecoration {
   unsigned lines_ : kTextDecorationLineBits;
   unsigned style_ : 3;  // ETextDecorationStyle
   unsigned box_decoration_break_ : 1;
+  // Whether this decoration was created for a visited link. Deliberately
+  // excluded from operator== to avoid leaking :visited state through style
+  // diffing or decoration run merging.
+  unsigned is_visited_ : 1;
   Color color_;
+  Color visited_color_;
   TextDecorationThickness thickness_;
   Length underline_offset_;
   TextDecorationInset decoration_inset_;

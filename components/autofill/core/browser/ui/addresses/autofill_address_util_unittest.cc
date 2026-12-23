@@ -84,12 +84,11 @@ TEST_F(AddressFormattingTest, GetEnvelopeStyleAddressSanity) {
   // some more highlevel conditions that are less probable to change.
 
   // The full name should be part of the envelope style address.
-  EXPECT_NE(address.find(profile.GetInfo(NAME_FULL, GetLocale().tag_string())),
+  EXPECT_NE(address.find(profile.GetInfo(NAME_FULL, GetLocale())),
             std::string::npos);
 
   // City should be part of the envelope style address.
-  EXPECT_NE(address.find(
-                profile.GetInfo(ADDRESS_HOME_CITY, GetLocale().tag_string())),
+  EXPECT_NE(address.find(profile.GetInfo(ADDRESS_HOME_CITY, GetLocale())),
             std::string::npos);
 
   // Check that some literals are properly returned.
@@ -215,9 +214,8 @@ TEST_F(AddressFormattingTest, GetEnvelopeStyleAddressWithExtensions) {
                                                    /*include_country=*/true);
   // Expect the zip code, followed by a new line and the state.
   EXPECT_NE(
-      address.find(
-          profile.GetInfo(ADDRESS_HOME_ZIP, GetLocale().tag_string()) + u"\n" +
-          profile.GetInfo(ADDRESS_HOME_STATE, GetLocale().tag_string())),
+      address.find(profile.GetInfo(ADDRESS_HOME_ZIP, GetLocale()) + u"\n" +
+                   profile.GetInfo(ADDRESS_HOME_STATE, GetLocale())),
       std::string::npos);
 }
 
@@ -232,10 +230,12 @@ TEST_F(AddressFormattingTest,
 TEST_F(AddressFormattingTest,
        GetEnvelopeStyleAddressHasDifferenceInUiWhenFullnameDiffers) {
   AutofillProfile profile1 = test::GetFullProfile();
-  profile1.SetInfo(NAME_FULL, u"John H. Doe", "en-US");
+  profile1.SetInfo(NAME_FULL, u"John H. Doe",
+                   base::i18n::GetKnownLanguageTag("en-US"));
 
   AutofillProfile profile2 = profile1;
-  profile2.SetInfo(NAME_FULL, u"John Doe", "en-US");
+  profile2.SetInfo(NAME_FULL, u"John Doe",
+                   base::i18n::GetKnownLanguageTag("en-US"));
 
   EXPECT_THAT(GetProfileDifferenceForUi(
                   profile1, profile2, base::i18n::GetKnownLanguageTag("en-US")),
@@ -246,10 +246,12 @@ TEST_F(AddressFormattingTest,
 TEST_F(AddressFormattingTest,
        GetEnvelopeStyleAddressHasDifferenceInUiWhenAlternativeFullnameDiffers) {
   AutofillProfile profile1 = test::GetFullProfile(AddressCountryCode("JP"));
-  profile1.SetInfo(ALTERNATIVE_FULL_NAME, u"", "ja-JP");
+  profile1.SetInfo(ALTERNATIVE_FULL_NAME, u"",
+                   base::i18n::GetKnownLanguageTag("ja-JP"));
 
   AutofillProfile profile2 = profile1;
-  profile2.SetInfo(ALTERNATIVE_FULL_NAME, u"やまもと あおい", "ja-JP");
+  profile2.SetInfo(ALTERNATIVE_FULL_NAME, u"やまもと あおい",
+                   base::i18n::GetKnownLanguageTag("ja-JP"));
 
   EXPECT_THAT(GetProfileDifferenceForUi(
                   profile1, profile2, base::i18n::GetKnownLanguageTag("ja-JP")),
@@ -260,10 +262,12 @@ TEST_F(AddressFormattingTest,
 TEST_F(AddressFormattingTest,
        GetEnvelopeStyleAddressHasDifferenceInUiWhenZipcodeDiffers) {
   AutofillProfile profile1 = test::GetFullProfile();
-  profile1.SetInfo(ADDRESS_HOME_ZIP, u"91111", "en-US");
+  profile1.SetInfo(ADDRESS_HOME_ZIP, u"91111",
+                   base::i18n::GetKnownLanguageTag("en-US"));
 
   AutofillProfile profile2 = profile1;
-  profile2.SetInfo(ADDRESS_HOME_ZIP, u"90000", "en-US");
+  profile2.SetInfo(ADDRESS_HOME_ZIP, u"90000",
+                   base::i18n::GetKnownLanguageTag("en-US"));
 
   constexpr base::i18n::LanguageTag kEnUs =
       base::i18n::GetKnownLanguageTag("en-US");
@@ -289,7 +293,7 @@ TEST(GetProfileDescription, NameAndAddress) {
 
 TEST(GetProfileDescription, EmptyName) {
   AutofillProfile profile = test::GetFullProfile();
-  profile.SetInfo(NAME_FULL, u"", "en-US");
+  profile.SetInfo(NAME_FULL, u"", base::i18n::GetKnownLanguageTag("en-US"));
   std::u16string description =
       GetProfileDescription(profile, base::i18n::GetKnownLanguageTag("en-US"),
                             /*include_address_and_contacts=*/true);
@@ -318,9 +322,12 @@ TEST(GetProfileDescription, ProfileDescriptionForMigration) {
 // just a name, email and country
 TEST_F(AddressFormattingTest, GetEnvelopeStyleAddressWithSparseProfile) {
   AutofillProfile profile(AddressCountryCode("US"));
-  profile.SetInfo(NAME_FULL, u"John Doe", "en-US");
-  profile.SetInfo(EMAIL_ADDRESS, u"john@doe.com", "en-US");
-  profile.SetInfo(ADDRESS_HOME_COUNTRY, u"US", "en-US");
+  profile.SetInfo(NAME_FULL, u"John Doe",
+                  base::i18n::GetKnownLanguageTag("en-US"));
+  profile.SetInfo(EMAIL_ADDRESS, u"john@doe.com",
+                  base::i18n::GetKnownLanguageTag("en-US"));
+  profile.SetInfo(ADDRESS_HOME_COUNTRY, u"US",
+                  base::i18n::GetKnownLanguageTag("en-US"));
 
   constexpr base::i18n::LanguageTag kEnUs =
       base::i18n::GetKnownLanguageTag("en-US");
@@ -342,9 +349,11 @@ TEST_F(AddressFormattingTest, GetEnvelopeStyleAddressWithSparseProfile) {
 TEST_F(AddressFormattingTest, GetEnvelopeStyleAddressWithPartialAddress) {
   AutofillProfile profile(AddressCountryCode("US"));
   profile.SetInfo(ADDRESS_HOME_STREET_ADDRESS, u"742 Evergreen Terrace",
-                  "en-US");
-  profile.SetInfo(ADDRESS_HOME_CITY, u"Springfield", "en-US");
-  profile.SetInfo(ADDRESS_HOME_COUNTRY, u"US", "en-US");
+                  base::i18n::GetKnownLanguageTag("en-US"));
+  profile.SetInfo(ADDRESS_HOME_CITY, u"Springfield",
+                  base::i18n::GetKnownLanguageTag("en-US"));
+  profile.SetInfo(ADDRESS_HOME_COUNTRY, u"US",
+                  base::i18n::GetKnownLanguageTag("en-US"));
 
   std::u16string address =
       GetEnvelopeStyleAddress(profile, base::i18n::GetKnownLanguageTag("en-US"),
@@ -384,8 +393,9 @@ TEST_F(AddressFormattingTest,
           profile2.SetRawInfo(type, u"Test Value");
           break;
       }
-      ASSERT_NE(profile1.GetInfo(type, "en-US"),
-                profile2.GetInfo(type, "en-US"));
+      ASSERT_NE(
+          profile1.GetInfo(type, base::i18n::GetKnownLanguageTag("en-US")),
+          profile2.GetInfo(type, base::i18n::GetKnownLanguageTag("en-US")));
       EXPECT_FALSE(
           GetProfileDifferenceForUi(profile1, profile2,
                                     base::i18n::GetKnownLanguageTag("en-US"))

@@ -60,6 +60,8 @@
 #import "ios/chrome/browser/home_customization/model/home_background_customization_service.h"
 #import "ios/chrome/browser/home_customization/model/home_background_customization_service_factory.h"
 #import "ios/chrome/browser/home_customization/model/user_uploaded_image_manager_factory.h"
+#import "ios/chrome/browser/intelligence/actor/model/actor_tab_helper.h"
+#import "ios/chrome/browser/intelligence/actor/public/actor_control_state.h"
 #import "ios/chrome/browser/intelligence/bwg/utils/gemini_constants.h"
 #import "ios/chrome/browser/intelligence/features/features.h"
 #import "ios/chrome/browser/lens_overlay/public/lens_overlay_availability.h"
@@ -114,6 +116,7 @@
 #import "ios/chrome/browser/toolbar/legacy/ui_bundled/test/toolbar_test_navigation_manager.h"
 #import "ios/chrome/browser/web/model/font_size/font_size_java_script_feature.h"
 #import "ios/chrome/browser/web/model/font_size/font_size_tab_helper.h"
+#import "ios/chrome/browser/web/model/web_navigation_browser_agent.h"
 #import "ios/chrome/browser/web_distiller/model/distiller_service_factory.h"
 #import "ios/chrome/browser/whats_new/coordinator/whats_new_util.h"
 #import "ios/chrome/browser/whats_new/public/constants.h"
@@ -906,20 +909,10 @@ TEST_F(OverflowMenuMediatorTest, TestEnterpriseInfoShownForUserLevelPolicies) {
   // Add managed account to sign in with.
   FakeSystemIdentity* fake_system_identity =
       [FakeSystemIdentity fakeManagedIdentity];
-  TestProfileIOS::Builder builder;
-  builder.SetPrefService(CreatePrefServiceForProfile());
-  builder.AddTestingFactory(AuthenticationServiceFactory::GetInstance(),
-                            AuthenticationServiceFactory::GetDefaultFactory());
-  builder.AddTestingFactory(SyncServiceFactory::GetInstance(),
-                            base::BindOnce(&CreateTestSyncService));
-  TestProfileIOS* managed_profile = AddManagedProfileWithBuilder(
-      profile_manager_, fake_system_identity, std::move(builder));
-
-  // Emulate signing in with managed account.
+  TestProfileIOS* managed_profile =
+      AddManagedProfileWithBuilder(profile_manager_, fake_system_identity);
   AuthenticationService* authentication_service =
       AuthenticationServiceFactory::GetForProfile(managed_profile);
-  authentication_service->SignIn(fake_system_identity,
-                                 signin_metrics::AccessPoint::kStartPage);
   EXPECT_TRUE(authentication_service->HasPrimaryIdentityManaged());
 
   CreateMediator(/*incognito=*/NO);
@@ -1840,7 +1833,7 @@ TEST_F(OverflowMenuMediatorTest,
 TEST_F(OverflowMenuMediatorTest,
        TestIdentityActionShowsAITierRingWhenEligibleAndNoError) {
   base::test::ScopedFeatureList scoped_feature_list(
-      kAiSubscriptionAvatarRingFollowupIOS);
+      {kAiSubscriptionAvatarRingFollowupIOS, kAiSubscriptionAvatarRingIOS});
 
   personal_profile_->GetPrefs()->SetInteger(
       subscription_eligibility::prefs::kAiSubscriptionTier, 1);
@@ -1957,4 +1950,59 @@ TEST_F(OverflowMenuMediatorTest,
   ASSERT_NE(nil, reader_mode_action);
   EXPECT_TRUE(reader_mode_action.enabled);
   EXPECT_TRUE(reader_mode_action.displayNewLabelIcon);
+}
+
+// Tests that reload and stop actions in the overflow menu are disabled while
+// the active tab is `kActorControlled`, and update live across
+// `kUserControlled` and `kInactive` transitions while the menu remains open.
+TEST_F(OverflowMenuMediatorTest, TestReloadAndStopDisabledWhenActorControlled) {
+  SetUpActiveWebState();
+  WebNavigationBrowserAgent::CreateForBrowser(browser_.get());
+  ActorTabHelper::CreateForWebState(web_state_);
+  ActorTabHelper* actor_tab_helper = ActorTabHelper::FromWebState(web_state_);
+  ASSERT_NE(nullptr, actor_tab_helper);
+
+  // Force compact width so the reload/stop action appears in the overflow menu.
+  baseViewController_.traitOverrides.horizontalSizeClass =
+      UIUserInterfaceSizeClassCompact;
+  baseViewController_.traitOverrides.verticalSizeClass =
+      UIUserInterfaceSizeClassRegular;
+
+  web_state_->SetLoading(false);
+  CreateMediator(/*incognito=*/NO);
+  mediator_.webStateList = browser_->GetWebStateList();
+  mediator_.navigationAgent =
+      WebNavigationBrowserAgent::FromBrowser(browser_.get());
+  mediator_.model = model_;
+
+  OverflowMenuAction* reload_action = GetAction(kToolsMenuReload);
+  ASSERT_NE(nil, reload_action);
+  EXPECT_TRUE(reload_action.enabled);
+
+  // Entering `kActorControlled` disables the reload action live.
+  actor_tab_helper->SetControlState(actor::ActorControlState::kActorControlled);
+  EXPECT_FALSE(reload_action.enabled);
+
+  // Starting a page load while `kActorControlled` shows a disabled stop action.
+  web_state_->SetLoading(true);
+  OverflowMenuAction* stop_action = GetAction(kToolsMenuStop);
+  ASSERT_NE(nil, stop_action);
+  EXPECT_FALSE(stop_action.enabled);
+
+  // Pausing (`kUserControlled`) re-enables the stop action live.
+  actor_tab_helper->SetControlState(actor::ActorControlState::kUserControlled);
+  EXPECT_TRUE(stop_action.enabled);
+
+  // Finishing load while `kUserControlled` shows an enabled reload action.
+  web_state_->SetLoading(false);
+  reload_action = GetAction(kToolsMenuReload);
+  ASSERT_NE(nil, reload_action);
+  EXPECT_TRUE(reload_action.enabled);
+
+  // Resuming actuation disables reload again, and `kInactive` restores it.
+  actor_tab_helper->SetControlState(actor::ActorControlState::kActorControlled);
+  EXPECT_FALSE(reload_action.enabled);
+
+  actor_tab_helper->SetControlState(actor::ActorControlState::kInactive);
+  EXPECT_TRUE(reload_action.enabled);
 }

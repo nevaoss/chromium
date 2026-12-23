@@ -13,10 +13,12 @@
 #include "base/feature_list.h"
 #include "base/files/file_util.h"
 #include "base/functional/bind.h"
+#include "base/location.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/to_string.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/task/task_runner.h"
 #include "base/time/time.h"
 #include "base/types/expected.h"
@@ -766,7 +768,7 @@ void GlicActorClientSession::UninterruptActorTask(int32_t task_id) {
     return;
   }
   actor::ActorTask::State next_state = actor::ActorTask::State::kReflecting;
-  if (task->GetExecutionEngine().HasActionSequence()) {
+  if (task->GetExecutionEngine().IsExecutingActCall()) {
     next_state = actor::ActorTask::State::kActing;
   }
   task->Uninterrupt(next_state);
@@ -1070,9 +1072,10 @@ void GlicActorClientSession::RequestToShowGmailOtpOptInDialog(
 void GlicActorClientSession::RequestToShowGmailOtpConfirmationDialog(
     actor::TaskId task_id,
     const std::string& verification_code,
+    const std::string& sender_address,
     actor::ActorTaskDelegate::GmailOtpConfirmationCallback callback) {
   auto dialog_request = actor::webui::mojom::GmailOtpConfirmationRequest::New(
-      task_id.value(), verification_code);
+      task_id.value(), verification_code, sender_address);
   actor_client_->RequestToShowGmailOtpConfirmationDialog(
       std::move(dialog_request), std::move(callback));
 }
@@ -1137,6 +1140,14 @@ void GlicActorClientSession::RequestToShowAutofillSuggestionsDialog(
 
   actor_client_->RequestToShowAutofillSuggestionsDialog(
       std::move(dialog_request), std::move(on_autofill_suggestions_selected));
+}
+
+void GlicActorClientSession::DidToolValidation(
+    actor::TaskId task_id,
+    const actor::ToolRequest& request,
+    actor::ActorTaskDelegate::ToolValidationCallback callback) {
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(std::move(callback), actor::MakeOkResult()));
 }
 
 void GlicActorClientSession::AutofillSuggestionDialogOnFormPresented(

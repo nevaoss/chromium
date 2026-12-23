@@ -395,8 +395,8 @@ chromium-metrics-reviews@google.com.
   <int value="121" label="DriveConsentState"/>
   <int value="122" label="AutofillAiPrivateInferenceOptInStatus"/>
   <int value="123" label="AutofillWalletReminderNoticeShown"/>
-  <int value="124" label="AutofillAtMemoryDoubleCtrlTriggerEnabled"/>
-  <int value="125" label="AutofillAtMemoryShortcut"/>
+  <int value="124" label="(obsolete) AutofillAtMemoryDoubleCtrlTriggerEnabled"/>
+  <int value="125" label="(obsolete) AutofillAtMemoryShortcut"/>
   <int value="126" label="SubscriptionEligibilitySubscriptionBenefits"/>
   <int value="127" label="CustomLinksInitializedMobile"/>
   <int value="128" label="CustomLinksListMobile"/>
@@ -726,7 +726,8 @@ chromium-metrics-reviews@google.com.
   <int value="100278" label="AccessibilityReadAnythingLanguagesEnabled"/>
   <int value="100279" label="KeyboardDefaultSplitModifierSettings"/>
   <int value="100280" label="DisplayAmbientLightSensorLastEnabled"/>
-  <int value="100281" label="AccessibilityMainNodeAnnotationsEnabled"/>
+  <int value="100281"
+      label="(obsolete) AccessibilityMainNodeAnnotationsEnabled"/>
   <int value="100282" label="(obsolete) SyncableVersionedWallpaperInfo"/>
   <int value="100283" label="FocusModeSelectedTask"/>
   <int value="100284" label="FocusModeSoundSection"/>
@@ -843,6 +844,10 @@ chromium-metrics-reviews@google.com.
   <int value="100388" label="GlicSmartSelectionAutoPinnedMigration"/>
   <int value="100389" label="ArticlesListVisibleOnPhone"/>
   <int value="100390" label="ArticlesListVisibleOnTablet"/>
+  <int value="100391" label="iOSSafetyPromoLastImpressionTimestamp"/>
+  <int value="100392" label="iOSSafetyPromoImpressionsCounter"/>
+  <int value="100393" label="iOSSafetyPromoOptOut"/>
+  <int value="100394" label="ReadAloudOptedIn"/>
 <!-- LINT.ThenChange(/chrome/browser/sync/prefs/chrome_syncable_prefs_database.cc:ChromeSyncablePref)-->
 
 <!-- LINT.IfChange(IosSyncablePref) -->
@@ -2000,6 +2005,7 @@ chromium-metrics-reviews@google.com.
   <int value="9" label="Passkey Authenticator Window"/>
   <int value="10" label="Password Save Prompt"/>
   <int value="11" label="GPM Settings Passkey Promo Card"/>
+  <int value="12" label="Passkey Unlock App Menu"/>
 </enum>
 
 <!-- LINT.ThenChange(/components/trusted_vault/trusted_vault_client.h:TrustedVaultUserActionTrigger) -->

@@ -126,6 +126,7 @@
 <translation id="1276975447697633661">Chọn tệp, rồi nhấn phím <ph name="KEY" /></translation>
 <translation id="1279938420744323401"><ph name="DISPLAY_NAME" /> (<ph name="ANNOTATION" />)</translation>
 <translation id="1281746473742296584">{NUM_OF_FILES,plural, =1{Không thể mở tệp}other{Không thể mở các tệp}}</translation>
+<translation id="1282910319809323663">{NUM_LINKS,plural, =1{và 1 đường liên kết khác}other{và # đường liên kết khác}}</translation>
 <translation id="1283126956823499975">Đã xảy ra lỗi khi thiết lập thiết bị</translation>
 <translation id="1285992161347843613">Tìm điện thoại</translation>
 <translation id="1287002645302686982">Đã tồn tại một không gian làm việc đã lưu có tên là <ph name="DESK_TEMPLATE_NAME" /></translation>
@@ -447,6 +448,7 @@ Bạn có thể quản lý các tùy chọn cài đặt của tài khoản này 
 <translation id="2053312383184521053">Dữ liệu ở trạng thái không hoạt động</translation>
 <translation id="2058456167109518507">Đã phát hiện thiết bị</translation>
 <translation id="2064048859448024834">Đang hiện chế độ xem trước máy ảnh</translation>
+<translation id="2065569506469674977">{NUM_LINKS,plural, =1{1 đường liên kết}other{# đường liên kết}}</translation>
 <translation id="2067220651560163985">Hiện nhiệt độ theo độ C</translation>
 <translation id="206960706005837784"><ph name="APP_NAME" /> đã in xong bằng <ph name="PRINTER_NAME" /></translation>
 <translation id="2075520525463668108">Bật/tắt <ph name="CAPTURE_MEDIUM" />. <ph name="CAPTURE_MEDIUM" /> ở trạng thái <ph name="CAPTURE_STATE" /></translation>
@@ -2188,6 +2190,7 @@ Chưa kết nối thiết bị nào.</translation>
 <translation id="6249795363855770621">Không thể đánh dấu là hoàn thành. Hãy thử lại khi có kết nối mạng.</translation>
 <translation id="625369703868467034">Tình trạng mạng</translation>
 <translation id="6254629735336163724">Đã khóa theo chiều ngang</translation>
+<translation id="6259567134396197679">{NUM_LINKS,plural, =1{và 1 đường liên kết khác}other{và # đường liên kết khác}}</translation>
 <translation id="6259776178973198997">Làm mới thông tin về chủ sở hữu trực tiếp của Wi-Fi</translation>
 <translation id="6260038345397266744"><ph name="TITLE" />. <ph name="DESCRIPTION" /></translation>
 <translation id="6267036997247669271"><ph name="NAME" />: Đang kích hoạt...</translation>

@@ -16,6 +16,7 @@
 
 #include <algorithm>
 #include <atomic>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -34,6 +35,7 @@
 #include "base/threading/simple_thread.h"
 #include "base/time/time.h"
 #include "base/win/scoped_com_initializer.h"
+#include "media/base/limits.h"
 #include "media/base/video_types.h"
 #include "media/capture/video/mock_video_capture_device_client.h"
 #include "media/capture/video/win/pin_base_win.h"
@@ -103,9 +105,14 @@ class FakeMediaSample final
   FakeMediaSample(size_t size, uint8_t fill, base::OnceClosure on_get_time)
       : buffer_(size, fill), on_get_time_(std::move(on_get_time)) {}
 
+  // Makes GetPointer() succeed with a null buffer.
+  void set_null_buffer() { null_buffer_ = true; }
+  // Makes GetTime() report |start| and VFW_S_NO_STOP_TIME.
+  void set_start_time_only(REFERENCE_TIME start) { start_time_ = start; }
+
   // IMediaSample
   IFACEMETHODIMP GetPointer(BYTE** buffer) override {
-    *buffer = buffer_.data();
+    *buffer = null_buffer_ ? nullptr : buffer_.data();
     return S_OK;
   }
   IFACEMETHODIMP_(long) GetSize() override {
@@ -114,6 +121,11 @@ class FakeMediaSample final
   IFACEMETHODIMP GetTime(REFERENCE_TIME* start, REFERENCE_TIME* end) override {
     if (on_get_time_) {
       std::move(on_get_time_).Run();
+    }
+    if (start_time_) {
+      // Like a real sample without a stop time, leaves |end| untouched.
+      *start = *start_time_;
+      return VFW_S_NO_STOP_TIME;
     }
     return VFW_E_SAMPLE_TIME_NOT_SET;
   }
@@ -148,6 +160,8 @@ class FakeMediaSample final
  private:
   std::vector<uint8_t> buffer_;
   base::OnceClosure on_get_time_;
+  bool null_buffer_ = false;
+  std::optional<REFERENCE_TIME> start_time_;
 };
 
 // Delivers a sample to |pin|. |on_get_time| runs when the pin queries the
@@ -537,6 +551,13 @@ class FakeFilterGraph final
                           ChainInterfaces<IGraphBuilder, IFilterGraph>,
                           ChainInterfaces<IMediaControl, IDispatch>> {
  public:
+  // Like the real graph, tell the remaining filters that it goes away.
+  ~FakeFilterGraph() override {
+    for (auto& filter : filters_) {
+      filter->JoinFilterGraph(nullptr, nullptr);
+    }
+  }
+
   void set_stop_result(HRESULT hr) { stop_result_ = hr; }
   void set_disconnect_on_remove(bool disconnect) {
     disconnect_on_remove_ = disconnect;
@@ -746,18 +767,27 @@ class CountingSinkObserver final : public SinkFilterObserver {
                      bool flip_y) override {
     ++frames_received_;
     last_format_ = format;
+    last_timestamp_ = timestamp;
     last_flip_y_ = flip_y;
   }
-  void FrameDropped(VideoCaptureFrameDropReason reason) override {}
+  void FrameDropped(VideoCaptureFrameDropReason reason) override {
+    last_drop_reason_ = reason;
+  }
 
   int frames_received() const { return frames_received_; }
   const VideoCaptureFormat& last_format() const { return last_format_; }
+  base::TimeDelta last_timestamp() const { return last_timestamp_; }
   bool last_flip_y() const { return last_flip_y_; }
+  std::optional<VideoCaptureFrameDropReason> last_drop_reason() const {
+    return last_drop_reason_;
+  }
 
  private:
   int frames_received_ = 0;
   VideoCaptureFormat last_format_;
+  base::TimeDelta last_timestamp_;
   bool last_flip_y_ = false;
+  std::optional<VideoCaptureFrameDropReason> last_drop_reason_;
 };
 
 }  // namespace
@@ -1035,6 +1065,159 @@ TEST_F(VideoCaptureDeviceWinTest, SinkFilterShutdownDetachesObserver) {
   EXPECT_EQ(pin_info.pFilter, nullptr);
 }
 
+TEST_F(VideoCaptureDeviceWinTest, InputPinRejectsInvalidMediaTypes) {
+  CountingSinkObserver observer;
+  auto sink_filter = base::MakeRefCounted<SinkFilter>(&observer);
+  ComPtr<IPin> input_pin = sink_filter->GetPin(0);
+  ComPtr<FakeOutputPin> upstream_pin = Make<FakeOutputPin>(nullptr);
+
+  AM_MEDIA_TYPE media_type;
+  VIDEOINFOHEADER video_info;
+  // Empty, or too large: wider or (in either orientation) taller than the
+  // maximum dimension, or larger than the maximum canvas.
+  struct Size {
+    LONG width;
+    LONG height;
+  };
+  for (const Size& size :
+       {Size{0, kTestHeight}, Size{-1, kTestHeight}, Size{kTestWidth, 0},
+        Size{kTestWidth, std::numeric_limits<LONG>::min()},
+        Size{0x20000000, kTestHeight},
+        Size{limits::kMaxDimension + 1, kTestHeight},
+        Size{kTestWidth, limits::kMaxDimension + 1},
+        Size{kTestWidth, -(limits::kMaxDimension + 1)},
+        Size{limits::kMaxDimension, limits::kMaxDimension}}) {
+    SCOPED_TRACE(testing::Message() << size.width << "x" << size.height);
+    PopulateI420MediaType(&media_type, &video_info);
+    video_info.bmiHeader.biWidth = size.width;
+    video_info.bmiHeader.biHeight = size.height;
+    EXPECT_EQ(input_pin->ReceiveConnection(upstream_pin.Get(), &media_type),
+              VFW_E_TYPE_NOT_ACCEPTED);
+  }
+
+  PopulateI420MediaType(&media_type, &video_info);
+  media_type.cbFormat = sizeof(VIDEOINFOHEADER) - 1;
+  EXPECT_EQ(input_pin->ReceiveConnection(upstream_pin.Get(), &media_type),
+            VFW_E_TYPE_NOT_ACCEPTED);
+
+  PopulateI420MediaType(&media_type, &video_info);
+  media_type.pbFormat = nullptr;
+  EXPECT_EQ(input_pin->ReceiveConnection(upstream_pin.Get(), &media_type),
+            VFW_E_TYPE_NOT_ACCEPTED);
+
+  // Sizes that VideoCaptureDeviceClient can't handle: odd for the
+  // chroma-subsampled formats, or below 2 for the others.
+  struct FormatCase {
+    const char* name;
+    GUID subtype;
+    DWORD compression;
+    LONG width;
+    LONG height;
+  };
+  const FormatCase kFormatCases[] = {
+      {"I420 49x48", kMediaSubTypeI420, MAKEFOURCC('I', '4', '2', '0'), 49, 48},
+      {"I420 48x47", kMediaSubTypeI420, MAKEFOURCC('I', '4', '2', '0'), 48, 47},
+      {"I420 48x-47", kMediaSubTypeI420, MAKEFOURCC('I', '4', '2', '0'), 48,
+       -47},
+      {"YUY2 49x48", MEDIASUBTYPE_YUY2, MAKEFOURCC('Y', 'U', 'Y', '2'), 49, 48},
+      {"UYVY 48x47", MEDIASUBTYPE_UYVY, MAKEFOURCC('U', 'Y', 'V', 'Y'), 48, 47},
+      {"MJPEG 1x48", MEDIASUBTYPE_MJPG, MAKEFOURCC('M', 'J', 'P', 'G'), 1, 48},
+      {"RGB24 64x1", MEDIASUBTYPE_RGB24, BI_RGB, 64, 1},
+      {"RGB32 1x48", MEDIASUBTYPE_RGB32, BI_RGB, 1, 48},
+  };
+  for (const FormatCase& test_case : kFormatCases) {
+    SCOPED_TRACE(test_case.name);
+    PopulateI420MediaType(&media_type, &video_info);
+    media_type.subtype = test_case.subtype;
+    video_info.bmiHeader.biCompression = test_case.compression;
+    video_info.bmiHeader.biWidth = test_case.width;
+    video_info.bmiHeader.biHeight = test_case.height;
+    EXPECT_EQ(input_pin->ReceiveConnection(upstream_pin.Get(), &media_type),
+              VFW_E_TYPE_NOT_ACCEPTED);
+  }
+
+  // Nothing was connected.
+  ComPtr<IPin> connected;
+  EXPECT_EQ(input_pin->ConnectedTo(&connected), VFW_E_NOT_CONNECTED);
+}
+
+TEST_F(VideoCaptureDeviceWinTest, InputPinAcceptsSupportedMediaTypes) {
+  CountingSinkObserver observer;
+  auto sink_filter = base::MakeRefCounted<SinkFilter>(&observer);
+  ComPtr<IPin> input_pin = sink_filter->GetPin(0);
+  ComPtr<FakeOutputPin> upstream_pin = Make<FakeOutputPin>(nullptr);
+
+  // Format block with trailing data, e.g. a palette.
+  struct {
+    VIDEOINFOHEADER video_info;
+    uint8_t extra[16];
+  } format_block = {};
+
+  struct Case {
+    const char* name;
+    GUID subtype;
+    DWORD compression;
+    LONG height;
+    size_t sample_size;
+    VideoPixelFormat pixel_format;
+  };
+  const Case kCases[] = {
+      {"Negative-height I420", kMediaSubTypeI420,
+       MAKEFOURCC('I', '4', '2', '0'), -kTestHeight, kI420FrameBytes,
+       PIXEL_FORMAT_I420},
+      {"MJPEG", MEDIASUBTYPE_MJPG, MAKEFOURCC('M', 'J', 'P', 'G'), kTestHeight,
+       1000, PIXEL_FORMAT_MJPEG},
+      {"Y16", kMediaSubTypeY16, MAKEFOURCC('Y', '1', '6', ' '), kTestHeight,
+       kTestWidth * kTestHeight * 2, PIXEL_FORMAT_Y16},
+  };
+  for (const Case& test_case : kCases) {
+    SCOPED_TRACE(test_case.name);
+    AM_MEDIA_TYPE media_type;
+    PopulateI420MediaType(&media_type, &format_block.video_info);
+    media_type.subtype = test_case.subtype;
+    media_type.cbFormat = sizeof(format_block);
+    format_block.video_info.bmiHeader.biCompression = test_case.compression;
+    format_block.video_info.bmiHeader.biHeight = test_case.height;
+    ASSERT_EQ(input_pin->ReceiveConnection(upstream_pin.Get(), &media_type),
+              S_OK);
+
+    EXPECT_EQ(DeliverSampleTo(input_pin.Get(), test_case.sample_size), S_OK);
+    EXPECT_EQ(observer.last_format().frame_size,
+              gfx::Size(kTestWidth, kTestHeight));
+    EXPECT_EQ(observer.last_format().pixel_format, test_case.pixel_format);
+    EXPECT_FALSE(observer.last_flip_y());
+    EXPECT_EQ(input_pin->Disconnect(), S_OK);
+  }
+
+  // An odd size is fine for a format that isn't chroma-subsampled.
+  {
+    AM_MEDIA_TYPE media_type;
+    VIDEOINFOHEADER video_info;
+    PopulateI420MediaType(&media_type, &video_info);
+    media_type.subtype = MEDIASUBTYPE_RGB24;
+    video_info.bmiHeader.biCompression = BI_RGB;
+    video_info.bmiHeader.biWidth = 49;
+    video_info.bmiHeader.biHeight = 47;
+    ASSERT_EQ(input_pin->ReceiveConnection(upstream_pin.Get(), &media_type),
+              S_OK);
+    EXPECT_EQ(input_pin->Disconnect(), S_OK);
+  }
+
+  // The largest even width with the largest even height that still fits the
+  // canvas limit is accepted. A sample sized for the test resolution is then
+  // too small and dropped.
+  constexpr int kMaxEvenWidth = limits::kMaxDimension & ~1;
+  AM_MEDIA_TYPE media_type;
+  VIDEOINFOHEADER video_info;
+  PopulateI420MediaType(&media_type, &video_info);
+  video_info.bmiHeader.biWidth = kMaxEvenWidth;
+  video_info.bmiHeader.biHeight = (limits::kMaxCanvas / kMaxEvenWidth) & ~1;
+  ASSERT_EQ(input_pin->ReceiveConnection(upstream_pin.Get(), &media_type),
+            S_OK);
+  EXPECT_EQ(DeliverSampleTo(input_pin.Get()), S_FALSE);
+  EXPECT_EQ(input_pin->Disconnect(), S_OK);
+}
+
 // Validating a media type doesn't change the negotiated format. While
 // connected, further connection attempts are refused, whether or not their
 // media type is acceptable, and don't change it either.
@@ -1140,6 +1323,226 @@ TEST_F(VideoCaptureDeviceWinTest, ConnectionMediaTypeReturnsDeepCopy) {
             VFW_E_NOT_CONNECTED);
   EXPECT_EQ(connection_type.cbFormat, 0u);
   EXPECT_EQ(connection_type.pbFormat, nullptr);
+}
+
+TEST_F(VideoCaptureDeviceWinTest, PinEnumeratorFollowsIEnumPinsContract) {
+  CountingSinkObserver observer;
+  auto sink_filter = base::MakeRefCounted<SinkFilter>(&observer);
+  ComPtr<IBaseFilter> filter = sink_filter.get();
+  ComPtr<IEnumPins> enum_pins;
+  ASSERT_EQ(filter->EnumPins(&enum_pins), S_OK);
+
+  IPin* pins[2] = {};
+  ULONG fetched = 0;
+  EXPECT_EQ(enum_pins->Next(2, pins, nullptr), E_INVALIDARG);
+
+  EXPECT_EQ(enum_pins->Skip(1), S_OK);
+  fetched = 1;
+  EXPECT_EQ(enum_pins->Next(1, pins, &fetched), S_FALSE);
+  EXPECT_EQ(fetched, 0u);
+  // A failed Skip() at the end must not rewind.
+  EXPECT_EQ(enum_pins->Skip(1), S_FALSE);
+  fetched = 1;
+  EXPECT_EQ(enum_pins->Next(1, pins, &fetched), S_FALSE);
+  EXPECT_EQ(fetched, 0u);
+
+  EXPECT_EQ(enum_pins->Reset(), S_OK);
+  EXPECT_EQ(enum_pins->Skip(2), S_FALSE);
+  EXPECT_EQ(enum_pins->Next(1, pins, &fetched), S_FALSE);
+
+  EXPECT_EQ(enum_pins->Reset(), S_OK);
+  EXPECT_EQ(enum_pins->Next(2, pins, &fetched), S_FALSE);
+  ASSERT_EQ(fetched, 1u);
+  EXPECT_EQ(pins[0], sink_filter->GetPin(0));
+  pins[0]->Release();
+}
+
+TEST_F(VideoCaptureDeviceWinTest, SinkFilterDoesNotKeepGraphAlive) {
+  CountingSinkObserver observer;
+  auto sink_filter = base::MakeRefCounted<SinkFilter>(&observer);
+  FILTER_INFO info = {};
+  ASSERT_HRESULT_SUCCEEDED(sink_filter->QueryFilterInfo(&info));
+  EXPECT_FALSE(info.pGraph);
+
+  ComPtr<FakeFilterGraph> graph = Make<FakeFilterGraph>();
+  ASSERT_HRESULT_SUCCEEDED(graph->AddFilter(sink_filter.get(), nullptr));
+  ASSERT_HRESULT_SUCCEEDED(sink_filter->QueryFilterInfo(&info));
+  ASSERT_EQ(info.pGraph, graph.Get());
+  info.pGraph->Release();
+
+  // The filter holds no reference, so this releases the graph, which leaves
+  // the filter with no graph.
+  EXPECT_EQ(graph.Reset(), 0u);
+  ASSERT_HRESULT_SUCCEEDED(sink_filter->QueryFilterInfo(&info));
+  EXPECT_FALSE(info.pGraph);
+}
+
+TEST_F(VideoCaptureDeviceWinTest,
+       TypeEnumeratorFollowsIEnumMediaTypesContract) {
+  CountingSinkObserver observer;
+  auto sink_filter = base::MakeRefCounted<SinkFilter>(&observer);
+  BITMAPINFOHEADER bmi = {};
+  bmi.biSize = sizeof(bmi);
+  bmi.biWidth = 64;
+  bmi.biHeight = 48;
+  // I420 offers five media types: I420, YUY2, UYVY, RGB24 and RGB32.
+  sink_filter->SetRequestedMediaFormat(PIXEL_FORMAT_I420, kTestFrameRate, bmi);
+  ComPtr<IEnumMediaTypes> enum_types;
+  ASSERT_EQ(sink_filter->GetPin(0)->EnumMediaTypes(&enum_types), S_OK);
+
+  auto free_type = [](AM_MEDIA_TYPE* type) {
+    CoTaskMemFree(type->pbFormat);
+    CoTaskMemFree(type);
+  };
+  AM_MEDIA_TYPE* types[2] = {};
+  ULONG fetched = 0;
+  EXPECT_EQ(enum_types->Next(2, types, nullptr), E_INVALIDARG);
+
+  EXPECT_EQ(enum_types->Skip(5), S_OK);
+  fetched = 1;
+  EXPECT_EQ(enum_types->Next(1, types, &fetched), S_FALSE);
+  EXPECT_EQ(fetched, 0u);
+
+  // Skipping past the end fails and doesn't rewind.
+  EXPECT_EQ(enum_types->Reset(), S_OK);
+  EXPECT_EQ(enum_types->Skip(6), S_FALSE);
+  EXPECT_EQ(enum_types->Next(1, types, &fetched), S_FALSE);
+
+  // A huge Skip() doesn't wrap the index around.
+  EXPECT_EQ(enum_types->Reset(), S_OK);
+  ASSERT_EQ(enum_types->Next(1, types, &fetched), S_OK);
+  free_type(types[0]);
+  EXPECT_EQ(enum_types->Skip(ULONG_MAX), S_FALSE);
+  EXPECT_EQ(enum_types->Next(1, types, &fetched), S_FALSE);
+
+  EXPECT_EQ(enum_types->Reset(), S_OK);
+  EXPECT_EQ(enum_types->Skip(4), S_OK);
+  EXPECT_EQ(enum_types->Next(2, types, &fetched), S_FALSE);
+  ASSERT_EQ(fetched, 1u);
+  EXPECT_EQ(types[0]->subtype, MEDIASUBTYPE_RGB32);
+  free_type(types[0]);
+}
+
+TEST_F(VideoCaptureDeviceWinTest, ComMethodsCheckPointers) {
+  CountingSinkObserver observer;
+  auto sink_filter = base::MakeRefCounted<SinkFilter>(&observer);
+  IBaseFilter* const filter = sink_filter.get();
+  ComPtr<IBaseFilter> base_filter;
+  EXPECT_EQ(filter->QueryInterface(IID_PPV_ARGS(&base_filter)), S_OK);
+  EXPECT_EQ(base_filter.Get(), filter);
+  EXPECT_EQ(filter->QueryInterface(IID_IBaseFilter, nullptr), E_POINTER);
+  void* object = this;
+  EXPECT_EQ(filter->QueryInterface(IID_IMediaSeeking, &object), E_NOINTERFACE);
+  EXPECT_FALSE(object);
+  EXPECT_EQ(filter->EnumPins(nullptr), E_POINTER);
+  EXPECT_EQ(filter->FindPin(L"", nullptr), E_POINTER);
+  // Failing methods clear their out-parameters. |this| stands in for a stale
+  // value; it is never dereferenced.
+  IPin* found_pin = reinterpret_cast<IPin*>(this);
+  EXPECT_EQ(filter->FindPin(L"", &found_pin), E_NOTIMPL);
+  EXPECT_FALSE(found_pin);
+  EXPECT_EQ(filter->QueryFilterInfo(nullptr), E_POINTER);
+  EXPECT_EQ(filter->GetState(0, nullptr), E_POINTER);
+  EXPECT_EQ(filter->GetSyncSource(nullptr), E_POINTER);
+  IReferenceClock* clock = reinterpret_cast<IReferenceClock*>(this);
+  EXPECT_EQ(filter->GetSyncSource(&clock), E_NOTIMPL);
+  EXPECT_FALSE(clock);
+  EXPECT_EQ(filter->GetClassID(nullptr), E_POINTER);
+  EXPECT_EQ(filter->QueryVendorInfo(nullptr), E_POINTER);
+  wchar_t vendor_buffer[1] = {};
+  LPWSTR vendor_info = vendor_buffer;
+  EXPECT_EQ(filter->QueryVendorInfo(&vendor_info), E_NOTIMPL);
+  EXPECT_FALSE(vendor_info);
+
+  IPin* const pin = sink_filter->GetPin(0);
+  EXPECT_EQ(pin->QueryInterface(IID_IPin, nullptr), E_POINTER);
+  object = this;
+  EXPECT_EQ(pin->QueryInterface(IID_IBaseFilter, &object), E_NOINTERFACE);
+  EXPECT_FALSE(object);
+  AM_MEDIA_TYPE media_type;
+  VIDEOINFOHEADER info;
+  PopulateI420MediaType(&media_type, &info);
+  ComPtr<FakeOutputPin> upstream_pin = Make<FakeOutputPin>(nullptr);
+  EXPECT_EQ(pin->ReceiveConnection(nullptr, &media_type), E_POINTER);
+  EXPECT_EQ(pin->ReceiveConnection(upstream_pin.Get(), nullptr), E_POINTER);
+  EXPECT_EQ(pin->ConnectedTo(nullptr), E_POINTER);
+  EXPECT_EQ(pin->ConnectionMediaType(nullptr), E_POINTER);
+  EXPECT_EQ(pin->QueryPinInfo(nullptr), E_POINTER);
+  EXPECT_EQ(pin->QueryDirection(nullptr), E_POINTER);
+  EXPECT_EQ(pin->EnumMediaTypes(nullptr), E_POINTER);
+  EXPECT_EQ(pin->QueryId(nullptr), E_POINTER);
+  wchar_t id_buffer[1] = {};
+  LPWSTR id = id_buffer;
+  EXPECT_EQ(pin->QueryId(&id), E_NOTIMPL);
+  EXPECT_FALSE(id);
+
+  ComPtr<IMemInputPin> mem_input_pin;
+  ASSERT_HRESULT_SUCCEEDED(pin->QueryInterface(IID_PPV_ARGS(&mem_input_pin)));
+  EXPECT_EQ(mem_input_pin->GetAllocator(nullptr), E_POINTER);
+  IMemAllocator* allocator = reinterpret_cast<IMemAllocator*>(this);
+  EXPECT_EQ(mem_input_pin->GetAllocator(&allocator), VFW_E_NO_ALLOCATOR);
+  EXPECT_FALSE(allocator);
+  EXPECT_EQ(mem_input_pin->NotifyAllocator(nullptr, FALSE), E_POINTER);
+  EXPECT_EQ(mem_input_pin->GetAllocatorRequirements(nullptr), E_POINTER);
+  ALLOCATOR_PROPERTIES properties = {};
+  EXPECT_EQ(mem_input_pin->GetAllocatorRequirements(&properties), E_NOTIMPL);
+  EXPECT_EQ(mem_input_pin->Receive(nullptr), E_POINTER);
+  IMediaSample* samples[1] = {};
+  long processed = -1;
+  EXPECT_EQ(mem_input_pin->ReceiveMultiple(nullptr, 1, &processed), E_POINTER);
+  EXPECT_EQ(mem_input_pin->ReceiveMultiple(samples, 1, nullptr), E_POINTER);
+  EXPECT_EQ(mem_input_pin->ReceiveMultiple(samples, -1, &processed),
+            E_INVALIDARG);
+  EXPECT_EQ(processed, 0);
+
+  ComPtr<IEnumPins> enum_pins;
+  ASSERT_EQ(filter->EnumPins(&enum_pins), S_OK);
+  EXPECT_EQ(enum_pins->QueryInterface(IID_IEnumPins, nullptr), E_POINTER);
+  object = this;
+  EXPECT_EQ(enum_pins->QueryInterface(IID_IPin, &object), E_NOINTERFACE);
+  EXPECT_FALSE(object);
+  EXPECT_EQ(enum_pins->Next(1, nullptr, nullptr), E_POINTER);
+  EXPECT_EQ(enum_pins->Clone(nullptr), E_POINTER);
+  ComPtr<IEnumMediaTypes> enum_types;
+  ASSERT_EQ(pin->EnumMediaTypes(&enum_types), S_OK);
+  EXPECT_EQ(enum_types->QueryInterface(IID_IEnumMediaTypes, nullptr),
+            E_POINTER);
+  object = this;
+  EXPECT_EQ(enum_types->QueryInterface(IID_IPin, &object), E_NOINTERFACE);
+  EXPECT_FALSE(object);
+  EXPECT_EQ(enum_types->Next(1, nullptr, nullptr), E_POINTER);
+  EXPECT_EQ(enum_types->Clone(nullptr), E_POINTER);
+}
+
+TEST_F(VideoCaptureDeviceWinTest, ReceiveHandlesNullBufferAndNoStopTime) {
+  CountingSinkObserver observer;
+  auto sink_filter = base::MakeRefCounted<SinkFilter>(&observer);
+  ComPtr<IPin> input_pin = sink_filter->GetPin(0);
+  ComPtr<IMemInputPin> mem_input_pin;
+  ASSERT_HRESULT_SUCCEEDED(input_pin.As(&mem_input_pin));
+  ComPtr<FakeOutputPin> upstream_pin = Make<FakeOutputPin>(nullptr);
+  AM_MEDIA_TYPE media_type;
+  VIDEOINFOHEADER info;
+  PopulateI420MediaType(&media_type, &info);
+  ASSERT_EQ(input_pin->ReceiveConnection(upstream_pin.Get(), &media_type),
+            S_OK);
+
+  ComPtr<FakeMediaSample> sample =
+      Make<FakeMediaSample>(kI420FrameBytes, 0x5A, base::OnceClosure());
+  sample->set_null_buffer();
+  EXPECT_EQ(mem_input_pin->Receive(sample.Get()), S_FALSE);
+  EXPECT_EQ(observer.frames_received(), 0);
+  EXPECT_EQ(observer.last_drop_reason(),
+            VideoCaptureFrameDropReason::
+                kWinDirectShowFailedToGetMemoryPointerFromMediaSample);
+
+  // 100 ms in REFERENCE_TIME units of 100 ns.
+  sample = Make<FakeMediaSample>(kI420FrameBytes, 0x5A, base::OnceClosure());
+  sample->set_start_time_only(1'000'000);
+  EXPECT_EQ(mem_input_pin->Receive(sample.Get()), S_OK);
+  EXPECT_EQ(observer.frames_received(), 1);
+  EXPECT_EQ(observer.last_timestamp(), base::Milliseconds(100));
+  EXPECT_EQ(input_pin->Disconnect(), S_OK);
 }
 
 }  // namespace media

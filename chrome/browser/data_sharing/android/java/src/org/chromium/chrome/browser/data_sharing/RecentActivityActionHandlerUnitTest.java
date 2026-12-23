@@ -69,7 +69,7 @@ public class RecentActivityActionHandlerUnitTest {
 
         // Set up tab model with a single tab and as part of a tab group.
         when(mTab1.getId()).thenReturn(TAB_ID_1);
-        when(mTab1.getTabGroupId()).thenReturn(TOKEN_1);
+        when(mTab1.getTabGroupId()).thenReturn(TabGroupId.fromRawToken(TOKEN_1));
         when(mTabModel.getCount()).thenReturn(1);
         when(mTabModel.getTabAt(0)).thenReturn(mTab1);
         when(mTabModel.getTabById(TAB_ID_1)).thenReturn(mTab1);
@@ -81,7 +81,7 @@ public class RecentActivityActionHandlerUnitTest {
         // Setup saved tab group with a single tab.
         SavedTabGroup savedTabGroup = new SavedTabGroup();
         savedTabGroup.syncId = SYNC_TAB_GROUP_ID;
-        savedTabGroup.localId = new LocalTabGroupId(TOKEN_1);
+        savedTabGroup.localId = new LocalTabGroupId(TabGroupId.fromRawToken(TOKEN_1));
         SavedTabGroupTab savedTab = new SavedTabGroupTab();
         savedTab.syncId = SYNC_TAB_ID;
         savedTab.syncGroupId = SYNC_TAB_GROUP_ID;

@@ -174,14 +174,14 @@ class ReadAnythingAppController
       read_anything::mojom::VoicePackInfoPtr voice_pack_info) override;
   void OnReadingModeHidden(bool tab_active,
                            read_anything::mojom::ReadAnythingPresentationState
-                               presentation_state) override;
+                               web_ui_owner) override;
   void OnReadingModeShown(
       read_anything::mojom::ReadAnythingOpenTrigger open_trigger,
-      read_anything::mojom::ReadAnythingPresentationState presentation_state)
+      read_anything::mojom::ReadAnythingPresentationState web_ui_owner)
       override;
   void OnPresentationTransitioned(
       read_anything::mojom::ReadAnythingOpenTrigger open_trigger,
-      read_anything::mojom::ReadAnythingPresentationState presentation_state)
+      read_anything::mojom::ReadAnythingPresentationState web_ui_owner)
       override;
   void OnTabWillDetach() override;
   void OnTabMuteStateChange(bool muted) override;
@@ -242,9 +242,6 @@ class ReadAnythingAppController
   int StandardLineSpacing() const;
   int LooseLineSpacing() const;
   int VeryLooseLineSpacing() const;
-  int StandardLetterSpacing() const;
-  int WideLetterSpacing() const;
-  int VeryWideLetterSpacing() const;
   int DefaultTheme() const;
   int LightTheme() const;
   int DarkTheme() const;
@@ -274,7 +271,7 @@ class ReadAnythingAppController
   int LineFocusStaticLine() const;
   int LineFocusCursorLine() const;
   int MaxLineWidth() const;
-  int ActivePresentationState() const;
+  int WebUiOwner() const;
   int InHiddenPresentationState() const;
   int InSidePanelPresentationState() const;
   int InImmersiveOverlayPresentationState() const;
@@ -358,6 +355,8 @@ class ReadAnythingAppController
   void OnIsSpeechActiveChanged(bool is_speech_active);
   void OnIsAudioCurrentlyPlayingChanged(bool is_audio_currently_playing);
   void OnAiPlaybackStateChanged(bool enabled);
+  void SendAiPlaybackFeedback(bool is_positive,
+                              const std::vector<std::string>& reasons);
   std::string GetValidatedFontName(const std::string& font) const;
   std::vector<std::string> GetAllFonts() const;
   void OnNoTextContent();
@@ -515,9 +514,9 @@ class ReadAnythingAppController
   // perform cleaning operations on it.
   void ReadingModeWillClose();
 
-  // Applies the presentation state that a lifecycle message carries.
-  void ApplyPresentationState(
-      read_anything::mojom::ReadAnythingPresentationState presentation_state);
+  // Applies the WebUI owner that a lifecycle message carries.
+  void ApplyWebUiOwner(
+      read_anything::mojom::ReadAnythingPresentationState web_ui_owner);
 
   // Applies what the entry point that opened Reading Mode asks for, both when
   // it's shown and when it moves to the other presentation.

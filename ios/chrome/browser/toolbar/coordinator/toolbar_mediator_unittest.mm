@@ -12,13 +12,16 @@
 #import "ios/chrome/browser/banner_promo/model/default_browser_banner_promo_app_agent.h"
 #import "ios/chrome/browser/banner_promo/model/fake_default_browser_banner_promo_app_agent.h"
 #import "ios/chrome/browser/default_browser/model/promo_source.h"
+#import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
 #import "ios/chrome/browser/fullscreen/model/fullscreen_browser_agent.h"
 #import "ios/chrome/browser/fullscreen/ui_bundled/test/test_fullscreen_controller.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_browser_agent.h"
+#import "ios/chrome/browser/intelligence/bwg/model/gemini_capabilities_manager_factory.h"
 #import "ios/chrome/browser/intelligence/features/features.h"
 #import "ios/chrome/browser/menu/public/menu_histograms.h"
 #import "ios/chrome/browser/menu/ui_bundled/browser_action_factory.h"
 #import "ios/chrome/browser/optimization_guide/model/optimization_guide_service_factory.h"
+#import "ios/chrome/browser/search_engines/model/template_url_service_factory.h"
 #import "ios/chrome/browser/shared/coordinator/scene/state/browser_layout_state.h"
 #import "ios/chrome/browser/shared/coordinator/scene/state/layout_state_test_passkey_factory.h"
 #import "ios/chrome/browser/shared/model/browser/test/test_browser.h"
@@ -103,6 +106,9 @@ class ToolbarMediatorTest : public PlatformTest,
     builder.AddTestingFactory(
         OptimizationGuideServiceFactory::GetInstance(),
         OptimizationGuideServiceFactory::GetDefaultFactory());
+    builder.AddTestingFactory(
+        ios::TemplateURLServiceFactory::GetInstance(),
+        ios::TemplateURLServiceFactory::GetDefaultFactory());
     profile_ = std::move(builder).Build();
 
     auth_service_ = AuthenticationServiceFactory::GetForProfile(profile_.get());
@@ -138,7 +144,11 @@ class ToolbarMediatorTest : public PlatformTest,
                                              scenario:kTestMenuScenario];
 
     FullscreenBrowserAgent::CreateForBrowser(browser_.get());
-    GeminiBrowserAgent::CreateForBrowser(browser_.get());
+    GeminiBrowserAgent::CreateForBrowser(
+        browser_.get(), IdentityManagerFactory::GetForProfile(profile_.get()),
+        AuthenticationServiceFactory::GetForProfile(profile_.get()),
+        feature_engagement::TrackerFactory::GetForProfile(profile_.get()),
+        GeminiCapabilitiesManagerFactory::GetForProfile(profile_.get()));
     gemini_browser_agent_ = GeminiBrowserAgent::FromBrowser(browser_.get());
 
     buttons_mediator_ = [[ToolbarButtonsMediator alloc]
@@ -148,6 +158,10 @@ class ToolbarMediatorTest : public PlatformTest,
                       profile:profile_.get()
                   prefService:profile_->GetPrefs()
         authenticationService:auth_service_
+           templateURLService:ios::TemplateURLServiceFactory::GetForProfile(
+                                  profile_.get())
+              identityManager:nullptr
+                geminiService:nullptr
            geminiBrowserAgent:gemini_browser_agent_];
     buttons_mediator_.navigationBrowserAgent =
         WebNavigationBrowserAgent::FromBrowser(browser_.get());
@@ -307,20 +321,16 @@ TEST_P(ToolbarMediatorTest, TestInactiveToolbarSkipsConsumerUpdates) {
   // menu updates should be skipped, while the top toolbar still updates NTP
   // visibility.
   if (top_position) {
-    OCMExpect([consumer_ setNTPVisible:NO
-                        isStartSurface:NO
-                             isLoading:NO
-                       loadingProgress:0]);
+    OCMExpect([consumer_ setNTPVisible:NO isLoading:NO loadingProgress:0]);
   } else {
     OCMReject([consumer_ setNTPVisible:OCMOCK_ANY
-                        isStartSurface:OCMOCK_ANY
                              isLoading:OCMOCK_ANY
                        loadingProgress:0]);
   }
   OCMReject([consumer_ setCanGoBack:OCMOCK_ANY]);
   OCMReject([consumer_ setShareEnabled:OCMOCK_ANY]);
   OCMReject([consumer_ setMenu:[OCMArg any]
-                 forButtonType:ToolbarButtonTypeTabGrid]);
+                 forButtonType:ToolbarButtonTypeBack]);
   browser_->GetWebStateList()->InsertWebState(
       CreateWebState(), WebStateList::InsertionParams::AtIndex(0).Activate());
   EXPECT_OCMOCK_VERIFY(consumer_);
@@ -353,7 +363,7 @@ TEST_P(ToolbarMediatorTest,
   OCMExpect([consumer_ setCanGoBack:YES]);
   OCMExpect([consumer_ setShareEnabled:YES]);
   OCMExpect([consumer_ setMenu:[OCMArg any]
-                 forButtonType:ToolbarButtonTypeTabGrid]);
+                 forButtonType:ToolbarButtonTypeBack]);
   [layout_state setToolbarPosition:active_position
                            passKey:layout_state::LayoutStateTestPassKeyFactory::
                                        CreateToolbarKey()];

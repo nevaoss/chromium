@@ -126,8 +126,6 @@ import './system_page/system_page.js';
 // </if>
 
 // <if expr="not is_chromeos">
-export {AxAnnotationsBrowserProxyImpl, ScreenAiInstallStatus} from '/shared/settings/a11y_page/ax_annotations_browser_proxy.js';
-export type {AxAnnotationsBrowserProxy} from '/shared/settings/a11y_page/ax_annotations_browser_proxy.js';
 export {CaptionsBrowserProxyImpl} from '/shared/settings/a11y_page/captions_browser_proxy.js';
 export type {CaptionsBrowserProxy, LiveCaptionLanguageList} from '/shared/settings/a11y_page/captions_browser_proxy.js';
 // </if>
@@ -152,9 +150,6 @@ export type {PageHandlerInterface, PageRemote} from 'chrome://resources/js/batch
 export {AccessibilityBrowserProxyImpl} from './a11y_page/a11y_browser_proxy.js';
 export type {AccessibilityBrowserProxy} from './a11y_page/a11y_browser_proxy.js';
 export {SettingsA11yPageElement, ToastAlertLevel} from './a11y_page/a11y_page.js';
-// <if expr="is_win or is_linux or is_macosx">
-export {SettingsAxAnnotationsSectionElement} from './a11y_page/ax_annotations_section.js';
-// </if>
 // <if expr="not is_chromeos">
 export {SettingsLiveCaptionElement} from './a11y_page/live_caption.js';
 export {SettingsLiveTranslateElement} from './a11y_page/live_translate.js';
@@ -185,6 +180,7 @@ export type {AutofillManagerProxy, PersonalDataChangedListener} from './autofill
 export {SettingsAddressEditDialogElement} from './autofill_page/contact_info/address_edit_dialog.js';
 export {SettingsAddressRemoveConfirmationDialogElement} from './autofill_page/contact_info/address_remove_confirmation_dialog.js';
 export {AUTOFILL_GMAIL_OTP_FILLING_ENABLED_PREF, AutofillAddressOptInChange, GMAIL_OTP_OPT_IN_SETTINGS_CHANGE_METRIC, GmailOtpSettingsChangeOutcome, SettingsContactInfoPageElement} from './autofill_page/contact_info/contact_info_page.js';
+export {SettingsEmailIssuerIconElement} from './autofill_page/contact_info/email_issuer_icon.js';
 export {SettingsGmailOtpDisclaimerDialogElement} from './autofill_page/contact_info/gmail_otp_disclaimer_dialog.js';
 export {CountryDetailManagerProxyImpl} from './autofill_page/country_detail_manager_proxy.js';
 export type {CountryDetailManagerProxy} from './autofill_page/country_detail_manager_proxy.js';
@@ -193,6 +189,7 @@ export type {EntityDataManagerProxy, EntityInstancesChangedListener} from './aut
 export {SettingsIdentityDocsPageElement} from './autofill_page/identity_docs/identity_docs_page.js';
 export {SettingsLoyaltyCardsListElement} from './autofill_page/offers_and_loyalty_cards/loyalty_cards_list.js';
 export {SettingsOffersAndLoyaltyCardsPageElement} from './autofill_page/offers_and_loyalty_cards/offers_and_loyalty_cards_page.js';
+export {SettingsOffersListElement} from './autofill_page/offers_and_loyalty_cards/offers_list.js';
 // <if expr="is_win or is_macosx">
 export {PasskeysBrowserProxyImpl} from './autofill_page/passwords/passkeys_browser_proxy.js';
 export type {Passkey, PasskeysBrowserProxy} from './autofill_page/passwords/passkeys_browser_proxy.js';

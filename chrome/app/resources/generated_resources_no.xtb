@@ -100,7 +100,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1100040363679327583">Gjennomgå oppgaven. Spør Gemini</translation>
 <translation id="1100504063505580045">Nåværende ikon</translation>
 <translation id="1101267749138963680">Sjekker sikkerheten …</translation>
-<translation id="1102759278139578486">Kan ikke laste ned kommentarfiler for hovednoden. Prøv igjen senere.</translation>
 <translation id="1103523840287552314">Oversett alltid <ph name="LANGUAGE" /></translation>
 <translation id="1104098698795583187">Du mister umiddelbart tilgangen til denne fanegruppen, og den blir slettet fra alle enhetene dine</translation>
 <translation id="1106270460549661906">Fjern deling med Gemini</translation>
@@ -210,7 +209,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1202116106683864634">Er du sikker på at du vil slette denne sikkerhetsnøkkelen?</translation>
 <translation id="1202892408424955784">Sporede produkter</translation>
 <translation id="1203247227716551969">Bekreft kontoen din</translation>
-<translation id="120368089816228251">Note</translation>
 <translation id="1203942045716040624">Delt arbeider: <ph name="SCRIPT_URL" /></translation>
 <translation id="1206832039833782423">Sikkerhetskoden finner du på baksiden av kortet</translation>
 <translation id="1208339823324516598">{GROUP_COUNT,plural, =1{Slett gruppen}other{Slett gruppene}}</translation>
@@ -308,6 +306,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1308105352527684175">Du har kanskje ikke tilgang til visse typer innhold</translation>
 <translation id="1311092170520822848">Dette nettstedet kontrollerer smartkortlesere som er koblet til enheten din, og potensielt smartkort som er tilgjengelige for dem</translation>
 <translation id="131112695174432497">Data som påvirker personlig tilpasning av annonser, blir slettet</translation>
+<translation id="13115907161008983">Kopiér linkene</translation>
 <translation id="131188242279372879">Bruk økt beskyttelse for å få det høyeste sikkerhetsnivået for nedlastinger i Chrome</translation>
 <translation id="1312298796781107732">{NUM_TABS,plural, =1{Løs problemet med fanen som gjør nettleseren treg}other{Løs problemet med fanene som gjør nettleseren treg}}</translation>
 <translation id="1312721752506309252">Økt beskyttelse er på</translation>
@@ -366,7 +365,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1386966479075994683">Vis faner</translation>
 <translation id="1388253969141979417">Nettsteder som har lov til å bruke mikrofonen din</translation>
 <translation id="139013308650923562">Får bruke skrifttyper som er installert på enheten</translation>
-<translation id="1393283411312835250">Sol og skyer</translation>
 <translation id="1396120028054416908">Tilbake til <ph name="FOLDER_TITLE" /></translation>
 <translation id="1396139853388185343">Feil ved konfigurasjonen av skriveren</translation>
 <translation id="1398853756734560583">Maksimer</translation>
@@ -426,7 +424,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1464047267926346987">Lagre passord, bokmerker med mer</translation>
 <translation id="1465176863081977902">K&amp;opiér lydadressen</translation>
 <translation id="146522654774760805">Passord og autofyll</translation>
-<translation id="1465827627707997754">Pizzastykke</translation>
 <translation id="1467005863208369884">Denne filen kan ikke bekreftes fordi Safe Browsing er av</translation>
 <translation id="1467432559032391204">Venstre</translation>
 <translation id="1468571364034902819">Du kan ikke bruke denne profilen</translation>
@@ -444,6 +441,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1482626744466814421">Bokmerk denne fanen</translation>
 <translation id="1482772681918035149">endre passord</translation>
 <translation id="1483137792530497944">Elv</translation>
+<translation id="1483148302144576204">Kopiér linkene</translation>
 <translation id="1483151333977672176">Sendt!</translation>
 <translation id="1483431819520123112">Visningsnavnet er kopiert til utklippstavlen</translation>
 <translation id="1483493594462132177">Send</translation>
@@ -521,12 +519,12 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1570990174567554976">Bokmerkemappen «<ph name="BOOKMARK_TITLE" />» er opprettet.</translation>
 <translation id="1571041387761170095">Ingen svake eller gjenbrukte passord</translation>
 <translation id="1571304935088121812">Kopiér brukernavnet</translation>
+<translation id="1571371559291327711">&amp;Finn, rediger og flere verktøy</translation>
 <translation id="1571738973904005196">Vis fanen <ph name="TAB_ORIGIN" /></translation>
 <translation id="1572139610531470719"><ph name="WINDOW_TITLE" /> (gjest)</translation>
 <translation id="1573127087832371028">Beskriv problemet</translation>
 <translation id="1573415331092567032">Bruk denne snarveien utenfor Chrome</translation>
 <translation id="1574335334663388774"><ph name="APP_NAME" /> versjon <ph name="APP_VERSION" /> er allerede installert på denne enheten</translation>
-<translation id="1576594961618857597">Hvitt standardbrukerbilde</translation>
 <translation id="1578488449637163638">Mørk</translation>
 <translation id="157931050206866263">Finn ut mer om skanning etter skadelig programvare</translation>
 <translation id="1581962803218266616">Vis i Finder</translation>
@@ -662,7 +660,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1709916727352927457">Slett sikkerhetsnøkkel</translation>
 <translation id="1712143791363119140">Pågår</translation>
 <translation id="1714265454085143857">Faner som er festet</translation>
-<translation id="1714326320203665217">Kommentarfiler for hovednoden er lastet ned</translation>
 <translation id="1716034099915639464">Vil du slette nettstedsdata og tillatelser for <ph name="SITE_NAME" /> og den tilhørende installerte appen?</translation>
 <translation id="1718835860248848330">Siste time</translation>
 <translation id="1720244237656138008">Impresjonisme</translation>
@@ -819,6 +816,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="188537499764410817">Nettsteder der Gemini kan logge deg på, vises her</translation>
 <translation id="1886996562706621347">Tillat at nettsteder kan be om å bli standardbehandlere for protokoller (anbefales)</translation>
 <translation id="1887210448491286312">Slutt å caste fanen til <ph name="DEVICE_NAME" /></translation>
+<translation id="1888096615505794228">Sjekk aktiviteten din</translation>
 <translation id="1888692623866312036">Ferdigheten er lagret</translation>
 <translation id="1890026367080681123">Gå til innstillingene for innebygd innhold</translation>
 <translation id="1892453608039100484">1. Klikk på <ph name="BUTTON_LABEL" /> nedenfor
@@ -844,7 +842,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1913749768968678106">Cast, lagre og del</translation>
 <translation id="19147273405311768">Tilbakestill verktøylinjen til standardinnstillingene</translation>
 <translation id="1915307458270490472">Legg på</translation>
-<translation id="1916502483199172559">Rødt standardbrukerbilde</translation>
 <translation id="1916770123977586577">Last inn denne siden på nytt for å ta i bruk de oppdaterte innstillingene dine på dette nettstedet.</translation>
 <translation id="1917766536967060661">Du mister umiddelbart tilgangen til fanegruppen «<ph name="GROUP_NAME" />», og <ph name="BLOCKED_MEMBER_FULL_NAME" /> (<ph name="BLOCKED_MEMBER_EMAIL" />) kan ikke samhandle med deg i Google-tjenester lenger.</translation>
 <translation id="1918141783557917887">&amp;Mindre</translation>
@@ -852,6 +849,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1921544956190977703">Du har den sterkeste beskyttelsen i Chrome mot farlige nettsteder, nedlastinger og utvidelser</translation>
 <translation id="1921584744613111023"><ph name="DPI" /> ppt</translation>
 <translation id="1921600948984918136">«<ph name="NAME" />» er bare lagret på denne enheten. For å bruke den på andre enheter, lagre den i Google-kontoen din.</translation>
+<translation id="1924725605995508501"><ph name="PORT_NAME" /> (<ph name="SERVICE_NAME" />)</translation>
 <translation id="192494336144674234">Åpne med</translation>
 <translation id="1925017091976104802">Trykk på <ph name="MODIFIER_KEY_DESCRIPTION" /> for å lime inn</translation>
 <translation id="1925021887439448749">Skriv inn en egendefinert nettadresse</translation>
@@ -966,6 +964,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="204914487372604757">Opprett snarvei</translation>
 <translation id="2050339315714019657">Stående</translation>
 <translation id="2051669996101374349">Bruk HTTPS når det er mulig, og bli advart før innlasting av nettsteder som ikke støtter dette. Du kan ikke endre denne innstillingen siden Avansert beskyttelse er slått på.</translation>
+<translation id="2052353138844549871">Det anbefales ikke å bruke Gemini Enterprise med en profil som ikke administreres</translation>
 <translation id="2052723746739622752">Løsne Gemini</translation>
 <translation id="2061366302742593739">Ingenting å vise</translation>
 <translation id="2061589908388230480">Hvis Chromium finner et av passordene dine i et offentlig databrudd, kan Google Passordlagring tilby å endre passordet for deg hvis du er logget på. <ph name="BEGIN_LINK" />Mer om automatisk passordendring<ph name="END_LINK" /></translation>
@@ -1065,6 +1064,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2168036794078614559">Rapporten er sendt</translation>
 <translation id="2168735174585029637">Gi fanene et nytt, gjennomsiktig utseende</translation>
 <translation id="217120844667431680">Gjør mer med AI-modus</translation>
+<translation id="2172046302886074612">«<ph name="MODEL_CATEGORY" />» er fjernet</translation>
 <translation id="2173302385160625112">Sjekk internettilkoblingen</translation>
 <translation id="2175384018164129879">&amp;Administrer søkemotorer og nettstedsøk</translation>
 <translation id="2175773164573457310">Velg tekst eller bilder for å spørre Gemini</translation>
@@ -1168,7 +1168,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2270668657177045040">Et nettsted og dets underdomener kan se hvilke relaterte nettapper som er installert på enheten din.</translation>
 <translation id="2271452184061378400">Fanegruppene dine lagres her</translation>
 <translation id="2271986192355138465">Finn ut hvordan du installerer nettprogrammer</translation>
-<translation id="2272570998639520080">Martiniglass</translation>
 <translation id="2275352532065325930">Plassering av fanesøk</translation>
 <translation id="227763434929139750">Ikke la nettsteder bruke bevegelses- eller lyssensorer</translation>
 <translation id="2278193750452754829">Utvidelser er tillatt på dette nettstedet. Velg for å åpne menyen</translation>
@@ -1196,6 +1195,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2300332192655962933">Filen var ikke tilgjengelig på nettstedet</translation>
 <translation id="2300383962156589922">Tilpass og kontroller <ph name="APP_NAME" /></translation>
 <translation id="2301382460326681002">Utvidelsens rotkatalog er ugyldig.</translation>
+<translation id="2301564937934269788">Administrer AI som brukes til funksjoner som skrivehjelp med mer</translation>
 <translation id="2304820083631266885">Planet</translation>
 <translation id="2306794767168143227">Lagre i <ph name="BRAND" /> på denne enheten</translation>
 <translation id="2309620859903500144">Bevegelses- og lyssensorene er blokkert fra dette nettstedet.</translation>
@@ -1233,6 +1233,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2348729153658512593"><ph name="WINDOW_TITLE" /> ber om tillatelse. Trykk på Ctrl + Frem for å svare</translation>
 <translation id="2349610121459545414">Fortsett å la dette nettstedet ha tilgang til posisjonen din</translation>
 <translation id="2350133097354918058">Lastet inn på nytt</translation>
+<translation id="2351165193188463938">Nå surfer du med Gemini Enterprise</translation>
 <translation id="2352662711729498748">&lt; 1 MB</translation>
 <translation id="2353297238722298836">Kameraet og mikrofonen er tillatt</translation>
 <translation id="2353682139907904963">Fest nye utvidelser på verktøylinjen</translation>
@@ -1280,6 +1281,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2408955596600435184">Skriv inn PIN-koden din</translation>
 <translation id="2409709393952490731">Bruk en telefon eller et nettbrett</translation>
 <translation id="2410940059315936967">Et nettsted du besøker, kan bygge inn innhold fra andre nettsteder, for eksempel bilder, annonser og tekst. Informasjonskapsler som angis av disse andre nettstedene, kalles informasjonskapsler fra tredjeparter.</translation>
+<translation id="2412885537108786454">{NUM_TABS,plural, =1{Fokusert på 1 fane}other{Fokusert på # faner}}</translation>
 <translation id="2413009156320833859">Tilpass nettleseren din enda mer med utvidelser fra <ph name="BEGIN_LINK1" />Chrome Nettmarked<ph name="END_LINK1" /></translation>
 <translation id="2414159296888870200">Gjenoppta surfingen for <ph name="MODULE_TITLE" /></translation>
 <translation id="2414886740292270097">Mørk</translation>
@@ -1307,6 +1309,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="244071666433939959">Apper åpnes i et vindu</translation>
 <translation id="2442916515643169563">Tekstskygge</translation>
 <translation id="2443487764245141020">Nettsteder trenger kanskje også å gjenkjenne enheten din ved bruk av en identifikator</translation>
+<translation id="2444282212665587861">oppdater, oppdateringer, oppgrader, versjon, delversjon, info, se etter oppdateringer</translation>
 <translation id="244475495405467108">Lukk faner til venstre</translation>
 <translation id="2444874983932528148">Fortsett enkelt der du avsluttet</translation>
 <translation id="2445081178310039857">Det kreves en rotkatalog for utvidelsen</translation>
@@ -1401,6 +1404,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2528487766183344810">Lås opp <ph name="TOKEN_NAME" /> for å eksportere klientsertifikatet.</translation>
 <translation id="2532198298278778531">Administrer sikker DNS i ChromeOS Flex-innstillingene</translation>
 <translation id="253434972992662860">&amp;Stans midlertidig</translation>
+<translation id="2534439599863644240">Seriell port</translation>
 <translation id="253498598929009420">Nettstedet kan se innholdet på skjermen din</translation>
 <translation id="253557089021624350">Keepalive-teller</translation>
 <translation id="2537395079978992874"><ph name="ORIGIN" /> kan se og redigere disse filene og mappene</translation>
@@ -1434,6 +1438,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2575502321843437554">Ikke engasjerende nok</translation>
 <translation id="2575713839157415345">{YEARS,plural, =1{Denne enheten blir lagret i 1 år, og du kan koble til uten noen kode neste gang. Dette er angitt av administratoren din.}other{Denne enheten blir lagret i {YEARS} år, og du kan koble til uten noen kode neste gang. Dette er angitt av administratoren din.}}</translation>
 <translation id="2577981599306533385"><ph name="MEMBER_FULL_NAME" /> (<ph name="EMAIL" />) mister umiddelbart tilgangen til fanegruppen «<ph name="GROUP_NAME" />» og kan ikke samhandle med deg i Google-tjenester lenger.</translation>
+<translation id="2579341115189727508">Hjelper nettsteder med å oppsummere, korrekturlese, tekste med mer</translation>
 <translation id="2580889980133367162">Tillat alltid at <ph name="HOST" /> laster ned flere filer</translation>
 <translation id="2583877283803564049">Fest på verktøyraden</translation>
 <translation id="2583905535229480958">Alle smartkortlesere</translation>
@@ -1491,7 +1496,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2637852492915204064">Lukk fanesøket</translation>
 <translation id="263796568413910992">Spør <ph name="SEARCH_ENGINE_NAME" />, eller skriv inn en nettadresse</translation>
 <translation id="2640299212685523844">Bruk GTK</translation>
-<translation id="2642111877055905627">Fotball</translation>
 <translation id="2642206811783203764">Alltid på <ph name="SITE_NAME" /></translation>
 <translation id="2643379881528582459">Hvis Chromium finner et av passordene dine i et offentlig databrudd, kan den tilby å endre passordet for deg hvis du er logget på</translation>
 <translation id="2643698698624765890">Du kan administrere utvidelsene dine ved å klikke på Utvidelser i vindusmenyen.</translation>
@@ -1687,6 +1691,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2849926636739429924">Flere alternativer for <ph name="TAB_GROUP_NAME" /></translation>
 <translation id="285033512555869047">Lukket</translation>
 <translation id="2851291081585704741">Du er uten nett</translation>
+<translation id="2851527955600412545">Organisasjonen din har oppdatert reglene sine for Gemini Enterprise i Chrome. Chatloggen din blir kanskje ikke overført.</translation>
 <translation id="285237063405807022">(laster inn)</translation>
 <translation id="2853121255651601031">Passordet er lagret</translation>
 <translation id="2855243985454069333">Sletter loggen fra alle synkroniserte enheter</translation>
@@ -1806,6 +1811,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2985476671756533899">{NUM_SUB_APPS,plural, =1{<ph name="APP_NAME" /> avinstallerte en app}other{<ph name="APP_NAME" /> avinstallerte # apper}}</translation>
 <translation id="2988018669686457659">Reservegjengivelse</translation>
 <translation id="2988328607561082373">Du gjenbruker ingen passord</translation>
+<translation id="298928587890404307">Gir deg hovedpunkter, et kort sammendrag eller en overskrift</translation>
 <translation id="2989523299700148168">Nylig besøkte</translation>
 <translation id="2989786307324390836">DER-kodet binært, enkelt sertifikat</translation>
 <translation id="2990583317361835189">Ikke la nettsteder bruke bevegelsessensorer</translation>
@@ -1884,6 +1890,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3057938290530993634">Trykk og hold for å feste de mest besøkte nettstedene dine, slik at du enkelt kan finne dem neste gang</translation>
 <translation id="3058498974290601450">Du kan når som helst slå på synkronisering i innstillingene</translation>
 <translation id="3060694926634506594">Ferdigheter</translation>
+<translation id="3061501546390656547">Oppsummering</translation>
 <translation id="306166624240243643">Gjennomgå navne- og nettadresseoppdateringer</translation>
 <translation id="3062037978804523418"><ph name="TASK_TITLE" />: Hvis du ikke svarer snart, slutter Gemini å jobbe med denne oppgaven for å spare batteri</translation>
 <translation id="3062655045399308513">Slett nettlesingsdata…</translation>
@@ -1949,7 +1956,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3134312457920437826">Kan ikke installere utvidelsen, fordi den bruker en manifestversjon som ikke støttes.</translation>
 <translation id="3134393957315651797">Velg eksperimenttilstand for <ph name="EXPERIMENT_NAME" />-eksperimentet. Beskrivelse av eksperimentet: <ph name="EXPERIMENT_DESCRIPTION" /></translation>
 <translation id="3134822828309700120">La andre Gemini-apper surfe eksternt fra alle enheter</translation>
-<translation id="3139925690611372679">Gult standardbrukerbilde</translation>
 <translation id="314095642664111744">Slå av fokus</translation>
 <translation id="3141093262818886744">Åpne likevel</translation>
 <translation id="3141318088920353606">Lytter …</translation>
@@ -2034,7 +2040,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3222066309010235055">Forhåndsgjengivelse: <ph name="PRERENDER_CONTENTS_NAME" /></translation>
 <translation id="3223109931751684474">Fjern tilgangen til passnøklene dine på denne enheten</translation>
 <translation id="3224803532980286809">Google ser bare det som er synlig for deg</translation>
-<translation id="3225084153129302039">Fiolett standardbrukerbilde</translation>
 <translation id="3225741048815287955"><ph name="BEGIN_BOLD_1" />Faner deles for å gi deg mer relevante svar.<ph name="END_BOLD_1" /> Google bruker innholdet i og nettadressen til delte faner. Den aktive fanen deles i nye chatter. Du kan endre denne innstillingen når som helst. <ph name="BEGIN_BOLD_2" />Dataene til organisasjonen din er private og sikre.<ph name="END_BOLD_2" /> De brukes ikke til å forbedre generative AI-modeller.</translation>
 <translation id="3226249862705569834">Sensorer i bruk</translation>
 <translation id="3227137524299004712">Mikrofon</translation>
@@ -2092,6 +2097,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3270965368676314374">lese, endre og slette bilder, musikk og andre medier fra datamaskinen din</translation>
 <translation id="3275464924531706548">Skjul <ph name="HEADER" /></translation>
 <translation id="3275778913554317645">Åpne som vindu</translation>
+<translation id="3277325180914877290">Forstørr teksten</translation>
 <translation id="3280237271814976245">L&amp;agre som...</translation>
 <translation id="3280243678470289153">Bli værende i Chrome</translation>
 <translation id="3282210178675490297">Deler en fane med <ph name="APP_NAME" /></translation>
@@ -2142,6 +2148,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3321512411079201586">&amp;Isolert</translation>
 <translation id="3323288183237359315">Installer for Edge</translation>
 <translation id="332376831173229695">{NUM_SITES,plural, =1{For å ivareta personvernet ditt har vi fjernet tillatelsene fra et nettsted}other{For å ivareta personvernet ditt har vi fjernet tillatelsene fra noen nettsteder}}</translation>
+<translation id="3325561120400598624">Chatter blir gjennomgått og brukt for å lære opp generative AI-modeller. Gemini er AI og kan gjøre feil. Noe innhold er kanskje ikke egnet for alle. Du kan <ph name="BEGIN_LINK_MANAGE_HISTORY" />administrere loggen<ph name="END_LINK_MANAGE_HISTORY" />, inkludert <ph name="BEGIN_LINK_LOCATION_INFO" />informasjon om posisjonen din<ph name="END_LINK_LOCATION_INFO" />. <ph name="BEGIN_LINK_LEARN_MORE" />Finn ut mer om valgmulighetene dine<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="3325995804968971809">Stil</translation>
 <translation id="3331974543021145906">Appinformasjon</translation>
 <translation id="3334632933872291866"><ph name="WINDOW_TITLE" /> – videoen spilles av i bilde-i-bilde-modus</translation>
@@ -2247,7 +2254,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3436118221454753036">Spør AI-modus</translation>
 <translation id="3437397693214267762">Se Outlook-kalenderen og SharePoint- og OneDrive-filene dine</translation>
 <translation id="3437494162908353428">Utviklerverktøy er ikke tillatt for denne nettadressen.</translation>
-<translation id="3438633801274389918">Ninja</translation>
 <translation id="3439153939049640737">Tillat alltid at <ph name="HOST" /> bruker mikrofonen din</translation>
 <translation id="3439970425423980614">Åpner PDF i forhåndsvisning</translation>
 <translation id="3440478087746699229">Internt</translation>
@@ -2268,6 +2274,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3454276058453724464">{FILE_LIMIT,plural, =1{Last opp 1 .pdf-fil som skal brukes med spørsmålet ditt}other{Last opp opptil # .pdf-filer som skal brukes med spørsmålet ditt}}</translation>
 <translation id="3456750372063895499">Åpne linken i et i&amp;solert vindu</translation>
 <translation id="345693547134384690">Åpne b&amp;ilde i ny fane</translation>
+<translation id="3456949031754827166">Endre rekkefølge</translation>
 <translation id="3459071708136098445">{NUM_GROUPS,plural, =1{Behold gruppen}other{Behold gruppene}}</translation>
 <translation id="3460458947710119567">{NUM_BOOKMARKS,plural, =1{1 bokmerke er slettet}other{# bokmerker er slettet}}</translation>
 <translation id="3471687177769494956">Endre navigasjonssnarveien</translation>
@@ -2435,6 +2442,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3630132874740063857">Telefonen din</translation>
 <translation id="3633492436029262388">For å få passordene dine og bokmerkene med mer på alle enhetene dine, lagre dem i Google-kontoen din</translation>
 <translation id="3633759325857031264">HDMI-enhet</translation>
+<translation id="3634271025780115616">Vil du slå av AI på enheten?</translation>
 <translation id="3634652306074934350">Tillatelsesforespørselen er utløpt</translation>
 <translation id="3635353578505343390">Send tilbakemelding til Google</translation>
 <translation id="3636538438330991674">Administrer hvilke apper Gemini kobles til</translation>
@@ -2586,6 +2594,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3771721161825963003">Vis faner vertikalt</translation>
 <translation id="3771851622616482156">Du blir logget av dette nettstedet, også på faner som er åpne</translation>
 <translation id="3772951945682043324">Ingen nylig lukkede faner</translation>
+<translation id="3775389358290351377">Bytt leverandør (Tab)</translation>
 <translation id="3775432569830822555">SSL-tjenersertifikat</translation>
 <translation id="3776508619697147021">Nettsteder kan be om å få laste ned flere filer automatisk</translation>
 <translation id="3776796446459804932">Denne utvidelsen strider med retningslinjene for Chrome Nettmarked.</translation>
@@ -2600,6 +2609,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3786890785076278600">Statisk linje</translation>
 <translation id="3787434344076711519">Venter på oversettelse</translation>
 <translation id="3789432704615470433">SharePoint- og OneDrive-filer</translation>
+<translation id="3789493399245366422">fullskjerm, maksimer, oppslukende, skjul verktøylinje, presentasjon, F11</translation>
 <translation id="3789841737615482174">Installer</translation>
 <translation id="3790417903123637354">Noe gikk galt. Prøv på nytt senere</translation>
 <translation id="379082410132524484">Kortet ditt er utløpt</translation>
@@ -2632,6 +2642,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3810593934879994994"><ph name="ORIGIN" /> kan se filer i disse mappene</translation>
 <translation id="3810770279996899697">Passordlagring trenger tilgang til macOS-nøkkelring</translation>
 <translation id="3810973564298564668">Administrer</translation>
+<translation id="3811424142236602772">Surf med Gemini, som er konfigurert av <ph name="DOMAIN" /> for arbeid. Still spørsmål mens du surfer, ved å dele faner som kontekst, og få svar basert på organisasjonens filer og tjenester.</translation>
 <translation id="3812525830114410218">Ugyldig sertifikat</translation>
 <translation id="3813296892522778813">Gå til <ph name="BEGIN_LINK_CHROMIUM" />brukerstøtten for Google Chrome<ph name="END_LINK_CHROMIUM" /> hvis du ikke finner det du ser etter</translation>
 <translation id="3815509884387832993">Lytt til denne siden som om det var en podcast, med AI-avspilling ved å bruke Slå på AI-avspilling-knappen på verktøylinjen for lesemodus</translation>
@@ -2708,6 +2719,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3893268973182382220">Kan ikke laste inn dette panelet akkurat nå</translation>
 <translation id="3893536212201235195">lese og endre innstillingene for tilgjengelighet</translation>
 <translation id="3893858854379998374">Du må slette de ubrukte bokmerkene dine for å lagre bokmerker i kontoen din</translation>
+<translation id="3893902465710154528">AI-modeller på denne enheten</translation>
 <translation id="3894427358181296146">Legg til en mappe</translation>
 <translation id="389521680295183045">Nettsteder kan be om å få vite når du bruker enheten aktivt</translation>
 <translation id="3898327728850887246"><ph name="SITE_NAME" /> vil <ph name="FIRST_PERMISSION" /> og <ph name="SECOND_PERMISSION" /></translation>
@@ -2741,6 +2753,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="3928570707778085600">Vil du lagre endringene i <ph name="FILE_OR_FOLDER_NAME" />?</translation>
 <translation id="3928659086758780856">Lite blekk</translation>
 <translation id="3929426037718431833">Disse utvidelsene kan se og endre informasjonen på dette nettstedet.</translation>
+<translation id="3930298488600685734">Hjelper deg med å skrive, omformulere og organisere tekst på nettsteder som bruker det</translation>
 <translation id="3930737994424905957">Leter etter enheter</translation>
 <translation id="3930968231047618417">Bakgrunnsfarge</translation>
 <translation id="3932356525934356570">Fest <ph name="EXTENSION_NAME" /></translation>
@@ -2830,7 +2843,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4034824040120875894">Skriver</translation>
 <translation id="4035758313003622889">&amp;Oppgavebehandling</translation>
 <translation id="4035877632587724847">Ikke tillat</translation>
-<translation id="4037084878352560732">Hest</translation>
 <translation id="4040041015953651705">Språket du vil oversette fra</translation>
 <translation id="4040854068229263729">&amp;Fjern fra ordlisten</translation>
 <translation id="4042863763121826131">{NUM_PAGES,plural, =1{Lukk siden}other{Lukk sidene}}</translation>
@@ -2920,6 +2932,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4156297721709710037"><ph name="WINDOW_TITLE" /> – venstre visning</translation>
 <translation id="4156532396656021084">&amp;Administrer Søkemotorer og Snarveier</translation>
 <translation id="4157869833395312646">Microsoft Server Gated Cryptography</translation>
+<translation id="4165077084524712774">Flere verktøy</translation>
 <translation id="4165986682804962316">Nettstedsinnstillinger</translation>
 <translation id="4167924027691268367">Flere handlinger for <ph name="SHORTCUT_TITLE" />-snarveien</translation>
 <translation id="4168651806173792090"><ph name="NETWORK_NAME" /> som slutter på <ph name="LAST_FOUR_DIGITS" /></translation>
@@ -2951,8 +2964,8 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4202536110335087135">Prøv nå</translation>
 <translation id="4203065553461038553">Filnavnet eller -plasseringen er for lang</translation>
 <translation id="4203769790323223880">Kamera er ikke tillatt</translation>
+<translation id="4203999225629028925">Bruk AI på enheten</translation>
 <translation id="4204415812590935863">Kan ikke opprette noe tema akkurat nå.</translation>
-<translation id="4206144641569145248">Romvesen</translation>
 <translation id="4206323443866416204">Tilbakemeldingsrapport</translation>
 <translation id="4206585797409671301">Tillatt å vise forespørsler</translation>
 <translation id="4207638506590582629"><ph name="DEVICE_NAME" /> (<ph name="LAST_ACTIVE_TIME" />)</translation>
@@ -2962,7 +2975,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4209251085232852247">Slått av</translation>
 <translation id="4210380525132844778">Årsak: Fant <ph name="RULE" /> på «<ph name="LIST_NAME" />»-listen.</translation>
 <translation id="4210428686880035809">Åpne linken i venstre visning</translation>
-<translation id="4211362364312260125">Identifiser det viktigste landemerket på nettsider for assisterende teknologi</translation>
 <translation id="42126664696688958">Eksportér</translation>
 <translation id="4213540068152645535">Problemer med å endre passordet</translation>
 <translation id="42137655013211669">Tilgangen til denne ressursen ble avvist av tjeneren.</translation>
@@ -2972,6 +2984,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4216511743389425832">Lytt til denne siden</translation>
 <translation id="4218081191298393750">Klikk på høyttalerikonet for å kutte lyden for denne fanen</translation>
 <translation id="4220157655212610908">Bruk en ekstern sikkerhetsnøkkel</translation>
+<translation id="4222217401873406622">Raskere og mer kompakt enn skriving til generelle formål</translation>
 <translation id="4222917615373664617">Prissporing er på. Prisen er <ph name="CURRENT_PRICE" />.</translation>
 <translation id="4223404254440398437">Mikrofon er ikke tillatt</translation>
 <translation id="4224541845943007092">Les og lagre tastaturinndata fra adressefeltet</translation>
@@ -3045,6 +3058,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="429530814437327574">Vis stablet</translation>
 <translation id="4296632172536745000">Det opprinnelige passordet ditt for dette nettstedet ble funnet i et offentlig databrudd. Den <ph name="DATE" /> ba du <ph name="BRAND" /> om å endre passordet ditt automatisk.</translation>
 <translation id="42981349822642051">Vis</translation>
+<translation id="4298381759837744019">Søk etter «<ph name="QUERY" />» i innstillingene</translation>
 <translation id="4298660926525614540">Navn på flyttbare lagringsmedier</translation>
 <translation id="4299022904780065004">Nytt &amp;inkognitovindu</translation>
 <translation id="4301231341924904092">Endre det for meg</translation>
@@ -3065,6 +3079,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4312866146174492540">Blokkér (standard)</translation>
 <translation id="4316850752623536204">Utviklernettsted</translation>
 <translation id="4319441675152393296">Klikk på ikonet for denne utvidelsen for å lese og endre <ph name="HOST" /></translation>
+<translation id="4320177379694898372">Ingen internettilkobling</translation>
 <translation id="432160826079505197">Vis <ph name="FILE_NAME" /> i Finder</translation>
 <translation id="4322394346347055525">Lukk andre faner</translation>
 <translation id="4322400254469690320">Finn <ph name="FILENAME" /> i <ph name="FEATURE_NAME" />-mappen</translation>
@@ -3207,7 +3222,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4472533928615930332">Generert bilde <ph name="INDEX" /> av <ph name="SUBJECT" /> i <ph name="STYLE" />-stil</translation>
 <translation id="4472575034687746823">Kom i gang</translation>
 <translation id="4474155171896946103">Bokmerk alle fanene</translation>
-<translation id="4476590490540813026">Idrettsutøver</translation>
 <translation id="4476659815936224889">For å skanne denne koden kan du bruke en QR-skanningsapp på telefonen eller enkelte kameraapper.</translation>
 <translation id="4477015793815781985">Inkluder Ctrl, Alt eller ⌘</translation>
 <translation id="4478161224666880173">Du kan bruke <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" />-kontoen din på dette nettstedet. For å fortsette, logg på <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" />.</translation>
@@ -3225,6 +3239,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4500055235123625757">Gemini kan svare på spørsmål om videoer eller lyd du har spilt av på <ph name="LINK_BEGIN" />enkelte nettsteder<ph name="LINK_END" />.</translation>
 <translation id="4500647907053779331">&amp;Oversett den markerte teksten til <ph name="LANGUAGE" /></translation>
 <translation id="4502477450742595012">Høyreklikk på en fane, og velg «Legg fanen til i en ny gruppe»</translation>
+<translation id="450300557121092531">Faner etter enhet</translation>
 <translation id="4503362512377701151">Du ser fanegruppene du har brukt nylig, slik at du enkelt kan fortsette der du avsluttet.
         <ph name="BREAK" />
         <ph name="BREAK" />
@@ -3260,7 +3275,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4540780316273593836">Noe gikk galt</translation>
 <translation id="4541396589393395475">Organisasjonen din har deaktivert denne funksjonen</translation>
 <translation id="4542520061254486227">Les dataene dine på <ph name="WEBSITE_1" /> og <ph name="WEBSITE_2" /></translation>
-<translation id="4544174279960331769">Blått standardbrukerbilde</translation>
 <translation id="4545028762441890696">For å aktivere den igjen, godta de nye tillatelsene:</translation>
 <translation id="4545759655004063573">Manglende tillatelser gjør lagring umulig her. Lagre på et annet sted.</translation>
 <translation id="4549791035683739768">Det er ikke lagret noen fingeravtrykk på sikkerhetsnøkkelen</translation>
@@ -3278,6 +3292,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4562155266774382038">Avvis forslaget</translation>
 <translation id="4563883094055457792">G&amp;jenopprett delt visning</translation>
 <translation id="456449593072900590">Slett ved avslutning</translation>
+<translation id="4564636746145660922">Sjekk tilkoblingen, og prøv på nytt.</translation>
 <translation id="4565377596337484307">Skjul passord</translation>
 <translation id="4565465014351935093">Vis bare på Ny fane-siden</translation>
 <translation id="4566417217121906555">Slå av mikrofonen</translation>
@@ -3316,6 +3331,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4602776638371779614">Denne fanen søker aktivt etter Bluetooth-enheter</translation>
 <translation id="4605026046465576953">Denne appen kan ikke åpnes fordi du ikke har tillatelse til å kjøre isolerte nettapper</translation>
 <translation id="4606551464649945562">Ikke la nettsteder lage 3D-kart av omgivelsene dine eller spore kameraposisjonen</translation>
+<translation id="4606965546067937011">hastighet, RAM, forsinkelse, frys, krasj, ressurs, bruk, batteri, optimalisering, treg, minne, minnesparing</translation>
 <translation id="4607297000182742106">{GROUP_COUNT,plural, =1{Vil du slette fanegruppen?}other{Vil du slette fanegruppene?}}</translation>
 <translation id="4607763915939540711">{FILE_LIMIT,plural, =1{Last opp én fil som skal brukes med spørsmålet ditt}other{Last opp opptil # filer som skal brukes med spørsmålet ditt}}</translation>
 <translation id="4608500690299898628">&amp;Finn</translation>
@@ -3368,6 +3384,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4665035764476941598">Klikk her for å få tilbake de andre fanene</translation>
 <translation id="4665446389743427678">Alle data som lagres av <ph name="SITE" />, blir slettet.</translation>
 <translation id="4666483368282673356">Administrer Gemini-loggen</translation>
+<translation id="4667646546186544608">zoom ut, krymp, mindre, reduser, forminsk, skaler ned, sidezoom</translation>
 <translation id="4668929960204016307">,</translation>
 <translation id="4670909875730475086">Gratulerer! <ph name="APP_NAME" /> er installert på enheten din</translation>
 <translation id="4672759829555593783">Åpne <ph name="FILE_NAME" /> nå</translation>
@@ -3415,6 +3432,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4712404868219726379">Windows Hello</translation>
 <translation id="4713409221649555176">Slett når du lukker alle vinduer</translation>
 <translation id="4714414859110184926">Få passnøkler</translation>
+<translation id="4715398813921022332">Håndterer mange oppgaver, slik at én nedlasting dekker flere funksjoner</translation>
 <translation id="4715631922189108923">Endre brukernavn</translation>
 <translation id="47158868804223727">Klikk på gruppenavnet for å vise eller skjule det</translation>
 <translation id="471759229191973607">Endre tema</translation>
@@ -3448,6 +3466,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="475088594373173692">Første bruker</translation>
 <translation id="4751925628341802838">Logg på og synkroniser loggen og fanene til <ph name="EMAIL" /> for å få loggen fra de andre enhetene. Du får også utvidelsene med mer på alle enheter. Du kan når som helst stoppe synkroniseringen i innstillingene. Google kan gi Søk og andre tjenester personlig preg basert på loggen.</translation>
 <translation id="4754590344707355551">Oppgrader nettleseren med utvidelser</translation>
+<translation id="4754903312643763797">Andre vilkår for datapersonvern kan gjelde</translation>
 <translation id="4756130875344525429">For å få loggen fra <ph name="DEVICE" />, logg på og synkroniser loggen og fanene til <ph name="EMAIL" />. Du får også den lagrede informasjonen med mer på alle enheter. Du kan når som helst stoppe synkroniseringen i innstillingene. Google kan gi Søk og andre tjenester personlig preg basert på loggen.</translation>
 <translation id="4756378406049221019">Stopp / last inn på nytt</translation>
 <translation id="4756388243121344051">&amp;Logg</translation>
@@ -3571,6 +3590,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4876273079589074638">Hjelp teknikerne våre med å undersøke og fikse denne feilen. Legg inn den nøyaktige fremgangsmåten om du kan. Ingen detaljer er ubetydelige.</translation>
 <translation id="4876305945144899064">Uten brukernavn</translation>
 <translation id="4876327226315760474">Dette betyr at funksjoner på nettstedet skal fungere som forventet, men det kan hende at surfebeskyttelsen svekkes.</translation>
+<translation id="4876867869589423092">Sjekker rettskriving og grammatikk</translation>
 <translation id="4877276003880815204">Undersøk elementer</translation>
 <translation id="4878634973244289103">Kunne ikke sende tilbakemeldingen. Prøv på nytt senere.</translation>
 <translation id="4878718769565915065">Kunne ikke legge til fingeravtrykket på denne sikkerhetsnøkkelen</translation>
@@ -3615,6 +3635,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="4922104989726031751">For å bruke Passordlagring med operativsystemet ditt, start Chromium på nytt og gi tilgang til passordlagringen på datamaskinen. Fanene dine åpnes på nytt når du starter på nytt.</translation>
 <translation id="4923561999941435531">{0,plural, =1{Lagre 1 element i kontoen}other{Lagre # elementer i kontoen}}</translation>
 <translation id="4923977675318667854">Vis fanegrupper</translation>
+<translation id="4924283156756356309">På enheten</translation>
 <translation id="49265687513387605">Kunne ikke caste skjermen. Sjekk om du har bekreftet forespørselen om å begynne å dele skjermen din.</translation>
 <translation id="4927753642311223124">Her er det ikke noe nytt. Men intet nytt er jo godt nytt!</translation>
 <translation id="4928488083257788101">Data som sendes til Google, kan bli sett av menneskelige evaluerere som jobber med å gjøre denne funksjonen bedre</translation>
@@ -3641,7 +3662,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="495170559598752135">Handlinger</translation>
 <translation id="4951966678293618079">Lagre aldri passord for dette nettstedet</translation>
 <translation id="4952628481830269193">Vis bokmerkeraden</translation>
-<translation id="4953808748584563296">Oransje standardbrukerbilde</translation>
 <translation id="4954652437333037880">Arkiv</translation>
 <translation id="4954831709600868883">Spør om <ph name="TEXT" /></translation>
 <translation id="4956593309300508411">Vil du slutte å dele?</translation>
@@ -3691,7 +3711,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5012016139642806466">Få passordene dine med mer på alle enhetene dine</translation>
 <translation id="5012523644916800014">Administrer passord og passnøkler</translation>
 <translation id="5015344424288992913">Konverterer proxy ...</translation>
-<translation id="5017250179386090956">Laster ned kommentarfiler for hovednoden</translation>
 <translation id="5017529052065664584">De siste 15 minuttene</translation>
 <translation id="5018207570537526145">Åpne nettstedet for utvidelsen</translation>
 <translation id="5020008942039547742">Velg et annet vindu</translation>
@@ -3702,6 +3721,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5026572062076949786">kontroller, tilpasning, språk, personvern, standarder, avansert</translation>
 <translation id="5026874946691314267">Ikke vis dette igjen.</translation>
 <translation id="5027550639139316293">E-postsertifikat</translation>
+<translation id="5027821222544962995">Gjør tale om til tekst, for eksempel teksting</translation>
 <translation id="502811790397568978">Lås opp <ph name="TOKEN_NAME" /> for å importere klientsertifikatet fra <ph name="HOST_NAME" />.</translation>
 <translation id="5031769842769721381">{SELECTED_ITEMS,plural, =0{Adresser}=1{Adresser ({SELECTED_ITEMS})}other{Adresser ({SELECTED_ITEMS})}}</translation>
 <translation id="5032430150487044192">Kan ikke opprette QR-kode</translation>
@@ -3877,7 +3897,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5225463052809312700">Slå på kameraet</translation>
 <translation id="5226253862147382094">Gjennomgå oppdateringer av logo og nettadresse</translation>
 <translation id="5226514125747186">En stiplet sirkel vises rundt nettstedsikoner. <ph name="BEGIN_LINK" />Finn ut mer om inaktive faner<ph name="END_LINK" /></translation>
-<translation id="5227679487546032910">Blågrønt standardbrukerbilde</translation>
 <translation id="5228704301508740018">{GROUP_COUNT,plural, =1{Vil du oppheve fanegruppen?}other{Vil du oppheve fanegruppene?}}</translation>
 <translation id="5230516054153933099">Vindu</translation>
 <translation id="5231255476752743708">Chrome trenger hjelp med å endre passordet ditt</translation>
@@ -3889,6 +3908,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5234764350956374838">Lukk</translation>
 <translation id="5235050375939235066">Vil du avinstallere appen?</translation>
 <translation id="5235750401727657667">Erstatt siden du ser når du åpner nye faner</translation>
+<translation id="5235961530490811036">Foreslår rettelser for staving, grammatikk og tegnsetting mens du skriver</translation>
 <translation id="5238301240406177137">Lagre i konto</translation>
 <translation id="523862956770478816">Nettstedstillatelser</translation>
 <translation id="5240247138804326767">Organiser delt visning</translation>
@@ -3920,7 +3940,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="527335345740023523">Du har for øyeblikket <ph name="NUMBERED_ITEM_1" />, <ph name="NUMBERED_ITEM_2" />, <ph name="NUMBERED_ITEM_3" /> med mer. Organisasjonen din, <ph name="ACCOUNT_MANAGER" />, kommer til å kunne se og administrere disse dataene</translation>
 <translation id="5273806377963980154">Rediger nettstedets nettadresse</translation>
 <translation id="5275338516105640560">Knapp for lagret fanegruppe</translation>
-<translation id="5275352920323889391">Hund</translation>
 <translation id="5275946508817197540">Sikkerhetsinnstillingene tillater ikke installering av isolerte nettapper. <ph name="CHANGE_PREFERENCE" />.</translation>
 <translation id="527605719918376753">Slå av lyden for fanen</translation>
 <translation id="527605982717517565">Tillat alltid JavaScript på <ph name="HOST" /></translation>
@@ -4011,6 +4030,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5395353843367783642">Lagrer i kontoen din …</translation>
 <translation id="5397656531674854099">Bruk fanegruppene dine på telefonen</translation>
 <translation id="5397794290049113714">Deg</translation>
+<translation id="5397922003973770546"><ph name="MODEL_NAME" /> · ca. <ph name="SIZE" /></translation>
 <translation id="5398497406011404839">Skjulte bokmerker</translation>
 <translation id="5398572795982417028">Sidereferansen ligger utenfor det gyldige området. Grensen er <ph name="MAXIMUM_PAGE" /></translation>
 <translation id="539882584649709174">Hjelper deg med å skrive kortfattet tekst til ulike ting på nettet, for eksempel anmeldelser</translation>
@@ -4127,6 +4147,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5509914365760201064">Utsteder: <ph name="CERTIFICATE_AUTHORITY" /></translation>
 <translation id="5510775624736435856">Få bildebeskrivelser fra Google</translation>
 <translation id="5512739112435045339">Frigjør plass på enheten. Prøv deretter å laste ned filen på nytt</translation>
+<translation id="5513121759801003159">Chatloggen din blir ikke overført</translation>
 <translation id="5514315914873062345">Tab</translation>
 <translation id="5515048886012998157">Se flere alternativer for <ph name="EXTENSION_NAME" /></translation>
 <translation id="5521078259930077036">Er dette startsiden du forventet?</translation>
@@ -4143,6 +4164,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5535769176698670170">Bytt med øverste visning</translation>
 <translation id="5536642445914063887">Bytt profil</translation>
 <translation id="5537725057119320332">Cast</translation>
+<translation id="553876896781261711">slett, fjern, sikkerhet, personvern, opprydding, lagring, tilbakestill, buffer, informasjonskapsler, treg, hastighet, logg</translation>
 <translation id="5541091577812545428">Passordet ble ikke endret</translation>
 <translation id="5542132724887566711">Profil</translation>
 <translation id="5543983818738093899">Sjekker statusen …</translation>
@@ -4245,7 +4267,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5643191124441701136">Sikkerhetskoden finner du på forsiden av kortet</translation>
 <translation id="5645369002069651355">Bekrefter e-postadressen</translation>
 <translation id="5646376287012673985">Posisjon</translation>
-<translation id="5646558797914161501">Forretningsmann</translation>
 <translation id="5647989922796038257">Del også alle lydutganger</translation>
 <translation id="5648166631817621825">Siste 7 dager</translation>
 <translation id="5654226590297731684">{NUM_SITES,plural, =1{Fjernet tillatelser for 1 nettsted}other{Fjernet tillatelser for {NUM_SITES} nettsteder}}</translation>
@@ -4270,9 +4291,11 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5683916195767086779">Fanegruppe</translation>
 <translation id="5684110242705861346">«<ph name="NAME" />»-utvidelsen ble lagt til av organisasjonens retningslinjer og kontrollerer denne innstillingen. <ph name="BEGIN_LINK" />Se detaljer<ph name="END_LINK" /></translation>
 <translation id="5687340364605915800">Nettsteder er ikke pålagt å respektere denne forespørselen</translation>
+<translation id="5688905504429733599">Hjelper deg med å skrive, skrive om og oppsummere tekst</translation>
 <translation id="5689516760719285838">Sted</translation>
 <translation id="568984110402742489">Kan ikke sende tilbakemelding</translation>
 <translation id="5691772641933328258">Gjenkjenner ikke fingeravtrykket</translation>
+<translation id="5693100627879528952">Finn ut mer om innstillingene for søkemotorer og nettstedsøk</translation>
 <translation id="5693255400847650006">Mikrofonen er i bruk</translation>
 <translation id="5693806089748511108">Ferdighetene dine</translation>
 <translation id="5694689722959820210">Opprett fanegruppe</translation>
@@ -4531,6 +4554,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="5992652489368666106">Ingen kantlinje</translation>
 <translation id="5996490984199062729">Profilen din er ikke konfigurert</translation>
 <translation id="5997337190805127100">Finn ut mer om nettstedstilgang</translation>
+<translation id="5997562608469198702">Vis detaljer for <ph name="MODEL_CATEGORY" /></translation>
 <translation id="5997802678829218272">Når du er logget på Chrome med den samme kontoen, kan du raskt sende linker mellom alle enheter</translation>
 <translation id="5998458948782718639">Bidra til å gjøre autofyll bedre</translation>
 <translation id="6000758707621254961"><ph name="RESULT_COUNT" /> resultater for «<ph name="SEARCH_TEXT" />»</translation>
@@ -4601,7 +4625,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="6086418630711763366">Du kan navigere på sider med en tekstmarkør. Trykk på Ctrl + <ph name="KEY" /> for å slå av dette.</translation>
 <translation id="6086846494333236931">Installert av administratoren din</translation>
 <translation id="6087286598828478206">Vil du blokkere og forlate gruppen?</translation>
-<translation id="6087960857463881712">Fantastisk-fjes</translation>
 <translation id="608819668983150122">Bekreft at det er deg, for å lagre og bruke passnøklene dine på denne enheten</translation>
 <translation id="6088475950266477163">Innstillin&amp;ger</translation>
 <translation id="608912389580139775">For å legge til denne siden på leselisten din, klikk på Bokmerke-ikonet</translation>
@@ -4734,6 +4757,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="6214157047210274853">Rediger i Google Wallet</translation>
 <translation id="621470880408090483">Ikke la nettsteder koble til Bluetooth-enheter</translation>
 <translation id="6215039389782910006">{1,plural, =1{For å beskytte passordene dine låses <ph name="BRAND" /> etter 1 minutt uten aktivitet}other{For å beskytte passordene dine låses <ph name="BRAND" /> etter # minutter uten aktivitet}}</translation>
+<translation id="6215427500141060726">Chatter blir gjennomgått og brukt for å lære opp generative AI-modeller. Gemini er AI og kan gjøre feil. Du kan <ph name="BEGIN_LINK_MANAGE_HISTORY" />administrere loggen<ph name="END_LINK_MANAGE_HISTORY" />, inkludert <ph name="BEGIN_LINK_LOCATION_INFO" />informasjon om posisjonen din<ph name="END_LINK_LOCATION_INFO" />. <ph name="BEGIN_LINK_LEARN_MORE" />Finn ut mer om valgmulighetene dine<ph name="END_LINK_LEARN_MORE" /></translation>
 <translation id="6216239400972191926">Avviste nettsteder og apper</translation>
 <translation id="6216696360484424239">Logg på automatisk</translation>
 <translation id="6218961554829577610">Jeg likte ikke stemmen</translation>
@@ -4769,6 +4793,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="6255253900817321392">Søk raskere fra hvor som helst på Macen uten å åpne en ny fane</translation>
 <translation id="6257602895346497974">Slå på synkronisering</translation>
 <translation id="6258818697161346451">Bruk passnøklene dine på denne enheten</translation>
+<translation id="6259429507754648364">{NUM_TABS,plural, =1{Kopiér linken}other{Kopiér linkene}}</translation>
 <translation id="6261688934280090835">Logger for ChromeOS-kioskapper</translation>
 <translation id="6263082573641595914">Microsoft sertifiseringsinstansversjon</translation>
 <translation id="6264060420924719834">Denne appen har nettinnhold fra andre nettsteder</translation>
@@ -4776,6 +4801,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="6264376385120300461">Last ned likevel</translation>
 <translation id="6264636978858465832">Passordlagring trenger mer tilgang</translation>
 <translation id="626495329434552273">Nettsteder som har lov til å overstyre tastaturinndataene dine</translation>
+<translation id="6265472496386910894">Spør om det som er på skjermen, med Google Lens</translation>
 <translation id="6266984048393265562">Tilpass profil</translation>
 <translation id="6267166720438879315">Velg sertifikat for å autentisere deg selv til <ph name="HOST_NAME" /></translation>
 <translation id="6269392226729599142">Gjenopprett delt visning</translation>
@@ -4849,7 +4875,6 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="6356893102071098867">Sjekk at du har valgt riktig konto</translation>
 <translation id="6357305427698525450">Noen støttede linker åpnes fremdeles i <ph name="APP_NAME" /> eller <ph name="APP_NAME_2" />.</translation>
 <translation id="6357750620525943720">Andre stabile identifikatorer (f.eks. hash-verdier eller UUID-er)</translation>
-<translation id="6357830294871526418">Faner på andre enheter</translation>
 <translation id="6358884629796491903">Drage</translation>
 <translation id="6362853299801475928">&amp;Rapportér et problem</translation>
 <translation id="6365069501305898914">Facebook</translation>
@@ -4882,9 +4907,9 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="6395423953133416962">Send <ph name="BEGIN_LINK1" />systeminformasjon<ph name="END_LINK1" /> og <ph name="BEGIN_LINK2" />-målinger<ph name="END_LINK2" /></translation>
 <translation id="6398765197997659313">Avslutt fullskjerm</translation>
 <translation id="639880411171387127">Google Lens-valget ditt. Trykk på Enter eller tilbaketasten for å slette Google Lens-valget ditt</translation>
-<translation id="6399774419735315745">Spion</translation>
 <translation id="6400360390396538896">Alltid på <ph name="ORIGIN" /></translation>
 <translation id="6400714103322134861">Avslutt fokusering på fanegruppen</translation>
+<translation id="6401522392962817913">Ved å fortsette godtar du vilkårene for bruk av Google Payments. Merknaden om personvern beskriver hvordan dataene dine håndteres. Kortet lagres i Google-kontoen din, <ph name="ACCOUNT" />.</translation>
 <translation id="6402042774506839496">Kontakt apputvikleren for å finne ut hvorfor</translation>
 <translation id="6402921224457714577">Nettsteder kan be om å få kontrollere og omprogrammere MIDI-enhetene dine</translation>
 <translation id="6404511346730675251">Rediger bokmerket</translation>
@@ -4897,6 +4922,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="640980925764810750"><ph name="MENU_ITEM" />…</translation>
 <translation id="6410257289063177456">Bildefiler</translation>
 <translation id="6410390304316730527">Safe Browsing beskytter deg mot angripere som kan prøve å lure deg til å gjøre farlige ting, som å installere skadelig programvare eller avsløre personopplysninger, for eksempel passord, telefonnumre eller kredittkortinformasjon. Hvis du slår det av, må du være forsiktig når du surfer på ukjente eller useriøse nettsteder.</translation>
+<translation id="6411490324917773403">Forminsk teksten</translation>
 <translation id="6416743254476733475">Tillat eller blokkér på datamaskinen din.</translation>
 <translation id="6416856063840710198">For å gi deg en bedre opplevelse lagrer nettsteder ofte aktiviteten din – ofte på enheten din. <ph name="SETTINGS" /></translation>
 <translation id="6417468503703810114">Standardatferd</translation>
@@ -4931,6 +4957,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="6451861213630784801">Du er logget av</translation>
 <translation id="6453191633103419909">Projeksjonskvalitet for faner og skjermer</translation>
 <translation id="6453306703004115497">Oversatt til <ph name="LANGUAGE" /></translation>
+<translation id="6454212815056355439">Søk i AI på enheten</translation>
 <translation id="645433497989692531">Dette sletter nettlesingsdataene dine permanent fra denne enheten. For å gjenopprette dataene, logg på som</translation>
 <translation id="6455264371803474013">På bestemte nettsteder</translation>
 <translation id="6455521402703088376">Av • Utvikleren har avpublisert denne utvidelsen</translation>
@@ -4972,6 +4999,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="6499143127267478107">Slår opp vertsnavn i proxy-skript …</translation>
 <translation id="6503077044568424649">Mest besøkt</translation>
 <translation id="6504601948739128893">Får ikke bruke skrifttyper som er installert på enheten</translation>
+<translation id="6505525633061207363">legitimasjon, pålogging, passnøkkel, lås, hvelv, nøkler, logg på, logg inn</translation>
 <translation id="6507194767856842483">{NUM_SUB_APP_INSTALLS,plural, =1{«<ph name="APP_NAME" />» vil installere den følgende appen på denne enheten:}other{«<ph name="APP_NAME" />» vil installere de følgende appene på denne enheten:}}</translation>
 <translation id="6508248480704296122">Knyttet til <ph name="NAME_PH" /></translation>
 <translation id="6508261954199872201">Program: <ph name="APP_NAME" /></translation>
@@ -5030,6 +5058,7 @@ Du kan når som helst sjekke passordene dine i <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="6571178651832779742">For å fjerne eventuelle dupliserte bokmerker, lagre dem i Google-kontoen din</translation>
 <translation id="6571533309669248172">Tekstformatering</translation>
 <translation id="6571772921213691236">Rediger påloggingsinformasjon</translation>
+<translation id="657215700875716805">Gjør lange tekstsider om til hovedpunkter</translation>
 <translation id="657229725818377235">Få mer beskyttelse mot farlige nettsteder og nedlastinger</translation>
 <translation id="6573096386450695060">Tillat alltid</translation>
 <translation id="657402800789773160">&amp;Last inn denne siden på nytt</translation>
@@ -5099,6 +5128,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="663569763553406962">Se hvilke utvidelser som kan lese eller endre nettsteder</translation>
 <translation id="6636258750460740634">Logg</translation>
 <translation id="6636623428211296678">Utforsk flere innstillinger nedenfor, eller fullfør nå</translation>
+<translation id="6638255874883623697">Gemini Enterprise</translation>
 <translation id="6639405694338292402">Ferdigheter-funksjonen er slått av for øyeblikket. Oppdater Chrome-innstillingene for å komme i gang.</translation>
 <translation id="6639554308659482635">SQLite-minne</translation>
 <translation id="6640268266988685324">Åpne fane</translation>
@@ -5202,6 +5232,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="6746834324024491643">For å få passordene dine med mer på alle enhetene dine, logg på som <ph name="EMAIL" /></translation>
 <translation id="6749077623962119521">Vil du tilbakestille tillatelser?</translation>
 <translation id="6751344591405861699"><ph name="WINDOW_TITLE" /> (Inkognito)</translation>
+<translation id="6754302065638000088">Korrekturlesing</translation>
 <translation id="6754359471209693699">Start et nytt søk</translation>
 <translation id="6756882635793733911">Spør om hva som helst på skjermen</translation>
 <translation id="6757615605516049275">Lås opp <ph name="TOKEN_NAME" />.</translation>
@@ -5231,6 +5262,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="6785779729084003225">Bruk <ph name="FOCUS_TOGGLE_HOTKEY" /> til å åpne Gemini i Chrome</translation>
 <translation id="67862343314499040">Fiolett</translation>
 <translation id="6786480815699355166">Bare støttede språk for direkteoversetting kan oversettes</translation>
+<translation id="6786498102134843646">Svarene blir ikke basert på filer eller tjenester som administreres av <ph name="DOMAIN" /></translation>
 <translation id="6786747875388722282">Utvidelser</translation>
 <translation id="6786804673213172567">Nivå 3: HØY</translation>
 <translation id="6787531944787756058">brukernavnet <ph name="USER_EMAIL" /> er bare lagret på denne enheten. Se detaljer</translation>
@@ -5306,6 +5338,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="6853118789186721762">Påminnelsen er sendt til <ph name="DEVICE_TYPE" /></translation>
 <translation id="6853767770825049629">År for <ph name="DROPDOWN_NAME" /></translation>
 <translation id="68541483639528434">Lukk andre faner</translation>
+<translation id="6855569790346583403">Slett <ph name="MODEL_CATEGORY" /></translation>
 <translation id="6856348640027512653">Nettsteder som ikke har lov til å bruke virtuell virkelighet-enheter eller -data</translation>
 <translation id="6856607887871564638">Konfigurer en jobbprofil for å lagre og bruke passordene dine med mer i kontoen din</translation>
 <translation id="68601584151169673">&amp;Lagre og del</translation>
@@ -5392,6 +5425,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="6941514251635934269">Spør om dette dokumentet</translation>
 <translation id="694168622559714949">Administratoren har angitt et standardspråk som ikke kan endres.</translation>
 <translation id="6941953303876950920">Du må starte på nytt for å fortsette å surfe med Gemini</translation>
+<translation id="6943803108751887058">Trykk på Esc for å lukke</translation>
 <translation id="6944854424004126054">Gjenopprett vinduet</translation>
 <translation id="6945221475159498467">Velg</translation>
 <translation id="694592694773692225">Viderekobling er blokkert på denne siden.</translation>
@@ -5405,7 +5439,6 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="6959882218873172284">POST-forespørsel</translation>
 <translation id="6961327401577924850">Nettsteder ser vanligvis etter Bluetooth-enheter for å kunne tilby funksjoner som å konfigurere eller synkronisere lavenergi-beacons, helse- eller treningsarmbånd eller smartlyspærer</translation>
 <translation id="6964239097707154771">er tillegg for Chrome som kan hjelpe deg med å gjøre mer</translation>
-<translation id="6964390816189577014">Helt</translation>
 <translation id="6964760285928603117">Fjern fra gruppen</translation>
 <translation id="6965382102122355670">OK</translation>
 <translation id="6965607054907047032">Frigjør minne basert på inaktivitet på faner</translation>
@@ -5427,6 +5460,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="6979440798594660689">Kutt lyden (standard)</translation>
 <translation id="6979557074007409812">Ja, hold dataene mine atskilt fra jobbdata</translation>
 <translation id="6979737339423435258">Alle datoer</translation>
+<translation id="6981951388037216929">Spør om hva som helst på skjermen ved å dele skjermen.</translation>
 <translation id="6981982820502123353">Tilgjengelighet</translation>
 <translation id="698428203349952091">Legg til nettsted på listen over nettsteder som ikke har tillatelse</translation>
 <translation id="6985235333261347343">Microsoft nøkkelgjenopprettingsagent</translation>
@@ -5718,6 +5752,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="7293774463163321848">Søkeloggen, Gemini-loggen og passord kan slettes i innstillingene for administrering</translation>
 <translation id="7296503797589217366">Velg mappen <ph name="FOLDER_TITLE" /></translation>
 <translation id="7297228218361240128">Lagre informasjon i Google Wallet fra sider du ser på</translation>
+<translation id="7297535265731442945">Gemini Enterprise er oppdatert</translation>
 <translation id="7297726121602187087">Mørk grønn</translation>
 <translation id="7298195798382681320">Anbefalt</translation>
 <translation id="7299515639584427954">Vil du bytte standardapp for støttede linker?</translation>
@@ -5739,6 +5774,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="731827437403763009">AI-innovasjoner</translation>
 <translation id="7319983568955948908">Stopp deling</translation>
 <translation id="7321545336522791733">Tjeneren er ikke tilgjengelig</translation>
+<translation id="7321838786611890851">Interaksjonene dine med Gemini har kanskje ikke beskyttelsen som er konfigurert av <ph name="DOMAIN" />, og andre vilkår for datapersonvern kan gjelde</translation>
 <translation id="7322515217754205362">Nettstedstillatelser</translation>
 <translation id="7324020307732396723">Åpne språkinnstillingene</translation>
 <translation id="7325209047678309347">Papiret sitter fast</translation>
@@ -5761,6 +5797,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="7341834142292923918">Vil ha tilgang til dette nettstedet</translation>
 <translation id="7343372807593926528">Beskriv problemet før du sender tilbakemeldingen.</translation>
 <translation id="7344585835349671209">Administrer sertifikater for HTTPS/SSL på enheten din</translation>
+<translation id="734576882396032500">Lastes ned én gang for alle språkene du bruker</translation>
 <translation id="7346909386216857016">Greit</translation>
 <translation id="7347751611463936647">For å bruke denne utvidelsen, skriver du «<ph name="EXTENSION_KEYWORD" />» , trykker på TAB, og skriver kommandoordet eller søkeordet.</translation>
 <translation id="7347943691222276892">Klikk for å navigere bort fra <ph name="SUBPAGE_TITLE" />.</translation>
@@ -6034,6 +6071,7 @@ Du har # passord til som er utsatt for sikkerhetsbrudd. Google Passordlagring an
 <translation id="7653354650639364202">{0,plural, =1{Lukk isolert vindu}other{Lukk Isolerte (# vinduer)}}</translation>
 <translation id="7654941827281939388">Denne kontoen er allerede i bruk på denne datamaskinen.</translation>
 <translation id="7655411746932645568">Nettsteder kan be om å få koble til serielle porter</translation>
+<translation id="7656674791025857763">Logg på for å bruke <ph name="ASSISTANT_NAME" /></translation>
 <translation id="7657090467145778067">Små besparelser</translation>
 <translation id="7657218410916651670"><ph name="BEGIN_LINK_GOOGLE" />Andre typer aktiviteter<ph name="END_LINK_GOOGLE" /> kan bli lagret i Google-kontoen din når du er pålogget. Du kan slette dem når som helst.</translation>
 <translation id="7658239707568436148">Avbryt</translation>
@@ -6159,6 +6197,7 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="7793098747275782155">Mørk blå</translation>
 <translation id="7798504574384119986">Se nettillatelser</translation>
 <translation id="7798559336183476274">Flere handlinger for <ph name="BUTTON_TITLE" /></translation>
+<translation id="7798702742851934390">Foreslår bare rettelser uten å skrive om teksten</translation>
 <translation id="7798844538707273832">Automatisk blokkert <ph name="PERMISSION" /></translation>
 <translation id="7800518121066352902">Rotér m&amp;ot klokken</translation>
 <translation id="780254490276923052">Nivå 2: MEDIUM</translation>
@@ -6166,7 +6205,6 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="7804072833593604762">Fanen er lukket</translation>
 <translation id="7805768142964895445">Status</translation>
 <translation id="7805906048382884326">Lukk tipset</translation>
-<translation id="7806659658565827531">Kommenter hovednoden</translation>
 <translation id="7807711621188256451">Tillat alltid at <ph name="HOST" /> bruker kameraet ditt</translation>
 <translation id="7810202088502699111">Forgrunnsvinduer er blokkert på siden.</translation>
 <translation id="7810951505946824824">Chrome er gjort mulig av åpen kildekode-prosjektet Chromium og annen programvare med <ph name="BEGIN_HIGHLIGHT" />åpen kildekode<ph name="END_HIGHLIGHT" />.</translation>
@@ -6245,13 +6283,13 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="7904492297081735975">&amp;Åpne bokmerkebehandlingen</translation>
 <translation id="7907312522152480478">For å få fanene dine fra de andre enhetene dine, bekreft at det er deg, og synkroniser loggen og fanene dine. Du kan når som helst stoppe synkroniseringen i innstillingene. Google kan gi Søk og andre tjenester personlig preg basert på loggen din.</translation>
 <translation id="7907837847548254634">Vis en rask fremheving av objektet i fokus</translation>
+<translation id="7908205867885088429">Finn ut mer om hvordan du tilbakestiller innstillingene til standardinnstillingene</translation>
 <translation id="7908835530772972485">Slett data når du lukker alle vinduer</translation>
 <translation id="7909324225945368569">Gi profilen nytt navn</translation>
 <translation id="7909969815743704077">Lastet ned i inkognitomodus</translation>
 <translation id="7910768399700579500">&amp;Ny mappe</translation>
 <translation id="7911118814695487383">Linux</translation>
 <translation id="7913805372428124107">Logg på og synkroniser loggen for å få fanene fra <ph name="DEVICE" />. Du får også passordene med mer på alle enheter. Du kan når som helst stoppe synkroniseringen i innstillingene. Google kan gi Søk og andre tjenester personlig preg basert på loggen.</translation>
-<translation id="7915478442339169507">Tillat tilgang til nettsted</translation>
 <translation id="7918928051723770926">Oppgaven er fullført</translation>
 <translation id="7919123827536834358">Oversett disse språkene automatisk</translation>
 <translation id="7920363873148656176"><ph name="ORIGIN" /> kan se <ph name="FILENAME" /></translation>
@@ -6316,6 +6354,7 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="7974713334845253259">Standardfarge</translation>
 <translation id="7977029776654598145">Når den brukes</translation>
 <translation id="7978100757563451333">Faner deles for å gi deg mer relevante svar. Google bruker innholdet i og nettadressen til delte faner. Den aktive fanen deles i nye chatter. Du kan endre denne innstillingen når som helst.</translation>
+<translation id="7978324202327430335">Fungerer på nettsteder som støtter transkripsjon av lyd i sanntid</translation>
 <translation id="7978412674231730200">Privatnøkkel</translation>
 <translation id="7978450511781612192">Dette logger deg av Google-kontoene dine. Bokmerkene dine, loggen din, passordene dine med mer blir ikke lenger synkronisert.</translation>
 <translation id="7980066177668669492">Base64-kodet ASCII, flere sertifikater</translation>
@@ -6387,11 +6426,11 @@ Oppbevar nøkkelfilen på et trygt sted. Du får bruk for den når du skal oppre
 <translation id="8041093619605951337">Glad</translation>
 <translation id="8042142357103597104">Tekstopasitet</translation>
 <translation id="8042331986490021244">Passordene dine krypteres på enheten før de lagres i Google Passordlagring</translation>
+<translation id="8042441076562098746">zoom inn, forstørr, større, øk, skaler opp, sidezoom</translation>
 <translation id="8045253504249021590">Synkronisering er stoppet via Google-oversikten.</translation>
 <translation id="8045752459073395242">Finn ut mer om bruk av generativ AI på jobb</translation>
 <translation id="8045923671629973368">Skriv inn app-ID-en eller nettadressen til nettbutikken</translation>
 <translation id="804786196054284061">Brukerlisensavtale</translation>
-<translation id="8048596485169033655">Laster ned kommentarfiler for hovednoden … <ph name="PERCENT" /> %</translation>
 <translation id="8048977114738515028">Opprett en snarvei på skrivebordet på enheten din for å få direkte tilgang til denne profilen</translation>
 <translation id="8049122382261047457">Søk etter et bilde med Google Lens</translation>
 <translation id="8050038245906040378">Microsoft-signering med kommersiell kode</translation>
@@ -6410,7 +6449,6 @@ Oppbevar nøkkelfilen på et trygt sted. Du får bruk for den når du skal oppre
 <translation id="8061244502316511332">Denne fanen bruker mikrofonen din</translation>
 <translation id="8061464966246066292">Høy kontrast</translation>
 <translation id="8062844841289846053">{COUNT,plural, =1{1 ark}other{{COUNT} ark}}</translation>
-<translation id="8063235345342641131">Grønt standardbrukerbilde</translation>
 <translation id="8071432093239591881">Skriv ut som bilde</translation>
 <translation id="8075044377771022666">Bunntekst</translation>
 <translation id="8076835018653442223">Administratoren din har deaktivert tilgang til lokale filer på enheten din</translation>
@@ -6461,7 +6499,6 @@ Oppbevar nøkkelfilen på et trygt sted. Du får bruk for den når du skal oppre
 <translation id="8118860139461251237">administrere nedlastingene dine</translation>
 <translation id="8121537075864592453">Fullskjerm er deaktivert</translation>
 <translation id="8123087650856503231">Sikkerhetskopier passordene, bokmerkene dine med mer, slik at du enkelt kan få dem på alle enhetene dine</translation>
-<translation id="81238879832906896">Gul og hvit blomst</translation>
 <translation id="8123975449645947908">Rull bakover</translation>
 <translation id="8125651784723647184">Passorddeling administreres av administratoren din</translation>
 <translation id="8126498026310640675">For å få loggen fra <ph name="DEVICE" />, logg på og synkroniser loggen og fanene til <ph name="EMAIL" />. Du får også bokmerkene med mer på alle enheter. Du kan når som helst stoppe synkroniseringen i innstillingene. Google kan gi Søk og andre tjenester personlig preg basert på loggen.</translation>
@@ -6638,6 +6675,7 @@ Oppbevar nøkkelfilen på et trygt sted. Du får bruk for den når du skal oppre
 <translation id="8323317289166663449">lese og endre alle dataene på datamaskinen din og alle nettsteder</translation>
 <translation id="8323518750352551353">Separat surfing?</translation>
 <translation id="8323744572398547859">For å få fanene dine fra de andre enhetene dine, logg på og synkroniser loggen. Du får også passordene dine med mer på alle enhetene dine. Du kan når som helst stoppe synkroniseringen i innstillingene. Google kan gi Søk og andre tjenester personlig preg basert på loggen din.</translation>
+<translation id="8324035203198677529">Organisasjonen din har slått av Gemini Enterprise i Chrome. Du kan fortsette å bruke Gemini i Chrome, men den kan ikke lenger finne eller referere til informasjon som administreres av organisasjonen din. Chatloggen din blir kanskje ikke overført.</translation>
 <translation id="8325413836429495820">Nettsteder som ikke har lov til å se utklippstavlen din</translation>
 <translation id="8326478304147373412">PKCS #7, sertifikat-kjede</translation>
 <translation id="8327386430364625757">Matematisk skrifttype</translation>
@@ -6741,6 +6779,7 @@ Oppbevar nøkkelfilen på et trygt sted. Du får bruk for den når du skal oppre
 <translation id="844059392176531372">Del fanegruppen «<ph name="GROUP_NAME" />»</translation>
 <translation id="844063558976952706">Alltid på dette nettstedet</translation>
 <translation id="8442599250002885105">{COUNT,plural, =1{Det er ett inkognitovindu eller ett isolert vindu åpent. Gjenåpning skjer ikke.}other{Det er # inkognitovinduer og isolerte vinduer åpne i flere profiler. Gjenåpning skjer ikke.}}</translation>
+<translation id="84426883520448311">tema, farge, bakgrunn, bakgrunnsbilde, lys, mørk, modus, lys modus, mørk modus, personlig, stil, estetikk</translation>
 <translation id="8443986842926457191">Nettadressen er lengre enn 2048 tegn</translation>
 <translation id="8445281870900174108">Denne fanen bruker kameraet ditt</translation>
 <translation id="8446884382197647889">Les mer</translation>
@@ -6843,6 +6882,7 @@ Oppbevar nøkkelfilen på et trygt sted. Du får bruk for den når du skal oppre
 <translation id="8551388862522347954">Lisenser</translation>
 <translation id="8552102814346875916">Lagre på «La disse nettstedene alltid være aktive»-listen</translation>
 <translation id="8552947739661397736">Ta over oppgaven – Gemini har kontrollen nå</translation>
+<translation id="8555042096950728024">Dra eller bruk piltastene for å omorganisere</translation>
 <translation id="8555069853078399592"><ph name="ACTION_TOOLTIP" /> – utvidet innhold vises</translation>
 <translation id="8557022314818157177">Fortsett å berøre sikkerhetsnøkkelen til fingeravtrykket er registrert</translation>
 <translation id="8557100046150195444">Touch ID for å fortsette</translation>
@@ -6935,6 +6975,7 @@ Oppbevar nøkkelfilen på et trygt sted. Du får bruk for den når du skal oppre
 <translation id="8651806635673244884">Du kan flytte fanene tilbake til toppen ved å høyreklikke på en fane og velge «Vis faner horisontalt»</translation>
 <translation id="8652400352452647993">Feil med pakkeutvidelse</translation>
 <translation id="8654151524613148204">Beklager, men filen er så stor at datamaskinen din ikke klarer å håndtere den.</translation>
+<translation id="8654872240409864765">Organisasjonen din har konfigurert Gemini Enterprise i Chrome. Spør Gemini om hva som helst mens du surfer, og få svar basert på filer og tjenester i hele organisasjonen din.</translation>
 <translation id="8657393004602556571">Vil du forkaste tilbakemeldingen?</translation>
 <translation id="865857184419171576">Oversett teksting til</translation>
 <translation id="865936634714975126">Legg til en søkeparameter i nettadressen for å velge typer når siden lastes inn. Eksempel: chrome://device-log/?types=Bluetooth,USB</translation>
@@ -7098,6 +7139,7 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="8813937837706331325">Middels store besparelser</translation>
 <translation id="8815742860876889867">Åpne linken i et i&amp;solert vindu</translation>
 <translation id="881799181680267069">Skjul andre</translation>
+<translation id="8820301999480837183">Fokusert på gruppen <ph name="GROUP_NAME" /></translation>
 <translation id="8820817407110198400">Bokmerker</translation>
 <translation id="8821206216942230957">Kontoen har ikke tilgang til Gemini i Chrome</translation>
 <translation id="8823514049557262177">Kopiér linkte&amp;kst</translation>
@@ -7114,7 +7156,6 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="8837072669197607689">Tillat i isolert modus</translation>
 <translation id="8837573527470979311">Bytt med nederste visning</translation>
 <translation id="8838601485495657486">Ugjennomsiktig</translation>
-<translation id="8838770651474809439">Hamburger</translation>
 <translation id="883924185304953854">Søk med bilder</translation>
 <translation id="8839975272851327869">{ITEM_COUNT,plural, =1{1 element er bare lagret på denne enheten. For å bruke det på andre enheter, lagre det i Google-kontoen din. Eventuelle duplikater fjernes også.}other{{ITEM_COUNT} element er bare lagret på denne enheten. For å bruke dem på andre enheter, lagre dem i Google-kontoen din. Eventuelle duplikater fjernes også.}}</translation>
 <translation id="8841843049738266382">Lese og endre brukere på godkjenningslisten</translation>
@@ -7138,6 +7179,7 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="8863753581171631212">Åpne linken i ny <ph name="APP" /></translation>
 <translation id="8864055848767439877">Deler <ph name="TAB_NAME" /> med <ph name="APP_NAME" /></translation>
 <translation id="8864104359314908853">Passordet er lagret</translation>
+<translation id="8865924457197342642">Gemini Enterprise er ikke tilgjengelig lenger</translation>
 <translation id="8866424952450451412">Administrer de egendefinerte arbeidsflytene som er basert på</translation>
 <translation id="8867102760244540173">Søk i faner…</translation>
 <translation id="8867568208303837180">Sender …</translation>
@@ -7331,6 +7373,7 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="9076821103818989526">Sidepanel</translation>
 <translation id="907779190626433918">Bruk et unikt passord for hvert nettsted og hver app. Hvis noen oppdager et passord som brukes flere steder, kan det brukes til å få tilgang til de andre kontoene dine.</translation>
 <translation id="9078546160009814724">Brukernavn: <ph name="USERNAME" /></translation>
+<translation id="9078700412066082407">{NUM_TABS,plural, =1{Kopiér linken}other{Kopiér linkene}}</translation>
 <translation id="907972398081911688">Endre automatisk passord som er berørt av databrudd</translation>
 <translation id="9081543426177426948">Nettsteder du besøker, lagres ikke i inkognitomodus</translation>
 <translation id="9082750838489080452">App: <ph name="APP_NAME" /></translation>
@@ -7349,6 +7392,7 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="9096776523567481218">ikke installert lokalt</translation>
 <translation id="9099383880226822604">Regnskog</translation>
 <translation id="9100765901046053179">Avanserte innstillinger</translation>
+<translation id="9100928301185810363">Fokusert på gruppe uten navn – <ph name="GROUP_CONTENTS" /></translation>
 <translation id="9103341231213089378">For å caste må du gi Chrome tilgang i <ph name="IDS_MEDIA_ROUTER_LOCAL_DISCOVERY_PERMISSION_REJECTED_LINK" /> &gt; Lokalt nettverk &gt; Chrome</translation>
 <translation id="9103868373786083162">Trykk for å gå tilbake, eller trykk på kontekstmenyen for å se loggen</translation>
 <translation id="9107096627210171112">O&amp;versett…</translation>
@@ -7398,6 +7442,7 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="9154194610265714752">Oppdatert</translation>
 <translation id="9155344700756733162">Fjern merking av farge</translation>
 <translation id="9155515662479003830">Du kan når som helst bytte tilbake til den klassiske stilen i innstillingene</translation>
+<translation id="9157129135366432684">Ingen AI på enheten er lagt til</translation>
 <translation id="9157915340203975005">Skriverluken er åpen</translation>
 <translation id="9165856803582999927">Skann denne QR-koden med kameraet på enheten der du vil opprette og lagre passnøkkelen for <ph name="APP_NAME" /></translation>
 <translation id="916607977885256133">Bilde i bilde</translation>
@@ -7426,7 +7471,6 @@ Dette kan omfatte informasjon om installert programvare, filer, nettleseren, enh
 <translation id="9207434080086272167">Sol</translation>
 <translation id="9207990187617864000">kunstig, intelligens, skriving, hjelp, hjelper, søk, assistent, chat, spørsmål, forespørsel, Gemini, AI</translation>
 <translation id="9212565256020141627">Kunne ikke dele bildet med Gemini. Prøv på nytt, eller velg et annet bilde.</translation>
-<translation id="9214695392875603905">Cupcake</translation>
 <translation id="9215293857209265904">«<ph name="EXTENSION_NAME" />» ble lagt til</translation>
 <translation id="9218430445555521422">Angi som standard</translation>
 <translation id="9218842937876577955"><ph name="APP_NAME" /> (appen støttes ikke)</translation>

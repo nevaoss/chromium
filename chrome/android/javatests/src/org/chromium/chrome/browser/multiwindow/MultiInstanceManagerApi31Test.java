@@ -15,7 +15,6 @@ import android.os.Build.VERSION_CODES;
 
 import androidx.test.filters.MediumTest;
 import androidx.test.filters.SmallTest;
-import androidx.test.platform.app.InstrumentationRegistry;
 import androidx.test.runner.lifecycle.Stage;
 
 import org.junit.After;
@@ -421,6 +420,7 @@ public class MultiInstanceManagerApi31Test {
 
     @Test
     @MediumTest
+    @DisabledTest(message = "https://crbug.com/585187244")
     public void testOpenUrlsInOtherWindow_RegularWindow_WithTabGroup_CreatesSingleWindow() {
         ChromeTabbedActivity targetActivity =
                 openUrlsInOtherWindowForTesting(
@@ -535,7 +535,7 @@ public class MultiInstanceManagerApi31Test {
             ChromeTabUtils.loadUrlOnUiThread(tab, UrlConstants.GOOGLE_URL);
         }
         if (createMultipleTabs && !addIncognitoExtras) {
-            ChromeTabUtils.newTabFromMenu(InstrumentationRegistry.getInstrumentation(), activity);
+            page.openNewTabFast();
         }
         mExtraActivities.add(activity);
         return activity;

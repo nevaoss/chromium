@@ -73,6 +73,7 @@
 <translation id="1640672724030957280">ダウンロードしています...</translation>
 <translation id="1651617469580841801">Google レンズを使用すると、ページのタイトル、URL、コンテンツ（PDF を含む）が Google に送信されます。<ph name="LEARN_MORE" /></translation>
 <translation id="1674870198290878346">Chrome のシークレット ウインドウでリンクを開く(&amp;G)</translation>
+<translation id="167594665289110631"><ph name="WINDOW_TITLE" /> - このタブは Google 検索と共有されています</translation>
 <translation id="1682634494516646069">Google Chrome はこのデータ ディレクトリへの読み書きを実行できません: <ph name="USER_DATA_DIRECTORY" /></translation>
 <translation id="1688214853608504530">Chrome でアドレスバーや検索ボックスに入力を始めると、入力内容が組織の検索ツール、AI ツール、エージェント ツールに送信され、検索候補が表示されます。</translation>
 <translation id="1698376642261615901">Google Chrome は、ウェブページやアプリケーションを高速に実行できるスピードと、高い安定性を兼ね備えた非常に使いやすいウェブブラウザです。不正なソフトウェアやフィッシングに対する保護機能が組み込まれており、ウェブを安全にブラウジングできます。</translation>
@@ -99,6 +100,7 @@
 <translation id="1896602904211344018">Chrome アプリを入手</translation>
 <translation id="1919130412786645364">Chrome へのログインを許可する</translation>
 <translation id="1925069572871307609">今後、Google Chrome のアップデートを受信するには、Windows 10 バージョン 1809 以降が必要となります。このパソコンでは、古いバージョンの Windows 10 が使用されています。</translation>
+<translation id="1975069140856174874">次回 <ph name="DEVICE_TYPE" /> で Chrome を開いたときに、Google の最高の安全機能を使用するよう促すメッセージが表示されます。</translation>
 <translation id="1975400514743766362"><ph name="DEVICE_TYPE" /> の Chrome アプリで、Google の安全機能を外出先でも利用できます</translation>
 <translation id="1979600810166324878">iOS 版 Chrome のセーフ ブラウジング保護強化機能により、外出先で安全に使用できます</translation>
 <translation id="2001586581944147178">あなたのインターネット トラフィックにアクセスできるユーザーに、あなたがアクセスしたサイトを知られないようにします。Chrome では、安全な接続を使用して、DNS（ドメイン ネーム システム）でサイトの IP アドレスを検索します。</translation>
@@ -137,9 +139,9 @@
 <translation id="2295218613066132598">Chrome のサイト ショートカットを表示する</translation>
 <translation id="2301513536169703857">すべてのデバイスで同じパスワード、ブックマーク、その他の設定を使用するには、Chrome にログインしてください</translation>
 <translation id="2307973900865360088">Dock に追加</translation>
+<translation id="2308558013860776484">他のアプリやファイルなど、Chrome 以外のコンテンツのスクリーンショットを共有できます</translation>
 <translation id="2309047409763057870">この Google Chrome はセカンダリ インストールのため、既定のブラウザには設定できません。</translation>
 <translation id="2345992953227471816">Chrome で次の拡張機能に不正なソフトウェアが含まれていることが検出されました。</translation>
-<translation id="2350411688004301551">Gemini Enterprise に切り替える</translation>
 <translation id="2358140144860869442">すべてのデバイスで同じリーディング リストなどを使用するには、Chrome にログインしてください</translation>
 <translation id="2359808026110333948">続行</translation>
 <translation id="2403703063067034158">起動エラー: 現在、別のインスタンスのセットアップが実行中です。しばらくしてからもう一度お試しください。</translation>
@@ -195,7 +197,6 @@
 <translation id="2876628302275096482"><ph name="BEGIN_LINK" />Chrome でユーザーデータのプライバシーを保護する方法<ph name="END_LINK" />についての詳細</translation>
 <translation id="2885378588091291677">タスク マネージャ</translation>
 <translation id="2888126860611144412">Chrome について</translation>
-<translation id="2898830646167954300">管理対象外の Gemini アシスタントに戻す</translation>
 <translation id="2915996080311180594">後で再起動</translation>
 <translation id="2926952073016206995">このサイトを利用するには、Chrome でカメラの使用を許可する必要があります</translation>
 <translation id="2945997411976714835">インストール エラー: インストーラのプロセスを開始できませんでした。</translation>
@@ -246,11 +247,13 @@
 <translation id="3294686910656423119">使用統計データと障害レポート</translation>
 <translation id="3327226547491422998">今後、Chrome で保存した情報を使用してフォームに自動入力するかどうかを確認するメッセージが表示されます</translation>
 <translation id="3352986031709923790">検索範囲の右上隅: 右 <ph name="RIGHT" />%、上 <ph name="TOP" />%</translation>
+<translation id="3370239327277137701">サイトや Chrome で、要約、校正、字幕作成などの機能に、デバイス上で直接動作する AI を使用できます。これは Gemini in Chrome とは別のものです。<ph name="BEGIN_LINK" />オンデバイス AI の詳細<ph name="END_LINK" /></translation>
 <translation id="3373752068427117404">Chrome の一部の機能と拡張機能にはショートカットが用意されており、有効にするよう選択できます。</translation>
 <translation id="3379938682270551431">{0,plural, =0{Chrome は今すぐ再起動されます}=1{Chrome は 1 秒後に再起動されます}other{Chrome は # 秒後に再起動されます}}</translation>
 <translation id="3380249972812870825">Gemini in Chrome を開くには、<ph name="GLOBAL_HOTKEY" /> キーを押します</translation>
 <translation id="3392127217442962664">デバイス上で動作する AI が Chrome に追加されました。サイトや Chrome で、次のような機能に使用できます。</translation>
 <translation id="3396977131400919238">インストール中にオペレーティング システム エラーが発生しました。Google Chrome をダウンロード直してください。</translation>
+<translation id="3404531968986217414">Google 検索で新しいスレッドを開始</translation>
 <translation id="3428747202529429621">ログイン時に、Chrome を安全に利用できるようにするほか、他の Google アプリのセキュリティ強化に使用されることがあります</translation>
 <translation id="3438681572027105609">すべてのデバイスでパスワードやその他の設定を使用するには、Chrome にログインしてください</translation>
 <translation id="3450887623636316740">このファイルは危険な可能性があります<ph name="LINE_BREAK" />パスワードを入力すると、Chrome でダウンロードを確認します。ファイルに関する情報は Google セーフ ブラウジングに送信されますが、ファイルのコンテンツとパスワードはデバイスで保持されます。</translation>
@@ -344,6 +347,7 @@
 <translation id="4427306783828095590">保護強化機能により、フィッシングを防ぎ、不正なソフトウェアをより強力にブロックします</translation>
 <translation id="4434353761996769206">インストーラー エラー: <ph name="INSTALLER_ERROR" /></translation>
 <translation id="4437295824090654417">このドキュメントを Gemini in Chrome と共有すると、概要の確認や追加の質問ができます</translation>
+<translation id="4440999670272408191">これらはいつでも削除できます。サイトや機能で必要になった場合、Chrome がこれらを自動的に再ダウンロードすることがあります。</translation>
 <translation id="4450664632294415862">Chrome - ネットワークにログイン - <ph name="PAGE_TITLE" /></translation>
 <translation id="4458462641685292929">Google Chrome で別の処理が行われています。しばらくしてからもう一度お試しください。</translation>
 <translation id="4493028449971051158">起動エラー: 管理者としてインストーラを実行してください。</translation>
@@ -351,6 +355,7 @@
 <translation id="4501839397124711198">サイドパネルに Google 検索を固定して、ブラウジング中に質問できます</translation>
 <translation id="4571503333518166079">Chrome の通知設定に移動</translation>
 <translation id="4580939929828762295">Google パスワード マネージャーで安全を確保</translation>
+<translation id="4589544932092381064">Windows タスクバーに「Chrome で検索」を表示して、キーボード ショートカットをオンにする</translation>
 <translation id="459622048091363950">Chrome にアクセスを許可すると、ウェブサイトからアクセスをリクエストできるようになります。</translation>
 <translation id="4598116752460667024">リストからプロセスを検索します。</translation>
 <translation id="4600710005438004015">Chrome を最新版に更新できませんでした。新しい機能とセキュリティ修正は適用されていません。</translation>
@@ -366,6 +371,7 @@
 <translation id="4754614261631455953">Google Chrome Canary（mDNS インバウンド）</translation>
 <translation id="4756182432527369254">Chrome の V8 エンジンでサイトを高速化する（攻撃に対する Chrome の耐性は若干低下します）</translation>
 <translation id="4768676935374695498">Google レンズでこの動画を検索</translation>
+<translation id="4783580253728290203">オフにすると、オンデバイスの AI モデルが削除され、再ダウンロードもされなくなります。一部のサイトや Chrome の機能が動作しなくなる可能性があります。</translation>
 <translation id="479167709087336770">Google 検索と同じスペルチェックが使用されます。ブラウザに入力したテキストは Google に送信されます。この動作はいつでも設定で変更できます。</translation>
 <translation id="4793679854893018356">Chrome のユーザー保護の仕組みについて</translation>
 <translation id="4803313124144656665">「Chrome で Google 検索」を閉じる</translation>
@@ -389,6 +395,7 @@
 <translation id="5003967926796347400">[Google パスワード マネージャー] をクリックします</translation>
 <translation id="5043786843026425788">Chrome で Google レンズを使用して検索する方法を確認</translation>
 <translation id="504867494566807945">他のアプリから Chrome でリンクを開くことができます。Chrome はタスクバーに固定され、簡単にアクセスできます。</translation>
+<translation id="507983337152787026">Google 検索で新しいスレッドを開始</translation>
 <translation id="5098698934038952252">{COUNT,plural, =1{高度な保護機能を使用している場合は、アップデートを適用するために Chrome を再起動する必要があります。シークレット ウィンドウまたはアイソレート ウィンドウが開いていますが、再起動後は自動的には開きません。}other{高度な保護機能を使用している場合は、アップデートを適用するために Chrome を再起動する必要があります。プロファイル全体で # 個のシークレット ウィンドウとアイソレート ウィンドウが開いていますが、再起動後は自動的には開きません。}}</translation>
 <translation id="5105120510934353742">今後、Google Chrome のアップデートを受信するには、macOS 13 以降が必要となります。このコンピュータでは macOS 12 が実行されています。</translation>
 <translation id="5114340746415930644">アカウント「<ph name="USER_EMAIL" />」で Chrome のデータを使用、保存するには、パスフレーズを入力してください</translation>
@@ -413,9 +420,9 @@
 <translation id="524751727772074981">Gemini in Chrome なら、その場で何でも質問できます</translation>
 <translation id="5247617065091903691">Google 検索サイドパネルを固定して、ブラウジング中に質問できます</translation>
 <translation id="5271833978500241046">Chrome の他の Gemini 機能と組み合わせて使用できます</translation>
+<translation id="528611299569739095">この管理対象ブラウザでは、<ph name="DOMAIN" /> により仕事用に設定された Gemini を使用できます。Gemini は組織のファイルやサービスに基づいて、情報を検索し、回答を提供します。切り替えるには、Chrome を再起動する必要があります。</translation>
 <translation id="5320351714793324716">Cookie を許可した場合、Chrome はプリロードの際に Cookie を使用することがあります</translation>
 <translation id="5321325624576443340">Google レンズはご利用いただけません。しばらくしてからもう一度お試しください。</translation>
-<translation id="5336664042114176802">Google アカウントに元々関連付けられていた、<ph name="DOMAIN" /> で管理されていない Gemini アシスタントに切り替えることができます。回答は <ph name="DOMAIN" /> で管理されているファイルやサービスに基づくものではなくなり、チャットの履歴も引き継がれません。仕事での使用には適さない可能性があります。切り替えるには、Chrome を再起動する必要があります。</translation>
 <translation id="5346389065299425353">複数のタブ、ファイル、ツールを追加し、対象を掘り下げて検索します</translation>
 <translation id="5353252989841766347">Chrome からパスワードをエクスポート</translation>
 <translation id="5368118228313795342">他のコード: <ph name="EXTRA_CODE" />。</translation>
@@ -436,7 +443,9 @@
 <translation id="5596627076506792578">その他のオプション</translation>
 <translation id="5600352656975192682">Chrome をタスクバーに固定すると、いつでもすばやくアクセスできます</translation>
 <translation id="5602351063754773347">削除することをおすすめします。<ph name="BEGIN_LINK" />サポートされている拡張機能の詳細<ph name="END_LINK" /></translation>
+<translation id="5608863008645990586"><ph name="DOMAIN" /> が管理する Gemini Enterprise に切り替える</translation>
 <translation id="5610759359710387751">自分だけの Chrome を</translation>
+<translation id="564257059644081091">{NUM_TABS,plural, =1{Google 検索とのタブの共有を停止}other{Google 検索との # 個のタブの共有を停止}}</translation>
 <translation id="5649156266046089790">Chrome プロフィールを使うと、Chrome のあらゆる項目や設定を個別に管理できます。友達や家族のプロフィールを作成したり、仕事とプライベートでプロフィールを使い分けたりできます。</translation>
 <translation id="565744775970812598"><ph name="FILE_NAME" /> は危険なファイルの可能性があるため、Chrome でブロックしました。</translation>
 <translation id="566568153320186256">バックグラウンド アクティビティと視覚効果（スムーズ スクロールや動画フレームレートなど）を制限することで、バッテリーを節約します。<ph name="BEGIN_LINK" />省エネモードの詳細<ph name="END_LINK" /></translation>
@@ -446,8 +455,10 @@
 <translation id="568656514202614970">完了しました。ブラウジング中に Google 検索サイドパネルで簡単に質問できるようになりました</translation>
 <translation id="5686916850681061684">Google Chrome をカスタマイズ、制御します。確認の必要な項目があります。クリックして詳細をご覧ください。</translation>
 <translation id="5690427481109656848">Google LLC</translation>
+<translation id="5690600720065756725">Chrome で Google の優れた安全機能を外出先でも</translation>
 <translation id="569897634095159764">インターネットに接続できません。プロキシ サーバーにより認証を求められています。</translation>
 <translation id="5709557627224531708">Chrome を既定のブラウザに設定する</translation>
+<translation id="5715427327524421317">Chrome でこれらの AI モデルを自動的にダウンロードして更新します</translation>
 <translation id="5717779012650642443">{COUNT,plural, =1{高度な保護機能を使用している場合は、アップデートを適用するために Chrome を再起動する必要があります。アイソレート ウィンドウは、再起動後は自動的には開きません。}other{高度な保護機能を使用している場合は、アップデートを適用するために Chrome を再起動する必要があります。現在開いている # 個のアイソレート ウィンドウは、再起動後は自動的には開きません。}}</translation>
 <translation id="5719246646468301581">Google Chrome および ChromeOS 追加利用規約</translation>
 <translation id="5736850870166430177">サイトがパスワードを不正に取得しようとしている場合や、ユーザーが安全でないファイルをダウンロードしようとした場合は、URL とページ コンテンツの一部をセーフ ブラウジングに送信することがあります</translation>
@@ -528,11 +539,11 @@
 <translation id="6417690341895039567">{COUNT,plural, =1{1 分間使用しなかった場合、組織は Chrome を自動的に終了します。閲覧データは削除されます。これには、履歴、自動入力、ダウンロードが含まれます。}other{# 分間使用しなかった場合、組織は Chrome を自動的に終了します。閲覧データは削除されます。これには、履歴、自動入力、ダウンロードが含まれます。}}</translation>
 <translation id="6418662306461808273">既存の Chrome プロファイルに切り替えますか？</translation>
 <translation id="6426623519983252346">次回 Chrome iOS を開いたときに、<ph name="FEATURE_NAME" /> を試すよう求めるメッセージが表示されます。</translation>
+<translation id="6431496891888891615">Google アカウントに元々関連付けられていた、<ph name="DOMAIN" /> で管理されていない Gemini に切り替えることができます。切り替えるには、Chrome を再起動する必要があります。</translation>
 <translation id="6434035853014503219">Chrome を既定のブラウザとしてお選びいただきありがとうございます。</translation>
 <translation id="6438015621983209660">スマートフォンの Chrome でセーフ ブラウジング保護強化機能を有効にする</translation>
 <translation id="6442774133615368941">Chrome iOS アプリで、カメラに映ったものを購入、翻訳、特定できます</translation>
 <translation id="6446105560007692480">Chrome で検索するか、[<ph name="BEGIN_LINK" />設定<ph name="END_LINK" />] でカスタマイズします</translation>
-<translation id="6447943657065463998">この管理対象ブラウザでは、<ph name="DOMAIN" /> により仕事用に設定された Gemini アシスタントを使用できます。組織のファイルや承認済みのサービスに基づいて、情報を検索し、回答を提供できます。個人用プロファイルでの使用は推奨されていない可能性があります。チャットの履歴は引き継がれません。切り替えるには、Chrome を再起動する必要があります。</translation>
 <translation id="6448835208126432197">Gemini in Chrome で画面の一部を選択するときに、キーボード ショートカットを使用します。</translation>
 <translation id="6473905796280459355">Chrome についてのページに移動</translation>
 <translation id="6481963882741794338">パーソナライズなどの目的で、Chrome と他の Google サービスをリンクします</translation>
@@ -540,6 +551,7 @@
 <translation id="6491330562720922580">モバイル デバイスに Chrome ブラウザをダウンロードするための QR コード</translation>
 <translation id="6493527311031785448">Google Chrome が <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="6497147134301593682">Chrome は自動的に終了しました</translation>
+<translation id="650039555447046671">このデバイスから AI モデルを削除します。一部のサイトや Chrome の機能が動作しなくなる可能性があります。</translation>
 <translation id="6506909944137591434">周囲の 3D マップを作成するには、Chrome にカメラの使用を許可する必要があります</translation>
 <translation id="6515495397637126556"><ph name="PAGE_TITLE" /> - Google Chrome Dev</translation>
 <translation id="6520670145826811516">位置情報を使用するには、<ph name="BEGIN_LINK" />システム設定<ph name="END_LINK" />で Chrome にアクセスを許可してください</translation>
@@ -564,6 +576,7 @@
 <translation id="6712881677154121168">ダウンロード エラー: <ph name="DOWNLOAD_ERROR" />。</translation>
 <translation id="6718739135284199302">Chrome を高速化する</translation>
 <translation id="6734827584173583205">最近アクセスしていないため、Chrome で <ph name="PERMISSION_1" />、<ph name="PERMISSION_2" />、他 <ph name="COUNT" /> 件の権限を削除しました。</translation>
+<translation id="6737759643107005803"><ph name="DOMAIN" /> で管理されていない Gemini に切り替える</translation>
 <translation id="674891594898436429">このタブのアクティビティ検索を閉じる</translation>
 <translation id="6750954913813541382">スペルミスを修正するために、ブラウザに入力したテキストが Chrome から Google に送信されます</translation>
 <translation id="6760235774835597023">Chrome の V8 エンジンでサイトを高速化する（攻撃に対する Chrome の耐性は若干低下します）。この設定はオンになっています。</translation>
@@ -578,6 +591,7 @@
 <translation id="6877155553248388166">検索範囲の右下隅: 右 <ph name="RIGHT" />%、下 <ph name="BOTTOM" />%</translation>
 <translation id="6879791154455204815">「Chrome で検索」を開く</translation>
 <translation id="6881299373831449287">Chrome を更新しています</translation>
+<translation id="6881997500528805781">デバイスのストレージを使用します。45 日間使用されていない場合やストレージが不足している場合は、AI モデルを削除します</translation>
 <translation id="6885412569789873916">Chrome ベータ版アプリ</translation>
 <translation id="6893363893008038481">Chrome からアカウントを削除</translation>
 <translation id="6896758677409633944">コピー</translation>
@@ -609,6 +623,7 @@
 <translation id="7099479769133613710">再起動して ChromeOS を更新</translation>
 <translation id="7106741999175697885">タスク マネージャ - Google Chrome</translation>
 <translation id="7121179479711575744">Chrome にログイン</translation>
+<translation id="7137056136322108339">スマートフォンの Chrome アプリで、Google の優れた安全機能を外出先でも</translation>
 <translation id="7140653346177713799">{COUNT,plural, =0{Chrome の新しいアップデートを利用できます。再起動するとすぐにアップデートが適用されます。}=1{Chrome の新しいアップデートを利用できます。再起動するとすぐにアップデートが適用されます。シークレット ウィンドウは、再起動後は自動的には開きません。}other{Chrome の新しいアップデートを利用できます。再起動するとすぐにアップデートが適用されます。現在開いている # 個のシークレット ウィンドウは、再起動後は自動的には開きません。}}</translation>
 <translation id="7161904924553537242">Google Chrome へようこそ</translation>
 <translation id="7193885263065350793"><ph name="TIMEOUT_DURATION" /> 使用しなかったため、Chrome は組織によって終了されます。</translation>
@@ -640,10 +655,10 @@
 <translation id="7481213027396403996">Chrome の最強の保護機能を利用</translation>
 <translation id="749228101751499733">Chrome にログイン中は、Google アカウントのパスワードやその他の設定を使用できます。<ph name="SHORTCUT" /> キーを押すと Google サービスの設定を変更できます。</translation>
 <translation id="7496017508659652909">ページがプリロードされ、閲覧と検索をすばやく行えるようになります。<ph name="BEGIN_LINK" />ページのプリロードの詳細<ph name="END_LINK" /></translation>
+<translation id="7512102939658787283">このタブは Google 検索と共有されています</translation>
 <translation id="7514258452813684157">Google Updater サービス</translation>
 <translation id="7515191208480168435">Google レンズを固定して簡単にアクセスできます</translation>
 <translation id="7535429826459677826">Google Chrome Dev</translation>
-<translation id="7543146567111253230">すべてのデバイスでこのブックマークなどを使用するには、Chrome にログインしてください</translation>
 <translation id="756134248912568991">次回 <ph name="DEVICE_TYPE" /> で Chrome を開いたときに、タブグループを使用するよう促すメッセージが表示されます。</translation>
 <translation id="756809126120519699">Chrome データの消去完了</translation>
 <translation id="7572537927358445944">オフ • Chrome では、この拡張機能の提供元を確認できません</translation>
@@ -703,7 +718,6 @@
 <translation id="8064965390968184078">1. 下の [<ph name="BUTTON_LABEL" />] をクリックします
 2. Windows の設定で [<ph name="BUTTON_2" />] をクリックします
 3. Windows の通知で [<ph name="BUTTON_3" />] をクリックすると、Chrome がタスクバーに固定され、すばやくアクセスできるようになります</translation>
-<translation id="8066474819446975249">Chrome を再起動して切り替える</translation>
 <translation id="8074398340364918139">Chrome の特定の機能や拡張機能を検索するには、アドレスバーに該当のショートカットを入力して、選択したキーボードキーを押します</translation>
 <translation id="8077579734294125741">その他の Chrome プロファイル</translation>
 <translation id="8086881907087796310">パソコンがハードウェアの最小要件を満たしていないため、インストールできませんでした。</translation>
@@ -729,6 +743,7 @@
 <translation id="8286862437124483331">Google Chrome でパスワードを表示しようとしています。続行するには、Windows のパスワードを入力してください。</translation>
 <translation id="8291415872436043161">Chrome をダウンロードする</translation>
 <translation id="829923460755755423">Google パスワード マネージャーへのショートカットを追加できます</translation>
+<translation id="8302613214059692501">{NUM_TABS,plural, =1{Google 検索とタブを共有}other{Google 検索と # 個のタブを共有}}</translation>
 <translation id="8313851650939857356">起動エラー: <ph name="STARTUP_ERROR" />。</translation>
 <translation id="8321058241987390452">完了しました。ブラウジング中に Google 検索パネルで簡単に質問できるようになりました</translation>
 <translation id="8336463659890584292">ページのリンクを非公開でプリロードするようサイトから求められた場合、Chrome は Google サーバーを使用します。これによりプリロードしたサイトにユーザーの情報が知られることはありませんが、Google はどのようなサイトがプリロードされたかを学習します。</translation>
@@ -783,6 +798,7 @@
 <translation id="8712767363896337380">アップデートが適用されました。更新を完了するには Chrome を再起動してください。</translation>
 <translation id="8717554232729236539"><ph name="EXISTING_USER" /> がすでにログインしています。ブラウジング環境を分ける場合は、<ph name="USER_EMAIL_ADDRESS" /> として自分用のプロフィールで Chrome にログインしてください。<ph name="DEVICE" /> のリーディング リストなどを使用できます。</translation>
 <translation id="8718062187489036808">Chrome からログアウト</translation>
+<translation id="872566061310308038">{NUM_TABS,plural, =1{Google 検索とタブを共有}other{Google 検索と # 個のタブを共有}}</translation>
 <translation id="873133009373065397">Google Chrome では既定のブラウザを判定または設定できません</translation>
 <translation id="8747073452963259673">検索範囲の左下隅: 左 <ph name="LEFT" />%、下 <ph name="BOTTOM" />%</translation>
 <translation id="8748735421235723888">アクティブでないタブのメモリを解放します。これにより、アクティブなタブや他のアプリで利用できるコンピュータ リソースが増え、Chrome の速度低下を抑えられます。アクティブでないタブは、再度アクセスすると自動的にアクティブになります。<ph name="BEGIN_LINK" />メモリセーバーの詳細<ph name="END_LINK" /></translation>
@@ -834,6 +850,7 @@
 <translation id="9210313013767007472"><ph name="USER_NAME_OR_EMAIL" />。Google メンバーシップ。</translation>
 <translation id="922152298093051471">Chrome をカスタマイズ</translation>
 <translation id="93760716455950538">ChromeOS Flex を再起動</translation>
+<translation id="942523836246905265">{NUM_TABS,plural, =1{Google 検索とのタブの共有を停止}other{Google 検索との # 個のタブの共有を停止}}</translation>
 <translation id="945522503751344254">フィードバックを送信</translation>
 <translation id="983803489796659991">更新サーバーにアプリケーションのハッシュデータがないため、インストールできませんでした。</translation>
 <translation id="989816563149873169">Chrome プロフィールを切り替えるには、<ph name="SHORTCUT" /> を使用します</translation>

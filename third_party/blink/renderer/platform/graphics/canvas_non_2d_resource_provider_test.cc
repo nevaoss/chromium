@@ -51,7 +51,7 @@ class ImageTrackingDecodeCache : public cc::StubDecodeCache {
   ~ImageTrackingDecodeCache() override { EXPECT_EQ(num_locked_images_, 0); }
 
   cc::DecodedDrawImage GetDecodedImageForDraw(
-      const cc::DrawImage& image) override {
+      const cc::DrawImageWithTarget& image) override {
     EXPECT_FALSE(disallow_cache_use_);
 
     ++num_locked_images_;
@@ -70,20 +70,20 @@ class ImageTrackingDecodeCache : public cc::StubDecodeCache {
   void set_disallow_cache_use(bool disallow) { disallow_cache_use_ = disallow; }
 
   void DrawWithImageFinished(
-      const cc::DrawImage& image,
+      const cc::DrawImageWithTarget& image,
       const cc::DecodedDrawImage& decoded_image) override {
     EXPECT_FALSE(disallow_cache_use_);
     num_locked_images_--;
   }
 
-  const Vector<cc::DrawImage>& decoded_images() const {
+  const Vector<cc::DrawImageWithTarget>& decoded_images() const {
     return decoded_images_;
   }
   int num_locked_images() const { return num_locked_images_; }
   int max_locked_images() const { return max_locked_images_; }
 
  private:
-  Vector<cc::DrawImage> decoded_images_;
+  Vector<cc::DrawImageWithTarget> decoded_images_;
   int num_locked_images_ = 0;
   int max_locked_images_ = 0;
   bool budget_exceeded_ = false;
@@ -108,7 +108,6 @@ class CanvasNon2DResourceProviderTest : public testing::Test {
 
     InitializeSharedGpuContext(test_context_provider_.get(),
                                &image_decode_cache_);
-    context_provider_wrapper_ = SharedGpuContext::ContextProviderWrapper();
   }
 
   void TearDown() override { SharedGpuContext::Reset(); }
@@ -122,7 +121,6 @@ class CanvasNon2DResourceProviderTest : public testing::Test {
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
   ImageTrackingDecodeCache image_decode_cache_;
   scoped_refptr<viz::TestContextProvider> test_context_provider_;
-  base::WeakPtr<WebGraphicsContext3DProviderWrapper> context_provider_wrapper_;
   ScopedTestingPlatformSupport<GpuCompositingTestPlatform> platform_;
 };
 
@@ -133,7 +131,7 @@ TEST_F(CanvasNon2DResourceProviderTest, BeginExternalOverwrite) {
   auto provider = CanvasNon2DResourceProvider::Create(
       gfx::Size(10, 10), GetN32FormatForCanvas(), kPremul_SkAlphaType,
       gfx::ColorSpace::CreateSRGB(), gfx::HDRMetadata(),
-      context_provider_wrapper_, shared_image_usage_flags);
+      shared_image_usage_flags);
 
   gpu::SyncToken sync_token;
 
@@ -157,7 +155,7 @@ TEST_F(CanvasNon2DResourceProviderTest, AcceleratedOverlay) {
   auto provider = CanvasNon2DResourceProvider::Create(
       kSize, GetN32FormatForCanvas(), kPremul_SkAlphaType,
       gfx::ColorSpace::CreateSRGB(), gfx::HDRMetadata(),
-      context_provider_wrapper_, shared_image_usage_flags);
+      shared_image_usage_flags);
 
   EXPECT_EQ(provider->Size(), kSize);
   EXPECT_TRUE(provider && provider->IsValid());
@@ -183,7 +181,7 @@ TEST_F(CanvasNon2DResourceProviderTest, Texture) {
   auto provider = CanvasNon2DResourceProvider::Create(
       kSize, GetN32FormatForCanvas(), kPremul_SkAlphaType,
       gfx::ColorSpace::CreateSRGB(), gfx::HDRMetadata(),
-      context_provider_wrapper_, gpu::SharedImageUsageSet());
+      gpu::SharedImageUsageSet());
 
   EXPECT_EQ(provider->Size(), kSize);
   EXPECT_TRUE(provider && provider->IsValid());
@@ -201,7 +199,7 @@ TEST_F(CanvasNon2DResourceProviderTest, EndExternalWrite) {
   auto provider = CanvasNon2DResourceProvider::Create(
       gfx::Size(10, 10), GetN32FormatForCanvas(), kPremul_SkAlphaType,
       gfx::ColorSpace::CreateSRGB(), gfx::HDRMetadata(),
-      context_provider_wrapper_, shared_image_usage_flags);
+      shared_image_usage_flags);
 
   gpu::SyncToken external_write_sync_token(gpu::CommandBufferNamespace::GPU_IO,
                                            gpu::CommandBufferId(), 42);
@@ -255,17 +253,17 @@ TEST_F(CanvasNon2DResourceProviderTest,
   auto provider = CanvasNon2DResourceProvider::Create(
       gfx::Size(kMaxTextureSize - 1, kMaxTextureSize), GetN32FormatForCanvas(),
       kPremul_SkAlphaType, gfx::ColorSpace::CreateSRGB(), gfx::HDRMetadata(),
-      context_provider_wrapper_, gpu::SharedImageUsageSet());
+      gpu::SharedImageUsageSet());
   EXPECT_TRUE(provider && provider->IsValid());
   provider = CanvasNon2DResourceProvider::Create(
       gfx::Size(kMaxTextureSize, kMaxTextureSize), GetN32FormatForCanvas(),
       kPremul_SkAlphaType, gfx::ColorSpace::CreateSRGB(), gfx::HDRMetadata(),
-      context_provider_wrapper_, gpu::SharedImageUsageSet());
+      gpu::SharedImageUsageSet());
   EXPECT_TRUE(provider && provider->IsValid());
   provider = CanvasNon2DResourceProvider::Create(
       gfx::Size(kMaxTextureSize + 1, kMaxTextureSize), GetN32FormatForCanvas(),
       kPremul_SkAlphaType, gfx::ColorSpace::CreateSRGB(), gfx::HDRMetadata(),
-      context_provider_wrapper_, gpu::SharedImageUsageSet());
+      gpu::SharedImageUsageSet());
   // The provider should not be created if the texture size is greater than
   // the maximum value.
   EXPECT_FALSE(provider);

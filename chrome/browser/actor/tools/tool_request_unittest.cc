@@ -20,6 +20,7 @@
 #include "chrome/browser/actor/tools/drag_and_release_tool_request.h"
 #include "chrome/browser/actor/tools/file_upload_tool_request.h"
 #include "chrome/browser/actor/tools/find_and_highlight_tool_request.h"
+#include "chrome/browser/actor/tools/get_pointer/get_pointer_tool_request.h"
 #include "chrome/browser/actor/tools/get_screenshot_tool_request.h"
 #include "chrome/browser/actor/tools/history_tool_request.h"
 #include "chrome/browser/actor/tools/media_control_tool_request.h"
@@ -145,6 +146,8 @@ TEST_F(ToolRequestTest, SubclassSurfaceConstructorsStoreTarget) {
       FileUploadToolRequest(actor_surface_handle_, target, /*files=*/{}));
   expect_targets_surface(
       FindAndHighlightToolRequest(actor_surface_handle_, "query"));
+  expect_targets_surface(GetPointerToolRequest(
+      actor_surface_handle_, /*locations=*/{}, GetPointerResultOptions()));
   expect_targets_surface(GetScreenshotToolRequest(actor_surface_handle_));
   expect_targets_surface(HistoryBackToolRequest(actor_surface_handle_));
   expect_targets_surface(HistoryForwardToolRequest(actor_surface_handle_));
@@ -176,8 +179,8 @@ TEST_F(ToolRequestTest, SubclassSurfaceConstructorsStoreTarget) {
                                            /*distance=*/10));
   expect_targets_surface(
       SelectToolRequest(actor_surface_handle_, target, "value"));
-  expect_targets_surface(SiteBasedSearchToolRequest(actor_surface_handle_,
-                                                    "query", "document_id"));
+  expect_targets_surface(SiteBasedSearchToolRequest(
+      actor_surface_handle_, GURL("https://example.com"), "query"));
 #if !BUILDFLAG(SKIP_ANDROID_UNMIGRATED_ACTOR_FILES)
   expect_targets_surface(ActivateTabToolRequest(actor_surface_handle_));
   expect_targets_surface(CloseTabToolRequest(actor_surface_handle_));

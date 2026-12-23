@@ -8,7 +8,6 @@
 #import "base/functional/bind.h"
 #import "base/strings/sys_string_conversions.h"
 #import "ios/chrome/browser/metrics/model/metrics_app_interface.h"
-#import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/grid/grid_constants.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/inactive_tabs/inactive_tabs_constants.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/tab_grid_constants.h"
@@ -90,13 +89,6 @@ void ExpectIdleHistogramBucketCount(const char* histogram,
 // covered by other tests.  A single programming error may cause multiple tests
 // to fail.
 @implementation TabSwitcherTransitionTestCase
-
-- (AppLaunchConfiguration)appConfigurationForTestCase {
-  AppLaunchConfiguration config = [super appConfigurationForTestCase];
-  config.features_enabled.push_back(kChromeNextIa);
-  config.features_enabled.push_back(kFullscreenRefactoring);
-  return config;
-}
 
 - (void)setUp {
   [super setUp];
@@ -644,9 +636,13 @@ void ExpectIdleHistogramBucketCount(const char* histogram,
       selectElementWithMatcher:grey_allOf(grey_accessibilityLabel(title),
                                           grey_sufficientlyVisible(), nil)]
       atIndex:0] performAction:grey_longPress()];
-  // Tap somewhere else to dismiss and leave switcher by tap "Done" button.
-  [[EarlGrey selectElementWithMatcher:grey_keyWindow()]
-      performAction:grey_tap()];
+  id<GREYMatcher> contextMenu =
+      grey_kindOfClassName(@"_UIContextMenuContainerView");
+  [ChromeEarlGrey waitForSufficientlyVisibleElementWithMatcher:contextMenu];
+  GREYAssertTrue([ChromeEarlGreyUI dismissContextMenuIfPresent],
+                 @"Failed to dismiss context menu.");
+  [ChromeEarlGrey waitForUIElementToDisappearWithMatcher:contextMenu];
+  // Leave switcher by tap "Done" button.
   [ChromeEarlGrey
       waitForSufficientlyVisibleElementWithMatcher:TabGridDoneButton()];
   HideTabGrid();

@@ -44,6 +44,10 @@ class AppMenuSearchController {
 
     // Restores the normal menu rows below the search bar.
     virtual void RestoreMenu() = 0;
+
+    // Opens the settings page searching for `query`. Called when the "Search
+    // in settings" row at the bottom of the search results is invoked.
+    virtual void OpenSettingsSearch(std::u16string_view query) = 0;
   };
 
   // `search_bar` and `delegate` must outlive this controller.
@@ -99,9 +103,8 @@ class AppMenuSearchController {
       // is rendered as one too, bound to the action's checked state.
       bool is_checkable = false;
 
-      // Consecutive character span in `title` that is a case-insensitive exact
-      // match of the query, or InvalidRange() if none.
-      gfx::Range highlight_range = gfx::Range::InvalidRange();
+      // Sorted, non-overlapping character spans in `title` to render in bold.
+      std::vector<gfx::Range> highlight_ranges;
     };
 
     SearchResults();
@@ -150,9 +153,14 @@ class AppMenuSearchController {
 
   // Transforms categorized search results into an ephemeral ActionItem tree
   // organized by sections (Actions, Bookmarks, Recent Tabs, Tab Groups)
-  // wrapping matched items in IndirectActionItems, and returns its root.
+  // wrapping matched items in IndirectActionItems, and returns its root. The
+  // tree always ends with a row that searches settings for 'query'.
   std::unique_ptr<actions::ActionItem> BuildSearchResultsTree(
-      SearchResults results) const;
+      SearchResults results,
+      std::u16string_view query) const;
+
+  std::unique_ptr<actions::ActionItem> CreateSettingsSearchItem(
+      std::u16string_view query) const;
 
   // The root ActionItem of the app menu.
   raw_ptr<actions::ActionItem> menu_root_;
@@ -171,6 +179,9 @@ class AppMenuSearchController {
 
   // The search results shown below the search bar.
   std::unique_ptr<actions::ActionItem> search_results_;
+
+  // Ensures the query-entered CUJ event is emitted at most once per menu open.
+  bool has_emitted_query_entered_event_ = false;
 
   base::CallbackListSubscription query_changed_subscription_;
 };

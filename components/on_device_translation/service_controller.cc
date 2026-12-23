@@ -5,6 +5,8 @@
 #include "components/on_device_translation/service_controller.h"
 
 #include <algorithm>
+#include <optional>
+#include <set>
 #include <string>
 #include <utility>
 
@@ -13,6 +15,7 @@
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/memory_coordinator/memory_limit.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/path_service.h"
 #include "base/task/sequenced_task_runner.h"
@@ -51,9 +54,27 @@ using mojom::OnDeviceTranslationLanguagePackagePtr;
 using mojom::OnDeviceTranslationServiceConfig;
 using mojom::OnDeviceTranslationServiceConfigPtr;
 
+constexpr char kMemoryConsumerName[] = "OnDeviceTranslationServiceController";
+
+constexpr base::MemoryConsumerTraits kMemoryConsumerTraits(
+    // A service process holds about 79 to 84 MiB per loaded language pair.
+    base::MemoryConsumerTraits::EstimatedMemoryUsage::kLarge,
+    // Ending an idle service process frees all of its memory.
+    base::MemoryConsumerTraits::ReleaseMemoryDataAccess::kNone,
+    // An idle service has no translator, so nothing is lost.
+    base::MemoryConsumerTraits::InformationRetention::kLossless,
+    base::MemoryConsumerTraits::ExecutionType::kSynchronous,
+    base::MemoryConsumerTraits::InProcess::kNo,
+    // `OnServiceIdle()` and `OnReleaseMemory()` check `memory_limit()` to stop
+    // keeping idle services warm whenever the limit is below default.
+    base::MemoryConsumerTraits::SupportsMemoryLimit::kYes,
+    // The next translator needs a new process.
+    base::MemoryConsumerTraits::RecreateMemoryCost::kExpensive,
+    // Keeps an idle service warm only while `memory_limit()` is at default.
+    base::MemoryConsumerTraits::IsStateful::kYes);
+
 constexpr std::string_view kCreateTranslatorMetricActionName =
     "CreateTranslator";
-constexpr std::string_view kCanTranslateMetricActionName = "CanTranslate";
 constexpr std::string_view kCreateFailedLanguagePairMetricName =
     "Translate.OnDeviceTranslation.CreateFailed.LanguagePair";
 // Time from sending `CreateTranslator()` to the service, including starting
@@ -69,10 +90,6 @@ constexpr std::string_view
     kCreateTranslatorTargetLanguageIsSupportedMetricName =
         "Translate.OnDeviceTranslation.CreateTranslator."
         "IsTargetLanguageSupported";
-constexpr std::string_view kCanTranslateSourceLanguageIsSupportedMetricName =
-    "Translate.OnDeviceTranslation.CanTranslate.IsSourceLanguageSupported";
-constexpr std::string_view kCanTranslateTargetLanguageIsSupportedMetricName =
-    "Translate.OnDeviceTranslation.CanTranslate.IsTargetLanguageSupported";
 
 // Converts on_device_translation::mojom::CreateTranslatorResult to
 // OnDeviceTranslationController::CreateTranslatorError.
@@ -115,6 +132,9 @@ OnDeviceTranslationController::CreateTranslatorError ToCreateTranslatorError(
     case InstallError::kDataSaverEnabled:
       return OnDeviceTranslationController::CreateTranslatorError::
           kDataSaverEnabled;
+    case InstallError::kMeteredConnectionBlocked:
+      return OnDeviceTranslationController::CreateTranslatorError::
+          kMeteredConnectionBlocked;
   }
 }
 
@@ -145,36 +165,15 @@ OnDeviceTranslationServiceController::OnDeviceTranslationServiceController(
       installer_(installer) {
   CHECK(installer_);
   installer_->AddObserver(this);
+  UpdateMemoryConsumerRegistration();
 }
 
 OnDeviceTranslationServiceController::~OnDeviceTranslationServiceController() {
   installer_->RemoveObserver(this);
-}
 
-LanguagePackRequirements
-OnDeviceTranslationServiceController::GetLanguagePackRequirements(
-    const std::string& source_lang,
-    const std::string& target_lang) {
-  LanguagePackRequirements language_pack_requirements;
-
-  // Calculate required language packs.
-  language_pack_requirements.required_packs =
-      CalculateRequiredLanguagePacks(source_lang, target_lang);
-
-  // Calculate required, not installed language packs.
-  const auto installed_packs = installer_->InstalledLanguagePacks();
-  std::ranges::set_difference(
-      language_pack_requirements.required_packs, installed_packs,
-      std::back_inserter(
-          language_pack_requirements.required_not_installed_packs));
-
-  // Calculate to be registered language packs.
-  const auto registered_packs = installer_->RegisteredLanguagePacks();
-  std::ranges::set_difference(
-      language_pack_requirements.required_not_installed_packs, registered_packs,
-      std::back_inserter(language_pack_requirements.to_be_registered_packs));
-
-  return language_pack_requirements;
+  // Settle the requests that still wait, so that their promises don't hang.
+  RejectPendingTasks([](const PendingTask&) { return true; },
+                     CreateTranslatorError::kExceedsServiceCountLimitation);
 }
 
 void OnDeviceTranslationServiceController::CreateTranslator(
@@ -212,8 +211,26 @@ void OnDeviceTranslationServiceController::CreateTranslator(
   }
 
   LanguagePackRequirements language_pack_requirements =
-      GetLanguagePackRequirements(*best_fit_source_language,
+      GetLanguagePackRequirements(*installer_, *best_fit_source_language,
                                   *best_fit_target_language);
+  if (!language_pack_requirements.to_be_registered_packs.empty()) {
+    const int max_packs = kTranslationAPIMaxInstalledLanguagePacks.Get();
+    if (max_packs > 0) {
+      std::set<LanguagePackKey> existing_packs =
+          installer_->InstalledLanguagePacks();
+      existing_packs.merge(installer_->RegisteredLanguagePacks());
+      if (existing_packs.size() +
+              language_pack_requirements.to_be_registered_packs.size() >
+          static_cast<size_t>(max_packs)) {
+        RecordLanguagePairUma(
+            "Translate.OnDeviceTranslation.DownloadExceedLimit.LanguagePair",
+            *best_fit_source_language, *best_fit_target_language);
+        std::move(callback).Run(base::unexpected(
+            CreateTranslatorError::kExceedsLanguagePackCountLimitation));
+        return;
+      }
+    }
+  }
   // Ask for every missing language pack, including the ones that were
   // registered before, so that a download that failed earlier is retried and
   // reports its outcome to this request.
@@ -278,6 +295,7 @@ void OnDeviceTranslationServiceController::CreateTranslatorImpl(
   }
   auto callbacks = base::SplitOnceCallback(std::move(callback));
   CHECK(service_remote_);
+  service_idle_timer_.Stop();
   service_remote_->CreateTranslator(
       source_lang, target_lang, std::move(pending_receiver),
       mojo::WrapCallbackWithDropHandler(
@@ -312,66 +330,11 @@ void OnDeviceTranslationServiceController::CreateTranslatorImpl(
 }
 
 void OnDeviceTranslationServiceController::CanTranslate(
-    const std::string& source_lang_arg,
-    const std::string& target_lang_arg,
-    CanTranslateCallback callback) {
-  std::optional<std::string> best_fit_source_language =
-      GetBestFitLanguageCode(source_lang_arg);
-  std::optional<std::string> best_fit_target_language =
-      GetBestFitLanguageCode(target_lang_arg);
-  base::UmaHistogramBoolean(kCanTranslateSourceLanguageIsSupportedMetricName,
-                            best_fit_source_language.has_value());
-  base::UmaHistogramBoolean(kCanTranslateTargetLanguageIsSupportedMetricName,
-                            best_fit_target_language.has_value());
-  if (!best_fit_source_language.has_value() ||
-      !best_fit_target_language.has_value()) {
-    std::move(callback).Run(CanTranslateResult::kNoNotSupportedLanguage);
-    return;
-  }
-
-  RecordOnDeviceTranslationCallForLanguagePair(kCanTranslateMetricActionName,
-                                               *best_fit_source_language,
-                                               *best_fit_target_language);
-  std::string source_lang = std::move(*best_fit_source_language);
-  std::string target_lang = std::move(*best_fit_target_language);
-  std::move(callback).Run(CanTranslateImpl(source_lang, target_lang));
-}
-
-OnDeviceTranslationController::CanTranslateResult
-OnDeviceTranslationServiceController::CanTranslateImpl(
     const std::string& source_lang,
-    const std::string& target_lang) {
-  // Get information on the registration and install status of the language
-  // packs required for translation.
-  LanguagePackRequirements language_pack_requirements =
-      GetLanguagePackRequirements(source_lang, target_lang);
-
-  if (language_pack_requirements.required_packs.empty()) {
-    // Empty `required_packs` means that the transltion for the specified
-    // language pair is not supported.
-    return CanTranslateResult::kNoNotSupportedLanguage;
-  }
-
-  if (!installer_->IsSupported()) {
-    return CanTranslateResult::kNoUnsupportedDevice;
-  }
-
-  if (language_pack_requirements.required_not_installed_packs.empty()) {
-    // All required language packages are installed.
-    if (!installer_->IsInit()) {
-      // The TranslateKit library is not ready.
-      return CanTranslateResult::kAfterDownloadLibraryNotReady;
-    }
-    // Both the TranslateKit library and the language packs are ready.
-    return CanTranslateResult::kReadily;
-  }
-
-  if (!installer_->IsInit()) {
-    // Both the TranslateKit library and the language packs are not ready.
-    return CanTranslateResult::kAfterDownloadLibraryAndLanguagePackNotReady;
-  }
-  // The required language packs are not ready.
-  return CanTranslateResult::kAfterDownloadLanguagePackNotReady;
+    const std::string& target_lang,
+    CanTranslateCallback callback) {
+  CanTranslateWithInstaller(*installer_, source_lang, target_lang,
+                            std::move(callback));
 }
 
 void OnDeviceTranslationServiceController::OnLanguagePackInstalled(
@@ -384,7 +347,7 @@ void OnDeviceTranslationServiceController::OnLanguagePackInstallationChanged(
 }
 
 void OnDeviceTranslationServiceController::OnInstallationChanged() {
-  service_remote_.reset();
+  ResetService();
   MaybeRunPendingTasks();
 }
 
@@ -451,7 +414,7 @@ void OnDeviceTranslationServiceController::UpdateRunningServiceLanguagePack(
     if (path.empty()) {
       // The path of the new language pack isn't known yet. The next request
       // starts a new service with every installed pack.
-      service_remote_.reset();
+      ResetService();
       return;
     }
 
@@ -467,7 +430,7 @@ void OnDeviceTranslationServiceController::UpdateRunningServiceLanguagePack(
   if (!installed && service_has_pack) {
     // The files of the language pack are gone, so translators that use it
     // can't work. The next request starts a new service.
-    service_remote_.reset();
+    ResetService();
   }
 
   // Otherwise, when a language pack that the service has is updated, the
@@ -501,6 +464,13 @@ bool OnDeviceTranslationServiceController::IsServiceRunning() const {
   return !!service_remote_;
 }
 
+bool OnDeviceTranslationServiceController::IsIdle() const {
+  // A service with no live translator only holds memory. It can be running,
+  // for example after `CreateTranslator()` failed in it.
+  return pending_tasks_.empty() &&
+         (!service_remote_ || service_idle_timer_.IsRunning());
+}
+
 bool OnDeviceTranslationServiceController::MaybeStartService() {
   if (service_remote_) {
     return true;
@@ -522,18 +492,59 @@ bool OnDeviceTranslationServiceController::MaybeStartService() {
   service_language_packs_ = std::move(language_packs);
 
   service_remote_.Bind(std::move(pending_remote));
-  service_remote_.reset_on_disconnect();
+  service_remote_.set_disconnect_handler(
+      base::BindOnce(&OnDeviceTranslationServiceController::ResetService,
+                     base::Unretained(this)));
+  service_idle_timer_.Stop();
+  // Use a zero Mojo idle timeout so the browser receives the idle edge
+  // immediately for memory-pressure eviction and owns the idle countdown.
   service_remote_.set_idle_handler(
-      service_idle_timeout_,
+      base::TimeDelta(),
       base::BindRepeating(&OnDeviceTranslationServiceController::OnServiceIdle,
                           base::Unretained(this)));
 
   return true;
 }
 
-void OnDeviceTranslationServiceController::OnServiceIdle() {
-  service_remote_.reset();
+void OnDeviceTranslationServiceController::UpdateMemoryConsumerRegistration() {
+  if (!service_idle_timeout_.is_positive()) {
+    memory_consumer_registration_.reset();
+    return;
+  }
+  if (!memory_consumer_registration_) {
+    memory_consumer_registration_.emplace(kMemoryConsumerName,
+                                          kMemoryConsumerTraits, this);
+  }
 }
+
+void OnDeviceTranslationServiceController::OnServiceIdle() {
+  if (!service_idle_timeout_.is_positive() ||
+      memory_limit() < base::MemoryLimit::Default()) {
+    ResetService();
+    return;
+  }
+  if (service_idle_timer_.IsRunning()) {
+    return;
+  }
+  service_idle_timer_.Start(
+      FROM_HERE, service_idle_timeout_,
+      base::BindOnce(&OnDeviceTranslationServiceController::ResetService,
+                     base::Unretained(this)));
+}
+
+void OnDeviceTranslationServiceController::ResetService() {
+  service_remote_.reset();
+  service_idle_timer_.Stop();
+}
+
+void OnDeviceTranslationServiceController::OnReleaseMemory() {
+  if (service_idle_timer_.IsRunning() &&
+      memory_limit() < base::MemoryLimit::Default()) {
+    ResetService();
+  }
+}
+
+void OnDeviceTranslationServiceController::OnUpdateMemoryLimit() {}
 
 void OnDeviceTranslationServiceController::SetServiceIdleTimeoutForTesting(
     base::TimeDelta service_idle_timeout) {
@@ -541,6 +552,7 @@ void OnDeviceTranslationServiceController::SetServiceIdleTimeoutForTesting(
   // service is running.
   CHECK(!IsServiceRunning());
   service_idle_timeout_ = service_idle_timeout;
+  UpdateMemoryConsumerRegistration();
 }
 
 }  // namespace on_device_translation

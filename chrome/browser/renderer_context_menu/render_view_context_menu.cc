@@ -57,6 +57,7 @@
 #include "chrome/browser/contextual_tasks/search_journey_tracker.h"
 #include "chrome/browser/contextual_tasks/search_journey_tracker_factory.h"
 #include "chrome/browser/custom_handlers/protocol_handler_registry_factory.h"
+#include "chrome/browser/devtools/devtools_availability_checker.h"
 #include "chrome/browser/devtools/devtools_window.h"
 #include "chrome/browser/dictation/features.h"
 #include "chrome/browser/download/download_prefs.h"
@@ -402,7 +403,6 @@
 #include "chrome/browser/enterprise/data_protection/clipboard_toast_tracker.h"
 #include "chrome/browser/ui/toasts/api/toast_id.h"
 #include "chrome/browser/ui/toasts/toast_controller.h"
-#include "chrome/browser/ui/toasts/toast_features.h"
 #include "chrome/browser/ui/views/context_hub/memory_banks_palette_bubble_controller.h"
 #include "chrome/browser/ui/views/context_hub/save_to_memory_bank_bubble_controller.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
@@ -1288,8 +1288,7 @@ void RenderViewContextMenu::WriteURLToClipboard(const GURL& url, int id) {
   scw.WriteText(FormatURLForClipboard(url));
 
 #if !BUILDFLAG(IS_ANDROID)
-  if (id == IDC_CONTENT_CONTEXT_COPYLINKLOCATION &&
-      toast_features::IsEnabled(toast_features::kLinkCopiedToast)) {
+  if (id == IDC_CONTENT_CONTEXT_COPYLINKLOCATION) {
     auto* const toast_controller = GetToastController();
     if (toast_controller) {
       ToastParams params(ToastId::kLinkCopied);
@@ -3770,8 +3769,9 @@ bool RenderViewContextMenu::IsCommandIdEnabled(int id) const {
     case IDC_CONTENT_CONTEXT_OPENAVNEWTAB:
       // Currently, a media element can be opened in a new tab iff it can
       // be saved. So rather than duplicating the MediaCanSave flag, we rely
-      // on that here.
-      return navigation_allowed &&
+      // on that here. `src_url` may be empty, e.g. for a data: URL too long to
+      // be sent over Mojo.
+      return navigation_allowed && params_.src_url.is_valid() &&
              !!(params_.media_flags & ContextMenuData::kMediaCanSave);
 
     case IDC_SAVE_PAGE:
@@ -4358,14 +4358,15 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
       break;
 
     case IDC_VIEW_SOURCE:
-    case IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE:
+    case IDC_CONTENT_CONTEXT_VIEWFRAMESOURCE: {
       // The policy on the source_web_contents_ applies; when performing the
       // action, do it on the appropriate target (the embedder_web_contents_ or
       // the RenderFrameHost, respectively).
-      if (!DevToolsWindow::AllowDevToolsFor(GetProfile(),
-                                            source_web_contents_)) {
+      const DevToolsBlockReason block_reason =
+          DevToolsWindow::GetBlockReasonFor(GetProfile(), source_web_contents_);
+      if (block_reason != DevToolsBlockReason::kNotBlocked) {
 #if !BUILDFLAG(IS_ANDROID)
-        DevToolsPolicyDialog::Show(source_web_contents_);
+        DevToolsPolicyDialog::Show(source_web_contents_, block_reason);
 #endif
       } else {
         if (id == IDC_VIEW_SOURCE) {
@@ -4375,6 +4376,7 @@ void RenderViewContextMenu::ExecuteCommand(int id, int event_flags) {
         }
       }
       break;
+    }
 
     case IDC_CONTENT_CONTEXT_INSPECTELEMENT:
       ExecInspectElement();
@@ -5569,8 +5571,7 @@ void RenderViewContextMenu::ExecCopyImageAt() {
 
 #if !BUILDFLAG(IS_ANDROID)
   if (enterprise_data_protection::IsClipboardCopyAllowedByPolicyForUI(
-          GetWebContentsForDataControls()) &&
-      toast_features::IsEnabled(toast_features::kImageCopiedToast)) {
+          GetWebContentsForDataControls())) {
     auto* const toast_controller = GetToastController();
     if (toast_controller) {
       toast_controller->MaybeShowToast(ToastParams(ToastId::kImageCopied));
@@ -5770,8 +5771,7 @@ void RenderViewContextMenu::ExecCopyVideoFrame() {
   bool copy_allowed_by_policy =
       enterprise_data_protection::IsClipboardCopyAllowedByPolicyForUI(
           GetWebContentsForDataControls());
-  if (copy_allowed_by_policy &&
-      toast_features::IsEnabled(toast_features::kVideoFrameCopiedToast)) {
+  if (copy_allowed_by_policy) {
     auto* const toast_controller = GetToastController();
     if (toast_controller) {
       toast_controller->MaybeShowToast(ToastParams(ToastId::kVideoFrameCopied));

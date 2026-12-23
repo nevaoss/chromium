@@ -176,6 +176,7 @@ source_set("tasks_handling") {
     "//ios/chrome/browser/search_engines/model:search_engines_util",
     "//ios/chrome/browser/shared/coordinator/default_browser_promo",
     "//ios/chrome/browser/shared/coordinator/scene:scene_state_header",
+    "//ios/chrome/browser/shared/coordinator/scene:scene_state_task_management",
     "//ios/chrome/browser/shared/coordinator/scene:url_context",
     "//ios/chrome/browser/shared/model/application_context",
     "//ios/chrome/browser/shared/model/browser",
@@ -325,6 +326,7 @@ source_set("unit_tests") {
     "//ios/chrome/browser/sessions/model:fake",
     "//ios/chrome/browser/shared/coordinator/scene",
     "//ios/chrome/browser/shared/coordinator/scene:scene_state_header",
+    "//ios/chrome/browser/shared/coordinator/scene:scene_state_task_management",
     "//ios/chrome/browser/shared/coordinator/scene:scene_testing",
     "//ios/chrome/browser/shared/coordinator/scene/test",
     "//ios/chrome/browser/shared/model/application_context",
@@ -470,6 +472,13 @@ compile_entitlements("entitlements") {
   }
   if (use_blink) {
     entitlements_templates += [ "//content/app/ios/appex/app.entitlements" ]
+  }
+  if (ios_enable_memory_tagging) {
+    entitlements_templates += [ "resources/MemoryTagging.entitlements" ]
+    if (ios_memory_tagging_soft_mode) {
+      entitlements_templates +=
+          [ "resources/MemoryTagging+SoftMode.entitlements" ]
+    }
   }
   substitutions = [ "IOS_BUNDLE_ID_PREFIX=$ios_app_bundle_id_prefix" ]
   output_name = "$target_gen_dir/$chromium_short_name.entitlements"
@@ -723,6 +732,7 @@ source_set("app_internal") {
     "//ios/chrome/browser/share_extension/model:controller",
     "//ios/chrome/browser/shared/coordinator/scene",
     "//ios/chrome/browser/shared/coordinator/scene:scene_state_header",
+    "//ios/chrome/browser/shared/coordinator/scene:scene_state_task_management",
     "//ios/chrome/browser/shared/model/application_context",
     "//ios/chrome/browser/shared/model/browser",
     "//ios/chrome/browser/shared/model/paths",

@@ -7,7 +7,6 @@ package org.chromium.chrome.browser.tasks.tab_management;
 import android.view.KeyEvent;
 
 import org.chromium.base.Callback;
-import org.chromium.base.Token;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.tab.Tab;
@@ -122,16 +121,21 @@ public class TabMultiSelectHelper {
             return;
         }
 
-        if (isDestructive) {
-            clearMultiSelection(/* clearAnchor= */ false, /* notifyObservers= */ false);
-        }
+        // Validate mAnchorTabId before clearing multi-selection on destructive Shift+Click. If an
+        // external activation cleared the previous selection or the anchor tab was closed, the old
+        // anchor is no longer selected and should re-anchor to the currently active tab.
         @Nullable Tab anchorTab =
-                mAnchorTabId == Tab.INVALID_TAB_ID ? null : tabModel.getTabById(mAnchorTabId);
+                mAnchorTabId == Tab.INVALID_TAB_ID || !tabModel.isTabMultiSelected(mAnchorTabId)
+                        ? null
+                        : tabModel.getTabById(mAnchorTabId);
         if (anchorTab == null) {
-            // If there's no valid anchor, treat the previously selected tab as anchor.
             mAnchorTabId = TabModelUtils.getCurrentTabId(tabModel);
             anchorTab =
                     mAnchorTabId == Tab.INVALID_TAB_ID ? null : tabModel.getTabById(mAnchorTabId);
+        }
+
+        if (isDestructive) {
+            clearMultiSelection(/* clearAnchor= */ false, /* notifyObservers= */ false);
         }
 
         int anchorIndex =
@@ -142,7 +146,7 @@ public class TabMultiSelectHelper {
         int endIndex = Math.max(anchorIndex, clickedIndex);
 
         Set<Integer> selectedTabIds = new LinkedHashSet<>();
-        Set<Token> tabGroupIds = new HashSet<>();
+        Set<TabGroupId> tabGroupIds = new HashSet<>();
         if (startIndex != -1 && endIndex != -1) {
             for (int i = startIndex; i <= endIndex; i++) {
                 Tab tab = tabModel.getTabAt(i);
@@ -150,12 +154,10 @@ public class TabMultiSelectHelper {
                 int tabId = tab.getId();
                 selectedTabIds.add(tabId);
                 // If part of a tab group, expand the tab group.
-                Token tabGroupId = tab.getTabGroupId();
+                TabGroupId tabGroupId = tab.getTabGroupId();
                 if (tabGroupId != null && !tabGroupIds.contains(tabGroupId)) {
                     tabModel.setTabGroupCollapsed(
-                            TabGroupId.fromRawToken(tabGroupId),
-                            /* isCollapsed= */ false,
-                            /* animate= */ true);
+                            tabGroupId, /* isCollapsed= */ false, /* animate= */ true);
                     tabGroupIds.add(tabGroupId);
                 }
             }

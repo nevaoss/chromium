@@ -719,6 +719,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
   void OnTextSelectionChanged(TextInputManager* text_input_mangager,
                               RenderWidgetHostViewBase* updated_view) override;
 
+  // Writes the selection deferred during a mouse drag, if any, to the
+  // selection clipboard.
+  void FlushPendingSelectionClipboard();
+
   // Detaches |this| from the input method object.
   // is_removed flag is true if this is called while the window is
   // getting removed/destroyed, false, otherwise.
@@ -841,9 +845,10 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
   // `popup_parent_host_view_` and `popup_child_host_view_` form a matched
   // pair: if one side is set, the other side points back. Every path that
   // breaks the link clears both directions before either view is freed, so
-  // neither can dangle. See `InitAsPopup()`, which unlinks any previous child
-  // before re-parenting, and ~RenderWidgetHostViewAura(), which unlinks
-  // whichever side is set and CHECKs that the pair agrees.
+  // neither can dangle. See `InitAsPopup()`, which unlinks and shuts down any
+  // previous child before re-parenting, `OnDestroyOrDefer()`, and
+  // ~RenderWidgetHostViewAura(), which unlink whichever side is set and CHECK
+  // that the pair agrees.
   raw_ptr<RenderWidgetHostViewAura> popup_parent_host_view_;
 
   // The mouse buttons that were held when this popup took mouse capture from
@@ -866,6 +871,12 @@ class CONTENT_EXPORT RenderWidgetHostViewAura
 
   // Indicates if there is onging composition text.
   bool has_composition_text_;
+
+  // The focused view whose text selection changed during a mouse drag
+  // captured by this view. Its selection is written to the selection
+  // clipboard on mouse release or capture loss, so a drag only publishes the
+  // final selection.
+  base::WeakPtr<RenderWidgetHostViewBase> pending_selection_clipboard_view_;
 
   // Current tooltip text.
   std::u16string tooltip_;

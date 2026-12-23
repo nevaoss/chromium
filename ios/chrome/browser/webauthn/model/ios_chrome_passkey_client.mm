@@ -5,6 +5,7 @@
 #import "ios/chrome/browser/webauthn/model/ios_chrome_passkey_client.h"
 
 #import <utility>
+#import <vector>
 
 #import "base/apple/foundation_util.h"
 #import "base/check_op.h"
@@ -26,6 +27,7 @@
 #import "components/sync/protocol/webauthn_credential_specifics.pb.h"
 #import "components/sync/service/sync_service.h"
 #import "components/sync/service/sync_user_settings.h"
+#import "components/trusted_vault/trusted_vault_key_and_version.h"
 #import "components/webauthn/core/browser/device_authorization/device_authorization_service.h"
 #import "components/webauthn/core/browser/device_authorization/device_authorization_types.h"
 #import "components/webauthn/ios/features.h"
@@ -232,7 +234,9 @@ void IOSChromePasskeyClient::FetchTrustedVaultKeys(
       [](id<IOSPasskeyClientCommands> handler,
          IOSChromePasskeyClientBridgeDelegate* delegate, bool allow_ui,
          webauthn::FetchTrustedVaultKeysCallback inner_callback,
-         webauthn::SharedKeyList trusted_vault_keys, NSError* error) {
+         std::vector<trusted_vault::TrustedVaultKeyAndVersion>
+             trusted_vault_keys,
+         NSError* error) {
         bool did_complete_uv =
             [delegate userVerificationStatus] ==
             webauthn::PasskeyUserVerificationStatus::kCompleted;

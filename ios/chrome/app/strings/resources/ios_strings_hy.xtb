@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Իմանալ ավելին<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">«Ստեղծեք ներդիրների խումբ» գործողությունն ավարտելուց հետո</translation>
 <translation id="147982357559798527">Փոխվել է</translation>
-<translation id="1481450969185702334">Գտնել և լրացնել</translation>
 <translation id="1483493594462132177">Ուղարկել</translation>
 <translation id="1486096554574027028">Գաղտնաբառերի որոնում</translation>
 <translation id="1491277525950327607">Կրկնակի հպեք՝ կարգավորումը միացնելու/անջատելու համար</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Կիսվեք գաղտնաբառերով</translation>
 <translation id="1554043146674176775">Անջատել ԱԲ ռեժիմը</translation>
 <translation id="1554477036522844996">Նոր պատուհան</translation>
+<translation id="1555014818414775661">Ավելացնել պատկերներ</translation>
 <translation id="1557806604681757705">ձեր համակարգչից</translation>
 <translation id="1558391695376153246">Փակել ինկոգնիտո ներդիրները</translation>
 <translation id="1560153516220021659">Ծալված երկրորդական գործիքագոտու կոճակ</translation>
@@ -422,7 +422,6 @@
 <translation id="2236949375853147973">Իմ գործողությունները</translation>
 <translation id="2237869114829007407">Ստացեք ցանկացած էջի կամ թեմայի մասին ընդհանուր տեղեկություններ և հիմնական վիճակագրական տվյալներ</translation>
 <translation id="2240256190924001613">Կազմաձևման պրոֆիլ է հասանելի</translation>
-<translation id="2244080985779413662">Այս կայքը ցանկանում է ներբեռնել ֆայլ և բացել այն ձեր դրամապանակում։</translation>
 <translation id="2245007488813216650">Թարգմանվում է…</translation>
 <translation id="2246445006133863463">Սա թույլ է տալիս զրուցել Gemini-ի հետ ձեր ձայնի միջոցով</translation>
 <translation id="2249119578464404734">Էկրանի վերևում հպեք Որոնման պատկերակին</translation>
@@ -913,7 +912,6 @@
 <translation id="3857113360369572832">Բացեք <ph name="BEGIN_BOLD" />Safari-ի կարգավորումները<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Անուն</translation>
 <translation id="386224966259596343">Հաջորդ անգամ, երբ համապատասխան ձև լրացնեք, կկարողանաք պահել այս տեղեկությունները Wallet-ում։</translation>
-<translation id="3868495844258915202">Ցույց տալ ամբողջ URL-ը</translation>
 <translation id="3870931306085184145"><ph name="DOMAIN" /> տիրույթի համար պահված գաղտնաբառեր չկան</translation>
 <translation id="3875783148670536197">Ցույց տալ, թե ինչպես</translation>
 <translation id="3878657761594430423">Աղյուսակների արտահանիչ</translation>
@@ -1003,13 +1001,11 @@
 <translation id="4133265950310064865">Կատարելագործված պաշտպանություն</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Google Լուսանկարներ</translation>
-<translation id="4148023517926189160">Այս կայքն ուզում է ֆայլ ներբեռնել և այն ավելացնել ձեր օրացույցում։</translation>
 <translation id="4152011295694446843">Ձեր էջանիշները կգտնեք այստեղ</translation>
 <translation id="4154753961803534698">Որոնել տեսախցիկի միջոցով</translation>
 <translation id="4158491215857439601">Գաղտնաբառերի կառավարիչ</translation>
 <translation id="4159430626587776301">Տեսեք վերջերս ձեր դիտարկած ապրանքների մասին կարծիքները</translation>
 <translation id="4161488339191275792">Ստեղծեք ներդիրների խմբեր՝ ձեր բաց ներդիրները կազմակերպելու համար</translation>
-<translation id="4162616958842974809">Ավելացնել պատկեր</translation>
 <translation id="4163699139741158298">{count,plural, =1{Էջանիշը պահվեց «{title}» պանակում։ Այն պահվում է միայն այս սարքում։}one{{count} էջանիշ պահվեց «{title}» պանակում։ Այն պահվում է միայն այս սարքում։}other{{count} էջանիշ պահվեց «{title}» պանակում։ Դրանք պահվում են միայն այս սարքում։}}</translation>
 <translation id="4164514562270305824">Ներբեռնումների ավտոմատ ջնջում</translation>
 <translation id="4165986682804962316">Կայքի կարգավորումներ</translation>
@@ -1103,7 +1099,6 @@
 <translation id="443295142249850475">Բաց ներդիրների էջերի վերնագրերն ու URL-ները օգտագործվում են՝ ձեզ համապատասխան առաջարկներ տրամադրելու համար։</translation>
 <translation id="4439968635693513370">Պլանավորեք ձեր հանգստյան օրերը</translation>
 <translation id="4442550905108052454">Բացեք <ph name="BEGIN_BOLD" />Կարգավորումները<ph name="END_BOLD" />։</translation>
-<translation id="4444574452810111637">{count,plural, =1{Հասանելի է {count} արդյունք։}one{Հասանելի է {count} արդյունք։}other{Հասանելի է {count} արդյունք։}}</translation>
 <translation id="4445840280797509738"><ph name="CELL_ACCESSIBILITY_LABEL" />. այլ ընտրանքներ</translation>
 <translation id="4455710003856931944">Առաջ կամ հետ անցնելու համար մատը սահեցրեք էկրանի եզրով։</translation>
 <translation id="4460014764210899310">Ապախմբավորել</translation>
@@ -1399,7 +1394,6 @@
 <translation id="5300589172476337783">Ցույց տալ</translation>
 <translation id="5311061401280561833">Տեսախցիկի և խոսափողի օգտագործումը թույլատրված է</translation>
 <translation id="5313967007315987356">Ավելացնել կայք</translation>
-<translation id="5315029634103634221">Gemini-ը արհեստական բանականություն է և կարող է սխալներ թույլ տալ։ <ph name="BEGIN_LINK" />Իմանալ ավելին Google-ին ուղարկվող առնչվող տվյալների մասին<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Ներմուծելու ոչինչ չկա</translation>
 <translation id="5316356981864168850"><ph name="INDEX" />՝ <ph name="NUM_SUGGESTIONS" />-ից</translation>
 <translation id="5316823130598991834">Մուտք գործեք <ph name="SITE_DOMAIN" /></translation>

@@ -39,6 +39,7 @@
 #import "components/contextual_search/contextual_search_service.h"
 #import "components/contextual_search/contextual_search_session_handle.h"
 #import "components/contextual_search/input_state_model.h"
+#import "components/contextual_search/input_state_model_routing.h"
 #import "components/contextual_search/internal/ios/composebox_context_upload_observer_bridge.h"
 #import "components/contextual_search/internal/ios/composebox_query_controller_ios.h"
 #import "components/contextual_tasks/public/query_contextualizer.h"
@@ -869,19 +870,31 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   // remove it via `-removeAutoAddedItems`.
   [self promoteAutoAddedItems];
 
-  auto advancedToolsParams = [_stateManager additionalQueryParams];
-  additionalParams.insert(advancedToolsParams.begin(),
-                          advancedToolsParams.end());
+  using SearchUrlType =
+      contextual_search::ContextualSearchContextController::SearchUrlType;
+  SearchUrlType searchURLType;
+  if ([self isDynamicAIMFulfillmentEnabled]) {
+    // The query goes where `InputStateModel` routed it (AI Mode or the Search
+    // results page), unless the suggestion's params ask for AI Mode.
+    contextual_search::FulfillmentDecision decision =
+        contextual_search::ResolveSubmitFulfillment(
+            [_stateManager fulfillmentDecision], std::move(additionalParams));
+    additionalParams = std::move(decision.url_params);
+    searchURLType = decision.will_fulfill_in_aim ? SearchUrlType::kAim
+                                                 : SearchUrlType::kSrp;
+  } else {
+    auto advancedToolsParams = [_stateManager additionalQueryParams];
+    additionalParams.insert(advancedToolsParams.begin(),
+                            advancedToolsParams.end());
+    searchURLType = _uiInputState.activeTool == ComposeboxMode::kRegularSearch
+                        ? SearchUrlType::kStandard
+                        : SearchUrlType::kAim;
+  }
 
   std::unique_ptr<ComposeboxQueryController::CreateSearchUrlRequestInfo>
       search_url_request_info = std::make_unique<
           ComposeboxQueryController::CreateSearchUrlRequestInfo>();
-  search_url_request_info->search_url_type =
-      _uiInputState.activeTool == ComposeboxMode::kRegularSearch
-          ? contextual_search::ContextualSearchContextController::
-                SearchUrlType::kStandard
-          : contextual_search::ContextualSearchContextController::
-                SearchUrlType::kAim;
+  search_url_request_info->search_url_type = searchURLType;
   search_url_request_info->query_text = base::SysNSStringToUTF8(text);
   search_url_request_info->query_start_time = base::Time::Now();
   search_url_request_info->aim_entry_point =
@@ -969,7 +982,9 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   NSNumber* fileSize =
       [[nsURL resourceValuesForKeys:@[ NSURLFileSizeKey ]
                               error:&error] objectForKey:NSURLFileSizeKey];
-  if (fileSize && [fileSize unsignedLongLongValue] > kMaxFileAttachmentSize) {
+  BOOL failedToGetFileSize = error != nil || fileSize == nil;
+  if (failedToGetFileSize ||
+      [fileSize unsignedLongLongValue] > kMaxFileAttachmentSize) {
     [self.delegate showSnackbarForItemUploadDidFail];
     if (completion) {
       completion();
@@ -2213,6 +2228,14 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
   return _awaitingAttachmentSignals;
 }
 
+- (BOOL)hasAttachments {
+  return !_items.empty;
+}
+
+- (BOOL)willFulfillInAIM {
+  return [_stateManager willFulfillInAIM];
+}
+
 // Centralized entrypoint to record navigation metrics exactly once.
 - (void)recordNavigationInitiated {
   if (_inNavigation) {
@@ -2255,7 +2278,10 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
 // Records whether the session resulted in navigation.
 - (void)recordSessionEndMetrics {
-  if (_sessionEndMetricsRecorded) {
+  // Cobrowse submissions are AIM follow-ups that never navigate, so its session
+  // would always be recorded as abandoned.
+  if (_sessionEndMetricsRecorded ||
+      _entrypoint == ComposeboxEntrypoint::kCobrowse) {
     return;
   }
   _sessionEndMetricsRecorded = YES;
@@ -2570,6 +2596,10 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
     if (_items.hasFile || _items.hasImage) {
       return NO;
     }
+  } else if ([self isDynamicAIMFulfillmentEnabled] && !_items.empty) {
+    // With dynamic AIM fulfillment, regular search can have attachments, which
+    // leaves the default tool active. Keep them visible, with the Send button.
+    return NO;
   }
 
   // Selecting a tool keeps the input plate expanded so the tool stays visible.
@@ -2618,6 +2648,19 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 
   switch (_uiInputState.activeTool) {
     case ComposeboxMode::kRegularSearch:
+      // With dynamic AIM fulfillment, regular search can have attachments.
+      // Searches keep them, including attachments sent without text (which
+      // arrive with no URL), while URL suggestions still navigate directly. AI
+      // Mode suggestions keep their params so that they open AI Mode.
+      if ([self isDynamicAIMFulfillmentEnabled] &&
+          (isSearchType || destinationURL.is_empty()) && !_items.empty) {
+        [self sendText:[NSString cr_fromString16:text]
+            additionalParams:IsAimURL(destinationURL)
+                                 ? lens::GetParametersMapWithoutQuery(
+                                       destinationURL)
+                                 : std::map<std::string, std::string>()];
+        break;
+      }
       [self recordNavigationInitiated];
       [self.URLLoader loadURLParams:URLLoadParams];
       break;
@@ -2660,6 +2703,12 @@ lens::ImageEncodingOptions GetDefaultImageEncodingOptions() {
 }
 
 #pragma mark - Private helpers
+
+// Whether dynamic AIM fulfillment is enabled for this composebox.
+- (BOOL)isDynamicAIMFulfillmentEnabled {
+  return [_stateManager isEligibleToAIM] &&
+         IsDynamicAimFulfillmentEnabled(_entrypoint);
+}
 
 // Whether the user can ask about the current Tab.
 - (BOOL)canAskAboutCurrentTab {

@@ -20,7 +20,6 @@
 #include "chrome/browser/profiles/profile_attributes_storage.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/common/chrome_constants.h"
-#include "chrome/common/chrome_features.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/pref_names.h"
 #include "chrome/test/base/testing_browser_process.h"
@@ -42,6 +41,15 @@
 #else
 #include "chrome/browser/profiles/profile_attributes_entry.h"
 #include "chrome/browser/signin/signin_util.h"
+#endif
+
+#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+#include "base/not_fatal_until.h"
+#include "base/test/gtest_util.h"
+#include "components/signin/public/identity_manager/account_info.h"
+#include "components/signin/public/identity_manager/tribool.h"
+#include "google_apis/gaia/core_account_id.h"
+#include "google_apis/gaia/gaia_id.h"
 #endif
 
 namespace {
@@ -267,8 +275,7 @@ class GetLastUsedProfileBaseNameTest : public testing::Test {
                                                 std::string());
     local_state_.registry()->RegisterDictionaryPref(prefs::kProfileAttributes);
 #if BUILDFLAG(IS_ANDROID)
-    feature_list_.InitAndEnableFeature(
-        features::kAndroidMultiprofileStartupData);
+    feature_list_.InitAndEnableFeature(chrome::android::kAndroidMultiprofile);
 #endif
   }
 
@@ -288,7 +295,7 @@ class GetLastUsedProfileBaseNameTest : public testing::Test {
 
 #if BUILDFLAG(IS_ANDROID)
   void TestProfileBaseNameForStartupImpl(
-      bool startup_data_enabled,
+      bool multiprofile_enabled,
       const std::string& command_line_profile,
       const std::string& expected_profile);
 #endif
@@ -335,14 +342,14 @@ TEST_F(GetLastUsedProfileBaseNameTest, AndroidIgnoresUnknownProfile) {
 TEST_F(GetLastUsedProfileBaseNameTest,
        AndroidReturnsUnknownLastUsedProfileWhenDisabled) {
   base::test::ScopedFeatureList disabled;
-  disabled.InitAndDisableFeature(features::kAndroidMultiprofileStartupData);
+  disabled.InitAndDisableFeature(chrome::android::kAndroidMultiprofile);
   SetLastUsedProfile(kProfile1);
 
   EXPECT_EQ(base::FilePath::FromASCII(kProfile1), GetLastUsedProfileBaseName());
 }
 
 TEST_F(GetLastUsedProfileBaseNameTest, AndroidStartsWithLastUsedProfile) {
-  TestProfileBaseNameForStartupImpl(/*startup_data_enabled=*/true,
+  TestProfileBaseNameForStartupImpl(/*multiprofile_enabled=*/true,
                                     /*command_line_profile=*/std::string(),
                                     /*expected_profile=*/kProfile1);
 }
@@ -350,19 +357,19 @@ TEST_F(GetLastUsedProfileBaseNameTest, AndroidStartsWithLastUsedProfile) {
 TEST_F(GetLastUsedProfileBaseNameTest,
        AndroidStartsWithInitialProfileWhenDisabled) {
   TestProfileBaseNameForStartupImpl(
-      /*startup_data_enabled=*/false,
+      /*multiprofile_enabled=*/false,
       /*command_line_profile=*/kExistingProfile,
       /*expected_profile=*/chrome::kInitialProfile);
 }
 
 TEST_F(GetLastUsedProfileBaseNameTest, AndroidStartsWithCommandLineProfile) {
-  TestProfileBaseNameForStartupImpl(/*startup_data_enabled=*/true,
+  TestProfileBaseNameForStartupImpl(/*multiprofile_enabled=*/true,
                                     /*command_line_profile=*/kExistingProfile,
                                     /*expected_profile=*/kExistingProfile);
 }
 
 TEST_F(GetLastUsedProfileBaseNameTest, AndroidStartsWithNewCommandLineProfile) {
-  TestProfileBaseNameForStartupImpl(/*startup_data_enabled=*/true,
+  TestProfileBaseNameForStartupImpl(/*multiprofile_enabled=*/true,
                                     /*command_line_profile=*/"Profile 3",
                                     /*expected_profile=*/"Profile 3");
 }
@@ -377,20 +384,19 @@ TEST_F(GetLastUsedProfileBaseNameTest,
   };
   for (const std::string& profile : invalid_profiles) {
     SCOPED_TRACE(profile);
-    TestProfileBaseNameForStartupImpl(/*startup_data_enabled=*/true,
+    TestProfileBaseNameForStartupImpl(/*multiprofile_enabled=*/true,
                                       /*command_line_profile=*/profile,
                                       /*expected_profile=*/kProfile1);
   }
 }
 
 void GetLastUsedProfileBaseNameTest::TestProfileBaseNameForStartupImpl(
-    bool startup_data_enabled,
+    bool multiprofile_enabled,
     const std::string& command_line_profile,
     const std::string& expected_profile) {
   base::test::ScopedFeatureList feature_list;
-  feature_list.InitWithFeatureStates(
-      {{chrome::android::kAndroidMultiprofile, true},
-       {features::kAndroidMultiprofileStartupData, startup_data_enabled}});
+  feature_list.InitWithFeatureState(chrome::android::kAndroidMultiprofile,
+                                    multiprofile_enabled);
   SetLastUsedProfile(kProfile1);
   AddKnownProfile(kProfile1);
   AddKnownProfile(kExistingProfile);
@@ -449,7 +455,7 @@ TEST_F(LastUsedProfileBaseNameTest,
 void LastUsedProfileBaseNameTest::TestSetLastUsedProfileWritesBaseNameImpl(
     bool profile_exists) {
   base::test::ScopedFeatureList feature_list(
-      features::kAndroidMultiprofileStartupData);
+      chrome::android::kAndroidMultiprofile);
   if (profile_exists) {
     ScopedDictPrefUpdate(TestingBrowserProcess::GetGlobal()->local_state(),
                          prefs::kProfileAttributes)
@@ -594,3 +600,94 @@ void GetProfileDirFromCommandLineTest::TestIgnoreIfNotExistsImpl(
                              : base::FilePath(),
             GetProfileDir());
 }
+
+#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)
+TEST(GetDefaultNameForNewSignedInProfileTest, ManagedAccountWithoutNameFields) {
+  AccountInfo account_info =
+      AccountInfo::Builder(GaiaId("gaia_id"), "user@example.com")
+          .SetHostedDomain("example.com")
+          .Build();
+  ASSERT_EQ(account_info.IsManaged(), signin::Tribool::kTrue);
+  ASSERT_FALSE(account_info.GetGivenName().has_value());
+  ASSERT_FALSE(account_info.GetFullName().has_value());
+
+  EXPECT_EQ(u"example.com",
+            profiles::GetDefaultNameForNewSignedInProfile(account_info));
+}
+
+TEST(GetDefaultNameForNewSignedInProfileTest,
+     ManagedAccountUsesHostedDomainOverNames) {
+  AccountInfo account_info =
+      AccountInfo::Builder(GaiaId("gaia_id"), "user@example.com")
+          .SetFullName("Alice Smith")
+          .SetGivenName("Alice")
+          .SetHostedDomain("example.com")
+          .Build();
+
+  EXPECT_EQ(u"example.com",
+            profiles::GetDefaultNameForNewSignedInProfile(account_info));
+}
+
+TEST(GetDefaultNameForNewSignedInProfileTest,
+     NonManagedAccountPrefersGivenNameOverFullName) {
+  AccountInfo account_info =
+      AccountInfo::Builder(GaiaId("gaia_id"), "elodie@gmail.com")
+          .SetFullName("Élodie Martin")
+          .SetGivenName("Élodie")
+          .SetHostedDomain(std::string())
+          .Build();
+
+  EXPECT_EQ(u"Élodie",
+            profiles::GetDefaultNameForNewSignedInProfile(account_info));
+}
+
+TEST(GetDefaultNameForNewSignedInProfileTest,
+     NonManagedAccountFallsBackToFullName) {
+  AccountInfo account_info =
+      AccountInfo::Builder(GaiaId("gaia_id"), "ahmed@gmail.com")
+          .SetFullName("أحمد علي")
+          .SetHostedDomain(std::string())
+          .Build();
+
+  EXPECT_EQ(u"أحمد علي",
+            profiles::GetDefaultNameForNewSignedInProfile(account_info));
+}
+
+TEST(GetDefaultNameForNewSignedInProfileTest,
+     NonManagedAccountFallsBackToEmail) {
+  AccountInfo account_info =
+      AccountInfo::Builder(GaiaId("gaia_id"), "alice@gmail.com")
+          .SetHostedDomain(std::string())
+          .Build();
+
+  EXPECT_EQ(u"alice@gmail.com",
+            profiles::GetDefaultNameForNewSignedInProfile(account_info));
+}
+
+TEST(GetDefaultNameForNewSignedInProfileDeathTest,
+     CrashesWhenManagedStatusUnknown) {
+  AccountInfo account_info =
+      AccountInfo::Builder(GaiaId("gaia_id"), "alice@gmail.com")
+          .SetGivenName("Alice")
+          .Build();
+
+  EXPECT_CHECK_DEATH(
+      profiles::GetDefaultNameForNewSignedInProfile(account_info),
+      base::NotFatalUntil::M165, UNTIL_THEN({
+        EXPECT_EQ(u"Alice",
+                  profiles::GetDefaultNameForNewSignedInProfile(account_info));
+      }));
+}
+
+TEST(GetDefaultNameForNewSignedInProfileDeathTest,
+     CrashesWhenNonManagedAccountHasNoNameOrEmail) {
+  CoreAccountInfo core_info;
+  core_info.gaia = GaiaId("gaia_id");
+  core_info.account_id = CoreAccountId::FromGaiaId(core_info.gaia);
+  AccountInfo account_info =
+      AccountInfo::Builder(core_info).SetHostedDomain(std::string()).Build();
+
+  EXPECT_CHECK_DEATH(
+      profiles::GetDefaultNameForNewSignedInProfile(account_info));
+}
+#endif  // !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_CHROMEOS)

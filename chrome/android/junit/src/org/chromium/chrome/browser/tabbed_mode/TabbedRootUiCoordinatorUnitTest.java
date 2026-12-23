@@ -21,6 +21,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import android.app.Activity;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
 import android.graphics.Color;
 import android.os.Looper;
 import android.view.ViewStub;
@@ -60,6 +62,7 @@ import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.R;
 import org.chromium.chrome.browser.ActivityTabProvider;
 import org.chromium.chrome.browser.DeferredStartupHandler;
+import org.chromium.chrome.browser.app.metrics.LaunchCauseMetrics.LaunchCause;
 import org.chromium.chrome.browser.back_press.BackPressManager;
 import org.chromium.chrome.browser.browser_controls.BrowserStateBrowserControlsVisibilityDelegate;
 import org.chromium.chrome.browser.feature_engagement.TrackerFactory;
@@ -69,6 +72,7 @@ import org.chromium.chrome.browser.fullscreen.BrowserControlsManager;
 import org.chromium.chrome.browser.fullscreen.FullscreenManager;
 import org.chromium.chrome.browser.fullscreen.ImmersiveModeMetrics;
 import org.chromium.chrome.browser.fullscreen.ImmersiveModeMetrics.ImmersiveModeEntryMethod;
+import org.chromium.chrome.browser.fullscreen.ImmersiveModeMetrics.ImmersiveModeExitReason;
 import org.chromium.chrome.browser.gesturenav.BackActionDelegate.ActionType;
 import org.chromium.chrome.browser.history.IncognitoHistoryDisclaimerCoordinator;
 import org.chromium.chrome.browser.lifecycle.ActivityLifecycleDispatcher;
@@ -618,7 +622,8 @@ public class TabbedRootUiCoordinatorUnitTest {
                 mVerticalTabsActionDelegate,
                 /* urlBarVisibleSupplier= */ () -> false,
                 /* onTabLayoutAvailable= */ CallbackUtils.emptyRunnable(),
-                mIsWarmOnResume::get);
+                mIsWarmOnResume::get,
+                () -> LaunchCause.MAIN_LAUNCHER_ICON);
     }
 
     @Test
@@ -674,8 +679,9 @@ public class TabbedRootUiCoordinatorUnitTest {
                             R.id.fullscreen_button, /* fromMenu= */ false));
         }
 
-        // 3. Toggling out of an already active Browser immersive mode session does not record
-        // EntryMethod.
+        // 3. Toggling out of an already active Browser immersive mode session via keyboard
+        // shortcut does not record EntryMethod and sets KEYBOARD_SHORTCUT as the pending exit
+        // reason.
         when(mFullscreenManager.getPersistentFullscreenMode()).thenReturn(true);
         try (HistogramWatcher watcher =
                 HistogramWatcher.newBuilder()
@@ -685,6 +691,64 @@ public class TabbedRootUiCoordinatorUnitTest {
                     mCoordinator.handleMenuOrKeyboardAction(
                             R.id.fullscreen_button, /* fromMenu= */ false));
         }
+        verify(mFullscreenManager)
+                .setPendingBrowserImmersiveExitReasonIfUnset(
+                        ImmersiveModeExitReason.KEYBOARD_SHORTCUT);
+        verify(mFullscreenManager).clearPendingBrowserImmersiveExitReason();
+
+        // 4. Toggling out via the 3-dot menu button (fromMenu = true) does not record EntryMethod
+        // and does not attribute KEYBOARD_SHORTCUT as the exit reason.
+        clearInvocations(mFullscreenManager);
+        try (HistogramWatcher watcher =
+                HistogramWatcher.newBuilder()
+                        .expectNoRecords(ImmersiveModeMetrics.HISTOGRAM_ENTRY_METHOD)
+                        .build()) {
+            assertTrue(
+                    mCoordinator.handleMenuOrKeyboardAction(
+                            R.id.fullscreen_button, /* fromMenu= */ true));
+        }
+        verify(mFullscreenManager, never())
+                .setPendingBrowserImmersiveExitReasonIfUnset(
+                        ImmersiveModeExitReason.KEYBOARD_SHORTCUT);
+        verify(mFullscreenManager, never()).clearPendingBrowserImmersiveExitReason();
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.CLANK_STARTUP_TAB_OPTIMIZATIONS)
+    public void testApplicationLabel_usesCachedApplicationInfoWhenFlagEnabled() {
+        setUpDistinctApplicationLabels("Cached Label", "Queried Label");
+
+        mCoordinator =
+                createCoordinator(
+                        /* bottomBarHostManager= */ null, ObservableSuppliers.alwaysNull());
+
+        assertEquals("Cached Label", mCoordinator.getApplicationLabelForTesting());
+    }
+
+    @Test
+    @DisableFeatures(ChromeFeatureList.CLANK_STARTUP_TAB_OPTIMIZATIONS)
+    public void testApplicationLabel_queriesPackageManagerWhenFlagDisabled() {
+        setUpDistinctApplicationLabels("Cached Label", "Queried Label");
+
+        mCoordinator =
+                createCoordinator(
+                        /* bottomBarHostManager= */ null, ObservableSuppliers.alwaysNull());
+
+        assertEquals("Queried Label", mCoordinator.getApplicationLabelForTesting());
+    }
+
+    @Test
+    @DisableFeatures(ChromeFeatureList.CLANK_STARTUP_TAB_OPTIMIZATIONS)
+    public void testApplicationLabel_fallsBackToAppNameOnNameNotFoundWhenFlagDisabled() {
+        Shadows.shadowOf(mActivity.getPackageManager()).removePackage(mActivity.getPackageName());
+
+        mCoordinator =
+                createCoordinator(
+                        /* bottomBarHostManager= */ null, ObservableSuppliers.alwaysNull());
+
+        assertEquals(
+                mActivity.getResources().getString(R.string.app_name),
+                mCoordinator.getApplicationLabelForTesting());
     }
 
     private AtomicInteger attachLoadingStub() {
@@ -696,5 +760,16 @@ public class TabbedRootUiCoordinatorUnitTest {
         root.addView(loadingStub);
         mActivity.setContentView(root);
         return inflateCount;
+    }
+
+    private void setUpDistinctApplicationLabels(String cachedLabel, String queriedLabel) {
+        mActivity.getApplicationInfo().nonLocalizedLabel = cachedLabel;
+
+        ApplicationInfo queriedAppInfo = new ApplicationInfo(mActivity.getApplicationInfo());
+        queriedAppInfo.nonLocalizedLabel = queriedLabel;
+        PackageInfo packageInfo = new PackageInfo();
+        packageInfo.packageName = mActivity.getPackageName();
+        packageInfo.applicationInfo = queriedAppInfo;
+        Shadows.shadowOf(mActivity.getPackageManager()).installPackage(packageInfo);
     }
 }

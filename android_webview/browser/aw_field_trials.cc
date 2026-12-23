@@ -372,6 +372,11 @@ void AwFieldTrials::RegisterFeatureOverrides(base::FeatureList* feature_list) {
   // so it can be rolled out using Finch.
   aw_feature_overrides.DisableFeature(::features::kGpuPersistentCache);
 
+  // DISABLED_TEMPORARY: https://crbug.com/591697112. VulkanImaginationMSAA is
+  // enabled by default on Clank but not on WebView yet. Disable it by default
+  // so it can be rolled out using Finch.
+  aw_feature_overrides.DisableFeature(::features::kVulkanImaginationMSAA);
+
   // Don't pass the data about browser window position on screen to WebView.
   aw_feature_overrides.DisableFeature(ui::kAndroidUseCorrectWindowBounds);
 
@@ -422,4 +427,8 @@ void AwFieldTrials::RegisterFeatureOverrides(base::FeatureList* feature_list) {
   // context menu or dropdown selection menu.
   aw_feature_overrides.DisableFeature(
       blink::features::kAndroidKeyboardContextMenu);
+
+  // DISABLED_TEMPORARY: AndroidAdaptiveAffinityMode was only evaluated on
+  // Android and Android Desktop, not Android WebView.
+  aw_feature_overrides.DisableFeature(blink::features::kUsePerformanceHelper);
 }

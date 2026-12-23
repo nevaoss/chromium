@@ -283,7 +283,11 @@ DesktopMediaTabList::DesktopMediaTabList(DesktopMediaListController* controller,
   auto table = std::make_unique<views::TableView>(
       model_.get(), std::vector<ui::TableColumn>(1),
       views::TableType::kIconAndText, true);
-  table->set_observer(view_observer_.get());
+  // If the selected tab is removed from the list, clear the selection instead
+  // of selecting whichever tab takes its row, so the user has to pick again.
+  // This matches the window and screen lists.
+  table->SetSelectOnRemove(false);
+  table->SetObserver(view_observer_.get());
   table->GetViewAccessibility().SetName(accessible_name,
                                         ax::mojom::NameFrom::kAttribute);
   table_ = table.get();
@@ -362,7 +366,7 @@ DesktopMediaTabList::~DesktopMediaTabList() {
   CHECK_CURRENTLY_ON(BrowserThread::UI, base::NotFatalUntil::M162);
 
   table_->ClearModel();
-  table_->set_observer(nullptr);
+  table_->SetObserver(nullptr);
 }
 
 gfx::Size DesktopMediaTabList::CalculatePreferredSize(

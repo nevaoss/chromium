@@ -34,6 +34,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/external_protocol/external_protocol_handler.h"
 #include "chrome/browser/lifetime/browser_shutdown.h"
+#include "chrome/browser/performance_manager/public/user_tuning/user_tuning_utils.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/browser_command_controller.h"
 #include "chrome/browser/ui/browser_element_identifiers.h"
@@ -69,6 +70,7 @@
 #include "chrome/browser/ui/waap/initial_web_ui_manager.h"
 #include "chrome/browser/ui/waap/initial_webui_metrics_dispatcher.h"
 #include "chrome/browser/ui/waap/initial_webui_window_metrics_manager.h"
+#include "chrome/browser/ui/waap/waap_utils.h"
 #include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_profile.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/browser/ui/webui/webui_toolbar/adapters/browser_controls_adapter_impl.h"
@@ -407,6 +409,28 @@ class WebUIToolbarInternalWebView : public views::WebView {
 BEGIN_METADATA(WebUIToolbarInternalWebView)
 END_METADATA
 
+namespace {
+
+bool ShouldRestoreLocationBarFocusForTarget(
+    toolbar_ui_api::mojom::FocusRequestTarget target) {
+  switch (target) {
+    case toolbar_ui_api::mojom::FocusRequestTarget::kLocationBar:
+    case toolbar_ui_api::mojom::FocusRequestTarget::kLocationBarUserInitiated:
+    case toolbar_ui_api::mojom::FocusRequestTarget::kSearch:
+      return true;
+    case toolbar_ui_api::mojom::FocusRequestTarget::kUnspecified:
+    // `kFirstFocusable` can land inside `<location-bar>` (e.g. when no
+    // preceding toolbar buttons are focusable), so wait for the renderer to
+    // report DOM focus after `focusFirst_()` runs.
+    case toolbar_ui_api::mojom::FocusRequestTarget::kFirstFocusable:
+    case toolbar_ui_api::mojom::FocusRequestTarget::kAppMenu:
+      return false;
+  }
+  NOTREACHED();
+}
+
+}  // namespace
+
 WebUIToolbarWebView::WebUIToolbarWebView(
     BrowserWindowInterface* browser,
     chrome::BrowserCommandController* controller,
@@ -492,16 +516,17 @@ WebUIToolbarWebView::WebUIToolbarWebView(
 
   SetLayoutManager(std::make_unique<views::FillLayout>());
 
-  auto web_view = std::make_unique<WebUIToolbarInternalWebView>(
-      &webui::GetProfileForTopChromeWebUIContents(
-          browser->GetProfile(), GURL(chrome::kChromeUIWebUIToolbarURL)),
-      this);
-  std::unique_ptr<content::WebContents> pre_created_contents;
+  const GURL url(chrome::kChromeUIWebUIToolbarURL);
+  Profile& contents_profile =
+      webui::GetProfileForTopChromeWebUIContents(browser->GetProfile(), url);
+  auto web_view =
+      std::make_unique<WebUIToolbarInternalWebView>(&contents_profile, this);
+  std::unique_ptr<content::WebContents> toolbar_contents;
 
   if (auto* manager = InitialWebUIManager::From(browser)) {
-    pre_created_contents = manager->TakeToolbarContents();
+    toolbar_contents = manager->TakeToolbarContents();
   }
-  if (pre_created_contents) {
+  if (toolbar_contents) {
     is_preloaded_ = true;
     const bool pre_navigate =
         features::kWebUIReloadButtonPrewarmWebUIPreNavigate.Get();
@@ -519,21 +544,22 @@ WebUIToolbarWebView::WebUIToolbarWebView(
       // as soon as `LoadURL()` starts when the initial RenderFrameHost shares
       // the WebUI SiteInstance, see the comments of `GetLastCommittedEntry()`,
       // so also check `!entry->IsInitialEntry()`.
-      auto* entry =
-          pre_created_contents->GetController().GetLastCommittedEntry();
+      auto* entry = toolbar_contents->GetController().GetLastCommittedEntry();
       if (entry && !entry->IsInitialEntry() &&
-          GetWebUIToolbarUIFromWebContents(pre_created_contents.get())) {
+          GetWebUIToolbarUIFromWebContents(toolbar_contents.get())) {
         is_webui_navigation_finished_ = true;
       }
     }
-    Observe(pre_created_contents.get());
-    web_view->SetOwnedWebContents(std::move(pre_created_contents));
   } else {
-    content::WebContents* web_contents =
-        web_view->GetWebContents(GURL(chrome::kChromeUIWebUIToolbarURL));
-    Observe(web_contents);
-    InitialWebUIManager::ConfigureToolbarWebContents(web_contents, browser);
+    // The WebContents is created here rather than by `web_view`, so that it is
+    // created for the initial WebUI.
+    toolbar_contents =
+        waap::PrewarmHelper::CreateWebUIContents(contents_profile, url);
+    InitialWebUIManager::ConfigureToolbarWebContents(toolbar_contents.get(),
+                                                     browser);
   }
+  Observe(toolbar_contents.get());
+  web_view->SetOwnedWebContents(std::move(toolbar_contents));
 
   content::WebContents* web_contents = web_view->GetWebContents();
   if (web_contents) {
@@ -644,7 +670,10 @@ void WebUIToolbarWebView::AddedToWidget() {
     if (features::IsWebUIHomeButtonEnabled()) {
       home_control_.Init();
     }
-    if (features::IsWebUIBatterySaverButtonEnabled()) {
+    // Only show the Battery Saver button when it is not controlled by the OS.
+    // On ChromeOS the battery icon in the shelf shows the same information.
+    if (features::IsWebUIBatterySaverButtonEnabled() &&
+        !performance_manager::user_tuning::IsBatterySaverModeManagedByOS()) {
       battery_saver_control_.Init();
     }
     if (features::IsWebUIPerformanceInterventionButtonEnabled()) {
@@ -1240,6 +1269,9 @@ void WebUIToolbarWebView::DidStartNavigation(
   if (!navigation_handle->IsInPrimaryMainFrame()) {
     return;
   }
+  if (!navigation_handle->IsSameDocument() && location_bar_) {
+    location_bar_->SetDomFocusWithin(false);
+  }
   if (page_init_hold_for_testing_ == PageInitHoldState::kPageInitHeld) {
     page_init_hold_for_testing_ = PageInitHoldState::kAwaitingPageInit;
   }
@@ -1331,9 +1363,12 @@ void WebUIToolbarWebView::DidFirstVisuallyNonEmptyPaint() {
 
 void WebUIToolbarWebView::PrimaryMainFrameRenderProcessGone(
     base::TerminationStatus status) {
-  // The reported draggable area is stale once the renderer is gone; it is
-  // reported again once the WebUI is reloaded.
+  // The reported draggable area and DOM focus state are stale once the renderer
+  // is gone; they are reported again once the WebUI is reloaded.
   draggable_region_.reset();
+  if (location_bar_) {
+    location_bar_->SetDomFocusWithin(false);
+  }
   if (page_init_hold_for_testing_ == PageInitHoldState::kPageInitHeld) {
     page_init_hold_for_testing_ = PageInitHoldState::kAwaitingPageInit;
   }
@@ -1854,11 +1889,8 @@ void WebUIToolbarWebView::OnLhsChipsStateChanged(
 }
 
 void WebUIToolbarWebView::OnLocationBarFocusWithinChanged(bool focused) {
-  if (focused && (!web_view_ || !web_view_->HasFocus())) {
-    return;
-  }
   if (location_bar_) {
-    location_bar_->SetFocusWithin(focused);
+    location_bar_->SetDomFocusWithin(focused);
   }
 }
 
@@ -2049,7 +2081,9 @@ void WebUIToolbarWebView::OnPaneHasFocusChanged(bool) {
 }
 
 void WebUIToolbarWebView::OnInternalWebViewFocused() {
-  const bool had_pending_focus_request = pending_focus_request_.has_value();
+  const std::optional<toolbar_ui_api::mojom::FocusRequestTarget>
+      pending_target = pending_focus_request_;
+  const bool had_pending_focus_request = pending_target.has_value();
   MaybeFlushPendingFocusRequest();
   // Only notify `location_bar_` when `web_view_` gains focus outside of an
   // explicit `OnFocusRequested()` flow or pre-menu widget activation (e.g. when
@@ -2057,6 +2091,14 @@ void WebUIToolbarWebView::OnInternalWebViewFocused() {
   if (!had_pending_focus_request && !in_focus_request_ &&
       !activating_for_menu_ && location_bar_) {
     location_bar_->OnToolbarFocused();
+  }
+  // Restore effective focus-within now that `web_view_` holds Views focus,
+  // unless activating for a menu or explicitly directing focus to a
+  // non-location-bar toolbar target.
+  if (location_bar_ && !activating_for_menu_ &&
+      (!pending_target ||
+       ShouldRestoreLocationBarFocusForTarget(*pending_target))) {
+    location_bar_->RestoreFocusWithinIfDomFocused();
   }
 }
 

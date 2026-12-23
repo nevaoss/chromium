@@ -168,7 +168,6 @@
 <ph name="BEGIN_LINK" />Další informace<ph name="END_LINK" /></translation>
 <translation id="147259385261660284">od dokončení úkolu Vytvoření skupiny karet</translation>
 <translation id="147982357559798527">Změněno</translation>
-<translation id="1481450969185702334">Najít a vyplnit</translation>
 <translation id="1483493594462132177">Odeslat</translation>
 <translation id="1486096554574027028">Prohledávat hesla</translation>
 <translation id="1491277525950327607">Nastavení můžete přepnout dvojitým klepnutím</translation>
@@ -200,6 +199,7 @@
 <translation id="1547610699249301703">Sdílejte hesla</translation>
 <translation id="1554043146674176775">Vypnout AI režim</translation>
 <translation id="1554477036522844996">Nové okno</translation>
+<translation id="1555014818414775661">Přidat obrázky</translation>
 <translation id="1557806604681757705">váš počítač</translation>
 <translation id="1558391695376153246">Zavřít anonymní karty</translation>
 <translation id="1560153516220021659">Tlačítko sbalené sekundární lišty</translation>
@@ -226,6 +226,7 @@
 <translation id="1621729191093924223">Funkce vyžadující mikrofon nebudou k dispozici</translation>
 <translation id="1622717322707146952">Vyberte Přidat do Kalendáře Google nebo Přidat do Kalendáře Apple.</translation>
 <translation id="1629162218487290695">Ověřte svou totožnost…</translation>
+<translation id="1633084385573994059">Nepoužívat tento web</translation>
 <translation id="1634520742547161889">MM/RR</translation>
 <translation id="1636234353664774105">Získat trasu k cíli pomocí funkce podrobné navigace</translation>
 <translation id="1641113438599504367">Bezpečné prohlížení</translation>
@@ -386,6 +387,7 @@
 <translation id="2102396546234652240">Nepovolovat webům používat mikrofon</translation>
 <translation id="2104436223719117661">Populární vyhledávání</translation>
 <translation id="21133533946938348">Připnout kartu</translation>
+<translation id="2113761902638026426">Povolit Gemini přejít na web <ph name="SITE_DOMAIN" />?</translation>
 <translation id="2117650889962717098">Pokud při procházení chcete mít soukromí, použijte anonymní režim</translation>
 <translation id="2119636449201577317">Otevřít v aplikaci…</translation>
 <translation id="2119962645034852864">Některé služby nejsou pro váš účet k dispozici</translation>
@@ -422,7 +424,6 @@
 <translation id="2236949375853147973">Moje aktivita</translation>
 <translation id="2237869114829007407">Nechte si vygenerovat přehled a klíčové informace o libovolné stránce nebo tématu</translation>
 <translation id="2240256190924001613">Je k dispozici konfigurační profil</translation>
-<translation id="2244080985779413662">Tento web chce stáhnout soubor a otevřít ho ve vaší Peněžence.</translation>
 <translation id="2245007488813216650">Překlad…</translation>
 <translation id="2246445006133863463">Budete tak moct s Gemini chatovat hlasově</translation>
 <translation id="2249119578464404734">V horní části obrazovky klepněte na ikonu Vyhledávání</translation>
@@ -767,6 +768,7 @@
 <translation id="3350976670663926380">Úpravy byly uloženy</translation>
 <translation id="3353037916374303415"><ph name="EMAIL" />. Tento účet je spravován.</translation>
 <translation id="3365529507898144230">Uložit do Fotek</translation>
+<translation id="3371168305258344914">Gemini se chystá provést akci na webu, který může obsahovat vaše citlivé údaje</translation>
 <translation id="3371831930909698441">Je k dispozici Překladač. Možnosti jsou k dispozici ve spodní části obrazovky.</translation>
 <translation id="3377063233124932127">Uložené záložky, hesla a další položky teď najdete nahoře.</translation>
 <translation id="3378214228000661758">Vytvoření přístupového klíče pro</translation>
@@ -913,7 +915,6 @@
 <translation id="3857113360369572832">Otevřete <ph name="BEGIN_BOLD" />Nastavení Safari<ph name="END_BOLD" /></translation>
 <translation id="3858860766373142691">Název</translation>
 <translation id="386224966259596343">Až budete příslušný formulář vyplňovat příště, budete si tyhle údaje moct uložit do Peněženky.</translation>
-<translation id="3868495844258915202">Zobrazit úplnou adresu URL</translation>
 <translation id="3870931306085184145">Pro web <ph name="DOMAIN" /> nejsou uložená žádná hesla</translation>
 <translation id="3875783148670536197">Ukázat postup</translation>
 <translation id="3878657761594430423">Úchyt panelu</translation>
@@ -1003,7 +1004,6 @@
 <translation id="4133265950310064865">Vylepšená ochrana</translation>
 <translation id="4145507240503767005"><ph name="SEARCH_ENGINE_NAME" />, <ph name="SEARCH_ENGINE_DOMAIN" /></translation>
 <translation id="4147897805161313378">Fotky Google</translation>
-<translation id="4148023517926189160">Tento web chce stáhnout soubor a přidat ho do vašeho kalendáře.</translation>
 <translation id="4152011295694446843">Zde najdete své záložky</translation>
 <translation id="4154753961803534698">Vyhledat pomocí fotoaparátu</translation>
 <translation id="4158491215857439601">Správce hesel</translation>
@@ -1102,7 +1102,6 @@
 <translation id="443295142249850475">Názvy stránek a adresy URL vašich otevřených karet se používají k poskytování relevantních návrhů.</translation>
 <translation id="4439968635693513370">Naplánujte si víkend pomocí</translation>
 <translation id="4442550905108052454">Otevřete <ph name="BEGIN_BOLD" />Nastavení<ph name="END_BOLD" /></translation>
-<translation id="4444574452810111637">{count,plural, =1{K dispozici je {count} výsledek.}few{K dispozici jsou {count} výsledky.}many{K dispozici je {count} výsledku.}other{K dispozici je {count} výsledků.}}</translation>
 <translation id="4445840280797509738">Další možnosti pro <ph name="CELL_ACCESSIBILITY_LABEL" /></translation>
 <translation id="4455710003856931944">Přejetím přes okraj se můžete vrátit zpět nebo přejít vpřed.</translation>
 <translation id="4460014764210899310">Zrušit seskupení</translation>
@@ -1398,7 +1397,6 @@
 <translation id="5300589172476337783">Zobrazit</translation>
 <translation id="5311061401280561833">Přístup k fotoaparátu a mikrofonu je povolen</translation>
 <translation id="5313967007315987356">Přidat web</translation>
-<translation id="5315029634103634221">Gemini je umělá inteligence a může se mýlit. <ph name="BEGIN_LINK" />Další informace o relevantních datech odesílaných do Googlu<ph name="END_LINK" /></translation>
 <translation id="5315870524563628285">Nic k importování</translation>
 <translation id="5316356981864168850"><ph name="INDEX" /> z <ph name="NUM_SUGGESTIONS" /></translation>
 <translation id="5316823130598991834">Přihlaste se na web <ph name="SITE_DOMAIN" /></translation>
@@ -1513,6 +1511,7 @@ Funkce Handoff musí být povolena také v Nastavení v sekci Obecné a zaříze
 <translation id="567881659373499783">Verze <ph name="PRODUCT_VERSION" /></translation>
 <translation id="5683499062697987550">Pokud chcete používat a ukládat hesla ve svém účtu Google, ověřte svoji totožnost.</translation>
 <translation id="5684761169742812828">Toto heslo bylo vyzrazeno při porušení zabezpečení údajů na internetu. Pokud nemáte čas hned ho změnit, doporučuje Google ponechat si toto upozornění jako připomenutí na později.</translation>
+<translation id="5691020463738411542">Synchronizujte nastavení bezpečného prohlížení mezi zařízeními</translation>
 <translation id="5694848685995373177">Uloženo na Disk pro uživatele <ph name="USER_EMAIL" />.</translation>
 <translation id="570209299585559496">Výchozí zobrazení webu můžete změnit na počítač v Nastavení, v sekci Nastavení obsahu</translation>
 <translation id="5702108177581350218">Když sdílíte kopii svého uživatelského jména a hesla, člen vaší rodiny je může vyplnit pomocí Správce hesel Google.</translation>
@@ -1591,6 +1590,7 @@ Funkce Handoff musí být povolena také v Nastavení v sekci Obecné a zaříze
 <translation id="5948605885471592910">Zobrazte si a spravujte všechno, co máte otevřené</translation>
 <translation id="5952641243319721872">Opravdu chcete výběr zahodit?</translation>
 <translation id="5956112131836209882">Karta skupiny karet. <ph name="TAB_INDEX_IN_GROUP" /> z <ph name="NUMBER_OF_TABS_IN_GROUP" />.</translation>
+<translation id="595662449352471176">Zahájit úkol</translation>
 <translation id="595769230373966252">Vyhledat pomocí <ph name="SEARCH_PROVIDER" /></translation>
 <translation id="5963694076845073027">Příště odkazy otevírejte tady</translation>
 <translation id="5963939892571022323">Odkaz na zvýraznění nelze vytvořit.</translation>
@@ -1811,6 +1811,7 @@ Funkce Handoff musí být povolena také v Nastavení v sekci Obecné a zaříze
 <translation id="656065428026159829">Zobrazit další</translation>
 <translation id="6565899972286925956">Vytvořte cokoli</translation>
 <translation id="6571070086367343653">Upravit platební kartu</translation>
+<translation id="6571502147204686607">Chraňte se před nebezpečnými weby</translation>
 <translation id="6574092468346088891">Zapnout oznámení bezpečnostní kontroly</translation>
 <translation id="6579867704846662339">Můžete zvolit, že se adresy URL z jiných aplikací mají otevírat v anonymním režimu.</translation>
 <translation id="6585618849026997638">Na stránky, které si přidáte do záložek, se budete moci snadno rychle vrátit</translation>
@@ -2251,6 +2252,7 @@ Kdykoli můžete začít znovu.</translation>
 <translation id="7921559948846049514">Vyberte si motiv, barvu nebo další možnosti pozadí</translation>
 <translation id="792357691529995513">Nebyly zjištěny žádné problémy</translation>
 <translation id="7925108652071887026">Data automatického vyplňování</translation>
+<translation id="7926290435065552539">Mějte svá hesla v bezpečí</translation>
 <translation id="7926975587469166629">Přezdívka karty</translation>
 <translation id="792762900715361006">Pořídit fotku nebo video</translation>
 <translation id="7927711904086083099">Nevybráno</translation>
@@ -2669,6 +2671,7 @@ Kdykoli můžete začít znovu.</translation>
 <translation id="9144230693397287797">Dostávat oznámení o nastavených připomenutích a kartách z jiných zařízení</translation>
 <translation id="914781932147356857">Označit vše…</translation>
 <translation id="9148126808321036104">Znovu přihlásit</translation>
+<translation id="914964947703922647">Zkontrolovat úkol</translation>
 <translation id="9149866541089851383">Upravit...</translation>
 <translation id="9152637745605628097">Vyberte si z motivů a barev nebo nahrajte obrázek</translation>
 <translation id="9153159728062222866">Přeskočte kopírování a vkládání</translation>

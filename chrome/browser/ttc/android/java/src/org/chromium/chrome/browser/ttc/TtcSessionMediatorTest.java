@@ -10,6 +10,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -77,6 +78,7 @@ public class TtcSessionMediatorTest {
     @Mock private ModalDialogManager mModalDialogManager;
     @Mock private UserPrefs.Natives mUserPrefsJni;
     @Mock private PrefService mPrefService;
+    @Mock private TtcShortcutHandler.Natives mShortcutHandlerJni;
 
     private PropertyModel mModel;
     private SettableMonotonicObservableSupplier<Profile> mProfileSupplier;
@@ -105,6 +107,8 @@ public class TtcSessionMediatorTest {
         when(mWindowAndroid.getActivity())
                 .thenReturn(new WeakReference<>(Robolectric.buildActivity(Activity.class).get()));
         UserPrefsJni.setInstanceForTesting(mUserPrefsJni);
+        TtcShortcutHandlerJni.setInstanceForTesting(mShortcutHandlerJni);
+        when(mShortcutHandlerJni.init(any(), any(), any())).thenReturn(1L);
         when(mUserPrefsJni.get(mProfile)).thenReturn(mPrefService);
         when(mProfile.getOriginalProfile()).thenReturn(mProfile);
         when(mIncognitoProfile.isOffTheRecord()).thenReturn(true);
@@ -248,6 +252,64 @@ public class TtcSessionMediatorTest {
         mediator.toggleSession();
         verify(mService).endSession();
         verify(mService, never()).startSession();
+    }
+
+    @Test
+    public void testShortcutsHandledWhileSessionsCanRun() {
+        TtcSessionMediator mediator = createMediator();
+        verify(mShortcutHandlerJni).init(any(), eq(mWindowAndroid), eq(mProfile));
+
+        mediator.destroy();
+        verify(mShortcutHandlerJni).destroy(1L);
+    }
+
+    @Test
+    @DisableFeatures(ChromeFeatureList.TTC)
+    public void testShortcutsNotHandledWhenTtcIsDisabled() {
+        createMediator();
+        verify(mShortcutHandlerJni, never()).init(any(), any(), any());
+    }
+
+    @Test
+    public void testShortcutsNotHandledInIncognito() {
+        createMediator();
+        switchToIncognito(mProfileSupplier);
+        verify(mShortcutHandlerJni).destroy(anyLong());
+    }
+
+    @Test
+    public void testKeyboardShortcutTogglesSession() {
+        TtcSessionMediator mediator = createMediator();
+
+        mediator.onKeyboardShortcut();
+        verify(mService).startSession();
+
+        when(mService.isSessionActive()).thenReturn(true);
+        mediator.onKeyboardShortcut();
+        verify(mService).endSession();
+    }
+
+    @Test
+    public void testHoldToSpeakStartsSessionUntilReleased() {
+        TtcSessionMediator mediator = createMediator();
+
+        mediator.onHoldToSpeakPressed();
+        verify(mService).startSession();
+
+        when(mService.isSessionActive()).thenReturn(true);
+        mediator.onHoldToSpeakReleased();
+        verify(mService).endSession();
+    }
+
+    @Test
+    public void testHoldToSpeakDuringSessionDoesNotEndIt() {
+        when(mService.isSessionActive()).thenReturn(true);
+        TtcSessionMediator mediator = createMediator();
+
+        mediator.onHoldToSpeakPressed();
+        mediator.onHoldToSpeakReleased();
+        verify(mService, never()).startSession();
+        verify(mService, never()).endSession();
     }
 
     @Test
@@ -1011,6 +1073,101 @@ public class TtcSessionMediatorTest {
 
         mediator.destroy();
         verify(observer, times(3)).onEntryPointStateChanged();
+    }
+
+    @Test
+    public void testMicMutedFollowsService() {
+        TtcSessionMediator mediator = createMediator();
+        mediator.onServiceStateChanged(ServiceState.SESSION_ACTIVE);
+        assertFalse(mModel.get(TtcSessionProperties.MIC_MUTED));
+
+        mediator.onMicMutedChanged(true);
+        assertTrue(mModel.get(TtcSessionProperties.MIC_MUTED));
+
+        // An ended session isn't muted.
+        mediator.onServiceStateChanged(ServiceState.SESSION_INACTIVE);
+        assertFalse(mModel.get(TtcSessionProperties.MIC_MUTED));
+    }
+
+    @Test
+    public void testMutedSessionAlreadyActiveOnCreation() {
+        when(mService.isSessionActive()).thenReturn(true);
+        when(mService.isMicMuted()).thenReturn(true);
+        createMediator();
+
+        assertTrue(mModel.get(TtcSessionProperties.MIC_MUTED));
+    }
+
+    @Test
+    public void testPauseEnabledOnlyWhileLive() {
+        TtcSessionMediator mediator = createMediator();
+        mediator.onServiceStateChanged(ServiceState.SESSION_ACTIVE);
+        // Connecting: muting would be a no-op.
+        assertFalse(mModel.get(TtcSessionProperties.PAUSE_ENABLED));
+
+        mediator.onSessionLifecycleChanged(SessionLifecycle.LIVE);
+        assertTrue(mModel.get(TtcSessionProperties.PAUSE_ENABLED));
+
+        mediator.onServiceStateChanged(ServiceState.SESSION_INACTIVE);
+        assertFalse(mModel.get(TtcSessionProperties.PAUSE_ENABLED));
+    }
+
+    @Test
+    public void testPauseEnabledForSessionAlreadyLiveOnCreation() {
+        when(mService.isSessionActive()).thenReturn(true);
+        when(mService.getSessionLifecycle()).thenReturn(SessionLifecycle.LIVE);
+        createMediator();
+
+        assertTrue(mModel.get(TtcSessionProperties.PAUSE_ENABLED));
+    }
+
+    @Test
+    public void testPauseClickTogglesMute() {
+        TtcSessionMediator mediator = createMediator();
+        mediator.onServiceStateChanged(ServiceState.SESSION_ACTIVE);
+
+        mModel.get(TtcSessionProperties.ON_PAUSE_CLICK_LISTENER).onClick(null);
+        verify(mService).setMicMuted(true);
+        // The model only changes once the native side reports it.
+        assertFalse(mModel.get(TtcSessionProperties.MIC_MUTED));
+
+        mediator.onMicMutedChanged(true);
+        mModel.get(TtcSessionProperties.ON_PAUSE_CLICK_LISTENER).onClick(null);
+        verify(mService).setMicMuted(false);
+    }
+
+    @Test
+    public void testWaveformFollowsListening() {
+        TtcSessionMediator mediator = createMediator();
+        mediator.onServiceStateChanged(ServiceState.SESSION_ACTIVE);
+        // Connecting.
+        assertEquals(
+                TtcWaveformView.Mode.IDLE, (int) mModel.get(TtcSessionProperties.WAVEFORM_MODE));
+
+        setSessionLifecycle(SessionLifecycle.LIVE, mediator);
+        assertEquals(
+                TtcWaveformView.Mode.ACTIVE, (int) mModel.get(TtcSessionProperties.WAVEFORM_MODE));
+
+        mediator.onMicMutedChanged(true);
+        assertEquals(
+                TtcWaveformView.Mode.IDLE, (int) mModel.get(TtcSessionProperties.WAVEFORM_MODE));
+        mediator.onMicMutedChanged(false);
+        assertEquals(
+                TtcWaveformView.Mode.ACTIVE, (int) mModel.get(TtcSessionProperties.WAVEFORM_MODE));
+
+        mediator.onError(0);
+        assertEquals(
+                TtcWaveformView.Mode.IDLE, (int) mModel.get(TtcSessionProperties.WAVEFORM_MODE));
+    }
+
+    @Test
+    public void testWaveformListeningWhenLiveSessionAlreadyActiveOnCreation() {
+        when(mService.isSessionActive()).thenReturn(true);
+        setSessionLifecycle(SessionLifecycle.LIVE);
+        createMediator();
+
+        assertEquals(
+                TtcWaveformView.Mode.ACTIVE, (int) mModel.get(TtcSessionProperties.WAVEFORM_MODE));
     }
 
     private void resolvePermissionRequest(int grantResult) {
