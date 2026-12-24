@@ -253,9 +253,10 @@ class WebSettings {
   virtual void SetScaleAllFontsIfNoMetaTextScaleTag(bool) = 0;
   virtual void SetMediaControlsEnabled(bool) = 0;
   virtual void SetDoNotUpdateSelectionOnMutatingSelectionRange(bool) = 0;
-#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+///@name IS_NEVA_APPRUNTIME
+///@{
   virtual void SetDisallowScrollbarsInMainFrame(bool) = 0;
-#endif
+///@}
   virtual void SetLowPriorityIframesThreshold(WebEffectiveConnectionType) = 0;
   virtual void SetLazyLoadEnabled(bool) = 0;
   virtual void SetLazyLoadingFrameMarginPxUnknown(int) = 0;
