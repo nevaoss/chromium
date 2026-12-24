@@ -7,6 +7,15 @@ on:
   # pull_request_review:
   # pull_request:
   workflow_dispatch:
+    inputs:
+      tests:
+        description: "Tests to run after a successful build"
+        type: choice
+        options:
+          - BVT
+          - BVT + FRT
+          - None
+        default: BVT
 
 permissions:
   contents: read
@@ -87,3 +96,28 @@ jobs:
           label: Jenkins rolling webOS build
           state: ${{ job.status }}
           build: ${{ steps.jenkins.outputs.jenkins_build }}
+
+  # The selected tests run after a successful build of the same commit, so
+  # that they find this build. They do not run when the build fails or is
+  # cancelled. One of the build jobs is always skipped by the branch
+  # condition, so the result of the one that ran is checked.
+  # BVT (Basic Verification Tests) runs first; FRT runs only after BVT passes,
+  # so that the two do not run at once and FRT is skipped when BVT fails.
+  test-bvt:
+    name: test-webos-bvt
+    needs: [build, rolling-build]
+    if: >-
+      !cancelled() && inputs.tests != 'None' &&
+      (needs.build.result == 'success' ||
+      needs.rolling-build.result == 'success')
+    uses: ./.github/workflows/test-webos-bvt.yml
+    secrets: inherit
+
+  test-frt:
+    name: test-webos-frt
+    needs: test-bvt
+    if: >-
+      !cancelled() && inputs.tests == 'BVT + FRT' &&
+      needs.test-bvt.result == 'success'
+    uses: ./.github/workflows/test-webos-frt.yml
+    secrets: inherit
