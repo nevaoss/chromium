@@ -9,11 +9,13 @@
 #include <utility>
 #include <vector>
 
+#include "base/test/metrics/user_action_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/values.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/selection/selection_suggestion.h"
 #include "chrome/browser/glic/suggestions/contextual_cueing_prefs.h"
+#include "chrome/browser/selection/mojom/action.mojom-shared.h"
 #include "chrome/browser/selection/page_context.h"
 #include "chrome/browser/selection/suggestion.h"
 #include "chrome/browser/selection/suggestion_service.h"
@@ -37,6 +39,7 @@ using ::testing::ReturnRef;
 class SelectionSuggestionToolTest : public testing::Test {
  public:
   SelectionSuggestionToolTest() {
+    ON_CALL(mock_tab_, GetContents()).WillByDefault(Return(nullptr));
     ON_CALL(mock_tab_, GetProfile()).WillByDefault(Return(&profile_));
     ON_CALL(mock_tab_, GetUnownedUserDataHost())
         .WillByDefault(ReturnRef(user_data_host_));
@@ -64,6 +67,14 @@ class SelectionSuggestionToolTest : public testing::Test {
 TEST_F(SelectionSuggestionToolTest, GetToolId) {
   EXPECT_EQ(tool().GetToolId(),
             optimization_guide::proto::SMART_SELECTION_TOOL_GEMINI_IN_CHROME);
+}
+
+// Tests that SelectionSuggestionTool is only allowed for the Gemini endpoint.
+TEST_F(SelectionSuggestionToolTest, IsAllowedForEndpoint) {
+  EXPECT_TRUE(tool().IsAllowedForEndpoint(
+      ::selection::mojom::PromptEndpointId::kGemini));
+  EXPECT_FALSE(tool().IsAllowedForEndpoint(
+      ::selection::mojom::PromptEndpointId::kGoogleSearch));
 }
 
 // Tests that GetCapabilities returns empty when no supported tools are cached.
@@ -162,6 +173,46 @@ TEST_F(SelectionSuggestionToolTest, CreateSuggestionWithValidLabel) {
   const SelectionSuggestion* const selection_suggestion =
       static_cast<const SelectionSuggestion*>(suggestion.get());
   EXPECT_EQ(selection_suggestion->prompt(), "Ask Glic");
+
+  // Server-generated chips have a non-empty prompt and must not emit the
+  // static Ask Gemini chip Quick Answers actions, whereas empty-prompt static
+  // chips emit them only when the prompt box feature is disabled.
+  base::UserActionTester user_action_tester;
+  {
+    base::test::ScopedFeatureList no_prompt_box_feature;
+    no_prompt_box_feature.InitAndDisableFeature(
+        features::kGlicSelectionOverlayPromptBox);
+    suggestion->OnSuggestionPresented();
+    suggestion->OnSuggestionExecuted();
+    EXPECT_EQ(user_action_tester.GetActionCount(
+                  "SmartSelection.QuickAnswers.AskGeminiChipShown"),
+              0);
+    EXPECT_EQ(user_action_tester.GetActionCount(
+                  "SmartSelection.QuickAnswers.AskGeminiChipClicked"),
+              0);
+
+    SelectionSuggestion static_suggestion(mock_tab(), u"Ask Gemini");
+    static_suggestion.OnSuggestionPresented();
+    static_suggestion.OnSuggestionExecuted();
+    EXPECT_EQ(user_action_tester.GetActionCount(
+                  "SmartSelection.QuickAnswers.AskGeminiChipShown"),
+              1);
+    EXPECT_EQ(user_action_tester.GetActionCount(
+                  "SmartSelection.QuickAnswers.AskGeminiChipClicked"),
+              1);
+  }
+
+  base::test::ScopedFeatureList prompt_box_feature{
+      features::kGlicSelectionOverlayPromptBox};
+  SelectionSuggestion static_suggestion(mock_tab(), u"Ask Gemini");
+  static_suggestion.OnSuggestionPresented();
+  static_suggestion.OnSuggestionExecuted();
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.AskGeminiChipShown"),
+            1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.AskGeminiChipClicked"),
+            1);
 }
 
 // Tests that CreateSuggestion returns nullptr when the server label is empty.

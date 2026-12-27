@@ -2,7 +2,8 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-import '//resources/cr_elements/cr_icon_button/cr_icon_button.js';
+import './toolbar_chip_button.js';
+import '//resources/cr_elements/cr_icon/cr_icon.js';
 import '/strings.m.js';
 import './icons.js';
 
@@ -179,8 +180,13 @@ export class SplitTabsButtonElement extends SplitTabsButtonElementBase {
       this.showContextMenuAndPreventOverflow(
           ContextMenuType.kSplitTabsAction, sourceType);
     } else {
-      // If not split, enters split view.
-      this.browserProxy_.browserControlsHandler.splitActiveTab();
+      // If not split, enters split view. The browser rejects the request with
+      // `kFailedPrecondition` if the tab is already split, which can happen
+      // when `state` is stale (e.g. on a fast double-click).
+      this.browserProxy_.browserControlsHandler.splitActiveTab().catch(
+          (error: unknown) => {
+            console.warn('splitActiveTab() failed:', error);
+          });
     }
   }
 

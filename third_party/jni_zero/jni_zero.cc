@@ -84,6 +84,53 @@ ScopedJavaLocalRef<jstring> CreationContextToJava(
   return AdoptRef(env, env->NewStringUTF(creation_context));
 }
 
+JNIEnv* AttachCurrentThreadImpl(JavaVMAttachArgs* args) {
+  JNI_ZERO_DCHECK(g_jvm);
+  JNIEnv* env = nullptr;
+#if defined(JNI_ZERO_IS_ROBOLECTRIC)
+  jint ret = g_jvm->AttachCurrentThread(reinterpret_cast<void**>(&env), args);
+#else
+  jint ret = g_jvm->AttachCurrentThread(&env, args);
+#endif
+  JNI_ZERO_CHECK(ret == JNI_OK);
+  return env;
+}
+
+JNIEnv* AttachCurrentThreadWithNameImpl(const char* name) {
+  JavaVMAttachArgs args{
+      .version = JNI_VERSION_1_2,
+      // SAFETY: `JavaVMAttachArgs::name` is `char*` in `<jni.h>` for C
+      // compatibility; `AttachCurrentThread()` only reads the string.
+      .name = const_cast<char*>(name),
+      .group = nullptr,
+  };
+  return AttachCurrentThreadImpl(&args);
+}
+
+// Tracks whether the current thread has verified/completed JVM attachment so
+// subsequent `AttachCurrentThread()` calls can skip slow `JavaVM::GetEnv()`
+// while still preserving the OS thread name on first attachment.
+constinit thread_local bool g_did_attach = false;
+
+JNI_ZERO_NEVER_INLINE JNIEnv* AttachCurrentThreadSlow() {
+  JNI_ZERO_DCHECK(g_jvm);
+  JNIEnv* env = nullptr;
+  g_jvm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_2);
+  if (!env) {
+    // 16 is the maximum size for thread names on Android.
+    std::array<char, 16> thread_name;
+    int err = prctl(PR_GET_NAME, thread_name.data());
+    if (err < 0) {
+      JNI_ZERO_ELOG("prctl(PR_GET_NAME)");
+      env = AttachCurrentThreadImpl(nullptr);
+    } else {
+      env = AttachCurrentThreadWithNameImpl(thread_name.data());
+    }
+  }
+  g_did_attach = true;
+  return env;
+}
+
 }  // namespace
 
 void JNI_JniZero_SetJniClassLoader(
@@ -99,56 +146,54 @@ LeakedJavaGlobalRef<jstring> g_empty_string = nullptr;
 LeakedJavaGlobalRef<jobject> g_empty_list = nullptr;
 LeakedJavaGlobalRef<jobject> g_empty_map = nullptr;
 
-JNIEnv* AttachCurrentThread() {
-  JNI_ZERO_DCHECK(g_jvm);
-  JNIEnv* env = nullptr;
-  jint ret = g_jvm->GetEnv(reinterpret_cast<void**>(&env), JNI_VERSION_1_2);
-  if (ret == JNI_EDETACHED || !env) {
-    JavaVMAttachArgs args;
-    args.version = JNI_VERSION_1_2;
-    args.group = nullptr;
+namespace internal {
 
-    // 16 is the maximum size for thread names on Android.
-    std::array<char, 16> thread_name;
-    int err = prctl(PR_GET_NAME, thread_name.data());
-    if (err < 0) {
-      JNI_ZERO_ELOG("prctl(PR_GET_NAME)");
-      args.name = nullptr;
-    } else {
-      args.name = thread_name.data();
-    }
-
-#if defined(JNI_ZERO_IS_ROBOLECTRIC)
-    ret = g_jvm->AttachCurrentThread(reinterpret_cast<void**>(&env), &args);
-#else
-    ret = g_jvm->AttachCurrentThread(&env, &args);
-#endif
-    JNI_ZERO_CHECK(ret == JNI_OK);
+#if JNI_ZERO_DCHECK_IS_ON()
+JNI_ZERO_NEVER_INLINE void ValidateThreadEnv(JNIEnv* env) noexcept {
+  JNI_ZERO_DCHECK(env);
+  if (g_jvm) {
+    JNIEnv* current_env = nullptr;
+    g_jvm->GetEnv(reinterpret_cast<void**>(&current_env), JNI_VERSION_1_2);
+    JNI_ZERO_DCHECK(env == current_env);
   }
-  return env;
 }
+#endif
+
+// Why `[[gnu::const]]` + `uintptr_t` + `JNI_ZERO_NEVER_INLINE`:
+// - Marking `GetThreadEnvRaw()` `[[gnu::const]]` (LLVM `memory(none)`) lets the
+//   optimizer CSE repeated `GetThreadEnv()` / `AttachCurrentThread()` calls
+//   across opaque JNI/C++ calls, hoist them out of loops, and dead-code-
+//   eliminate them when unused or replaced via `AssumeThreadEnv()`. Safe
+//   because `AttachCurrentThread()` is `[[nodiscard]]` and production threads
+//   only call `DetachCurrentThread()` at thread exit.
+// - LLVM's GVN refuses to propagate pointer equality (`GetThreadEnv() == env`)
+//   between dynamic `ptr` SSA values due to pointer-provenance rules, whereas
+//   integer equality (`uintptr_t`) propagates freely and InstCombine folds the
+//   resulting `inttoptr(ptrtoint(env))` back to `env`.
+// - `JNI_ZERO_NEVER_INLINE` keeps ThinLTO from inlining the non-const attach
+//   calls before GVN eliminates `GetThreadEnvRaw()`, and avoids duplicating the
+//   multi-instruction Android TLSDESC sequence at every un-assumed call site.
+[[gnu::const]] JNI_ZERO_NEVER_INLINE uintptr_t GetThreadEnvRaw() noexcept {
+  if (!g_did_attach) [[unlikely]] {
+    return reinterpret_cast<uintptr_t>(AttachCurrentThreadSlow());
+  }
+  return reinterpret_cast<uintptr_t>(AttachCurrentThreadImpl(nullptr));
+}
+
+}  // namespace internal
 
 JNIEnv* AttachCurrentThreadWithName(const std::string& thread_name) {
-  JNI_ZERO_DCHECK(g_jvm);
-  JavaVMAttachArgs args;
-  args.version = JNI_VERSION_1_2;
-  args.name = const_cast<char*>(thread_name.c_str());
-  args.group = nullptr;
-  JNIEnv* env = nullptr;
-#if defined(JNI_ZERO_IS_ROBOLECTRIC)
-  jint ret = g_jvm->AttachCurrentThread(reinterpret_cast<void**>(&env), &args);
-#else
-  jint ret = g_jvm->AttachCurrentThread(&env, &args);
-#endif
-  JNI_ZERO_CHECK(ret == JNI_OK);
+  JNIEnv* env = AttachCurrentThreadWithNameImpl(thread_name.c_str());
+  g_did_attach = true;
   return env;
 }
 
-void DetachFromVM() {
-  // Ignore the return value, if the thread is not attached, DetachCurrentThread
-  // will fail. But it is ok as the native thread may never be attached.
-  if (g_jvm) {
-    g_jvm->DetachCurrentThread();
+void DetachCurrentThread() {
+  // Ignore errors: `DetachCurrentThread()` fails when the native thread was
+  // never attached. Only touch TLS when actually detaching to avoid emulated
+  // TLS allocations on unattached threads for Android API < 29.
+  if (g_jvm && g_jvm->DetachCurrentThread() == JNI_OK) {
+    g_did_attach = false;
   }
 }
 
@@ -158,7 +203,9 @@ void InitVM(JavaVM* vm) {
     return;
   }
   g_jvm = vm;
-  JNIEnv* env = AttachCurrentThread();
+  // Call non-const `AttachCurrentThreadSlow()` directly so the compiler cannot
+  // reorder `[[gnu::const]]` `GetThreadEnvRaw()` above `g_jvm = vm`.
+  JNIEnv* env = AttachCurrentThreadSlow();
 #if defined(JNI_ZERO_MULTIPLEXING_ENABLED)
   JniZeroJni::crashIfMultiplexingMisaligned(env, kJniZeroHashWhole,
                                             kJniZeroHashPriority);
@@ -195,10 +242,6 @@ void InitVM(JavaVM* vm) {
 
 void DisableJvmForTesting() {
   g_jvm = nullptr;
-}
-
-bool IsVMInitialized() {
-  return g_jvm != nullptr;
 }
 
 JavaVM* GetVM() {

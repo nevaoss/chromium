@@ -67,9 +67,7 @@ namespace cros_events = metrics::structured::events::v2::cr_os_events;
 
 namespace web_app {
 
-DEFINE_ELEMENT_IDENTIFIER_VALUE(kDetailedInstallDialogImageContainer);
-
-// TODO(crbug.com/507106728): Delete this implementation once
+// TODO(crbug.com/571151752): Delete this implementation once
 // kWebAppInstallDialog is enabled by default and WebAppInstallIntroView
 // takes over.
 
@@ -153,12 +151,18 @@ void ShowWebAppDetailedInstallDialog(
   views::Widget* detailed_dialog_widget =
       constrained_window::ShowWebModalDialogViews(dialog.release(),
                                                   web_contents);
+  if (!delegate_weak_ptr) {
+    return;
+  }
   if (IsWidgetCurrentSizeSmallerThanPreferredSize(detailed_dialog_widget,
                                                   kDetailedMaxShrinkage)) {
     delegate_weak_ptr->CloseDialogAsIgnored();
     return;
   }
   delegate_weak_ptr->OnWidgetShownStartTracking(detailed_dialog_widget);
+  if (!delegate_weak_ptr) {
+    return;
+  }
 
   base::RecordAction(base::UserMetricsAction("WebAppDetailedInstallShown"));
 

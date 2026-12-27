@@ -36,6 +36,7 @@
 #include "chrome/browser/ttc/core/ttc_keyed_service.h"
 #include "chrome/browser/ttc/core/ttc_page_context_monitor.h"
 #include "chrome/browser/ttc/core/voice_focused_contents_tracker.h"
+#include "components/actor/core/actor_features.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/optimization_guide/proto/features/common_quality_data.pb.h"
 #include "components/ttc/app/public/conversation.h"
@@ -74,12 +75,12 @@ void DCheckSessionLifecycleTransition(SessionLifecycle from,
 PointerTracker::Config PointerTrackerConfigFromFeatureParams() {
   PointerTracker::Config config;
   config.dwell_radius_dip =
-      static_cast<float>(kTtcGetPointerDwellRadiusDip.Get());
-  config.min_dwell_duration = kTtcGetPointerMinDwellDuration.Get();
-  config.pre_turn_lookback = kTtcGetPointerPreTurnLookback.Get();
-  config.idle_limit = kTtcGetPointerIdleLimit.Get();
+      static_cast<float>(actor::kActorGetPointerToolDwellRadiusDip.Get());
+  config.min_dwell_duration = actor::kActorGetPointerToolMinDwellDuration.Get();
+  config.pre_turn_lookback = actor::kActorGetPointerToolPreTurnLookback.Get();
+  config.idle_limit = actor::kActorGetPointerToolIdleLimit.Get();
   // Zero or fewer results would make the tool useless, or wrap on the cast.
-  config.max_results = std::max(1, kTtcGetPointerMaxResults.Get());
+  config.max_results = std::max(1, actor::kActorGetPointerToolMaxResults.Get());
   return config;
 }
 
@@ -112,17 +113,13 @@ SessionControllerImpl::SessionControllerImpl(
     TtcKeyedService& service,
     std::unique_ptr<AudioController> audio_controller)
     : service_(service),
-      session_view_(
-          service.MakeSessionView(base::PassKey<SessionControllerImpl>(),
-                                  *this)),
       voice_focused_contents_tracker_(
           VoiceFocusedContentsTracker::Create(CHECK_DEREF(service.profile()))),
       actor_task_holder_(*this),
       journal_(CHECK_DEREF(actor::ActorKeyedService::Get(service.profile()))
                    .GetJournal(),
                actor_task_holder_.task_id()),
-      tool_controller_(*this),
-      hotl_manager_(*this) {
+      tool_controller_(*this) {
 #if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
   if (TtcDebugToolsService* debug_tools =
           TtcDebugToolsService::Get(service.profile())) {
@@ -138,12 +135,9 @@ SessionControllerImpl::SessionControllerImpl(
   }
 #endif  // BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
 
-  // Not using AddObserver() because its immediate callback would reach Java on
-  // Android before the session is stored. The view starts initializing anyway.
-  observers_.AddObserver(session_view_.get());
   GetJournal().Log("TtcSessionStart", {});
 
-  if (base::FeatureList::IsEnabled(kTtcGetPointer)) {
+  if (base::FeatureList::IsEnabled(actor::kActorGetPointerTool)) {
     pointer_tracker_ = std::make_unique<PointerTracker>(
         PointerTrackerConfigFromFeatureParams());
   }
@@ -155,6 +149,13 @@ SessionControllerImpl::SessionControllerImpl(
   conversation_ =
       service.MakeConversation(base::PassKey<SessionControllerImpl>(), *this,
                                std::move(audio_controller));
+  hotl_manager_ = std::make_unique<HotlManager>(*this, *conversation_);
+  session_view_ =
+      service.MakeSessionView(base::PassKey<SessionControllerImpl>(), *this);
+  // Not using AddObserver() because its immediate callback would reach Java on
+  // Android before the session is stored. The view starts initializing anyway.
+  observers_.AddObserver(session_view_.get());
+  session_view_->ObserveHotl(*hotl_manager_);
   conversation_->Start();
 
   inactivity_detector_ = std::make_unique<SessionInactivityDetector>(
@@ -167,7 +168,11 @@ SessionControllerImpl::SessionControllerImpl(
 }
 
 SessionControllerImpl::~SessionControllerImpl() {
+  GetJournal().Log(
+      "TtcSessionEnd",
+      actor::JournalDetailsBuilder().Add("state", session_lifecycle_).Build());
   if (session_lifecycle_ != SessionLifecycle::kFinished) {
+    session_lifecycle_ = SessionLifecycle::kFinished;
     for (SessionController::Observer& observer : observers_) {
       observer.OnSessionLifecycleChanged(SessionLifecycle::kFinished);
     }
@@ -175,10 +180,6 @@ SessionControllerImpl::~SessionControllerImpl() {
   observers_.Clear();
 
   conversation_->Stop();
-
-  GetJournal().Log(
-      "TtcSessionEnd",
-      actor::JournalDetailsBuilder().Add("state", session_lifecycle_).Build());
 
 #if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
   // Ended while `journal_`, which the record logs its open turn to, still
@@ -246,8 +247,6 @@ void SessionControllerImpl::SetSessionLifecycle(SessionLifecycle lifecycle) {
                 &SessionControllerImpl::NotifySpeakerVolumeWarning,
                 weak_ptr_factory_.GetWeakPtr()),
             GetDebugSink());
-  } else if (session_lifecycle_ == SessionLifecycle::kFinished) {
-    hotl_manager_.OnSessionFinished(base::PassKey<SessionControllerImpl>());
   }
 }
 
@@ -385,14 +384,8 @@ ToolResponse SessionControllerImpl::NotifyToolExecutionCompleted(
     ToolResponse response) {
   for (SessionController::Observer& observer : observers_) {
     observer.OnToolExecutionCompleted(tool_request.name, tool_request.arguments,
-                                      response.Ok());
+                                      response);
   }
-  // TODO(b/591792774): Split SessionController::Observer into category-specific
-  // observer lists (e.g. a dedicated HotlManager observer list) so HotlManager
-  // can observe SessionController directly without reentrancy instead of manual
-  // hooks here and in SetSessionLifecycle().
-  hotl_manager_.OnToolExecutionCompleted(base::PassKey<SessionControllerImpl>(),
-                                         response);
   return response;
 }
 
@@ -400,23 +393,6 @@ void SessionControllerImpl::NotifyPointerLocationsReported(
     base::span<const gfx::Point> points) {
   for (SessionController::Observer& observer : observers_) {
     observer.OnPointerLocationsReported(points);
-  }
-}
-
-void SessionControllerImpl::NotifyHotlConfirmationRequested(
-    base::PassKey<HotlManager>,
-    const HotlConfirmationArgs& args) {
-  for (SessionController::Observer& observer : observers_) {
-    observer.OnHotlConfirmationRequested(args);
-    // Observers must not synchronously resolve or cancel the confirmation.
-    CHECK(hotl_manager_.HasPendingConfirmation());
-  }
-}
-
-void SessionControllerImpl::NotifyHotlConfirmationEnded(
-    base::PassKey<HotlManager>) {
-  for (SessionController::Observer& observer : observers_) {
-    observer.OnHotlConfirmationEnded();
   }
 }
 
@@ -437,9 +413,17 @@ void SessionControllerImpl::OnSpeakerChanged(Speaker speaker) {
       session_lifecycle_ == SessionLifecycle::kFinished) {
     return;
   }
+  const Speaker previous_speaker = speaker_;
   speaker_ = speaker;
-  if (speaker_ == Speaker::kUser) {
+  if (previous_speaker == Speaker::kModel && speaker_ == Speaker::kIdle) {
+    // The model finished its turn. When the user interrupts the model instead,
+    // the speaker goes from the model straight to the user. If the model never
+    // takes a turn, e.g. because the server took a noise for speech, the
+    // request stays open and the user's next speech continues it.
+    awaiting_model_turn_ = false;
+  } else if (speaker_ == Speaker::kUser && !awaiting_model_turn_) {
     user_turn_start_ = base::TimeTicks::Now();
+    awaiting_model_turn_ = true;
   }
   for (SessionController::Observer& observer : observers_) {
     observer.OnSpeakerChanged(speaker_);
@@ -451,7 +435,7 @@ Speaker SessionControllerImpl::GetSpeaker() const {
 }
 
 bool SessionControllerImpl::CanSaveDebugTrace() const {
-  return SessionJournalImpl::IsInMemoryJournalEnabled();
+  return journal_.HasInMemorySerializer();
 }
 
 void SessionControllerImpl::SaveDebugTrace() {
@@ -481,7 +465,7 @@ bool SessionControllerImpl::IsMicMuted() const {
 }
 
 void SessionControllerImpl::AnswerHotlConfirmationAsync(bool approved) {
-  hotl_manager_.AnswerConfirmationAsync(approved);
+  hotl_manager_->AnswerConfirmationAsync(approved);
 }
 
 void SessionControllerImpl::EndSessionAsync() {
@@ -495,6 +479,7 @@ void SessionControllerImpl::EndSessionAsync() {
 
 void SessionControllerImpl::SendTextInput(const std::string& text) {
   user_turn_start_ = base::TimeTicks::Now();
+  awaiting_model_turn_ = true;
   conversation_->SendTextInput(text);
 }
 
@@ -563,8 +548,16 @@ void SessionControllerImpl::OnPageContextFetched(
     // Share nothing about a page whose context may not be shared, only that it
     // is restricted.
     if (result.error().restriction.has_value()) {
-      conversation_->SendContextUpdate(
-          RestrictedPageContext{*result.error().restriction});
+      const PageRestrictionReason reason = *result.error().restriction;
+      conversation_->SendContextUpdate(RestrictedPageContext{reason});
+      const GURL& url = contents->GetLastCommittedURL();
+      if (session_lifecycle_ != SessionLifecycle::kFinished &&
+          reason != PageRestrictionReason::kRendererUnavailable &&
+          url.is_valid() && !url.IsAboutBlank()) {
+        for (SessionController::Observer& observer : observers_) {
+          observer.OnPageRestricted(reason);
+        }
+      }
       return;
     }
     // Replace the model's context with just the tab, so that it doesn't keep

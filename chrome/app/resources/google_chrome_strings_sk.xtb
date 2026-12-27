@@ -2,6 +2,7 @@
 <!DOCTYPE translationbundle>
 <translationbundle lang="sk">
 <translation id="1001534784610492198">Archív inštalácie je poškodený alebo neplatný. Stiahnite prehliadač Google Chrome znova.</translation>
+<translation id="1003032879891166432">Ak chcete používať uložené heslá v rôznych zariadeniach, naskenujte QR kód kamerou telefónu a prihláste sa do Chromu.</translation>
 <translation id="1006034097353797313">Pokračujte tam, kde ste prestali: Chrome obnoví vaše karty pri každom reštarte. Ak to chcete vypnúť, prejdite do sekcie</translation>
 <translation id="1018937009655463387">Ak chcete zdieľať okno, povoľte Chromu nahrávať obrazovku v nastaveniach systému.</translation>
 <translation id="1026101648481255140">Pokračovať v inštalácii</translation>
@@ -490,6 +491,7 @@ Prehliadač Google Chrome nedokáže obnoviť vaše nastavenia.</translation>
 <translation id="5947104538377036631">Odkaz na Chrome</translation>
 <translation id="5960071705175224773">Vaše nastavenia zmenila neznáma aplikácia</translation>
 <translation id="5980111191913430208">Rozšírenia, aplikácie a motívy z neznámych zdrojov môžu poškodiť vaše zariadenie. Chrome odporúča ich inštaláciu iba zo zdroja <ph name="IDS_EXTENSION_WEB_STORE_TITLE" />.</translation>
+<translation id="5985355560468572884">Ak sa chcete vždy vrátiť na weby, ktoré ste si uložili do záložiek, naskenujte QR kód kamerou telefónu a prihláste sa do Chromu.</translation>
 <translation id="6004427865367382148">{COUNT,plural, =1{Správca požaduje, aby ste na použitie aktualizácie znova spustili Chrome. Je otvorené okno inkognito alebo izolované okno. Po opätovnom spustení sa znova neotvorí.}few{Správca požaduje, aby ste na použitie aktualizácie znova spustili Chrome. V rámci profilov sú otvorené # okná inkognito a izolované okná. Po opätovnom spustení sa znova neotvoria.}many{Your administrator requires that you relaunch Chrome to apply an update. There are # Incognito and Isolated windows open across profiles. They won't reopen after you relaunch.}other{Správca požaduje, aby ste na použitie aktualizácie znova spustili Chrome. V rámci profilov je otvorených # okien inkognito a izolovaných okien. Po opätovnom spustení sa znova neotvoria.}}</translation>
 <translation id="6009821354356307391">Spýtajte sa doplňujúci dopyt</translation>
 <translation id="6014316319780893079">Pomocou <ph name="BEGIN_LINK" />nástrojov Chromu<ph name="END_LINK" /> môžete bezpečne prehliadať a mať všetko pod kontrolou</translation>
@@ -668,7 +670,6 @@ Prehliadač Google Chrome nedokáže obnoviť vaše nastavenia.</translation>
 <translation id="7515191208480168435">Google Lens si môžete na uľahčenie prístupu pripnúť</translation>
 <translation id="7535429826459677826">Google Chrome verzie pre vývojárov</translation>
 <translation id="756134248912568991">Pri ďalšom otvorení Chromu v zariadení <ph name="DEVICE_TYPE" /> sa vám zobrazí výzva na používanie skupín kariet.</translation>
-<translation id="756809126120519699">Údaje Chromu boli vymazané</translation>
 <translation id="7572537927358445944">Vypnuté • Chrome nedokáže overiť, odkiaľ toto rozšírenie pochádza</translation>
 <translation id="7583399374488819119">Inštalátor aplikácie <ph name="COMPANY_NAME" /></translation>
 <translation id="7596160425942761210">Chrome môžete kedykoľvek použiť kliknutím na odkazy v správach, dokumentoch a ďalších aplikáciách</translation>
@@ -744,6 +745,7 @@ Prehliadač Google Chrome nedokáže obnoviť vaše nastavenia.</translation>
 <translation id="8221491193165283816">Zvyčajne blokujete upozornenia. Ak chcete tomuto webu povoliť odosielanie upozornení, kliknite tu.</translation>
 <translation id="8227493674161801700">Vyhľadávanie pomocou prehliadača Chrome Beta</translation>
 <translation id="8233224921566021881">Chrome potrebuje prístup k vašej miestnej sieti, aby mohol vyhľadávať a používať zariadenia v okolí</translation>
+<translation id="8244830263498179936">Prichádzate o nové funkcie a bezpečnostné opravy. Ak chcete aktualizovať Chrome, použite správcu balíčkov.</translation>
 <translation id="8253851811470049684">Otvárajte v Chrome odkazy z ľubovoľnej aplikácie a majte prehliadač k dispozícii na paneli aplikácií</translation>
 <translation id="8255190535488645436">Google Chrome používa vašu kameru a mikrofón.</translation>
 <translation id="8260086374035800939">Ak je Gemini v Chrome otvorený, bočný panel zostane otvorený aj pri vytváraní nových kariet</translation>

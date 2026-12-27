@@ -12,7 +12,12 @@ import {GuestPageType, WebClientState, ZoomAction} from './glic_webui.mojom-webu
 import {ObservableValue} from './observable.js';
 import type {ObservableValueReadOnly} from './observable.js';
 import {GlicRequestHeaderInjector} from './shared/glic_request_headers.js';
-import type {WebViewType} from './shared/web_view_type.js';
+
+declare global {
+  interface HTMLElementTagNameMap {
+    'webview': chrome.webviewTag.WebView;
+  }
+}
 
 // LINT.IfChange(GlicZoomFactors)
 // Any changes to the range of supported zoom factors must be mirrored in
@@ -102,7 +107,7 @@ export class WebviewPersistentState {
 
 // Creates and manages the <webview> element.
 export class WebviewController {
-  webview: WebViewType;
+  webview: chrome.webviewTag.WebView;
 
   private eventTracker = new EventTracker();
   private webClientState =
@@ -270,7 +275,9 @@ export class WebviewController {
   private async onPermissionRequest(
       e: chrome.webviewTag.PermissionRequestEvent): Promise<void> {
     e.preventDefault();
-    switch (e.permission) {
+    // `PermissionType` may not include all runtime webview permission strings.
+    const permission: chrome.webviewTag.PermissionType|string = e.permission;
+    switch (permission) {
       case 'media': {
         // TODO(b/416092165): Block mic requests if the mic permission was not
         // granted.

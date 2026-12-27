@@ -1978,6 +1978,7 @@ targets.bundle(
 targets.bundle(
     name = "chromium_mac_scripts",
     targets = [
+        "check_network_annotations",
         "check_static_initializers",
         "metrics_python_tests",
         "blink_lint",
@@ -3036,9 +3037,6 @@ targets.bundle(
             linux_args = [
                 "--no-xvfb",
             ],
-            swarming = targets.swarming(
-                shards = 2,
-            ),
         ),
     },
 )
@@ -3400,9 +3398,6 @@ targets.bundle(
             linux_args = [
                 "--no-xvfb",
             ],
-            swarming = targets.swarming(
-                shards = 2,
-            ),
         ),
         "gl_unittests": [
             targets.mixin(
@@ -3433,9 +3428,6 @@ targets.bundle(
             args = [
                 "--use-gl=angle",
             ],
-            swarming = targets.swarming(
-                shards = 2,
-            ),
         ),
         "gl_unittests": [
             "skia_gold_test",
@@ -5221,12 +5213,34 @@ targets.bundle(
         ),
         targets.bundle(
             targets = [
-                "ios_eg2_tests_all",
                 "ios_web_shell_eg2tests_module",
             ],
             mixins = [
                 "xcodebuild_sim_runner",
                 "mac_26_vm_optional",
+            ],
+            variants = [
+                "SIM_IPAD_PRO_7TH_GEN_18_5",
+                "SIM_IPAD_PRO_7TH_GEN_26_5",
+                "SIM_IPAD_A16_27_0",
+                "SIM_IPHONE_15_18_5",
+                "SIM_IPHONE_16_26_5",
+                "SIM_IPHONE_16_27_0",
+            ],
+        ),
+        targets.bundle(
+            targets = [
+                "ios_eg2_tests_all",
+            ],
+            mixins = [
+                "xcodebuild_sim_runner",
+                "mac_26_vm_optional",
+                "ios_parallel_simulators",
+                targets.mixin(
+                    swarming = targets.swarming(
+                        shards = 46,
+                    ),
+                ),
             ],
             variants = [
                 "SIM_IPAD_PRO_7TH_GEN_18_5",
@@ -5409,7 +5423,6 @@ targets.bundle(
         ),
         targets.bundle(
             targets = [
-                "ios_eg2_tests_all",
                 "ios_web_shell_eg2tests_module",
             ],
             mixins = [
@@ -5427,11 +5440,51 @@ targets.bundle(
         targets.bundle(
             targets = [
                 "ios_eg2_tests_all",
+            ],
+            mixins = [
+                "ci_only",
+                "xcodebuild_sim_runner",
+                "mac_26_vm_optional",
+                "ios_parallel_simulators",
+                targets.mixin(
+                    swarming = targets.swarming(
+                        shards = 46,
+                    ),
+                ),
+            ],
+            variants = [
+                "SIM_IPAD_PRO_7TH_GEN_18_5",
+                "SIM_IPAD_A16_27_0",
+                "SIM_IPHONE_15_18_5",
+                "SIM_IPHONE_16_26_5",
+            ],
+        ),
+        targets.bundle(
+            targets = [
                 "ios_web_shell_eg2tests_module",
             ],
             mixins = [
                 "xcodebuild_sim_runner",
                 "mac_26_vm_optional",
+            ],
+            variants = [
+                "SIM_IPAD_PRO_7TH_GEN_26_5",
+                "SIM_IPHONE_16_27_0",
+            ],
+        ),
+        targets.bundle(
+            targets = [
+                "ios_eg2_tests_all",
+            ],
+            mixins = [
+                "xcodebuild_sim_runner",
+                "mac_26_vm_optional",
+                "ios_parallel_simulators",
+                targets.mixin(
+                    swarming = targets.swarming(
+                        shards = 46,
+                    ),
+                ),
             ],
             variants = [
                 "SIM_IPAD_PRO_7TH_GEN_26_5",
@@ -6026,19 +6079,32 @@ targets.bundle(
     },
 )
 
+# Tests for the Chromium code that depends on //third_party/openscreen. The
+# Open Screen repo's client.openscreen.chromium builders run these to catch
+# regressions before an Open Screen roll.
 targets.bundle(
     name = "openscreen_chromium_gtests",
     targets = [
+        # //media/cast (Cast Streaming sender).
         "cast_unittests",
+        # //components/cast_streaming (Cast Streaming receiver).
+        "cast_streaming_unittests",
         "components_unittests",
-        "media_unittests",
+        # //media/remoting (Remoting RPC messages).
+        "media_remoting_unittests",
+        # //components/mirroring (Open Screen sender session).
+        "mirroring_unittests",
+        # Open Screen's own unit tests, built against Chromium's platform
+        # implementation.
         "openscreen_unittests",
     ],
     per_test_modifications = {
+        # Only the //components/openscreen_platform and Cast channel and
+        # certificate tests, which don't have their own test binaries.
         "components_unittests": targets.mixin(
-            swarming = targets.swarming(
-                shards = 2,
-            ),
+            args = [
+                "--test-launcher-filter-file=../../testing/buildbot/filters/openscreen.components_unittests.filter",
+            ],
         ),
     },
 )

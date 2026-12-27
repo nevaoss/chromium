@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ui/autofill/chrome_autofill_client.h"
 
+#include <optional>
 #include <utility>
 
 #include "base/check.h"
@@ -226,6 +227,7 @@
 #include "chrome/browser/ui/autofill/email_verifier/email_verification_controller_android.h"
 #include "chrome/browser/ui/autofill/payments/offer_notification_controller_android.h"
 #include "components/autofill/core/browser/payments/autofill_save_card_infobar_delegate_mobile.h"
+#include "components/autofill/core/browser/ui/autofill_ai/entity_attribute_update_details.h"
 #include "components/infobars/content/content_infobar_manager.h"
 #include "components/infobars/core/infobar.h"
 #include "components/messages/android/message_enums.h"
@@ -1081,6 +1083,17 @@ bool ChromeAutofillClient::IsAutofillEnabled() const {
     return true;
   }
 
+  // Offers and loyalty cards are controlled separately from payments once they
+  // move to their own settings page, so forms must still be parsed if only
+  // they are enabled.
+  if (base::FeatureList::IsEnabled(
+          features::kAutofillEnableOffersAndLoyaltyCardsSettings) &&
+      !IsAutofillTypeBlockedByPolicy(
+          GetLastCommittedPrimaryMainFrameURL(),
+          AutofillPolicyDataCategory::kDealsAndRewards)) {
+    return true;
+  }
+
   if (base::FeatureList::IsEnabled(
           features::kAutofillEnableAutofillSettingsEnterprisePolicy)) {
     const GURL& url = GetLastCommittedPrimaryMainFrameURL();
@@ -1845,6 +1858,8 @@ void ChromeAutofillClient::ShowAutofillAiAttributionVerification(
             web_contents());
   }
   autofill_ai_attribution_verification_sheet_bridge_->RequestShowContent(
+      EntityAttributeUpdateDetails::GetUpdatedAttributesDetails(
+          entity, /*old_entity=*/std::nullopt, GetAppLocale()),
       std::move(decision_cb));
 #else
   NOTIMPLEMENTED();

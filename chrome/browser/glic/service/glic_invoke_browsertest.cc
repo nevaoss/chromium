@@ -7,6 +7,7 @@
 #include <string_view>
 
 #include "base/functional/bind.h"
+#include "base/functional/function_ref.h"
 #include "base/json/json_reader.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
@@ -30,11 +31,11 @@
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/host/glic.mojom-shared.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
-#include "chrome/browser/glic/host/glic_ui.h"
 #include "chrome/browser/glic/host/glic_web_contents_manager.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_cui_tracker.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_passkeys.h"
 #include "chrome/browser/glic/selection/selection_context.h"
 #include "chrome/browser/glic/service/glic_instance_coordinator_impl.h"
@@ -65,6 +66,15 @@
 #include "mojo/public/cpp/base/big_buffer.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+
+#if !BUILDFLAG(IS_CHROMEOS)
+#include "chrome/browser/signin/identity_manager_factory.h"
+#include "components/signin/public/base/consent_level.h"
+#include "components/signin/public/base/signin_metrics.h"
+#include "components/signin/public/identity_manager/identity_manager.h"
+#include "components/signin/public/identity_manager/identity_test_utils.h"
+#include "components/signin/public/identity_manager/primary_account_mutator.h"
+#endif
 
 #if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
 #include "components/metrics/structured/event.h"
@@ -278,20 +288,7 @@ class GlicInvokeBrowserTest : public GlicBrowserTestMixin<PlatformBrowserTest> {
     // Losing the client makes the host page report a load failure. Waiting for
     // it means the reported state has settled, so the tests below can drive it
     // without racing against that report.
-    auto result = WaitForClientLoadState(instance, ClientLoadState::kError);
-    if (!result.has_value()) {
-      return result;
-    }
-    if (!IsNoWebviewEnabled()) {
-      if (content::WebContents* webui = instance->host().webui_contents()) {
-        // Ensure any in-flight PreloadPage IPCs (such as OnGuestProcessGone)
-        // have been processed by the WebUI renderer before the next step.
-        if (content::EvalJs(webui, "true") != true) {
-          return base::unexpected("Failed to flush WebUI IPCs");
-        }
-      }
-    }
-    return base::ok();
+    return WaitForClientLoadState(instance, ClientLoadState::kError);
   }
 
 #if BUILDFLAG(IS_ANDROID)
@@ -712,15 +709,6 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest, InvokeWithAutoSubmitHidden) {
 #if BUILDFLAG(IS_ANDROID)
 namespace {
 
-// Returns the WebContents that offscreen rendering targets: the guest contents
-// in NoWebview mode, or the WebUI contents otherwise.
-content::WebContents* GetOffscreenRenderingContents(
-    GlicKeyedService& service,
-    GlicInstanceImpl& instance) {
-  return service.IsNoWebviewEnabled() ? instance.host().web_client_contents()
-                                      : instance.host().webui_contents();
-}
-
 // Invokes Glic with auto-submit on `tab` without showing the panel, and returns
 // the instance. The client stays in hidden initialization, so offscreen
 // rendering is active.
@@ -741,12 +729,10 @@ GlicInstanceImpl* InvokeHidden(GlicInstanceCoordinatorImpl& coordinator,
 // stops hidden initialization and checks that the new contents are detached
 // from the offscreen window before showing the panel.
 void ExpectReloadMovesOffscreenRenderingToNewContents(
-    GlicKeyedService& service,
     GlicInstanceImpl& instance,
     tabs::TabInterface& tab) {
   ASSERT_TRUE(instance.is_offscreen_rendering_active_for_testing());
-  content::WebContents* old_contents =
-      GetOffscreenRenderingContents(service, instance);
+  content::WebContents* old_contents = instance.host().web_client_contents();
   ASSERT_TRUE(old_contents);
   content::WebContentsDestroyedWatcher old_contents_watcher(old_contents);
 
@@ -754,8 +740,7 @@ void ExpectReloadMovesOffscreenRenderingToNewContents(
   EXPECT_TRUE(old_contents_watcher.IsDestroyed());
 
   EXPECT_TRUE(instance.is_offscreen_rendering_active_for_testing());
-  content::WebContents* new_contents =
-      GetOffscreenRenderingContents(service, instance);
+  content::WebContents* new_contents = instance.host().web_client_contents();
   ASSERT_TRUE(new_contents);
   gfx::NativeWindow offscreen_window = new_contents->GetTopLevelNativeWindow();
   ASSERT_TRUE(offscreen_window);
@@ -772,12 +757,10 @@ void ExpectReloadMovesOffscreenRenderingToNewContents(
 // Destroys the host contents while offscreen rendering is active, then shows
 // the panel. Offscreen rendering must stop with the destroyed contents and
 // must not stay attached to the contents created for the panel.
-void ExpectHibernateThenShowStopsOffscreenRendering(GlicKeyedService& service,
-                                                    GlicInstanceImpl& instance,
+void ExpectHibernateThenShowStopsOffscreenRendering(GlicInstanceImpl& instance,
                                                     tabs::TabInterface& tab) {
   ASSERT_TRUE(instance.is_offscreen_rendering_active_for_testing());
-  content::WebContents* old_contents =
-      GetOffscreenRenderingContents(service, instance);
+  content::WebContents* old_contents = instance.host().web_client_contents();
   ASSERT_TRUE(old_contents);
   content::WebContentsDestroyedWatcher old_contents_watcher(old_contents);
 
@@ -788,73 +771,10 @@ void ExpectHibernateThenShowStopsOffscreenRendering(GlicKeyedService& service,
   instance.Show(ShowOptions::ForSidePanel(tab));
   EXPECT_FALSE(instance.is_offscreen_rendering_active_for_testing());
   EXPECT_TRUE(instance.IsShowing());
-  ASSERT_TRUE(GetOffscreenRenderingContents(service, instance));
+  ASSERT_TRUE(instance.host().web_client_contents());
 }
 
 }  // namespace
-
-class GlicInvokeOffscreenRenderingBrowserTest : public GlicInvokeBrowserTest {
- public:
-  GlicInvokeOffscreenRenderingBrowserTest() {
-    scoped_feature_list_.InitWithFeatures(
-        /*enabled_features=*/{features::kGlicAndroidOffscreenRendering},
-        /*disabled_features=*/{features::kGlicNoWebview});
-  }
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
-};
-
-IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
-                       InvokeWithAutoSubmitHiddenAttachesOffscreenRendering) {
-  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  base::test::TestFuture<void> success_future;
-  base::test::TestFuture<std::string> conversation_id_future;
-
-  GlicInvokeOptions options(glic::Target(*tab),
-                            mojom::InvocationSource::kOsButton);
-  options.on_success = success_future.GetCallback();
-
-  GlicInvokeWithAutoSubmitOptions auto_submit_options;
-  auto_submit_options.on_conversation_id_ready =
-      conversation_id_future.GetCallback();
-  auto_submit_options.show_panel = false;
-
-  coordinator().InvokeWithAutoSubmit(GetPassKey(), std::move(options),
-                                     std::move(auto_submit_options));
-
-  GlicInstanceImpl* instance = coordinator().GetInstanceImplForTab(tab);
-  ASSERT_TRUE(instance);
-
-  // While hidden invocation is warming up, offscreen rendering should be
-  // active, with its target WebContents attached to the offscreen window.
-  EXPECT_TRUE(instance->is_offscreen_rendering_active_for_testing());
-  content::WebContents* contents =
-      GetOffscreenRenderingContents(*service(), *instance);
-  ASSERT_TRUE(contents);
-  EXPECT_TRUE(contents->GetTopLevelNativeWindow());
-
-  // Showing the instance onscreen must immediately stop offscreen rendering.
-  instance->Show(ShowOptions::ForSidePanel(*tab));
-  EXPECT_FALSE(instance->is_offscreen_rendering_active_for_testing());
-  EXPECT_TRUE(instance->IsShowing());
-}
-
-IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
-                       ReloadMovesOffscreenRenderingToNewContents) {
-  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
-  ASSERT_TRUE(instance);
-  ExpectReloadMovesOffscreenRenderingToNewContents(*service(), *instance, *tab);
-}
-
-IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
-                       HibernateThenShowStopsOffscreenRendering) {
-  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
-  ASSERT_TRUE(instance);
-  ExpectHibernateThenShowStopsOffscreenRendering(*service(), *instance, *tab);
-}
 
 class GlicInvokeOffscreenRenderingDisabledBrowserTest
     : public GlicInvokeBrowserTest {
@@ -889,31 +809,26 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingDisabledBrowserTest,
   GlicInstanceImpl* instance = coordinator().GetInstanceImplForTab(tab);
   ASSERT_TRUE(instance);
   EXPECT_FALSE(instance->is_offscreen_rendering_active_for_testing());
-  content::WebContents* contents =
-      GetOffscreenRenderingContents(*service(), *instance);
+  content::WebContents* contents = instance->host().web_client_contents();
   ASSERT_TRUE(contents);
   EXPECT_FALSE(contents->GetTopLevelNativeWindow());
 }
 
-class GlicInvokeNoWebviewOffscreenRenderingBrowserTest
-    : public GlicInvokeBrowserTest {
+class GlicInvokeOffscreenRenderingBrowserTest : public GlicInvokeBrowserTest {
  public:
-  GlicInvokeNoWebviewOffscreenRenderingBrowserTest() {
-    scoped_feature_list_.InitWithFeatures(
-        /*enabled_features=*/{features::kGlicAndroidOffscreenRendering,
-                              features::kGlicNoWebview},
-        /*disabled_features=*/{});
+  GlicInvokeOffscreenRenderingBrowserTest() {
+    scoped_feature_list_.InitAndEnableFeature(
+        features::kGlicAndroidOffscreenRendering);
   }
 
  private:
   base::test::ScopedFeatureList scoped_feature_list_;
 };
 
-// In NoWebview mode, the hidden invoke forces the contents visible while the
-// client initializes, so the displayed contents may be the loading overlay.
-// Offscreen rendering must target the guest WebContents that hosts the web
-// client instead.
-IN_PROC_BROWSER_TEST_F(GlicInvokeNoWebviewOffscreenRenderingBrowserTest,
+// The hidden invoke forces the contents visible while the client initializes,
+// so the displayed contents may be the loading overlay. Offscreen rendering
+// must target the guest WebContents that hosts the web client instead.
+IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
                        InvokeWithAutoSubmitHiddenAttachesToGuestContents) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
   base::test::TestFuture<void> success_future;
@@ -946,20 +861,20 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeNoWebviewOffscreenRenderingBrowserTest,
   EXPECT_TRUE(instance->IsShowing());
 }
 
-IN_PROC_BROWSER_TEST_F(GlicInvokeNoWebviewOffscreenRenderingBrowserTest,
+IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
                        ReloadMovesOffscreenRenderingToNewGuestContents) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
   GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
   ASSERT_TRUE(instance);
-  ExpectReloadMovesOffscreenRenderingToNewContents(*service(), *instance, *tab);
+  ExpectReloadMovesOffscreenRenderingToNewContents(*instance, *tab);
 }
 
-IN_PROC_BROWSER_TEST_F(GlicInvokeNoWebviewOffscreenRenderingBrowserTest,
+IN_PROC_BROWSER_TEST_F(GlicInvokeOffscreenRenderingBrowserTest,
                        HibernateThenShowStopsOffscreenRendering) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
   GlicInstanceImpl* instance = InvokeHidden(coordinator(), *tab, GetPassKey());
   ASSERT_TRUE(instance);
-  ExpectHibernateThenShowStopsOffscreenRendering(*service(), *instance, *tab);
+  ExpectHibernateThenShowStopsOffscreenRendering(*instance, *tab);
 }
 #endif
 
@@ -1454,6 +1369,51 @@ class GlicInvokeNeverReadyClientBrowserTest : public GlicInvokeBrowserTest {
         kGlicRemoveBlankInstancesOnClose, {{"delay", "100ms"}});
   }
 
+ protected:
+#if !BUILDFLAG(IS_CHROMEOS)
+  void ExpectSignOutWhileLoadingEndsWithInstanceDestroyedSignedOut(
+      base::FunctionRef<void(signin::IdentityManager*)> sign_out) {
+    GlicHistogramTester histogram_tester;
+#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+    metrics::structured::TestStructuredMetricsRecorder recorder;
+    recorder.Initialize();
+#endif
+    tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+    base::test::TestFuture<GlicInvokeError> error_future;
+    GlicInvokeOptions options(glic::Target(*tab),
+                              mojom::InvocationSource::kTopChromeButton);
+    options.on_error = error_future.GetCallback();
+
+    coordinator().Invoke(std::move(options));
+    ASSERT_OK(WaitForGlicOpen(tab));
+
+    auto* identity_manager =
+        IdentityManagerFactory::GetForProfile(GetProfile());
+    ASSERT_TRUE(identity_manager);
+    ASSERT_TRUE(
+        identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin));
+
+    sign_out(identity_manager);
+
+    EXPECT_EQ(error_future.Get(), GlicInvokeError::kInstanceDestroyedSignedOut);
+    EXPECT_TRUE(coordinator().GetInstances().empty());
+    histogram_tester.ExpectUniqueSample(
+        "Glic.InvokeResult2.TopChromeButton",
+        GlicInvokeError::kInstanceDestroyedSignedOut, 1);
+    histogram_tester.ExpectBucketCount("Glic.InvokeResult2",
+                                       GlicInvokeError::kClientLoadError, 0);
+#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
+    EXPECT_EQ(GetInvokeTerminatedMetric(recorder, "ClientLoadErrorReason"),
+              std::nullopt);
+    EXPECT_THAT(recorder.GetEvents(),
+                testing::Not(testing::Contains(testing::Property(
+                    &metrics::structured::Event::event_name,
+                    metrics::structured::events::v2::glic::ClientLoadError()
+                        .event_name()))));
+#endif
+  }
+#endif  // !BUILDFLAG(IS_CHROMEOS)
+
  private:
   base::test::ScopedFeatureList feature_list_;
 };
@@ -1622,6 +1582,90 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeNeverReadyClientBrowserTest,
   EXPECT_EQ(GetInstanceForTab(tab), instance);
   EXPECT_TRUE(instance->IsInvoking());
 }
+
+#if !BUILDFLAG(IS_CHROMEOS)
+// Signing out while the client is still loading must remove the instance and
+// end the invocation with `kInstanceDestroyedSignedOut` rather than letting
+// `GlicNoWebviewContentsManager::OnProfileReadyStateChanged()` fail it first
+// with `kClientLoadError` (`UNAVAILABLE`).
+IN_PROC_BROWSER_TEST_F(GlicInvokeNeverReadyClientBrowserTest,
+                       SignOutWhileLoadingEndsWithInstanceDestroyedSignedOut) {
+  ExpectSignOutWhileLoadingEndsWithInstanceDestroyedSignedOut(
+      [](signin::IdentityManager* identity_manager) {
+        signin::ClearPrimaryAccount(identity_manager);
+      });
+}
+
+// Same as above for `RemovePrimaryAccountButKeepTokens`, which skips token
+// revocation and notifies `OnPrimaryAccountChanged(kCleared)` directly.
+IN_PROC_BROWSER_TEST_F(
+    GlicInvokeNeverReadyClientBrowserTest,
+    RemovePrimaryAccountKeepTokensWhileLoadingEndsWithInstanceDestroyedSignedOut) {
+  ExpectSignOutWhileLoadingEndsWithInstanceDestroyedSignedOut(
+      [](signin::IdentityManager* identity_manager) {
+        ASSERT_TRUE(identity_manager->GetPrimaryAccountMutator()
+                        ->RemovePrimaryAccountButKeepTokens(
+                            signin_metrics::ProfileSignout::kTest));
+      });
+}
+
+class GlicInvokeSignedOutBrowserTest : public GlicInvokeBrowserTest {
+ public:
+  GlicInvokeSignedOutBrowserTest() {
+    glic_test_environment().SetForceSigninAndModelExecutionCapability(false);
+    feature_list_.InitAndEnableFeature(features::kGlicShowForSignedOut);
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+// A profile that starts signed out under `kGlicShowForSignedOut` must keep its
+// sign-in panel instance across `ProfileReadyStateChanged` notifications when
+// there was no signed-in -> signed-out transition.
+IN_PROC_BROWSER_TEST_F(GlicInvokeSignedOutBrowserTest,
+                       ProfileReadyStateChangeKeepsSignInPanelWhenSignedOut) {
+  auto* identity_manager = IdentityManagerFactory::GetForProfile(GetProfile());
+  ASSERT_TRUE(identity_manager);
+  ASSERT_FALSE(
+      identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin));
+  ASSERT_EQ(GlicEnabling::GetProfileReadyState(GetProfile()),
+            mojom::ProfileReadyState::kSignInRequired);
+
+  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
+  base::test::TestFuture<void> success_future;
+  GlicInvokeOptions options(glic::Target(*tab),
+                            mojom::InvocationSource::kTopChromeButton);
+  options.on_success = success_future.GetCallback();
+
+  coordinator().Invoke(std::move(options));
+  ASSERT_TRUE(success_future.Wait());
+
+  GlicInstanceImpl* instance = GetInstanceForTab(tab);
+  ASSERT_TRUE(instance);
+  ASSERT_TRUE(instance->IsShowing());
+  ASSERT_EQ(instance->host().client_load_error_reason(),
+            ClientLoadErrorReason::kSignIn);
+
+  bool ready_state_notified = false;
+  auto subscription =
+      GlicKeyedService::Get(GetProfile())
+          ->enabling()
+          .RegisterProfileReadyStateChanged(base::BindLambdaForTesting(
+              [&ready_state_notified]() { ready_state_notified = true; }));
+
+  // Trigger a `ProfileReadyStateChanged` notification while still signed out.
+  GlicKeyedService::Get(GetProfile())
+      ->enabling()
+      .SetCompletedFre(prefs::FreStatus::kNotStarted);
+
+  EXPECT_TRUE(ready_state_notified);
+  EXPECT_EQ(GetInstanceForTab(tab), instance);
+  EXPECT_TRUE(instance->IsShowing());
+  EXPECT_EQ(instance->host().client_load_error_reason(),
+            ClientLoadErrorReason::kSignIn);
+}
+#endif  // !BUILDFLAG(IS_CHROMEOS)
 
 IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest, InvokeSuccess) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
@@ -3863,15 +3907,8 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
   // the next show starts out looking at a failed client.
   ASSERT_FALSE(instance->IsHibernated());
   ASSERT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
-  if (IsNoWebviewEnabled()) {
-    ASSERT_EQ(instance->host().client_load_error_reason(),
-              kDisconnectedClientErrorReason);
-  } else {
-    ASSERT_THAT(
-        instance->host().client_load_error_reason(),
-        testing::Optional(testing::AnyOf(kDisconnectedClientErrorReason,
-                                         ClientLoadErrorReason::kClientError)));
-  }
+  ASSERT_EQ(instance->host().client_load_error_reason(),
+            kDisconnectedClientErrorReason);
 
   GlicHistogramTester histogram_tester;
   base::test::TestFuture<void> success_future;
@@ -3886,165 +3923,6 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
   EXPECT_EQ(instance->host().client_load_error_reason(), std::nullopt);
   histogram_tester.ExpectUniqueSample("Glic.InvokeResult2.OsButton",
                                       GlicInvokeResult::kSuccess, 1);
-}
-
-class GlicInvokeWebUiBrowserTest : public GlicInvokeBrowserTest {
- public:
-  GlicInvokeWebUiBrowserTest() {
-    feature_list_.InitAndDisableFeature(features::kGlicNoWebview);
-  }
-
- private:
-  base::test::ScopedFeatureList feature_list_;
-};
-
-IN_PROC_BROWSER_TEST_F(GlicInvokeWebUiBrowserTest,
-                       InvokeSucceedsWhenClientReloadsAfterHiddenLoadError) {
-  GlicWebContentsWarmingPool& pool =
-      coordinator().GetWebContentsWarmingPoolForTesting();
-  ASSERT_TRUE(pool.MaybeStartWarming(GlicWarmingTrigger::kStartup));
-  GlicWebContentsManager* warmed = pool.GetWarmedContainerForTesting();
-  ASSERT_TRUE(warmed);
-  ASSERT_TRUE(base::test::RunUntil([warmed]() {
-    return warmed->web_client_manager()
-        .has_pending_web_client_receiver_for_testing();
-  }));
-
-  content::WebContents* guest =
-      warmed->web_client_manager().web_client_contents();
-  ASSERT_TRUE(guest);
-  content::RenderProcessHost* client_process =
-      guest->GetPrimaryMainFrame()->GetProcess();
-  ASSERT_TRUE(client_process);
-  {
-    content::ScopedAllowRendererCrashes allow_crashes(client_process);
-    content::RenderProcessHostWatcher process_gone(
-        client_process,
-        content::RenderProcessHostWatcher::WATCH_FOR_PROCESS_EXIT);
-    ASSERT_TRUE(client_process->Shutdown(content::RESULT_CODE_KILLED));
-    process_gone.Wait();
-  }
-  // Ensure the WebUI renderer has processed the guest crash and buffered
-  // OnClientLoadFailed(kGuestProcessKilled/kGuestProcessGone) on the unbound
-  // PageHandler pipe.
-  ASSERT_TRUE(base::test::RunUntil([warmed]() {
-    return content::EvalJs(warmed->active_web_contents(),
-                           "!document.getElementById('errorPanel').hidden") ==
-           true;
-  }));
-  ASSERT_EQ(true, content::EvalJs(warmed->active_web_contents(), "true"));
-
-  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  GlicHistogramTester histogram_tester;
-  base::test::TestFuture<std::optional<GlicInvokeError>> outcome;
-
-  GlicInvokeOptions options(glic::Target(*tab),
-                            mojom::InvocationSource::kOsButton);
-  options.on_success = base::BindOnce(outcome.GetCallback(), std::nullopt);
-  options.on_error = outcome.GetCallback<GlicInvokeError>();
-
-  coordinator().Invoke(std::move(options));
-
-  EXPECT_EQ(outcome.Get(), std::nullopt);
-  GlicInstanceImpl* instance = GetInstanceForTab(tab);
-  ASSERT_TRUE(instance);
-  EXPECT_EQ(instance->host().client_load_state(), ClientLoadState::kReady);
-  histogram_tester.ExpectUniqueSample("Glic.InvokeResult2",
-                                      GlicInvokeResult::kSuccess, 1);
-  histogram_tester.ExpectUniqueSample("Glic.InvokeResult2.OsButton",
-                                      GlicInvokeResult::kSuccess, 1);
-}
-
-IN_PROC_BROWSER_TEST_F(
-    GlicInvokeWebUiBrowserTest,
-    BackgroundInvokeWithAutoSubmitReloadsWarmedClientAfterLoadError) {
-  GlicWebContentsWarmingPool& pool =
-      coordinator().GetWebContentsWarmingPoolForTesting();
-  ASSERT_TRUE(pool.MaybeStartWarming(GlicWarmingTrigger::kStartup));
-  GlicWebContentsManager* warmed = pool.GetWarmedContainerForTesting();
-  ASSERT_TRUE(warmed);
-  ASSERT_TRUE(base::test::RunUntil([warmed]() {
-    return warmed->web_client_manager()
-        .has_pending_web_client_receiver_for_testing();
-  }));
-
-  content::WebContents* guest =
-      warmed->web_client_manager().web_client_contents();
-  ASSERT_TRUE(guest);
-  content::RenderProcessHost* client_process =
-      guest->GetPrimaryMainFrame()->GetProcess();
-  ASSERT_TRUE(client_process);
-  {
-    content::ScopedAllowRendererCrashes allow_crashes(client_process);
-    content::RenderProcessHostWatcher process_gone(
-        client_process,
-        content::RenderProcessHostWatcher::WATCH_FOR_PROCESS_EXIT);
-    ASSERT_TRUE(client_process->Shutdown(content::RESULT_CODE_KILLED));
-    process_gone.Wait();
-  }
-  // Ensure the WebUI renderer has processed the guest crash and buffered
-  // OnClientLoadFailed(kGuestProcessKilled/kGuestProcessGone) on the unbound
-  // PageHandler pipe.
-  ASSERT_TRUE(base::test::RunUntil([warmed]() {
-    return content::EvalJs(warmed->active_web_contents(),
-                           "!document.getElementById('errorPanel').hidden") ==
-           true;
-  }));
-  ASSERT_EQ(true, content::EvalJs(warmed->active_web_contents(), "true"));
-
-  auto* tab_list = GetTabListInterface();
-  int initial_tab_count = tab_list->GetTabCount();
-  BrowserWindowInterface* browser =
-      tab_list->GetActiveTab()->GetBrowserWindowInterface();
-
-  GlicHistogramTester histogram_tester;
-  base::test::TestFuture<base::WeakPtr<GlicInstance>> connected_future;
-  base::test::TestFuture<std::optional<GlicInvokeError>> outcome;
-
-  GlicInvokeOptions options(mojom::InvocationSource::kExperimentalTriggering);
-  options.target.conversation = glic::NewConversation{};
-  options.target.surface =
-      glic::LastActiveOrNew{browser, /*open_in_foreground=*/false};
-  options.prompts = {"test prompt"};
-  options.on_client_connected = connected_future.GetCallback();
-  options.on_success = base::BindOnce(outcome.GetCallback(), std::nullopt);
-  options.on_error = outcome.GetCallback<GlicInvokeError>();
-
-  GlicInvokeWithAutoSubmitOptions auto_submit_options;
-  auto_submit_options.show_panel = false;
-
-  coordinator().InvokeWithAutoSubmit(GetPassKey(), std::move(options),
-                                     std::move(auto_submit_options));
-
-  EXPECT_TRUE(connected_future.Wait());
-  EXPECT_EQ(outcome.Get(), std::nullopt);
-  ASSERT_EQ(tab_list->GetTabCount(), initial_tab_count + 1);
-  tabs::TabInterface* background_tab = tab_list->GetTab(initial_tab_count);
-  ASSERT_TRUE(background_tab);
-  GlicInstanceImpl* instance = GetInstanceForTab(background_tab);
-  ASSERT_TRUE(instance);
-  EXPECT_FALSE(instance->HasActiveEmbedder());
-  EXPECT_EQ(instance->host().client_load_state(), ClientLoadState::kReady);
-  histogram_tester.ExpectUniqueSample("Glic.InvokeResult2",
-                                      GlicInvokeResult::kSuccess, 1);
-  histogram_tester.ExpectUniqueSample(
-      "Glic.InvokeResult2.ExperimentalTriggering", GlicInvokeResult::kSuccess,
-      1);
-}
-
-IN_PROC_BROWSER_TEST_F(GlicInvokeWebUiBrowserTest,
-                       ShutdownWhileWaitingForLoadCancelsCleanly) {
-  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  base::test::TestFuture<GlicInvokeError> error_future;
-
-  GlicInvokeOptions options(glic::Target(*tab),
-                            mojom::InvocationSource::kOsButton);
-  options.on_error = error_future.GetCallback();
-
-  coordinator().Invoke(std::move(options));
-  coordinator().Shutdown();
-
-  EXPECT_EQ(error_future.Get(), GlicInvokeError::kInstanceDestroyedShutdown);
 }
 
 IN_PROC_BROWSER_TEST_F(GlicInvokeBrowserTest,
@@ -4074,15 +3952,8 @@ IN_PROC_BROWSER_TEST_F(
 
   ASSERT_OK(DisconnectWebClient(instance));
   ASSERT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
-  if (IsNoWebviewEnabled()) {
-    EXPECT_EQ(instance->host().client_load_error_reason(),
-              kDisconnectedClientErrorReason);
-  } else {
-    EXPECT_THAT(
-        instance->host().client_load_error_reason(),
-        testing::Optional(testing::AnyOf(kDisconnectedClientErrorReason,
-                                         ClientLoadErrorReason::kClientError)));
-  }
+  EXPECT_EQ(instance->host().client_load_error_reason(),
+            kDisconnectedClientErrorReason);
 
   GlicHistogramTester histogram_tester;
   base::test::TestFuture<std::optional<GlicInvokeError>> outcome;
@@ -4133,16 +4004,8 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeNeverReadyClientBrowserTest,
   EXPECT_EQ(error_future.Get(), GlicInvokeError::kClientLoadError);
   EXPECT_EQ(diagnostics_future.Get<GlicInvokeError>(),
             GlicInvokeError::kClientLoadError);
-  if (IsNoWebviewEnabled()) {
-    EXPECT_EQ(diagnostics_future.Get<std::string>(),
-              kDisconnectedClientDiagnostic);
-  } else {
-    EXPECT_THAT(diagnostics_future.Get<std::string>(),
-                testing::AnyOf(
-                    kDisconnectedClientDiagnostic,
-                    "stage=WAIT_FOR_CLIENT_READY;load_state_at_start=LOADING;"
-                    "load_error=CLIENT_ERROR"));
-  }
+  EXPECT_EQ(diagnostics_future.Get<std::string>(),
+            kDisconnectedClientDiagnostic);
   histogram_tester.ExpectUniqueSample("Glic.InvokeResult2",
                                       GlicInvokeError::kClientLoadError, 1);
   histogram_tester.ExpectUniqueSample("Glic.InvokeResult2.OsButton",
@@ -4465,288 +4328,6 @@ IN_PROC_BROWSER_TEST_F(GlicInvokeSlowClientBrowserTest,
   // The invocation waits for the client to finish loading before succeeding.
   EXPECT_TRUE(success_future.Wait());
   EXPECT_EQ(instance->host().client_load_state(), ClientLoadState::kReady);
-}
-
-// Starts the WebUI with no network connection, so the page settles in kOffline.
-// Unlike the other failure states, the page does not retry kOffline when the
-// panel is shown; it leaves it only when the connection comes back.
-//
-// The offline simulation is implemented by the chrome://glic page, which does
-// not exist in NoWebview mode, so that mode is turned off explicitly; the field
-// trial testing config turns it on otherwise.
-class GlicInvokeOfflineBrowserTest : public GlicInvokeBrowserTest {
- public:
-  GlicInvokeOfflineBrowserTest() {
-    GlicUI::simulate_no_connection_for_testing();
-    feature_list_.InitWithFeatures(
-        /*enabled_features=*/{},
-        /*disabled_features=*/{::features::kGlicIgnoreOfflineState,
-                               features::kGlicNoWebview});
-  }
-
- private:
-  base::test::ScopedFeatureList feature_list_;
-};
-
-// Showing the panel withdraws the failure the page reported for the previous
-// show, on the assumption that the page retries. A failure the page does not
-// retry has to be reported again, or the invocation would wait for a load that
-// never starts and end only by timing out.
-IN_PROC_BROWSER_TEST_F(GlicInvokeOfflineBrowserTest,
-                       InvokeFailsAgainWhenFailureIsNotRetriedOnShow) {
-  // Resolves to the invocation's error and diagnostics, or nullopt if it
-  // succeeded, so that an invocation that wrongly succeeds while offline fails
-  // the assertion rather than hanging the test until the launcher timeout.
-  using Outcome = std::optional<std::pair<GlicInvokeError, std::string>>;
-  auto invoke = [this](GlicInvokeOptions options) -> Outcome {
-    base::test::TestFuture<Outcome> outcome;
-    base::test::TestFuture<GlicInvokeError> error_future;
-    // Keeps a regression from taking the default minute to show up as
-    // kTimeout.
-    options.timeout = base::Seconds(10);
-    options.on_success = base::BindOnce(outcome.GetCallback(), Outcome());
-    options.on_error = error_future.GetCallback();
-    SetOnErrorWithDiagnostics(
-        options,
-        base::BindOnce([](GlicInvokeError error, std::string diagnostic_info) {
-          return Outcome(std::make_pair(error, std::move(diagnostic_info)));
-        }).Then(outcome.GetCallback()));
-    coordinator().Invoke(std::move(options));
-    Outcome result = outcome.Get();
-    if (result.has_value()) {
-      EXPECT_EQ(error_future.Get(), result->first);
-    }
-    return result;
-  };
-
-  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  {
-#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
-    metrics::structured::TestStructuredMetricsRecorder recorder;
-    recorder.Initialize();
-#endif
-    ASSERT_EQ(invoke(GlicInvokeOptions(glic::Target(*tab),
-                                       mojom::InvocationSource::kOsButton)),
-              std::make_pair(
-                  GlicInvokeError::kClientLoadError,
-                  std::string("stage=WAIT_FOR_CLIENT_READY;load_state_at_start="
-                              "LOADING;load_error=OFFLINE")));
-#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
-    EXPECT_EQ(GetInvokeTerminatedMetric(recorder, "ClientLoadErrorReason"),
-              static_cast<int>(metrics::structured::events::v2::glic::
-                                   GlicClientLoadErrorReason::OFFLINE));
-#endif
-  }
-  GlicInstanceImpl* instance = GetInstanceForTab(tab);
-  ASSERT_TRUE(instance);
-  ASSERT_EQ(instance->host().GetPrimaryWebUiState(),
-            mojom::WebUiState::kOffline);
-  EXPECT_EQ(instance->host().client_load_error_reason(),
-            ClientLoadErrorReason::kOffline);
-  PreventDeletionOnClose(instance);
-  instance->CloseAllEmbedders({});
-  ASSERT_OK(WaitForGlicClose(instance));
-  ASSERT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
-  EXPECT_EQ(instance->host().client_load_error_reason(),
-            ClientLoadErrorReason::kOffline);
-
-  GlicHistogramTester histogram_tester;
-#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
-  metrics::structured::TestStructuredMetricsRecorder recorder;
-  recorder.Initialize();
-#endif
-  EXPECT_EQ(invoke(GlicInvokeOptions(glic::Target(*tab, instance->id()),
-                                     mojom::InvocationSource::kOsButton)),
-            std::make_pair(
-                GlicInvokeError::kClientLoadError,
-                std::string("stage=WAIT_FOR_CLIENT_READY;load_state_at_start="
-                            "ERROR;load_error=OFFLINE")));
-  EXPECT_EQ(instance->host().GetPrimaryWebUiState(),
-            mojom::WebUiState::kOffline);
-  EXPECT_EQ(instance->host().client_load_error_reason(),
-            ClientLoadErrorReason::kOffline);
-#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
-  EXPECT_EQ(GetInvokeTerminatedMetric(recorder, "ClientLoadStateAtStart"),
-            static_cast<int>(metrics::structured::events::v2::glic::
-                                 GlicClientLoadState::LOAD_ERROR));
-  EXPECT_EQ(GetInvokeTerminatedMetric(recorder, "ClientLoadErrorReason"),
-            static_cast<int>(metrics::structured::events::v2::glic::
-                                 GlicClientLoadErrorReason::OFFLINE));
-#endif
-  histogram_tester.ExpectUniqueSample("Glic.InvokeResult2.OsButton",
-                                      GlicInvokeError::kClientLoadError, 1);
-}
-
-// In <webview> mode, `NotifyClientLoadError()` is held back while the panel is
-// hidden so warming failures are not recorded as user-visible errors. A
-// background-tab invocation that never shows the panel must still populate
-// `Host::client_load_error_reason()` via `OnClientLoadFailed()` /
-// `WaitForLoad()`.
-IN_PROC_BROWSER_TEST_F(
-    GlicInvokeOfflineBrowserTest,
-    BackgroundInvokeWhileHiddenPopulatesClientLoadErrorReason) {
-  auto* tab_list = GetTabListInterface();
-  const int initial_tab_count = tab_list->GetTabCount();
-  BrowserWindowInterface* browser =
-      tab_list->GetActiveTab()->GetBrowserWindowInterface();
-
-#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
-  metrics::structured::TestStructuredMetricsRecorder recorder;
-  recorder.Initialize();
-#endif
-  base::test::TestFuture<std::optional<GlicInvokeError>> outcome;
-  base::test::TestFuture<GlicInvokeError, std::string> diagnostics_future;
-  GlicInvokeOptions options(mojom::InvocationSource::kExperimentalTriggering);
-  options.timeout = base::Seconds(10);
-  options.target.conversation = glic::NewConversation{};
-  options.target.surface =
-      glic::LastActiveOrNew{browser, /*open_in_foreground=*/false};
-  options.prompts = {"test prompt"};
-  options.on_success = base::BindOnce(outcome.GetCallback(), std::nullopt);
-  options.on_error = outcome.GetCallback<GlicInvokeError>();
-  SetOnErrorWithDiagnostics(options, diagnostics_future.GetCallback());
-
-  GlicInvokeWithAutoSubmitOptions auto_submit_options;
-  auto_submit_options.show_panel = false;
-
-  coordinator().InvokeWithAutoSubmit(GetPassKey(), std::move(options),
-                                     std::move(auto_submit_options));
-
-  EXPECT_EQ(outcome.Get(), GlicInvokeError::kClientLoadError);
-  EXPECT_EQ(diagnostics_future.Get(),
-            std::make_tuple(
-                GlicInvokeError::kClientLoadError,
-                std::string("stage=WAIT_FOR_CLIENT_READY;load_state_at_start="
-                            "LOADING;load_error=OFFLINE")));
-  ASSERT_EQ(tab_list->GetTabCount(), initial_tab_count + 1);
-  tabs::TabInterface* background_tab = tab_list->GetTab(initial_tab_count);
-  ASSERT_TRUE(background_tab);
-  GlicInstanceImpl* instance = GetInstanceForTab(background_tab);
-  ASSERT_TRUE(instance);
-  EXPECT_FALSE(instance->HasActiveEmbedder());
-  EXPECT_EQ(instance->GetPanelState()->kind, mojom::PanelStateKind::kHidden);
-  EXPECT_EQ(instance->host().client_load_state(), ClientLoadState::kError);
-  EXPECT_EQ(instance->host().client_load_error_reason(),
-            ClientLoadErrorReason::kOffline);
-#if BUILDFLAG(STRUCTURED_METRICS_ENABLED)
-  EXPECT_EQ(GetInvokeTerminatedMetric(recorder, "ClientLoadErrorReason"),
-            static_cast<int>(metrics::structured::events::v2::glic::
-                                 GlicClientLoadErrorReason::OFFLINE));
-#endif
-}
-
-// Errors that happen while the WebUI is still hidden (e.g. during warming,
-// before the panel is shown) must populate `Host::client_load_error_reason()`
-// atomically with transitioning `Host::client_load_state()` to `kError`.
-IN_PROC_BROWSER_TEST_F(GlicInvokeOfflineBrowserTest,
-                       ErrorBeforePanelShownPopulatesReasonBeforeErrorState) {
-  GlicWebContentsWarmingPool& pool =
-      coordinator().GetWebContentsWarmingPoolForTesting();
-  ASSERT_TRUE(pool.MaybeStartWarming(GlicWarmingTrigger::kStartup));
-  GlicWebContentsManager* warmed = pool.GetWarmedContainerForTesting();
-  ASSERT_TRUE(warmed);
-  ASSERT_TRUE(content::WaitForLoadStop(warmed->active_web_contents()));
-  ASSERT_TRUE(base::test::RunUntil([&pool]() {
-    GlicWebContentsManager* container = pool.GetWarmedContainerForTesting();
-    return container &&
-           content::EvalJs(
-               container->active_web_contents(),
-               "document.getElementById('offlinePanel')?.hidden === false") ==
-               true;
-  }));
-
-  class ErrorReasonAtTransitionObserver : public Host::Observer {
-   public:
-    explicit ErrorReasonAtTransitionObserver(Host& host) : host_(host) {
-      observation_.Observe(&host);
-    }
-    void ClientLoadStateChanged(ClientLoadState state) override {
-      if (state == ClientLoadState::kError && !reasons_at_error_.has_value()) {
-        reasons_at_error_ = host_->client_load_error_reason();
-      }
-    }
-    const std::optional<std::optional<ClientLoadErrorReason>>&
-    reason_at_first_error() const {
-      return reasons_at_error_;
-    }
-
-   private:
-    const raw_ref<Host> host_;
-    std::optional<std::optional<ClientLoadErrorReason>> reasons_at_error_;
-    base::ScopedObservation<Host, Host::Observer> observation_{this};
-  };
-
-  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  base::test::TestFuture<std::optional<GlicInvokeError>> outcome;
-  base::test::TestFuture<GlicInvokeError, std::string> diagnostics_future;
-  GlicInvokeOptions options(glic::Target(*tab),
-                            mojom::InvocationSource::kOsButton);
-  options.timeout = base::Seconds(10);
-  options.on_success = base::BindOnce(outcome.GetCallback(), std::nullopt);
-  options.on_error = outcome.GetCallback<GlicInvokeError>();
-  SetOnErrorWithDiagnostics(options, diagnostics_future.GetCallback());
-
-  coordinator().Invoke(std::move(options));
-  GlicInstanceImpl* instance = GetInstanceForTab(tab);
-  ASSERT_TRUE(instance);
-  ErrorReasonAtTransitionObserver observer(instance->host());
-
-  EXPECT_EQ(outcome.Get(), GlicInvokeError::kClientLoadError);
-  EXPECT_EQ(diagnostics_future.Get(),
-            std::make_tuple(
-                GlicInvokeError::kClientLoadError,
-                std::string("stage=WAIT_FOR_CLIENT_READY;load_state_at_start="
-                            "LOADING;load_error=OFFLINE")));
-  EXPECT_EQ(
-      observer.reason_at_first_error(),
-      std::optional<ClientLoadErrorReason>(ClientLoadErrorReason::kOffline));
-  EXPECT_EQ(instance->host().client_load_error_reason(),
-            ClientLoadErrorReason::kOffline);
-}
-
-// `Host::SetClientLoadFailed(page_handler, ...)` and
-// `Host::ClearClientLoadFailed(page_handler)` must update the active failure
-// cause (including overwriting a prior specific cause with `kUnknown`),
-// withdraw the failure, and ignore non-primary page handlers.
-IN_PROC_BROWSER_TEST_F(
-    GlicInvokeOfflineBrowserTest,
-    SetClientLoadFailedUpdatesReasonAndIgnoresNonPrimaryPageHandler) {
-  tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
-  base::test::TestFuture<GlicInvokeError> error_future;
-  GlicInvokeOptions options(glic::Target(*tab),
-                            mojom::InvocationSource::kOsButton);
-  options.timeout = base::Seconds(10);
-  options.on_error = error_future.GetCallback();
-  coordinator().Invoke(std::move(options));
-  ASSERT_EQ(error_future.Get(), GlicInvokeError::kClientLoadError);
-
-  GlicInstanceImpl* instance = GetInstanceForTab(tab);
-  ASSERT_TRUE(instance);
-  Host& host = instance->host();
-  GlicPageHandler* page_handler = host.GetPrimaryPageHandlerForTesting();
-  ASSERT_TRUE(page_handler);
-  ASSERT_EQ(host.client_load_state(), ClientLoadState::kError);
-  ASSERT_EQ(host.client_load_error_reason(), ClientLoadErrorReason::kOffline);
-
-  // Non-primary page handler (`nullptr`) is ignored.
-  host.ClearClientLoadFailed(/*page_handler=*/nullptr);
-  host.SetClientLoadFailed(/*page_handler=*/nullptr,
-                           ClientLoadErrorReason::kUnknown);
-  EXPECT_EQ(host.client_load_state(), ClientLoadState::kError);
-  EXPECT_EQ(host.client_load_error_reason(), ClientLoadErrorReason::kOffline);
-
-  // Transitioning to a `kUnknown` failure cause (e.g. `kSignIn` ->
-  // `kGuestError`) overwrites the previous reason rather than leaving it stale.
-  host.SetClientLoadFailed(page_handler, ClientLoadErrorReason::kSignIn);
-  ASSERT_EQ(host.client_load_error_reason(), ClientLoadErrorReason::kSignIn);
-  host.SetClientLoadFailed(page_handler, ClientLoadErrorReason::kUnknown);
-  EXPECT_EQ(host.client_load_state(), ClientLoadState::kError);
-  EXPECT_EQ(host.client_load_error_reason(), ClientLoadErrorReason::kUnknown);
-
-  // `ClearClientLoadFailed()` withdraws the failure and clears the cause.
-  host.ClearClientLoadFailed(page_handler);
-  EXPECT_EQ(host.client_load_state(), ClientLoadState::kLoading);
-  EXPECT_EQ(host.client_load_error_reason(), std::nullopt);
 }
 
 #if !BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_DESKTOP_ANDROID)

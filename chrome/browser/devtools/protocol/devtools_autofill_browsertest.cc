@@ -2,24 +2,34 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+#include <memory>
+
 #include "base/check_deref.h"
 #include "base/containers/to_vector.h"
+#include "base/functional/callback.h"
 #include "base/i18n/language_tag.h"
 #include "base/scoped_observation.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/test/gmock_callback_support.h"
+#include "base/test/gmock_move_support.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/types/pass_key.h"
 #include "build/build_config.h"
 #include "chrome/browser/autofill/autofill_uitest_util.h"
 #include "chrome/browser/devtools/protocol/devtools_protocol_test_support.h"
 #include "chrome/browser/profiles/profile.h"
 #include "components/autofill/content/browser/content_autofill_driver.h"
+#include "components/autofill/content/browser/test_autofill_client_injector.h"
+#include "components/autofill/content/browser/test_autofill_driver_injector.h"
 #include "components/autofill/content/browser/test_autofill_manager_injector.h"
+#include "components/autofill/content/browser/test_content_autofill_client.h"
 #include "components/autofill/content/common/mojom/autofill_driver.mojom.h"
 #include "components/autofill/core/browser/field_types.h"
 #include "components/autofill/core/browser/foundations/browser_autofill_manager.h"
 #include "components/autofill/core/browser/foundations/browser_autofill_manager_test_api.h"
+#include "components/autofill/core/browser/foundations/mock_autofill_manager.h"
 #include "components/autofill/core/browser/foundations/mock_autofill_manager_observer.h"
 #include "components/autofill/core/browser/foundations/test_autofill_manager_waiter.h"
 #include "components/autofill/core/browser/test_utils/autofill_test_util.h"
@@ -28,9 +38,13 @@
 #include "components/autofill/core/common/form_data.h"
 #include "components/autofill/core/common/form_data_test_api.h"
 #include "components/autofill/core/common/unique_ids.h"
+#include "content/public/browser/render_process_host.h"
 #include "content/public/common/content_switches.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
+#include "content/public/test/no_renderer_crashes_assertion.h"
+#include "content/public/test/render_frame_host_test_support.h"
+#include "content/public/test/test_utils.h"
 #include "net/dns/mock_host_resolver.h"
 #include "testing/gmock/include/gmock/gmock.h"
 
@@ -125,9 +139,28 @@ class TestAutofillManager : public BrowserAutofillManager {
                                         {AutofillManagerEvent::kFormsSeen}};
 };
 
-class DevToolsAutofillTest : public DevToolsProtocolTestBase {
+// A `ContentAutofillDriver` that doesn't ask the renderers to extract forms.
+// Instead, tests decide when the form extraction is finished.
+class MockAutofillDriver : public ContentAutofillDriver {
  public:
-  DevToolsAutofillTest() = default;
+  using ContentAutofillDriver::ContentAutofillDriver;
+
+  static MockAutofillDriver& GetForRenderFrameHost(
+      content::RenderFrameHost* rfh) {
+    return static_cast<MockAutofillDriver&>(
+        CHECK_DEREF(ContentAutofillDriver::GetForRenderFrameHost(rfh)));
+  }
+
+  MOCK_METHOD(void,
+              TriggerFormExtractionInAllFrames,
+              (bool force,
+               base::OnceCallback<void(bool success)>
+                   form_extraction_finished_callback),
+              (override));
+};
+
+class DevToolsAutofillTestBase : public DevToolsProtocolTestBase {
+ public:
   void SetUpCommandLine(base::CommandLine* command_line) override {
     DevToolsProtocolTestBase::SetUpCommandLine(command_line);
 #if BUILDFLAG(IS_ANDROID)
@@ -144,10 +177,6 @@ class DevToolsAutofillTest : public DevToolsProtocolTestBase {
 
   content::RenderFrameHost* main_frame() {
     return web_contents()->GetPrimaryMainFrame();
-  }
-
-  TestAutofillManager& main_autofill_manager() {
-    return TestAutofillManager::GetForRenderFrameHost(main_frame());
   }
 
   std::string EvaluateAndGetValue(const std::string& expression,
@@ -274,7 +303,88 @@ class DevToolsAutofillTest : public DevToolsProtocolTestBase {
 
  private:
   test::AutofillBrowserTestEnvironment autofill_test_environment_;
+};
+
+class DevToolsAutofillTest : public DevToolsAutofillTestBase {
+ public:
+  TestAutofillManager& main_autofill_manager() {
+    return TestAutofillManager::GetForRenderFrameHost(main_frame());
+  }
+
+ private:
   TestAutofillManagerInjector<TestAutofillManager> autofill_manager_injector_;
+};
+
+// Lets tests decide when the form extraction that `Autofill.trigger` waits for
+// is finished. The param determines if the RenderFrameHost of a detached frame
+// is left in pending deletion, rather than being deleted.
+class DevToolsAutofillFormExtractionTest
+    : public DevToolsAutofillTestBase,
+      public testing::WithParamInterface<bool> {
+ public:
+  bool leave_in_pending_deletion() const { return GetParam(); }
+
+ private:
+  TestAutofillDriverInjector<testing::NiceMock<MockAutofillDriver>>
+      autofill_driver_injector_;
+};
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         DevToolsAutofillFormExtractionTest,
+                         testing::Bool(),
+                         [](const testing::TestParamInfo<bool>& info) {
+                           return info.param ? "PendingDeletion" : "Deleted";
+                         });
+
+// Simulates AndroidAutofillManager by inheriting directly from AutofillManager
+// (rather than BrowserAutofillManager) and parsing forms so AutofillHandler
+// finds cached fields before dispatching.
+class PlatformAutofillManager : public testing::NiceMock<MockAutofillManager> {
+ public:
+  explicit PlatformAutofillManager(ContentAutofillDriver* driver)
+      : testing::NiceMock<MockAutofillManager>(driver) {
+    ON_CALL(*this, ShouldParseForms()).WillByDefault(testing::Return(true));
+  }
+
+  static PlatformAutofillManager& GetForRenderFrameHost(
+      content::RenderFrameHost* rfh) {
+    return static_cast<PlatformAutofillManager&>(
+        CHECK_DEREF(ContentAutofillDriver::GetForRenderFrameHost(rfh))
+            .GetAutofillManager());
+  }
+
+  [[nodiscard]] testing::AssertionResult WaitForFormsSeen(
+      size_t num_awaited_calls) {
+    return forms_seen_.Wait(num_awaited_calls);
+  }
+
+ private:
+  TestAutofillManagerWaiter forms_seen_{*this,
+                                        {AutofillManagerEvent::kFormsSeen}};
+};
+
+class PlatformAutofillTestClient : public TestContentAutofillClient {
+ public:
+  using TestContentAutofillClient::TestContentAutofillClient;
+
+  bool UsesPlatformAutofill() const override { return true; }
+
+  std::unique_ptr<AutofillManager> CreateManager(
+      base::PassKey<ContentAutofillDriver> pass_key,
+      ContentAutofillDriver& driver) override {
+    return std::make_unique<PlatformAutofillManager>(&driver);
+  }
+};
+
+class DevToolsAutofillPlatformAutofillTest : public DevToolsAutofillTestBase {
+ public:
+  PlatformAutofillManager& main_autofill_manager() {
+    return PlatformAutofillManager::GetForRenderFrameHost(main_frame());
+  }
+
+ private:
+  TestAutofillClientInjector<PlatformAutofillTestClient>
+      autofill_client_injector_;
 };
 
 IN_PROC_BROWSER_TEST_F(DevToolsAutofillTest, SetAddresses) {
@@ -1016,6 +1126,236 @@ IN_PROC_BROWSER_TEST_F(DevToolsAutofillTest, TriggerWithNeitherCardNorAddress) {
   EXPECT_TRUE(error());
   EXPECT_EQ(*error()->FindString("message"),
             "Either card or address must be provided");
+}
+
+// Tests that `Autofill.trigger` fails gracefully if the frame it targets is
+// detached while the form extraction is still in progress, no matter if the
+// RenderFrameHost of the frame is already gone when the form extraction
+// finishes. Regression test for crbug.com/592082919.
+IN_PROC_BROWSER_TEST_P(DevToolsAutofillFormExtractionTest,
+                       TriggerInFrameDetachedDuringFormExtraction) {
+  embedded_test_server()->ServeFilesFromSourceDirectory(
+      "chrome/test/data/autofill");
+  ASSERT_TRUE(embedded_test_server()->Start());
+  ASSERT_TRUE(content::NavigateToURL(
+      web_contents(), embedded_test_server()->GetURL(
+                          "a.com", "/autofill_creditcard_form_in_oopif.html")));
+  ASSERT_TRUE(content::WaitForLoadStop(web_contents()));
+  Attach();
+
+  content::RenderFrameHostWrapper iframe(
+      content::ChildFrameAt(main_frame(), 0));
+  ASSERT_TRUE(iframe);
+  if (leave_in_pending_deletion()) {
+    content::LeaveInPendingDeletionState(iframe.get());
+  }
+
+  // `Autofill.trigger` first waits for the form extraction to finish. Forced
+  // form extractions have other triggers and don't matter here.
+  MockAutofillDriver& iframe_driver =
+      MockAutofillDriver::GetForRenderFrameHost(iframe.get());
+  base::OnceCallback<void(bool)> form_extraction_finished;
+  EXPECT_CALL(iframe_driver,
+              TriggerFormExtractionInAllFrames(/*force=*/true, _))
+      .Times(testing::AnyNumber());
+  EXPECT_CALL(iframe_driver,
+              TriggerFormExtractionInAllFrames(/*force=*/false, _))
+      .WillOnce(MoveArg<1>(&form_extraction_finished));
+  base::DictValue params;
+  params.Set("fieldId", 1);
+  params.Set("frameId", iframe->GetDevToolsFrameToken().ToString());
+  params.Set("card", GetTestCreditCard());
+  const int responses_before_trigger = received_responses_count();
+  SendCommandAsync("Autofill.trigger", std::move(params));
+  ASSERT_TRUE(form_extraction_finished);
+  EXPECT_EQ(received_responses_count(), responses_before_trigger);
+
+  // Detach the frame before the form extraction finishes.
+  ASSERT_TRUE(content::ExecJs(main_frame(),
+                              "document.querySelector('iframe').remove();"));
+  if (leave_in_pending_deletion()) {
+    // The RenderFrameHost only stays around until its unload timer fires, so
+    // the message loop must not run before the form extraction finishes.
+    ASSERT_FALSE(iframe.IsDestroyed());
+    ASSERT_TRUE(iframe->IsInLifecycleState(
+        content::RenderFrameHost::LifecycleState::kPendingDeletion));
+  } else {
+    ASSERT_TRUE(iframe.WaitUntilRenderFrameDeleted());
+    ASSERT_TRUE(iframe.IsDestroyed());
+  }
+
+  std::move(form_extraction_finished).Run(/*success=*/true);
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return received_responses_count() == responses_before_trigger + 1;
+  }));
+  ASSERT_TRUE(error());
+  EXPECT_EQ(error()->FindStr("message"), "Frame was detached or navigated");
+}
+
+// Tests that `Autofill.trigger` still completes when an unrelated OOPIF
+// detaches while form extraction is running across all frames. Regression test
+// for crbug.com/592902897.
+IN_PROC_BROWSER_TEST_F(
+    DevToolsAutofillTest,
+    TriggerCompletesWhenSubframeDetachesDuringFormExtraction) {
+  embedded_test_server()->ServeFilesFromSourceDirectory(
+      "chrome/test/data/autofill");
+  ASSERT_TRUE(embedded_test_server()->Start());
+  ASSERT_TRUE(content::NavigateToURL(
+      web_contents(), embedded_test_server()->GetURL(
+                          "a.com", "/autofill_creditcard_form.html")));
+  ASSERT_TRUE(content::WaitForLoadStop(web_contents()));
+  Attach();
+  EXPECT_TRUE(main_autofill_manager().WaitForFormsSeen(1));
+
+  // Add a cross-origin iframe with its own active `ContentAutofillDriver`.
+  const GURL oopif_url =
+      embedded_test_server()->GetURL("b.com", "/autofill_test_form.html");
+  ASSERT_TRUE(content::ExecJs(
+      main_frame(),
+      content::JsReplace("new Promise((resolve) => {"
+                         "  const iframe = document.createElement('iframe');"
+                         "  iframe.src = $1;"
+                         "  iframe.onload = () => resolve(true);"
+                         "  document.body.appendChild(iframe);"
+                         "});",
+                         oopif_url)));
+  content::RenderFrameHost* iframe = content::ChildFrameAt(main_frame(), 0);
+  ASSERT_TRUE(iframe);
+  ASSERT_TRUE(iframe->IsCrossProcessSubframe());
+  ASSERT_TRUE(ContentAutofillDriver::GetForRenderFrameHost(iframe));
+
+  base::DictValue params;
+  params.Set("fieldId", GetBackendNodeIdByIdAttribute("CREDIT_CARD_NUMBER"));
+  params.Set("card", GetTestCreditCard());
+  const int responses_before_trigger = received_responses_count();
+  SendCommandAsync("Autofill.trigger", std::move(params));
+
+  // Detach the OOPIF while form extraction is still pending in the renderer.
+  ASSERT_TRUE(content::ExecJs(main_frame(),
+                              "document.querySelector('iframe').remove();"));
+
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return received_responses_count() == responses_before_trigger + 1;
+  }));
+  ASSERT_TRUE(result());
+  EXPECT_EQ(*result(), base::DictValue());
+  EXPECT_EQ(GetFilledOutForm(""), GetTestCreditCard());
+}
+
+// Tests that `Autofill.trigger` fails cleanly when the targeted OOPIF's
+// renderer process exits during form extraction. Regression test for
+// crbug.com/592902897.
+IN_PROC_BROWSER_TEST_F(
+    DevToolsAutofillTest,
+    TriggerFailsWhenTargetRendererCrashesDuringFormExtraction) {
+  embedded_test_server()->ServeFilesFromSourceDirectory(
+      "chrome/test/data/autofill");
+  ASSERT_TRUE(embedded_test_server()->Start());
+  ASSERT_TRUE(content::NavigateToURL(
+      web_contents(), embedded_test_server()->GetURL(
+                          "a.com", "/autofill_creditcard_form_in_oopif.html")));
+  ASSERT_TRUE(content::WaitForLoadStop(web_contents()));
+  Attach();
+  EXPECT_TRUE(main_autofill_manager().WaitForFormWithNFields(4));
+
+  content::RenderFrameHost* iframe = content::ChildFrameAt(main_frame(), 0);
+  ASSERT_TRUE(iframe);
+  ASSERT_TRUE(iframe->IsCrossProcessSubframe());
+
+  std::string frame_target_id = GetOOPIFTargetId();
+  std::string session_id = AttachToTarget(frame_target_id);
+  int backend_node_id =
+      GetBackendNodeIdByIdAttribute("CREDIT_CARD_NUMBER", "", session_id);
+
+  base::DictValue params;
+  params.Set("fieldId", backend_node_id);
+  params.Set("frameId", frame_target_id);
+  params.Set("card", GetTestCreditCard());
+  const int responses_before_trigger = received_responses_count();
+  SendCommandAsync("Autofill.trigger", std::move(params));
+
+  // Shut down the OOPIF renderer process while form extraction is pending.
+  content::ScopedAllowRendererCrashes allow_renderer_crashes(
+      iframe->GetProcess());
+  ASSERT_TRUE(iframe->GetProcess()->Shutdown(0));
+
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return received_responses_count() == responses_before_trigger + 1;
+  }));
+  ASSERT_TRUE(error());
+  EXPECT_EQ(error()->FindStr("message"), "RenderFrameHost is being destroyed");
+}
+
+IN_PROC_BROWSER_TEST_F(DevToolsAutofillPlatformAutofillTest,
+                       TriggerFailsWhenUsingPlatformAutofill) {
+  embedded_test_server()->ServeFilesFromSourceDirectory(
+      "chrome/test/data/autofill");
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL url(
+      embedded_test_server()->GetURL("/autofill_creditcard_form.html"));
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), url));
+  ASSERT_TRUE(content::WaitForLoadStop(web_contents()));
+  Attach();
+
+  EXPECT_TRUE(main_autofill_manager().WaitForFormsSeen(1));
+
+  int backend_node_id = GetBackendNodeIdByIdAttribute("CREDIT_CARD_NUMBER");
+
+  {
+    base::DictValue params;
+    params.Set("fieldId", backend_node_id);
+    params.Set("card", GetTestCreditCard());
+    SendCommandSync("Autofill.trigger", std::move(params));
+    ASSERT_TRUE(error());
+    EXPECT_EQ(error()->FindStr("message"),
+              "Autofill is not supported when using platform autofill");
+  }
+
+  {
+    auto address_fields =
+        base::ListValue().Append(base::DictValue()
+                                     .Set("name", "ADDRESS_HOME_LINE1")
+                                     .Set("value", "123 Main Street"));
+    base::DictValue params;
+    params.Set("fieldId", backend_node_id);
+    params.Set("address",
+               base::DictValue().Set("fields", std::move(address_fields)));
+    SendCommandSync("Autofill.trigger", std::move(params));
+    ASSERT_TRUE(error());
+    EXPECT_EQ(error()->FindStr("message"),
+              "Autofill is not supported when using platform autofill");
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(DevToolsAutofillPlatformAutofillTest, SetAddresses) {
+  embedded_test_server()->ServeFilesFromSourceDirectory(
+      "chrome/test/data/autofill");
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL url(
+      embedded_test_server()->GetURL("/autofill_creditcard_form.html"));
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), url));
+  ASSERT_TRUE(content::WaitForLoadStop(web_contents()));
+  Attach();
+
+  auto address_fields =
+      base::ListValue().Append(base::DictValue()
+                                   .Set("name", "ADDRESS_HOME_LINE1")
+                                   .Set("value", "Erika-mann"));
+  base::ListValue test_addresses;
+  test_addresses.Append(
+      base::DictValue().Set("fields", std::move(address_fields)));
+
+  base::DictValue params;
+  params.Set("addresses", std::move(test_addresses));
+  SendCommandSync("Autofill.setAddresses", std::move(params));
+  EXPECT_FALSE(error());
+
+  base::span<const AutofillProfile> res =
+      main_autofill_manager().client().GetTestAddresses();
+  ASSERT_EQ(res.size(), 1u);
+  EXPECT_EQ(res[0].GetAddress().GetRawInfo(FieldType::ADDRESS_HOME_LINE1),
+            u"Erika-mann");
 }
 
 }  // namespace

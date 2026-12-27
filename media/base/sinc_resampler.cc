@@ -76,6 +76,8 @@
 
 #include "media/base/sinc_resampler.h"
 
+#include <algorithm>
+#include <cmath>
 #include <limits>
 #include <numbers>
 #include <numeric>
@@ -103,6 +105,12 @@
 namespace media {
 namespace {
 constexpr size_t kAlignment = 32;
+
+// Largest relative difference between the ideal sinc scale factor (the
+// normalized low-pass cutoff) and the one the current kernel was built with
+// before SetRatio() rebuilds the kernel. 0.1% moves a ~22 kHz cutoff by at
+// most ~22 Hz, far inside the 8-10% margin SincScaleFactor() leaves.
+constexpr double kScaleFactorTolerance = 1e-3;
 }
 
 static double SincScaleFactor(double io_ratio, size_t kernel_size) {
@@ -170,6 +178,8 @@ SincResampler::SincResampler(double io_sample_rate_ratio,
       input_buffer_(base::AlignedUninit<float>(input_buffer_size_, kAlignment)),
       r1_(input_buffer_),
       r2_(input_buffer_.subspan(kernel_size_ / 2)) {
+  CHECK_GT(io_sample_rate_ratio, 0.0);
+  CHECK(std::isfinite(io_sample_rate_ratio));
   CHECK_GE(request_frames, static_cast<int>(kMinRequestSize))
       << "request_frames must be at least 1.5 kernels to allow sufficient "
          "data for resampling";
@@ -217,6 +227,7 @@ void SincResampler::InitializeKernel() {
   // We generate a range of sub-sample offsets from 0.0 to 1.0.
   const double sinc_scale_factor =
       SincScaleFactor(io_sample_rate_ratio_, kernel_size_);
+  kernel_sinc_scale_factor_ = sinc_scale_factor;
   for (int offset_idx = 0; offset_idx <= kKernelOffsetCount; ++offset_idx) {
     const float subsample_offset =
         static_cast<float>(offset_idx) / kKernelOffsetCount;
@@ -246,6 +257,8 @@ void SincResampler::InitializeKernel() {
 }
 
 void SincResampler::SetRatio(double io_sample_rate_ratio) {
+  CHECK_GT(io_sample_rate_ratio, 0.0);
+  CHECK(std::isfinite(io_sample_rate_ratio));
   if (fabs(io_sample_rate_ratio_ - io_sample_rate_ratio) <
       std::numeric_limits<double>::epsilon()) {
     return;
@@ -254,10 +267,24 @@ void SincResampler::SetRatio(double io_sample_rate_ratio) {
   io_sample_rate_ratio_ = io_sample_rate_ratio;
   chunk_size_ = CalculateChunkSize(block_size_, io_sample_rate_ratio_);
 
-  // Optimize reinitialization by reusing values which are independent of
-  // |sinc_scale_factor|.  Provides a 3x speedup.
+  // The kernel depends on the ratio only through the sinc scale factor, which
+  // is the same for every ratio <= 1. Skip the rebuild when it is unchanged.
   const double sinc_scale_factor =
       SincScaleFactor(io_sample_rate_ratio_, kernel_size_);
+  // Drift correction (AudioShifter, SnooperNode) nudges the ratio by tiny
+  // amounts on most buffers. Above a ratio of 1 every nudge changes the scale
+  // factor slightly, and rebuilding the kernel for it dominated their CPU
+  // use. Keep the current kernel while its cutoff is within
+  // kScaleFactorTolerance of the ideal one; that moves the cutoff by far less
+  // than the anti-aliasing margin built into SincScaleFactor().
+  if (std::abs(sinc_scale_factor - kernel_sinc_scale_factor_) <=
+      kScaleFactorTolerance * sinc_scale_factor) {
+    return;
+  }
+  kernel_sinc_scale_factor_ = sinc_scale_factor;
+
+  // Optimize reinitialization by reusing values which are independent of
+  // |sinc_scale_factor|.  Provides a 3x speedup.
   for (int offset_idx = 0; offset_idx <= kKernelOffsetCount; ++offset_idx) {
     for (size_t i = 0; i < kernel_size_; ++i) {
       const int idx = i + offset_idx * kernel_size_;
@@ -296,7 +323,11 @@ void SincResampler::Resample(base::span<float> destination) {
         const size_t source_idx = static_cast<size_t>(virtual_source_idx_);
         const double virtual_offset_idx =
             (virtual_source_idx_ - source_idx) * kKernelOffsetCount;
-        const int offset_idx = static_cast<int>(virtual_offset_idx);
+        // Clamp `offset_idx` defensively in case floating-point rounding or
+        // excess precision pushes `virtual_offset_idx` outside
+        // [0, kKernelOffsetCount), which would make `k1`/`k2` out of bounds.
+        const int offset_idx = std::clamp(static_cast<int>(virtual_offset_idx),
+                                          0, kKernelOffsetCount - 1);
 
         // We'll compute "convolutions" for the two kernels which straddle
         // |virtual_source_idx_|.
@@ -329,9 +360,10 @@ void SincResampler::Resample(base::span<float> destination) {
       }
     }
 
-    // Wrap back around to the start.
+    // Wrap back around to the start, clamping defensively against negative
+    // values or -0.0 from floating-point rounding.
     DCHECK_GE(virtual_source_idx_, block_size_);
-    virtual_source_idx_ -= block_size_;
+    virtual_source_idx_ = std::max(0.0, virtual_source_idx_ - block_size_);
 
     // Step (3) -- Copy r3_, r4_ to r1_, r2_.
     // This wraps the last input frames back to the start of the buffer.

@@ -385,6 +385,13 @@ BASE_FEATURE(kWebRtcHWEncoding,
              "webrtc-hw-encoding",
              base::FEATURE_ENABLED_BY_DEFAULT);
 
+// When enabled, active WebRTC peer connections hold a kPreventAppSuspension
+// wake lock so the system does not suspend mid-call. Disabling this lets use
+// cases such as persistent security camera dashboards or receive-only
+// livestreams allow the system to suspend normally. Does not affect WebRTC
+// connectivity or any other wake lock mechanism.
+BASE_FEATURE(kWebRtcSuspendInhibition, base::FEATURE_ENABLED_BY_DEFAULT);
+
 // Enables a discard operation on WebContents to free associated resources.
 // Eliminates the need to destroy the WebContents object to free its resources.
 BASE_FEATURE(kWebContentsDiscard,
@@ -437,9 +444,11 @@ BASE_FEATURE(kFedCmAmbientUI, base::FEATURE_DISABLED_BY_DEFAULT);
 // Enables usage of the FedCM Delegation API.
 BASE_FEATURE(kFedCmDelegation, base::FEATURE_DISABLED_BY_DEFAULT);
 
-// Enables the Email Verification Protocol (EVP) in Autofill on all sites. This
-// is also the kill switch: disabling it, e.g. via Finch, turns EVP off
-// everywhere.
+// Enables the Email Verification Protocol (EVP).
+// Note that actual exposure of the EVP API to web content is controlled by the
+// flag in RuntimeEnabledFeatures on the blink side. See also the use of
+// kSetOnlyIfOverridden in content/child/runtime_features.cc. We enable it here
+// by default to support use in origin trials.
 BASE_FEATURE(kEmailVerificationProtocol, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // Enforce same-origin check for dedicated worker script URLs.
@@ -1281,6 +1290,13 @@ const base::FeatureParam<base::TimeDelta>
 // unrelated tabs.
 BASE_FEATURE(kDisableProcessReuse, base::FEATURE_DISABLED_BY_DEFAULT);
 
+// When enabled, SpareRenderProcessHostManager::MaybeTakeSpare() allows a
+// privileged SiteInstance (SiteInstanceImpl::IsPrivileged()) to adopt a warm
+// generic spare RenderProcessHost instead of refusing it and cold-spawning a
+// new process.
+BASE_FEATURE(kSpareRendererForPrivilegedWebContents,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Controls whether SpareRenderProcessHostManager tries to always have a warm
 // spare renderer process around for the most recently requested BrowserContext.
 // This feature is only consulted in site-per-process mode.
@@ -1339,7 +1355,7 @@ BASE_FEATURE(kTrackEmptyRendererProcessesForReuse,
 // Enables migration of the network context data from `unsandboxed_data_path` to
 // `data_path`. See the explanation in network_context.mojom.
 BASE_FEATURE(kTriggerNetworkDataMigration,
-#if BUILDFLAG(IS_WIN)
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
              base::FEATURE_ENABLED_BY_DEFAULT
 #else
              base::FEATURE_DISABLED_BY_DEFAULT

@@ -218,8 +218,7 @@ bool GlicCueTarget::IsEligible() const {
 
 void GlicCueTarget::OnAnchoredMessageClicked(
     contextual_cueing::CueActionData data) {
-  InvokeGlic(std::move(data), base::FeatureList::IsEnabled(
-                                  features::kGlicContextualCueingV2AutoSubmit));
+  InvokeGlic(std::move(data), /*should_autosubmit=*/true);
 }
 
 bool GlicCueTarget::SupportsEditPrompt() const {
@@ -251,9 +250,7 @@ void GlicCueTarget::InvokeGlic(contextual_cueing::CueActionData data,
                                           GlicPinTrigger::kContextualCue);
 
   if (should_autosubmit) {
-    if (!GlicEnabling::HasConsentedForProfile(glic_keyed_service_->profile()) &&
-        base::FeatureList::IsEnabled(
-            features::kGlicMessageFirstFreForContextualCue)) {
+    if (!GlicEnabling::HasConsentedForProfile(glic_keyed_service_->profile())) {
       options.fre_override = mojom::FreOverride::kTrustFirstInline;
     }
     glic_keyed_service_->InvokeWithAutoSubmit(

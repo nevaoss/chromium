@@ -59,9 +59,9 @@ import org.chromium.chrome.browser.tab_ui.TabContentManager;
 import org.chromium.components.browser_ui.styles.ChromeColors;
 import org.chromium.components.input.InputUtils;
 import org.chromium.content_public.browser.InputTransferHandler;
-import org.chromium.content_public.browser.SelectionPopupController;
 import org.chromium.content_public.browser.SurfaceInputTransferHandlerMap;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.content_public.browser.selection.SelectionPopupController;
 import org.chromium.ui.base.DeviceFormFactor;
 import org.chromium.ui.base.WindowAndroid;
 import org.chromium.ui.resources.AndroidResourceType;
@@ -1065,7 +1065,7 @@ public class CompositorView extends FrameLayout
         JniUniquePtr<NativeCompositorView> init(
                 CompositorView self,
                 @JniType("ui::WindowAndroid*") WindowAndroid windowAndroid,
-                TabContentManager tabContentManager);
+                @JniType("android::TabContentManager*") TabContentManager tabContentManager);
 
         boolean isSurfaceControlEnabled();
 
@@ -1121,7 +1121,9 @@ public class CompositorView extends FrameLayout
 
         void setOverlayXrFullScreenMode(JniPtr<NativeCompositorView> self, boolean enabled);
 
-        void setSceneLayer(JniPtr<NativeCompositorView> self, SceneLayer sceneLayer);
+        void setSceneLayer(
+                JniPtr<NativeCompositorView> self,
+                @JniType("android::SceneLayer*") SceneLayer sceneLayer);
 
         void setBackgroundColor(JniPtr<NativeCompositorView> self, int color);
 

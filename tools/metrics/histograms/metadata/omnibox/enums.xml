@@ -366,6 +366,15 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//components/search_engines/template_url_prepopulate_data_resolver.cc:MigrationMatch) -->
 
+<!-- LINT.IfChange(MobileFuseboxChipType) -->
+
+<enum name="MobileFuseboxChipType">
+  <int value="0" label="Attachment"/>
+  <int value="1" label="Tool"/>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/ui/android/omnibox/java/src/org/chromium/chrome/browser/omnibox/fusebox/FuseboxMetrics.java:MobileFuseboxChipType) -->
+
 <!-- LINT.IfChange(MobileFuseboxDriveDocumentType) -->
 
 <enum name="MobileFuseboxDriveDocumentType">
@@ -830,6 +839,20 @@ chromium-metrics-reviews@google.com.
     Response was received asynchronously.
   </int>
 </enum>
+
+<!-- LINT.IfChange(SuggestDeletionUrlThirdPartyStatus) -->
+
+<enum name="SuggestDeletionUrlThirdPartyStatus">
+  <summary>
+    Validation status of a non-empty suggestion deletion URL supplied by a
+    third-party (non-Google) search engine.
+  </summary>
+  <int value="0" label="Same-origin HTTP(S)"/>
+  <int value="1" label="Cross-origin HTTP(S)"/>
+  <int value="2" label="Invalid or non-HTTP(S)"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/omnibox/browser/base_search_provider.h:SuggestDeletionUrlThirdPartyStatus) -->
 
 <enum name="SuggestionPedalType">
   <summary>

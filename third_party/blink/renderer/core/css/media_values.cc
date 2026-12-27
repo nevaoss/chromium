@@ -308,6 +308,11 @@ mojom::blink::DisplayMode MediaValues::CalculateDisplayMode(LocalFrame* frame) {
 ui::mojom::blink::WindowShowState MediaValues::CalculateWindowShowState(
     LocalFrame* frame) {
   DCHECK(frame);
+  // The property is available only for top-level browsing contexts to prevent
+  // fingerprinting.
+  if (!frame->IsOutermostMainFrame()) {
+    return ui::mojom::blink::WindowShowState::kDefault;
+  }
 
   ui::mojom::blink::WindowShowState show_state =
       frame->GetPage()->GetSettings().GetWindowShowState();
@@ -327,6 +332,11 @@ ui::mojom::blink::WindowShowState MediaValues::CalculateWindowShowState(
 
 bool MediaValues::CalculateResizable(LocalFrame* frame) {
   DCHECK(frame);
+  // The property is available only for top-level browsing contexts to prevent
+  // fingerprinting.
+  if (!frame->IsOutermostMainFrame()) {
+    return true;
+  }
 
   bool resizable = frame->GetPage()->GetSettings().GetResizable();
   // Initial state set in /third_party/blink/renderer/core/frame/settings.json5
@@ -497,6 +507,16 @@ bool MediaValues::CalculatePrefersReducedTransparency(LocalFrame* frame) {
           : std::nullopt;
   return preference_override_value.value_or(
       frame->GetSettings()->GetPrefersReducedTransparency());
+}
+
+bool MediaValues::CalculatePrefersBoldText(LocalFrame* frame) {
+  DCHECK(frame);
+  DCHECK(frame->GetSettings());
+  const MediaFeatureOverrides* overrides =
+      frame->GetPage()->GetMediaFeatureOverrides();
+  std::optional<bool> override_value =
+      overrides ? overrides->GetPrefersBoldText() : std::nullopt;
+  return override_value.value_or(frame->GetSettings()->GetPrefersBoldText());
 }
 
 ForcedColors MediaValues::CalculateForcedColors(LocalFrame* frame) {

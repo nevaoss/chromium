@@ -321,6 +321,15 @@ id<GREYMatcher> SearchIconButton() {
   [[EarlGrey selectElementWithMatcher:
                  chrome_test_util::AlertItemWithAccessibilityLabelId(
                      buttonLabelId)] performAction:grey_tap()];
+
+  // The action sheet item handler only runs once the action sheet dismissal
+  // animation completes, which EarlGrey does not synchronize with. The handler
+  // tears down the bookmarks UI as soon as the dismissal starts, but opens the
+  // URLs only in the dismissal completion. So the table view disappearing
+  // confirms that the handler ran and started dismissing bookmarks, and callers
+  // still need to wait for the opened tabs.
+  [ChromeEarlGrey waitForUIElementToDisappearWithMatcher:
+                      grey_accessibilityID(kBookmarksHomeTableViewIdentifier)];
 }
 
 - (void)verifyContextMenuForSingleURLWithEditEnabled:(BOOL)editEnabled {
@@ -608,6 +617,12 @@ id<GREYMatcher> SearchIconButton() {
       waitForSufficientlyVisibleElementWithMatcher:destinationFolderMatcher];
   [[EarlGrey selectElementWithMatcher:destinationFolderMatcher]
       performAction:grey_tap()];
+
+  // Selecting a folder pops the picker after a short delay. The in-app
+  // disappearance wait below does not synchronize with UIKit, and on iOS 26+
+  // the animated pop (with its toolbar transition back to the editor) can
+  // outlast its timeout. Wait for the app to idle so the pop completes first.
+  [ChromeEarlGreyUI waitForAppToIdle];
 
   // Verify folder picker is dismissed.
   [ChromeEarlGrey

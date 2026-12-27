@@ -24,6 +24,7 @@
 #include "partition_alloc/partition_alloc_base/compiler_specific.h"
 #include "partition_alloc/partition_alloc_base/component_export.h"
 #include "partition_alloc/partition_alloc_base/containers/span.h"
+#include "partition_alloc/partition_alloc_base/cpu.h"
 #include "partition_alloc/partition_alloc_base/thread_annotations.h"
 #include "partition_alloc/partition_alloc_check.h"
 #include "partition_alloc/partition_alloc_config.h"
@@ -427,7 +428,7 @@ static size_t PartitionPurgeSlotSpan(PartitionRoot* root,
   for (FreelistEntry* entry = slot_span->get_freelist_head(); entry;
        entry = entry->GetNext(slot_size)) {
     size_t slot_number = bucket->GetSlotNumber(
-        slot_span_start.offset(SlotStart::Unchecked(entry).Untag().value()));
+        slot_span_start.offset(SlotStart::Unchecked(entry).StripTag()));
     PA_DCHECK(slot_number < num_provisioned_slots);
     slot_usage[slot_number] = 0;
 #if !PA_BUILDFLAG(IS_WIN)
@@ -514,7 +515,7 @@ static size_t PartitionPurgeSlotSpan(PartitionRoot* root,
       // FreelistEntry::EmplaceAndInitNull(back) will override it
       // anyway.
       auto* entry = slot_span_start.GetNthSlotStart(slot_index, slot_size)
-                        .Tag()
+                        .LoadTagFromMemory()
                         .ToObject<FreelistEntry>();
       if (num_new_freelist_entries) {
         back->SetNext(entry);
@@ -533,7 +534,7 @@ static size_t PartitionPurgeSlotSpan(PartitionRoot* root,
       // participate in an optimization related to page discarding (below), due
       // to its next pointer encoded as 0.
       last_slot = bucket->GetSlotNumber(
-          slot_span_start.offset(SlotStart::Unchecked(back).Untag().value()));
+          slot_span_start.offset(SlotStart::Unchecked(back).StripTag()));
 #endif
     } else {
       PA_DCHECK(!back);
@@ -745,7 +746,7 @@ static void PartitionDumpBucketStats(PartitionBucketMemoryStats* stats_out,
 }
 
 #if PA_BUILDFLAG(DCHECKS_ARE_ON)
-void DCheckIfManagedByPartitionAllocBRPPool(uintptr_t address) {
+void DCheckIfManagedByPartitionAllocBRPPool(tagging::UntaggedAddr address) {
   PA_DCHECK(IsManagedByPartitionAllocBRPPool(address));
 }
 #endif
@@ -1011,18 +1012,21 @@ void PartitionRoot::Init(PartitionOptions opts) {
         opts.scheduler_loop_quarantine_thread_local_config;
 
 #if PA_BUILDFLAG(HAS_MEMORY_TAGGING)
-    settings_.memory_tagging_enabled_ =
-        opts.memory_tagging.enabled == PartitionOptions::kEnabled;
     // Memory tagging is not supported in the configurable pool because MTE
     // stores tagging information in the high bits of the pointer, it causes
     // issues with components like V8's ArrayBuffers which use custom pointer
     // representations. All custom representations encountered so far rely on an
     // "is in configurable pool?" check, so we use that as a proxy.
-    PA_CHECK(!settings_.memory_tagging_enabled_ ||
+    PA_CHECK(opts.memory_tagging.enabled != PartitionOptions::kEnabled ||
              settings_.pool_handle != internal::kConfigurablePoolHandle);
+    settings_.memory_tagging_enabled_ =
+        opts.memory_tagging.enabled == PartitionOptions::kEnabled &&
+        internal::base::CPU::GetInstanceNoAllocation().has_mte();
 
     settings_.memory_tagging_reporting_mode_ =
-        opts.memory_tagging.reporting_mode;
+        settings_.memory_tagging_enabled_
+            ? opts.memory_tagging.reporting_mode
+            : TagViolationReportingMode::kDisabled;
 #endif  // PA_BUILDFLAG(HAS_MEMORY_TAGGING)
 
 #if PA_BUILDFLAG(ENABLE_THREAD_ISOLATION)
@@ -1149,12 +1153,12 @@ void PartitionRoot::Init(PartitionOptions opts) {
 PartitionRoot::Settings::Settings() = default;
 
 PartitionRoot::PartitionRoot()
-    : scheduler_loop_quarantine_root_(*this),
+    : scheduler_loop_quarantine_root_(this),
       scheduler_loop_quarantine_(this),
       scheduler_loop_quarantine_for_sanitized_object_(this) {}
 
 PartitionRoot::PartitionRoot(PartitionOptions opts)
-    : scheduler_loop_quarantine_root_(*this),
+    : scheduler_loop_quarantine_root_(this),
       scheduler_loop_quarantine_(this),
       scheduler_loop_quarantine_for_sanitized_object_(this) {
   Init(opts);
@@ -1206,8 +1210,9 @@ bool PartitionRoot::TryReallocInPlaceForDirectMap(
   // Slot-span metadata isn't MTE-tagged.
   // Metadata may not be placed inside GigaCage.
   PA_DCHECK(GetReservationOffsetTable().IsManagedByDirectMap(
-      internal::PartitionMetadataPageToSuperPage(
-          reinterpret_cast<uintptr_t>(slot_span), MetadataOffset())));
+      tagging::UntaggedAddr::FromUntaggedValue(
+          internal::PartitionMetadataPageToSuperPage(
+              reinterpret_cast<uintptr_t>(slot_span), MetadataOffset()))));
 #endif
 
   size_t raw_size = AdjustSizeForExtrasAdd(requested_size);
@@ -1247,8 +1252,9 @@ bool PartitionRoot::TryReallocInPlaceForDirectMap(
       internal::SlotSpanMetadata::ToSlotSpanStart(slot_span, this);
 #if PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT)
   if (brp_enabled()) [[likely]] {
-    auto* ref_count = internal::InSlotMetadata::From(
-        {slot_span_start.AsSlotStart(), slot_span->bucket->slot_size});
+    auto* ref_count = internal::InSlotMetadataPointer(
+        slot_span_start.AsSlotStart().WithoutTag(),
+        slot_span->bucket->slot_size);
     if (ref_count->HasNonZeroRefs()) {
       return false;
     }
@@ -1270,7 +1276,8 @@ bool PartitionRoot::TryReallocInPlaceForDirectMap(
 #if PA_BUILDFLAG(DCHECKS_ARE_ON)
   uintptr_t reservation_start =
       slot_span_start.value() & internal::kSuperPageBaseMask;
-  PA_DCHECK(GetReservationOffsetTable().IsReservationStart(reservation_start));
+  PA_DCHECK(GetReservationOffsetTable().IsReservationStart(
+      tagging::UntaggedAddr::FromUntaggedValue(reservation_start)));
   PA_DCHECK(slot_span_start.value() + available_reservation_size ==
             reservation_start + current_reservation_size -
                 GetDirectMapMetadataAndGuardPagesSize() +
@@ -1320,8 +1327,8 @@ bool PartitionRoot::TryReallocInPlaceForDirectMap(
                                     slot_span->bucket->slot_size, raw_size);
 #if PA_CONFIG(IN_SLOT_METADATA_STORE_REQUESTED_SIZE)
   if (brp_enabled()) [[likely]] {
-    auto* ref_count = internal::InSlotMetadata::From(
-        {slot_span_start.AsSlotStart(), new_slot_size});
+    auto* ref_count = internal::InSlotMetadataPointer(
+        slot_span_start.AsSlotStart().WithoutTag(), new_slot_size);
     ref_count->SetRequestedSize(requested_size);
   }
 #endif  // PA_CONFIG(IN_SLOT_METADATA_STORE_REQUESTED_SIZE)
@@ -1339,7 +1346,7 @@ bool PartitionRoot::TryReallocInPlaceForDirectMap(
   // Write a new trailing cookie.
 #if PA_BUILDFLAG(USE_PARTITION_COOKIE)
   if (settings_.use_cookie) {
-    auto* object = slot_span_start.AsSlotStart().Tag().ToObject();
+    auto* object = slot_span_start.AsSlotStart().WithoutTag().ToObject();
     internal::PartitionCookieWriteValue(
         PA_UNSAFE_TODO(object + GetSlotUsableSize(slot_span)));
   }
@@ -1352,9 +1359,10 @@ bool PartitionRoot::TryReallocInPlaceForNormalBuckets(
     void* object,
     internal::SlotSpanMetadata* slot_span,
     size_t new_size) {
-  auto slot_start = SlotStart::Unchecked(object).Untag();
-  PA_DCHECK(
-      GetReservationOffsetTable().IsManagedByNormalBuckets(slot_start.value()));
+  SlotStart tagged_slot_start = SlotStart::Unchecked(object);
+  UntaggedSlotStart slot_start = tagged_slot_start.StripTag();
+  PA_DCHECK(GetReservationOffsetTable().IsManagedByNormalBuckets(
+      slot_start.AsUntaggedAddr()));
 
   // TODO: note that tcmalloc will "ignore" a downsizing realloc() unless the
   // new size is a significant percentage smaller. We could do the same if we
@@ -1372,8 +1380,8 @@ bool PartitionRoot::TryReallocInPlaceForNormalBuckets(
   // realloc. Reject resize in place if we find some.
   internal::InSlotMetadata* ref_count = nullptr;
   if (brp_enabled()) [[likely]] {
-    ref_count = internal::InSlotMetadata::From(
-        {slot_start, slot_span->bucket->slot_size});
+    ref_count = internal::InSlotMetadataPointer(tagged_slot_start,
+                                                slot_span->bucket->slot_size);
     if (ref_count->HasNonZeroRefs()) {
       return false;
     }
@@ -1405,8 +1413,8 @@ bool PartitionRoot::TryReallocInPlaceForNormalBuckets(
     }
 #if PARTITION_ALLOC_HAS_DCHECKED_BRP
     if (brp_enabled()) [[likely]] {
-      internal::InSlotMetadata* new_ref_count = internal::InSlotMetadata::From(
-          {slot_start, slot_span->bucket->slot_size});
+      internal::InSlotMetadata* new_ref_count = internal::InSlotMetadataPointer(
+          tagged_slot_start, slot_span->bucket->slot_size);
       // Important to note that DCHECKED_BRP implies BACKUP_REF_PTR_SUPPORT and
       // thus `ref_count` is always set above.
       PA_DCHECK(new_ref_count == ref_count);
@@ -1469,7 +1477,7 @@ PA_ALWAYS_INLINE size_t GetExternalUsableSizeFromMetadata(const void* ptr) {
   size_t usable = root->GetSlotUsableSize(slot_span);
 #if PA_BUILDFLAG(CHECKED_SPAN_HAS_METADATA_SUPPORT)
   if (root->brp_enabled()) [[likely]] {
-    const uintptr_t address = UntagPtr(ptr);
+    const tagging::UntaggedAddr address = tagging::StripTag(ptr);
     const auto reservation_info = internal::ReservationOffsetTable::Get(
                                       internal::pool_handle::kBRPPoolHandle)
                                       .GetAddressInfo(address);
@@ -1478,7 +1486,7 @@ PA_ALWAYS_INLINE size_t GetExternalUsableSizeFromMetadata(const void* ptr) {
             address, internal::pool_handle::kBRPPoolHandle, reservation_info,
             offset);
     const internal::InSlotMetadata* in_slot_metadata =
-        internal::InSlotMetadata::From(slot_address_and_size);
+        internal::InSlotMetadataPointerLoadingTag(slot_address_and_size);
     if (in_slot_metadata->IsSmuggledSizeAvailable()) {
       // By convention, we do not set the bit for spans that store their
       // raw size; Checked Span instead acts
@@ -2069,14 +2077,14 @@ PA_NOINLINE void PartitionRoot::QuarantineForBrp(
 
 PA_NOINLINE size_t
 PartitionRoot::GetSlotSizeForTesting(const void* object) const {
-  auto slot_start = SlotStart::Unchecked(object).Untag();
+  auto slot_start = SlotStart::Unchecked(object).StripTag();
   auto* slot_span = SlotSpanMetadata::FromSlotStart(slot_start, this);
   return slot_span->bucket->slot_size;
 }
 
 // static
 PA_NOINLINE PartitionRoot* PartitionRoot::GetRootFromAddress(void* object) {
-  uintptr_t address = reinterpret_cast<uintptr_t>(UntagPtr(object));
+  const tagging::UntaggedAddr address = tagging::StripTag(object);
   if (!IsManagedByPartitionAlloc(address)) {
     // No PartitionRoot because the `object` is not managed by PartitionAlloc.
     return nullptr;

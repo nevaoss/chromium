@@ -71,7 +71,7 @@ public class HistoryActivity extends SnackbarActivity {
                         getModalDialogManagerSupplier().asNonNull(),
                         getActivityResultTracker(),
                         /* Supplier<@Nullable Tab>= */ null,
-                        new BrowsingHistoryBridge(profile.getOriginalProfile()),
+                        () -> new BrowsingHistoryBridge(profile),
                         historyUmaRecorder,
                         clientPackageName,
                         shouldShowClearData,
@@ -83,6 +83,7 @@ public class HistoryActivity extends SnackbarActivity {
                         new ChromeAsyncTabLauncher(/* incognito= */ false, this),
                         new ChromeAsyncTabLauncher(/* incognito= */ true, this),
                         new HistoryUrlOpenerImpl(this, appSpecificHistory),
+                        CriticalActionLinkoutLauncherImpl::new,
                         SigninAndHistorySyncActivityLauncherImpl.get(),
                         DeviceLockActivityLauncherImpl.get());
         ViewGroup contentView = mHistoryManager.getView();

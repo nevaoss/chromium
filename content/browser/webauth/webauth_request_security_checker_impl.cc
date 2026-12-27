@@ -11,6 +11,7 @@
 #include "base/containers/enum_set.h"
 #include "base/json/json_reader.h"
 #include "base/logging.h"
+#include "base/metrics/histogram_functions.h"
 #include "base/strings/string_number_conversions.h"
 #include "components/webauthn/core/browser/remote_validation.h"
 #include "components/webauthn/core/browser/webauthn_security_utils.h"
@@ -30,6 +31,9 @@
 #include "mojo/public/cpp/bindings/clone_traits.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
 #include "net/base/url_util.h"
+#include "services/metrics/public/cpp/ukm_builders.h"
+#include "services/metrics/public/cpp/ukm_recorder.h"
+#include "services/metrics/public/cpp/ukm_source_id.h"
 #include "services/network/public/cpp/is_potentially_trustworthy.h"
 #include "services/network/public/cpp/resource_request.h"
 #include "services/network/public/cpp/shared_url_loader_factory.h"
@@ -80,6 +84,29 @@ blink::mojom::AuthenticatorStatus ToAuthenticatorStatus(
           BAD_RELYING_PARTY_ID_WRONG_CONTENT_TYPE;
   }
 }
+
+void RecordNonCanonicalRpIdOutcomeAndRun(
+    ukm::SourceId ukm_source_id,
+    webauthn::RpIdCanonicalForm rp_id_form,
+    base::OnceCallback<void(blink::mojom::AuthenticatorStatus)> callback,
+    blink::mojom::AuthenticatorStatus status) {
+  const auto outcome =
+      status == blink::mojom::AuthenticatorStatus::SUCCESS
+          ? WebAuthRequestSecurityCheckerImpl::NonCanonicalRpIdOutcome::kAllowed
+          : WebAuthRequestSecurityCheckerImpl::NonCanonicalRpIdOutcome::
+                kRejected;
+  base::UmaHistogramEnumeration(
+      rp_id_form == webauthn::RpIdCanonicalForm::kCanonicalAfterLowercasing
+          ? "WebAuthentication.NonCanonicalRpIdOutcome.CaseOnly"
+          : "WebAuthentication.NonCanonicalRpIdOutcome.Other",
+      outcome);
+  ukm::builders::WebAuthn_NonCanonicalRpId(ukm_source_id)
+      .SetCanonicalForm(static_cast<int64_t>(rp_id_form))
+      .SetOutcome(static_cast<int64_t>(outcome))
+      .Record(ukm::UkmRecorder::Get());
+  std::move(callback).Run(status);
+}
+
 }  // namespace
 
 WebAuthRequestSecurityCheckerImpl::WebAuthRequestSecurityCheckerImpl(
@@ -230,6 +257,16 @@ WebAuthRequestSecurityCheckerImpl::ValidateDomainAndRelyingPartyID(
       remote_desktop_client_override->skip_rp_id_validation) {
     std::move(callback).Run(blink::mojom::AuthenticatorStatus::SUCCESS);
     return nullptr;
+  }
+
+  const webauthn::RpIdCanonicalForm rp_id_form =
+      webauthn::GetRpIdCanonicalForm(relying_party_id);
+  base::UmaHistogramEnumeration("WebAuthentication.RpIdCanonicalForm",
+                                rp_id_form);
+  if (rp_id_form != webauthn::RpIdCanonicalForm::kCanonical) {
+    callback = base::BindOnce(&RecordNonCanonicalRpIdOutcomeAndRun,
+                              render_frame_host_->GetPageUkmSourceId(),
+                              rp_id_form, std::move(callback));
   }
 
   if (webauthn::OriginIsAllowedToClaimRelyingPartyId(relying_party_id,

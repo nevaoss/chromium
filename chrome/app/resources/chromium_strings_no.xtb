@@ -64,7 +64,6 @@
 <translation id="1722488837206509557">Dette gjør at du kan velge blant tilgjengelige enheter og vise innhold på dem.</translation>
 <translation id="1733725117201708356">Chromium sletter snart nettlesingsdata</translation>
 <translation id="1736443181683099871">Chromium prøver å oppgradere navigeringer til HTTPS</translation>
-<translation id="1736662517232558588">Slettet Chromium-data</translation>
 <translation id="1745121272106313518">Chromium startes på nytt om <ph name="REMAINING_TIME" /></translation>
 <translation id="1749104137266986751">Når HTTPS ikke er tilgjengelig, bruker Chromium usikre tilkoblinger uten å advare deg</translation>
 <translation id="1774152462503052664">La Chromium kjøre i bakgrunnen</translation>
@@ -75,6 +74,7 @@
 <translation id="1820835682567584003">Chromium prøver å <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809"><ph name="EXISTING_USER" /> er allerede logget på. For å holde surfingen din atskilt, logg på Chromium i din egen profil som <ph name="USER_EMAIL_ADDRESS" />. Du får også utvidelsene med mer fra <ph name="DEVICE" />.</translation>
 <translation id="183031085822326697">Neste gang du åpner Chromium på <ph name="DEVICE_TYPE" />, ser du en forespørsel om å bruke Google Passordlagring.</translation>
+<translation id="1833464938462854539">For å alltid komme tilbake til nettsteder du har bokmerket, skann QR-koden med telefonkameraet for å logge på Chromium.</translation>
 <translation id="1838374766361614909">Fjern søket</translation>
 <translation id="18552579716432081">For å slette nettlesingsdata kun på denne enheten og beholde dem i Google-kontoen, <ph name="BEGIN_LINK" />logg av Chrome<ph name="END_LINK" />.</translation>
 <translation id="1857749206890802997">Last ned Chromium på telefonen for å åpne eller opprette nye fanegrupper uansett hvor du er.</translation>
@@ -142,6 +142,7 @@
 <translation id="2425157128016763890">Klikk på Oppsummer-knappen for å dele dette dokumentet med Gemini i Chromium for å få en rask oversikt og stille oppfølgingsspørsmål</translation>
 <translation id="2440750600860946460">Med <ph name="BEGIN_LINK" />verktøy fra Chromium<ph name="END_LINK" /> kan du surfe trygt og ha kontroll</translation>
 <translation id="2449487342837813167"><ph name="EXISTING_USER" /> er allerede logget på. For å holde surfingen din atskilt, logg på Chromium i din egen profil som <ph name="USER_EMAIL_ADDRESS" />. Du får også passordene dine med mer på alle enhetene dine.</translation>
+<translation id="2450352156071813659">For å bruke lagrede passord på flere enheter, skann QR-koden med telefonkameraet for å logge på Chromium.</translation>
 <translation id="2451727308784734061">Bruk snarveien for å åpne Passordlagring raskt. Du kan flytte snarveien til startskjermen eller appoversikten på datamaskinen.</translation>
 <translation id="2478295928299953161">Chromium lukkes snart</translation>
 <translation id="2483889755041906834">I Chromium</translation>
@@ -419,6 +420,7 @@ Hvis denne siden ikke fungerer som forventet, kan du prøve å tillate optimalis
 <translation id="5595526984151073167">{NUM_TABS,plural, =1{Del fanen med Søk}other{Del # faner med Søk}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{Administratoren din krever at du starter Chromium på nytt for å ta i bruk en oppdatering. Det isolerte vinduet gjenåpnes ikke.}other{Administratoren din krever at du starter Chromium på nytt for å ta i bruk en oppdatering. De # isolerte vinduene gjenåpnes ikke.}}</translation>
 <translation id="5596627076506792578">Flere alternativer</translation>
+<translation id="5602727230429365683">Du går glipp av nye funksjoner og sikkerhetsoppdateringer. Bruk pakkebehandlingen for å oppdatere Chromium.</translation>
 <translation id="5608863008645990586">Bytt til Gemini Enterprise, som administreres av <ph name="DOMAIN" /></translation>
 <translation id="5614149501995591823">En <ph name="IMPORTANT_UPDATE" /> er klar. Du kan starte på nytt nå eller angi at Chromium skal oppdateres neste gang skjermen er på og ikke i bruk i <ph name="IDLE_DURATION" />.</translation>
 <translation id="5623402015214259806">{0,plural, =0{En Chromium-oppdatering er tilgjengelig}=1{En Chromium-oppdatering er tilgjengelig}other{En Chromium-oppdatering har vært tilgjengelig i # dager}}</translation>

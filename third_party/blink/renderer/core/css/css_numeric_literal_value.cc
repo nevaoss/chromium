@@ -76,6 +76,16 @@ CSSNumericLiteralValue* CSSNumericLiteralValue::Create(double value,
                            value, CSSPrimitiveValue::UnitType::kInteger));
       }
       return result;
+    case CSSPrimitiveValue::UnitType::kSeconds:
+      if (int_value == 0) {
+        result = pool.ZeroSecondsCacheValue();
+        if (!result) {
+          result = pool.SetZeroSecondsCacheValue(
+              MakeGarbageCollected<CSSNumericLiteralValue>(value, type));
+        }
+        return result;
+      }
+      return MakeGarbageCollected<CSSNumericLiteralValue>(value, type);
     default:
       return MakeGarbageCollected<CSSNumericLiteralValue>(value, type);
   }
@@ -394,7 +404,7 @@ bool CSSNumericLiteralValue::Equals(const CSSNumericLiteralValue& other) const {
     case UnitType::kRlhs:
     case UnitType::kCaps:
     case UnitType::kRcaps:
-      return num_ == other.num_;
+      return EqualsPreservingZeroSign(num_, other.num_);
     case UnitType::kQuirkyEms:
     case UnitType::kIdent:
       return false;

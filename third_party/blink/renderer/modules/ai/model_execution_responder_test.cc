@@ -22,9 +22,13 @@
 #include "third_party/blink/renderer/bindings/core/v8/v8_dom_exception.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_readable_stream_read_result.h"
 #include "third_party/blink/renderer/core/dom/abort_controller.h"
+#include "third_party/blink/renderer/core/dom/dom_exception.h"
 #include "third_party/blink/renderer/core/fetch/readable_stream_bytes_consumer.h"
+#include "third_party/blink/renderer/core/loader/empty_clients.h"
+#include "third_party/blink/renderer/core/testing/dummy_page_holder.h"
 #include "third_party/blink/renderer/modules/ai/ai_metrics.h"
 #include "third_party/blink/renderer/modules/ai/ai_utils.h"
+#include "third_party/blink/renderer/modules/ai/exception_helpers.h"
 #include "third_party/blink/renderer/platform/bindings/v8_binding.h"
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 #include "third_party/blink/renderer/platform/testing/task_environment.h"
@@ -50,6 +54,43 @@ std::tuple<String, bool> ReadString(ReadableStreamDefaultReader* reader,
     result = ToCoreString(scope.GetIsolate(), v8value.As<v8::String>());
   }
   return std::make_tuple(result, done);
+}
+
+class CpuTimingLocalFrameClient final : public EmptyLocalFrameClient {
+ public:
+  void DidChangeCpuTiming(base::TimeDelta time,
+                          base::TimeDelta ad_time) override {
+    total_cpu_time_ += time;
+    total_ad_cpu_time_ += ad_time;
+  }
+
+  base::TimeDelta total_cpu_time() const { return total_cpu_time_; }
+  base::TimeDelta total_ad_cpu_time() const { return total_ad_cpu_time_; }
+
+ private:
+  base::TimeDelta total_cpu_time_;
+  base::TimeDelta total_ad_cpu_time_;
+};
+
+mojo::PendingRemote<mojom::blink::ModelStreamingResponder>
+CreateStringResponderForCpuTimingTest(
+    ScriptState* script_state,
+    AbortSignal* signal,
+    ScriptPromiseResolver<IDLString>* resolver,
+    bool is_ad_script_in_stack) {
+  return CreateModelExecutionResponder(
+      script_state, signal,
+      blink::scheduler::GetSequencedTaskRunnerForTesting(),
+      AIMetrics::AISessionType::kLanguageModel,
+      base::BindOnce(&ResolvePromiseOnCompletion<IDLString>,
+                     WrapPersistent(resolver)),
+      /*tool_call_callback=*/base::NullCallback(),
+      /*overflow_callback=*/base::DoNothing(),
+      base::BindOnce(&RejectPromiseOnError<IDLString>,
+                     WrapPersistent(resolver)),
+      base::BindOnce(&RejectPromiseOnAbort<IDLString>, WrapPersistent(resolver),
+                     WrapPersistent(signal), WrapPersistent(script_state)),
+      is_ad_script_in_stack);
 }
 
 }  // namespace
@@ -88,7 +129,8 @@ TEST(CreateModelExecutionResponder, Simple) {
       base::BindOnce(&RejectPromiseOnError<IDLString>,
                      WrapPersistent(resolver)),
       base::BindOnce(&RejectPromiseOnAbort<IDLString>, WrapPersistent(resolver),
-                     nullptr, WrapPersistent(script_state)));
+                     nullptr, WrapPersistent(script_state)),
+      /*is_ad_script_in_stack=*/false);
 
   mojo::Remote<blink::mojom::blink::ModelStreamingResponder> responder(
       std::move(pending_remote));
@@ -165,7 +207,8 @@ TEST(CreateModelExecutionResponder, NonStreaming) {
       base::BindOnce(&RejectPromiseOnError<IDLString>,
                      WrapPersistent(resolver)),
       base::BindOnce(&RejectPromiseOnAbort<IDLString>, WrapPersistent(resolver),
-                     nullptr, WrapPersistent(script_state)));
+                     nullptr, WrapPersistent(script_state)),
+      /*is_ad_script_in_stack=*/false);
 
   mojo::Remote<blink::mojom::blink::ModelStreamingResponder> responder(
       std::move(pending_remote));
@@ -216,7 +259,8 @@ TEST(CreateModelExecutionResponder, ErrorPermissionDenied) {
       base::BindOnce(&RejectPromiseOnError<IDLString>,
                      WrapPersistent(resolver)),
       base::BindOnce(&RejectPromiseOnAbort<IDLString>, WrapPersistent(resolver),
-                     nullptr, WrapPersistent(script_state)));
+                     nullptr, WrapPersistent(script_state)),
+      /*is_ad_script_in_stack=*/false);
 
   mojo::Remote<blink::mojom::blink::ModelStreamingResponder> responder(
       std::move(pending_remote));
@@ -235,6 +279,10 @@ TEST(CreateModelExecutionResponder, ErrorPermissionDenied) {
   ASSERT_TRUE(dom_exception);
   EXPECT_EQ(DOMException(DOMExceptionCode::kNotAllowedError).name(),
             dom_exception->name());
+  EXPECT_EQ(
+      "A user permission error occurred, such as not signed-in or not allowed "
+      "to execute model.",
+      dom_exception->message());
 
   // Check that the Mojo handle will be disconnected.
   runloop.Run();
@@ -260,7 +308,8 @@ TEST(CreateModelExecutionResponder, AbortWithoutResponse) {
                      WrapPersistent(resolver)),
       base::BindOnce(&RejectPromiseOnAbort<IDLString>, WrapPersistent(resolver),
                      WrapPersistent(controller->signal()),
-                     WrapPersistent(script_state)));
+                     WrapPersistent(script_state)),
+      /*is_ad_script_in_stack=*/false);
 
   controller->abort(scope.GetScriptState());
 
@@ -303,7 +352,8 @@ TEST(CreateModelExecutionResponder, AbortAfterResponse) {
                      WrapPersistent(resolver)),
       base::BindOnce(&RejectPromiseOnAbort<IDLString>, WrapPersistent(resolver),
                      WrapPersistent(controller->signal()),
-                     WrapPersistent(script_state)));
+                     WrapPersistent(script_state)),
+      /*is_ad_script_in_stack=*/false);
 
   mojo::Remote<blink::mojom::blink::ModelStreamingResponder> responder(
       std::move(pending_remote));
@@ -350,7 +400,8 @@ TEST(CreateModelExecutionResponder, RejectOnMojoDisconnection) {
                      WrapPersistent(resolver)),
       base::BindOnce(&RejectPromiseOnAbort<IDLString>, WrapPersistent(resolver),
                      WrapPersistent(controller->signal()),
-                     WrapPersistent(script_state)));
+                     WrapPersistent(script_state)),
+      /*is_ad_script_in_stack=*/false);
 
   pending_remote.reset();
 
@@ -380,7 +431,8 @@ TEST(CreateModelExecutionStreamingResponder, Simple) {
       blink::scheduler::GetSequencedTaskRunnerForTesting(),
       AIMetrics::AISessionType::kLanguageModel,
       /*complete_callback=*/base::DoNothing(),
-      /*overflow_callback=*/base::DoNothing());
+      /*overflow_callback=*/base::DoNothing(),
+      /*is_ad_script_in_stack=*/false);
 
   mojo::Remote<blink::mojom::blink::ModelStreamingResponder> responder(
       std::move(pending_remote));
@@ -436,7 +488,8 @@ TEST(CreateModelExecutionStreamingResponder, ErrorPermissionDenied) {
       blink::scheduler::GetSequencedTaskRunnerForTesting(),
       AIMetrics::AISessionType::kLanguageModel,
       /*complete_callback=*/base::DoNothing(),
-      /*overflow_callback=*/base::DoNothing());
+      /*overflow_callback=*/base::DoNothing(),
+      /*is_ad_script_in_stack=*/false);
 
   mojo::Remote<blink::mojom::blink::ModelStreamingResponder> responder(
       std::move(pending_remote));
@@ -473,7 +526,8 @@ TEST(CreateModelExecutionStreamingResponder, AbortWithoutResponse) {
       blink::scheduler::GetSequencedTaskRunnerForTesting(),
       AIMetrics::AISessionType::kLanguageModel,
       /*complete_callback=*/base::DoNothing(),
-      /*overflow_callback=*/base::DoNothing());
+      /*overflow_callback=*/base::DoNothing(),
+      /*is_ad_script_in_stack=*/false);
 
   controller->abort(scope.GetScriptState());
 
@@ -509,7 +563,8 @@ TEST(CreateModelExecutionStreamingResponder, AbortAfterResponse) {
       blink::scheduler::GetSequencedTaskRunnerForTesting(),
       AIMetrics::AISessionType::kLanguageModel,
       /*complete_callback=*/base::DoNothing(),
-      /*overflow_callback=*/base::DoNothing());
+      /*overflow_callback=*/base::DoNothing(),
+      /*is_ad_script_in_stack=*/false);
 
   controller->abort(scope.GetScriptState());
 
@@ -548,7 +603,8 @@ TEST(CreateModelExecutionStreamingResponder, RejectOnMojoDisconnection) {
       blink::scheduler::GetSequencedTaskRunnerForTesting(),
       AIMetrics::AISessionType::kLanguageModel,
       /*complete_callback=*/base::DoNothing(),
-      /*overflow_callback=*/base::DoNothing());
+      /*overflow_callback=*/base::DoNothing(),
+      /*is_ad_script_in_stack=*/false);
 
   pending_remote.reset();
 
@@ -603,7 +659,8 @@ TEST(CreateModelExecutionResponder, TokenMetrics) {
       base::BindOnce(&RejectPromiseOnError<IDLString>,
                      WrapPersistent(resolver)),
       base::BindOnce(&RejectPromiseOnAbort<IDLString>, WrapPersistent(resolver),
-                     nullptr, WrapPersistent(script_state)));
+                     nullptr, WrapPersistent(script_state)),
+      /*is_ad_script_in_stack=*/false);
 
   mojo::Remote<blink::mojom::blink::ModelStreamingResponder> responder(
       std::move(pending_remote));
@@ -626,6 +683,98 @@ TEST(CreateModelExecutionResponder, TokenMetrics) {
       AIMetrics::GetAISessionResponseTokensMetricName(
           AIMetrics::AISessionType::kLanguageModel),
       static_cast<int>(kResponseTokens), 1);
+}
+
+TEST(CreateModelExecutionResponder, CpuTiming) {
+  test::TaskEnvironment task_environment;
+  auto* frame_client = MakeGarbageCollected<CpuTimingLocalFrameClient>();
+  V8TestingScope scope(std::make_unique<DummyPageHolder>(
+      gfx::Size(800, 600), nullptr, frame_client));
+  ScriptState* script_state = scope.GetScriptState();
+
+  auto run_case = [&](AbortSignal* signal, bool is_ad, bool expect_fulfilled,
+                      auto drive_responder) {
+    auto* resolver =
+        MakeGarbageCollected<ScriptPromiseResolver<IDLString>>(script_state);
+    auto promise = resolver->Promise();
+    base::RunLoop disconnect_runloop;
+    mojo::Remote<blink::mojom::blink::ModelStreamingResponder> responder(
+        CreateStringResponderForCpuTimingTest(script_state, signal, resolver,
+                                              is_ad));
+    responder.set_disconnect_handler(disconnect_runloop.QuitClosure());
+
+    drive_responder(responder);
+
+    ScriptPromiseTester tester(script_state, promise);
+    tester.WaitUntilSettled();
+    EXPECT_EQ(tester.IsFulfilled(), expect_fulfilled);
+    disconnect_runloop.Run();
+  };
+
+  // Incremental OnExecutionDuration calls accumulate for ad scripts.
+  run_case(/*signal=*/nullptr, /*is_ad=*/true, /*expect_fulfilled=*/true,
+           [](auto& responder) {
+             responder->OnExecutionDuration(base::Milliseconds(15));
+             responder->OnStreaming("hi");
+             responder->OnExecutionDuration(base::Milliseconds(27));
+             responder->OnCompletion(/*context_info=*/nullptr);
+           });
+  EXPECT_EQ(frame_client->total_cpu_time(), base::Milliseconds(42));
+  EXPECT_EQ(frame_client->total_ad_cpu_time(), base::Milliseconds(42));
+
+  // Non-ad calls report total CPU time without adding to ad CPU time.
+  run_case(/*signal=*/nullptr, /*is_ad=*/false, /*expect_fulfilled=*/true,
+           [](auto& responder) {
+             responder->OnExecutionDuration(base::Milliseconds(10));
+             responder->OnCompletion(/*context_info=*/nullptr);
+           });
+  EXPECT_EQ(frame_client->total_cpu_time(), base::Milliseconds(52));
+  EXPECT_EQ(frame_client->total_ad_cpu_time(), base::Milliseconds(42));
+
+  // Aborting mid-stream preserves duration already reported for prior chunks.
+  auto* controller = AbortController::Create(script_state);
+  run_case(controller->signal(), /*is_ad=*/true, /*expect_fulfilled=*/false,
+           [&](auto& responder) {
+             responder->OnExecutionDuration(base::Milliseconds(20));
+             responder->OnStreaming("partial");
+             responder.FlushForTesting();
+             controller->abort(script_state);
+           });
+  EXPECT_EQ(frame_client->total_cpu_time(), base::Milliseconds(72));
+  EXPECT_EQ(frame_client->total_ad_cpu_time(), base::Milliseconds(62));
+}
+
+TEST(CreateModelExecutionStreamingResponder, CpuTiming) {
+  test::TaskEnvironment task_environment;
+  auto* frame_client = MakeGarbageCollected<CpuTimingLocalFrameClient>();
+  V8TestingScope scope(std::make_unique<DummyPageHolder>(
+      gfx::Size(800, 600), nullptr, frame_client));
+  ScriptState* script_state = scope.GetScriptState();
+
+  auto [stream, pending_remote] = CreateModelExecutionStreamingResponder(
+      script_state, /*signal=*/nullptr,
+      blink::scheduler::GetSequencedTaskRunnerForTesting(),
+      AIMetrics::AISessionType::kLanguageModel,
+      /*complete_callback=*/base::DoNothing(),
+      /*overflow_callback=*/base::DoNothing(),
+      /*is_ad_script_in_stack=*/true);
+  mojo::Remote<blink::mojom::blink::ModelStreamingResponder> responder(
+      std::move(pending_remote));
+  base::RunLoop disconnect_runloop;
+  responder.set_disconnect_handler(disconnect_runloop.QuitClosure());
+  responder->OnExecutionDuration(base::Milliseconds(12));
+  responder->OnStreaming("chunk");
+  responder->OnExecutionDuration(base::Milliseconds(25));
+  responder->OnCompletion(/*context_info=*/nullptr);
+
+  auto* reader =
+      stream->GetDefaultReaderForTesting(script_state, ASSERT_NO_EXCEPTION);
+  EXPECT_EQ(std::make_tuple(String("chunk"), false), ReadString(reader, scope));
+  EXPECT_TRUE(std::get<1>(ReadString(reader, scope)));
+  disconnect_runloop.Run();
+
+  EXPECT_EQ(frame_client->total_cpu_time(), base::Milliseconds(37));
+  EXPECT_EQ(frame_client->total_ad_cpu_time(), base::Milliseconds(37));
 }
 
 }  // namespace blink

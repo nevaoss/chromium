@@ -22,6 +22,7 @@
 #include "partition_alloc/partition_alloc_base/compiler_specific.h"
 #include "partition_alloc/partition_alloc_base/posix/eintr_wrapper.h"
 #include "partition_alloc/partition_alloc_check.h"
+#include "partition_alloc/tagging.h"
 #include "partition_alloc/thread_isolation/thread_isolation.h"
 
 #if PA_BUILDFLAG(IS_ANDROID) || PA_BUILDFLAG(IS_LINUX)
@@ -30,6 +31,12 @@
 
 #if PA_BUILDFLAG(IS_LINUX) || PA_BUILDFLAG(IS_CHROMEOS)
 #include <sys/resource.h>
+#endif
+
+#if PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+#include <mach/mach.h>
+#include <mach/vm_map.h>
+#include <mach/vm_statistics.h>
 #endif
 
 #ifndef MAP_ANONYMOUS
@@ -50,6 +57,46 @@ void NameRegion(void* start, size_t length, PageTag page_tag);
 bool UseMapJit();
 #endif  // PA_BUILDFLAG(IS_IOS)
 
+#if PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+// Whether MTE is enabled for the current process, in which case mappings that
+// will hold tagged memory must be created with VM_FLAGS_MTE.
+bool UseVmFlagsMte();
+
+// XNU only provides tag storage for mappings created with VM_FLAGS_MTE. It
+// cannot be added to an existing mapping with mprotect(), and replacing a
+// mapping (e.g. with mmap(MAP_FIXED)) drops it. Tag instructions such as STG
+// fault on mappings without tag storage.
+PA_ALWAYS_INLINE bool NeedsTagStorage(
+    PageAccessibilityConfiguration accessibility) {
+  return (accessibility.permissions ==
+              PageAccessibilityConfiguration::kInaccessibleWillBeTaggedLater ||
+          accessibility.permissions ==
+              PageAccessibilityConfiguration::kReadWriteTagged) &&
+         UseVmFlagsMte();
+}
+
+#ifndef VM_FLAGS_MTE
+// Added in the macOS 26 / iOS 26 SDK (<mach/vm_statistics.h>).
+#define VM_FLAGS_MTE 0x00002000
+#endif
+
+// Maps anonymous memory with tag storage at |*address|, according to
+// |placement_flags| (VM_FLAGS_ANYWHERE, VM_FLAGS_FIXED, ...).
+PA_ALWAYS_INLINE kern_return_t MapWithTagStorage(vm_address_t* address,
+                                                 size_t length,
+                                                 vm_prot_t protection,
+                                                 PageTag page_tag,
+                                                 int placement_flags) {
+  // The maximum protection is read/write: PartitionAlloc never makes tagged
+  // memory executable.
+  return vm_map(
+      mach_task_self(), address, length, /*mask=*/0,
+      placement_flags | VM_FLAGS_MTE | VM_MAKE_TAG(static_cast<int>(page_tag)),
+      MEMORY_OBJECT_NULL, /*offset=*/0, /*copy=*/FALSE, protection,
+      VM_PROT_READ | VM_PROT_WRITE, VM_INHERIT_DEFAULT);
+}
+#endif  // PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+
 // |mmap| uses a nearby address if the hint address is blocked.
 constexpr bool kHintIsAdvisory = true;
 std::atomic<int32_t> s_allocPageErrorCode{0};
@@ -61,6 +108,35 @@ uintptr_t SystemAllocPagesInternal(uintptr_t hint,
                                    PageAccessibilityConfiguration accessibility,
                                    PageTag page_tag,
                                    int file_descriptor_for_shared_alloc) {
+#if PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+  if (file_descriptor_for_shared_alloc == -1 &&
+      NeedsTagStorage(accessibility)) {
+    const vm_prot_t protection =
+        accessibility.permissions ==
+                PageAccessibilityConfiguration::kReadWriteTagged
+            ? VM_PROT_READ | VM_PROT_WRITE
+            : VM_PROT_NONE;
+    vm_address_t address = static_cast<vm_address_t>(hint);
+    kern_return_t kr = KERN_NO_SPACE;
+    // Like mmap(), treat |hint| as advisory: VM_FLAGS_FIXED fails rather than
+    // replacing an existing mapping, in which case let the kernel choose.
+    if (address) {
+      kr = MapWithTagStorage(&address, length, protection, page_tag,
+                             VM_FLAGS_FIXED);
+    }
+    if (kr != KERN_SUCCESS) {
+      address = 0;
+      kr = MapWithTagStorage(&address, length, protection, page_tag,
+                             VM_FLAGS_ANYWHERE);
+    }
+    if (kr != KERN_SUCCESS) {
+      s_allocPageErrorCode = kr;
+      return 0;
+    }
+    return static_cast<uintptr_t>(address);
+  }
+#endif  // PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+
 #if PA_BUILDFLAG(IS_APPLE)
   // Use a custom tag to make it easier to distinguish PartitionAlloc regions
   // in vmmap(1). Tags between 240-255 are supported.
@@ -222,6 +298,10 @@ void DecommitSystemPagesInternal(
     size_t size = std::min(length, 2 * SystemPageSize());
     void* ptr = reinterpret_cast<void*>(address);
     PA_CHECK(mprotect(ptr, size, PROT_WRITE) == 0);
+    // The pages may hold tagged memory, which isn't accessible through the
+    // untagged |ptr|. (This only happens on platforms where decommitted memory
+    // isn't always zeroed, such as Apple ones.)
+    SuspendTagCheckingScope suspend_tag_checking;
     PA_UNSAFE_TODO(memset(ptr, 0xcc, size));
   }
 #endif
@@ -239,9 +319,29 @@ void DecommitSystemPagesInternal(
   }
 }
 
-bool DecommitAndZeroSystemPagesInternal(uintptr_t address,
-                                        size_t length,
-                                        PageTag page_tag) {
+bool DecommitAndZeroSystemPagesInternal(
+    uintptr_t address,
+    size_t length,
+    PageTag page_tag,
+    PageAccessibilityConfiguration accessibility) {
+#if PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+  if (NeedsTagStorage(accessibility)) {
+    // mmap(MAP_FIXED) below would drop the tag storage, so replace the mapping
+    // with a new inaccessible one that has tag storage instead. As with
+    // MAP_FIXED, the pages (and their tags) read as zero on next access.
+    vm_address_t remapped = static_cast<vm_address_t>(address);
+    kern_return_t kr =
+        MapWithTagStorage(&remapped, length, VM_PROT_NONE, page_tag,
+                          VM_FLAGS_FIXED | VM_FLAGS_OVERWRITE);
+    if (kr == KERN_NO_SPACE || kr == KERN_RESOURCE_SHORTAGE) {
+      return false;
+    }
+    PA_CHECK(kr == KERN_SUCCESS);
+    PA_CHECK(remapped == address);
+    return true;
+  }
+#endif  // PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+
   int fd = -1;
 #if PA_BUILDFLAG(IS_APPLE)
   fd = VM_MAKE_TAG(static_cast<int>(page_tag));

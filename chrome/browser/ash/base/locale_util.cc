@@ -20,6 +20,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
+#include "base/task/sequenced_task_runner.h"
 #include "base/task/thread_pool.h"
 #include "chrome/browser/ash/login/session/user_session_manager.h"
 #include "components/application_locale_storage/application_locale_storage.h"
@@ -40,7 +41,7 @@ namespace ash {
 namespace {
 
 struct SwitchLanguageData {
-  SwitchLanguageData(const std::string& locale,
+  SwitchLanguageData(std::string_view locale,
                      const bool enable_locale_keyboard_layouts,
                      const bool login_layouts_only,
                      locale_util::SwitchLanguageCallback callback,
@@ -147,7 +148,7 @@ namespace locale_util {
 constexpr const char* kAllowedUILanguageFallback = "en-US";
 
 LanguageSwitchResult::LanguageSwitchResult(
-    const std::string& requested_locale,
+    std::string_view requested_locale,
     std::optional<base::i18n::LanguageTag> loaded_locale,
     bool success)
     : requested_locale(requested_locale),
@@ -163,7 +164,7 @@ LanguageSwitchResult& LanguageSwitchResult::operator=(
 LanguageSwitchResult::~LanguageSwitchResult() = default;
 
 void SwitchLanguage(ApplicationLocaleStorage* application_locale_storage,
-                    const std::string& locale,
+                    std::string_view locale,
                     const bool enable_locale_keyboard_layouts,
                     const bool login_layouts_only,
                     SwitchLanguageCallback callback,
@@ -174,9 +175,9 @@ void SwitchLanguage(ApplicationLocaleStorage* application_locale_storage,
       std::move(callback), profile);
 
   // Skip resource reloading if requested locale matches the loaded one.
-  if (const auto& loaded_locale =
+  if (const std::optional<base::i18n::LanguageTag>& loaded_locale =
           ui::ResourceBundle::GetSharedInstance().GetLoadedLocale();
-      loaded_locale == locale) {
+      loaded_locale && loaded_locale->tag_string() == locale) {
     // Use resolved locale to match `ResourceBundle::LoadLocaleResources`
     // behavior. And skip reloading if locale is resolved successfully.
     if (std::optional<base::i18n::LanguageTag> resolved =
@@ -188,7 +189,13 @@ void SwitchLanguage(ApplicationLocaleStorage* application_locale_storage,
       data->result.loaded_locale = std::move(resolved);
       data->result.success = true;
       data->keep_cached_fonts = true;
-      FinishSwitchLanguage(application_locale_storage, std::move(data));
+      // Still finish asynchronously, as when the resources are reloaded:
+      // callers (e.g. ShowLoginWizard()) rely on `callback` not being run
+      // before SwitchLanguage() returns.
+      base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+          FROM_HERE,
+          base::BindOnce(&FinishSwitchLanguage, application_locale_storage,
+                         std::move(data)));
       return;
     }
   }
@@ -266,9 +273,9 @@ std::string GetAllowedFallbackUILanguage(const PrefService* prefs) {
   const base::ListValue& allowed_languages =
       prefs->GetList(ash::prefs::kAllowedLanguages);
   for (const base::Value& value : allowed_languages) {
-    const std::string& locale = value.GetString();
+    std::string_view locale = value.GetStr();
     if (IsAllowedUILanguage(locale, prefs))
-      return locale;
+      return std::string(locale);
   }
 
   // default fallback

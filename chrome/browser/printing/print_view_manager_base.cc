@@ -15,7 +15,6 @@
 #include "base/location.h"
 #include "base/memory/read_only_shared_memory_region.h"
 #include "base/memory/ref_counted_memory.h"
-#include "base/numerics/safe_conversions.h"
 #include "base/observer_list.h"
 #include "base/run_loop.h"
 #include "base/strings/string_util.h"
@@ -57,6 +56,7 @@
 #include "printing/print_settings_conversion.h"
 #include "printing/printed_document.h"
 #include "printing/printing_utils.h"
+#include "services/network/public/mojom/web_sandbox_flags.mojom-shared.h"
 #include "ui/base/l10n/l10n_util.h"
 
 #if BUILDFLAG(ENABLE_OOP_PRINTING)
@@ -151,19 +151,7 @@ PrintViewManagerBase::~PrintViewManagerBase() {
 }
 
 bool PrintViewManagerBase::PrintNow(content::RenderFrameHost* rfh) {
-  return PrintNowImpl(rfh, /*print_selection_only=*/false);
-}
-
-#if BUILDFLAG(IS_ANDROID)
-bool PrintViewManagerBase::PrintNow(content::RenderFrameHost* rfh,
-                                    bool print_selection_only) {
-  return PrintNowImpl(rfh, print_selection_only);
-}
-#endif
-
-bool PrintViewManagerBase::PrintNowImpl(content::RenderFrameHost* rfh,
-                                        bool print_selection_only) {
-  if (!StartPrintCommon(rfh, print_selection_only)) {
+  if (!StartPrintCommon(rfh)) {
     return false;
   }
 
@@ -177,7 +165,7 @@ bool PrintViewManagerBase::PrintNowImpl(content::RenderFrameHost* rfh,
 
 void PrintViewManagerBase::PrintNodeUnderContextMenu(
     content::RenderFrameHost* rfh) {
-  if (!StartPrintCommon(rfh, /*print_selection_only=*/false)) {
+  if (!StartPrintCommon(rfh)) {
     return;
   }
 
@@ -630,6 +618,16 @@ void PrintViewManagerBase::ScriptedPrint(mojom::ScriptedPrintParamsPtr params,
     return;
   }
 
+  if (params->is_scripted &&
+      render_frame_host.IsSandboxed(network::mojom::WebSandboxFlags::kModals)) {
+    // The print dialog is modal, and ChromeClient::Print() already refuses
+    // window.print() from a frame sandboxed against modals.
+    bad_message::ReceivedBadMessage(
+        render_frame_host.GetProcess(),
+        bad_message::PVMB_SCRIPTED_PRINT_SANDBOXED_FRAME);
+    std::move(callback).Run(nullptr);
+    return;
+  }
 #if BUILDFLAG(ENABLE_OOP_PRINTING)
   if (ShouldPrintJobOop() && !query_with_ui_client_id().has_value()) {
     // Renderer process has requested settings outside of the expected setup.
@@ -741,13 +739,6 @@ void PrintViewManagerBase::SystemDialogCancelled() {
 
 bool PrintViewManagerBase::GetPrintingEnabledBooleanPref() const {
   return printing_enabled_.GetValue();
-}
-
-void PrintViewManagerBase::OnDocDone(int job_id, PrintedDocument* document) {
-#if BUILDFLAG(IS_ANDROID)
-  CHECK_LE(number_pages(), kMaxPageCount, base::NotFatalUntil::M162);
-  PdfWritingDone(base::checked_cast<int>(number_pages()));
-#endif
 }
 
 void PrintViewManagerBase::OnJobDone() {
@@ -866,7 +857,9 @@ void PrintViewManagerBase::DisconnectFromCurrentPrintJob() {
   // Verify that assertion.
   if (print_job_ && print_job_->document() &&
       !print_job_->document()->IsComplete()) {
-    CHECK(!result, base::NotFatalUntil::M162);
+    // TODO(crbug.com/592012798): CHECK-exclusion: Convert to a CHECK once we
+    // are confident it won't be triggered.
+    DCHECK(!result);
     // That failed.
     TerminatePrintJob(true);
   } else {
@@ -885,9 +878,6 @@ void PrintViewManagerBase::TerminatePrintJob(bool cancel) {
     // We don't need the metafile data anymore because the printing is canceled.
     print_job_->Cancel();
     quit_inner_loop_.Reset();
-#if BUILDFLAG(IS_ANDROID)
-    PdfWritingDone(0);
-#endif
   } else {
     CHECK(!quit_inner_loop_, base::NotFatalUntil::M162);
     CHECK(!print_job_->document() || print_job_->document()->IsComplete(),
@@ -1033,8 +1023,7 @@ void PrintViewManagerBase::SetPrintingRFH(content::RenderFrameHost* rfh) {
   printing_rfh_ = rfh;
 }
 
-bool PrintViewManagerBase::StartPrintCommon(content::RenderFrameHost* rfh,
-                                            bool print_selection_only) {
+bool PrintViewManagerBase::StartPrintCommon(content::RenderFrameHost* rfh) {
   // Remember the ID for `rfh`, to enable checking that the `RenderFrameHost`
   // is still valid after a possible inner message loop runs in
   // `DisconnectFromCurrentPrintJob()`.
@@ -1066,9 +1055,6 @@ bool PrintViewManagerBase::StartPrintCommon(content::RenderFrameHost* rfh,
 #endif
 
   SetPrintingRFH(rfh);
-#if BUILDFLAG(IS_ANDROID)
-  print_selection_only_ = print_selection_only;
-#endif
   return true;
 }
 
@@ -1133,17 +1119,9 @@ void PrintViewManagerBase::CompleteScriptedPrint(
   if (!printer_query)
     printer_query = queue()->CreatePrinterQuery(rfh->GetGlobalId());
 
-  bool has_selection = params->has_selection;
-#if BUILDFLAG(IS_ANDROID)
-  // Android does not support choosing "selection only" in the system print
-  // dialog. Selection is printed only if the print job was explicitly started
-  // for selection.
-  has_selection = print_selection_only_;
-#endif
-
   auto* printer_query_ptr = printer_query.get();
   printer_query_ptr->GetSettingsFromUser(
-      params->expected_pages_count, has_selection, params->margin_type,
+      params->expected_pages_count, params->has_selection, params->margin_type,
       params->is_scripted, !render_process_host->IsPdf(),
       base::BindOnce(&OnDidScriptedPrint, queue_, std::move(printer_query),
                      std::move(callback_wrapper)));
@@ -1185,8 +1163,8 @@ void PrintViewManagerBase::ContentAnalysisBeforePrintingDocument(
       offsets);
 
   enterprise_data_protection::PrintIfAllowedByPolicy(
-      std::move(safe_print_data), web_contents()->GetOutermostWebContents(),
-      std::move(scanning_data), std::move(on_verdict));
+      std::move(safe_print_data), web_contents(), std::move(scanning_data),
+      std::move(on_verdict));
 }
 
 void PrintViewManagerBase::set_analyzing_content(bool analyzing) {

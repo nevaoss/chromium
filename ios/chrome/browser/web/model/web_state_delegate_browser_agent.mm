@@ -40,6 +40,9 @@
 #import "ios/chrome/browser/permissions/model/geolocation_system_permission_infobar_delegate.h"
 #import "ios/chrome/browser/permissions/model/permissions_metrics.h"
 #import "ios/chrome/browser/permissions/model/permissions_tab_helper.h"
+#import "ios/chrome/browser/reader_mode/model/reader_mode_content_tab_helper.h"
+#import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
+#import "ios/chrome/browser/shared/coordinator/scene/state/incognito_state.h"
 #import "ios/chrome/browser/shared/model/application_context/application_context.h"
 #import "ios/chrome/browser/shared/model/prefs/pref_names.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
@@ -61,6 +64,7 @@
 #import "ios/web/public/ui/context_menu_params.h"
 #import "ios/web/public/ui/crw_web_view_proxy.h"
 #import "ui/base/mojom/window_open_disposition.mojom-shared.h"
+#import "url/origin.h"
 
 namespace {
 // Callback for HTTP authentication dialogs. This callback is a standalone
@@ -256,13 +260,20 @@ void WebStateDelegateBrowserAgent::OnWebStateInserted(
     web::WebState* web_state) {
   DCHECK(web_state);
   DCHECK(web_state->IsRealized());
+  // Reader mode content WebStates install their own restrictive
+  // ReaderModeWebStateDelegate; do not overwrite it.
+  if (ReaderModeContentTabHelper::FromWebState(web_state)) {
+    return;
+  }
   web_state->SetDelegate(this);
 }
 
 void WebStateDelegateBrowserAgent::OnWebStateRemoved(web::WebState* web_state) {
   DCHECK(web_state);
   DCHECK(web_state->IsRealized());
-  web_state->SetDelegate(nullptr);
+  if (web_state->GetDelegate() == this) {
+    web_state->SetDelegate(nullptr);
+  }
 }
 
 void WebStateDelegateBrowserAgent::OnWebStateDeleted(web::WebState* web_state) {
@@ -445,6 +456,7 @@ WebStateDelegateBrowserAgent::GetJavaScriptDialogPresenter(
 void WebStateDelegateBrowserAgent::HandlePermissionsDecisionRequest(
     web::WebState* source,
     NSArray<NSNumber*>* permissions,
+    const url::Origin& origin,
     web::WebStatePermissionDecisionHandler handler) {
   ProfileIOS* profile = ProfileIOS::FromBrowserState(source->GetBrowserState());
   // For supervised users, sites can be denied permission to access camera or
@@ -465,6 +477,16 @@ void WebStateDelegateBrowserAgent::HandlePermissionsDecisionRequest(
       RecordDialogSuppressedDuringActuation(*dialog);
     }
     handler(web::PermissionDecisionDeny);
+    return;
+  }
+
+  // Deny requests that don't come from the committed document, e.g. from a
+  // popup whose first navigation hasn't committed yet.
+  if (!url::Origin::Create(source->GetLastCommittedURL())
+           .IsSameOriginWith(origin)) {
+    RecordPermissionRequestResolution(
+        permissions, IOSPermissionRequestResolution::kDeniedOriginMismatch);
+    PostPermissionDecision(handler, web::PermissionDecisionDeny);
     return;
   }
 
@@ -673,6 +695,10 @@ id<CRWResponderInputView> WebStateDelegateBrowserAgent::GetResponderInputView(
 }
 
 void WebStateDelegateBrowserAgent::OnNewWebViewCreated(web::WebState* source) {
+  if (browser_->type() == Browser::Type::kIncognito &&
+      browser_->GetSceneState().incognitoState.authenticationRequired) {
+    return;
+  }
   // Focusing a newly-created web view allows it to request auth-based API. See
   // crbug.com/369996712.
   [source->GetWebViewProxy() becomeFirstResponder];

@@ -3,6 +3,7 @@
 # found in the LICENSE file.
 #
 
+import("//chrome/browser/ttc/core/buildflags.gni")
 import("//ui/webui/webui_features.gni")
 
 # This file represents global knowledge about all the mojom targets building
@@ -28,6 +29,7 @@ browser_exposed_mojom_targets = [
   "//chrome/browser/new_tab_page/modules/file_suggestion:mojo_bindings",
   "//chrome/browser/new_tab_page/modules/v2/calendar:mojo_bindings",
   "//chrome/browser/new_tab_page/modules/v2/most_relevant_tab_resumption:mojo_bindings",
+  "//chrome/browser/new_tab_page/modules/widget_platform:mojo_bindings",
   "//chrome/browser/resource_coordinator:mojo_bindings",
   "//chrome/browser/resources/certificate_manager:mojom",
   "//chrome/browser/ui/webui/access_code_cast:mojo_bindings",
@@ -64,6 +66,7 @@ browser_exposed_mojom_targets = [
   "//chrome/browser/ui/webui/search_engine_choice:mojo_bindings",
   "//chrome/browser/ui/webui/segmentation_internals:mojo_bindings",
   "//chrome/browser/ui/webui/settings/search/mojom:mojom",
+  "//chrome/browser/ui/webui/side_panel/actor_task:mojo_bindings",
   "//chrome/browser/ui/webui/side_panel/bookmarks:mojo_bindings",
   "//chrome/browser/ui/webui/side_panel/comments:mojo_bindings",
   "//chrome/browser/ui/webui/side_panel/customize_chrome:mojo_bindings",
@@ -364,6 +367,11 @@ if (!is_android) {
 if (!is_chromeos) {
   browser_exposed_mojom_targets +=
       [ "//ui/webui/resources/cr_components/signin:mojo_bindings" ]
+}
+
+if (enable_ttc_debug_tools) {
+  browser_exposed_mojom_targets +=
+      [ "//chrome/browser/ttc/debug:mojo_bindings" ]
 }
 
 if (enable_webui_ntp) {

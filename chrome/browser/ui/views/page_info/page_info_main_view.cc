@@ -309,7 +309,8 @@ void PageInfoMainView::SetPermissionInfo(
   // Permissions usage in PageInfo should be updated to reflect activity
   // indicators.
   for (const auto& permission : permission_info_list) {
-    auto it = syncable_permission_rows_.find(permission.type);
+    auto it = syncable_permission_rows_.find(
+        PermissionRowKey(permission.type, permission.requesting_origin));
     if (it != syncable_permission_rows_.end()) {
       it->second->UpdatePermission(permission);
     }
@@ -389,7 +390,9 @@ void PageInfoMainView::SetPermissionInfo(
     toggle_row->AddObserver(this);
     toggle_row->SetProperty(views::kCrossAxisAlignmentKey,
                             views::LayoutAlignment::kStretch);
-    syncable_permission_rows_.emplace(permission.type, toggle_row);
+    syncable_permission_rows_.emplace(
+        PermissionRowKey(permission.type, permission.requesting_origin),
+        toggle_row);
     toggle_rows_.push_back(toggle_row);
   }
 
@@ -417,7 +420,6 @@ void PageInfoMainView::SetPermissionInfo(
             for (size_t i = 0; i < view->chosen_object_rows_.size(); ++i) {
               view->chosen_object_rows_[i]->ResetPermission();
             }
-            view->chosen_object_rows_.clear();
             view->PreferredSizeChanged();
             view->presenter_->RecordPageInfoAction(
                 page_info::PAGE_INFO_PERMISSIONS_CLEARED);
@@ -466,8 +468,10 @@ void PageInfoMainView::UpdateResetButton(
   }
   for (ChosenObjectView* object_view : chosen_object_rows_) {
     if (object_view->GetVisible()) {
-      reset_button_->SetEnabled(true);
-      reset_button_->SetVisible(true);
+      if (object_view->CanBeDeleted()) {
+        reset_button_->SetEnabled(true);
+        reset_button_->SetVisible(true);
+      }
       num_permissions++;
     }
   }

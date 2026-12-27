@@ -27,7 +27,7 @@ enum class ToastId {
   // kLensOverlay = 4,
   kNonMilestoneUpdate = 5,
   // kAddedToComparisonTable = 6,
-  kClearBrowsingData = 7,
+  // kClearBrowsingData = 7,
   // kPlusAddressOverride = 8,
   kSyncEsbOn = 9,
   kSyncEsbOnWithoutActionButton = 10,
@@ -93,7 +93,9 @@ enum class ToastId {
   kTtcSpeakerVolumeLow = 70,
   kContextualTasksCitationNotFound = 71,
   kTtcSafetyBlockedError = 72,
-  kMaxValue = kTtcSafetyBlockedError,
+  kIndigoWebAndAppActivityOff = 73,
+  kTtcPageRestricted = 74,
+  kMaxValue = kTtcPageRestricted,
 };
 // LINT.ThenChange(/tools/metrics/histograms/metadata/toasts/enums.xml:ToastId)
 

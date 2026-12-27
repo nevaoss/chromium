@@ -1149,6 +1149,26 @@ void BrowserAccessibilityAndroid::AppendSubtreeTextRecursive(
   }
 }
 
+void BrowserAccessibilityAndroid::AppendSubtreeMathMlTextRecursive(
+    std::vector<std::u16string>& accumulated_text_parts) const {
+  if (!ui::IsMath(GetRole()) && !ui::IsText(GetRole())) {
+    return;
+  }
+
+  if (ComputeAndroidNameTo() == AndroidNameTo::kText) {
+    std::u16string text = GetNameAsString16();
+    if (!text.empty()) {
+      accumulated_text_parts.push_back(std::move(text));
+      return;
+    }
+  }
+
+  for (auto it = InternalChildrenBegin(); it != InternalChildrenEnd(); ++it) {
+    static_cast<BrowserAccessibilityAndroid*>(it.get())
+        ->AppendSubtreeMathMlTextRecursive(accumulated_text_parts);
+  }
+}
+
 BrowserAccessibilityAndroid::EarlyExitPredicate
 BrowserAccessibilityAndroid::NonEmptyPredicate() {
   return base::BindRepeating(
@@ -1305,7 +1325,27 @@ std::u16string BrowserAccessibilityAndroid::GetAndroidContainerTitle() const {
 
 std::u16string BrowserAccessibilityAndroid::GetAndroidContentDescription()
     const {
-  if (ComputeAndroidNameTo() != AndroidNameTo::kContentDescription) {
+  AndroidNameTo name_to = ComputeAndroidNameTo();
+  if (name_to != AndroidNameTo::kContentDescription) {
+    if (features::IsAccessibilityAndroidMathEnabled() &&
+        GetRole() == ax::mojom::Role::kMathMLMath) {
+      // Some screen readers ignore {@link AccessibilityNodeInfo#getText()} if a
+      // content description is provided.
+      if (name_to == AndroidNameTo::kText && HasTextContent()) {
+        return u"";
+      }
+
+      // The AccessibilityAndroidMath feature makes the MathML root interesting
+      // and other MathML nodes uninteresting. Add a content description in case
+      // the screen reader does not support "Math content" granularity.
+      std::vector<std::u16string> text_parts;
+      AppendSubtreeMathMlTextRecursive(text_parts);
+
+      // Use a space to join parts to prevent <msup><mn>2</mn><mn>2</mn></msup>
+      // from being read as 22.
+      return base::JoinString(text_parts, u" ");
+    }
+
     return u"";
   }
 
@@ -1722,8 +1762,11 @@ std::u16string BrowserAccessibilityAndroid::GetAndroidRoleDescription() const {
       // Default is IDS_AX_ROLE_FIGURE.
       return GetLocalizedString(IDS_AX_ROLE_GRAPHIC);
     case ax::mojom::Role::kHeader:
-      // Default is IDS_AX_ROLE_HEADER.
-      return GetLocalizedString(IDS_AX_ROLE_BANNER);
+      // Default is IDS_AX_ROLE_HEADER. When new classNames are enabled, the
+      // role is conveyed by the Banner className instead.
+      return features::IsAccessibilityMapToNewClassNamesEnabled()
+                 ? std::u16string()
+                 : GetLocalizedString(IDS_AX_ROLE_BANNER);
     case ax::mojom::Role::kMenuItemCheckBox:
       // Default is no special role description.
       return GetLocalizedString(IDS_AX_ROLE_CHECK_BOX);
@@ -1737,6 +1780,9 @@ std::u16string BrowserAccessibilityAndroid::GetAndroidRoleDescription() const {
     // TODO(b/581440709): All roles with a new className mapping should be added
     // below (to fallthrough). This ensures that ATs will not rely on
     // roleDescription to populate role.
+    case ax::mojom::Role::kBanner:
+    case ax::mojom::Role::kContentInfo:
+    case ax::mojom::Role::kFooter:
     case ax::mojom::Role::kNote:
     case ax::mojom::Role::kTerm:
       return features::IsAccessibilityMapToNewClassNamesEnabled()

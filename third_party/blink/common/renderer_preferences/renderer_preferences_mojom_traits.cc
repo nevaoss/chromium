@@ -105,6 +105,7 @@ bool StructTraits<blink::mojom::RendererPreferencesDataView,
     return false;
   out->message_font_height = data.message_font_height();
 #endif
+<<<<<<< HEAD
   ///@name IS_NEVA_APPRUNTIME
   ///@{
   if (!data.ReadApplicationId(&out->application_id))
@@ -122,6 +123,9 @@ bool StructTraits<blink::mojom::RendererPreferencesDataView,
   out->is_enact_browser = data.is_enact_browser();
   ///@}
 #if BUILDFLAG(IS_OZONE)
+=======
+#if BUILDFLAG(IS_OZONE) && !BUILDFLAG(IS_CHROMEOS)
+>>>>>>> 161.0.8200.0~1
   out->selection_clipboard_buffer_available =
       data.selection_clipboard_buffer_available();
 #endif

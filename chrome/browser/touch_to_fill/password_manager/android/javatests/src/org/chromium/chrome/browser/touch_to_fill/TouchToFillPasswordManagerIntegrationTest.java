@@ -6,6 +6,7 @@ package org.chromium.chrome.browser.touch_to_fill;
 
 import static androidx.test.espresso.assertion.ViewAssertions.matches;
 import static androidx.test.espresso.matcher.ViewMatchers.isDisplayed;
+import static androidx.test.espresso.matcher.ViewMatchers.withId;
 import static androidx.test.espresso.matcher.ViewMatchers.withText;
 
 import static com.google.common.truth.Truth.assertThat;
@@ -16,8 +17,10 @@ import static org.mockito.Mockito.timeout;
 import static org.mockito.Mockito.verify;
 
 import static org.chromium.base.ThreadUtils.runOnUiThreadBlocking;
+import static org.chromium.base.test.transit.ViewFinder.waitForView;
 import static org.chromium.base.test.util.CriteriaHelper.pollUiThread;
 import static org.chromium.chrome.browser.autofill.AutofillTestHelper.singleMouseClickView;
+import static org.chromium.chrome.browser.touch_to_fill.TouchToFillPasswordManagerMediator.POTENTIALLY_UNINTENDED_INPUT_THRESHOLD_MS;
 import static org.chromium.ui.test.util.DeviceRestriction.RESTRICTION_TYPE_NON_AUTO;
 
 import android.annotation.SuppressLint;
@@ -42,6 +45,7 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 
+import org.chromium.base.FakeTimeTestRule;
 import org.chromium.base.test.util.Batch;
 import org.chromium.base.test.util.CriteriaHelper;
 import org.chromium.base.test.util.DisableIf;
@@ -92,6 +96,8 @@ public class TouchToFillPasswordManagerIntegrationTest {
     @Mock private BottomSheetFocusHelper mMockFocusHelper;
 
     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
+
+    @Rule public FakeTimeTestRule mFakeTimeTestRule = new FakeTimeTestRule();
 
     @Rule
     public FreshCtaTransitTestRule mActivityTestRule =
@@ -185,6 +191,7 @@ public class TouchToFillPasswordManagerIntegrationTest {
         BottomSheetTestSupport.waitForOpen(mBottomSheetController);
 
         pollUiThread(() -> getCredentials().getChildAt(1) != null);
+        mFakeTimeTestRule.advanceMillis(POTENTIALLY_UNINTENDED_INPUT_THRESHOLD_MS);
         TouchCommon.singleClickView(getCredentials().getChildAt(1));
 
         waitForEvent(mMockBridge).onCredentialSelected(sAna);
@@ -208,6 +215,7 @@ public class TouchToFillPasswordManagerIntegrationTest {
         BottomSheetTestSupport.waitForOpen(mBottomSheetController);
 
         pollUiThread(() -> getCredentials().getChildAt(1) != null);
+        mFakeTimeTestRule.advanceMillis(POTENTIALLY_UNINTENDED_INPUT_THRESHOLD_MS);
         TouchCommon.singleClickView(getCredentials().getChildAt(1));
 
         waitForEvent(mMockBridge).onWebAuthnCredentialSelected(sCam);
@@ -231,6 +239,7 @@ public class TouchToFillPasswordManagerIntegrationTest {
         BottomSheetTestSupport.waitForOpen(mBottomSheetController);
 
         pollUiThread(() -> getCredentials().getChildAt(2) != null);
+        mFakeTimeTestRule.advanceMillis(POTENTIALLY_UNINTENDED_INPUT_THRESHOLD_MS);
         TouchCommon.singleClickView(getCredentials().getChildAt(2));
 
         waitForEvent(mMockBridge).onCredentialSelected(sAna);
@@ -284,6 +293,7 @@ public class TouchToFillPasswordManagerIntegrationTest {
                 });
 
         pollUiThread(() -> getManagePasswordsButton() != null);
+        mFakeTimeTestRule.advanceMillis(POTENTIALLY_UNINTENDED_INPUT_THRESHOLD_MS);
         TouchCommon.singleClickView(getManagePasswordsButton());
         waitForEvent(mMockBridge).onManagePasswordsSelected(/* passkeysShown= */ false);
         verify(mMockBridge, never()).onDismissed();
@@ -317,6 +327,7 @@ public class TouchToFillPasswordManagerIntegrationTest {
                 });
 
         pollUiThread(() -> getHybridSignInButton() != null);
+        mFakeTimeTestRule.advanceMillis(POTENTIALLY_UNINTENDED_INPUT_THRESHOLD_MS);
         TouchCommon.singleClickView(getHybridSignInButton());
         waitForEvent(mMockBridge).onHybridSignInSelected();
         verify(mMockBridge, never()).onDismissed();
@@ -436,6 +447,7 @@ public class TouchToFillPasswordManagerIntegrationTest {
         BottomSheetTestSupport.waitForOpen(mBottomSheetController);
         pollUiThread(() -> getCredentials().getChildAt(1) != null);
         // Click on the credential and verify that the credential was selected.
+        mFakeTimeTestRule.advanceMillis(POTENTIALLY_UNINTENDED_INPUT_THRESHOLD_MS);
         TouchCommon.singleClickView(getCredentials().getChildAt(1));
         waitForEvent(mMockBridge).onCredentialSelected(sAna);
     }
@@ -462,8 +474,8 @@ public class TouchToFillPasswordManagerIntegrationTest {
         // Device' button.
         runOnUiThreadBlocking(() -> sheetSupport.setSheetState(SheetState.FULL, false));
 
-        pollUiThread(() -> getMorePasskeysItem() != null);
-        TouchCommon.singleClickView(getMorePasskeysItem());
+        mFakeTimeTestRule.advanceMillis(POTENTIALLY_UNINTENDED_INPUT_THRESHOLD_MS);
+        waitForView(withId(R.id.more_passkeys_label)).click();
         waitForEvent(mMockBridge).onShowMorePasskeysSelected();
         verify(mMockBridge, never()).onDismissed();
         verify(mMockBridge, never()).onCredentialSelected(any());
@@ -483,10 +495,6 @@ public class TouchToFillPasswordManagerIntegrationTest {
         return mActivityTestRule
                 .getActivity()
                 .findViewById(R.id.touch_to_fill_sheet_use_passkeys_other_device);
-    }
-
-    private TextView getMorePasskeysItem() {
-        return mActivityTestRule.getActivity().findViewById(R.id.more_passkeys_label);
     }
 
     public static <T> T waitForEvent(T mock) {

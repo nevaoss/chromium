@@ -8,8 +8,10 @@
 #include <memory>
 #include <tuple>
 #include <utility>
+#include <vector>
 
 #include "base/memory/ptr_util.h"
+#include "base/test/gtest_util.h"
 #include "base/test/scoped_feature_list.h"
 #include "cc/animation/animation.h"
 #include "cc/animation/animation_delegate.h"
@@ -4077,6 +4079,647 @@ TEST_F(ElementAnimationsTest, ClientAnimationState) {
       ->InitClientAnimationState();
   EXPECT_TRUE(layer->is_currently_animating(TargetProperty::TRANSFORM));
   EXPECT_EQ(1.f, layer->maximum_animation_scale());
+}
+
+TEST_F(ElementAnimationsTest,
+       PaintWorkletPreservesValueAtFinishUntilMainAcksAndResetsOnDetach) {
+  CreateTestLayer(false, false);
+  host_->AddAnimationTimeline(timeline_);
+  timeline_->AttachAnimation(animation_);
+  animation_->AttachPaintWorkletElement();
+
+  const PaintWorkletInput::PropertyKey key(
+      PaintWorkletInput::NativePropertyType::kBackgroundColor, element_id_);
+
+  auto model = KeyframeModel::Create(
+      std::make_unique<FakeFloatTransition>(1.0, 0.f, 1.f),
+      AnimationIdProvider::NextKeyframeModelId(),
+      AnimationIdProvider::NextGroupId(),
+      KeyframeModel::TargetPropertyId(
+          TargetProperty::NATIVE_PROPERTY,
+          PaintWorkletInput::NativePropertyType::kBackgroundColor));
+  model->set_element_id(element_id_);
+  model->set_fill_mode(gfx::KeyframeModel::FillMode::NONE);
+  model->set_auto_fills_on_finish(true);
+  animation_->AddKeyframeModel(std::move(model));
+
+  PushProperties();
+  GetImplTimelineAndAnimationByID();
+
+  // Start and activate the animation on impl.
+  auto events = CreateEventsForTesting();
+  animation_impl_->Tick(kInitialTickTime);
+  host_impl_->ActivateAnimations(events.get());
+  animation_impl_->UpdateState(true, events.get());
+
+  // Tick to completion on impl; UpdateState emits kFinished and marks the
+  // impl model WAITING_FOR_DELETION, but main has not acknowledged yet.
+  animation_impl_->Tick(kInitialTickTime + base::Seconds(1));
+  animation_impl_->UpdateState(true, events.get());
+
+  auto val = delegate_impl_.GetCustomPropertyValue(key);
+  ASSERT_TRUE(val.has_value());
+  ASSERT_TRUE(val->float_value.has_value());
+  EXPECT_FLOAT_EQ(1.f, *val->float_value);
+
+  // An intermediate commit before main cancels/detaches must NOT reset the
+  // tracked value.
+  delegate_impl_.ClearCustomPropertyMutations();
+  PushProperties();
+  EXPECT_EQ(0u, delegate_impl_.GetCustomPropertyMutationCount(key));
+
+  // Once main acknowledges completion and detaches the animation, impl resets
+  // the tracked PaintWorklet property value.
+  timeline_->DetachAnimation(animation_);
+  PushProperties();
+  EXPECT_EQ(1u, delegate_impl_.GetCustomPropertyMutationCount(key));
+  val = delegate_impl_.GetCustomPropertyValue(key);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_FALSE(val->has_value());
+}
+
+TEST_F(ElementAnimationsTest,
+       PaintWorkletResetsOnceWhenKeyframeModelRemovedOnMainThread) {
+  CreateTestLayer(false, false);
+  host_->AddAnimationTimeline(timeline_);
+  timeline_->AttachAnimation(animation_);
+  animation_->AttachPaintWorkletElement();
+
+  const PaintWorkletInput::PropertyKey key(
+      PaintWorkletInput::NativePropertyType::kBackgroundColor, element_id_);
+  const int model_id = AnimationIdProvider::NextKeyframeModelId();
+
+  auto model = KeyframeModel::Create(
+      std::make_unique<FakeFloatTransition>(1.0, 0.f, 1.f), model_id,
+      AnimationIdProvider::NextGroupId(),
+      KeyframeModel::TargetPropertyId(
+          TargetProperty::NATIVE_PROPERTY,
+          PaintWorkletInput::NativePropertyType::kBackgroundColor));
+  model->set_element_id(element_id_);
+  animation_->AddKeyframeModel(std::move(model));
+
+  PushProperties();
+  GetImplTimelineAndAnimationByID();
+
+  auto events = CreateEventsForTesting();
+  animation_impl_->Tick(kInitialTickTime);
+  host_impl_->ActivateAnimations(events.get());
+  animation_impl_->UpdateState(true, events.get());
+  animation_impl_->Tick(kInitialTickTime + base::Milliseconds(500));
+
+  auto val = delegate_impl_.GetCustomPropertyValue(key);
+  ASSERT_TRUE(val.has_value());
+  ASSERT_TRUE(val->float_value.has_value());
+  EXPECT_FLOAT_EQ(0.5f, *val->float_value);
+
+  // Remove the KeyframeModel on main while keeping the Animation attached
+  // (e.g., replaced_cc_animation_id reuse). The impl model stops affecting
+  // pending elements and emits a single reset.
+  delegate_impl_.ClearCustomPropertyMutations();
+  animation_->RemoveKeyframeModel(model_id);
+  PushProperties();
+  EXPECT_EQ(1u, delegate_impl_.GetCustomPropertyMutationCount(key));
+  val = delegate_impl_.GetCustomPropertyValue(key);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_FALSE(val->has_value());
+
+  // A subsequent PushProperties before activation must NOT emit a duplicate
+  // reset while the model is already active-only.
+  animation_->keyframe_effect()->SetNeedsPushProperties();
+  PushProperties();
+  EXPECT_EQ(1u, delegate_impl_.GetCustomPropertyMutationCount(key));
+}
+
+TEST_F(ElementAnimationsTest, PaintWorkletResetsOnInPlaceRewindToBeforePhase) {
+  // Attach to the real element_id_ (combined property-node + PaintWorklet
+  // animation, NOT kReservedElementIdForPaintWorklet).
+  CreateTestLayer(true, true);
+  AttachTimelineAnimationLayer();
+  CreateImplTimelineAndAnimation();
+
+  const PaintWorkletInput::PropertyKey key(
+      PaintWorkletInput::NativePropertyType::kBackgroundColor, element_id_);
+  const int group_id = AnimationIdProvider::NextGroupId();
+
+  auto opacity_model = KeyframeModel::Create(
+      std::make_unique<FakeFloatTransition>(1.0, 0.f, 1.f),
+      AnimationIdProvider::NextKeyframeModelId(), group_id,
+      KeyframeModel::TargetPropertyId(TargetProperty::OPACITY));
+  opacity_model->set_start_delay(base::Milliseconds(500));
+  opacity_model->set_fill_mode(gfx::KeyframeModel::FillMode::NONE);
+  opacity_model->set_auto_fills_on_finish(true);
+  animation_->AddKeyframeModel(std::move(opacity_model));
+
+  auto bg_model = KeyframeModel::Create(
+      std::make_unique<FakeFloatTransition>(1.0, 0.f, 1.f),
+      AnimationIdProvider::NextKeyframeModelId(), group_id,
+      KeyframeModel::TargetPropertyId(
+          TargetProperty::NATIVE_PROPERTY,
+          PaintWorkletInput::NativePropertyType::kBackgroundColor));
+  bg_model->set_element_id(element_id_);
+  bg_model->set_start_delay(base::Milliseconds(500));
+  bg_model->set_fill_mode(gfx::KeyframeModel::FillMode::NONE);
+  bg_model->set_auto_fills_on_finish(true);
+  animation_->AddKeyframeModel(std::move(bg_model));
+
+  PushProperties();
+  GetImplTimelineAndAnimationByID();
+
+  // Start, activate, and advance into the ACTIVE phase (t = 750ms -> 0.25).
+  auto events = CreateEventsForTesting();
+  animation_impl_->Tick(kInitialTickTime);
+  host_impl_->ActivateAnimations(events.get());
+  animation_impl_->UpdateState(true, events.get());
+  animation_impl_->Tick(kInitialTickTime + base::Milliseconds(750));
+
+  auto val = delegate_impl_.GetCustomPropertyValue(key);
+  ASSERT_TRUE(val.has_value());
+  ASSERT_TRUE(val->float_value.has_value());
+  EXPECT_FLOAT_EQ(0.25f, *val->float_value);
+
+  // Rewind in place into the BEFORE phase via Pause(hold_time < start_delay).
+  delegate_impl_.ClearCustomPropertyMutations();
+  animation_->Pause(base::Milliseconds(100));
+  PushProperties();
+
+  animation_impl_->Tick(kInitialTickTime + base::Milliseconds(800));
+  EXPECT_EQ(1u, delegate_impl_.GetCustomPropertyMutationCount(key));
+  val = delegate_impl_.GetCustomPropertyValue(key);
+  ASSERT_TRUE(val.has_value());
+  EXPECT_FALSE(val->has_value());
+
+  // Staying in the BEFORE phase on subsequent ticks must not emit repeated
+  // resets.
+  animation_impl_->Tick(kInitialTickTime + base::Milliseconds(850));
+  EXPECT_EQ(1u, delegate_impl_.GetCustomPropertyMutationCount(key));
+}
+
+TEST_F(ElementAnimationsTest, ReentrantMutationDuringImplOnlyEventDispatch) {
+  CreateTestLayer(true, false);
+  AttachTimelineAnimationLayer();
+  CreateImplTimelineAndAnimation();
+
+  class ReentrantDelegate : public TestAnimationDelegate {
+   public:
+    explicit ReentrantDelegate(Animation* animation) : animation_(animation) {}
+
+    void NotifyAnimationStarted(base::TimeTicks monotonic_time,
+                                int target_property,
+                                int group) override {
+      TestAnimationDelegate::NotifyAnimationStarted(monotonic_time,
+                                                    target_property, group);
+      ++started_count_;
+      if (group == 3) {
+        // Push enough models to force `keyframe_models_` reallocation while a
+        // trailing element (model 4) exists, exercising kStarted iterator
+        // safety in PromoteStartedKeyframeModels.
+        size_t initial_capacity =
+            animation_->keyframe_effect()->keyframe_models().capacity();
+        int next_id = 5;
+        while (animation_->keyframe_effect()->keyframe_models().capacity() ==
+               initial_capacity) {
+          auto curve = ScrollOffsetAnimationCurveFactory::
+              CreateEaseInOutAnimationForTesting(gfx::PointF(600.f, 600.f));
+          curve->SetInitialValue(gfx::PointF(400.f, 400.f));
+          auto queued = KeyframeModel::Create(
+              std::move(curve), next_id, next_id,
+              KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+          queued->SetIsImplOnly();
+          queued->set_affects_pending_elements(false);
+          animation_->AddKeyframeModel(std::move(queued));
+          ++next_id;
+        }
+        reallocated_on_started_ = true;
+      }
+    }
+
+    void NotifyAnimationFinished(base::TimeTicks monotonic_time,
+                                 int target_property,
+                                 int group) override {
+      TestAnimationDelegate::NotifyAnimationFinished(monotonic_time,
+                                                     target_property, group);
+      ++finished_count_;
+      if (group == 1) {
+        // The finished impl-only model must already be purged before the
+        // delegate callback runs.
+        purged_before_callback_ =
+            animation_->keyframe_effect()->GetKeyframeModelById(1) == nullptr;
+        for (int id : {3, 4}) {
+          auto curve = ScrollOffsetAnimationCurveFactory::
+              CreateEaseInOutAnimationForTesting(gfx::PointF(400.f, 400.f));
+          curve->SetInitialValue(gfx::PointF(200.f, 200.f));
+          auto replacement = KeyframeModel::Create(
+              std::move(curve), id, id,
+              KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+          replacement->SetIsImplOnly();
+          replacement->set_affects_pending_elements(false);
+          animation_->AddKeyframeModel(std::move(replacement));
+        }
+      }
+    }
+
+    int started_count() const { return started_count_; }
+    int finished_count() const { return finished_count_; }
+    bool purged_before_callback() const { return purged_before_callback_; }
+    bool reallocated_on_started() const { return reallocated_on_started_; }
+
+   private:
+    raw_ptr<Animation> animation_;
+    int started_count_ = 0;
+    int finished_count_ = 0;
+    bool purged_before_callback_ = false;
+    bool reallocated_on_started_ = false;
+  };
+
+  ReentrantDelegate delegate_impl(animation_impl_.get());
+  animation_impl_->set_animation_delegate(&delegate_impl);
+
+  auto add_impl_only_scroll_model = [&](int id, int group,
+                                        const gfx::PointF& target) {
+    auto curve =
+        ScrollOffsetAnimationCurveFactory::CreateEaseInOutAnimationForTesting(
+            target);
+    curve->SetInitialValue(gfx::PointF(0.f, 0.f));
+    base::TimeDelta duration = curve->Duration();
+    auto model = KeyframeModel::Create(
+        std::move(curve), id, group,
+        KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+    model->SetIsImplOnly();
+    model->set_affects_pending_elements(false);
+    animation_impl_->AddKeyframeModel(std::move(model));
+    return duration;
+  };
+
+  // Place two impl-only models in `keyframe_models_` (size == capacity == 2)
+  // so model 1 finishes at index 0 while model 2 waits at index 1.
+  base::TimeDelta duration1 =
+      add_impl_only_scroll_model(/*id=*/1, /*group=*/1, gfx::PointF(50.f, 0.f));
+  base::TimeDelta duration2 = add_impl_only_scroll_model(
+      /*id=*/2, /*group=*/2, gfx::PointF(5000.f, 0.f));
+  ASSERT_LT(duration1, duration2);
+
+  auto events = CreateEventsForTesting();
+  animation_impl_->Tick(kInitialTickTime);
+  animation_impl_->UpdateState(true, events.get());
+
+  // Tick past model 1's duration while model 2 is waiting at index 1.
+  animation_impl_->Tick(kInitialTickTime + duration1);
+  animation_impl_->UpdateState(true, events.get());
+
+  EXPECT_EQ(1, delegate_impl.finished_count());
+  EXPECT_TRUE(delegate_impl.purged_before_callback());
+  EXPECT_EQ(nullptr,
+            animation_impl_->keyframe_effect()->GetKeyframeModelById(1));
+  EXPECT_NE(nullptr,
+            animation_impl_->keyframe_effect()->GetKeyframeModelById(2));
+  gfx::KeyframeModel* model3 =
+      animation_impl_->keyframe_effect()->GetKeyframeModelById(3);
+  ASSERT_NE(nullptr, model3);
+  // Model 3 waits on model 2 (which is now animating SCROLL_OFFSET).
+  EXPECT_EQ(gfx::KeyframeModel::WAITING_FOR_TARGET_AVAILABILITY,
+            model3->run_state());
+
+  // Model 2 started at `kInitialTickTime + duration1` once model 1 completed.
+  // Finish model 2: model 3 is promoted to RUNNING in the same UpdateState
+  // while model 4 trails at index 1, and model 3's kStarted delegate forces a
+  // vector reallocation.
+  animation_impl_->Tick(kInitialTickTime + duration1 + duration2);
+  animation_impl_->UpdateState(true, events.get());
+  EXPECT_EQ(2, delegate_impl.finished_count());
+  EXPECT_EQ(3, delegate_impl.started_count());
+  EXPECT_TRUE(delegate_impl.reallocated_on_started());
+  EXPECT_EQ(nullptr,
+            animation_impl_->keyframe_effect()->GetKeyframeModelById(2));
+  EXPECT_EQ(gfx::KeyframeModel::RUNNING, model3->run_state());
+  EXPECT_NE(nullptr,
+            animation_impl_->keyframe_effect()->GetKeyframeModelById(4));
+  EXPECT_NE(nullptr,
+            animation_impl_->keyframe_effect()->GetKeyframeModelById(5));
+
+  animation_impl_->set_animation_delegate(nullptr);
+}
+
+TEST_F(ElementAnimationsTest, ReentrantAddKeyframeModelDuringTakeoverDispatch) {
+  CreateTestLayer(true, false);
+  AttachTimelineAnimationLayer();
+  CreateImplTimelineAndAnimation();
+
+  class TakeoverReentrantDelegate : public TestAnimationDelegate {
+   public:
+    explicit TakeoverReentrantDelegate(Animation* animation)
+        : animation_(animation) {}
+
+    void NotifyAnimationFinished(base::TimeTicks monotonic_time,
+                                 int target_property,
+                                 int group) override {
+      TestAnimationDelegate::NotifyAnimationFinished(monotonic_time,
+                                                     target_property, group);
+      if (group == 1) {
+        auto curve = ScrollOffsetAnimationCurveFactory::
+            CreateEaseInOutAnimationForTesting(gfx::PointF(300.f, 300.f));
+        curve->SetInitialValue(gfx::PointF(100.f, 100.f));
+        auto replacement = KeyframeModel::Create(
+            std::move(curve), /*keyframe_model_id=*/3, /*group_id=*/3,
+            KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+        replacement->SetIsImplOnly();
+        animation_->AddKeyframeModel(std::move(replacement));
+      }
+    }
+
+   private:
+    raw_ptr<Animation> animation_;
+  };
+
+  TakeoverReentrantDelegate delegate_impl(animation_impl_.get());
+  animation_impl_->set_animation_delegate(&delegate_impl);
+
+  auto curve1 =
+      ScrollOffsetAnimationCurveFactory::CreateEaseInOutAnimationForTesting(
+          gfx::PointF(100.f, 100.f));
+  curve1->SetInitialValue(gfx::PointF(0.f, 0.f));
+  auto model1 = KeyframeModel::Create(
+      std::move(curve1), /*keyframe_model_id=*/1, /*group_id=*/1,
+      KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+  model1->SetIsImplOnly();
+  model1->set_affects_pending_elements(false);
+  model1->SetRunState(gfx::KeyframeModel::ABORTED_BUT_NEEDS_COMPLETION);
+  animation_impl_->AddKeyframeModel(std::move(model1));
+
+  auto curve2 =
+      ScrollOffsetAnimationCurveFactory::CreateEaseInOutAnimationForTesting(
+          gfx::PointF(500.f, 500.f));
+  curve2->SetInitialValue(gfx::PointF(0.f, 0.f));
+  auto model2 = KeyframeModel::Create(
+      std::move(curve2), /*keyframe_model_id=*/2, /*group_id=*/2,
+      KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+  model2->SetIsImplOnly();
+  model2->set_affects_pending_elements(false);
+  animation_impl_->AddKeyframeModel(std::move(model2));
+
+  auto events = CreateEventsForTesting();
+  animation_impl_->Tick(kInitialTickTime);
+  animation_impl_->UpdateState(true, events.get());
+
+  EXPECT_TRUE(delegate_impl.finished());
+  ASSERT_EQ(1u, events->events().size());
+  EXPECT_EQ(AnimationPlaybackEvent::Type::kTakeOver,
+            std::get<AnimationPlaybackEvent>(events->events()[0]).type);
+  EXPECT_EQ(nullptr,
+            animation_impl_->keyframe_effect()->GetKeyframeModelById(1));
+  EXPECT_NE(nullptr,
+            animation_impl_->keyframe_effect()->GetKeyframeModelById(2));
+  EXPECT_NE(nullptr,
+            animation_impl_->keyframe_effect()->GetKeyframeModelById(3));
+
+  animation_impl_->set_animation_delegate(nullptr);
+}
+
+TEST_F(ElementAnimationsTest, MutatingKeyframeModelsDuringIterationCrashes) {
+  class MutatingHostDelegate : public TestHostDelegate {
+   public:
+    MutatingHostDelegate() : TestHostDelegate(ThreadInstance::kMain) {}
+
+    void set_animation(Animation* animation) { animation_ = animation; }
+
+    void SetElementOpacityMutated(ElementId element_id,
+                                  ElementListType list_type,
+                                  float opacity) override {
+      TestHostDelegate::SetElementOpacityMutated(element_id, list_type,
+                                                 opacity);
+      if (animation_ && !mutated_) {
+        mutated_ = true;
+        animation_->AddKeyframeModel(CreateKeyframeModel(
+            std::make_unique<FakeFloatTransition>(1.0, 0.f, 1.f),
+            /*group_id=*/2, TargetProperty::OPACITY));
+      }
+    }
+
+   private:
+    raw_ptr<Animation> animation_ = nullptr;
+    bool mutated_ = false;
+  };
+
+  MutatingHostDelegate host_delegate;
+  host_delegate.RegisterElementId(element_id_, ElementListType::ACTIVE);
+  auto host = AnimationHost::CreateMainInstance();
+  host->SetMutatorHostDelegate(&host_delegate);
+  auto timeline =
+      AnimationTimeline::Create(AnimationIdProvider::NextTimelineId());
+  host->AddAnimationTimeline(timeline);
+  auto animation = Animation::Create(AnimationIdProvider::NextAnimationId());
+  timeline->AttachAnimation(animation);
+  animation->AttachElement(element_id_);
+  animation->AddKeyframeModel(
+      CreateKeyframeModel(std::make_unique<FakeFloatTransition>(1.0, 0.f, 1.f),
+                          /*group_id=*/1, TargetProperty::OPACITY));
+
+  host_delegate.set_animation(animation.get());
+  EXPECT_CHECK_DEATH_WITH(animation->Tick(kInitialTickTime),
+                          "is_iterating_keyframe_models_");
+
+  host_delegate.set_animation(nullptr);
+  host->SetMutatorHostDelegate(nullptr);
+}
+
+TEST_F(ElementAnimationsTest,
+       ImplOnlyDelegateDetachesAndDropsAnimationDuringUpdateState) {
+  CreateTestLayer(true, false);
+  AttachTimelineAnimationLayer();
+  CreateImplTimelineAndAnimation();
+
+  // Case 1: Delegate detaches the element while another model remains queued.
+  // UpdateState and UpdateTickingState must not re-add the unbound animation to
+  // ticking animations.
+  {
+    class DetachingDelegate : public TestAnimationDelegate {
+     public:
+      explicit DetachingDelegate(Animation* animation)
+          : animation_(animation) {}
+
+      void NotifyAnimationFinished(base::TimeTicks monotonic_time,
+                                   int target_property,
+                                   int group) override {
+        TestAnimationDelegate::NotifyAnimationFinished(monotonic_time,
+                                                       target_property, group);
+        animation_->DetachElement();
+      }
+
+     private:
+      raw_ptr<Animation> animation_;
+    };
+
+    DetachingDelegate delegate_impl(animation_impl_.get());
+    animation_impl_->set_animation_delegate(&delegate_impl);
+
+    auto curve1 =
+        ScrollOffsetAnimationCurveFactory::CreateEaseInOutAnimationForTesting(
+            gfx::PointF(50.f, 0.f));
+    curve1->SetInitialValue(gfx::PointF(0.f, 0.f));
+    base::TimeDelta duration1 = curve1->Duration();
+    auto model1 = KeyframeModel::Create(
+        std::move(curve1), /*keyframe_model_id=*/1, /*group_id=*/1,
+        KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+    model1->SetIsImplOnly();
+    model1->set_affects_pending_elements(false);
+    animation_impl_->AddKeyframeModel(std::move(model1));
+
+    auto curve2 =
+        ScrollOffsetAnimationCurveFactory::CreateEaseInOutAnimationForTesting(
+            gfx::PointF(500.f, 0.f));
+    curve2->SetInitialValue(gfx::PointF(0.f, 0.f));
+    auto model2 = KeyframeModel::Create(
+        std::move(curve2), /*keyframe_model_id=*/2, /*group_id=*/2,
+        KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+    model2->SetIsImplOnly();
+    model2->set_affects_pending_elements(false);
+    animation_impl_->AddKeyframeModel(std::move(model2));
+
+    auto events = CreateEventsForTesting();
+    animation_impl_->Tick(kInitialTickTime);
+    animation_impl_->UpdateState(true, events.get());
+    animation_impl_->Tick(kInitialTickTime + duration1);
+    animation_impl_->UpdateState(true, events.get());
+
+    EXPECT_TRUE(delegate_impl.finished());
+    EXPECT_FALSE(
+        animation_impl_->keyframe_effect()->has_bound_element_animations());
+    EXPECT_TRUE(host_impl_->ticking_animations_for_testing().empty());
+    animation_impl_->set_animation_delegate(nullptr);
+  }
+
+  // Case 2: Delegate detaches the animation from its timeline and releases the
+  // last external scoped_refptr during NotifyAnimationFinished. UpdateState
+  // must keep the Animation alive until it finishes unwinding.
+  {
+    scoped_refptr<Animation> owned_animation =
+        Animation::Create(AnimationIdProvider::NextAnimationId());
+    timeline_impl_->AttachAnimation(owned_animation);
+    owned_animation->AttachElement(element_id_);
+
+    class DestroyingDelegate : public TestAnimationDelegate {
+     public:
+      DestroyingDelegate(AnimationTimeline* timeline,
+                         scoped_refptr<Animation>* owned_animation)
+          : timeline_(timeline), owned_animation_(owned_animation) {}
+
+      void NotifyAnimationFinished(base::TimeTicks monotonic_time,
+                                   int target_property,
+                                   int group) override {
+        TestAnimationDelegate::NotifyAnimationFinished(monotonic_time,
+                                                       target_property, group);
+        (*owned_animation_)->set_animation_delegate(nullptr);
+        timeline_->DetachAnimation(*owned_animation_);
+        owned_animation_->reset();
+      }
+
+     private:
+      raw_ptr<AnimationTimeline> timeline_;
+      raw_ptr<scoped_refptr<Animation>> owned_animation_;
+    };
+
+    DestroyingDelegate delegate(timeline_impl_.get(), &owned_animation);
+    owned_animation->set_animation_delegate(&delegate);
+
+    auto curve =
+        ScrollOffsetAnimationCurveFactory::CreateEaseInOutAnimationForTesting(
+            gfx::PointF(50.f, 0.f));
+    curve->SetInitialValue(gfx::PointF(0.f, 0.f));
+    base::TimeDelta duration = curve->Duration();
+    auto model = KeyframeModel::Create(
+        std::move(curve), /*keyframe_model_id=*/10, /*group_id=*/10,
+        KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+    model->SetIsImplOnly();
+    owned_animation->AddKeyframeModel(std::move(model));
+
+    auto events = CreateEventsForTesting();
+    owned_animation->Tick(kInitialTickTime);
+    owned_animation->UpdateState(true, events.get());
+    owned_animation->Tick(kInitialTickTime + duration);
+    Animation* raw_animation = owned_animation.get();
+    raw_animation->UpdateState(true, events.get());
+
+    EXPECT_TRUE(delegate.finished());
+    EXPECT_EQ(nullptr, owned_animation);
+    EXPECT_TRUE(host_impl_->ticking_animations_for_testing().empty());
+  }
+}
+
+TEST_F(ElementAnimationsTest,
+       ImplOnlyDelegateClearsTickingBeforeAddingReplacement) {
+  CreateTestLayer(true, false);
+  AttachTimelineAnimationLayer();
+  CreateImplTimelineAndAnimation();
+
+  // If NotifyAnimationFinished removes the remaining model (resetting
+  // `last_tick_time_` via RemoveFromTicking) and then adds a replacement model,
+  // UpdateState must not promote the replacement with epoch-0 start_time.
+  class RemoveAndReplaceDelegate : public TestAnimationDelegate {
+   public:
+    explicit RemoveAndReplaceDelegate(Animation* animation)
+        : animation_(animation) {}
+
+    void NotifyAnimationFinished(base::TimeTicks monotonic_time,
+                                 int target_property,
+                                 int group) override {
+      TestAnimationDelegate::NotifyAnimationFinished(monotonic_time,
+                                                     target_property, group);
+      if (group == 1) {
+        animation_->RemoveKeyframeModel(2);
+        auto curve = ScrollOffsetAnimationCurveFactory::
+            CreateEaseInOutAnimationForTesting(gfx::PointF(300.f, 0.f));
+        curve->SetInitialValue(gfx::PointF(100.f, 0.f));
+        auto replacement = KeyframeModel::Create(
+            std::move(curve), /*keyframe_model_id=*/3, /*group_id=*/3,
+            KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+        replacement->SetIsImplOnly();
+        animation_->AddKeyframeModel(std::move(replacement));
+      }
+    }
+
+   private:
+    raw_ptr<Animation> animation_;
+  };
+
+  RemoveAndReplaceDelegate delegate_impl(animation_impl_.get());
+  animation_impl_->set_animation_delegate(&delegate_impl);
+
+  auto curve1 =
+      ScrollOffsetAnimationCurveFactory::CreateEaseInOutAnimationForTesting(
+          gfx::PointF(50.f, 0.f));
+  curve1->SetInitialValue(gfx::PointF(0.f, 0.f));
+  base::TimeDelta duration1 = curve1->Duration();
+  auto model1 = KeyframeModel::Create(
+      std::move(curve1), /*keyframe_model_id=*/1, /*group_id=*/1,
+      KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+  model1->SetIsImplOnly();
+  model1->set_affects_pending_elements(false);
+  animation_impl_->AddKeyframeModel(std::move(model1));
+
+  auto curve2 =
+      ScrollOffsetAnimationCurveFactory::CreateEaseInOutAnimationForTesting(
+          gfx::PointF(500.f, 0.f));
+  curve2->SetInitialValue(gfx::PointF(0.f, 0.f));
+  auto model2 = KeyframeModel::Create(
+      std::move(curve2), /*keyframe_model_id=*/2, /*group_id=*/2,
+      KeyframeModel::TargetPropertyId(TargetProperty::SCROLL_OFFSET));
+  model2->SetIsImplOnly();
+  model2->set_affects_pending_elements(false);
+  animation_impl_->AddKeyframeModel(std::move(model2));
+
+  auto events = CreateEventsForTesting();
+  animation_impl_->Tick(kInitialTickTime);
+  animation_impl_->UpdateState(true, events.get());
+  animation_impl_->Tick(kInitialTickTime + duration1);
+  animation_impl_->UpdateState(true, events.get());
+
+  gfx::KeyframeModel* model3 =
+      animation_impl_->keyframe_effect()->GetKeyframeModelById(3);
+  ASSERT_NE(nullptr, model3);
+  EXPECT_EQ(gfx::KeyframeModel::WAITING_FOR_TARGET_AVAILABILITY,
+            model3->run_state());
+  EXPECT_FALSE(model3->has_set_start_time());
+
+  animation_impl_->set_animation_delegate(nullptr);
 }
 
 }  // namespace

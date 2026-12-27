@@ -2,6 +2,16 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import("//build/buildflag_header.gni")
+import("//chrome/browser/actor/task_ui/features.gni")
+
+buildflag_header("buildflags") {
+  header = "buildflags.h"
+  flags = [
+    "ENABLE_ACTOR_TASK_UI_FAKE_SCENARIO=$enable_actor_task_ui_fake_scenario",
+  ]
+}
+
 source_set("task_ui") {
   sources = [
     "actor_task_ui_model.cc",
@@ -11,5 +21,104 @@ source_set("task_ui") {
     "//base",
     "//chrome/browser/actor",
     "//components/actor/core:task_id",
+  ]
+}
+
+# Not testonly: --actor-task-ui-fake-scenario wires the fake into non-official
+# builds for local UI development without a server.
+source_set("fake_task_ui_model") {
+  visibility = [
+    ":*",
+    "//chrome/browser/actor:*",
+  ]
+  sources = [
+    "fake_actor_task_ui_model.cc",
+    "fake_actor_task_ui_model.h",
+  ]
+  public_deps = [
+    ":task_ui",
+    "//base",
+  ]
+}
+
+# Not testonly: --actor-task-ui-fake-scenario wires scripted scenarios into
+# non-official builds for local UI development without a server.
+source_set("scripted_task_ui_model") {
+  visibility = [
+    ":*",
+    "//chrome/browser/actor:*",
+  ]
+  sources = [
+    "scripted_actor_task_ui_model.cc",
+    "scripted_actor_task_ui_model.h",
+  ]
+  public_deps = [
+    ":fake_task_ui_model",
+    ":task_ui",
+    "//base",
+  ]
+}
+
+# Forwarding target for tests outside //chrome/browser/actor:* so they can use
+# FakeActorTaskUiModel and ScriptedActorTaskUiModel without widening visibility
+# on the non-testonly targets.
+group("test_support") {
+  testonly = true
+  public_deps = [
+    ":fake_task_ui_model",
+    ":scripted_task_ui_model",
+  ]
+}
+
+# Owned by `ActorKeyedService`, which is built in //chrome/browser/actor:impl.
+# Like //chrome/browser/actor/ui, this target doesn't depend on
+# //chrome/browser/actor:impl, so //chrome/browser/actor:impl can depend on it
+# without a cycle.
+source_set("impl") {
+  visibility = [
+    ":unit_tests",
+    "//chrome/browser/actor:impl",
+  ]
+  sources = [
+    "actor_task_ui_model_impl.cc",
+    "actor_task_ui_model_impl.h",
+  ]
+  public_deps = [
+    ":task_ui",
+    "//base",
+    "//components/actor/core:task_id",
+  ]
+  deps = [
+    "//chrome/browser/actor",
+    "//components/actor/core",
+  ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [
+    "actor_task_ui_model_impl_unittest.cc",
+    "fake_actor_task_ui_model_unittest.cc",
+    "scripted_actor_task_ui_model_unittest.cc",
+  ]
+  deps = [
+    ":fake_task_ui_model",
+    ":impl",
+    ":scripted_task_ui_model",
+    ":task_ui",
+    "//base",
+    "//base/test:test_support",
+    "//chrome/browser/actor",
+    "//chrome/browser/actor:test_support",
+    "//chrome/browser/profiles:profile",
+    "//chrome/common",
+    "//chrome/test:test_support",
+    "//components/actor/core",
+    "//components/actor/transport/proto:actuation_transport_proto",
+    "//components/keyed_service/core",
+    "//components/tabs:test_support",
+    "//content/test:test_support",
+    "//testing/gmock",
+    "//testing/gtest",
   ]
 }

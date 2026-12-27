@@ -23,7 +23,7 @@ import type {CrDialogElement} from 'chrome://resources/ash/common/cr_elements/cr
 import type {CrInputElement} from 'chrome://resources/ash/common/cr_elements/cr_input/cr_input.js';
 import type {CrTextareaElement} from 'chrome://resources/ash/common/cr_elements/cr_textarea/cr_textarea.js';
 import {I18nMixin} from 'chrome://resources/ash/common/cr_elements/i18n_mixin.js';
-import {assert, assertNotReached} from 'chrome://resources/js/assert.js';
+import {assert, assertNotReached, assertNotReachedCase} from 'chrome://resources/js/assert.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {flush, PolymerElement} from 'chrome://resources/polymer/v3_0/polymer/polymer_bundled.min.js';
 
@@ -373,7 +373,10 @@ export class KerberosAddAccountDialogElement extends
     event.stopPropagation();
   }
 
-  private updateErrorMessages_(error: KerberosErrorType): void {
+  // Widened to `number|KerberosErrorType` because `kerberos::ErrorType` comes
+  // from an external `cros_system_api` proto as an integer and unhandled or
+  // future error codes intentionally fall back to the generic error message.
+  private updateErrorMessages_(error: number|KerberosErrorType): void {
     this.generalErrorText_ = '';
     this.usernameErrorText_ = '';
     this.passwordErrorText_ = '';
@@ -477,8 +480,10 @@ export class KerberosAddAccountDialogElement extends
         return this.i18n('kerberosConfigErrorTooManyNestedGroups', errorLine);
       case KerberosConfigErrorCode.LINE_TOO_LONG:
         return this.i18n('kerberosConfigErrorLineTooLong', errorLine);
-      default:
+      case KerberosConfigErrorCode.NONE:
         assertNotReached();
+      default:
+        assertNotReachedCase(code);
     }
   }
 

@@ -1040,8 +1040,11 @@ class CONTENT_EXPORT NavigationRequest
 
   // The DocumentToken that should be used for the document created as a result
   // of committing this navigation.
-  // - must only be called for cross-document navigations
-  // - must not be called before the navigation is ready to commit
+  // - must only be called for cross-document navigations.
+  // - must not be called for page activations.
+  // - must not be called for synchronous renderer commits.
+  // - must not be called before the navigation is ready to commit, but may be
+  //   called from WebContentsObserver::ReadyToCommitNavigation.
   const blink::DocumentToken& GetDocumentToken() const;
 
   const std::optional<blink::DocumentToken>& GetInitiatorDocumentToken() const;
@@ -2008,10 +2011,11 @@ class CONTENT_EXPORT NavigationRequest
     return initiator_state_token_to_commit_;
   }
 
-  // Returns true if this navigation is for a subframe inside an ancestor ad
-  // frame tree that has site-keyed OAC status by default, and this navigation's
-  // origin is same-site to that ancestor ad frame.
-  bool HasSameSiteAdAncestor();
+  // Returns the frozen decision from FreezeExcludeAdFromOriginKeyedProcess().
+  // True when the navigation decided to bypass origin-keyed process isolation
+  // while SiteIsolationPolicy::AreAdsExcludedFromOriginKeyedProcesses() was
+  // true. Returns false before the browser receives the final response.
+  bool ShouldExcludeAdFromOriginKeyedProcess() const;
 
   // Allows tests to regenerate the download policy, which normally is computed
   // in the constructor.
@@ -2140,6 +2144,10 @@ class CONTENT_EXPORT NavigationRequest
   // `exclude_ad_from_origin_keyed_process_`.
   bool CalculateExcludeAdFromOriginKeyedProcess(
       BrowserContext* browser_context);
+
+  // Returns true when an ancestor document skipped origin-keyed process
+  // isolation as an ad, and this navigation targets a same-site origin.
+  bool HasSameSiteAdAncestor();
 
   // Records Navigation.OriginAgentCluster.AdExclusionResult. This function
   // compares `exclude_ad_from_origin_keyed_process_` with the committed
@@ -3105,10 +3113,10 @@ class CONTENT_EXPORT NavigationRequest
   SubresourceLoaderParams subresource_loader_params_;
 
   // DocumentToken to use for the newly-committed document in a cross-document
-  // navigation. Currently set immediately before sending CommitNavigation to
-  // the renderer. In the future, this may be populated earlier to allow lookup
-  // of a navigation request by the document that it may create, similar to how
-  // `NavigationOrDocumentHandle` behaves.
+  // navigation. Populated during ReadyToCommitNavigation() before notifying
+  // WebContentsObservers. In the future, this may be populated earlier to allow
+  // lookup of a navigation request by the document that it may create, similar
+  // to how `NavigationOrDocumentHandle` behaves.
   std::optional<blink::DocumentToken> document_token_;
 
   // See comment on accessor.

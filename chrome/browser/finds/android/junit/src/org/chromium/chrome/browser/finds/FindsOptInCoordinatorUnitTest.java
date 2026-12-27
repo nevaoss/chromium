@@ -6,6 +6,7 @@ package org.chromium.chrome.browser.finds;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
@@ -24,6 +25,7 @@ import android.os.Looper;
 import android.provider.Settings;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ScrollView;
 
 import org.junit.Before;
 import org.junit.Rule;
@@ -48,7 +50,6 @@ import org.chromium.components.browser_ui.bottomsheet.BottomSheetObserver;
 import org.chromium.components.browser_ui.notifications.BaseNotificationManagerProxy;
 import org.chromium.components.browser_ui.notifications.BaseNotificationManagerProxyFactory;
 import org.chromium.components.browser_ui.notifications.NotificationProxyUtils;
-import org.chromium.components.browser_ui.notifications.channels.ChannelsInitializer;
 import org.chromium.components.prefs.PrefService;
 import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.ui.base.ViewUtils;
@@ -71,7 +72,6 @@ public class FindsOptInCoordinatorUnitTest {
 
     @Before
     public void setUp() {
-        ChannelsInitializer.resetForTesting();
         mActivity = Robolectric.buildActivity(Activity.class).create().get();
         mActivity.setTheme(R.style.Theme_BrowserUI_DayNight);
 
@@ -337,5 +337,26 @@ public class FindsOptInCoordinatorUnitTest {
         watcher.assertExpected();
         // The snackbar should not be shown if the user didn't opt-in.
         verify(mSnackbarManager, never()).showSnackbar(any());
+    }
+
+    @Test
+    public void testShowHandlebar() {
+        assertTrue(mCoordinator.getSheetContentForTesting().showHandlebar());
+    }
+
+    @Test
+    public void testContentViewIsFlattenedScrollView() {
+        View contentView = mCoordinator.getContentViewForTesting();
+        assertTrue(contentView instanceof ScrollView);
+        ScrollView scrollView = (ScrollView) contentView;
+        assertEquals(R.id.scroll_view, scrollView.getId());
+        assertEquals(1, scrollView.getChildCount());
+
+        FindsOptInBottomSheetContent sheetContent = mCoordinator.getSheetContentForTesting();
+        assertEquals(0, sheetContent.getVerticalScrollOffset());
+        scrollView.layout(0, 0, 500, 100);
+        scrollView.getChildAt(0).layout(0, 0, 500, 500);
+        scrollView.setScrollY(42);
+        assertEquals(42, sheetContent.getVerticalScrollOffset());
     }
 }

@@ -8,6 +8,7 @@
 
 #include <algorithm>
 #include <array>
+#include <memory>
 
 #include "base/command_line.h"
 #include "base/logging.h"
@@ -350,7 +351,7 @@ AudioOutputStream* AudioManagerAlsa::MakeLowLatencyOutputStream(
   return MakeOutputStream(params);
 }
 
-AudioInputStream* AudioManagerAlsa::MakeLinearInputStream(
+std::unique_ptr<AudioInputStream> AudioManagerAlsa::MakeLinearInputStream(
     const AudioParameters& params,
     const std::string& device_id,
     const LogCallback& log_callback) {
@@ -358,7 +359,7 @@ AudioInputStream* AudioManagerAlsa::MakeLinearInputStream(
   return MakeInputStream(params, device_id);
 }
 
-AudioInputStream* AudioManagerAlsa::MakeLowLatencyInputStream(
+std::unique_ptr<AudioInputStream> AudioManagerAlsa::MakeLowLatencyInputStream(
     const AudioParameters& params,
     const std::string& device_id,
     const LogCallback& log_callback) {
@@ -405,8 +406,9 @@ AudioOutputStream* AudioManagerAlsa::MakeOutputStream(
   return new AlsaPcmOutputStream(device_name, params, wrapper_.get(), this);
 }
 
-AudioInputStream* AudioManagerAlsa::MakeInputStream(
-    const AudioParameters& params, const std::string& device_id) {
+std::unique_ptr<AudioInputStream> AudioManagerAlsa::MakeInputStream(
+    const AudioParameters& params,
+    const std::string& device_id) {
   std::string device_name =
       (device_id == AudioDeviceDescription::kDefaultDeviceId)
           ? AlsaPcmInputStream::kAutoSelectDevice
@@ -417,7 +419,8 @@ AudioInputStream* AudioManagerAlsa::MakeInputStream(
         switches::kAlsaInputDevice);
   }
 
-  return new AlsaPcmInputStream(this, device_name, params, wrapper_.get());
+  return std::make_unique<AlsaPcmInputStream>(this, device_name, params,
+                                              wrapper_.get());
 }
 
 }  // namespace media

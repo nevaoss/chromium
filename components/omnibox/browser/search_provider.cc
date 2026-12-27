@@ -1004,7 +1004,10 @@ void SearchProvider::ConvertResultsToAutocompleteMatches() {
         /*navigational_intent=*/omnibox::NAV_INTENT_NONE, verbatim_relevance,
         relevance_from_server,
         /*input_text=*/trimmed_verbatim);
-    if (omnibox::IsComposebox(input_.current_page_classification())) {
+    // The sparkle shows that the query goes to AI Mode, so queries that go to
+    // the Search results page keep the plain loupe.
+    if (omnibox::IsComposebox(input_.current_page_classification()) &&
+        input_.input_state().will_fulfill_in_aim) {
       omnibox::SuggestTemplateInfo suggest_template;
       suggest_template.set_type_icon(
           omnibox::SuggestTemplateInfo_IconType_SEARCH_LOOP_WITH_SPARKLE);
@@ -1478,7 +1481,9 @@ AutocompleteMatch SearchProvider::NavigationToMatch(
   for (const int subtype : navigation.subtypes()) {
     match.subtypes.insert(SuggestSubtypeForNumber(subtype));
   }
-  BaseSearchProvider::SetDeletionURL(navigation.deletion_url(), &match);
+  BaseSearchProvider::SetDeletionURL(navigation.deletion_url(),
+                                     GetTemplateURL(navigation.from_keyword()),
+                                     &match);
   // First look for the user's input inside the formatted url as it would be
   // without trimming the scheme, so we can find matches at the beginning of the
   // scheme.

@@ -5,12 +5,16 @@
 #include "chrome/browser/tab/tab_state_storage_service.h"
 
 #include <memory>
+#include <optional>
 #include <string>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
+#include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/run_loop.h"
 #include "base/task/single_thread_task_runner.h"
@@ -18,12 +22,18 @@
 #include "base/test/task_environment.h"
 #include "chrome/browser/tab/collection_storage_observer.h"
 #include "chrome/browser/tab/node_hash_cache.h"
+#include "chrome/browser/tab/protocol/children.pb.h"
 #include "chrome/browser/tab/restore_entity_tracker.h"
 #include "chrome/browser/tab/storage_collection_synchronizer.h"
 #include "chrome/browser/tab/storage_id.h"
 #include "chrome/browser/tab/storage_loaded_data.h"
 #include "chrome/browser/tab/storage_package.h"
+#include "chrome/browser/tab/storage_restore_orchestrator.h"
+#include "chrome/browser/tab/tab_state_storage_database.h"
+#include "chrome/browser/tab/tab_state_storage_updater.h"
+#include "chrome/browser/tab/tab_state_storage_updater_builder.h"
 #include "chrome/browser/tab/tab_storage_packager.h"
+#include "chrome/browser/tab/tab_storage_type.h"
 #include "components/split_tabs/split_tab_id.h"
 #include "components/split_tabs/split_tab_visual_data.h"
 #include "components/tabs/public/fake_tab_interface.h"
@@ -35,6 +45,7 @@
 #include "components/tabs/public/tab_strip_collection.h"
 #include "components/tabs/public/unpinned_tab_collection.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/abseil-cpp/absl/container/flat_hash_map.h"
 
 namespace tabs {
 namespace {
@@ -73,7 +84,11 @@ class TestTabStoragePackager : public TabStoragePackager {
   }
 
   std::string GetWindowTag(const TabCollection* collection) const override {
-    return "test_window";
+    return window_tag_;
+  }
+
+  void set_window_tag(std::string window_tag) {
+    window_tag_ = std::move(window_tag);
   }
 
   int package_tab_strip_count() const { return package_tab_strip_count_; }
@@ -90,6 +105,7 @@ class TestTabStoragePackager : public TabStoragePackager {
  private:
   int package_tab_strip_count_ = 0;
   bool is_off_the_record_ = false;
+  std::string window_tag_ = "test_window";
 };
 
 class TestRestoreEntityTracker : public RestoreEntityTracker {
@@ -102,7 +118,13 @@ class TestRestoreEntityTracker : public RestoreEntityTracker {
                           TabStorageType type,
                           const tabs_pb::Children& children,
                           std::optional<base::Token> collection_specific_id,
-                          base::PassKey<TabStateStorageDatabase>) override {}
+                          base::PassKey<TabStateStorageDatabase>) override {
+    std::vector<StorageId> child_ids;
+    for (const auto& token_proto : children.storage_id()) {
+      child_ids.push_back(StorageIdFromTokenProto(token_proto));
+    }
+    registered_collection_children_[storage_id] = std::move(child_ids);
+  }
   void RegisterTab(StorageId storage_id,
                    const tabs_pb::TabState& tab_state,
                    base::PassKey<TabStateStorageDatabase>) override {}
@@ -115,7 +137,98 @@ class TestRestoreEntityTracker : public RestoreEntityTracker {
     return true;
   }
   bool HasNothingToAssociate() override { return true; }
+
+  std::vector<StorageId> GetRegisteredChildren(StorageId id) const {
+    auto it = registered_collection_children_.find(id);
+    return it != registered_collection_children_.end()
+               ? it->second
+               : std::vector<StorageId>{};
+  }
+
+  bool HasRegisteredCollection(StorageId id) const {
+    return registered_collection_children_.contains(id);
+  }
+
+  size_t registered_collection_count() const {
+    return registered_collection_children_.size();
+  }
+
+ private:
+  absl::flat_hash_map<StorageId, std::vector<StorageId>>
+      registered_collection_children_;
 };
+
+struct LoadedWindowNodes {
+  std::unique_ptr<StorageLoadedData> data;
+  raw_ptr<TestRestoreEntityTracker> tracker = nullptr;
+};
+
+std::unique_ptr<TabStateStorageDatabase> CreateInitializedDatabase(
+    base::ScopedTempDir& db_dir) {
+  if (!db_dir.CreateUniqueTempDir()) {
+    ADD_FAILURE() << "Failed to create temporary directory.";
+    return nullptr;
+  }
+  auto db = std::make_unique<TabStateStorageDatabase>(
+      db_dir.GetPath(), /*support_off_the_record_data=*/false);
+  if (!db->Initialize()) {
+    ADD_FAILURE() << "Failed to initialize TabStateStorageDatabase.";
+    return nullptr;
+  }
+  return db;
+}
+
+LoadedWindowNodes LoadWindowNodes(TabStateStorageDatabase& db,
+                                  std::string_view window_tag) {
+  auto loaded_builder = std::make_unique<StorageLoadedData::Builder>(
+      window_tag, /*is_off_the_record=*/false,
+      std::make_unique<TestRestoreEntityTracker>());
+  std::unique_ptr<StorageLoadedData> data = db.LoadAllNodes(
+      window_tag, /*is_off_the_record=*/false, std::move(loaded_builder));
+  TestRestoreEntityTracker* tracker =
+      data ? static_cast<TestRestoreEntityTracker*>(data->GetTracker())
+           : nullptr;
+  return {std::move(data), tracker};
+}
+
+int CountTabsForWindow(TabStateStorageService& service,
+                       std::string_view window_tag,
+                       bool is_off_the_record = false) {
+  base::RunLoop loop;
+  int tab_count = -1;
+  service.CountTabsForWindow(window_tag, is_off_the_record,
+                             base::BindLambdaForTesting([&](int count) {
+                               tab_count = count;
+                               loop.Quit();
+                             }));
+  loop.Run();
+  return tab_count;
+}
+
+LoadedWindowNodes LoadAllNodes(TabStateStorageService& service,
+                               std::string_view window_tag,
+                               bool is_off_the_record = false) {
+  base::RunLoop loop;
+  LoadedWindowNodes result;
+  service.LoadAllNodes(
+      window_tag, is_off_the_record,
+      base::BindLambdaForTesting(
+          [&](std::unique_ptr<StorageLoadedData> loaded_data)
+              -> base::OnceClosure {
+            return base::BindOnce(
+                [](LoadedWindowNodes* out, base::RunLoop* run_loop,
+                   std::unique_ptr<StorageLoadedData> data) {
+                  out->tracker = data ? static_cast<TestRestoreEntityTracker*>(
+                                            data->GetTracker())
+                                      : nullptr;
+                  out->data = std::move(data);
+                  run_loop->Quit();
+                },
+                &result, &loop, std::move(loaded_data));
+          }));
+  loop.Run();
+  return result;
+}
 
 class TabStateStorageServiceTest : public ::testing::Test {
  public:
@@ -550,6 +663,362 @@ TEST_F(TabStateStorageServiceTest, SaveAndLoadOffTheRecordData) {
 
   EXPECT_EQ(1u, loaded_tab_count);
   EXPECT_TRUE(loaded_is_off_the_record);
+}
+
+TEST_F(TabStateStorageServiceTest,
+       SaveStructureSnapshot_AtomicShadowSwapPreservesNewNodesAndClearsOld) {
+  TabStripCollection old_strip;
+  auto old_tab_1 = std::make_unique<FakeTabInterface>();
+  auto old_tab_2 = std::make_unique<FakeTabInterface>();
+  TabInterface* old_tab_1_ptr = old_tab_1.get();
+  TabInterface* old_tab_2_ptr = old_tab_2.get();
+  old_strip.unpinned_collection()->AddTab(std::move(old_tab_1), 0);
+  old_strip.unpinned_collection()->AddTab(std::move(old_tab_2), 1);
+
+  {
+    TabStateStorageService::ScopedBatch batch = service()->CreateScopedBatch();
+    service()->Save(old_tab_1_ptr);
+    service()->Save(old_tab_2_ptr);
+    CollectionStorageObserver old_observer(&old_strip, service());
+    old_observer.SaveStructureSnapshot(/*clear_unused_nodes=*/true);
+  }
+  FlushOperations();
+
+  StorageId old_strip_id = service()->GetStorageId(&old_strip);
+
+  // Atomically replace old_strip + 2 old tabs with new_strip + 1 new tab inside
+  // a single ScopedBatch.
+  TabStripCollection new_strip;
+  auto new_tab = std::make_unique<FakeTabInterface>();
+  TabInterface* new_tab_ptr = new_tab.get();
+  new_strip.unpinned_collection()->AddTab(std::move(new_tab), 0);
+
+  {
+    TabStateStorageService::ScopedBatch batch = service()->CreateScopedBatch();
+    service()->Save(new_tab_ptr);
+    CollectionStorageObserver new_observer(&new_strip, service());
+    new_observer.SaveStructureSnapshot(/*clear_unused_nodes=*/true);
+    // ClearNodesForWindowExcept must be deferred until ~ScopedBatch(), leaving
+    // the 2 old tabs intact while the batch is open.
+    EXPECT_EQ(2, CountTabsForWindow(*service(), "test_window"));
+  }
+  FlushOperations();
+
+  EXPECT_EQ(1, CountTabsForWindow(*service(), "test_window"));
+
+  StorageId new_strip_id = service()->GetStorageId(&new_strip);
+  StorageId new_pinned_id =
+      service()->GetStorageId(new_strip.pinned_collection());
+  StorageId new_unpinned_id =
+      service()->GetStorageId(new_strip.unpinned_collection());
+
+  LoadedWindowNodes loaded = LoadAllNodes(*service(), "test_window");
+  ASSERT_NE(loaded.data, nullptr);
+  EXPECT_TRUE(loaded.data->GetLoadingContext().warnings().empty());
+  EXPECT_EQ(1u, loaded.data->GetLoadedTabs().size());
+  EXPECT_FALSE(loaded.tracker->HasRegisteredCollection(old_strip_id));
+  EXPECT_TRUE(loaded.tracker->HasRegisteredCollection(new_strip_id));
+  EXPECT_TRUE(loaded.tracker->HasRegisteredCollection(new_pinned_id));
+  EXPECT_TRUE(loaded.tracker->HasRegisteredCollection(new_unpinned_id));
+}
+
+TEST_F(TabStateStorageServiceTest,
+       ClearNodesForWindowExcept_EmptyIdsClearsOnlyTargetWindowAndOtr) {
+  base::ScopedTempDir otr_temp_dir;
+  ASSERT_TRUE(otr_temp_dir.CreateUniqueTempDir());
+  auto packager = std::make_unique<TestTabStoragePackager>();
+  TestTabStoragePackager* packager_ptr = packager.get();
+  RestoreEntityTrackerFactory tracker_factory = base::BindRepeating(
+      [](OnTabAssociation,
+         OnCollectionAssociation) -> std::unique_ptr<RestoreEntityTracker> {
+        return std::make_unique<TestRestoreEntityTracker>();
+      });
+
+  TabStateStorageService otr_service(otr_temp_dir.GetPath(),
+                                     /*support_off_the_record_data=*/true,
+                                     std::move(packager), tracker_factory);
+  otr_service.GenerateKey("test_window");
+  otr_service.GenerateKey("other_window");
+
+  // Save regular and OTR tabs for "test_window", plus regular for
+  // "other_window".
+  TabStripCollection regular_strip;
+  auto regular_tab = std::make_unique<FakeTabInterface>();
+  TabInterface* regular_tab_ptr = regular_tab.get();
+  regular_strip.unpinned_collection()->AddTab(std::move(regular_tab), 0);
+  packager_ptr->set_window_tag("test_window");
+  packager_ptr->set_is_off_the_record(false);
+  otr_service.Save(&regular_strip);
+  otr_service.Save(regular_tab_ptr);
+
+  TabStripCollection otr_strip;
+  auto otr_tab = std::make_unique<FakeTabInterface>();
+  TabInterface* otr_tab_ptr = otr_tab.get();
+  otr_strip.unpinned_collection()->AddTab(std::move(otr_tab), 0);
+  packager_ptr->set_is_off_the_record(true);
+  otr_service.Save(&otr_strip);
+  otr_service.Save(otr_tab_ptr);
+
+  TabStripCollection other_strip;
+  auto other_tab = std::make_unique<FakeTabInterface>();
+  TabInterface* other_tab_ptr = other_tab.get();
+  other_strip.unpinned_collection()->AddTab(std::move(other_tab), 0);
+  packager_ptr->set_window_tag("other_window");
+  packager_ptr->set_is_off_the_record(false);
+  otr_service.Save(&other_strip);
+  otr_service.Save(other_tab_ptr);
+
+  // Clear only ("test_window", is_off_the_record=false) with empty ids.
+  otr_service.ClearNodesForWindowExcept("test_window",
+                                        /*is_off_the_record=*/false, {});
+
+  base::RunLoop flush_loop;
+  otr_service.WaitForAllPendingOperations(flush_loop.QuitClosure());
+  flush_loop.Run();
+
+  EXPECT_EQ(0, CountTabsForWindow(otr_service, "test_window", false));
+  EXPECT_EQ(1, CountTabsForWindow(otr_service, "test_window", true));
+  EXPECT_EQ(1, CountTabsForWindow(otr_service, "other_window", false));
+
+  // Verify collection rows for ("test_window", false) were also deleted.
+  LoadedWindowNodes loaded =
+      LoadAllNodes(otr_service, "test_window", /*is_off_the_record=*/false);
+  ASSERT_NE(loaded.data, nullptr);
+  EXPECT_EQ(0u, loaded.tracker->registered_collection_count());
+}
+
+TEST_F(TabStateStorageServiceTest,
+       ScopedBatch_ClearNodesForWindowExcept_PreservesSubsequentSaves) {
+  TabStripCollection old_strip;
+  auto old_tab = std::make_unique<FakeTabInterface>();
+  TabInterface* old_tab_ptr = old_tab.get();
+  old_strip.unpinned_collection()->AddTab(std::move(old_tab), 0);
+
+  TabStripCollection new_strip;
+  auto new_tab = std::make_unique<FakeTabInterface>();
+  TabInterface* new_tab_ptr = new_tab.get();
+  new_strip.unpinned_collection()->AddTab(std::move(new_tab), 0);
+
+  {
+    TabStateStorageService::ScopedBatch batch = service()->CreateScopedBatch();
+    service()->Save(&old_strip);
+    service()->Save(old_strip.pinned_collection());
+    service()->Save(old_strip.unpinned_collection());
+    service()->Save(old_tab_ptr);
+    service()->ClearNodesForWindowExcept("test_window",
+                                         /*is_off_the_record=*/false, {});
+    service()->Save(&new_strip);
+    service()->Save(new_strip.pinned_collection());
+    service()->Save(new_strip.unpinned_collection());
+    service()->Save(new_tab_ptr);
+  }
+  FlushOperations();
+
+  EXPECT_EQ(1, CountTabsForWindow(*service(), "test_window"));
+
+  StorageId old_strip_id = service()->GetStorageId(&old_strip);
+  StorageId new_strip_id = service()->GetStorageId(&new_strip);
+  StorageId new_unpinned_id =
+      service()->GetStorageId(new_strip.unpinned_collection());
+  StorageId new_tab_id = service()->GetStorageId(new_tab_ptr);
+
+  LoadedWindowNodes loaded = LoadAllNodes(*service(), "test_window");
+  ASSERT_NE(loaded.data, nullptr);
+  EXPECT_FALSE(loaded.tracker->HasRegisteredCollection(old_strip_id));
+  EXPECT_TRUE(loaded.tracker->HasRegisteredCollection(new_strip_id));
+  EXPECT_EQ(loaded.tracker->GetRegisteredChildren(new_unpinned_id),
+            std::vector<StorageId>{new_tab_id});
+}
+
+TEST_F(TabStateStorageServiceTest,
+       ScopedBatch_ClearDivergentNodesForWindow_ClearsPrecedingDivergentSaves) {
+  TabStripCollection strip;
+  auto tab_1 = std::make_unique<FakeTabInterface>();
+  auto tab_2 = std::make_unique<FakeTabInterface>();
+  TabInterface* tab_1_ptr = tab_1.get();
+  TabInterface* tab_2_ptr = tab_2.get();
+  strip.unpinned_collection()->AddTab(std::move(tab_1), 0);
+  strip.unpinned_collection()->AddTab(std::move(tab_2), 1);
+
+  service()->Save(&strip);
+  service()->Save(strip.pinned_collection());
+  service()->Save(strip.unpinned_collection());
+  service()->Save(tab_1_ptr);
+  service()->Save(tab_2_ptr);
+  FlushOperations();
+
+  StorageId unpinned_id = service()->GetStorageId(strip.unpinned_collection());
+  StorageId tab_1_id = service()->GetStorageId(tab_1_ptr);
+  StorageId tab_2_id = service()->GetStorageId(tab_2_ptr);
+
+  LoadedWindowNodes initial_load = LoadAllNodes(*service(), "test_window");
+  ASSERT_NE(initial_load.data, nullptr);
+  EXPECT_EQ(initial_load.tracker->GetRegisteredChildren(unpinned_id),
+            (std::vector<StorageId>{tab_1_id, tab_2_id}));
+
+  // Reorder to {tab_2, tab_1} in memory, then inside one ScopedBatch save
+  // divergent children FIRST and ClearDivergentNodesForWindow SECOND. If
+  // ClearDivergentNodesForWindow bypassed ScopedBatch, it would run on
+  // db_task_runner_ before ~ScopedBatch() commits the divergent save, leaving
+  // {tab_2, tab_1} in divergent_nodes.
+  strip.MoveTabRecursive(/*initial_index=*/1, /*final_index=*/0, std::nullopt,
+                         /*new_pinned_state=*/false);
+  {
+    TabStateStorageService::ScopedBatch batch = service()->CreateScopedBatch();
+    StorageRestoreOrchestrator orchestrator(&strip, service(),
+                                            initial_load.data.get());
+    // Prevent ~StorageRestoreOrchestrator() from emitting a second clear.
+    orchestrator.OnRestoreCancelled();
+    service()->ClearDivergentNodesForWindow("test_window",
+                                            /*is_off_the_record=*/false);
+  }
+  FlushOperations();
+
+  // First load reconciles any un-cleared divergent entry into canonical nodes;
+  // second load verifies the persisted canonical order.
+  ASSERT_NE(LoadAllNodes(*service(), "test_window").data, nullptr);
+  LoadedWindowNodes final_load = LoadAllNodes(*service(), "test_window");
+  ASSERT_NE(final_load.data, nullptr);
+  EXPECT_EQ(final_load.tracker->GetRegisteredChildren(unpinned_id),
+            (std::vector<StorageId>{tab_1_id, tab_2_id}));
+}
+
+TEST_F(TabStateStorageServiceTest,
+       UpdaterBuilder_ClearDivergentNodesForWindow_PreservesSubsequentSaves) {
+  base::ScopedTempDir db_dir;
+  std::unique_ptr<TabStateStorageDatabase> db =
+      CreateInitializedDatabase(db_dir);
+  ASSERT_NE(db, nullptr);
+
+  TabStripCollection strip;
+  StorageId strip_id = service()->GetStorageId(&strip);
+  StorageId pinned_id = service()->GetStorageId(strip.pinned_collection());
+  StorageId unpinned_id = service()->GetStorageId(strip.unpinned_collection());
+
+  // Seed initial collection tree with empty pinned/unpinned collections.
+  TabStateStorageUpdaterBuilder seed_builder(*service(), packager());
+  seed_builder.SaveNode(strip_id, "test_window", /*is_off_the_record=*/false,
+                        TabStorageType::kTabStrip, strip.GetHandle());
+  seed_builder.SaveNode(pinned_id, "test_window", /*is_off_the_record=*/false,
+                        TabStorageType::kPinned,
+                        strip.pinned_collection()->GetHandle());
+  seed_builder.SaveNode(unpinned_id, "test_window", /*is_off_the_record=*/false,
+                        TabStorageType::kUnpinned,
+                        strip.unpinned_collection()->GetHandle());
+  ASSERT_TRUE(seed_builder.Build()->Execute(db.get()));
+
+  auto cleared_tab = std::make_unique<FakeTabInterface>();
+  strip.unpinned_collection()->AddTab(std::move(cleared_tab), 0);
+
+  auto preserved_tab = std::make_unique<FakeTabInterface>();
+  TabInterface* preserved_tab_ptr = preserved_tab.get();
+  StorageId preserved_tab_id = service()->GetStorageId(preserved_tab_ptr);
+  strip.pinned_collection()->AddTab(std::move(preserved_tab), 0);
+
+  // Divergent write before ClearDivergentNodesForWindow should be wiped;
+  // divergent write after ClearDivergentNodesForWindow should survive.
+  TabStateStorageUpdaterBuilder builder(*service(), packager());
+  builder.SaveDivergentChildren(unpinned_id, strip.unpinned_collection());
+  builder.ClearDivergentNodesForWindow("test_window",
+                                       /*is_off_the_record=*/false);
+  builder.SaveDivergentChildren(pinned_id, strip.pinned_collection());
+  ASSERT_TRUE(builder.Build()->Execute(db.get()));
+
+  // Load once to reconcile divergent nodes into canonical node rows, then load
+  // again to observe the reconciled canonical children registered with the
+  // tracker.
+  ASSERT_NE(LoadWindowNodes(*db, "test_window").data, nullptr);
+
+  LoadedWindowNodes loaded = LoadWindowNodes(*db, "test_window");
+  ASSERT_NE(loaded.data, nullptr);
+
+  EXPECT_TRUE(loaded.tracker->GetRegisteredChildren(unpinned_id).empty());
+  EXPECT_EQ(loaded.tracker->GetRegisteredChildren(pinned_id),
+            std::vector<StorageId>{preserved_tab_id});
+}
+
+TEST_F(
+    TabStateStorageServiceTest,
+    UpdaterBuilder_ClearNodesForWindowExcept_FlushesAndPreservesSubsequentSaves) {
+  base::ScopedTempDir db_dir;
+  std::unique_ptr<TabStateStorageDatabase> db =
+      CreateInitializedDatabase(db_dir);
+  ASSERT_NE(db, nullptr);
+
+  PinnedTabCollection dropped_collection;
+  PinnedTabCollection kept_collection;
+  UnpinnedTabCollection resaved_collection;
+  PinnedTabCollection post_clear_collection;
+
+  StorageId dropped_id = service()->GetStorageId(&dropped_collection);
+  StorageId kept_id = service()->GetStorageId(&kept_collection);
+  StorageId resaved_id = service()->GetStorageId(&resaved_collection);
+  StorageId post_clear_id = service()->GetStorageId(&post_clear_collection);
+
+  // Save dropped_id, kept_id, and resaved_id before the clear barrier, then
+  // re-save resaved_id (now containing a child tab) and save post_clear_id
+  // after the barrier.
+  TabStateStorageUpdaterBuilder builder(*service(), packager());
+  builder.SaveNode(dropped_id, "test_window", /*is_off_the_record=*/false,
+                   TabStorageType::kPinned, dropped_collection.GetHandle());
+  builder.SaveNode(kept_id, "test_window", /*is_off_the_record=*/false,
+                   TabStorageType::kPinned, kept_collection.GetHandle());
+  builder.SaveNode(resaved_id, "test_window", /*is_off_the_record=*/false,
+                   TabStorageType::kUnpinned, resaved_collection.GetHandle());
+  builder.ClearNodesForWindowExcept("test_window", /*is_off_the_record=*/false,
+                                    {kept_id});
+
+  auto post_clear_tab = std::make_unique<FakeTabInterface>();
+  StorageId post_clear_tab_id = service()->GetStorageId(post_clear_tab.get());
+  resaved_collection.AddTab(std::move(post_clear_tab), 0);
+
+  builder.SaveNode(resaved_id, "test_window", /*is_off_the_record=*/false,
+                   TabStorageType::kUnpinned, resaved_collection.GetHandle());
+  builder.SaveNode(post_clear_id, "test_window", /*is_off_the_record=*/false,
+                   TabStorageType::kPinned, post_clear_collection.GetHandle());
+  ASSERT_TRUE(builder.Build()->Execute(db.get()));
+
+  LoadedWindowNodes loaded = LoadWindowNodes(*db, "test_window");
+  ASSERT_NE(loaded.data, nullptr);
+
+  EXPECT_FALSE(loaded.tracker->HasRegisteredCollection(dropped_id));
+  EXPECT_TRUE(loaded.tracker->HasRegisteredCollection(kept_id));
+  EXPECT_TRUE(loaded.tracker->HasRegisteredCollection(resaved_id));
+  EXPECT_EQ(loaded.tracker->GetRegisteredChildren(resaved_id),
+            std::vector<StorageId>{post_clear_tab_id});
+  EXPECT_TRUE(loaded.tracker->HasRegisteredCollection(post_clear_id));
+}
+
+TEST_F(TabStateStorageServiceTest,
+       UpdaterBuilder_ClearDivergentNodesForWindow_PreservesNodeCoalescing) {
+  base::ScopedTempDir db_dir;
+  std::unique_ptr<TabStateStorageDatabase> db =
+      CreateInitializedDatabase(db_dir);
+  ASSERT_NE(db, nullptr);
+
+  UnpinnedTabCollection collection;
+  auto tab = std::make_unique<FakeTabInterface>();
+  StorageId tab_id = service()->GetStorageId(tab.get());
+  collection.AddTab(std::move(tab), 0);
+  StorageId collection_id = service()->GetStorageId(&collection);
+
+  // SaveChildren + SaveNodePayload on an unsaved collection only inserts a row
+  // into `nodes` if SquashIntoSaveNode coalesces them across the
+  // ClearDivergentNodesForWindow barrier (i.e. `update_for_id_` is not
+  // flushed by ClearDivergentNodesForWindow).
+  TabStateStorageUpdaterBuilder builder(*service(), packager());
+  builder.SaveChildren(collection_id, &collection);
+  builder.ClearDivergentNodesForWindow("test_window",
+                                       /*is_off_the_record=*/false);
+  builder.SaveNodePayload(collection_id, collection.GetHandle());
+  ASSERT_TRUE(builder.Build()->Execute(db.get()));
+
+  LoadedWindowNodes loaded = LoadWindowNodes(*db, "test_window");
+  ASSERT_NE(loaded.data, nullptr);
+
+  EXPECT_TRUE(loaded.tracker->HasRegisteredCollection(collection_id));
+  EXPECT_EQ(loaded.tracker->GetRegisteredChildren(collection_id),
+            std::vector<StorageId>{tab_id});
 }
 
 }  // namespace

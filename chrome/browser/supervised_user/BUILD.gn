@@ -143,6 +143,7 @@ source_set("impl") {
     "//chrome/browser/signin",
     "//chrome/browser/sync",
     "//chrome/browser/ui/browser_window",
+    "//components/application_locale_storage",
     "//components/history/content/browser",
     "//components/infobars/content",
     "//components/input",
@@ -618,6 +619,7 @@ if (is_android) {
   android_library("supervised_user_service_platform_delegate_java") {
     deps = [
       "//base:base_java",
+      "//chrome/browser/profiles/android:java",
       "//chrome/browser/tabmodel:java",
       "//third_party/jni_zero:jni_zero_java",
     ]

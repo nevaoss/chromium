@@ -1596,8 +1596,6 @@ inline constexpr char kNtpMicrosoftFilesModuleRetryAfterTime[] =
 inline constexpr char kNtpModulesOrder[] = "NewTabPage.ModulesOrder";
 // Whether NTP modules are visible.
 inline constexpr char kNtpModulesVisible[] = "NewTabPage.ModulesVisible";
-// Whether the AI action chips are visible in the NTP.
-inline constexpr char kNtpToolChipsVisible[] = "NewTabPage.ToolChipsVisible";
 // Dictionary of number of times a module has loaded.
 inline constexpr char kNtpModulesLoadedCountDict[] =
     "NewTabPage.ModulesLoadedCountDict";
@@ -3071,12 +3069,6 @@ inline constexpr char kBreachedCredentialsCount[] =
 #endif  // BUILDFLAG(IS_ANDROID)
 
 #if BUILDFLAG(IS_MAC)
-// The integer value of the ExtensibleEnterpriseSSO of whether we should enable
-// extensible enterprise SSO. This is based on the value of the
-// ExtensibleEnterpriseSSOBlocklist.
-inline constexpr char kExtensibleEnterpriseSSOEnabled[] =
-    "extensible_enterprise_sso.enabled";
-
 // The list value of the enabled handlers for extensible enterprise SSO.
 // This is based on the ExtensibleEnterpriseSSOBlocklist policy.
 inline constexpr char kExtensibleEnterpriseSSOEnabledIdps[] =

@@ -16,6 +16,8 @@
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_post_rearchitecture.h"
 #include "chrome/browser/glic/selection/selection_overlay_untrusted_ui.h"
 #include "chrome/browser/history_clusters/history_clusters_service_factory.h"
+#include "chrome/browser/launchpad/features.h"
+#include "chrome/browser/launchpad/mojom/launchpad.mojom.h"
 #include "chrome/browser/new_tab_page/modules/file_suggestion/microsoft_files.mojom.h"
 #include "chrome/browser/new_tab_page/modules/v2/calendar/outlook_calendar.mojom.h"
 #include "chrome/browser/new_tab_page/modules/v2/tab_groups/tab_groups.mojom.h"
@@ -33,6 +35,7 @@
 #include "chrome/browser/ui/webui/bookmarks/bookmarks_ui.h"
 #include "chrome/browser/ui/webui/color_pipeline_internals/color_pipeline_internals_ui.h"
 #include "chrome/browser/ui/webui/commerce/shopping_insights_side_panel_ui.h"
+#include "chrome/browser/ui/webui/context_hub/context_hub_ui.h"
 #include "chrome/browser/ui/webui/customize_buttons/customize_buttons.mojom.h"
 #include "chrome/browser/ui/webui/data_sharing/data_sharing.mojom.h"
 #include "chrome/browser/ui/webui/data_sharing/data_sharing_ui.h"
@@ -75,6 +78,8 @@
 #include "chrome/browser/ui/webui/search_engine_choice/search_engine_choice_ui.h"
 #include "chrome/browser/ui/webui/settings/search/mojom/settings_search.mojom.h"
 #include "chrome/browser/ui/webui/settings/settings_ui.h"
+#include "chrome/browser/ui/webui/side_panel/actor_task/actor_task.mojom.h"
+#include "chrome/browser/ui/webui/side_panel/actor_task/actor_task_side_panel_ui.h"
 #include "chrome/browser/ui/webui/side_panel/bookmarks/bookmarks_side_panel_ui.h"
 #include "chrome/browser/ui/webui/side_panel/comments/comments.mojom.h"
 #include "chrome/browser/ui/webui/side_panel/comments/comments_side_panel_ui.h"
@@ -371,6 +376,17 @@ void PopulateChromeWebUIFrameBindersPartsDesktop(
                                            NewTabPageUI>(map);
   }
 
+  if (base::FeatureList::IsEnabled(launchpad::features::kLaunchpad)) {
+    if (base::FeatureList::IsEnabled(ntp_features::kNtpLaunchpadWidget)) {
+      RegisterWebUIControllerInterfaceBinder<
+          launchpad::mojom::PageHandlerFactory, NewTabPageUI, ContextHubUI>(
+          map);
+    } else {
+      RegisterWebUIControllerInterfaceBinder<
+          launchpad::mojom::PageHandlerFactory, ContextHubUI>(map);
+    }
+  }
+
   if (IsOutlookCalendarModuleEnabledForProfile(Profile::FromBrowserContext(
           render_frame_host->GetBrowserContext()))) {
     RegisterWebUIControllerInterfaceBinder<
@@ -608,6 +624,11 @@ void PopulateChromeWebUIFrameInterfaceBrokersTrustedPartsDesktop(
         .Add<browser_controls_api::mojom::BrowserControlsService>()
         .Add<toolbar_ui_api::mojom::ToolbarUIService>()
         .Add<help_bubble::mojom::HelpBubbleHandlerFactory>();
+  }
+
+  if (base::FeatureList::IsEnabled(features::kActorTaskUi)) {
+    registry.ForWebUI<ActorTaskSidePanelUI>()
+        .Add<actor_task::mojom::PageHandlerFactory>();
   }
 
   // TODO(crbug.com/452983498): Migrate all remaining

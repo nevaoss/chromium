@@ -789,7 +789,7 @@ public class GroupedLayoutDelegateUnitTest {
     @Test
     public void testDidChangeTabGroupTitle() {
         String newTitle = "New Title";
-        mDelegate.didChangeTabGroupTitle(TAB_GROUP_ID, newTitle);
+        mDelegate.didChangeTabGroupTitle(TabGroupId.fromRawToken(TAB_GROUP_ID), newTitle);
         verify(mMediator).updateTabGroupTitle(TAB_GROUP_ID);
     }
 
@@ -849,7 +849,7 @@ public class GroupedLayoutDelegateUnitTest {
         when(mTabModel.getTabById(TAB2_ID)).thenReturn(mTab2);
         when(mTabModel.representativeIndexOf(mTab2)).thenReturn(1);
 
-        mDelegate.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        mDelegate.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         // indexOfNthTabCard returns 0 for an empty list.
         verify(mMediator).addTabCardToModel(mTab1, 0);
@@ -874,7 +874,7 @@ public class GroupedLayoutDelegateUnitTest {
         when(mTabModel.getTabsInGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
                 .thenReturn(List.of(mTab2));
 
-        delegate.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        delegate.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         verify(mMediator).addTabCardToModel(mTab1, 1);
         verify(mMediator).updateTab(0, mTab2, true, false);
@@ -889,7 +889,7 @@ public class GroupedLayoutDelegateUnitTest {
 
         createAndAddPropertyModel(TAB1_ID);
 
-        mDelegate.didMoveTabOutOfGroup(mTab1, new Token(3L, 4L));
+        mDelegate.didMoveTabOutOfGroup(mTab1, TabGroupId.generateNew());
 
         assertEquals(0, mModelList.size());
         verify(mMediator, never()).updateTab(anyInt(), any(), anyBoolean(), anyBoolean());
@@ -897,7 +897,7 @@ public class GroupedLayoutDelegateUnitTest {
 
     @Test
     public void testDidMoveTabOutOfGroup_LastTab_KeepsCard() {
-        Token oldGroupId = new Token(3L, 4L);
+        TabGroupId oldGroupId = TabGroupId.generateNew();
         when(mTab1.getTabGroupId()).thenReturn(TabGroupId.fromRawToken(TAB_GROUP_ID));
         when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
                 .thenReturn(2);
@@ -940,7 +940,7 @@ public class GroupedLayoutDelegateUnitTest {
                         .build();
         mModelList.add(new ListItem(TabProperties.UiType.TAB_GROUP, groupCardModel));
 
-        delegate.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        delegate.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         verify(mMediator).addTabCardToModel(mTab1, 0);
     }
@@ -952,11 +952,10 @@ public class GroupedLayoutDelegateUnitTest {
         when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(TAB_GROUP_ID)))
                 .thenReturn(2);
 
-        Token differentGroupId = new Token(3L, 4L);
-        when(mTabModel.getGroupLastShownTabId(TabGroupId.fromOptionalToken(differentGroupId)))
-                .thenReturn(TAB2_ID);
+        TabGroupId differentGroupId = TabGroupId.generateNew();
+        when(mTabModel.getGroupLastShownTabId(differentGroupId)).thenReturn(TAB2_ID);
         when(mTabModel.getTabById(TAB2_ID)).thenReturn(mTab2);
-        when(mTab2.getTabGroupId()).thenReturn(TabGroupId.fromOptionalToken(differentGroupId));
+        when(mTab2.getTabGroupId()).thenReturn(differentGroupId);
         when(mTabModel.representativeIndexOf(mTab2)).thenReturn(1);
 
         mDelegate.didMoveTabOutOfGroup(mTab1, differentGroupId);
@@ -984,7 +983,7 @@ public class GroupedLayoutDelegateUnitTest {
                 .thenReturn(List.of(mTab2));
         when(mTabModel.getTabCountForGroup(differentGroupId)).thenReturn(2);
 
-        delegate.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        delegate.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         verify(mMediator).updateTab(0, mTab2, true, false);
         verify(mMediator, never()).addTabCardToModel(any(), anyInt());
@@ -1010,7 +1009,7 @@ public class GroupedLayoutDelegateUnitTest {
         // With onTabGroupRemoving(TAB_GROUP_ID), updating the old group is suppressed,
         // but adding the card for the newly ungrouped tab still occurs.
         delegate.onTabGroupRemoving(TAB_GROUP_ID);
-        delegate.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        delegate.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         verify(mMediator, never()).updateTab(anyInt(), any(), anyBoolean(), anyBoolean());
         verify(mMediator).addTabCardToModel(eq(mTab1), anyInt());
@@ -1255,7 +1254,9 @@ public class GroupedLayoutDelegateUnitTest {
         setupRepresentativeTab(mTab2, mTab2, 1);
 
         mDelegate.onTabGroupMoved(
-                TAB_GROUP_ID, /* tabModelOldIndex= */ 1, /* tabModelNewIndex= */ 0);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* tabModelOldIndex= */ 1,
+                /* tabModelNewIndex= */ 0);
 
         assertEquals(TAB1_ID, mModelList.get(0).model.get(TabProperties.TAB_ID));
         assertEquals(TAB2_ID, mModelList.get(1).model.get(TabProperties.TAB_ID));
@@ -1286,7 +1287,10 @@ public class GroupedLayoutDelegateUnitTest {
         when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId1))).thenReturn(2);
         when(mTabModel.getTabAt(2)).thenReturn(mTab3);
 
-        mDelegate.onTabGroupMoved(groupId1, /* tabModelOldIndex= */ 1, /* tabModelNewIndex= */ 0);
+        mDelegate.onTabGroupMoved(
+                TabGroupId.fromRawToken(groupId1),
+                /* tabModelOldIndex= */ 1,
+                /* tabModelNewIndex= */ 0);
 
         assertEquals(groupCard1, mModelList.get(0).model);
         assertEquals(groupCard2, mModelList.get(1).model);
@@ -1309,7 +1313,10 @@ public class GroupedLayoutDelegateUnitTest {
         when(mTabModel.getTabCountForGroup(TabGroupId.fromOptionalToken(groupId1))).thenReturn(2);
         when(mTabModel.getTabAt(0)).thenReturn(mTab3);
 
-        mDelegate.onTabGroupMoved(groupId1, /* tabModelOldIndex= */ 0, /* tabModelNewIndex= */ 1);
+        mDelegate.onTabGroupMoved(
+                TabGroupId.fromRawToken(groupId1),
+                /* tabModelOldIndex= */ 0,
+                /* tabModelNewIndex= */ 1);
 
         assertEquals(TAB3_ID, mModelList.get(0).model.get(TabProperties.TAB_ID));
         assertEquals(groupCard1, mModelList.get(1).model);
@@ -1322,7 +1329,9 @@ public class GroupedLayoutDelegateUnitTest {
 
         // mModelList is empty at this point, so the group card is non-existent.
         mDelegate.onTabGroupMoved(
-                TAB_GROUP_ID, /* tabModelOldIndex= */ 2, /* tabModelNewIndex= */ 1);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* tabModelOldIndex= */ 2,
+                /* tabModelNewIndex= */ 1);
 
         // Verify it doesn't crash and we don't try to update a card.
         verify(mMediator, never()).updateTab(anyInt(), any(), anyBoolean(), anyBoolean());

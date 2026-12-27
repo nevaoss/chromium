@@ -6,59 +6,173 @@
 
 #include <concepts>
 #include <cstdint>
+#include <tuple>
 
 #include "partition_alloc/build_config.h"
 #include "partition_alloc/buildflags.h"
 #include "partition_alloc/page_allocator.h"
+#include "partition_alloc/partition_address_space.h"
 #include "partition_alloc/partition_alloc_base/cpu.h"
 #include "partition_alloc/partition_alloc_config.h"
+#include "partition_alloc/partition_alloc_for_testing.h"
+#include "partition_alloc/partition_page.h"
+#include "partition_alloc/partition_root.h"
+#include "partition_alloc/reservation_offset_table.h"
+#include "partition_alloc/slot_address_and_size.h"
+#include "partition_alloc/slot_start.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace partition_alloc::internal {
 
 // Check whether we can call the tagging intrinsics safely on all architectures.
-TEST(PartitionAllocMemoryTaggingTest, TagMemoryRangeRandomlySafe) {
+TEST(PartitionAllocMemoryTaggingTest, AssignRandomTagToMemoryRangeSafe) {
   uintptr_t buffer =
       AllocPages(PageAllocationGranularity(), PageAllocationGranularity(),
                  PageAccessibilityConfiguration(
                      PageAccessibilityConfiguration::kReadWriteTagged),
                  PageTag::kChromium);
-  EXPECT_TRUE(buffer);
-  void* bufferp = TagMemoryRangeRandomly(buffer, 4 * kMemTagGranuleSize, 0u);
-  EXPECT_TRUE(bufferp);
+  ASSERT_TRUE(buffer);
+  const auto untagged = tagging::UntaggedAddr::FromUntaggedValue(buffer);
+  void* bufferp =
+      tagging::AssignRandomTagToMemoryRange(untagged, 4 * kMemTagGranuleSize);
+  ASSERT_TRUE(bufferp);
   int* buffer0 = static_cast<int*>(bufferp);
   *buffer0 = 42;
   EXPECT_EQ(42, *buffer0);
   FreePages(buffer, PageAllocationGranularity());
 }
 
-TEST(PartitionAllocMemoryTaggingTest, TagMemoryRangeIncrementSafe) {
-  base::CPU cpu;
+TEST(PartitionAllocMemoryTaggingTest,
+     ChooseRandomTagAndAssignTagToMemoryRange) {
   uintptr_t buffer =
       AllocPages(PageAllocationGranularity(), PageAllocationGranularity(),
                  PageAccessibilityConfiguration(
                      PageAccessibilityConfiguration::kReadWriteTagged),
                  PageTag::kChromium);
-  EXPECT_TRUE(buffer);
-  void* bufferp = TagMemoryRangeIncrement(buffer, 4 * kMemTagGranuleSize);
-  EXPECT_TRUE(bufferp);
-  int* buffer0 = static_cast<int*>(bufferp);
-  *buffer0 = 42;
-  EXPECT_EQ(42, *buffer0);
-  if (cpu.has_mte()) {
-    EXPECT_NE(bufferp, reinterpret_cast<void*>(buffer));
+  ASSERT_TRUE(buffer);
+  const auto untagged = tagging::UntaggedAddr::FromUntaggedValue(buffer);
+
+#if PA_BUILDFLAG(HAS_MEMORY_TAGGING)
+  if (base::CPU::GetInstanceNoAllocation().has_mte()) {
+    // Tag 0 is always excluded, even with `TagExclusionMask::Empty()`.
+    const uint8_t chosen = tagging::ChooseRandomTag();
+    EXPECT_NE(chosen, 0u);
+    EXPECT_LE(chosen, tagging::kMteTagValueMask);
+
+    // Exclude every tag except `0x07` so `ChooseRandomTag()` deterministically
+    // picks `7`.
+    constexpr uint16_t kAllExcept7 =
+        static_cast<uint16_t>(~(uint16_t{1} << 7) & 0xffffu);
+    const uint8_t forced = tagging::ChooseRandomTag(
+        tagging::TagExclusionMask::FromBitmask(kAllExcept7));
+    EXPECT_EQ(forced, 7u);
+
+    void* tagged =
+        tagging::AssignTagToMemoryRange(untagged, 4 * kMemTagGranuleSize, 7u);
+    EXPECT_EQ(tagging::ExtractTag(tagged), 7u);
+    *static_cast<int*>(tagged) = 123;
+    EXPECT_EQ(*static_cast<int*>(tagged), 123);
+    EXPECT_EQ(untagged.LoadTagFromMemory(), tagged);
+    FreePages(buffer, PageAllocationGranularity());
+    return;
   }
+#endif
+
+  EXPECT_EQ(tagging::ChooseRandomTag(), 0u);
+  void* tagged =
+      tagging::AssignTagToMemoryRange(untagged, 4 * kMemTagGranuleSize, 7u);
+  ASSERT_TRUE(tagged);
+  *static_cast<int*>(tagged) = 123;
+  EXPECT_EQ(*static_cast<int*>(tagged), 123);
   FreePages(buffer, PageAllocationGranularity());
 }
+
+TEST(PartitionAllocMemoryTaggingTest, ShouldTagSlotsOfSizeChecks) {
+#if !PA_BUILDFLAG(MEMORY_TOOL_REPLACES_ALLOCATOR)
+  PartitionOptions opts;
+#if PA_BUILDFLAG(HAS_MEMORY_TAGGING)
+  opts.memory_tagging = {.enabled = PartitionOptions::kEnabled};
+#endif
+  partition_alloc::PartitionAllocatorForTesting allocator(opts);
+  PartitionRoot* root = allocator.root();
+
+#if PA_BUILDFLAG(HAS_MEMORY_TAGGING)
+  const bool expect_tagged = base::CPU::GetInstanceNoAllocation().has_mte();
+#else
+  const bool expect_tagged = false;
+#endif
+  EXPECT_EQ(root->IsMemoryTaggingEnabled(), expect_tagged);
+  EXPECT_EQ(root->ShouldTagSlotsOfSize(32), expect_tagged);
+  EXPECT_EQ(root->ShouldTagSlotsOfSize(kMaxMemoryTaggingSize), expect_tagged);
+  EXPECT_FALSE(root->ShouldTagSlotsOfSize(kMaxMemoryTaggingSize + 16));
+#endif  // !PA_BUILDFLAG(MEMORY_TOOL_REPLACES_ALLOCATOR)
+}
+
+#if PA_BUILDFLAG(PA_ARCH_CPU_64_BITS)
+TEST(PartitionAllocMemoryTaggingTest,
+     UntaggedAddrAddressAndTagAndTagExclusionMask) {
+  using HwasanX86Spec = tagging::TagSpec<44, 4>;
+  using IntelLam57Spec = tagging::TagSpec<57, 6>;
+  using RiscvPmSpec = tagging::TagSpec<57, 7>;
+
+  constexpr uintptr_t kBase = 0x00000abc12340000ULL;
+
+  const auto mte_untagged =
+      tagging::BasicUntaggedAddr<tagging::MteTagSpec>::FromUntaggedValue(kBase);
+  EXPECT_TRUE(static_cast<bool>(mte_untagged));
+  EXPECT_EQ(mte_untagged.value(), kBase);
+  EXPECT_EQ((mte_untagged + 0x20u) - mte_untagged, 0x20);
+  EXPECT_LT(mte_untagged, mte_untagged + 0x10u);
+
+  // Wraparound arithmetic for OOB bounds checks must not DCHECK.
+  const auto underflowed = mte_untagged - (uintptr_t{512} << 30);
+  EXPECT_NE(underflowed, mte_untagged);
+
+  auto* mte_ptr = mte_untagged.WithTag<uint8_t>(0x0d);
+  auto [split_addr, split_tag] =
+      tagging::SplitTag<tagging::MteTagSpec>(mte_ptr);
+  EXPECT_EQ(split_addr, mte_untagged);
+  EXPECT_EQ(split_tag, 0x0du);
+
+  // Verify non-top-byte `TagSpec` layouts.
+  const auto hwasan_untagged =
+      tagging::BasicUntaggedAddr<HwasanX86Spec>::FromUntaggedValue(kBase);
+  const auto hwasan_raw =
+      reinterpret_cast<uintptr_t>(hwasan_untagged.WithTag(0x0b));
+  EXPECT_EQ(
+      tagging::SplitTag<HwasanX86Spec>(hwasan_raw),
+      (tagging::BasicAddressAndTag<HwasanX86Spec>{hwasan_untagged, 0x0b}));
+
+  const auto lam_untagged =
+      tagging::BasicUntaggedAddr<IntelLam57Spec>::FromUntaggedValue(kBase);
+  const auto lam_raw = reinterpret_cast<uintptr_t>(lam_untagged.WithTag(0x2a));
+  EXPECT_EQ(tagging::SplitTag<IntelLam57Spec>(lam_raw),
+            (tagging::BasicAddressAndTag<IntelLam57Spec>{lam_untagged, 0x2a}));
+
+  const auto riscv_untagged =
+      tagging::BasicUntaggedAddr<RiscvPmSpec>::FromUntaggedValue(kBase);
+  const auto riscv_raw =
+      reinterpret_cast<uintptr_t>(riscv_untagged.WithTag(0x55));
+  EXPECT_EQ(tagging::SplitTag<RiscvPmSpec>(riscv_raw),
+            (tagging::BasicAddressAndTag<RiscvPmSpec>{riscv_untagged, 0x55}));
+
+  // Verify `TagExclusionMask` polarity vs `kPrctlTagAllowList`.
+  const auto excl = tagging::TagExclusionMask::Excluding(0) |
+                    tagging::TagExclusionMask::Excluding(5);
+  EXPECT_TRUE(excl.Excludes(0));
+  EXPECT_TRUE(excl.Excludes(5));
+  EXPECT_FALSE(excl.Excludes(1));
+  EXPECT_EQ(tagging::kPrctlTagAllowList & 1UL, 0UL);
+}
+#endif  // PA_BUILDFLAG(PA_ARCH_CPU_64_BITS)
 
 #if PA_BUILDFLAG(PA_ARCH_CPU_64_BITS) && defined(GTEST_HAS_DEATH_TEST) && \
     (PA_BUILDFLAG(HAS_MEMORY_TAGGING) || PA_BUILDFLAG(DCHECKS_ARE_ON))
 // Size / alignment constraints are enforced on 64-bit architectures via CHECK
 // on MTE hardware and DCHECK in no-op stubs.
-TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeBadSz) {
+TEST(PartitionAllocMemoryTaggingDeathTest, AssignRandomTagToMemoryRangeBadSz) {
 #if !PA_BUILDFLAG(DCHECKS_ARE_ON)
-  base::CPU cpu;
-  if (!cpu.has_mte()) {
+  if (!base::CPU::GetInstanceNoAllocation().has_mte()) {
     GTEST_SKIP();
   }
 #endif
@@ -67,16 +181,36 @@ TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeBadSz) {
                  PageAccessibilityConfiguration(
                      PageAccessibilityConfiguration::kReadWriteTagged),
                  PageTag::kChromium);
-  EXPECT_TRUE(buffer);
+  ASSERT_TRUE(buffer);
+  const auto untagged = tagging::UntaggedAddr::FromUntaggedValue(buffer);
+  EXPECT_DEATH_IF_SUPPORTED(std::ignore = tagging::AssignRandomTagToMemoryRange(
+                                untagged, 4 * kMemTagGranuleSize - 1),
+                            "");
+  FreePages(buffer, PageAllocationGranularity());
+}
+
+TEST(PartitionAllocMemoryTaggingDeathTest, AssignRandomTagToMemoryRangeNoSz) {
+#if !PA_BUILDFLAG(DCHECKS_ARE_ON)
+  if (!base::CPU::GetInstanceNoAllocation().has_mte()) {
+    GTEST_SKIP();
+  }
+#endif
+  uintptr_t buffer =
+      AllocPages(PageAllocationGranularity(), PageAllocationGranularity(),
+                 PageAccessibilityConfiguration(
+                     PageAccessibilityConfiguration::kReadWriteTagged),
+                 PageTag::kChromium);
+  ASSERT_TRUE(buffer);
+  const auto untagged = tagging::UntaggedAddr::FromUntaggedValue(buffer);
   EXPECT_DEATH_IF_SUPPORTED(
-      TagMemoryRangeRandomly(buffer, 4 * kMemTagGranuleSize - 1, 0u), "");
+      std::ignore = tagging::AssignRandomTagToMemoryRange(untagged, 0), "");
   FreePages(buffer, PageAllocationGranularity());
 }
 
-TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeRandomlyNoSz) {
+TEST(PartitionAllocMemoryTaggingDeathTest,
+     AssignRandomTagToMemoryRangeBadAlign) {
 #if !PA_BUILDFLAG(DCHECKS_ARE_ON)
-  base::CPU cpu;
-  if (!cpu.has_mte()) {
+  if (!base::CPU::GetInstanceNoAllocation().has_mte()) {
     GTEST_SKIP();
   }
 #endif
@@ -85,15 +219,17 @@ TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeRandomlyNoSz) {
                  PageAccessibilityConfiguration(
                      PageAccessibilityConfiguration::kReadWriteTagged),
                  PageTag::kChromium);
-  EXPECT_TRUE(buffer);
-  EXPECT_DEATH_IF_SUPPORTED(TagMemoryRangeRandomly(buffer, 0, 0u), "");
+  ASSERT_TRUE(buffer);
+  const auto misaligned = tagging::UntaggedAddr::FromUntaggedValue(buffer + 1);
+  EXPECT_DEATH_IF_SUPPORTED(std::ignore = tagging::AssignRandomTagToMemoryRange(
+                                misaligned, 4 * kMemTagGranuleSize),
+                            "");
   FreePages(buffer, PageAllocationGranularity());
 }
 
-TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeRandomlyBadAlign) {
+TEST(PartitionAllocMemoryTaggingDeathTest, AssignTagToMemoryRangeBadParams) {
 #if !PA_BUILDFLAG(DCHECKS_ARE_ON)
-  base::CPU cpu;
-  if (!cpu.has_mte()) {
+  if (!base::CPU::GetInstanceNoAllocation().has_mte()) {
     GTEST_SKIP();
   }
 #endif
@@ -102,62 +238,13 @@ TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeRandomlyBadAlign) {
                  PageAccessibilityConfiguration(
                      PageAccessibilityConfiguration::kReadWriteTagged),
                  PageTag::kChromium);
-  EXPECT_TRUE(buffer);
+  ASSERT_TRUE(buffer);
+  const auto untagged = tagging::UntaggedAddr::FromUntaggedValue(buffer);
   EXPECT_DEATH_IF_SUPPORTED(
-      TagMemoryRangeRandomly(buffer - 1, 4 * kMemTagGranuleSize, 0u), "");
-  FreePages(buffer, PageAllocationGranularity());
-}
-
-TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeIncrementBadSz) {
-#if !PA_BUILDFLAG(DCHECKS_ARE_ON)
-  base::CPU cpu;
-  if (!cpu.has_mte()) {
-    GTEST_SKIP();
-  }
-#endif
-  uintptr_t buffer =
-      AllocPages(PageAllocationGranularity(), PageAllocationGranularity(),
-                 PageAccessibilityConfiguration(
-                     PageAccessibilityConfiguration::kReadWriteTagged),
-                 PageTag::kChromium);
-  EXPECT_TRUE(buffer);
-  EXPECT_DEATH_IF_SUPPORTED(
-      TagMemoryRangeIncrement(buffer, 4 * kMemTagGranuleSize - 1), "");
-  FreePages(buffer, PageAllocationGranularity());
-}
-
-TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeIncrementNoSz) {
-#if !PA_BUILDFLAG(DCHECKS_ARE_ON)
-  base::CPU cpu;
-  if (!cpu.has_mte()) {
-    GTEST_SKIP();
-  }
-#endif
-  uintptr_t buffer =
-      AllocPages(PageAllocationGranularity(), PageAllocationGranularity(),
-                 PageAccessibilityConfiguration(
-                     PageAccessibilityConfiguration::kReadWriteTagged),
-                 PageTag::kChromium);
-  EXPECT_TRUE(buffer);
-  EXPECT_DEATH_IF_SUPPORTED(TagMemoryRangeIncrement(buffer, 0), "");
-  FreePages(buffer, PageAllocationGranularity());
-}
-
-TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeIncrementBadAlign) {
-#if !PA_BUILDFLAG(DCHECKS_ARE_ON)
-  base::CPU cpu;
-  if (!cpu.has_mte()) {
-    GTEST_SKIP();
-  }
-#endif
-  uintptr_t buffer =
-      AllocPages(PageAllocationGranularity(), PageAllocationGranularity(),
-                 PageAccessibilityConfiguration(
-                     PageAccessibilityConfiguration::kReadWriteTagged),
-                 PageTag::kChromium);
-  EXPECT_TRUE(buffer);
-  EXPECT_DEATH_IF_SUPPORTED(
-      TagMemoryRangeIncrement(buffer - 1, 4 * kMemTagGranuleSize), "");
+      std::ignore = tagging::AssignTagToMemoryRange(untagged, 0, 1), "");
+  EXPECT_DEATH_IF_SUPPORTED(std::ignore = tagging::AssignTagToMemoryRange(
+                                untagged, kMemTagGranuleSize, 0x10),
+                            "");
   FreePages(buffer, PageAllocationGranularity());
 }
 #endif  // PA_BUILDFLAG(PA_ARCH_CPU_64_BITS) && defined(GTEST_HAS_DEATH_TEST) &&
@@ -167,10 +254,9 @@ TEST(PartitionAllocMemoryTaggingDeathTest, TagMemoryRangeIncrementBadAlign) {
 #if PA_BUILDFLAG(IS_ANDROID)
 TEST(PartitionAllocMemoryTaggingTest,
      ChangeMemoryTaggingModeForAllThreadsPerProcess) {
-  base::CPU cpu;
   // If the underlying platform does not support MTE, skip this test to avoid
   // hiding failures.
-  if (!cpu.has_mte()) {
+  if (!base::CPU::GetInstanceNoAllocation().has_mte()) {
     GTEST_SKIP();
   }
 
@@ -195,11 +281,23 @@ TEST(PartitionAllocMemoryTaggingTest,
 }
 #endif  // PA_BUILDFLAG(IS_ANDROID)
 
-TEST(PartitionAllocMemoryTaggingTest, ChangeMemoryTaggingModeForCurrentThread) {
+#if PA_BUILDFLAG(IS_APPLE)
+TEST(PartitionAllocMemoryTaggingTest, ModeIsProcessWide) {
+  // XNU enables MTE for the whole process based on its entitlements; it can't
+  // be changed per thread, and tag checks are synchronous.
   base::CPU cpu;
+  const TagViolationReportingMode expected =
+      cpu.has_mte() ? TagViolationReportingMode::kSynchronous
+                    : TagViolationReportingMode::kDisabled;
+  EXPECT_EQ(GetMemoryTaggingModeForCurrentThread(), expected);
+  ChangeMemoryTaggingModeForCurrentThread(TagViolationReportingMode::kDisabled);
+  EXPECT_EQ(GetMemoryTaggingModeForCurrentThread(), expected);
+}
+#else
+TEST(PartitionAllocMemoryTaggingTest, ChangeMemoryTaggingModeForCurrentThread) {
   // If the underlying platform does not support MTE, skip this test to avoid
   // hiding failures.
-  if (!cpu.has_mte()) {
+  if (!base::CPU::GetInstanceNoAllocation().has_mte()) {
     GTEST_SKIP();
   }
 
@@ -232,6 +330,7 @@ TEST(PartitionAllocMemoryTaggingTest, ChangeMemoryTaggingModeForCurrentThread) {
   // Restore mode to original.
   ChangeMemoryTaggingModeForCurrentThread(original_mode);
 }
+#endif  // PA_BUILDFLAG(IS_APPLE)
 #endif  // PA_BUILDFLAG(HAS_MEMORY_TAGGING)
 
 template <typename T>
@@ -240,9 +339,27 @@ concept ImplicitlyFromUintptr = std::convertible_to<uintptr_t, T>;
 template <typename T>
 concept ImplicitlyToUintptr = std::convertible_to<T, uintptr_t>;
 
+template <typename T>
+concept CanAssignRandomTag =
+    requires(T x, size_t sz) { tagging::AssignRandomTagToMemoryRange(x, sz); };
+
+template <typename T>
+concept CanAssignSpecificTag = requires(T x, size_t sz, uint8_t tag) {
+  tagging::AssignTagToMemoryRange(x, sz, tag);
+};
+
 static_assert(!ImplicitlyFromUintptr<tagging::UntaggedAddr>);
 static_assert(!ImplicitlyToUintptr<tagging::UntaggedAddr>);
 static_assert(!std::equality_comparable_with<tagging::UntaggedAddr, uintptr_t>);
+static_assert(!CanAssignRandomTag<void*>);
+static_assert(!CanAssignRandomTag<uintptr_t>);
+static_assert(!CanAssignRandomTag<SlotStart>);
+static_assert(CanAssignRandomTag<tagging::UntaggedAddr>);
+static_assert(!CanAssignRandomTag<UntaggedSlotStart>);
+static_assert(!CanAssignSpecificTag<void*>);
+static_assert(!CanAssignSpecificTag<uintptr_t>);
+static_assert(CanAssignSpecificTag<tagging::UntaggedAddr>);
+static_assert(!CanAssignSpecificTag<UntaggedSlotStart>);
 
 TEST(PartitionAllocMemoryTaggingTest, StripTagAndUntagPtrAcceptSentinels) {
   EXPECT_EQ(tagging::StripTag(nullptr).value(), 0u);
@@ -262,40 +379,62 @@ TEST(PartitionAllocMemoryTaggingTest, StripTagAndUntagPtrAcceptSentinels) {
 #endif
 }
 
-#if PA_BUILDFLAG(PA_ARCH_CPU_64_BITS)
-TEST(PartitionAllocMemoryTaggingTest, UntaggedAddrAndTagSpec) {
-  using MteSpec = tagging::MteTagSpec;
-  using AltSpec = tagging::TagSpec<44, 4>;
+#if PA_BUILDFLAG(HAS_64_BIT_POINTERS)
+// Compile-time checks verifying that internal pool, reservation-table, and
+// metadata address lookup APIs reject raw `uintptr_t` and `SlotStart`
+// arguments (preventing callers from forgetting `StripTag()`), while public
+// `IsManagedByPartitionAlloc*` queries accept `uintptr_t` and
+// `UntaggedAddr` without accepting `SlotStart` or `UntaggedSlotStart`.
+namespace {
+template <typename T>
+concept CanCheckManaged = requires(T x) { IsManagedByPartitionAlloc(x); };
+template <typename T>
+concept CanCheckBRPManaged =
+    requires(T x) { IsManagedByPartitionAllocBRPPool(x); };
+template <typename T>
+concept CanCheckRegularPool =
+    requires(T x) { IsManagedByPartitionAllocRegularPool(x); };
+template <typename T>
+concept CanCheckInRegularPool =
+    requires(T x) { PartitionAddressSpace::IsInRegularPool(x); };
+template <typename T>
+concept CanGetReservationTable =
+    requires(T x) { ReservationOffsetTable::Get(x); };
+template <typename T>
+concept CanLookupBRPSlot =
+    requires(T x) { SlotAddressAndSize::FromBRPPool(x); };
+template <typename T>
+concept CanLookupSlotSpan = requires(T x) { SlotSpanMetadata::FromAddr(x); };
+}  // namespace
 
-  constexpr uintptr_t kBase = 0x0000123456780000ULL;
-  const auto untagged =
-      tagging::BasicUntaggedAddr<MteSpec>::FromUntaggedValue(kBase);
-  EXPECT_TRUE(static_cast<bool>(untagged));
-  EXPECT_EQ(untagged.value(), kBase);
-  EXPECT_EQ((untagged + 0x20u) - untagged, 0x20);
-  EXPECT_LT(untagged, untagged + 0x10u);
-
-  // Wraparound arithmetic for OOB bounds checks must not DCHECK.
-  const auto underflowed = untagged - (uintptr_t{512} << 30);
-  EXPECT_NE(underflowed, untagged);
-
-  auto* tagged_ptr = untagged.WithTag<uint8_t>(0x0c);
-  const auto tagged_raw = reinterpret_cast<uintptr_t>(tagged_ptr);
-  EXPECT_EQ(MteSpec::Extract(tagged_raw), 0x0cu);
-  EXPECT_EQ(MteSpec::Strip(tagged_raw), kBase);
-  EXPECT_EQ(tagging::StripTag<MteSpec>(tagged_ptr), untagged);
-
-  // Verify `TagSpec` also supports non-top-byte tag positions (e.g. bits
-  // [47:44]).
-  constexpr uintptr_t kAltBase = 0x0000012345670000ULL;
-  const auto alt_untagged =
-      tagging::BasicUntaggedAddr<AltSpec>::FromUntaggedValue(kAltBase);
-  const auto alt_tagged =
-      reinterpret_cast<uintptr_t>(alt_untagged.WithTag(0x09));
-  EXPECT_EQ(AltSpec::Extract(alt_tagged), 0x09u);
-  EXPECT_EQ(AltSpec::Strip(alt_tagged), kAltBase);
-  EXPECT_EQ(tagging::StripTag<AltSpec>(alt_tagged), alt_untagged);
-}
-#endif  // PA_BUILDFLAG(PA_ARCH_CPU_64_BITS)
+static_assert(
+    std::is_same_v<decltype(tagging::StripTag(static_cast<void*>(nullptr))),
+                   tagging::UntaggedAddr>);
+static_assert(
+    std::is_same_v<decltype(UntagPtr(static_cast<void*>(nullptr))), uintptr_t>);
+static_assert(CanCheckManaged<uintptr_t>);
+static_assert(!CanCheckManaged<SlotStart>);
+static_assert(CanCheckManaged<tagging::UntaggedAddr>);
+static_assert(!CanCheckManaged<UntaggedSlotStart>);
+static_assert(!CanCheckManaged<const void*>);
+static_assert(CanCheckBRPManaged<uintptr_t>);
+static_assert(!CanCheckBRPManaged<const int*>);
+static_assert(!CanCheckBRPManaged<SlotStart>);
+static_assert(CanCheckRegularPool<uintptr_t>);
+static_assert(!CanCheckInRegularPool<uintptr_t>);
+static_assert(CanCheckInRegularPool<tagging::UntaggedAddr>);
+static_assert(!CanCheckRegularPool<const void*>);
+static_assert(CanCheckRegularPool<tagging::UntaggedAddr>);
+static_assert(!CanCheckRegularPool<SlotStart>);
+static_assert(!CanGetReservationTable<uintptr_t>);
+static_assert(CanGetReservationTable<tagging::UntaggedAddr>);
+static_assert(!CanLookupBRPSlot<uintptr_t>);
+static_assert(!CanLookupBRPSlot<const void*>);
+static_assert(CanLookupBRPSlot<tagging::UntaggedAddr>);
+static_assert(!CanLookupSlotSpan<uintptr_t>);
+static_assert(!CanLookupSlotSpan<SlotStart>);
+static_assert(CanLookupSlotSpan<tagging::UntaggedAddr>);
+static_assert(!CanLookupSlotSpan<UntaggedSlotStart>);
+#endif  // PA_BUILDFLAG(HAS_64_BIT_POINTERS)
 
 }  // namespace partition_alloc::internal

@@ -1292,7 +1292,7 @@
     ],
     "exclusive_tests": "ALL",
     "args": [
-      "--enable-features=EmailVerificationProtocol,AutofillEmailVerificationOnTyping",
+      "--enable-features=EmailVerificationProtocol",
       "--dns-txt-resolver-url-prefix=https://web-platform.test:8444/fedcm/support/delegation-dns.py?name="
     ],
     "expires": "Feb 1, 2027"
@@ -1312,10 +1312,11 @@
       "--enable-features=FedCmNavigationInterception"
     ],
     "owners": [
+      "yigu@chromium.org",
       "cbiesinger@chromium.org",
       "goto@chromium.org"
     ],
-    "expires": "Dec 1, 2026"
+    "expires": "Dec 1, 2027"
   },
   {
     "prefix": "fedcm-register",
@@ -2428,7 +2429,8 @@
       "external/wpt/longtask-timing/longtask-in-sibling-iframe-crossorigin.html",
       "http/tests/security/drag-drop-same-unique-origin.html",
       "fast/dom/raf-throttling-out-of-view-cross-origin-page.html",
-      "external/wpt/svg/styling/svg-filter-render-swap-content-visibility.tentative.https.html"
+      "external/wpt/svg/styling/svg-filter-render-swap-content-visibility.tentative.https.html",
+      "external/wpt/svg/styling/svg-filter-render-feimage-cross-origin-frame.tentative.sub.https.html"
     ],
     "exclusive_tests": "ALL",
     "args": [
@@ -2658,11 +2660,13 @@
     "prefix": "overlay-scrollbar",
     "platforms": [
       "Linux",
+      "Mac",
       "Win"
     ],
     "bases": [
       "external/wpt/css/css-ui/pointer-events-no-scrollbars-001.html",
-      "external/wpt/css/css-ui/pointer-events-no-scrollbars-002.html"
+      "external/wpt/css/css-ui/pointer-events-no-scrollbars-002.html",
+      "inspector-protocol/emulation/set-device-metrics-override-scrollbar-type.js"
     ],
     "args": [
       "--enable-features=OverlayScrollbar:mode/overlay"
@@ -3039,26 +3043,6 @@
     "expires": "Apr 30, 2025"
   },
   {
-    "prefix": "restrict-own-audio",
-    "platforms": [
-      "Win11",
-      "Mac14",
-      "Mac15"
-    ],
-    "bases": [
-      "external/wpt/screen-capture/getdisplaymedia-restrictOwnAudio.https.html"
-    ],
-    "exclusive_tests": "ALL",
-    "args": [
-      "--enable-features=RestrictOwnAudio"
-    ],
-    "owners": [
-      "guidou@chromium.org",
-      "olka@chromium.org"
-    ],
-    "expires": "Nov 29, 2025"
-  },
-  {
     "prefix": "rust-xml",
     "platforms": ["Linux"],
     "bases": [
@@ -3207,26 +3191,6 @@
       "chlily@chromium.org",
       "chrome-secure-web-and-net@chromium.org"
     ]
-  },
-  {
-    "prefix": "script-src-hashes-v1-enabled",
-    "owners": [
-      "carlosil@chromium.org",
-      "meacer@chromium.org"
-    ],
-    "platforms": [
-      "Linux",
-      "Mac",
-      "Win"
-    ],
-    "bases": [
-      "external/wpt/content-security-policy/unsafe-eval/tentative",
-      "external/wpt/content-security-policy/script-src/tentative"
-    ],
-    "args": [
-      "--enable-features=ScriptSrcHashesV1"
-    ],
-    "expires": "Jul 1, 2026"
   },
   {
     "prefix": "select-audio-output",
@@ -3466,6 +3430,18 @@
       "--autoplay-policy=document-user-activation-required"
     ],
     "expires": "Jul 1, 2023"
+  },
+  {
+    "prefix": "spellcheck-unsupported",
+    "platforms": ["Linux"],
+    "bases": [
+      "editing/spellcheck_custom_dictionary_unsupported.html"
+    ],
+    "exclusive_tests": "ALL",
+    "args": ["--enable-blink-features=SpellCheckCustomDictionaryAPI",
+             "--disable-blink-features=SpellCheckSupported"],
+    "owners": ["zsun@igalia.com"],
+    "expires": "never"
   },
   {
     "prefix": "split-cache-by-include-credentials",
@@ -4398,16 +4374,6 @@
     "args": ["--disable-features=WebAudioRemoveAudioDestinationResampler"],
     "owners": ["kmaheshb@google.com"],
     "expires": "Nov 1, 2027"
-  },
-  {
-    "prefix": "webaudio-playback-stats",
-    "platforms": ["Linux", "Mac", "Win"],
-    "bases": [
-      "external/wpt/webaudio/the-audio-api/the-audiocontext-interface/audiocontext-playbackstats.html"
-    ],
-    "args": ["--enable-blink-features=AudioContextPlaybackStats"],
-    "owners": ["hongchan@chromium.org"],
-    "expires": "Jan 1, 2027"
   },
   "--webauthn-remote-desktop-support can be toggled with enterprise policies, ",
   "so we need to support this long term.",

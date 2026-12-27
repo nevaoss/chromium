@@ -957,12 +957,32 @@ void SessionServiceImpl::DeferRequestForRefresh(
   if (deferred_request_refresh_in_progress) {
     return;
   }
+  auto proactive_it = proactive_requests_.find(session_key);
   bool proactive_refresh_in_progress =
-      proactive_requests_.find(session_key) != proactive_requests_.end();
+      proactive_it != proactive_requests_.end();
   base::UmaHistogramBoolean(
       "Net.DeviceBoundSessions.ProactiveRefreshAlreadyInProgressOnDeferAttempt",
       proactive_refresh_in_progress);
   if (proactive_refresh_in_progress) {
+    // Lets `UnblockWaitingRequests()` record how long requests wait on a
+    // refresh that started in the background.
+    proactive_it->second.joined_by_deferred_request = true;
+
+    // This request joins the in-flight proactive refresh instead of starting a
+    // new one, so that refresh now blocks a user request and needs
+    // user-blocking priority and the interactive timeout:
+    // - If its fetcher exists, raise the fetcher's priority now. This also
+    //   shortens the timeout of its in-flight network request.
+    // - Otherwise the refresh is still waiting for the session key to be
+    //   restored. `OnSessionKeyRestoredForRefresh()` then starts the fetcher
+    //   at user-blocking priority, because this request is in
+    //   `deferred_requests_`.
+    if (base::FeatureList::IsEnabled(
+            features::kDeviceBoundSessionsProactiveRefreshImprovements) &&
+        proactive_it->second.fetcher) {
+      proactive_it->second.fetcher->MaybeRaisePriority(
+          unexportable_keys::BackgroundTaskPriority::kUserBlocking);
+    }
     return;
   }
 
@@ -1045,6 +1065,11 @@ void SessionServiceImpl::UnblockWaitingRequests(
   auto deferred_node = deferred_requests_.extract(session_key);
   const bool has_proactive_request = !proactive_node.empty();
   const bool has_deferred_request = !deferred_node.empty();
+  // Whether the deferred requests waited on a proactive or prewarm refresh
+  // instead of one they triggered.
+  const bool joined_proactive_refresh =
+      has_proactive_request &&
+      proactive_node.mapped().joined_by_deferred_request;
 
   if (has_proactive_request) {
     base::UmaHistogramTimes("Net.DeviceBoundSessions.ProactiveRefreshDuration",
@@ -1133,6 +1158,14 @@ void SessionServiceImpl::UnblockWaitingRequests(
   for (auto& request : requests) {
     base::UmaHistogramTimes("Net.DeviceBoundSessions.RequestDeferredDuration",
                             request.timer.Elapsed());
+    if (joined_proactive_refresh) {
+      // Medium times, so that waits ending at the 20s or 30s fetch timeout
+      // land in their own buckets instead of the overflow bucket.
+      base::UmaHistogramMediumTimes(
+          "Net.DeviceBoundSessions.RequestDeferredDuration."
+          "JoinedProactiveRefresh",
+          request.timer.Elapsed());
+    }
     base::UmaHistogramEnumeration("Net.DeviceBoundSessions.DeferralResult",
                                   result);
     if (request.timer.Elapsed() <= base::Milliseconds(1)) {
@@ -1738,24 +1771,34 @@ void SessionServiceImpl::OnSessionKeyRestored(
     base::OnceCallback<void(
         std::optional<unexportable_keys::UnexportableSigningKeyId>)> callback,
     Session::KeyIdOrError key_id_or_error) {
+  // The session may have been deleted while its key was being restored, or
+  // replaced by a new registration with the same session ID, possibly from
+  // another origin on the same site. A new session has a key of its own and
+  // must not get this one.
+  Session* session = GetSession(session_key);
+  const bool awaits_restore =
+      session &&
+      session->unexportable_key_id() ==
+          base::unexpected(unexportable_keys::ServiceError::kKeyNotReady);
+  if (!awaits_restore) {
+    // Only pass the key on if an overlapping restore of the same wrapped key
+    // already set it.
+    const bool holds_key = session &&
+                           session->unexportable_key_id() == key_id_or_error &&
+                           key_id_or_error.has_value();
+    std::move(callback).Run(holds_key ? std::optional(*key_id_or_error)
+                                      : std::nullopt);
+    return;
+  }
+
   if (!key_id_or_error.has_value()) {
     if (unexportable_keys::IsPersistentError(key_id_or_error.error())) {
-      // Deleting the session also unblocks its waiting requests. If it was
-      // already deleted while the key was being restored, they were unblocked
-      // then.
+      // Deleting the session also unblocks its waiting requests.
       DeleteSessionAndNotify(DeletionReason::kFailedToUnwrapKey, session_key,
                              on_access_callback);
     }
     // This method doesn't call `UnblockWaitingRequests()` on a transient
     // error, because that's `callback`'s responsibility.
-    std::move(callback).Run(std::nullopt);
-    return;
-  }
-
-  auto* session = GetSession(session_key);
-  if (!session) {
-    // The session was deleted while the key was being restored, which
-    // unblocked its waiting requests.
     std::move(callback).Run(std::nullopt);
     return;
   }
@@ -1821,8 +1864,9 @@ void SessionServiceImpl::OnSessionKeyRestoredForRefresh(
     const SessionKey& session_key,
     std::optional<unexportable_keys::UnexportableSigningKeyId> key_id) {
   if (!key_id) {
-    // If the session still exists, the restore failed with a transient error.
-    // Otherwise, deleting the session already unblocked the waiting requests.
+    // A session still exists if the restore failed with a transient error, or
+    // if the session was replaced, neither of which unblocked the waiting
+    // requests. If the session was deleted, that already unblocked them.
     if (GetSession(session_key)) {
       UnblockWaitingRequests(session_key,
                              RefreshResult::kTransientSigningError);
@@ -1830,6 +1874,16 @@ void SessionServiceImpl::OnSessionKeyRestoredForRefresh(
     return;
   }
 
+  // A deferred request may have joined this proactive or prewarm refresh while
+  // the key was being restored, before there was a fetcher for
+  // `DeferRequestForRefresh()` to raise. Start the fetcher at user-blocking
+  // priority then. This is a no-op for a missing-cookie refresh, which already
+  // has that priority.
+  if (base::FeatureList::IsEnabled(
+          features::kDeviceBoundSessionsProactiveRefreshImprovements) &&
+      deferred_requests_.contains(session_key)) {
+    params.priority = unexportable_keys::BackgroundTaskPriority::kUserBlocking;
+  }
   RefreshSessionInternal(std::move(params), session_key, *key_id);
 }
 
@@ -1848,8 +1902,9 @@ void SessionServiceImpl::OnSessionKeyRestoredForPendingRefresh(
     // the fetcher that the key is unavailable instead. The unsigned request
     // can still succeed if the server doesn't ask for a signature.
     RemoveFetcher(fetcher.get());
-    // If the session still exists, the restore failed with a transient error.
-    // Otherwise, deleting the session already unblocked the waiting requests.
+    // A session still exists if the restore failed with a transient error, or
+    // if the session was replaced, neither of which unblocked the waiting
+    // requests. If the session was deleted, that already unblocked them.
     if (GetSession(session_key)) {
       UnblockWaitingRequests(session_key,
                              RefreshResult::kTransientSigningError);
@@ -1933,6 +1988,15 @@ base::WeakPtr<RegistrationFetcher> SessionServiceImpl::RefreshSessionInternal(
           net_log_source_for_refresh, params.initiator, params.priority);
   base::WeakPtr<RegistrationFetcher> weak_fetcher = fetcher->AsWeakPtr();
   registration_fetchers_.insert(std::move(fetcher));
+  // Let `DeferRequestForRefresh()` raise this fetcher's priority if a deferred
+  // request joins the proactive refresh while the fetch is in flight. Store the
+  // fetcher before starting the fetch, which can complete synchronously (e.g.
+  // when the signing quota is exceeded) and remove the `proactive_requests_`
+  // entry.
+  if (ProactiveRefresh* proactive_refresh =
+          base::FindOrNull(proactive_requests_, session_key)) {
+    proactive_refresh->fetcher = weak_fetcher;
+  }
   if (key_id) {
     weak_fetcher->StartFetchWithExistingKey(registration_param, *key_id,
                                             std::move(callback));
@@ -2061,13 +2125,28 @@ void SessionServiceImpl::MaybeStartProactiveRefresh(
     return;
   }
 
-  if (!session->unexportable_key_id().has_value()) {
-    // TODO(crbug.com/358137054): If we're otherwise ready for a proactive
-    // refresh, we could start restoring the key. This is lower priority
-    // than regular proactive refresh, since some amount of startup
-    // latency is unavoidable with DBSC.
-    LogProactiveRefreshAttempt(ProactiveRefreshAttempt::kMissingKey);
-    return;
+  // The key may not have been restored from the store yet, e.g. after a
+  // browser restart. If so, `StartSessionRefresh()` restores it first.
+  //
+  // Requests that are deferred while the restore is in flight join this
+  // proactive refresh, so they wait on an unwrap at `kUserVisible` priority
+  // (see `RestoreSessionKey()`) rather than starting their own at
+  // `kUserBlocking`. Joining doesn't raise the unwrap's priority
+  // (crbug.com/591070725), but it does raise the refresh's (see
+  // `DeferRequestForRefresh()`).
+  const bool needs_key_restore = !session->unexportable_key_id().has_value();
+  if (needs_key_restore) {
+    // TODO(crbug.com/591070118): Clean up once
+    // kDeviceBoundSessionsProactiveRefreshImprovements is enabled by default.
+    if (!base::FeatureList::IsEnabled(
+            features::kDeviceBoundSessionsProactiveRefreshImprovements)) {
+      LogProactiveRefreshAttempt(ProactiveRefreshAttempt::kMissingKey);
+      return;
+    }
+    // A persistent restore failure deletes the session, so the key can only be
+    // waiting to be restored.
+    CHECK_EQ(session->unexportable_key_id().error(),
+             unexportable_keys::ServiceError::kKeyNotReady);
   }
 
   auto [_, inserted] = proactive_requests_.try_emplace(session_key);
@@ -2083,7 +2162,9 @@ void SessionServiceImpl::MaybeStartProactiveRefresh(
                             SessionUsage::kInScopeProactiveRefreshAttempted);
   NotifySessionAccess(per_request_callback, SessionAccess::AccessType::kUpdate,
                       session_key, *session);
-  LogProactiveRefreshAttempt(ProactiveRefreshAttempt::kAttempted);
+  LogProactiveRefreshAttempt(
+      needs_key_restore ? ProactiveRefreshAttempt::kAttemptedWithKeyRestore
+                        : ProactiveRefreshAttempt::kAttempted);
   StartSessionRefresh(
       session_key,
       {

@@ -225,6 +225,22 @@ SandboxGrantResult CleanUpOldData(
                               /*is_sql=*/true);
   if (result != SandboxGrantResult::kSuccess)
     last_error = result;
+
+  result = MaybeDeleteOldData(
+      *params->file_paths->unsandboxed_data_path,
+      params->file_paths->device_bound_sessions_database_name,
+      /*is_sql=*/true);
+  if (result != SandboxGrantResult::kSuccess) {
+    last_error = result;
+  }
+
+  result = MaybeDeleteOldData(
+      *params->file_paths->unsandboxed_data_path,
+      params->file_paths->sct_auditing_pending_reports_file_name,
+      /*is_sql=*/false);
+  if (result != SandboxGrantResult::kSuccess) {
+    last_error = result;
+  }
   return last_error;
 }
 
@@ -622,6 +638,24 @@ SandboxGrantResult MaybeGrantSandboxAccessToNetworkContextData(
                            /*is_sql=*/true);
     if (result != SandboxGrantResult::kSuccess)
       return result;
+
+    result =
+        MaybeCopyData(*params->file_paths->unsandboxed_data_path,
+                      params->file_paths->data_directory.path(),
+                      params->file_paths->device_bound_sessions_database_name,
+                      /*is_sql=*/true);
+    if (result != SandboxGrantResult::kSuccess) {
+      return result;
+    }
+
+    result = MaybeCopyData(
+        *params->file_paths->unsandboxed_data_path,
+        params->file_paths->data_directory.path(),
+        params->file_paths->sct_auditing_pending_reports_file_name,
+        /*is_sql=*/false);
+    if (result != SandboxGrantResult::kSuccess) {
+      return result;
+    }
 
     // Files all copied successfully. Can now proceed to Stage 2 and write the
     // checkpoint filename.

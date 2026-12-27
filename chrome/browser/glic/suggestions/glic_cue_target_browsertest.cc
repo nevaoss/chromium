@@ -4,11 +4,9 @@
 
 #include "chrome/browser/glic/suggestions/glic_cue_target.h"
 
-#include "base/test/scoped_feature_list.h"
 #include "build/build_config.h"
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/glic_pref_names_internal.h"
-#include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_invoke_options.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
@@ -53,54 +51,6 @@ class GlicCueTargetBrowserTest : public GlicApiBrowserTest {
       scoped_glic_bypass_;
 };
 
-class GlicCueTargetBrowserTestAutoSubmitEnabled
-    : public GlicCueTargetBrowserTest {
- public:
-  GlicCueTargetBrowserTestAutoSubmitEnabled() {
-    features_.InitAndEnableFeature(features::kGlicContextualCueingV2AutoSubmit);
-  }
-
- private:
-  base::test::ScopedFeatureList features_;
-};
-
-class GlicCueTargetBrowserTestAutoSubmitDisabled
-    : public GlicCueTargetBrowserTest {
- public:
-  GlicCueTargetBrowserTestAutoSubmitDisabled() {
-    features_.InitAndDisableFeature(
-        features::kGlicContextualCueingV2AutoSubmit);
-  }
-
- private:
-  base::test::ScopedFeatureList features_;
-};
-
-class GlicCueTargetBrowserTestMessageFirstFreEnabled
-    : public GlicCueTargetBrowserTest {
- public:
-  GlicCueTargetBrowserTestMessageFirstFreEnabled() {
-    features_.InitWithFeatures({features::kGlicMessageFirstFreForContextualCue,
-                                features::kGlicContextualCueingV2AutoSubmit},
-                               {});
-  }
-
- private:
-  base::test::ScopedFeatureList features_;
-};
-
-class GlicCueTargetBrowserTestMessageFirstFreEnabledAutoSubmitDisabled
-    : public GlicCueTargetBrowserTest {
- public:
-  GlicCueTargetBrowserTestMessageFirstFreEnabledAutoSubmitDisabled() {
-    features_.InitWithFeatures(
-        /*enabled_features=*/{features::kGlicMessageFirstFreForContextualCue},
-        /*disabled_features=*/{features::kGlicContextualCueingV2AutoSubmit});
-  }
-
- private:
-  base::test::ScopedFeatureList features_;
-};
 IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTest, testIsEligible) {
   GlicCueTarget target(*service(), nullptr,
                        *GetTabListInterface()->GetActiveTab());
@@ -140,8 +90,7 @@ IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTest, testIsEligible) {
   EXPECT_TRUE(target.IsEligible());
 }
 
-IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTestAutoSubmitEnabled,
-                       testOnClickAutoSubmitEnabled) {
+IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTest, testOnClickAutoSubmitEnabled) {
   GlicCueTarget target(*service(), nullptr,
                        *GetTabListInterface()->GetActiveTab());
 
@@ -160,36 +109,6 @@ IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTestAutoSubmitEnabled,
 
   // Verifies that the JS client receives the correct prompt and
   // autoSubmit=true.
-  ExecuteJsTest();
-
-  // Verify tab2 was pinned.
-  auto* instance = GetOnlyGlicInstance();
-  ASSERT_TRUE(instance);
-  EXPECT_TRUE(instance->IsShowing());
-  EXPECT_TRUE(
-      instance->GetSharingManagerInternal().IsTabPinned(tab2->GetHandle()));
-}
-
-IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTestAutoSubmitDisabled,
-                       testOnClickAutoSubmitDisabled) {
-  GlicCueTarget target(*service(), nullptr,
-                       *GetTabListInterface()->GetActiveTab());
-
-  tabs::TabInterface* tab1 = GetTabListInterface()->GetActiveTab();
-  tabs::TabInterface* tab2 = CreateAndActivateTab(GURL("about:blank"));
-  ActivateTab(tab1);
-
-  contextual_cueing::GlicCueActionData glic_data;
-  glic_data.prompt = "test prompt no auto submit";
-  glic_data.tabs_to_share.emplace_back(tab2->GetHandle());
-
-  contextual_cueing::CueActionData data = glic_data;
-
-  // Clicking should invoke but not auto-submit.
-  target.OnAnchoredMessageClicked(data);
-
-  // Verifies that the JS client receives the correct prompt and
-  // autoSubmit=false.
   ExecuteJsTest();
 
   // Verify tab2 was pinned.
@@ -229,7 +148,7 @@ IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTest, testOnEditPrompt) {
       instance->GetSharingManagerInternal().IsTabPinned(tab2->GetHandle()));
 }
 
-IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTestMessageFirstFreEnabled,
+IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTest,
                        testOnClickMessageFirstFreEnabled) {
   GetProfile()->GetPrefs()->SetInteger(
       prefs::kGlicCompletedFre,
@@ -263,7 +182,7 @@ IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTestMessageFirstFreEnabled,
       instance->GetSharingManagerInternal().IsTabPinned(tab2->GetHandle()));
 }
 
-IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTestMessageFirstFreEnabled,
+IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTest,
                        testOnClickMessageFirstFreEnabledHasConsented) {
   GetProfile()->GetPrefs()->SetInteger(
       prefs::kGlicCompletedFre, static_cast<int>(prefs::FreStatus::kCompleted));
@@ -286,38 +205,6 @@ IN_PROC_BROWSER_TEST_F(GlicCueTargetBrowserTestMessageFirstFreEnabled,
   target.OnAnchoredMessageClicked(data);
 
   // Verifies that the JS client receives the correct prompt, autoSubmit=true,
-  // and freOverride=FreOverride.UNSPECIFIED.
-  ExecuteJsTest();
-
-  // Verify tab2 was pinned.
-  auto* instance = GetOnlyGlicInstance();
-  ASSERT_TRUE(instance);
-  EXPECT_TRUE(instance->IsShowing());
-  EXPECT_TRUE(
-      instance->GetSharingManagerInternal().IsTabPinned(tab2->GetHandle()));
-}
-
-IN_PROC_BROWSER_TEST_F(
-    GlicCueTargetBrowserTestMessageFirstFreEnabledAutoSubmitDisabled,
-    testOnClickMessageFirstFreEnabledAutoSubmitDisabled) {
-  GlicCueTarget target(*service(), nullptr,
-                       *GetTabListInterface()->GetActiveTab());
-
-  tabs::TabInterface* tab1 = GetTabListInterface()->GetActiveTab();
-  tabs::TabInterface* tab2 = CreateAndActivateTab(GURL("about:blank"));
-  ActivateTab(tab1);
-
-  contextual_cueing::GlicCueActionData glic_data;
-  glic_data.prompt = "test prompt message first fre no auto submit";
-  glic_data.tabs_to_share.emplace_back(tab2->GetHandle());
-
-  contextual_cueing::CueActionData data = glic_data;
-
-  // Clicking should invoke but not auto-submit, and freOverride should be
-  // FreOverride::kUnspecified.
-  target.OnAnchoredMessageClicked(data);
-
-  // Verifies that the JS client receives the correct prompt, autoSubmit=false,
   // and freOverride=FreOverride.UNSPECIFIED.
   ExecuteJsTest();
 

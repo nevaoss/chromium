@@ -15,6 +15,7 @@
 #include "base/timer/timer.h"
 #include "remoting/host/client_session_control.h"
 #include "remoting/host/host_window.h"
+#include "remoting/protocol/errors.h"
 
 namespace remoting {
 
@@ -37,6 +38,8 @@ class DisconnectWindowBase : public HostWindow {
 
   static constexpr char kDisconnectClickedReason[] =
       "Disconnect button was clicked.";
+  static constexpr char kDisconnectHotkeyReason[] =
+      "Disconnect hotkey was pressed.";
   static constexpr char kDisconnectDeletedReason[] =
       "Disconnect window deleted.";
 
@@ -55,6 +58,9 @@ class DisconnectWindowBase : public HostWindow {
 
   // Disconnects the remote session if active.
   void DisconnectSession(std::string_view reason = kDisconnectClickedReason);
+
+  // Disconnects the remote session if active, reporting `error` to the client.
+  void DisconnectSession(protocol::ErrorCode error, std::string_view reason);
 
   // Disconnects the remote session but leaves this window's UI in place.
   // Session teardown destroys this window (via `HostWindowProxy`) only after

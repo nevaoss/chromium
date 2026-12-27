@@ -13,6 +13,7 @@ import("//chrome/android/modules/chrome_feature_modules.gni")
 import("//chrome/common/features.gni")
 import("//chrome/version.gni")
 import("//components/crash/android/silent_java_assert_reporting.gni")
+import("//components/on_device_translation/buildflags/features.gni")
 import("//components/optimization_guide/features.gni")
 import("//content/public/common/features.gni")
 import("//device/vr/buildflags/buildflags.gni")
@@ -135,6 +136,8 @@ template("split_manifest_template") {
 #   apk_name: For APK target types, the final APK name without a suffix.
 #   shared_libraries: List of native shared libraries targets to include in
 #     the final target (e.g. [ ":libchrome" ]).
+#   include_translate_kit: Optional boolean (defaults to true) controlling
+#     whether branded builds package libtranslatekit.so into the target.
 #   Plus all other variables accepted by android_apk() or
 #   android_app_bundle_module(), depending on the target type.
 #
@@ -561,6 +564,25 @@ template("chrome_common_apk_or_module_tmpl") {
       }
     }
 
+    _include_translate_kit =
+        !defined(invoker.include_translate_kit) || invoker.include_translate_kit
+    if (_include_translate_kit && enable_bundled_translate_kit &&
+        !translate_kit_android_use_mock_library) {
+      if (android_64bit_target_cpu && !_is_64_bit_browser) {
+        # Secondary ABI on x64 is x86, which has no TranslateKit library.
+        if (target_cpu != "x64") {
+          asset_deps += [
+            "${translate_kit_android_target}($android_secondary_abi_toolchain)",
+          ]
+          secondary_abi_loadable_modules +=
+              [ "$_secondary_out_dir/libtranslatekit.so" ]
+        }
+      } else {
+        asset_deps += [ translate_kit_android_target ]
+        loadable_modules += [ "$root_out_dir/libtranslatekit.so" ]
+      }
+    }
+
     # Chromium Linker used for shared relros.
     use_chromium_linker = chromium_linker_supported && !_is_test
 
@@ -602,6 +624,7 @@ template("chrome_common_apk_or_module_tmpl") {
                                  "asset_deps",
                                  "data_deps",
                                  "deps",
+                                 "include_translate_kit",
                                  "loadable_modules",
                                  "manifest_package",
                                  "proguard_configs",

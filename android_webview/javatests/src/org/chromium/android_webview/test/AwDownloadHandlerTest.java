@@ -33,7 +33,9 @@ import org.chromium.base.ContextUtils;
 import org.chromium.base.FileUtils;
 import org.chromium.base.ThreadUtils;
 import org.chromium.base.test.util.Batch;
+import org.chromium.base.test.util.CommandLineFlags;
 import org.chromium.base.test.util.Feature;
+import org.chromium.content_public.common.ContentSwitches;
 import org.chromium.net.test.util.TestWebServer;
 import org.chromium.net.test.util.WebServer;
 
@@ -44,6 +46,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /** Instrumentation tests for WebView-managed downloads (AwContents#setDownloadHandler). */
 @RunWith(Parameterized.class)
@@ -111,6 +114,13 @@ public class AwDownloadHandlerTest extends AwParameterizedTest {
     /** Like {@link #saveTo(AwWebDownload, Uri)}, and completes {@code totalBytes} on success. */
     private static CompletableFuture<Integer> saveTo(
             AwWebDownload download, Uri destination, CompletableFuture<Long> totalBytes) {
+        return ThreadUtils.runOnUiThreadBlocking(
+                () -> saveToOnCurrentThread(download, destination, totalBytes));
+    }
+
+    /** Like {@link #saveTo(AwWebDownload, Uri, CompletableFuture)}, but on the current thread. */
+    private static CompletableFuture<Integer> saveToOnCurrentThread(
+            AwWebDownload download, Uri destination, CompletableFuture<Long> totalBytes) {
         CompletableFuture<Integer> result = new CompletableFuture<>();
         AwWebDownload.SaveCallback callback =
                 new AwWebDownload.SaveCallback() {
@@ -134,7 +144,7 @@ public class AwDownloadHandlerTest extends AwParameterizedTest {
                         }
                     }
                 };
-        ThreadUtils.runOnUiThreadBlocking(() -> download.saveTo(destination, callback));
+        download.saveTo(destination, callback);
         return result;
     }
 
@@ -165,15 +175,23 @@ public class AwDownloadHandlerTest extends AwParameterizedTest {
      * client closes the connection.
      */
     private static CompletableFuture<Void> serveEndlessDownload(WebServer server) {
+        return serveEndlessDownload(server, "application/octet-stream", "endless.bin");
+    }
+
+    private static CompletableFuture<Void> serveEndlessDownload(
+            WebServer server, String mimeType, String filename) {
         CompletableFuture<Void> disconnected = new CompletableFuture<>();
         server.setRequestHandler(
                 (request, output) -> {
                     try {
                         output.write(
                                 ("HTTP/1.1 200 OK\r\n"
-                                                + "Content-Type: application/octet-stream\r\n"
-                                                + "Content-Disposition: attachment;"
-                                                + " filename=\"endless.bin\"\r\n"
+                                                + "Content-Type: "
+                                                + mimeType
+                                                + "\r\n"
+                                                + "Content-Disposition: attachment; filename=\""
+                                                + filename
+                                                + "\"\r\n"
                                                 + "Connection: close\r\n\r\n")
                                         .getBytes(StandardCharsets.US_ASCII));
                         while (true) {
@@ -188,6 +206,35 @@ public class AwDownloadHandlerTest extends AwParameterizedTest {
                     }
                 });
         return disconnected;
+    }
+
+    /**
+     * Loads {@code url} from an endless download handler and asserts that WebView cancels the
+     * transfer without passing the download to the handler.
+     */
+    private void assertDownloadBlocked(String url, CompletableFuture<Void> disconnected)
+            throws Exception {
+        AtomicBoolean handlerCalled = new AtomicBoolean();
+        setHandler(
+                download -> {
+                    handlerCalled.set(true);
+                    download.cancel();
+                });
+        mActivityTestRule.loadUrlAsync(mAwContents, url);
+        disconnected.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        ThreadUtils.runOnUiThreadBlocking(() -> Assert.assertFalse(handlerCalled.get()));
+    }
+
+    /**
+     * Navigates to {@code url} from script in about:blank. Downloads started by loadUrl() skip the
+     * insecure download check (ui::PAGE_TRANSITION_FROM_API).
+     */
+    private void navigateFromScript(String url) throws Exception {
+        AwActivityTestRule.enableJavaScriptOnUiThread(mAwContents);
+        mActivityTestRule.loadUrlSync(
+                mAwContents, mContentsClient.getOnPageFinishedHelper(), "about:blank");
+        mActivityTestRule.executeJavaScriptAndWaitForResult(
+                mAwContents, mContentsClient, "window.location = '" + url + "';");
     }
 
     @Test
@@ -210,6 +257,25 @@ public class AwDownloadHandlerTest extends AwParameterizedTest {
             // have arrived first.
             Assert.assertEquals(legacyUrl, legacyHelper.getUrl());
             Assert.assertEquals(legacyCallCount + 1, legacyHelper.getCallCount());
+        }
+    }
+
+    @Test
+    @Feature({"AndroidWebView"})
+    @MediumTest
+    public void testLegacyDownloadListenerReceivesApk() throws Exception {
+        // Dangerous file types like APKs are only blocked for the download handler. Without a
+        // handler, they still go to the legacy DownloadListener.
+        OnDownloadStartHelper legacyHelper = mContentsClient.getOnDownloadStartHelper();
+        int legacyCallCount = legacyHelper.getCallCount();
+        try (TestWebServer server = TestWebServer.start()) {
+            String mimeType = "application/vnd.android.package-archive";
+            String url =
+                    server.setResponse("/app.apk", CONTENT, attachmentHeaders(mimeType, "app.apk"));
+            mActivityTestRule.loadUrlAsync(mAwContents, url);
+            legacyHelper.waitForCallback(legacyCallCount);
+            Assert.assertEquals(url, legacyHelper.getUrl());
+            Assert.assertEquals(mimeType, legacyHelper.getMimeType());
         }
     }
 
@@ -318,6 +384,39 @@ public class AwDownloadHandlerTest extends AwParameterizedTest {
     @Test
     @Feature({"AndroidWebView"})
     @MediumTest
+    public void testSaveToOffUiThread() throws Exception {
+        try (TestWebServer server = TestWebServer.start()) {
+            AwWebDownload download = startDownload(serveAttachment(server, "off_ui.txt"));
+
+            // Tests run on the instrumentation thread, not on the UI thread.
+            File destination = new File(mDownloadDir, "off_ui.txt");
+            CompletableFuture<Long> totalBytes = new CompletableFuture<>();
+            Assert.assertEquals(
+                    AwWebDownloadResult.SUCCESS,
+                    await(saveToOnCurrentThread(download, Uri.fromFile(destination), totalBytes)));
+            Assert.assertEquals(CONTENT.length(), destination.length());
+            Assert.assertEquals(CONTENT.length(), (long) totalBytes.get());
+        }
+    }
+
+    @Test
+    @Feature({"AndroidWebView"})
+    @MediumTest
+    public void testCancelOffUiThread() throws Exception {
+        try (WebServer server = new WebServer(0, false)) {
+            CompletableFuture<Void> disconnected = serveEndlessDownload(server);
+            AwWebDownload download = startDownload(server.getResponseUrl("/endless.bin"));
+
+            // Tests run on the instrumentation thread, not on the UI thread.
+            download.cancel();
+            // WebView stops the transfer.
+            disconnected.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+        }
+    }
+
+    @Test
+    @Feature({"AndroidWebView"})
+    @MediumTest
     public void testUnwritableDestinationReportsFileError() throws Exception {
         try (TestWebServer server = TestWebServer.start()) {
             AwWebDownload download = startDownload(serveAttachment(server, "unwritable.txt"));
@@ -418,6 +517,62 @@ public class AwDownloadHandlerTest extends AwParameterizedTest {
             AwWebDownload loaded = startDownload(fileUrl);
             Assert.assertFalse(loaded.hasGesture());
             cancel(loaded);
+        }
+    }
+
+    @Test
+    @Feature({"AndroidWebView"})
+    @MediumTest
+    public void testBlocksApkByExtension() throws Exception {
+        try (WebServer server = new WebServer(0, false)) {
+            CompletableFuture<Void> disconnected =
+                    serveEndlessDownload(server, "application/octet-stream", "app.apk");
+            assertDownloadBlocked(server.getResponseUrl("/app.apk"), disconnected);
+        }
+    }
+
+    @Test
+    @Feature({"AndroidWebView"})
+    @MediumTest
+    public void testBlocksApkByMimeType() throws Exception {
+        try (WebServer server = new WebServer(0, false)) {
+            CompletableFuture<Void> disconnected =
+                    serveEndlessDownload(
+                            server, "application/vnd.android.package-archive", "app.bin");
+            assertDownloadBlocked(server.getResponseUrl("/app.bin"), disconnected);
+        }
+    }
+
+    @Test
+    @Feature({"AndroidWebView"})
+    @MediumTest
+    public void testBlocksDangerousExtensionWithTrailingDot() throws Exception {
+        try (WebServer server = new WebServer(0, false)) {
+            CompletableFuture<Void> disconnected =
+                    serveEndlessDownload(server, "application/octet-stream", "app.APK.");
+            assertDownloadBlocked(server.getResponseUrl("/download"), disconnected);
+        }
+    }
+
+    @Test
+    @Feature({"AndroidWebView"})
+    @MediumTest
+    @CommandLineFlags.Add(ContentSwitches.HOST_RESOLVER_RULES + "=MAP * 127.0.0.1")
+    public void testBlocksInsecureDownload() throws Exception {
+        try (WebServer server = new WebServer(0, false)) {
+            // Downloads from localhost are not insecure, so use another host name.
+            server.setServerHost("example.test");
+            CompletableFuture<Void> disconnected =
+                    serveEndlessDownload(server, "application/pdf", "insecure.pdf");
+            AtomicBoolean handlerCalled = new AtomicBoolean();
+            setHandler(
+                    download -> {
+                        handlerCalled.set(true);
+                        download.cancel();
+                    });
+            navigateFromScript(server.getResponseUrl("/insecure.pdf"));
+            disconnected.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            ThreadUtils.runOnUiThreadBlocking(() -> Assert.assertFalse(handlerCalled.get()));
         }
     }
 }

@@ -4,6 +4,10 @@
 
 import("//mojo/public/tools/bindings/mojom.gni")
 
+mojom("features") {
+  sources = [ "features.mojom" ]
+}
+
 mojom("mojo_bindings") {
   sources = [ "launchpad_types.mojom" ]
 
@@ -13,6 +17,11 @@ mojom("mojo_bindings") {
     "//mojo/public/mojom/base",
     "//url/mojom:url_mojom_gurl",
   ]
+
+  if (!is_android) {
+    sources += [ "launchpad.mojom" ]
+    public_deps += [ ":features" ]
+  }
 
   cpp_typemaps = [
     {
@@ -32,6 +41,26 @@ mojom("mojo_bindings") {
         {
           mojom = "launchpad.mojom.SourceReference"
           cpp = "::launchpad::SourceReference"
+        },
+        {
+          mojom = "launchpad.mojom.HumanAction"
+          cpp = "::launchpad::HumanAction"
+        },
+        {
+          mojom = "launchpad.mojom.ViewReferencesAction"
+          cpp = "::launchpad::ViewReferencesAction"
+        },
+        {
+          mojom = "launchpad.mojom.BrowserTaskAction"
+          cpp = "::launchpad::BrowserTaskAction"
+        },
+        {
+          mojom = "launchpad.mojom.ActionPayload"
+          cpp = "::launchpad::LaunchpadAction::Payload"
+        },
+        {
+          mojom = "launchpad.mojom.LaunchpadAction"
+          cpp = "::launchpad::LaunchpadAction"
         },
         {
           mojom = "launchpad.mojom.LaunchpadTask"

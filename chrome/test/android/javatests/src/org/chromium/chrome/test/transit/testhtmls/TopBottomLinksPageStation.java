@@ -31,18 +31,19 @@ public class TopBottomLinksPageStation extends WebPageStation {
 
     protected TopBottomLinksPageStation(Config config) {
         super(config);
-        topFacility = declareDefaultFacility(new TopFacility());
+        topFacility = declareDefaultChild(new TopFacility());
     }
 
     /** Load the page, landing at its {@link TopFacility} by default. */
     public static TopBottomLinksPageStation loadPage(
             ChromeTabbedActivityTestRule activityTestRule, CtaPageStation currentPageStation) {
         String url = activityTestRule.getTestServer().getURL(PATH);
-        TopBottomLinksPageStation station =
-                new Builder<>(TopBottomLinksPageStation::new)
-                        .initForLoadingUrlOnSameTab(url, currentPageStation)
-                        .build();
-        return currentPageStation.loadUrlTo(url).arriveAt(station);
+        return currentPageStation
+                .loadUrlTo(url)
+                .reach(
+                        new Builder<>(TopBottomLinksPageStation::new)
+                                .withExpectedUrlSubstring(url)
+                                .inSameTab(currentPageStation));
     }
 
     /** The page is scrolled to the top, and the top link is displayed. */

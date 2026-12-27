@@ -31,12 +31,12 @@
 #import "components/language/ios/browser/language_detection_java_script_feature.h"
 #import "components/password_manager/ios/password_manager_java_script_feature.h"
 #import "components/prefs/pref_service.h"
-#import "components/safe_browsing/core/common/features.h"
 #import "components/safe_browsing/core/common/safe_browsing_prefs.h"
 #import "components/safe_browsing/core/common/utils.h"
 #import "components/search_engines/template_url.h"
 #import "components/search_engines/template_url_service.h"
 #import "components/strings/grit/components_strings.h"
+#import "components/supervised_user/core/browser/supervised_user_error_page.h"
 #import "components/supervised_user/core/browser/supervised_user_interstitial.h"
 #import "components/sync/base/features.h"
 #import "components/translate/ios/browser/translate_java_script_feature.h"
@@ -75,7 +75,6 @@
 #import "ios/chrome/browser/prerender/model/prerender_tab_helper.h"
 #import "ios/chrome/browser/reader_mode/model/reader_mode_java_script_feature.h"
 #import "ios/chrome/browser/reader_mode/model/reader_mode_scroll_anchor_java_script_feature.h"
-#import "ios/chrome/browser/safe_browsing/model/client_side_detection/client_side_detection_java_script_feature.h"
 #import "ios/chrome/browser/safe_browsing/model/password_protection_java_script_feature.h"
 #import "ios/chrome/browser/safe_browsing/model/safe_browsing_blocking_page.h"
 #import "ios/chrome/browser/search_engines/model/search_engine_java_script_feature.h"
@@ -152,7 +151,6 @@
 #import "ui/base/resource/resource_bundle.h"
 #import "url/gurl.h"
 #import "url/origin.h"
-#import "url/url_constants.h"
 
 namespace {
 // The tag describing the product name with a placeholder for the version.
@@ -277,17 +275,24 @@ NSString* GetSupervisedUserErrorPageHTML(web::WebState* web_state,
 
   ProfileIOS* profile =
       ProfileIOS::FromBrowserState(web_state->GetBrowserState());
+  // Evaluated once when the page is built, so a handler attached later only
+  // takes effect after a reload.
+  const bool is_local_web_approvals_supported =
+      container->IsLocalWebApprovalSupported();
   std::string error_page_content =
       supervised_user::SupervisedUserInterstitial::GetHTMLContentsWithApprovals(
           supervised_user::SupervisedUserServiceFactory::GetForProfile(profile),
-          error_info->filtering_result().reason,
-          container->IsRemoteApprovalPendingForUrl(url),
-          error_info->is_main_frame(),
           std::string(GetApplicationContext()
                           ->GetApplicationLocaleStorage()
                           ->GetTag()
                           .tag_string()),
-          ui_util::SystemSuggestedFontSizeMultiplier());
+          {.reason = error_info->filtering_result().reason,
+           .already_sent_remote_request =
+               container->IsRemoteApprovalPendingForUrl(url),
+           .is_main_frame = error_info->is_main_frame(),
+           .is_local_web_approvals_supported = is_local_web_approvals_supported,
+           .ios_font_size_multiplier =
+               ui_util::SystemSuggestedFontSizeMultiplier()});
 
   security_interstitials::IOSBlockingPageTabHelper::FromWebState(web_state)
       ->AssociateBlockingPage(navigation_id, std::move(page));
@@ -309,16 +314,6 @@ std::string GetMobileProduct() {
 std::string GetDesktopProduct() {
   return base::StringPrintf(kProductTagWithPlaceholder,
                             version_info::GetMajorVersionNumber().c_str());
-}
-
-// Filter javascript: URLs and replace them by about:blank.
-bool WillHandleWebBrowserJavascriptURLs(GURL* url, web::BrowserState*) {
-  if (url->is_valid() && url->SchemeIs(url::kJavaScriptScheme)) {
-    *url = GURL(url::kAboutBlankURL);
-    return true;
-  }
-
-  return false;
 }
 
 }  // namespace
@@ -415,7 +410,6 @@ void ChromeWebClient::GetAdditionalWebUISchemes(
 
 void ChromeWebClient::PostBrowserURLRewriterCreation(
     web::BrowserURLRewriter* rewriter) {
-  rewriter->AddURLRewriter(&WillHandleWebBrowserJavascriptURLs);
   rewriter->AddURLRewriter(&WillHandleWebBrowserNewTabPageURLForPolicy);
   rewriter->AddURLRewriter(&WillHandleWebBrowserAboutURL);
   ios::provider::AddURLRewriters(rewriter);
@@ -426,10 +420,6 @@ std::vector<web::JavaScriptFeature*> ChromeWebClient::GetJavaScriptFeatures(
   static base::NoDestructor<PrintJavaScriptFeature> print_feature;
   std::vector<web::JavaScriptFeature*> features;
   features.push_back(PasswordProtectionJavaScriptFeature::GetInstance());
-  if (base::FeatureList::IsEnabled(
-          safe_browsing::kClientSideDetectionEnabledIos)) {
-    features.push_back(ClientSideDetectionJavaScriptFeature::GetInstance());
-  }
 
   ProfileIOS* profile = ProfileIOS::FromBrowserState(browser_state);
   JavaScriptConsoleFeature* java_script_console_feature =

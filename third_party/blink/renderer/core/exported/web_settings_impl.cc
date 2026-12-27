@@ -32,6 +32,9 @@
 
 #include <optional>
 
+#include "base/logging.h"
+#include "third_party/blink/public/common/widget/device_emulation_params.h"
+#include "third_party/blink/public/mojom/widget/device_emulation_params.mojom-blink.h"
 #include "third_party/blink/public/platform/web_string.h"
 #include "third_party/blink/public/platform/web_url.h"
 #include "third_party/blink/renderer/core/frame/settings.h"
@@ -574,6 +577,10 @@ void WebSettingsImpl::SetPrefersReducedTransparency(bool enabled) {
   settings_->SetPrefersReducedTransparency(enabled);
 }
 
+void WebSettingsImpl::SetPrefersBoldText(bool enabled) {
+  settings_->SetPrefersBoldText(enabled);
+}
+
 void WebSettingsImpl::SetInvertedColors(bool enabled) {
   settings_->SetInvertedColors(enabled);
 }
@@ -885,8 +892,14 @@ void WebSettingsImpl::SetDoHtmlPreloadScanning(bool enabled) {
   settings_->SetDoHtmlPreloadScanning(enabled);
 }
 
-void WebSettingsImpl::SetForceAndroidOverlayScrollbar(bool force) {
-  settings_->SetForceAndroidOverlayScrollbar(force);
+void WebSettingsImpl::SetScrollbarTypeOverride(
+    mojom::blink::ScrollbarTypeOverride type) {
+  // `type` may come from --blink-settings unvalidated.
+  if (!IsKnownEnumValue(type) || !IsScrollbarTypeOverrideSupported(type)) {
+    LOG(ERROR) << "Unsupported scrollbar type override: " << type;
+    return;
+  }
+  dev_tools_emulator_->SetScrollbarTypeOverride(type);
 }
 
 void WebSettingsImpl::SetForceTouchEventFeatureDetectionForInspector(

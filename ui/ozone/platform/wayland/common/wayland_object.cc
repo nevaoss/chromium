@@ -13,6 +13,7 @@
 #include <extended-drag-unstable-v1-client-protocol.h>
 #include <fractional-scale-v1-client-protocol.h>
 #include <gtk-primary-selection-client-protocol.h>
+#include <gtk-shell-client-protocol.h>
 #include <idle-client-protocol.h>
 #include <idle-inhibit-unstable-v1-client-protocol.h>
 #include <keyboard-extension-unstable-v1-client-protocol.h>
@@ -39,6 +40,7 @@
 #include <xdg-foreign-unstable-v1-client-protocol.h>
 #include <xdg-foreign-unstable-v2-client-protocol.h>
 #include <xdg-output-unstable-v1-client-protocol.h>
+#include <xdg-session-management-v1-client-protocol.h>
 #include <xdg-shell-client-protocol.h>
 #include <xdg-toplevel-drag-v1-client-protocol.h>
 #include <xdg-toplevel-icon-v1-client-protocol.h>
@@ -106,6 +108,15 @@ void delete_touch(wl_touch* touch) {
   }
 }
 
+void delete_gtk_surface1(gtk_surface1* surface) {
+  if (wl::get_version_of_object(surface) >=
+      GTK_SURFACE1_RELEASE_SINCE_VERSION) {
+    gtk_surface1_release(surface);
+  } else {
+    gtk_surface1_destroy(surface);
+  }
+}
+
 void delete_appmenu(org_kde_kwin_appmenu* appmenu) {
   org_kde_kwin_appmenu_release(appmenu);
 }
@@ -163,6 +174,8 @@ IMPLEMENT_WAYLAND_OBJECT_TRAITS(gtk_primary_selection_device)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(gtk_primary_selection_device_manager)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(gtk_primary_selection_offer)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(gtk_primary_selection_source)
+IMPLEMENT_WAYLAND_OBJECT_TRAITS(gtk_shell1)
+IMPLEMENT_WAYLAND_OBJECT_TRAITS_WITH_DELETER(gtk_surface1, delete_gtk_surface1)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS_WITH_DELETER(org_kde_kwin_appmenu,
                                              delete_appmenu)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(org_kde_kwin_appmenu_manager)
@@ -209,12 +222,15 @@ IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_activation_token_v1)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_activation_v1)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_popup)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_positioner)
+IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_session_manager_v1)
+IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_session_v1)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_surface)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_toplevel)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_toplevel_drag_manager_v1)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_toplevel_drag_v1)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_toplevel_icon_manager_v1)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_toplevel_icon_v1)
+IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_toplevel_session_v1)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xdg_wm_base)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xx_session_manager_v1)
 IMPLEMENT_WAYLAND_OBJECT_TRAITS(xx_session_v1)

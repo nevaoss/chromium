@@ -8,6 +8,9 @@
 #include <string>
 #include <vector>
 
+#include "base/functional/callback_helpers.h"
+#include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/utf_string_conversions.h"
@@ -31,7 +34,11 @@
 #include "components/live_caption/live_caption_bubble_settings.h"
 #include "components/live_caption/pref_names.h"
 #include "components/on_device_translation/buildflags/buildflags.h"
+#include "content/public/browser/document_user_data.h"
 #include "content/public/browser/navigation_controller.h"
+#include "content/public/browser/render_frame_host.h"
+#include "content/public/browser/weak_document_ptr.h"
+#include "content/public/browser/web_contents.h"
 #include "ui/views/controls/scroll_view.h"
 
 #if BUILDFLAG(ENABLE_ON_DEVICE_TRANSLATION)
@@ -43,10 +50,13 @@
 #include "components/soda/soda_installer.h"
 #include "components/strings/grit/components_strings.h"
 #include "content/public/test/browser_test.h"
+#include "content/public/test/browser_test_utils.h"
+#include "content/public/test/no_renderer_crashes_assertion.h"
 #include "content/public/test/scoped_accessibility_mode_override.h"
 #include "content/public/test/test_navigation_observer.h"
 #include "media/base/media_switches.h"
 #include "ui/accessibility/ax_mode.h"
+#include "ui/base/accelerators/accelerator.h"
 #include "ui/base/buildflags.h"
 #include "ui/base/hit_test.h"
 #include "ui/base/l10n/l10n_util.h"
@@ -62,6 +72,7 @@
 #include "ui/views/controls/label.h"
 #include "ui/views/controls/scrollbar/scroll_bar.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/focus/focus_manager.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/layout/fill_layout.h"
 #include "ui/views/test/ax_event_counter.h"
@@ -71,6 +82,8 @@
 #include "ui/views/view.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/widget/widget.h"
+#include "url/gurl.h"
+#include "url/url_constants.h"
 
 #if defined(USE_AURA)
 #include "ui/aura/client/focus_client.h"
@@ -102,6 +115,40 @@ std::unique_ptr<views::Widget> MakeWebViewWidget(Profile* profile,
   widget->SetContentsView(std::move(web_view));
   return widget;
 }
+
+// Document-scoped owner for `CaptionBubbleContextBrowser`, matching how
+// `DocumentService` implementations tie context lifetime to `RenderFrameHost`.
+class DocumentCaptionContext final
+    : public content::DocumentUserData<DocumentCaptionContext> {
+ public:
+  ~DocumentCaptionContext() override {
+    controller_->OnAudioStreamEnd(&render_frame_host(), context_.get());
+  }
+
+  CaptionBubbleContext* context() { return context_.get(); }
+
+  base::WeakPtr<DocumentCaptionContext> GetWeakPtr() {
+    return weak_ptr_factory_.GetWeakPtr();
+  }
+
+ private:
+  friend class content::DocumentUserData<DocumentCaptionContext>;
+
+  DocumentCaptionContext(content::RenderFrameHost* rfh,
+                         CaptionBubbleControllerViews* controller)
+      : content::DocumentUserData<DocumentCaptionContext>(rfh),
+        controller_(controller),
+        context_(CaptionBubbleContextBrowser::Create(
+            content::WebContents::FromRenderFrameHost(rfh))) {}
+
+  raw_ptr<CaptionBubbleControllerViews> controller_;
+  std::unique_ptr<CaptionBubbleContextBrowser> context_;
+  base::WeakPtrFactory<DocumentCaptionContext> weak_ptr_factory_{this};
+
+  DOCUMENT_USER_DATA_KEY_DECL();
+};
+
+DOCUMENT_USER_DATA_KEY_IMPL(DocumentCaptionContext);
 
 }  // namespace
 
@@ -1481,6 +1528,70 @@ IN_PROC_BROWSER_TEST_P(CaptionBubbleControllerViewsTest,
   // app but the tests aren't working.
 }
 
+// TODO(https://crbug.com/592697326): Flaky on Mac.
+#if BUILDFLAG(IS_MAC)
+#define MAYBE_BackToTabButtonReloadsInactiveTab \
+  DISABLED_BackToTabButtonReloadsInactiveTab
+#else
+#define MAYBE_BackToTabButtonReloadsInactiveTab \
+  BackToTabButtonReloadsInactiveTab
+#endif
+IN_PROC_BROWSER_TEST_P(CaptionBubbleControllerViewsTest,
+                       MAYBE_BackToTabButtonReloadsInactiveTab) {
+  content::ScopedAllowRendererCrashes scoped_allow_renderer_crashes;
+  ASSERT_TRUE(embedded_test_server()->Start());
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(
+      browser(), embedded_test_server()->GetURL("/title1.html")));
+
+  content::WebContents* first_tab =
+      browser()->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(first_tab);
+  content::RenderFrameHost* first_rfh = first_tab->GetPrimaryMainFrame();
+  ASSERT_TRUE(first_rfh);
+
+  DocumentCaptionContext::CreateForCurrentDocument(first_rfh, GetController());
+  content::WeakDocumentPtr first_doc = first_rfh->GetWeakDocumentPtr();
+  base::ScopedClosureRunner cleanup_doc_context(base::BindOnce(
+      [](content::WeakDocumentPtr doc) {
+        if (content::RenderFrameHost* rfh = doc.AsRenderFrameHostIfValid()) {
+          DocumentCaptionContext::DeleteForCurrentDocument(rfh);
+        }
+      },
+      first_doc));
+
+  auto* doc_context = DocumentCaptionContext::GetForCurrentDocument(first_rfh);
+  ASSERT_TRUE(doc_context);
+  base::WeakPtr<DocumentCaptionContext> weak_doc_context =
+      doc_context->GetWeakPtr();
+
+  OnPartialTranscription("Sample caption text.", doc_context->context());
+  ASSERT_TRUE(IsWidgetVisible());
+
+  chrome::AddTabAt(browser(), GURL(url::kAboutBlankURL), -1, true);
+  ASSERT_EQ(1, browser()->GetTabStripModel()->active_index());
+  ASSERT_NE(first_rfh->GetProcess(), browser()
+                                         ->GetTabStripModel()
+                                         ->GetActiveWebContents()
+                                         ->GetPrimaryMainFrame()
+                                         ->GetProcess());
+
+  content::CrashTab(first_tab);
+  ASSERT_FALSE(first_tab->GetPrimaryMainFrame()->IsRenderFrameLive());
+  first_tab->GetController().SetNeedsReload();
+  ASSERT_TRUE(first_tab->GetController().NeedsReload());
+  ASSERT_TRUE(weak_doc_context);
+  ASSERT_TRUE(IsWidgetVisible());
+
+  content::TestNavigationObserver reload_observer(first_tab);
+  ClickButton(GetBackToTabButton());
+  EXPECT_FALSE(weak_doc_context);
+  EXPECT_EQ(0, browser()->GetTabStripModel()->active_index());
+  EXPECT_FALSE(IsWidgetVisible());
+
+  reload_observer.Wait();
+  EXPECT_TRUE(first_tab->GetPrimaryMainFrame()->IsRenderFrameLive());
+}
+
 IN_PROC_BROWSER_TEST_P(CaptionBubbleControllerViewsTest, LiveTranslateLabel) {
   int line_height = 18;
 
@@ -2411,6 +2522,64 @@ IN_PROC_BROWSER_TEST_P(CaptionBubbleControllerViewsTest, ScrollableBubble) {
   EXPECT_EQ(0, GetScrollView()->CurrentOffset().y());
   EXPECT_FALSE(GetJumpToBottomButton()->GetVisible());
   EXPECT_TRUE(GetCollapseButton()->GetVisible());
+}
+
+IN_PROC_BROWSER_TEST_P(CaptionBubbleControllerViewsTest,
+                       KeyboardScrollingViaWidgetWithoutFocus) {
+  if (!GetParam()) {
+    OnPartialTranscription("Short caption.");
+    views::test::RunScheduledLayout(GetBubble());
+    EXPECT_EQ(nullptr, GetScrollView());
+    for (ui::KeyboardCode code : {ui::VKEY_UP, ui::VKEY_DOWN, ui::VKEY_PRIOR,
+                                  ui::VKEY_NEXT, ui::VKEY_HOME, ui::VKEY_END}) {
+      EXPECT_FALSE(GetBubble()->GetFocusManager()->IsAcceleratorRegistered(
+          ui::Accelerator(code, ui::EF_NONE)));
+    }
+    GetCaptionWidget()->Activate();
+    views::test::WaitForWidgetActive(GetCaptionWidget(), true);
+    GetBubble()->GetFocusManager()->ClearFocus();
+    ui::KeyEvent up(ui::EventType::kKeyPressed, ui::VKEY_UP, ui::EF_NONE);
+    GetCaptionWidget()->OnKeyEvent(&up);
+    EXPECT_FALSE(up.handled());
+    return;
+  }
+
+  const int line_height = 24;
+  std::string line(497, 'a');
+  std::string text;
+  for (int i = 10; i < 21; ++i) {
+    text += base::NumberToString(i) + line + " ";
+  }
+  OnPartialTranscription(text);
+  ClickButton(GetExpandButton());
+  views::test::RunScheduledLayout(GetBubble());
+  ASSERT_EQ(3 * line_height, GetScrollView()->CurrentOffset().y());
+
+  // Activate widget with no focused child view and keyboard_accessible=false
+  // (matching Alt+Tab/Cmd+`, HTCAPTION body clicks, and macOS Full Keyboard
+  // Access off).
+  GetCaptionWidget()->Activate();
+  views::test::WaitForWidgetActive(GetCaptionWidget(), true);
+  auto* focus_manager = GetBubble()->GetFocusManager();
+  focus_manager->SetKeyboardAccessible(false);
+  focus_manager->ClearFocus();
+  ASSERT_EQ(nullptr, focus_manager->GetFocusedView());
+
+  auto dispatch_key = [&](ui::KeyboardCode code) {
+    ui::KeyEvent event(ui::EventType::kKeyPressed, code, ui::EF_NONE);
+    GetCaptionWidget()->OnKeyEvent(&event);
+    views::test::RunScheduledLayout(GetBubble());
+    return event.handled();
+  };
+
+  EXPECT_TRUE(dispatch_key(ui::VKEY_UP));
+  EXPECT_EQ(2 * line_height, GetScrollView()->CurrentOffset().y());
+  EXPECT_TRUE(GetJumpToBottomButton()->GetVisible());
+  EXPECT_EQ(nullptr, focus_manager->GetFocusedView());
+
+  OnError();
+  views::test::RunScheduledLayout(GetBubble());
+  EXPECT_FALSE(dispatch_key(ui::VKEY_UP));
 }
 
 INSTANTIATE_TEST_SUITE_P(CaptionBubbleControllerViewsSuite,

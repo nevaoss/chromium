@@ -202,6 +202,9 @@ void FullscreenBrowserAgent::EnterFullscreen(
     PassKey pass_key,
     FullscreenModeTransitionTrigger trigger,
     bool animated) {
+  if (!IsEnabled()) {
+    return;
+  }
   // Only record the transition trigger and timing if toolbars are not already
   // fully collapsed.
   if (top_progress_ > 0.0 || bottom_progress_ > 0.0) {
@@ -301,7 +304,7 @@ void FullscreenBrowserAgent::UpdateProgressAndBroadcast(
     return;
   }
 
-  CGFloat start_progress = top_progress_;
+  CGFloat start_progress = interpolated_progress();
   top_progress_ = target_progress;
   bottom_progress_ = target_progress;
 
@@ -472,6 +475,7 @@ void FullscreenBrowserAgent::StartInterpolatedProgressAnimation(
     CGFloat start_progress,
     CGFloat target_progress,
     base::TimeDelta duration) {
+  interpolated_progress_ = start_progress;
   if (!progress_animator_) {
     auto update_handler = base::CallbackToBlock(base::BindRepeating(
         &FullscreenBrowserAgent::NotifyObserversOfInterpolatedProgress,
@@ -515,7 +519,7 @@ FullscreenState FullscreenBrowserAgent::State() const {
 void FullscreenBrowserAgent::IncrementDisabledCounter(PassKey pass_key,
                                                       bool animated) {
   disabled_count_++;
-  if (disabled_count_ == 1) {
+  if (State() != FullscreenState::kUIExpanded || (!animated && is_animating_)) {
     // Disablers take precedence over forced fullscreen, matching
     // `ForceFullscreen()` and `DecrementDisabledCounter()`.
     ExitFullscreenInternal(FullscreenModeTransitionTrigger::kForcedByCode,
@@ -550,22 +554,23 @@ void FullscreenBrowserAgent::ForceFullscreen(PassKey pass_key,
     return;
   }
   if (IsForceFullscreen()) {
-    EnterFullscreen(pass_key, FullscreenModeTransitionTrigger::kForcedByCode,
-                    /*animated=*/true);
+    FullscreenModeTransitionTrigger trigger =
+        feature == ForceFullscreenFeature::kHideToolbars
+            ? FullscreenModeTransitionTrigger::kForcedByUser
+            : FullscreenModeTransitionTrigger::kForcedByCode;
+    EnterFullscreen(pass_key, trigger, /*animated=*/true);
   } else {
     ExitFullscreen(pass_key, FullscreenModeTransitionTrigger::kForcedByCode,
                    /*animated=*/true);
   }
 }
 
-void FullscreenBrowserAgent::ExitForceFullscreen(PassKey pass_key) {
-  if (!IsForceFullscreen()) {
-    return;
-  }
+void FullscreenBrowserAgent::ExitForceFullscreen(
+    PassKey pass_key,
+    FullscreenModeTransitionTrigger trigger) {
   forced_features_.Clear();
   if (IsEnabled()) {
-    ExitFullscreen(pass_key, FullscreenModeTransitionTrigger::kForcedByCode,
-                   /*animated=*/true);
+    ExitFullscreen(pass_key, trigger, /*animated=*/true);
   }
 }
 

@@ -14,7 +14,6 @@ import './cards.js';
 import './categories.js';
 import './customize_toolbar/toolbar.js';
 import './footer.js';
-import './tools.js';
 import './shortcuts.js';
 import './themes.js';
 import './wallpaper_search/wallpaper_search.js';
@@ -93,13 +92,7 @@ export class AppElement extends AppElementBase {
   protected accessor selectedCollection_: BackgroundCollection|null = null;
   protected readonly extensionsCardEnabled_: boolean =
       loadTimeData.getBoolean('extensionsCardEnabled');
-  protected readonly ntpNextFeaturesEnabled_: boolean =
-      loadTimeData.getBoolean('ntpNextFeaturesEnabled');
-  protected readonly ntpNextDisablementEnabled_: boolean =
-      loadTimeData.getBoolean('ntpNextDisablementEnabled');
   private accessor extensionPolicyEnabled_: boolean = false;
-  protected readonly aimPolicyEnabled_: boolean =
-      loadTimeData.getBoolean('aimPolicyEnabled');
   private readonly footerEnabled_: boolean =
       loadTimeData.getBoolean('footerEnabled');
   protected readonly wallpaperSearchEnabled_: boolean =
@@ -177,7 +170,8 @@ export class AppElement extends AppElementBase {
     }
   }
 
-  override firstUpdated() {
+  override firstUpdated(changedProperties: PropertyValues<this>) {
+    super.firstUpdated(changedProperties);
     ColorChangeUpdater.forDocument().start();
     this.registerHelpBubble(
         CHANGE_CHROME_THEME_BUTTON_ELEMENT_ID,

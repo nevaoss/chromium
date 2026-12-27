@@ -58,8 +58,6 @@ BASE_DECLARE_FEATURE(kGlicSmartSelectionToolbarButton);
 
 BASE_DECLARE_FEATURE(kGlicCreateTabAdjacent);
 
-BASE_DECLARE_FEATURE(kGlicLiveMode);
-
 BASE_DECLARE_FEATURE(kGlicSummarizeVideoSuggestion);
 
 BASE_DECLARE_FEATURE(kGlicContextMenu);
@@ -137,13 +135,10 @@ extern const base::FeatureParam<int> kGlicPreLoadingTimeMs;
 extern const base::FeatureParam<int> kGlicMinLoadingTimeMs;
 extern const base::FeatureParam<int> kGlicMaxLoadingTimeMs;
 
-BASE_DECLARE_FEATURE(kGlicContextualCueingV2AutoSubmit);
 BASE_DECLARE_FEATURE(kGlicContextualCuesHandleEdu);
 BASE_DECLARE_FEATURE(kGlicContextualCuesHandleShopping);
 BASE_DECLARE_FEATURE(kGlicContextualCueV2ActiveUserBackoff);
 extern const base::FeatureParam<int> kMinDaysSinceLastInvocation;
-
-BASE_DECLARE_FEATURE(kGlicMessageFirstFreForContextualCue);
 
 BASE_DECLARE_FEATURE(kGlicWebDragAndDropFileUpload);
 
@@ -226,7 +221,6 @@ BASE_DECLARE_FEATURE(kGlicCrossProfileTransfer);
 BASE_DECLARE_FEATURE(kGlicTabGroups);
 BASE_DECLARE_FEATURE(kGlicSparkSettingsAccessibleLabels);
 
-BASE_DECLARE_FEATURE(kGlicOptInDialogA11yFix);
 BASE_DECLARE_FEATURE(kGlicStructuredYieldMetadata);
 
 BASE_DECLARE_FEATURE(kGlicNoWebview);
@@ -269,6 +263,8 @@ BASE_DECLARE_FEATURE(kGlicExperimentalOptInBottomSheet);
 
 // Enables the native FRE on Android.
 BASE_DECLARE_FEATURE(kGlicNativeFreAndroid);
+BASE_DECLARE_FEATURE_PARAM(int, kGlicNativeFreAndroidSkeletonTimeoutMs);
+BASE_DECLARE_FEATURE_PARAM(bool, kGlicNativeFreAndroidUseTrainEnterpriseCopy);
 #endif  // BUILDFLAG(IS_ANDROID)
 
 BASE_DECLARE_FEATURE(kGlicActionFirstFRE);

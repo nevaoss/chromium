@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/renderer/core/css/properties/longhands.h"
 #include "third_party/blink/renderer/core/css/style_engine.h"
 #include "third_party/blink/renderer/core/dom/document.h"
 #include "third_party/blink/renderer/core/dom/element.h"
@@ -17,7 +18,9 @@
 #include "third_party/blink/renderer/core/html/html_collection.h"
 #include "third_party/blink/renderer/core/html/html_div_element.h"
 #include "third_party/blink/renderer/core/html/html_slot_element.h"
+#include "third_party/blink/renderer/core/style/computed_style.h"
 #include "third_party/blink/renderer/core/testing/dummy_page_holder.h"
+#include "third_party/blink/renderer/platform/graphics/color.h"
 #include "third_party/blink/renderer/platform/testing/task_environment.h"
 #include "third_party/blink/renderer/platform/wtf/vector.h"
 
@@ -364,6 +367,181 @@ TEST_F(SlotAssignmentTest, RemoveManualSlotWithAssignedNodes) {
   EXPECT_FALSE(shadow_root.NeedsSlotAssignmentRecalc());
   EXPECT_EQ(nullptr, c1->AssignedSlot());
   EXPECT_EQ(nullptr, c1->GetLayoutObject());
+}
+
+TEST_F(SlotAssignmentTest, AssignedSlotForBindingDoesNotRecalc) {
+  SetBody(R"HTML(
+    <div id="host_named">
+      <template shadowrootmode="open">
+        <slot id="s1"></slot>
+      </template>
+      <div id="c1"></div>
+    </div>
+    <div id="host_closed">
+      <template shadowrootmode="closed">
+        <slot></slot>
+      </template>
+      <div id="c2"></div>
+    </div>
+    <div id="host_manual">
+      <div id="c3"></div>
+    </div>
+  )HTML");
+
+  Element* host_named =
+      GetDocument().getElementById(AtomicString("host_named"));
+  Element* c1 = GetDocument().getElementById(AtomicString("c1"));
+  ShadowRoot* named_root = host_named->GetShadowRoot();
+  auto* s1 =
+      To<HTMLSlotElement>(named_root->getElementById(AtomicString("s1")));
+
+  Element* host_closed =
+      GetDocument().getElementById(AtomicString("host_closed"));
+  Element* c2 = GetDocument().getElementById(AtomicString("c2"));
+  ShadowRoot* closed_root = host_closed->GetShadowRoot();
+
+  Element* host_manual =
+      GetDocument().getElementById(AtomicString("host_manual"));
+  Element* c3 = GetDocument().getElementById(AtomicString("c3"));
+  ShadowRoot& manual_root = host_manual->AttachShadowRootInternal(
+      ShadowRootMode::kOpen, FocusDelegation::kNone,
+      SlotAssignmentMode::kManual, CustomElementRegistryAssignment::Inherit(),
+      /*serializable=*/false, /*clonable=*/false,
+      /*reference_target=*/g_null_atom);
+  manual_root.SetInnerHTMLWithoutTrustedTypes("<slot id='s3'></slot>");
+  auto* s3 =
+      To<HTMLSlotElement>(manual_root.getElementById(AtomicString("s3")));
+  s3->Assign(c3);
+
+  // All three shadow roots start dirty.
+  EXPECT_TRUE(named_root->NeedsSlotAssignmentRecalc());
+  EXPECT_TRUE(closed_root->NeedsSlotAssignmentRecalc());
+  EXPECT_TRUE(manual_root.NeedsSlotAssignmentRecalc());
+
+  // Named slotting: returns the matching slot without triggering recalc.
+  EXPECT_EQ(s1, c1->assignedSlotForBinding());
+  EXPECT_TRUE(named_root->NeedsSlotAssignmentRecalc());
+  EXPECT_TRUE(closed_root->NeedsSlotAssignmentRecalc());
+  EXPECT_TRUE(manual_root.NeedsSlotAssignmentRecalc());
+
+  c1->setAttribute(html_names::kSlotAttr, AtomicString("other"));
+  EXPECT_EQ(nullptr, c1->assignedSlotForBinding());
+  EXPECT_TRUE(named_root->NeedsSlotAssignmentRecalc());
+
+  s1->setAttribute(html_names::kNameAttr, AtomicString("other"));
+  EXPECT_EQ(s1, c1->assignedSlotForBinding());
+  EXPECT_TRUE(named_root->NeedsSlotAssignmentRecalc());
+
+  // Closed shadow root: returns nullptr without triggering recalc.
+  EXPECT_EQ(nullptr, c2->assignedSlotForBinding());
+  EXPECT_TRUE(closed_root->NeedsSlotAssignmentRecalc());
+
+  // Author manual slotting: reflects assignments and slot removal/re-insertion
+  // without triggering recalc.
+  EXPECT_EQ(s3, c3->assignedSlotForBinding());
+  EXPECT_TRUE(manual_root.NeedsSlotAssignmentRecalc());
+
+  s3->remove();
+  EXPECT_EQ(nullptr, c3->assignedSlotForBinding());
+  EXPECT_TRUE(manual_root.NeedsSlotAssignmentRecalc());
+
+  manual_root.AppendChild(s3);
+  EXPECT_EQ(s3, c3->assignedSlotForBinding());
+  EXPECT_TRUE(manual_root.NeedsSlotAssignmentRecalc());
+}
+
+TEST_F(SlotAssignmentTest, NestedSlotChangeDoesNotDirtyInnerShadowRoot) {
+  SetBody(R"HTML(
+    <div id="host1">
+      <template shadowrootmode="open">
+        <div id="host2">
+          <template shadowrootmode="open">
+            <style>
+              slot { color: rgb(255, 0, 0); }
+              slot:has-slotted { color: rgb(0, 128, 0); }
+            </style>
+            <slot id="slot2"></slot>
+          </template>
+          <slot id="slot1"></slot>
+        </div>
+      </template>
+    </div>
+  )HTML");
+
+  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
+
+  Element* host1 = GetDocument().getElementById(AtomicString("host1"));
+  ShadowRoot* root1 = host1->GetShadowRoot();
+  Element* host2 = root1->getElementById(AtomicString("host2"));
+  ShadowRoot* root2 = host2->GetShadowRoot();
+  auto* slot1 =
+      To<HTMLSlotElement>(root1->getElementById(AtomicString("slot1")));
+  auto* slot2 =
+      To<HTMLSlotElement>(root2->getElementById(AtomicString("slot2")));
+
+  EXPECT_FALSE(root1->NeedsSlotAssignmentRecalc());
+  EXPECT_FALSE(root2->NeedsSlotAssignmentRecalc());
+  EXPECT_EQ(Color(255, 0, 0), slot2->GetComputedStyle()->VisitedDependentColor(
+                                  GetCSSPropertyColor()));
+
+  // Appending a child to host1 dirties root1, but should not dirty root2
+  // because slot2's direct assigned nodes ([slot1]) did not change.
+  auto* child = MakeGarbageCollected<HTMLDivElement>(GetDocument());
+  host1->appendChild(child);
+  EXPECT_TRUE(root1->NeedsSlotAssignmentRecalc());
+  EXPECT_FALSE(root2->NeedsSlotAssignmentRecalc());
+
+  // Reading slot2's direct assigned nodes does not trigger recalc of root1.
+  EXPECT_EQ(1u, slot2->AssignedNodes().size());
+  EXPECT_EQ(slot1, slot2->AssignedNodes()[0]);
+  EXPECT_TRUE(root1->NeedsSlotAssignmentRecalc());
+
+  // Lifecycle update recalculates root1 and updates :has-slotted on slot2.
+  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
+  EXPECT_FALSE(root1->NeedsSlotAssignmentRecalc());
+  EXPECT_FALSE(root2->NeedsSlotAssignmentRecalc());
+  EXPECT_EQ(1u, slot2->FlattenedAssignedNodes().size());
+  EXPECT_EQ(child, slot2->FlattenedAssignedNodes()[0]);
+  EXPECT_EQ(Color(0, 128, 0), slot2->GetComputedStyle()->VisitedDependentColor(
+                                  GetCSSPropertyColor()));
+
+  // Removing the child again dirties only root1 and invalidates :has-slotted.
+  child->remove();
+  EXPECT_TRUE(root1->NeedsSlotAssignmentRecalc());
+  EXPECT_FALSE(root2->NeedsSlotAssignmentRecalc());
+
+  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
+  EXPECT_TRUE(slot2->FlattenedAssignedNodes().empty());
+  EXPECT_EQ(Color(255, 0, 0), slot2->GetComputedStyle()->VisitedDependentColor(
+                                  GetCSSPropertyColor()));
+}
+
+TEST_F(SlotAssignmentTest, InsertedSlotWithFallbackDirtiesOwnShadowRoot) {
+  SetBody(R"HTML(
+    <div id="host1">
+      <template shadowrootmode="open"></template>
+    </div>
+  )HTML");
+
+  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
+
+  Element* host1 = GetDocument().getElementById(AtomicString("host1"));
+  ShadowRoot* root1 = host1->GetShadowRoot();
+
+  EXPECT_FALSE(root1->NeedsSlotAssignmentRecalc());
+
+  // Inserting a <slot> with fallback content (and no assigned host children)
+  // calls DidSlotChange(kSuppressSlotChangeEvent) via
+  // CheckFallbackAfterInsertedIntoShadowTree(), which must still dirty root1.
+  auto* slot1 = MakeGarbageCollected<HTMLSlotElement>(GetDocument());
+  auto* fallback = MakeGarbageCollected<HTMLDivElement>(GetDocument());
+  slot1->appendChild(fallback);
+  root1->AppendChild(slot1);
+  EXPECT_TRUE(root1->NeedsSlotAssignmentRecalc());
+
+  GetDocument().View()->UpdateAllLifecyclePhasesForTest();
+  EXPECT_FALSE(root1->NeedsSlotAssignmentRecalc());
+  EXPECT_EQ(fallback, FlatTreeTraversal::FirstChild(*slot1));
 }
 
 }  // namespace blink

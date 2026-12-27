@@ -65,18 +65,21 @@ public class WebContentsAccessibilityTreeTest {
             new AccessibilityContentShellActivityTestRule();
 
     /**
-     * Perform a single test which will:
-     *     1. Open the given HTML file
-     *     2. Generate the full AccessibilityNodeInfo tree
-     *     3. Generate the full AssistData tree
-     *     4. Read expectations file and compare both trees with results
+     * Perform a single test which will: 1. Open the given HTML file 2. Generate the full
+     * AccessibilityNodeInfo tree 3. Generate the full AssistData tree 4. Read expectations file and
+     * compare both trees with results
      *
      * @param inputFile HTML test input file
      * @param expectationFile TXT expectations file
      * @param expectationFilePath directory that holds the test files
      */
     private void performTest(String inputFile, String expectationFile, String expectationFilePath) {
-        performTest(inputFile, expectationFilePath, expectationFile, expectationFilePath);
+        performTest(
+                inputFile,
+                expectationFilePath,
+                expectationFile,
+                expectationFilePath,
+                /* waitForChildTrees= */ false);
     }
 
     private void performTest(
@@ -84,8 +87,25 @@ public class WebContentsAccessibilityTreeTest {
             String inputFilePath,
             String expectationFile,
             String expectationFilePath) {
+        performTest(
+                inputFile,
+                inputFilePath,
+                expectationFile,
+                expectationFilePath,
+                /* waitForChildTrees= */ false);
+    }
+
+    private void performTest(
+            String inputFile,
+            String inputFilePath,
+            String expectationFile,
+            String expectationFilePath,
+            boolean waitForChildTrees) {
         // Build page from given file and enable testing framework.
         mActivityTestRule.setupTestFromFile(inputFilePath + inputFile);
+        if (waitForChildTrees) {
+            mActivityTestRule.waitForAllChildTreesLoaded();
+        }
 
         // Create extra strings to print to logs along with potential error(s) for rebase tool.
         String accessibilityNodeInfoErrorPrefix =
@@ -218,6 +238,24 @@ public class WebContentsAccessibilityTreeTest {
         performTest(inputFile, expectationFile, BASE_HTML_FILE_PATH);
     }
 
+    private void performAriaIframeTest(String input) {
+        performTest(
+                input,
+                BASE_ARIA_FILE_PATH,
+                removeHtmlSuffix(input),
+                BASE_ARIA_FILE_PATH,
+                /* waitForChildTrees= */ true);
+    }
+
+    private void performHtmlIframeTest(String input) {
+        performTest(
+                input,
+                BASE_HTML_FILE_PATH,
+                removeHtmlSuffix(input),
+                BASE_HTML_FILE_PATH,
+                /* waitForChildTrees= */ true);
+    }
+
     private void performMathmlTest(String input) {
         String expectationFile = removeHtmlSuffix(input);
         performTest(input, expectationFile, BASE_MATHML_FILE_PATH);
@@ -307,8 +345,16 @@ public class WebContentsAccessibilityTreeTest {
 
     @Test
     @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_ariaBanner() {
         performAriaTest("aria-banner.html");
+    }
+
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_ariaBanner_newClass() {
+        performAriaTest("aria-banner.html", "aria-banner-new-class-feature");
     }
 
     @Test
@@ -415,8 +461,16 @@ public class WebContentsAccessibilityTreeTest {
 
     @Test
     @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_ariaContentinfo() {
         performAriaTest("aria-contentinfo.html");
+    }
+
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_ariaContentinfo_newClass() {
+        performAriaTest("aria-contentinfo.html", "aria-contentinfo-new-class-feature");
     }
 
     @Test
@@ -518,8 +572,16 @@ public class WebContentsAccessibilityTreeTest {
 
     @Test
     @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_ariaFlowto() {
         performAriaTest("aria-flowto.html");
+    }
+
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_ariaFlowto_newClass() {
+        performAriaTest("aria-flowto.html", "aria-flowto-new-class-feature");
     }
 
     @Test
@@ -580,7 +642,7 @@ public class WebContentsAccessibilityTreeTest {
     @SmallTest
     @DisabledTest(message = "https://crbug.com/1286036")
     public void test_ariaHiddenIframe() {
-        performAriaTest("aria-hidden-iframe.html");
+        performAriaIframeTest("aria-hidden-iframe.html");
     }
 
     @Test
@@ -1553,8 +1615,17 @@ public class WebContentsAccessibilityTreeTest {
 
     @Test
     @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_ariaApgPatternThirdPartyDisclosureCard() {
         performApgPatternThirdPartyTest("disclosure/examples/disclosure-card.html");
+    }
+
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_ariaApgPatternThirdPartyDisclosureCard_newClass() {
+        performApgPatternThirdPartyTest(
+                "disclosure/examples/disclosure-card.html", "disclosure-card-new-class-feature");
     }
 
     @Test
@@ -1579,8 +1650,18 @@ public class WebContentsAccessibilityTreeTest {
 
     @Test
     @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_ariaApgPatternThirdPartyDisclosureNavigationHybrid() {
         performApgPatternThirdPartyTest("disclosure/examples/disclosure-navigation-hybrid.html");
+    }
+
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_ariaApgPatternThirdPartyDisclosureNavigationHybrid_newClass() {
+        performApgPatternThirdPartyTest(
+                "disclosure/examples/disclosure-navigation-hybrid.html",
+                "disclosure-navigation-hybrid-new-class-feature");
     }
 
     // TODO(crbug.com/545647752): disabled due to flakiness
@@ -1676,8 +1757,17 @@ public class WebContentsAccessibilityTreeTest {
 
     @Test
     @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_ariaApgPatternThirdPartyMenubarNavigation() {
         performApgPatternThirdPartyTest("menubar/examples/menubar-navigation.html");
+    }
+
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_ariaApgPatternThirdPartyMenubarNavigation_newClass() {
+        performApgPatternThirdPartyTest(
+                "menubar/examples/menubar-navigation.html", "menubar-navigation-new-class-feature");
     }
 
     @Test
@@ -2455,14 +2545,32 @@ public class WebContentsAccessibilityTreeTest {
 
     @Test
     @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_footerInsideOtherSection() {
         performHtmlTest("footer-inside-other-section.html");
     }
 
     @Test
     @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_footerInsideOtherSection_newClass() {
+        performHtmlTest(
+                "footer-inside-other-section.html",
+                "footer-inside-other-section-new-class-feature");
+    }
+
+    @Test
+    @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_footer() {
         performHtmlTest("footer.html");
+    }
+
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_footer_newClass() {
+        performHtmlTest("footer.html", "footer-new-class-feature");
     }
 
     @Test
@@ -2475,19 +2583,37 @@ public class WebContentsAccessibilityTreeTest {
     @SmallTest
     @DisabledTest(message = "https://crbug.com/1286036")
     public void test_frameset() {
-        performHtmlTest("frameset.html");
+        performHtmlIframeTest("frameset.html");
     }
 
     @Test
     @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_headerInsideOtherSection() {
         performHtmlTest("header-inside-other-section.html");
     }
 
     @Test
     @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_headerInsideOtherSection_newClass() {
+        performHtmlTest(
+                "header-inside-other-section.html",
+                "header-inside-other-section-new-class-feature");
+    }
+
+    @Test
+    @SmallTest
+    @DisableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
     public void test_header() {
         performHtmlTest("header.html");
+    }
+
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_MAP_TO_NEW_CLASS_NAMES)
+    public void test_header_newClass() {
+        performHtmlTest("header.html", "header-new-class-feature");
     }
 
     @Test
@@ -2554,59 +2680,59 @@ public class WebContentsAccessibilityTreeTest {
     @SmallTest
     @DisabledTest(message = "https://crbug.com/1181596")
     public void test_iframeAriaHidden() {
-        performHtmlTest("iframe-aria-hidden.html");
+        performHtmlIframeTest("iframe-aria-hidden.html");
     }
 
     @Test
     @SmallTest
     @DisabledTest(message = "https://crbug.com/1286036")
     public void test_iframeCoordinatesCrossProcess() {
-        performHtmlTest("iframe-coordinates-cross-process.html");
+        performHtmlIframeTest("iframe-coordinates-cross-process.html");
     }
 
     @Test
     @SmallTest
     public void test_iframeCrossProcess() {
-        performHtmlTest("iframe-cross-process.html");
+        performHtmlIframeTest("iframe-cross-process.html");
     }
 
     @Test
     @SmallTest
     @DisabledTest(message = "https://crbug.com/1379850")
     public void test_iframeEmptyPositioned() {
-        performHtmlTest("iframe-empty-positioned.html");
+        performHtmlIframeTest("iframe-empty-positioned.html");
     }
 
     @Test
     @SmallTest
     public void test_iframeFocus() {
-        performHtmlTest("iframe-focus.html");
+        performHtmlIframeTest("iframe-focus.html");
     }
 
     @Test
     @SmallTest
     @DisabledTest(message = "https://crbug.com/1286036")
     public void test_iframePresentational() {
-        performHtmlTest("iframe-presentational.html");
+        performHtmlIframeTest("iframe-presentational.html");
     }
 
     @Test
     @SmallTest
     @DisabledTest(message = "https://crbug.com/1286036")
     public void test_iframeTransform() {
-        performHtmlTest("iframe-transform.html");
+        performHtmlIframeTest("iframe-transform.html");
     }
 
     @Test
     @SmallTest
     public void test_iframeTraversal() {
-        performHtmlTest("iframe-traversal.html");
+        performHtmlIframeTest("iframe-traversal.html");
     }
 
     @Test
     @SmallTest
     public void test_iframe() {
-        performHtmlTest("iframe.html");
+        performHtmlIframeTest("iframe.html");
     }
 
     @Test
@@ -3005,6 +3131,13 @@ public class WebContentsAccessibilityTreeTest {
 
     @Test
     @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_ANDROID_MATH)
+    public void test_mathAriaLabel() {
+        performMathmlTest("aria-label.html");
+    }
+
+    @Test
+    @SmallTest
     public void test_menu() {
         performHtmlTest("menu.html");
     }
@@ -3065,7 +3198,7 @@ public class WebContentsAccessibilityTreeTest {
     @Test
     @SmallTest
     public void test_offscreenIframe() {
-        performHtmlTest("offscreen-iframe.html");
+        performHtmlIframeTest("offscreen-iframe.html");
     }
 
     @Test
@@ -3185,7 +3318,7 @@ public class WebContentsAccessibilityTreeTest {
     @Test
     @SmallTest
     public void test_replacedNodeAcrossTrees() {
-        performHtmlTest("replaced-node-across-trees.html");
+        performHtmlIframeTest("replaced-node-across-trees.html");
     }
 
     @Test

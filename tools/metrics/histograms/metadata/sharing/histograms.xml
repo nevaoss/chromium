@@ -444,7 +444,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Sharing.SendTabToSelf.AutoOpenOutcome3"
-    enum="SendTabToSelfAutoOpenOutcome" expires_after="2027-03-30">
+    enum="SendTabToSelfAutoOpenOutcome" expires_after="2027-05-30">
   <owner>ankushkush@google.com</owner>
   <owner>src/chrome/browser/share/OWNERS</owner>
   <summary>
@@ -643,6 +643,7 @@ chromium-metrics-reviews@google.com.
   <token key="ShareEntryPoint">
     <variant name="" summary="any entry point"/>
     <variant name=".ContentMenu" summary="the context menu on a WebContents"/>
+    <variant name=".Glic" summary="Glic"/>
     <variant name=".LinkMenu" summary="the context menu on a link"/>
     <variant name=".OmniboxMenu" summary="the context menu on the Omnibox"/>
     <variant name=".ShareMenu" summary="the Share menu in the 3-dot menu"/>

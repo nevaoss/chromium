@@ -393,7 +393,10 @@ test("gl_tests") {
   data_deps = [ "//testing/buildbot/filters:gl_tests_filters" ]
 
   if (is_android && enable_chrome_android_internal) {
-    data_deps += [ "//clank/build/bot/filters:gl_tests_filters" ]
+    data_deps += [
+      "//clank/build/bot/filters:gl_tests_filters",
+      "//internal/testing/filters:gl_tests_filters",
+    ]
   }
 
   if (is_chromeos) {
@@ -526,6 +529,7 @@ test("gpu_unittests") {
     "ipc/host/gpu_disk_cache_unittest.cc",
     "ipc/host/shader_cache_metrics_unittest.cc",
     "ipc/service/gpu_watchdog_thread_unittest.cc",
+    "ipc/service/shared_image_stub_validation_unittest.cc",
   ]
 
   if (enable_validating_command_decoder) {
@@ -728,10 +732,6 @@ test("gpu_unittests") {
   if (enable_vulkan) {
     sources += [
       "command_buffer/service/vulkan_in_process_context_provider_unittest.cc",
-    ]
-    deps += [
-      "//gpu/vulkan:test_support",
-      "//gpu/vulkan/init",
     ]
   }
 

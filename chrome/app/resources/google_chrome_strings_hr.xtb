@@ -2,6 +2,7 @@
 <!DOCTYPE translationbundle>
 <translationbundle lang="hr">
 <translation id="1001534784610492198">Arhiva programa za instalaciju je oštećena ili nevažeća. Ponovno preuzmite program Google Chrome.</translation>
+<translation id="1003032879891166432">Da biste upotrebljavali spremljene zaporke na različitim uređajima, skenirajte QR kôd kamerom telefona da biste se prijavili na Chrome.</translation>
 <translation id="1006034097353797313">Nastavite tamo gdje ste stali: Chrome vraća vaše kartice svaki put kada ponovno pokrenete sesiju. Da biste to isključili, otvorite</translation>
 <translation id="1018937009655463387">Da biste dijelili prozor, u postavkama sustava dopustite snimanje zaslona za Chrome.</translation>
 <translation id="1026101648481255140">Nastavi instaliranje</translation>
@@ -485,6 +486,7 @@ Ako ova stranica ne funkcionira ispravno, dopustite optimizaciju.</translation>
 <translation id="5947104538377036631">Prečac za Chrome</translation>
 <translation id="5960071705175224773">Vaše su postavke promijenjene pomoću nepoznate aplikacije</translation>
 <translation id="5980111191913430208">Proširenja, aplikacije i teme iz nepoznatih izvora mogu naštetiti vašem uređaju. Chrome preporučuje da ih instalirate samo s usluge <ph name="IDS_EXTENSION_WEB_STORE_TITLE" /></translation>
+<translation id="5985355560468572884">Da biste se uvijek mogli vratiti na web-lokacije koje ste označili, skenirajte QR kôd kamerom telefona i prijavite se na Chrome.</translation>
 <translation id="6004427865367382148">{COUNT,plural, =1{Vaš administrator zahtijeva da ponovno pokrenete Chrome radi primjene ažuriranja. Otvoren je anonimni ili izolirani prozor. Neće se ponovno otvoriti nakon ponovnog pokretanja.}one{Vaš administrator zahtijeva da ponovno pokrenete Chrome radi primjene ažuriranja. Otvoren je # anonimni i izolirani prozor na više profila. Neće se ponovno otvoriti nakon ponovnog pokretanja.}few{Vaš administrator zahtijeva da ponovno pokrenete Chrome radi primjene ažuriranja. Otvorena su # anonimna i izolirana prozora na više profila. Neće se ponovno otvoriti nakon ponovnog pokretanja.}other{Vaš administrator zahtijeva da ponovno pokrenete Chrome radi primjene ažuriranja. Otvoreno je # anonimnih i izoliranih prozora na više profila. Neće se ponovno otvoriti nakon ponovnog pokretanja.}}</translation>
 <translation id="6009821354356307391">Postavite dodatni upit</translation>
 <translation id="6014316319780893079">Uz <ph name="BEGIN_LINK" />Chromeove alate<ph name="END_LINK" /> možete sigurno pregledavati i zadržati kontrolu</translation>
@@ -630,6 +632,7 @@ Ako ova stranica ne funkcionira ispravno, dopustite optimizaciju.</translation>
 <translation id="7140653346177713799">{COUNT,plural, =0{Dostupno je novo ažuriranje za Chrome koje će se primijeniti nakon ponovnog pokretanja.}=1{Dostupno je novo ažuriranje za Chrome koje će se primijeniti nakon ponovnog pokretanja. Anonimni se prozor neće ponovno otvoriti.}one{Dostupno je novo ažuriranje za Chrome koje će se primijeniti nakon ponovnog pokretanja. Vaš # anonimni prozor neće se ponovno otvoriti.}few{Dostupno je novo ažuriranje za Chrome koje će se primijeniti nakon ponovnog pokretanja. Vaša # anonimna prozora neće se ponovno otvoriti.}other{Dostupno je novo ažuriranje za Chrome koje će se primijeniti nakon ponovnog pokretanja. Vaših # anonimnih prozora neće se ponovno otvoriti.}}</translation>
 <translation id="7161904924553537242">Dobro došli u Google Chrome</translation>
 <translation id="7193885263065350793">Vaša organizacija zatvara Chrome kada se ne upotrebljava <ph name="TIMEOUT_DURATION" />.</translation>
+<translation id="7194833607346290233">Pristupite većem broju spremljenih podataka u Chromeu</translation>
 <translation id="7274402351400635015">Chrome možete upotrebljavati svaki put kad kliknete veze u porukama, dokumentima i drugim aplikacijama. Prikvačit će se i na traku sa zadacima.</translation>
 <translation id="7285616922384953075">Organizacija <ph name="MANAGER" /> upravlja Chromeom</translation>
 <translation id="7285990705317078173">Preuzmite Chrome na telefon da biste pratili cijene i primali upozorenja kad cijena padne na bilo kojoj web-lokaciji</translation>
@@ -663,7 +666,6 @@ Ako ova stranica ne funkcionira ispravno, dopustite optimizaciju.</translation>
 <translation id="7515191208480168435">Možete prikvačiti Google objektiv radi lakšeg pristupa</translation>
 <translation id="7535429826459677826">Google Chrome Dev</translation>
 <translation id="756134248912568991">Sljedeći put kad otvorite Chrome na uređaju <ph name="DEVICE_TYPE" />, prikazat će vam se upit za upotrebu grupa kartica.</translation>
-<translation id="756809126120519699">Chromeovi su podaci izbrisani</translation>
 <translation id="7572537927358445944">Isključeno • Chrome ne može provjeriti odakle dolazi ovo proširenje</translation>
 <translation id="7583399374488819119">Program za instalaciju <ph name="COMPANY_NAME" /></translation>
 <translation id="7596160425942761210">Chrome možete upotrebljavati svaki put kad kliknete veze u porukama, dokumentima i drugim aplikacijama</translation>
@@ -739,6 +741,7 @@ Ako ova stranica ne funkcionira ispravno, dopustite optimizaciju.</translation>
 <translation id="8221491193165283816">Uglavnom blokirate obavijesti. Da biste dopustili web-lokaciji prikazivanje obavijesti, kliknite ovdje.</translation>
 <translation id="8227493674161801700">Pretraživanje s Chrome Betom</translation>
 <translation id="8233224921566021881">Chromeu je potreban pristup vašoj lokalnoj mreži da bi otkrio i upotrebljavao uređaje u blizini</translation>
+<translation id="8244830263498179936">Propuštate nove značajke i sigurnosne ispravke. Da biste ažurirali Chrome, upotrijebite alat za instaliranje i deinstaliranje.</translation>
 <translation id="8253851811470049684">Otvorite veze u Chromeu iz bilo koje aplikacije i zadržite pristup pregledniku na programskoj traci</translation>
 <translation id="8255190535488645436">Google Chrome upotrebljava vašu kameru i mikrofon.</translation>
 <translation id="8260086374035800939">Ako je Gemini u Chromeu otvoren, bočna ploča ostaje otvorena prilikom izrade novih kartica</translation>
@@ -781,6 +784,7 @@ Nove oznake ne mogu se spremiti na vaš račun dok neke ne izbrišete. Ako se sa
 <translation id="8533056045953418157">Postavite Google Chrome kao zadani preglednik PDF-ova</translation>
 <translation id="854593887324189900">Pretražite ovu sliku pomoću Google objektiva</translation>
 <translation id="8555465886620020932">Pogreška usluge: <ph name="SERVICE_ERROR" /></translation>
+<translation id="8563392812123748563">Kada upotrebljavate isti račun u Chromeu na svim svojim uređajima, možete dobiti više svojih podataka i nastaviti tamo gdje ste stali.</translation>
 <translation id="8564408666201523086">Uspjeli ste! Sada možete jednostavno postavljati pitanja dok pregledavate pomoću Google pretraživanja na bočnoj ploči</translation>
 <translation id="856656450041460113">Pretražite popis jezika</translation>
 <translation id="8568499811906962479">Možete prikvačiti ploču Google pretraživanja kako biste postavljali pitanja dok pregledavate</translation>
@@ -850,6 +854,7 @@ Nove oznake ne mogu se spremiti na vaš račun dok neke ne izbrišete. Ako se sa
 <translation id="911206726377975832">Izbrisati i podatke o pregledavanju?</translation>
 <translation id="9138603949443464873">Da bi se vaše promjene primijenile, ponovo pokrenite Chrome</translation>
 <translation id="9148058034647219655">Izlaz</translation>
+<translation id="9199638038421375114">Svojim računom u Chromeu uvijek možete upravljati putem ovog izbornika.</translation>
 <translation id="9210313013767007472"><ph name="USER_NAME_OR_EMAIL" />. Pretplata na Google.</translation>
 <translation id="922152298093051471">Prilagodite Chrome</translation>
 <translation id="93760716455950538">Ponovo pokretanje ChromeOS Flexa</translation>

@@ -9,6 +9,7 @@
 #include <string_view>
 
 #include "base/feature_list.h"
+#include "base/strings/string_util.h"
 #include "components/webapps/isolated_web_apps/scheme.h"
 #include "components/webauthn/features.h"
 #include "net/base/registry_controlled_domains/registry_controlled_domain.h"
@@ -132,6 +133,13 @@ std::optional<GURL> GetRemoteValidationUrl(
     // The RP ID must look like a hostname, e.g. not an IP address.
     return std::nullopt;
   }
+  if (base::FeatureList::IsEnabled(
+          features::kWebAuthnRejectNonCanonicalRpIds) &&
+      canonicalized_domain != relying_party_id) {
+    // Non-canonical RP IDs are not allowed and should not trigger a related
+    // origins request.
+    return std::nullopt;
+  }
 
   constexpr char well_known_url_template[] =
       "https://domain.com/.well-known/webauthn";
@@ -142,6 +150,23 @@ std::optional<GURL> GetRemoteValidationUrl(
   replace_host.SetHostStr(canonicalized_domain);
 
   return well_known_url.ReplaceComponents(replace_host);
+}
+
+RpIdCanonicalForm GetRpIdCanonicalForm(std::string_view relying_party_id) {
+  url::CanonHostInfo host_info;
+  const std::string canonical_host =
+      net::CanonicalizeHost(relying_party_id, &host_info);
+  if (canonical_host.empty() ||
+      host_info.family == url::CanonHostInfo::Family::BROKEN) {
+    return RpIdCanonicalForm::kInvalid;
+  }
+  if (canonical_host == relying_party_id) {
+    return RpIdCanonicalForm::kCanonical;
+  }
+  if (canonical_host == base::ToLowerASCII(relying_party_id)) {
+    return RpIdCanonicalForm::kCanonicalAfterLowercasing;
+  }
+  return RpIdCanonicalForm::kNonCanonical;
 }
 
 }  // namespace webauthn

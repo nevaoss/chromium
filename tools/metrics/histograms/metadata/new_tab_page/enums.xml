@@ -512,7 +512,7 @@ chromium-metrics-reviews@google.com.
   <int value="21" label="Chrome color clicked"/>
   <int value="22" label="Custom color clicked"/>
   <int value="23" label="Show footer toggle clicked"/>
-  <int value="24" label="Show action chips toggle clicked"/>
+  <int value="24" label="(Obsolete) Show action chips toggle clicked"/>
 </enum>
 
 <enum name="NTPCustomizedFeatures">
@@ -815,6 +815,7 @@ chromium-metrics-reviews@google.com.
   <int value="35" label="From Session Startup With Urls Pref"/>
   <int value="36" label="From Omnibox Background"/>
   <int value="37" label="From Undo Closure"/>
+  <int value="38" label="From Auto Toplevel"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/ui/android/tab_model/tab_model.h:TabLaunchType) -->

@@ -16,6 +16,7 @@
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
 #include "base/functional/callback_helpers.h"
+#include "base/json/values_util.h"
 #include "base/memory/raw_ptr.h"
 #include "base/test/bind.h"
 #include "base/test/run_until.h"
@@ -39,6 +40,7 @@
 #include "chrome/common/pref_names.h"
 #include "chrome/test/base/testing_browser_process.h"
 #include "chrome/test/base/testing_profile.h"
+#include "components/metrics/structured/test/test_structured_metrics_recorder.h"
 #include "components/prefs/pref_service.h"
 #include "components/prefs/scoped_user_pref_update.h"
 #include "components/signin/public/identity_manager/identity_test_environment.h"
@@ -2454,6 +2456,61 @@ TEST_F(DevToolsUIBindingsThemeTest,
   theme_service()->SetUserColor(SK_ColorGREEN);
   theme_service()->UseDefaultTheme();
 }
+#else
+class DevToolsUIBindingsAndroidThemeTest : public testing::Test {
+ public:
+  void SetUp() override {
+    os_settings_provider_.SetPreferredColorScheme(
+        ui::NativeTheme::PreferredColorScheme::kLight);
+    profile_ = std::make_unique<TestingProfile>();
+    web_contents_ = web_contents_factory_.CreateWebContents(profile_.get());
+    content::NavigationSimulator::NavigateAndCommitFromBrowser(
+        web_contents_, GURL("devtools://devtools/bundled/devtools_app.html"));
+    bindings_ = std::make_unique<testing::NiceMock<TestDevToolsUIBindings>>(
+        web_contents_);
+  }
+
+  void TearDown() override {
+    bindings_.reset();
+    os_settings_provider_.SetPreferredColorScheme(
+        ui::NativeTheme::PreferredColorScheme::kLight);
+  }
+
+  void ExpectColorThemeChanged(TestDevToolsUIBindings& bindings) {
+    EXPECT_CALL(bindings, CallClientMethodImpl("DevToolsAPI",
+                                               "colorThemeChanged", _, _, _, _))
+        .WillOnce(
+            [](const std::string& object_name, const std::string& method_name,
+               base::Value arg1, base::Value arg2, base::Value arg3,
+               base::OnceCallback<void(base::Value)> completion_callback) {
+              ASSERT_TRUE(arg1.is_string());
+              EXPECT_EQ(arg1.GetString(), "baseline-default");
+              EXPECT_TRUE(arg2.is_none());
+              EXPECT_TRUE(arg3.is_none());
+            });
+  }
+
+ protected:
+  content::BrowserTaskEnvironment task_environment_;
+  ui::MockOsSettingsProvider os_settings_provider_;
+  std::unique_ptr<TestingProfile> profile_;
+  content::TestWebContentsFactory web_contents_factory_;
+  raw_ptr<content::WebContents> web_contents_ = nullptr;
+  std::unique_ptr<testing::NiceMock<TestDevToolsUIBindings>> bindings_;
+};
+
+TEST_F(DevToolsUIBindingsAndroidThemeTest,
+       ColorProviderChangesNotifyColorThemeChanged) {
+  ExpectColorThemeChanged(*bindings_);
+  os_settings_provider_.SetPreferredColorScheme(
+      ui::NativeTheme::PreferredColorScheme::kDark);
+  testing::Mock::VerifyAndClearExpectations(bindings_.get());
+
+  ExpectColorThemeChanged(*bindings_);
+  os_settings_provider_.SetPreferredColorScheme(
+      ui::NativeTheme::PreferredColorScheme::kLight);
+  testing::Mock::VerifyAndClearExpectations(bindings_.get());
+}
 #endif  // !BUILDFLAG(IS_ANDROID)
 
 class DevToolsUIBindingsCaretBlinkTest : public testing::Test {
@@ -2505,6 +2562,16 @@ class DevToolsUIBindingsCaretBlinkTest : public testing::Test {
     return config;
   }
 
+  void AllowAndroidColorThemeChanged(TestDevToolsUIBindings& bindings) {
+#if BUILDFLAG(IS_ANDROID)
+    // On Android without a WindowAndroid ColorProviderSource, NativeTheme
+    // updates also fire WebContentsObserver::OnColorProviderChanged().
+    EXPECT_CALL(bindings, CallClientMethodImpl("DevToolsAPI",
+                                               "colorThemeChanged", _, _, _, _))
+        .Times(testing::AnyNumber());
+#endif
+  }
+
  protected:
   content::BrowserTaskEnvironment task_environment_;
   ui::MockOsSettingsProvider os_settings_provider_;
@@ -2516,6 +2583,7 @@ class DevToolsUIBindingsCaretBlinkTest : public testing::Test {
 
 TEST_F(DevToolsUIBindingsCaretBlinkTest,
        LiveCaretBlinkIntervalChangesNotifyAndDeduplicate) {
+  AllowAndroidColorThemeChanged(*bindings_);
   EXPECT_CALL(*bindings_,
               CallClientMethodImpl("DevToolsAPI", "caretBlinkIntervalChanged",
                                    _, _, _, _))
@@ -2532,6 +2600,7 @@ TEST_F(DevToolsUIBindingsCaretBlinkTest,
   testing::Mock::VerifyAndClearExpectations(bindings_.get());
 
   // Unrelated NativeTheme updates do not re-emit caretBlinkIntervalChanged.
+  AllowAndroidColorThemeChanged(*bindings_);
   EXPECT_CALL(*bindings_,
               CallClientMethodImpl("DevToolsAPI", "caretBlinkIntervalChanged",
                                    _, _, _, _))
@@ -2542,6 +2611,7 @@ TEST_F(DevToolsUIBindingsCaretBlinkTest,
   os_settings_provider_.SetCaretBlinkInterval(base::Milliseconds(-10));
   testing::Mock::VerifyAndClearExpectations(bindings_.get());
 
+  AllowAndroidColorThemeChanged(*bindings_);
   EXPECT_CALL(*bindings_,
               CallClientMethodImpl("DevToolsAPI", "caretBlinkIntervalChanged",
                                    _, _, _, _))
@@ -2569,6 +2639,7 @@ TEST_F(DevToolsUIBindingsCaretBlinkTest,
 
   // Notifications while frontend_host_ is null are dropped without updating
   // last_sent_caret_blink_interval_ms_.
+  AllowAndroidColorThemeChanged(*unready_bindings);
   EXPECT_CALL(*unready_bindings,
               CallClientMethodImpl("DevToolsAPI", "caretBlinkIntervalChanged",
                                    _, _, _, _))
@@ -2582,6 +2653,7 @@ TEST_F(DevToolsUIBindingsCaretBlinkTest,
   base::DictValue config = CallGetHostConfig(*unready_bindings);
   EXPECT_THAT(config.FindInt("caretBlinkInterval"), testing::Optional(0));
 
+  AllowAndroidColorThemeChanged(*unready_bindings);
   EXPECT_CALL(*unready_bindings,
               CallClientMethodImpl("DevToolsAPI", "caretBlinkIntervalChanged",
                                    _, _, _, _))
@@ -2604,6 +2676,7 @@ TEST_F(DevToolsUIBindingsCaretBlinkTest,
       ->SimulateCrash();
   ASSERT_FALSE(
       unnavigated_web_contents->GetPrimaryMainFrame()->IsRenderFrameLive());
+  AllowAndroidColorThemeChanged(*unready_bindings);
   EXPECT_CALL(*unready_bindings,
               CallClientMethodImpl("DevToolsAPI", "caretBlinkIntervalChanged",
                                    _, _, _, _))
@@ -2839,4 +2912,105 @@ TEST_F(DevToolsUIBindingsDirectoryPermissionDialogTest, EnableInputProtection) {
   auto host = CreateDialogModelHost();
 
   EXPECT_TRUE(host->GetEnableInputProtection());
+}
+
+class DevToolsUIBindingsVisualLoggingTest : public testing::Test {
+ public:
+  void SetUp() override {
+    metrics_recorder_.Initialize();
+    profile_ = std::make_unique<TestingProfile>();
+    SyncServiceFactory::GetInstance()->SetTestingFactory(
+        profile_.get(), base::BindRepeating([](content::BrowserContext*) {
+          return static_cast<std::unique_ptr<KeyedService>>(
+              std::make_unique<syncer::TestSyncService>());
+        }));
+    sync_service_ = static_cast<syncer::TestSyncService*>(
+        SyncServiceFactory::GetForProfile(profile_.get()));
+  }
+
+  void TearDown() override {
+    sync_service_ = nullptr;
+    metrics_recorder_.Destroy();
+  }
+
+ protected:
+  static std::optional<int64_t> GetIntMetric(
+      const metrics::structured::Event& event,
+      const std::string& metric_name) {
+    auto it = event.metric_values().find(metric_name);
+    if (it == event.metric_values().end()) {
+      return std::nullopt;
+    }
+    if (it->second.value.is_int()) {
+      return it->second.value.GetInt();
+    }
+    return base::ValueToInt64(it->second.value);
+  }
+
+  content::BrowserTaskEnvironment task_environment_;
+  signin::IdentityTestEnvironment identity_test_env_;
+  metrics::structured::TestStructuredMetricsRecorder metrics_recorder_;
+  std::unique_ptr<TestingProfile> profile_;
+  raw_ptr<syncer::TestSyncService> sync_service_;
+  content::TestWebContentsFactory web_contents_factory_;
+};
+
+TEST_F(DevToolsUIBindingsVisualLoggingTest,
+       RecordsSignedOutStateInSessionStart) {
+  sync_service_->SetSignedOut();
+  content::WebContents* web_contents =
+      web_contents_factory_.CreateWebContents(profile_.get());
+  auto bindings = std::make_unique<DevToolsUIBindings>(web_contents);
+  static_cast<DevToolsEmbedderMessageDispatcher::Delegate*>(bindings.get())
+      ->RecordClick(ClickEvent{.veid = 42});
+
+  const auto& events = metrics_recorder_.GetEvents();
+  ASSERT_GE(events.size(), 1u);
+  EXPECT_EQ(events[0].event_name(), "SessionStart");
+  EXPECT_THAT(GetIntMetric(events[0], "IsSignedIn"), testing::Optional(0));
+  ASSERT_TRUE(GetIntMetric(events[0], "Tags").has_value());
+  EXPECT_EQ(*GetIntMetric(events[0], "Tags") & SessionTags::kUserSignedIn, 0);
+}
+
+TEST_F(DevToolsUIBindingsVisualLoggingTest,
+       RecordsSignedInStateInSessionStart) {
+  AccountInfo account_info = identity_test_env_.MakePrimaryAccountAvailable(
+      "sync@devtools.dev", signin::ConsentLevel::kSignin);
+  sync_service_->SetSignedIn(signin::ConsentLevel::kSignin,
+                             account_info.GetCoreAccountInfo());
+
+  content::WebContents* web_contents =
+      web_contents_factory_.CreateWebContents(profile_.get());
+  auto bindings = std::make_unique<DevToolsUIBindings>(web_contents);
+  static_cast<DevToolsEmbedderMessageDispatcher::Delegate*>(bindings.get())
+      ->RecordClick(ClickEvent{.veid = 42});
+
+  const auto& events = metrics_recorder_.GetEvents();
+  ASSERT_GE(events.size(), 1u);
+  EXPECT_EQ(events[0].event_name(), "SessionStart");
+  EXPECT_THAT(GetIntMetric(events[0], "IsSignedIn"), testing::Optional(1));
+  ASSERT_TRUE(GetIntMetric(events[0], "Tags").has_value());
+  EXPECT_NE(*GetIntMetric(events[0], "Tags") & SessionTags::kUserSignedIn, 0);
+}
+
+TEST_F(DevToolsUIBindingsVisualLoggingTest,
+       DoesNotMarkSyncPausedUserAsSignedIn) {
+  AccountInfo account_info = identity_test_env_.MakePrimaryAccountAvailable(
+      "sync@devtools.dev", signin::ConsentLevel::kSignin);
+  sync_service_->SetSignedIn(signin::ConsentLevel::kSignin,
+                             account_info.GetCoreAccountInfo());
+  sync_service_->SetPersistentAuthError();
+
+  content::WebContents* web_contents =
+      web_contents_factory_.CreateWebContents(profile_.get());
+  auto bindings = std::make_unique<DevToolsUIBindings>(web_contents);
+  static_cast<DevToolsEmbedderMessageDispatcher::Delegate*>(bindings.get())
+      ->RecordClick(ClickEvent{.veid = 42});
+
+  const auto& events = metrics_recorder_.GetEvents();
+  ASSERT_GE(events.size(), 1u);
+  EXPECT_EQ(events[0].event_name(), "SessionStart");
+  EXPECT_THAT(GetIntMetric(events[0], "IsSignedIn"), testing::Optional(0));
+  ASSERT_TRUE(GetIntMetric(events[0], "Tags").has_value());
+  EXPECT_EQ(*GetIntMetric(events[0], "Tags") & SessionTags::kUserSignedIn, 0);
 }

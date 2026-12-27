@@ -54,7 +54,7 @@
 #include "chrome/common/webui_url_constants.h"
 #include "components/prefs/pref_change_registrar.h"
 #include "components/prefs/pref_service.h"
-#include "components/signin/core/browser/account_preview_data_service.h"
+#include "components/signin/core/browser/account_list_utils.h"
 #include "components/signin/core/browser/signin_error_controller.h"
 #include "components/signin/public/base/consent_level.h"
 #include "components/signin/public/base/signin_metrics.h"
@@ -64,6 +64,7 @@
 #include "components/signin/public/identity_manager/account_info.h"
 #include "components/signin/public/identity_manager/accounts_mutator.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
+#include "components/signin/public/identity_manager/identity_utils.h"
 #include "components/signin/public/identity_manager/primary_account_mutator.h"
 #include "components/strings/grit/components_strings.h"
 #include "components/sync/base/passphrase_enums.h"
@@ -832,9 +833,10 @@ void PeopleHandler::HandleStartSignin(const base::ListValue& args) {
   // Should only be called if the user is not already signed in, has a auth
   // error, or a unrecoverable sync error requiring re-auth.
   syncer::SyncService* service = GetSyncService();
-  CHECK(IsProfileAuthNeededOrHasErrors() ||
-            (service && service->HasUnrecoverableError()),
-        base::NotFatalUntil::M162);
+  // TODO(crbug.com/588953528): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(IsProfileAuthNeededOrHasErrors() ||
+         (service && service->HasUnrecoverableError()));
   DisplayGaiaLogin(access_point);
 }
 #endif  // BUILDFLAG(IS_CHROMEOS)
@@ -1250,13 +1252,13 @@ base::DictValue PeopleHandler::GetSyncStatusDictionary() const {
   // `syncStatus.hasError: true` as well.
   // TODO(b/336510160): Look into integrating kSyncPaused value, potentially by
   // merging it with the `hasError` message.
-  signin_util::SignedInState signed_in_state =
-      signin_util::GetSignedInState(identity_manager);
-  sync_status.Set("signedInState",
-                  static_cast<int>(
-                      signed_in_state == signin_util::SignedInState::kSyncPaused
-                          ? signin_util::SignedInState::kSyncing
-                          : signed_in_state));
+  signin::SignedInState signed_in_state =
+      signin::GetSignedInState(identity_manager);
+  sync_status.Set(
+      "signedInState",
+      static_cast<int>(signed_in_state == signin::SignedInState::kSyncPaused
+                           ? signin::SignedInState::kSyncing
+                           : signed_in_state));
   sync_status.Set("signedInUsername",
                   signin_ui_util::GetAuthenticatedUsername(profile_));
   sync_status.Set("hasUnrecoverableError",
@@ -1419,9 +1421,10 @@ base::DictValue PeopleHandler::GetChromeSigninUserChoiceInfo() {
       IdentityManagerFactory::GetForProfile(profile_);
   // Gets the Chrome signed in account or the first signed in account in the
   // cooke jar, refresh token should be available too.
-  AccountInfo account = signin_ui_util::GetSingleAccountForPromos(
+  AccountInfo account = signin::GetSingleAccountForPromos(
       identity_manager,
-      AccountPreviewDataServiceFactory::GetForProfile(profile_));
+      AccountPreviewDataServiceFactory::GetForProfile(profile_),
+      g_browser_process->local_state());
 
   bool should_show_settings = !account.IsEmpty();
 
@@ -1528,9 +1531,10 @@ void PeopleHandler::HandleRecordSigninOffered(const base::ListValue& args) {
 
   auto* identity_manager = IdentityManagerFactory::GetForProfile(profile_);
   signin_metrics::PromoAction promo_action =
-      signin_ui_util::GetSingleAccountForPromos(
+      signin::GetSingleAccountForPromos(
           identity_manager,
-          AccountPreviewDataServiceFactory::GetForProfile(profile_))
+          AccountPreviewDataServiceFactory::GetForProfile(profile_),
+          g_browser_process->local_state())
               .IsEmpty()
           ? signin_metrics::PromoAction::
                 PROMO_ACTION_NEW_ACCOUNT_NO_EXISTING_ACCOUNT

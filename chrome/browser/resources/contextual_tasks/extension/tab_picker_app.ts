@@ -380,17 +380,6 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
         });
   }
 
-  protected getRecentTabsSuffix_(): string {
-    const hasI18n = loadTimeData.isInitialized();
-    return (hasI18n && this.i18nExists('recentTabsSuffix') &&
-            this.i18n('recentTabsSuffix')) ||
-        'Recent';
-  }
-
-  protected isRecentTab_(tabId: number): boolean {
-    return tabId === this.recentTabId;
-  }
-
   protected isTabSelected_(tab: TabInfo): boolean {
     return this.selectedTabs.some(t => t.tabId === tab.tabId);
   }
@@ -436,6 +425,10 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
   // since attached tabs are not surfaced to the tab picker in that state.
   protected shouldShowSingleTabItem_(): boolean {
     return this.singleTab_ !== null && !this.isStsActiveRow_();
+  }
+
+  private isRtl_(): boolean {
+    return getComputedStyle(this).direction === 'rtl';
   }
 
   // FocusOutlineManager defaults to visible=true and only listens to keydown
@@ -566,7 +559,8 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
         return;
       }
     }
-    if (e.key === 'ArrowRight' || e.key === 'Enter' || e.key === ' ') {
+    const openMenuKey = this.isRtl_() ? 'ArrowLeft' : 'ArrowRight';
+    if (e.key === openMenuKey || e.key === 'Enter' || e.key === ' ') {
       e.preventDefault();
       this.shouldOpenMenu_ = true;
       this.cancelCloseTimer_();
@@ -593,7 +587,8 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
 
   protected onMenuKeydown_(e: KeyboardEvent) {
     this.setFocusOutlineVisible_(true);
-    if (e.key === 'ArrowLeft' || e.key === 'Escape') {
+    const closeMenuKey = this.isRtl_() ? 'ArrowRight' : 'ArrowLeft';
+    if (e.key === closeMenuKey || e.key === 'Escape') {
       e.preventDefault();
       e.stopPropagation();
       e.stopImmediatePropagation();
@@ -621,7 +616,7 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
       const nextIndex = index === -1 ?
           (next ? 0 : numOptions - 1) :
           (numOptions + index + (next ? 1 : -1)) % numOptions;
-      items[nextIndex]!.focus({preventScroll: this.isUnboundedMenuEnabled_()});
+      this.focusMenuItem_(items[nextIndex]!);
     }
   }
 
@@ -820,7 +815,23 @@ export class TabPickerAppElement extends TabPickerAppElementBase {
   private focusFirstTabItem_() {
     const firstItem = this.$.tabMenu.querySelector<HTMLElement>(
         'button.dropdown-item:not([disabled])');
-    firstItem?.focus({preventScroll: this.isUnboundedMenuEnabled_()});
+    if (firstItem) {
+      this.focusMenuItem_(firstItem);
+    }
+  }
+
+  private focusMenuItem_(item: HTMLElement) {
+    item.focus({preventScroll: this.isUnboundedMenuEnabled_()});
+    // Reset to the top when focusing the first menu item so section headers
+    // rendered above it (such as `#automaticallyAddTabsHeader`) stay visible.
+    if (item === this.$.tabMenu.querySelector('button.dropdown-item')) {
+      this.$.tabMenu.getDialog().scrollTop = 0;
+      return;
+    }
+    // Scroll only the nearest scroll container (`#tabMenu`'s dialog) so the
+    // focused item stays visible without scrolling the host document.
+    item.scrollIntoView(
+        {block: 'nearest', inline: 'nearest', container: 'nearest'});
   }
 
   async openTabMenuForTesting(): Promise<void> {

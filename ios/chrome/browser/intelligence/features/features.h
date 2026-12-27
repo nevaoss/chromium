@@ -5,8 +5,6 @@
 #ifndef IOS_CHROME_BROWSER_INTELLIGENCE_FEATURES_FEATURES_H_
 #define IOS_CHROME_BROWSER_INTELLIGENCE_FEATURES_FEATURES_H_
 
-#import <string>
-
 #import "base/feature_list.h"
 #import "components/optimization_guide/proto/features/actions_data.pb.h"
 
@@ -306,34 +304,6 @@ BASE_DECLARE_FEATURE(kActorBackgroundedSceneRenderingMode);
 // actor.
 bool IsActorBackgroundedSceneRenderingModeEnabled();
 
-// Param names of `kActorBackgroundedSceneRenderingMode`.
-extern const char kActorBackgroundedSceneBackgroundRenderingEnabledParam[];
-extern const char kActorBackgroundedSceneCustomSnapshotEnabledParam[];
-extern const char kActorBackgroundedSceneRenderingModeRefreshIntervalParam[];
-extern const char kActorBackgroundedSceneRenderingModeActiveInForegroundParam[];
-extern const char kActorBackgroundedSceneRenderingModeBlockedIOSVersionsParam[];
-
-// Returns whether web views keep rendering while their scene is in the
-// background (killswitch enabled by default; does not affect custom
-// snapshots).
-bool IsActorBackgroundedSceneBackgroundRenderingEnabled();
-
-// Returns whether custom snapshots may be taken in the rendering mode
-// (killswitch enabled by default).
-bool IsActorBackgroundedSceneCustomSnapshotEnabled();
-
-// Returns the interval at which rendering is refreshed, or zero when the
-// feature is disabled.
-base::TimeDelta GetActorBackgroundedSceneRenderingModeRefreshInterval();
-
-// Returns whether rendering is also refreshed while the web view is in a
-// foreground scene.
-bool IsActorBackgroundedSceneRenderingModeActiveInForeground();
-
-// Returns the comma-separated list of exact iOS versions on which the rendering
-// mode does not run, or an empty string when the feature is disabled.
-std::string GetActorBackgroundedSceneRenderingModeBlockedIOSVersions();
-
 // Feature flag for Model based page classification experiment.
 BASE_DECLARE_FEATURE(kModelBasedPageClassification);
 
@@ -383,7 +353,9 @@ bool IsGeminiActorEnabled();
 // Parameter to enable or disable backgrounding in Gemini Actor.
 extern const char kGeminiActorBackgroundingParam[];
 
-// Returns true if backgrounding for Gemini Actor is enabled.
+// Returns true if backgrounding for Gemini Actor is enabled; this is always
+// false before iOS 27 because pages in a backgrounded scene can only be kept
+// rendering and produce screenshots on iOS 27 and later.
 bool IsGeminiActorBackgroundingEnabled();
 
 // Parameter for the interval between JS heartbeat pings that keep controlled

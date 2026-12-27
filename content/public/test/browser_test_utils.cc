@@ -16,6 +16,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/check.h"
 #include "base/command_line.h"
 #include "base/containers/span.h"
 #include "base/feature_list.h"
@@ -35,6 +36,7 @@
 #include "base/strings/stringprintf.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/synchronization/waitable_event.h"
+#include "base/task/bind_post_task.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
 #include "base/test/run_until.h"
@@ -169,6 +171,12 @@
 
 #if BUILDFLAG(IS_CHROMEOS)
 #include "ash/webui/grit/ash_webui_common_resources.h"
+#endif
+
+#if BUILDFLAG(IS_LINUX)
+#include "base/notreached.h"
+#include "content/browser/browser_main_loop.h"
+#include "content/browser/media/media_keys_listener_manager_impl.h"
 #endif
 
 #if BUILDFLAG(IS_WIN)
@@ -5017,10 +5025,89 @@ base::CallbackListSubscription RegisterWebContentsCreationCallback(
   return WebContentsImpl::FriendWrapper::AddCreatedCallbackForTesting(callback);
 }
 
+#if BUILDFLAG(IS_LINUX)
+void SimulateSystemMediaControlsKeyPress(ui::KeyboardCode key_code) {
+  MediaKeysListenerManagerImpl* manager =
+      BrowserMainLoop::GetInstance()->media_keys_listener_manager();
+  CHECK(manager);
+  switch (key_code) {
+    case ui::VKEY_MEDIA_PLAY_PAUSE:
+      manager->OnPlayPause(/*sender=*/nullptr);
+      break;
+    case ui::VKEY_MEDIA_NEXT_TRACK:
+      manager->OnNext(/*sender=*/nullptr);
+      break;
+    case ui::VKEY_MEDIA_PREV_TRACK:
+      manager->OnPrevious(/*sender=*/nullptr);
+      break;
+    case ui::VKEY_MEDIA_STOP:
+      manager->OnStop(/*sender=*/nullptr);
+      break;
+    default:
+      NOTREACHED();
+  }
+}
+#endif  // BUILDFLAG(IS_LINUX)
+
 #if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
 void SetConditionalFocusWindowForTesting(base::TimeDelta window) {
   MediaStreamManager::GetInstance()->SetConditionalFocusWindowForTesting(
       window);
+}
+
+MediaConditionalFocusDecisionWaiter::MediaConditionalFocusDecisionWaiter() {
+  CHECK_CURRENTLY_ON(BrowserThread::UI);
+  base::RunLoop install_loop;
+  GetIOThreadTaskRunner({})->PostTaskAndReply(
+      FROM_HERE,
+      base::BindOnce(
+          [](base::OnceClosure quit_closure) {
+            MediaStreamManager::GetInstance()
+                ->SetRendererFocusDecisionCallbackForTesting(
+                    std::move(quit_closure));
+          },
+          // Explicitly post to GetUIThreadTaskRunner({}) after
+          // MediaStreamUIProxy::SetFocus() posts to that same task runner
+          // (QueueType::kUserBlocking) so QuitClosure() is FIFO-ordered behind
+          // the UI-thread focus task.
+          base::BindPostTask(GetUIThreadTaskRunner({}),
+                             run_loop_.QuitClosure())),
+      install_loop.QuitClosure());
+  install_loop.Run();
+}
+
+MediaConditionalFocusDecisionWaiter::~MediaConditionalFocusDecisionWaiter() {
+  CHECK_CURRENTLY_ON(BrowserThread::UI);
+  GetIOThreadTaskRunner({})->PostTask(
+      FROM_HERE, base::BindOnce([]() {
+        MediaStreamManager::GetInstance()
+            ->SetRendererFocusDecisionCallbackForTesting(base::NullCallback());
+      }));
+}
+
+void MediaConditionalFocusDecisionWaiter::Wait() {
+  CHECK_CURRENTLY_ON(BrowserThread::UI);
+  run_loop_.Run();
+}
+
+void FireConditionalFocusTimersForTesting() {
+  CHECK_CURRENTLY_ON(BrowserThread::UI);
+  base::RunLoop run_loop;
+  GetIOThreadTaskRunner({})->PostTask(
+      FROM_HERE, base::BindOnce(
+                     [](base::OnceClosure quit_closure) {
+                       MediaStreamManager::GetInstance()
+                           ->FireConditionalFocusTimersForTesting();
+                       // Explicitly post to GetUIThreadTaskRunner({}) rather
+                       // than using PostTaskAndReply (which targets
+                       // QueueType::kDefault) so `quit_closure` is FIFO-ordered
+                       // behind MediaStreamUIProxy::SetFocus() on the same
+                       // QueueType::kUserBlocking runner.
+                       GetUIThreadTaskRunner({})->PostTask(
+                           FROM_HERE, std::move(quit_closure));
+                     },
+                     run_loop.QuitClosure()));
+  run_loop.Run();
 }
 
 void SetCapturedSurfaceControllerFactoryForTesting(

@@ -7,7 +7,6 @@
 #include <vector>
 
 #include "base/auto_reset.h"
-#include "base/check_deref.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
@@ -45,7 +44,7 @@
 #include "chrome/common/pref_names.h"
 #include "components/feature_engagement/public/tracker.h"
 #include "components/prefs/pref_service.h"
-#include "components/signin/core/browser/account_preview_data_service.h"
+#include "components/signin/core/browser/account_list_utils.h"
 #include "components/signin/public/base/consent_level.h"
 #include "components/signin/public/base/signin_metrics.h"
 #include "components/signin/public/base/signin_pref_names.h"
@@ -53,6 +52,7 @@
 #include "components/signin/public/identity_manager/account_info.h"
 #include "components/signin/public/identity_manager/accounts_in_cookie_jar_info.h"
 #include "components/signin/public/identity_manager/identity_manager.h"
+#include "components/signin/public/identity_manager/identity_utils.h"
 #include "components/signin/public/identity_manager/primary_account_mutator.h"
 #include "components/sync/service/sync_service.h"
 #include "third_party/re2/src/re2/re2.h"
@@ -73,8 +73,18 @@
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
+#include "chrome/browser/signin/cross_device_signin_promo_manager.h"
 #include "chrome/browser/signin/dice_tab_helper.h"
 #include "chrome/browser/signin/signin_ui_delegate_impl_dice.h"
+#include "chrome/browser/ui/browser_window/public/profile_browser_collection.h"
+#include "chrome/browser/ui/signin/dice_migration_service.h"
+#include "chrome/browser/ui/signin/dice_migration_service_factory.h"
+#include "chrome/browser/ui/signin/signin_view_controller.h"
+#include "chrome/browser/ui/toasts/toast_controller.h"
+#include "chrome/browser/ui/user_education/browser_user_education_interface.h"
+#include "chrome/browser/ui/views/frame/toolbar_button_provider.h"
+#include "chrome/browser/ui/views/profiles/profile_menu_coordinator.h"
+#include "chrome/browser/ui/views/toolbar/avatar_toolbar_button_interface.h"
 #endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
 
 namespace signin_ui_util {
@@ -373,19 +383,6 @@ void EnableHistorySyncFromMultiAccountPromo(
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
 
-AccountInfo GetSingleAccountForPromos(
-    const signin::IdentityManager* identity_manager,
-    const signin::AccountPreviewDataService* account_preview_data_service) {
-  std::vector<AccountInfo> accounts = signin::GetOrderedAccountsForDisplay(
-      CHECK_DEREF(identity_manager), account_preview_data_service,
-      g_browser_process->local_state());
-  return accounts.empty() ? AccountInfo() : accounts[0];
-}
-
-#endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
-
-#if BUILDFLAG(ENABLE_DICE_SUPPORT)
-
 content::WebContents* GetSignInTabWithAccessPoint(
     BrowserWindowInterface* browser_window_interface,
     signin_metrics::AccessPoint access_point) {
@@ -521,10 +518,10 @@ void SignInAndEnableHistorySync(BrowserWindowInterface* browser,
   // this opens a reauth tab.
   signin::IdentityManager* identity_manager =
       IdentityManagerFactory::GetForProfile(profile);
-  const AccountInfo account_for_promos =
-      GetSingleAccountForPromos(
-          identity_manager,
-          AccountPreviewDataServiceFactory::GetForProfile(profile));
+  const AccountInfo account_for_promos = signin::GetSingleAccountForPromos(
+      identity_manager,
+      AccountPreviewDataServiceFactory::GetForProfile(profile),
+      g_browser_process->local_state());
   if (account_for_promos.IsEmpty()) {
     // Open a Chrome sign-in tab rather than an "add account" tab, so that the
     // sign-in is handled as a Chrome sign-in and is not intercepted as a web
@@ -552,9 +549,9 @@ void SignInAndEnableHistorySync(BrowserWindowInterface* browser,
       },
       base::Unretained(profile), base::Unretained(sync_service), access_point);
 
-  switch (signin_util::GetSignedInState(identity_manager)) {
-    case signin_util::SignedInState::kSignInPending:
-    case signin_util::SignedInState::kSignedIn:
+  switch (signin::GetSignedInState(identity_manager)) {
+    case signin::SignedInState::kSignInPending:
+    case signin::SignedInState::kSignedIn:
       // If the sign in was already successful, enable history sync directly. In
       // case of kSignInPending, the datatype is enabled immediately before the
       // reauth completes.
@@ -563,11 +560,11 @@ void SignInAndEnableHistorySync(BrowserWindowInterface* browser,
       return;
     // These states require a sign in tab to be displayed. A tab helper attached
     // to the tab will take care of turning on history sync once signed in.
-    case signin_util::SignedInState::kSignedOut:
-    case signin_util::SignedInState::kSyncPaused:
+    case signin::SignedInState::kSignedOut:
+    case signin::SignedInState::kSyncPaused:
       break;
-    case signin_util::SignedInState::kSyncing:
-    case signin_util::SignedInState::kWebOnlySignedIn:
+    case signin::SignedInState::kSyncing:
+    case signin::SignedInState::kWebOnlySignedIn:
       return;
   }
 
@@ -590,5 +587,101 @@ void SignInAndEnableHistorySync(BrowserWindowInterface* browser,
   NOTREACHED();
 #endif
 }
+
+#if BUILDFLAG(ENABLE_DICE_SUPPORT)
+namespace {
+
+bool IsShowingSigninAvatarUiInBrowser(BrowserWindowInterface* browser) {
+  if (!browser || browser->IsDeleteScheduled()) {
+    return false;
+  }
+
+  if (SigninViewController* signin_view_controller =
+          SigninViewController::From(browser);
+      signin_view_controller &&
+      signin_view_controller->HasActiveOrPendingSigninUi()) {
+    return true;
+  }
+
+  if (ToastController* toast_controller = ToastController::From(browser);
+      toast_controller && toast_controller->IsShowingToast()) {
+    return true;
+  }
+
+  if (BrowserUserEducationInterface* user_education =
+          BrowserUserEducationInterface::From(browser);
+      user_education && user_education->IsAnyFeaturePromoActive()) {
+    return true;
+  }
+
+  if (ProfileMenuCoordinator* profile_menu_coordinator =
+          ProfileMenuCoordinator::From(browser);
+      profile_menu_coordinator && profile_menu_coordinator->IsShowing()) {
+    return true;
+  }
+
+  if (ToolbarButtonProvider* toolbar_button_provider =
+          ToolbarButtonProvider::From(browser)) {
+    if (AvatarToolbarButtonInterface* avatar_button =
+            toolbar_button_provider->GetAvatarToolbarButtonInterface()) {
+      if (avatar_button->HasExplicitButtonState() ||
+          avatar_button->HasActivePromo() ||
+          avatar_button->GetDialogDelegate() != nullptr) {
+        return true;
+      }
+    }
+  }
+
+  return false;
+}
+
+}  // namespace
+
+bool IsShowingSigninAvatarUi(BrowserWindowInterface* browser_window) {
+  if (!browser_window) {
+    return false;
+  }
+
+  if (IsShowingSigninAvatarUiInBrowser(browser_window)) {
+    return true;
+  }
+
+  Profile* profile = browser_window->GetProfile();
+  if (!profile) {
+    return false;
+  }
+
+  if (DiceMigrationService* dice_migration_service =
+          DiceMigrationServiceFactory::GetForProfileIfExists(profile);
+      dice_migration_service && dice_migration_service->IsToastPending()) {
+    return true;
+  }
+
+  if (IsCrossDeviceSigninPromoBubbleOpen(profile)) {
+    return true;
+  }
+
+  if (ProfileBrowserCollection* browser_collection =
+          ProfileBrowserCollection::GetForProfile(profile)) {
+    bool is_showing_ui = false;
+    browser_collection->ForEach(
+        [browser_window, &is_showing_ui](BrowserWindowInterface* browser) {
+          if (browser == browser_window) {
+            return true;
+          }
+          if (IsShowingSigninAvatarUiInBrowser(browser)) {
+            is_showing_ui = true;
+            return false;
+          }
+          return true;
+        });
+    if (is_showing_ui) {
+      return true;
+    }
+  }
+
+  return false;
+}
+#endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
 
 }  // namespace signin_ui_util

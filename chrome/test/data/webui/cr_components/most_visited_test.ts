@@ -21,7 +21,7 @@ import {assertDeepEquals, assertEquals, assertFalse, assertNotEquals, assertTrue
 import type {MetricsTracker} from 'chrome://webui-test/metrics_test_support.js';
 import {fakeMetricsPrivate} from 'chrome://webui-test/metrics_test_support.js';
 import {TestMock} from 'chrome://webui-test/test_mock.js';
-import {isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
+import {eventToPromise, isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
 import {$$, assertStyle, keydown} from './most_visited_test_support.js';
 
@@ -1524,8 +1524,11 @@ suite('Modification', () => {
               mostVisited.$.dialog.querySelector<CrButtonElement>(
                   '.action-button')!;
           assertFalse(actionButton.disabled);
+          // The dialog's 'close' event is dispatched asynchronously and resets
+          // the dialog URL, so wait for it before reopening the dialog.
+          const dialogClosed = eventToPromise('close', mostVisited.$.dialog);
           actionButton.click();
-          await microtasksFinished();
+          await dialogClosed;
           assertFalse(mostVisited.$.dialog.open);
 
           // Open edit dialog for the custom link (index 1).
@@ -2455,6 +2458,19 @@ suite('ShortcutsReorder', () => {
         tooltip.$.tooltip.classList.contains('fade-out-animation'));
   }
 
+  function assertTooltipAnchoredToTile(
+      tooltip: CrTooltipElement, tile: HTMLElement) {
+    assertEquals(tile, tooltip.target);
+    const tooltipRect = tooltip.$.tooltip.getBoundingClientRect();
+    const tileRect = tile.getBoundingClientRect();
+    // Allow 1px tolerance for subpixel/DPI layout rounding across platforms.
+    assertTrue(
+        Math.abs(
+            (tileRect.left + tileRect.width / 2) -
+            (tooltipRect.left + tooltipRect.width / 2)) <= 1);
+    assertTrue(Math.abs(tileRect.top - tooltipRect.bottom) <= 1);
+  }
+
   [false, true].forEach(shortcutsReorderEnabled => {
     test(
         `reorder menu option rendered when shortcutsReorderEnabled=${
@@ -2872,6 +2888,29 @@ suite('ShortcutsReorder', () => {
         assertTooltipHidden(tooltip);
         assertEquals('application', container.getAttribute('role'));
       });
+
+  test('repositions reorder tooltip on layout changes', async () => {
+    document.body.innerHTML = window.trustedTypes!.emptyHTML;
+    await setUpTest({shortcutsReorderEnabled: true});
+    await addTiles(8);
+    await wide();
+    const tile = queryTiles()[4]!;
+    const tooltip = $$<CrTooltipElement>(mostVisited, '#reorderTooltip');
+
+    // Enter reorder mode.
+    tile.querySelector<HTMLElement>('#actionMenuButton')!.click();
+    await microtasksFinished();
+    $$<HTMLElement>(mostVisited, '#actionMenuReorder').click();
+    await new Promise(requestAnimationFrame);
+    await microtasksFinished();
+    assertTooltipShown(tooltip);
+    assertTooltipAnchoredToTile(tooltip, tile);
+
+    // Switching to narrow layout moves the tile to a new position.
+    await narrow();
+    await microtasksFinished();
+    assertTooltipAnchoredToTile(tooltip, tile);
+  });
 });
 
 suite('ShortcutsAutoRemovalToast', () => {

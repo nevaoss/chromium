@@ -43,7 +43,7 @@ size_t UsableOrSmuggledSizeFrom(const std::ptrdiff_t offset,
 #if PA_BUILDFLAG(CHECKED_SPAN_HAS_METADATA_SUPPORT)
   if (root->brp_enabled()) [[likely]] {
     internal::InSlotMetadata* metadata =
-        internal::InSlotMetadata::From(slot_and_size);
+        internal::InSlotMetadataPointerLoadingTag(slot_and_size);
     if constexpr (check == SlotLiveness::kCheck) {
       metadata->EnsureAlive(slot_and_size.slot_start, slot_span);
     }
@@ -64,7 +64,7 @@ size_t UsableOrSmuggledSizeFrom(const std::ptrdiff_t offset,
 
 template <SlotLiveness check = SlotLiveness::kDontCheck>
 PtrPosWithinAlloc IsPtrWithinSameAlloc(
-    uintptr_t orig_address,
+    tagging::UntaggedAddr orig_address,
     uintptr_t test_address,
     size_t type_size,
     internal::pool_handle pool,
@@ -75,7 +75,7 @@ PtrPosWithinAlloc IsPtrWithinSameAlloc(
   // Don't use |orig_address| beyond this point at all. It was needed to
   // pick the right slot, but now we're dealing with very concrete addresses.
   // Zero it just in case, to catch errors.
-  orig_address = 0;
+  orig_address = {};
 
   size_t extent = UsableOrSmuggledSizeFrom<check>(offset, slot_and_size);
 
@@ -95,15 +95,16 @@ PtrPosWithinAlloc IsPtrWithinSameAlloc(
 
 }  // namespace
 
-PtrPosWithinAlloc IsPtrWithinSameAllocInBRPPool(uintptr_t orig_address,
-                                                uintptr_t test_address,
-                                                size_t type_size) {
+PtrPosWithinAlloc IsPtrWithinSameAllocInBRPPool(
+    tagging::UntaggedAddr orig_address,
+    tagging::UntaggedAddr test_address,
+    size_t type_size) {
   internal::DCheckIfManagedByPartitionAllocBRPPool(orig_address);
   PA_DCHECK(internal::ReservationOffsetTable::Get(
                 internal::pool_handle::kBRPPoolHandle)
                 .IsManagedByNormalBucketsOrDirectMap(orig_address));
 
-  return IsPtrWithinSameAlloc(orig_address, test_address, type_size,
+  return IsPtrWithinSameAlloc(orig_address, test_address.value(), type_size,
                               internal::pool_handle::kBRPPoolHandle,
                               internal::ReservationOffsetTable::Get(
                                   internal::pool_handle::kBRPPoolHandle)
@@ -118,7 +119,7 @@ bool IsExtentOutOfBounds(const void* ptr,
     return false;
   }
 
-  const uintptr_t address = partition_alloc::UntagPtr(ptr);
+  const tagging::UntaggedAddr address = tagging::StripTag(ptr);
   if (!partition_alloc::IsManagedByPartitionAlloc(address)) {
     return false;
   }
@@ -134,7 +135,8 @@ bool IsExtentOutOfBounds(const void* ptr,
 
   return IsPtrWithinSameAlloc<SlotLiveness::kCheck>(
              address,
-             internal::base::CheckAdd(address, extent_bytes).ValueOrDie(),
+             internal::base::CheckAdd(address.value(), extent_bytes)
+                 .ValueOrDie(),
              type_size, pool, offset_info) == PtrPosWithinAlloc::kFarOOB;
 #else
   return false;

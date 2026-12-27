@@ -50,7 +50,6 @@
 #include "chrome/browser/sharing_hub/sharing_hub_features.h"
 #include "chrome/browser/signin/account_preview_data_service_factory.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
-#include "chrome/browser/signin/signin_ui_util.h"
 #include "chrome/browser/signin/signin_util.h"
 #include "chrome/browser/sync/sync_service_factory.h"
 #include "chrome/browser/sync/sync_ui_util.h"
@@ -82,7 +81,6 @@
 #include "chrome/browser/ui/side_panel/side_panel_action_callback.h"
 #include "chrome/browser/ui/side_panel/side_panel_enums.h"
 #include "chrome/browser/ui/startup/default_browser_prompt/default_browser_prompt_manager.h"
-#include "chrome/browser/ui/tabs/features.h"
 #include "chrome/browser/ui/tabs/other_device_tabs_sub_menu_model.h"
 #include "chrome/browser/ui/tabs/recent_tabs_sub_menu_model.h"
 #include "chrome/browser/ui/tabs/remote_tabs_menu_util.h"
@@ -136,6 +134,7 @@
 #include "components/profile_metrics/browser_profile_type.h"
 #include "components/saved_tab_groups/public/features.h"
 #include "components/send_tab_to_self/features.h"
+#include "components/signin/core/browser/account_list_utils.h"
 #include "components/signin/public/base/signin_metrics.h"
 #include "components/signin/public/base/signin_pref_names.h"
 #include "components/signin/public/base/signin_switches.h"
@@ -430,9 +429,10 @@ SigninSectionInfo ComputeSigninSectionInfo(Profile* profile) {
                       ? kAccountCircleFilledIcon
                       : vector_icons::kAccountCircleOldIcon);
     info.signin_promo_action =
-        signin_ui_util::GetSingleAccountForPromos(
+        signin::GetSingleAccountForPromos(
             identity_manager,
-            AccountPreviewDataServiceFactory::GetForProfile(profile))
+            AccountPreviewDataServiceFactory::GetForProfile(profile),
+            g_browser_process->local_state())
                 .IsEmpty()
             ? signin_metrics::PromoAction::
                   PROMO_ACTION_NEW_ACCOUNT_NO_EXISTING_ACCOUNT
@@ -1117,11 +1117,6 @@ void ToolsMenuModel::Build(BrowserWindowInterface* browser) {
                                     : kDockToRightOldIcon
           : features::IsRoundedIconsEnabled() ? kDockToRightIcon
                                               : kDockToLeftOldIcon);
-      const user_education::DisplayNewBadge show_badge =
-          UserEducationService::MaybeShowNewBadge(browser->GetProfile(),
-                                                  tabs::kVerticalTabsNewBadge);
-      SetIsNewFeatureAt(GetIndexOfCommandId(IDC_TOGGLE_VERTICAL_TABS).value(),
-                        show_badge, ui::NewBadgeType::kNew);
     }
   }
 

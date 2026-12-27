@@ -53,6 +53,8 @@
 :host([page-content-hidden_]) ntp-modules,
 :host([page-content-hidden_]) #backgroundImageAttribution,
 :host([page-content-hidden_]) ntp-customize-buttons,
+:host([page-content-hidden_]) ntp-focus-mode-toggle,
+:host([page-content-hidden_]) ntp-preset-chip,
 :host([page-content-hidden_]) setup-list-module-wrapper {
   display: none;
 }
@@ -129,6 +131,37 @@ cr-most-visited {
   z-index: 0;
 }
 
+#presetChip {
+  inset-inline-start: 20px;
+  position: absolute;
+  top: 24px;
+  z-index: 1001;
+}
+
+:host([show-scrim_]) #presetChip {
+  z-index: 0;
+}
+
+/* Matches the prototype's .switcher-dock z-index (45): above steady-state
+ * #searchboxContainer (2), cr-toast (1), and #modules (0), while staying below
+ * #oneGoogleBar overlays (1000). */
+#focusModeToggle {
+  inset-inline-end: 20px;
+  position: fixed;
+  top: 50%;
+  transform: translateY(-50%);
+  z-index: 45;
+}
+
+:host([show-scrim_]) #focusModeToggle,
+:host([show-composebox_]) #focusModeToggle,
+:host([show-voice-search-scrim_]) #focusModeToggle,
+#rhsContent:has(
+    ntp-searchbox[dropdown-is-visible], ntp-lens-upload-dialog)
+    #focusModeToggle {
+  z-index: 0;
+}
+
 #oneGoogleBarScrim {
   background: linear-gradient(
     rgba(0, 0, 0, 0.25) 0%,
@@ -192,6 +225,20 @@ cr-most-visited {
   z-index: 2;
 }
 
+#logo,
+#searchboxContainer,
+ntp-action-chips,
+#mostVisited {
+  transition: translate 500ms cubic-bezier(0.2, 0, 0, 1);
+}
+
+:host([focus-mode-enabled_]) #logo,
+:host([focus-mode-enabled_]) #searchboxContainer,
+:host([focus-mode-enabled_]) ntp-action-chips,
+:host([focus-mode-enabled_]) #mostVisited {
+  translate: 0 -12px;
+}
+
 #modules:not([hidden]) {
   /* We use animation instead of transition to allow a fade-in out of
      display: none. */
@@ -232,7 +279,7 @@ ntp-searchbox[shown] {
 
 #backgroundImageAttribution {
   border-radius: 8px;
-  bottom: 16px;
+  bottom: var(--ntp-bottom-controls-inset_);
   color: var(--color-new-tab-page-attribution-foreground);
   /* 100cqw = width of the rhsWrapper (query container). */
   inset-inline-start: calc(100% - 100cqw + var(--ntp-bottom-controls-inset_));
@@ -243,13 +290,6 @@ ntp-searchbox[shown] {
   z-index: -1;
   background-color: var(--ntp-protected-icon-background-color);
   text-shadow: none;
-}
-
-/* With the LHS present, center the attribution on the customize buttons (32px
- * tall), whatever its own height is. */
-:host([enable-threads-rail_]) #backgroundImageAttribution {
-  bottom: calc(var(--ntp-bottom-controls-inset_) + 16px);
-  translate: 0 50%;
 }
 
 #backgroundImageAttribution:hover {
@@ -383,6 +423,12 @@ ntp-lens-upload-dialog {
 }
 
 @container style(--cr-animations-disabled: 1) {
+  #logo,
+  #searchboxContainer,
+  ntp-action-chips,
+  #mostVisited {
+    transition: none;
+  }
   #modules:not([hidden]) {
     animation: none;
   }
@@ -582,6 +628,13 @@ ntp-lens-upload-dialog {
   top: 0;
   width: 100cqw;
   z-index: -2;
+}
+
+/* Match #backgroundImage's visibility: hidden when no custom background image
+ * is active so this fixed z-index: -2 wrapper does not emit a hit-test
+ * PaintChunk that splits the default NTP into two composited layers. */
+:host(:not([show-background-image_])) #backgroundImageContainer {
+  visibility: hidden;
 }
 
 #backgroundImageContainer[data-position-x='left'] {

@@ -68,7 +68,6 @@ void TopToolbarSceneLayer::UpdateToolbarLayer(
 }
 
 void TopToolbarSceneLayer::UpdateProgressBar(
-    JNIEnv* env,
     int32_t progress_bar_x,
     int32_t progress_bar_y,
     int32_t progress_bar_width,
@@ -98,10 +97,7 @@ void TopToolbarSceneLayer::UpdateProgressBar(
       progress_bar_visual_update_available, visible);
 }
 
-void TopToolbarSceneLayer::SetContentTree(
-    JNIEnv* env,
-    const JavaRef<jobject>& jcontent_tree) {
-  SceneLayer* content_tree = FromJavaObject(env, jcontent_tree);
+void TopToolbarSceneLayer::SetContentTree(SceneLayer* content_tree) {
   if (!content_tree || !content_tree->layer())
     return;
 

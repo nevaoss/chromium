@@ -8,9 +8,8 @@ import 'chrome://new-tab-page/lazy_load.js';
 
 import type {IframeElement} from 'chrome://new-tab-page/lazy_load.js';
 import {LhsClientAction} from 'chrome://new-tab-page/lazy_load.js';
-import type {LeftHandSideElement} from 'chrome://new-tab-page/new_tab_page.js';
-import {COLOR_PROVIDER_CHANGED, ColorChangeUpdater, NtpLhsMessageType, ThreadsRailExpandedAction, TooltipPosition, WindowProxy} from 'chrome://new-tab-page/new_tab_page.js';
-import type {CrTooltipElement} from 'chrome://resources/cr_elements/cr_tooltip/cr_tooltip.js';
+import type {LeftHandSideElement, LhsBrandmarkElement, LhsExpandedHeaderElement} from 'chrome://new-tab-page/new_tab_page.js';
+import {COLOR_PROVIDER_CHANGED, ColorChangeUpdater, NtpLhsMessageType, ThreadsRailAction, ThreadsRailExpandedAction, TooltipPosition, WindowProxy} from 'chrome://new-tab-page/new_tab_page.js';
 import {loadTimeData} from 'chrome://resources/js/load_time_data.js';
 import {PromiseResolver} from 'chrome://resources/js/promise_resolver.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertNear, assertTrue} from 'chrome://webui-test/chai_assert.js';
@@ -62,6 +61,14 @@ suite('NewTabPageLeftHandSideTest', () => {
     assertTrue(!!element);
     assertTrue(!!element.shadowRoot);
     return element.shadowRoot;
+  }
+
+  function getGhostLoaderHeader(): LhsExpandedHeaderElement {
+    const header =
+        getGhostLoaderShadowRoot().querySelector<LhsExpandedHeaderElement>(
+            'ntp-lhs-expanded-header');
+    assertTrue(!!header);
+    return header;
   }
 
   function getExpandedIframeWindow(): Window {
@@ -733,24 +740,53 @@ suite('NewTabPageLeftHandSideTest', () => {
         postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 320});
         await microtasksFinished();
 
+        const rail = folded.shadowRoot.querySelector<HTMLElement>('#rail')!;
         const expandButton =
             folded.shadowRoot.querySelector<HTMLElement>('[data-index="0"]')!;
+        assertFalse(
+            leftHandSide.hasAttribute('suppress-folded-pointer-hover_'));
+        assertEquals('auto', getComputedStyle(expandButton).pointerEvents);
         expandButton.click();
         await microtasksFinished();
         assertTrue(folded.inert);
+        assertFalse(
+            leftHandSide.hasAttribute('suppress-folded-pointer-hover_'));
 
         // Closing the expanded LHS restores #folded while suppressing stale
         // post-layout pointer hit-testing until the next real pointer move.
         postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
         await microtasksFinished();
         assertFalse(folded.inert);
-        assertTrue(folded.hasAttribute('suppress-pointer-hover_'));
+        assertTrue(leftHandSide.hasAttribute('suppress-folded-pointer-hover_'));
+        assertEquals('none', getComputedStyle(rail).pointerEvents);
         assertEquals('none', getComputedStyle(expandButton).pointerEvents);
+
+        // Rail buttons remain keyboard-focusable while hover is suppressed.
+        expandButton.focus();
+        await microtasksFinished();
+        assertEquals(expandButton, folded.shadowRoot.activeElement);
+        assertTrue(leftHandSide.hasAttribute('suppress-folded-pointer-hover_'));
 
         // Once a real pointermove occurs, pointer hit-testing is restored.
         window.dispatchEvent(new PointerEvent('pointermove'));
         await microtasksFinished();
-        assertFalse(folded.hasAttribute('suppress-pointer-hover_'));
+        assertFalse(
+            leftHandSide.hasAttribute('suppress-folded-pointer-hover_'));
+        assertEquals('auto', getComputedStyle(rail).pointerEvents);
+        assertEquals('auto', getComputedStyle(expandButton).pointerEvents);
+
+        // Disconnecting while suppressed resets hover suppression so
+        // reconnecting does not leave pointer hit-testing stuck disabled.
+        expandButton.click();
+        await microtasksFinished();
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+        await microtasksFinished();
+        assertTrue(leftHandSide.hasAttribute('suppress-folded-pointer-hover_'));
+        leftHandSide.remove();
+        document.body.appendChild(leftHandSide);
+        await microtasksFinished();
+        assertFalse(
+            leftHandSide.hasAttribute('suppress-folded-pointer-hover_'));
         assertEquals('auto', getComputedStyle(expandButton).pointerEvents);
       });
 
@@ -800,17 +836,14 @@ suite('NewTabPageLeftHandSideTest', () => {
         for (const placeholder of placeholders) {
           assertEquals('true', placeholder.getAttribute('aria-hidden'));
         }
-        const closeButton =
-            ghostLoaderShadowRoot.querySelector<HTMLElement>('#closeButton');
-        assertTrue(!!closeButton);
+        const header = getGhostLoaderHeader();
+        assertFalse(!!header.closest('[aria-hidden]'));
+        const closeButton = header.$.closeButton;
         assertFalse(!!closeButton.closest('[aria-hidden]'));
         assertEquals(
             loadTimeData.getString('aimThreadsCloseSidebarLabel'),
             closeButton.getAttribute('aria-label'));
-        const closeTooltip =
-            ghostLoaderShadowRoot.querySelector<CrTooltipElement>(
-                '#closeTooltip');
-        assertTrue(!!closeTooltip);
+        const closeTooltip = header.$.closeTooltip;
         assertEquals('closeButton', closeTooltip.for);
         assertEquals(TooltipPosition.RIGHT, closeTooltip.position);
         assertEquals(
@@ -844,13 +877,9 @@ suite('NewTabPageLeftHandSideTest', () => {
 
     const ghostLoader = getGhostLoader();
     assertTrue(!!ghostLoader);
-    const closeButton =
-        getGhostLoaderShadowRoot().querySelector<HTMLElement>('#closeButton');
-    assertTrue(!!closeButton);
-    const closeTooltip =
-        getGhostLoaderShadowRoot().querySelector<CrTooltipElement>(
-            '#closeTooltip');
-    assertTrue(!!closeTooltip);
+    const header = getGhostLoaderHeader();
+    const closeButton = header.$.closeButton;
+    const closeTooltip = header.$.closeTooltip;
     assertEquals(TooltipPosition.LEFT, closeTooltip.position);
 
     closeTooltip.show();
@@ -878,10 +907,7 @@ suite('NewTabPageLeftHandSideTest', () => {
         assertTrue(isGhostLoaderVisible());
         assertTrue(folded.inert);
         assertEquals('auto', getComputedStyle(ghostLoader).pointerEvents);
-        const closeButton =
-            getGhostLoaderShadowRoot().querySelector<HTMLElement>(
-                '#closeButton');
-        assertTrue(!!closeButton);
+        const closeButton = getGhostLoaderHeader().$.closeButton;
 
         closeButton.click();
         await microtasksFinished();
@@ -1894,13 +1920,201 @@ suite('NewTabPageLeftHandSideTest', () => {
         keydown(expandButton, 'Enter');
         await microtasksFinished();
 
-        const closeButton =
-            getGhostLoaderShadowRoot().querySelector<HTMLElement>(
-                '#closeButton')!;
-        assertEquals(closeButton, getGhostLoaderShadowRoot().activeElement);
+        const header = getGhostLoaderHeader();
+        const closeButton = header.$.closeButton;
+        assertEquals(header, getGhostLoaderShadowRoot().activeElement);
+        assertEquals(closeButton, header.shadowRoot.activeElement);
         keydown(closeButton, 'Enter');
         await microtasksFinished();
         assertEquals(folded, leftHandSide.shadowRoot.activeElement);
         assertEquals(expandButton, folded.shadowRoot.activeElement);
       });
+
+  function getBrandmark(): LhsBrandmarkElement {
+    const brandmark =
+        leftHandSide.shadowRoot.querySelector<LhsBrandmarkElement>(
+            '#brandmark');
+    assertTrue(!!brandmark);
+    return brandmark;
+  }
+
+  test(
+      'mounts brandmark overlay and syncs state when overlay flag is enabled',
+      async () => {
+        loadTimeData.overrideValues({
+          enableThreadsRailBrandmarkOverlay: false,
+        });
+        await createLeftHandSide();
+        assertFalse(!!leftHandSide.shadowRoot.querySelector('#brandmark'));
+        const foldedWithoutOverlay = leftHandSide.$.folded;
+        assertFalse(foldedWithoutOverlay.hideLogo);
+        foldedWithoutOverlay.click();
+        await microtasksFinished();
+        assertEquals(
+            'flex',
+            getComputedStyle(
+                getGhostLoaderShadowRoot().querySelector('.ghost-logo')!)
+                .display);
+
+        loadTimeData.overrideValues({
+          enableThreadsRailBrandmarkOverlay: true,
+        });
+        await createLeftHandSide();
+        const folded = leftHandSide.$.folded;
+        assertTrue(folded.hideLogo);
+        const brandmark = getBrandmark();
+        assertFalse(brandmark.expanded);
+        assertFalse(brandmark.isDark);
+
+        // Expanding updates brandmark immediately and omits .ghost-logo.
+        folded.click();
+        await microtasksFinished();
+        assertTrue(isGhostLoaderVisible());
+        assertFalse(!!getGhostLoaderShadowRoot().querySelector('.ghost-logo'));
+        assertTrue(brandmark.expanded);
+
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 261});
+        leftHandSide.isDark = true;
+        await microtasksFinished();
+        assertFalse(isGhostLoaderVisible());
+        assertTrue(brandmark.expanded);
+        assertTrue(brandmark.isDark);
+
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_CLOSE});
+        await microtasksFinished();
+        assertFalse(brandmark.expanded);
+        assertEquals(
+            'none', getComputedStyle(brandmark.$.logoButton).pointerEvents);
+
+        window.dispatchEvent(new PointerEvent('pointermove'));
+        await microtasksFinished();
+        assertEquals(
+            'auto', getComputedStyle(brandmark.$.logoButton).pointerEvents);
+      });
+
+  test(
+      'navigates to googleBaseUrl on brandmark clicks without toggling rail',
+      async () => {
+        const googleBaseUrl = 'https://www.google.com/';
+        loadTimeData.overrideValues({
+          enableThreadsRailBrandmarkOverlay: true,
+          googleBaseUrl,
+        });
+        await createLeftHandSide();
+
+        const brandmark = getBrandmark();
+        brandmark.$.logoButton.click();
+        await microtasksFinished();
+
+        assertEquals(1, windowProxy.getCallCount('navigate'));
+        assertEquals(googleBaseUrl, windowProxy.getArgs('navigate')[0]);
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.Action',
+                ThreadsRailAction.LOGO_CLICKED));
+        assertFalse(!!getExpandedIframe());
+
+        await expandLeftHandSide();
+        postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 261});
+        await microtasksFinished();
+
+        brandmark.$.wordmark.click();
+        assertEquals(2, windowProxy.getCallCount('navigate'));
+        assertEquals(googleBaseUrl, windowProxy.getArgs('navigate')[1]);
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.ExpandedAction',
+                ThreadsRailExpandedAction.LOGO_CLICKED));
+      });
+
+  test(
+      'keeps preload timer and hover interval across brandmark and folded rail',
+      async () => {
+        loadTimeData.overrideValues({
+          enableThreadsRailBrandmarkOverlay: true,
+          threadsRailPreloadDebounceMs: 100,
+        });
+        windowProxy.setResultFor('setTimeout', 42);
+        await createLeftHandSide();
+
+        const folded = leftHandSide.$.folded;
+        const brandmark = getBrandmark();
+
+        // Hover folded at t=100, then move pointer onto brandmark at t=300.
+        windowProxy.setResultFor('now', 100);
+        folded.dispatchEvent(new PointerEvent('pointerenter'));
+        windowProxy.setResultFor('now', 300);
+        folded.dispatchEvent(
+            new PointerEvent('pointerleave', {relatedTarget: brandmark}));
+        brandmark.dispatchEvent(new PointerEvent('pointerenter'));
+        await microtasksFinished();
+        assertEquals(1, windowProxy.getCallCount('setTimeout'));
+        assertEquals(0, windowProxy.getCallCount('clearTimeout'));
+
+        // Tab from brandmark to folded at t=500, then pointer leaves outside
+        // while focus stays on folded.
+        windowProxy.setResultFor('now', 500);
+        brandmark.dispatchEvent(new FocusEvent('focusin'));
+        brandmark.dispatchEvent(
+            new FocusEvent('focusout', {relatedTarget: folded}));
+        folded.dispatchEvent(new FocusEvent('focusin'));
+        brandmark.dispatchEvent(
+            new PointerEvent('pointerleave', {relatedTarget: document.body}));
+        await microtasksFinished();
+        assertEquals(0, windowProxy.getCallCount('clearTimeout'));
+
+        // Expand at t=900 records continuous 800ms interval from t=100.
+        windowProxy.setResultFor('now', 900);
+        folded.fire('expand-rail', new MouseEvent('click'));
+        await microtasksFinished();
+        assertEquals(
+            1,
+            metrics.count(
+                'NewTabPage.ThreadsRail.LongestFocusDurationBeforeExpand',
+                800));
+      });
+
+  test('aligns brandmark geometry in LTR and RTL', async () => {
+    loadTimeData.overrideValues({
+      enableThreadsRailBrandmarkOverlay: true,
+    });
+    await createLeftHandSide();
+
+    const brandmark = getBrandmark();
+    const logoButton = brandmark.$.logoButton;
+    const wordmark = brandmark.$.wordmark;
+
+    const lhsLtrRect = leftHandSide.getBoundingClientRect();
+    const logoLtrRect = logoButton.getBoundingClientRect();
+    assertNear(lhsLtrRect.left + 12, logoLtrRect.left, LAYOUT_TOLERANCE_PX);
+    assertNear(lhsLtrRect.top + 30, logoLtrRect.top, LAYOUT_TOLERANCE_PX);
+
+    document.documentElement.dir = 'rtl';
+    const lhsCollapsedRtlRect = leftHandSide.getBoundingClientRect();
+    const logoRtlRect = logoButton.getBoundingClientRect();
+    assertNear(
+        lhsCollapsedRtlRect.right - 12, logoRtlRect.right, LAYOUT_TOLERANCE_PX);
+    document.documentElement.dir = '';
+
+    await expandLeftHandSide();
+    postLhsMessage({type: NtpLhsMessageType.NTP_LHS_READY, width: 261});
+    await microtasksFinished();
+
+    const lhsExpandedLtrRect = leftHandSide.getBoundingClientRect();
+    const wordmarkLtrRect = wordmark.getBoundingClientRect();
+    assertNear(
+        lhsExpandedLtrRect.left + 20, wordmarkLtrRect.left,
+        LAYOUT_TOLERANCE_PX);
+    assertNear(
+        lhsExpandedLtrRect.top + 32, wordmarkLtrRect.top, LAYOUT_TOLERANCE_PX);
+
+    document.documentElement.dir = 'rtl';
+    const lhsExpandedRtlRect = leftHandSide.getBoundingClientRect();
+    const wordmarkRtlRect = wordmark.getBoundingClientRect();
+    assertNear(
+        lhsExpandedRtlRect.right - 20, wordmarkRtlRect.right,
+        LAYOUT_TOLERANCE_PX);
+  });
 });

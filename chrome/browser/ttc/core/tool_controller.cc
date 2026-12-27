@@ -15,11 +15,13 @@
 #include "base/containers/to_vector.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/json/json_writer.h"
 #include "base/location.h"
 #include "base/strings/strcat.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
+#include "base/timer/elapsed_timer.h"
 #include "base/types/expected.h"
 #include "base/values.h"
 #include "build/build_config.h"
@@ -32,6 +34,7 @@
 #include "chrome/browser/actor/tools/click_tool_request.h"
 #include "chrome/browser/actor/tools/find_and_highlight_tool_request.h"
 #include "chrome/browser/actor/tools/gemini_panel_tool_request.h"
+#include "chrome/browser/actor/tools/get_pointer/get_pointer_tool_request.h"
 #include "chrome/browser/actor/tools/get_screenshot_tool_request.h"
 #include "chrome/browser/actor/tools/history_tool_request.h"
 #include "chrome/browser/actor/tools/media_control_tool_request.h"
@@ -51,19 +54,24 @@
 #include "chrome/browser/actor/tools/type_tool_request.h"
 #include "chrome/browser/actor/tools/window_management_tool_request.h"
 #include "chrome/browser/glic/public/glic_passkeys.h"
+#include "chrome/browser/lookalikes/lookalike_url_service.h"
+#include "chrome/browser/lookalikes/lookalike_url_service_factory.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/ttc/core/buildflags.h"
 #include "chrome/browser/ttc/core/features.h"
 #include "chrome/browser/ttc/core/get_pointer_tool.h"
+#include "chrome/browser/ttc/core/open_url_policy.h"
 #include "chrome/browser/ttc/core/session_controller_impl.h"
 #include "chrome/browser/ttc/core/session_journal_impl.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/common/actor.mojom.h"
 #include "chrome/common/actor/action_result.h"
 #include "chrome/common/webui_url_constants.h"
+#include "components/actor/core/actor_features.h"
 #include "components/actor/core/journal_details_builder.h"
 #include "components/actor/core/shared_types.h"
+#include "components/lookalikes/core/lookalike_url_util.h"
 #include "components/search_engines/template_url_service.h"
 #include "components/sessions/core/session_id.h"
 #include "components/tabs/public/tab_interface.h"
@@ -101,6 +109,23 @@ void OnToolCallFinished(
   }
   journal_event->EndEntry(std::move(details).Build());
   std::move(callback).Run(std::move(response));
+}
+
+// Returns the TTC definition of a tool that the actor defines.
+ToolDefinition FromActorToolDefinition(
+    const actor::ToolDefinition& actor_tool) {
+  ToolDefinition tool;
+  tool.name = actor_tool.name;
+  tool.description = actor_tool.description;
+  tool.parameters_json_schema = actor_tool.parameters_json_schema.Clone();
+  tool.behavior = ToolDefinition::Behavior::kBlocking;
+  // The model speaks about what these tools return.
+  tool.verbalization = (actor_tool.id == actor::ToolId::kFindAndHighlight ||
+                        actor_tool.id == actor::ToolId::kGetScreenshot ||
+                        actor_tool.id == actor::ToolId::kGetPointer)
+                           ? ToolDefinition::Verbalization::kStandard
+                           : ToolDefinition::Verbalization::kSilentAction;
+  return tool;
 }
 
 // Whether window management tools are offered. They only make sense where
@@ -168,10 +193,6 @@ std::optional<actor::ScrollPageToolRequest::Direction> ParseScrollDirection(
 
 ToolController::ToolController(SessionControllerImpl& session_controller)
     : session_controller_(session_controller) {
-  if (base::FeatureList::IsEnabled(kTtcGetPointer)) {
-    get_pointer_tool_ = std::make_unique<GetPointerTool>(session_controller);
-  }
-
   // `site_based_search` only uses a site's search engine once the
   // TemplateURLService has loaded, and fails otherwise (see
   // `actor::SiteBasedSearchToolRequest::CreateTool()`). Start loading it now so
@@ -180,6 +201,16 @@ ToolController::ToolController(SessionControllerImpl& session_controller)
   if (TemplateURLService* template_url_service =
           TemplateURLServiceFactory::GetForProfile(GetProfile())) {
     template_url_service->Load();
+  }
+
+  // Prewarm the engaged-sites cache so `OpenUrl` lookalike checks can run
+  // synchronously once the model issues an `open_url` call.
+  if (base::FeatureList::IsEnabled(kTtcOpenUrlValidation)) {
+    LookalikeUrlService& lookalike_service =
+        CHECK_DEREF(LookalikeUrlServiceFactory::GetForProfile(GetProfile()));
+    if (lookalike_service.EngagedSitesNeedUpdating()) {
+      lookalike_service.ForceUpdateEngagedSites(base::DoNothing());
+    }
   }
 }
 
@@ -376,6 +407,12 @@ void ToolController::RunToolCall(const ToolRequest& tool_request,
       case actor::ToolId::kGetScreenshot:
         GetScreenshot(std::move(callback));
         return;
+      case actor::ToolId::kGetPointer:
+        if (base::FeatureList::IsEnabled(actor::kActorGetPointerTool)) {
+          GetPointer(std::move(callback));
+          return;
+        }
+        break;
       default:
         break;
     }
@@ -409,11 +446,6 @@ void ToolController::RunToolCall(const ToolRequest& tool_request,
     return;
   }
 
-  if (tool_request.name == "get_pointer" && get_pointer_tool_) {
-    get_pointer_tool_->Run(std::move(callback));
-    return;
-  }
-
   std::move(callback).Run(ToolResponse::Error(
       actor::mojom::ActionResultCode::kToolUnknown, "Unsupported tool"));
 }
@@ -443,27 +475,20 @@ std::vector<ToolDefinition> ToolController::GetToolDefinitions() {
   if (SupportsWindowManagementTools()) {
     supported_tool_ids.Put(actor::ToolId::kCreateWindow);
   }
+  if (base::FeatureList::IsEnabled(actor::kActorGetPointerTool)) {
+    supported_tool_ids.Put(actor::ToolId::kGetPointer);
+  }
   std::vector<const actor::ToolDefinition*> actor_tools =
       actor_service->tool_registry().GetToolsByIds(supported_tool_ids);
 
   // Tools defined below rather than taken from the registry: the legacy
   // click_element, set_text, select_option, scroll_page, and
-  // close_voice_interface; close_window where window tools are supported;
-  // get_pointer behind its flag.
-  constexpr size_t kNumLocalTools = 7;
+  // close_voice_interface; close_window where window tools are supported.
+  constexpr size_t kNumLocalTools = 6;
   std::vector<ToolDefinition> tools;
   tools.reserve(actor_tools.size() + kNumLocalTools);
   for (const actor::ToolDefinition* actor_tool : actor_tools) {
-    ToolDefinition tool;
-    tool.name = actor_tool->name;
-    tool.description = actor_tool->description;
-    tool.parameters_json_schema = actor_tool->parameters_json_schema.Clone();
-    tool.behavior = ToolDefinition::Behavior::kBlocking;
-    tool.verbalization = (actor_tool->id == actor::ToolId::kFindAndHighlight ||
-                          actor_tool->id == actor::ToolId::kGetScreenshot)
-                             ? ToolDefinition::Verbalization::kStandard
-                             : ToolDefinition::Verbalization::kSilentAction;
-    tools.push_back(std::move(tool));
+    tools.push_back(FromActorToolDefinition(*actor_tool));
   }
 
   // TODO(b/573150754): Remove legacy click_element, set_text, select_option,
@@ -611,10 +636,6 @@ std::vector<ToolDefinition> ToolController::GetToolDefinitions() {
     tools.push_back(std::move(close_window));
   }
 
-  if (get_pointer_tool_) {
-    tools.push_back(GetPointerTool::GetDefinition());
-  }
-
   return tools;
 }
 
@@ -723,6 +744,39 @@ void ToolController::FindAndHighlight(const base::DictValue& arguments,
       std::move(callback));
 }
 
+void ToolController::GetPointer(ToolResponseCallback callback) {
+  callback = base::BindOnce(&ToolController::OnGetPointerDone,
+                            weak_factory_.GetWeakPtr(), base::ElapsedTimer(),
+                            std::move(callback));
+  std::vector<actor::PointerLocation> locations =
+      ResolvePointerLocations(*session_controller_);
+  // The tool's description follows the same param.
+  const actor::GetPointerResultOptions options{
+      .use_selection = actor::kActorGetPointerToolUseSelection.Get()};
+  // Whether the user has selected something is only known once the page is
+  // captured.
+  if (locations.empty() && !options.use_selection) {
+    std::move(callback).Run(ToolResponse::Success(
+        base::DictValue().Set("status", "no_active_pointer")));
+    return;
+  }
+  PerformActionOnTrackedContents(
+      [&locations, &options](actor::ActorSurfaceHandle actor_surface_handle)
+          -> std::unique_ptr<actor::ToolRequest> {
+        return std::make_unique<actor::GetPointerToolRequest>(
+            actor_surface_handle, std::move(locations), options,
+            actor::kActorGetPointerToolCaptureTimeout.Get());
+      },
+      std::move(callback));
+}
+
+void ToolController::OnGetPointerDone(base::ElapsedTimer timer,
+                                      ToolResponseCallback callback,
+                                      ToolResponse response) {
+  RecordGetPointerResponse(*session_controller_, timer.Elapsed(), response);
+  std::move(callback).Run(std::move(response));
+}
+
 void ToolController::GetScreenshot(ToolResponseCallback callback) {
   PerformActionOnTrackedContents(
       [](actor::ActorSurfaceHandle actor_surface_handle)
@@ -796,6 +850,47 @@ void ToolController::OpenUrl(const base::DictValue& arguments,
     return;
   }
 
+  if (base::FeatureList::IsEnabled(kTtcOpenUrlValidation)) {
+    OpenUrlPolicyDecision decision = EvaluateOpenUrlPolicy(parsed_url);
+    switch (decision.action) {
+      case OpenUrlPolicyAction::kRejectScheme:
+        RejectOpenUrl(decision.reason,
+                      actor::mojom::ActionResultCode::kActionsBlockedForScheme,
+                      "Only http, https, and New Tab Page URLs are supported",
+                      std::move(callback));
+        return;
+      case OpenUrlPolicyAction::kRejectInvalid:
+        RejectOpenUrl(decision.reason,
+                      actor::mojom::ActionResultCode::kArgumentsInvalid,
+                      "URL is not allowed", std::move(callback));
+        return;
+      case OpenUrlPolicyAction::kRejectLookalike:
+        RejectOpenUrl(
+            decision.reason,
+            actor::mojom::ActionResultCode::kActionsBlockedForSiteRisk,
+            "URL blocked as potential lookalike domain", std::move(callback));
+        return;
+      case OpenUrlPolicyAction::kAllow:
+      case OpenUrlPolicyAction::kFallbackToSearch:
+        break;
+    }
+
+    LookalikeUrlService& lookalike_service =
+        CHECK_DEREF(LookalikeUrlServiceFactory::GetForProfile(GetProfile()));
+    if (lookalike_service.NeedsEngagedSitesForCheck(parsed_url) &&
+        lookalike_service.EngagedSitesNeedUpdating()) {
+      lookalike_service.ForceUpdateEngagedSites(
+          base::BindOnce(&ToolController::ContinueOpenUrlAfterLookalikeCheck,
+                         weak_factory_.GetWeakPtr(), std::move(parsed_url),
+                         *new_tab, std::move(decision), std::move(callback)));
+      return;
+    }
+    ContinueOpenUrlAfterLookalikeCheck(
+        std::move(parsed_url), *new_tab, std::move(decision),
+        std::move(callback), lookalike_service.GetLatestEngagedSites());
+    return;
+  }
+
   PerformActionOnTrackedContents(
       [&parsed_url, &new_tab](actor::ActorSurfaceHandle actor_surface_handle)
           -> std::unique_ptr<actor::ToolRequest> {
@@ -803,6 +898,70 @@ void ToolController::OpenUrl(const base::DictValue& arguments,
             actor_surface_handle, parsed_url, *new_tab);
       },
       std::move(callback));
+}
+
+void ToolController::ContinueOpenUrlAfterLookalikeCheck(
+    GURL parsed_url,
+    bool new_tab,
+    OpenUrlPolicyDecision decision,
+    ToolResponseCallback callback,
+    const std::vector<lookalikes::DomainInfo>& engaged_sites) {
+  LookalikeUrlService& lookalike_service =
+      CHECK_DEREF(LookalikeUrlServiceFactory::GetForProfile(GetProfile()));
+  const LookalikeUrlService::LookalikeUrlCheckResult lookalike_result =
+      lookalike_service.CheckUrlForLookalikes(
+          parsed_url, engaged_sites,
+          /*stop_checking_on_allowlist_or_ignore=*/true);
+  if (lookalike_result.action_type != lookalikes::LookalikeActionType::kNone &&
+      lookalike_result.action_type !=
+          lookalikes::LookalikeActionType::kRecordMetrics) {
+    RejectOpenUrl(OpenUrlPolicyReason::kLookalikeDomain,
+                  actor::mojom::ActionResultCode::kActionsBlockedForSiteRisk,
+                  "URL blocked as potential lookalike domain",
+                  std::move(callback));
+    return;
+  }
+
+  CHECK(decision.action == OpenUrlPolicyAction::kAllow ||
+        decision.action == OpenUrlPolicyAction::kFallbackToSearch);
+
+  GURL target_url = std::move(parsed_url);
+  if (decision.action == OpenUrlPolicyAction::kFallbackToSearch) {
+    base::expected<GURL, actor::mojom::ActionResultPtr> search_url =
+        actor::PerformSearchToolRequest::ResolveDefaultSearchUrl(
+            *GetProfile(), decision.fallback_search_query);
+    if (!search_url.has_value()) {
+      std::move(callback).Run(ToolResponse::Error(search_url.error()->code,
+                                                  search_url.error()->message));
+      return;
+    }
+    session_controller_->GetJournal().Log(
+        "TtcOpenUrlFallbackToSearch",
+        actor::JournalDetailsBuilder()
+            .Add("reason", ToStringView(decision.reason))
+            .Add("query", decision.fallback_search_query)
+            .Build());
+    target_url = std::move(*search_url);
+  }
+
+  PerformActionOnTrackedContents(
+      [&target_url, new_tab](actor::ActorSurfaceHandle actor_surface_handle)
+          -> std::unique_ptr<actor::ToolRequest> {
+        return std::make_unique<actor::OpenUrlToolRequest>(actor_surface_handle,
+                                                           target_url, new_tab);
+      },
+      std::move(callback));
+}
+
+void ToolController::RejectOpenUrl(OpenUrlPolicyReason reason,
+                                   actor::mojom::ActionResultCode code,
+                                   std::string message,
+                                   ToolResponseCallback callback) {
+  session_controller_->GetJournal().Log("TtcOpenUrlRejected",
+                                        actor::JournalDetailsBuilder()
+                                            .Add("reason", ToStringView(reason))
+                                            .Build());
+  std::move(callback).Run(ToolResponse::Error(code, std::move(message)));
 }
 
 void ToolController::PauseVideo(ToolResponseCallback callback) {
@@ -1120,8 +1279,7 @@ void ToolController::PerformActionOnTrackedContents(
   }
 #if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
   // Every actor tool that acts on the tracked contents runs through here, so
-  // no tool has to say which tab it acts on. Tools that only read the tab
-  // (get_screenshot, get_pointer) don't report a target.
+  // no tool has to say which tab it acts on.
   if (TtcToolCallTracer* tracer = session_controller_->tool_call_tracer()) {
     tracer->OnToolTarget(in_flight_tool_call_->request.call_id, *contents);
   }

@@ -348,6 +348,7 @@ component("views") {
     "widget/native_widget_private.h",
     "widget/root_view.h",
     "widget/root_view_targeter.h",
+    "widget/scoped_widget.h",
     "widget/sublevel_manager.h",
     "widget/tooltip_manager.h",
     "widget/unique_widget_ptr.h",
@@ -584,6 +585,7 @@ component("views") {
     "widget/native_widget_private.cc",
     "widget/root_view.cc",
     "widget/root_view_targeter.cc",
+    "widget/scoped_widget.cc",
     "widget/sublevel_manager.cc",
     "widget/tooltip_manager.cc",
     "widget/unique_widget_ptr.cc",
@@ -793,6 +795,7 @@ component("views") {
       "//components/remote_cocoa/browser",
       "//ui/accelerated_widget_mac",
       "//ui/events:dom_keycode_converter",
+      "//ui/gfx:native_ui_types",
     ]
     frameworks = [
       "AppKit.framework",
@@ -1420,6 +1423,7 @@ test("views_unittests") {
     "widget/drop_helper_unittest.cc",
     "widget/native_widget_unittest.cc",
     "widget/root_view_unittest.cc",
+    "widget/scoped_widget_unittest.cc",
     "widget/sublevel_manager_unittest.cc",
     "widget/unique_widget_ptr_unittest.cc",
     "widget/widget_delegate_unittest.cc",

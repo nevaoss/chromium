@@ -721,6 +721,7 @@ TEST_F(AutofillAiSuggestionGeneratorTest,
                             Suggestion::AutofillAiPayload(
                                 passport_personal_context.guid(),
                                 {Suggestion::PersonalContextSourceCitation(
+                                    Source::Type::kPhotos,
                                     GURL("https://photos.example.com"),
                                     gfx::Range(40, 43), u"Photos source 1")})),
                         HasAcceptability(Suggestion::Acceptability::
@@ -770,6 +771,7 @@ TEST_F(AutofillAiSuggestionGeneratorTest,
                         Suggestion::AutofillAiPayload(
                             passport_personal_context.guid(),
                             {Suggestion::PersonalContextSourceCitation(
+                                Source::Type::kGmail,
                                 GURL("https://mail.example.com"),
                                 gfx::Range(39, 42), u"Gmail source 1")})),
                     EqualsSuggestion(SuggestionType::kSeparator),
@@ -818,9 +820,11 @@ TEST_F(
                           Suggestion::AutofillAiPayload(
                               passport_personal_context.guid(),
                               {Suggestion::PersonalContextSourceCitation(
+                                   Source::Type::kGmail,
                                    GURL("https://mail.example.com"),
                                    gfx::Range(39, 42), u"Gmail source 1"),
                                Suggestion::PersonalContextSourceCitation(
+                                   Source::Type::kPhotos,
                                    GURL("https://photos.example.com"),
                                    gfx::Range(52, 55), u"Photos source 1")})),
                       HasSourceAttributionVoiceOver(
@@ -869,9 +873,11 @@ TEST_F(AutofillAiSuggestionGeneratorTest,
                         Suggestion::AutofillAiPayload(
                             passport_personal_context.guid(),
                             {Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/1"),
                                  gfx::Range(39, 42), u"Gmail source 1"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/2"),
                                  gfx::Range(43, 46), u"Gmail source 2")})),
                     EqualsSuggestion(SuggestionType::kSeparator),
@@ -945,18 +951,23 @@ TEST_F(
                             Suggestion::AutofillAiPayload(
                                 passport_personal_context.guid(),
                                 {Suggestion::PersonalContextSourceCitation(
+                                     Source::Type::kGmail,
                                      GURL("https://mail.example.com/newest"),
                                      gfx::Range(39, 42), u"Gmail source 1"),
                                  Suggestion::PersonalContextSourceCitation(
+                                     Source::Type::kGmail,
                                      GURL("https://mail.example.com/second"),
                                      gfx::Range(43, 46), u"Gmail source 2"),
                                  Suggestion::PersonalContextSourceCitation(
+                                     Source::Type::kGmail,
                                      GURL("https://mail.example.com/third"),
                                      gfx::Range(47, 50), u"Gmail source 3"),
                                  Suggestion::PersonalContextSourceCitation(
+                                     Source::Type::kPhotos,
                                      GURL("https://photos.example.com/newest"),
                                      gfx::Range(60, 63), u"Photos source 1"),
                                  Suggestion::PersonalContextSourceCitation(
+                                     Source::Type::kPhotos,
                                      GURL("https://photos.example.com/second"),
                                      gfx::Range(64, 67), u"Photos source 2")})),
                         // The "+ N other sources" suffix is kept in the
@@ -1029,18 +1040,23 @@ TEST_F(
                         Suggestion::AutofillAiPayload(
                             passport_personal_context.guid(),
                             {Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/1"),
                                  gfx::Range(39, 42), u"Gmail source 1"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/2"),
                                  gfx::Range(43, 46), u"Gmail source 2"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/3"),
                                  gfx::Range(47, 50), u"Gmail source 3"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/4"),
                                  gfx::Range(51, 54), u"Gmail source 4"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/5"),
                                  gfx::Range(55, 58), u"Gmail source 5")})),
                     EqualsSuggestion(SuggestionType::kSeparator),
@@ -1104,18 +1120,23 @@ TEST_F(
                         Suggestion::AutofillAiPayload(
                             passport_personal_context.guid(),
                             {Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/1"),
                                  gfx::Range(39, 42), u"Gmail source 1"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/2"),
                                  gfx::Range(43, 46), u"Gmail source 2"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/3"),
                                  gfx::Range(47, 50), u"Gmail source 3"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/4"),
                                  gfx::Range(51, 54), u"Gmail source 4"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/5"),
                                  gfx::Range(55, 58), u"Gmail source 5")})),
                     EqualsSuggestion(SuggestionType::kSeparator),
@@ -1171,12 +1192,15 @@ TEST_F(AutofillAiSuggestionGeneratorTest,
                         Suggestion::AutofillAiPayload(
                             passport_personal_context.guid(),
                             {Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/day3"),
                                  gfx::Range(39, 42), u"Gmail source 1"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/day2"),
                                  gfx::Range(43, 46), u"Gmail source 2"),
                              Suggestion::PersonalContextSourceCitation(
+                                 Source::Type::kGmail,
                                  GURL("https://mail.example.com/day1"),
                                  gfx::Range(47, 50), u"Gmail source 3")})),
                     EqualsSuggestion(SuggestionType::kSeparator),
@@ -1221,6 +1245,7 @@ TEST_F(AutofillAiSuggestionGeneratorTest,
                         Suggestion::AutofillAiPayload(
                             passport_personal_context.guid(),
                             {Suggestion::PersonalContextSourceCitation(
+                                Source::Type::kPhotos,
                                 GURL("https://photos.example.com"),
                                 gfx::Range(40, 43), u"Photos source 1")})),
                     EqualsSuggestion(SuggestionType::kSeparator),
@@ -2210,156 +2235,6 @@ TEST_F(AutofillAiSuggestionGeneratorTest, WalletSuggestionsShowIPH) {
   EXPECT_THAT(suggestions, TravelSuggestionsAre(HasIphFeature(kIphFeature)));
 }
 
-TEST_F(AutofillAiSuggestionGeneratorTest, ShowFetchingSuggestionWhenPending) {
-  NiceMock<MockAutofillAiPersonalContextAccessManager> access_manager;
-  client().set_personal_context_access_manager(&access_manager);
-
-  SetForm({PASSPORT_NUMBER});
-  SetEntities({});
-
-  using RequestStatus = AutofillAiPersonalContextAccessManager::RequestStatus;
-  EXPECT_CALL(access_manager, ServerHasSpiiPresenceSignal(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(access_manager, GetPrefetchStatusByEntityType(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(RequestStatus::kPending));
-
-  EXPECT_THAT(CreateAutofillAiFillingSuggestions(field(0)),
-              IdentityDocSuggestionsAre(
-                  EqualsSuggestion(SuggestionType::kFetchingAmbientData)));
-}
-
-TEST_F(AutofillAiSuggestionGeneratorTest,
-       NoFetchingSuggestionWhenNoDataExists) {
-  NiceMock<MockAutofillAiPersonalContextAccessManager> access_manager;
-  client().set_personal_context_access_manager(&access_manager);
-
-  SetForm({PASSPORT_NUMBER});
-  SetEntities({});
-
-  using RequestStatus = AutofillAiPersonalContextAccessManager::RequestStatus;
-  EXPECT_CALL(access_manager, ServerHasSpiiPresenceSignal(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(false));
-  // We mock pending to ensure the test fails if the existence check is missing.
-  EXPECT_CALL(access_manager, GetPrefetchStatusByEntityType(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(RequestStatus::kPending));
-
-  EXPECT_THAT(CreateAutofillAiFillingSuggestions(field(0)), IsEmpty());
-}
-
-TEST_F(AutofillAiSuggestionGeneratorTest, NoFetchingSuggestionWhenNotPending) {
-  NiceMock<MockAutofillAiPersonalContextAccessManager> access_manager;
-  client().set_personal_context_access_manager(&access_manager);
-
-  SetForm({PASSPORT_NUMBER});
-  SetEntities({});
-
-  using RequestStatus = AutofillAiPersonalContextAccessManager::RequestStatus;
-  EXPECT_CALL(access_manager, ServerHasSpiiPresenceSignal(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(access_manager, GetPrefetchStatusByEntityType(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(RequestStatus::kSuccess));
-
-  EXPECT_THAT(CreateAutofillAiFillingSuggestions(field(0)), IsEmpty());
-}
-
-TEST_F(AutofillAiSuggestionGeneratorTest,
-       NoFetchingSuggestionWhenTriggerFieldIsNotPending) {
-  NiceMock<MockAutofillAiPersonalContextAccessManager> access_manager;
-  client().set_personal_context_access_manager(&access_manager);
-
-  // Form has Passport and National ID.
-  SetForm({PASSPORT_NUMBER, NATIONAL_ID_CARD_NUMBER});
-
-  // Passport has local data.
-  SetEntities({test::GetPassportEntityInstance()});
-
-  using RequestStatus = AutofillAiPersonalContextAccessManager::RequestStatus;
-  EXPECT_CALL(access_manager, ServerHasSpiiPresenceSignal(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(access_manager, GetPrefetchStatusByEntityType(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(RequestStatus::kSuccess));
-
-  // National ID is fetching, but the focused field (Passport) is not pending.
-  EXPECT_CALL(access_manager, ServerHasSpiiPresenceSignal(
-                                  EntityType(EntityTypeName::kNationalIdCard)))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(access_manager, GetPrefetchStatusByEntityType(
-                                  EntityType(EntityTypeName::kNationalIdCard)))
-      .WillRepeatedly(Return(RequestStatus::kPending));
-
-  // User clicks Passport field.
-  std::vector<Suggestion> suggestions =
-      CreateAutofillAiFillingSuggestions(field(0));
-
-  // Should contain Passport suggestions, but NOT fetching suggestion.
-  EXPECT_THAT(suggestions, Not(IsEmpty()));
-  EXPECT_THAT(
-      suggestions,
-      Not(Contains(EqualsSuggestion(SuggestionType::kFetchingAmbientData))));
-}
-
-// Tests that focusing a dynamic field (`NAME_FULL`) in an address form with no
-// static entity fields does not generate a
-// `SuggestionType::kFetchingAmbientData` loading suggestion even when
-// `kPassport` prefetch status is `kPending` on the page.
-TEST_F(AutofillAiSuggestionGeneratorTest,
-       NoFetchingSuggestionOnUnrelatedNameField) {
-  NiceMock<MockAutofillAiPersonalContextAccessManager> access_manager;
-  client().set_personal_context_access_manager(&access_manager);
-
-  SetForm({NAME_FULL, ADDRESS_HOME_LINE1});
-  SetEntities({});
-
-  using RequestStatus = AutofillAiPersonalContextAccessManager::RequestStatus;
-  ON_CALL(access_manager,
-          ServerHasSpiiPresenceSignal(EntityType(EntityTypeName::kPassport)))
-      .WillByDefault(Return(true));
-  ON_CALL(access_manager,
-          GetPrefetchStatusByEntityType(EntityType(EntityTypeName::kPassport)))
-      .WillByDefault(Return(RequestStatus::kPending));
-
-  EXPECT_THAT(CreateAutofillAiFillingSuggestions(field(0)), IsEmpty());
-}
-
-// Tests that focusing a dynamic field (`NAME_FULL`) separated by more than
-// `kMaxPropagationDistance` (5) fields from the nearest `kPassport` field does
-// not generate a `SuggestionType::kFetchingAmbientData` loading suggestion,
-// whereas focusing an adjacent `NAME_FULL` field does.
-TEST_F(AutofillAiSuggestionGeneratorTest,
-       NoFetchingSuggestionOnDistantNameField) {
-  NiceMock<MockAutofillAiPersonalContextAccessManager> access_manager;
-  client().set_personal_context_access_manager(&access_manager);
-
-  // Field 0 (`NAME_FULL`) is at distance 6 (> `kMaxPropagationDistance` = 5)
-  // from Field 6 (`NAME_FULL`), whereas Field 6 (`NAME_FULL`) is adjacent to
-  // Field 7 (`PASSPORT_NUMBER`).
-  SetForm({NAME_FULL, ADDRESS_HOME_LINE1, ADDRESS_HOME_LINE2, ADDRESS_HOME_CITY,
-           ADDRESS_HOME_STATE, PHONE_HOME_WHOLE_NUMBER, NAME_FULL,
-           PASSPORT_NUMBER});
-  SetEntities({});
-
-  using RequestStatus = AutofillAiPersonalContextAccessManager::RequestStatus;
-  ON_CALL(access_manager,
-          ServerHasSpiiPresenceSignal(EntityType(EntityTypeName::kPassport)))
-      .WillByDefault(Return(true));
-  ON_CALL(access_manager,
-          GetPrefetchStatusByEntityType(EntityType(EntityTypeName::kPassport)))
-      .WillByDefault(Return(RequestStatus::kPending));
-
-  EXPECT_THAT(CreateAutofillAiFillingSuggestions(field(0)), IsEmpty());
-  EXPECT_THAT(CreateAutofillAiFillingSuggestions(field(6)),
-              IdentityDocSuggestionsAre(
-                  EqualsSuggestion(SuggestionType::kFetchingAmbientData)));
-}
-
 class AutofillAiSuggestionGeneratorOrderShipmentTest
     : public AutofillAiSuggestionGeneratorTest {
  public:
@@ -2742,69 +2617,6 @@ TEST_F(
                           EqualsSuggestion(SuggestionType::kFillAutofillAi),
                           EqualsSuggestion(SuggestionType::kSeparator),
                           EqualsSuggestion(SuggestionType::kManageAutofillAi)));
-}
-
-TEST_F(AutofillAiSuggestionGeneratorSplitManageSuggestionTest,
-       ShowFetchingSuggestionWhenPending) {
-  NiceMock<MockAutofillAiPersonalContextAccessManager> access_manager;
-  client().set_personal_context_access_manager(&access_manager);
-
-  SetForm({PASSPORT_NUMBER});
-  SetEntities({});
-
-  using RequestStatus = AutofillAiPersonalContextAccessManager::RequestStatus;
-  EXPECT_CALL(access_manager, ServerHasSpiiPresenceSignal(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(access_manager, GetPrefetchStatusByEntityType(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(RequestStatus::kPending));
-
-  EXPECT_THAT(
-      CreateAutofillAiFillingSuggestions(field(0)),
-      ElementsAre(
-          EqualsSuggestion(SuggestionType::kFetchingAmbientData),
-          EqualsSuggestion(SuggestionType::kSeparator),
-          EqualsSuggestion(SuggestionType::kManageAutofillAiIdentityDocs)));
-}
-
-TEST_F(AutofillAiSuggestionGeneratorSplitManageSuggestionTest,
-       ShowFetchingSuggestionWhenMultiplePending) {
-  NiceMock<MockAutofillAiPersonalContextAccessManager> access_manager;
-  client().set_personal_context_access_manager(&access_manager);
-
-  SetForm({PASSPORT_NUMBER, VEHICLE_LICENSE_PLATE, NAME_FULL});
-  SetEntities({});
-
-  using RequestStatus = AutofillAiPersonalContextAccessManager::RequestStatus;
-  // The triggering field (`NAME_FULL`) is compatible with multiple entity
-  // types. The suggestion generator checks the status of all compatible
-  // types, so we define catch-all default expectations first to prevent
-  // GMock from reporting unexpected call failures on other types.
-  EXPECT_CALL(access_manager, ServerHasSpiiPresenceSignal)
-      .WillRepeatedly(Return(false));
-  EXPECT_CALL(access_manager, GetPrefetchStatusByEntityType)
-      .WillRepeatedly(Return(RequestStatus::kNotStarted));
-
-  EXPECT_CALL(access_manager, ServerHasSpiiPresenceSignal(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(access_manager, GetPrefetchStatusByEntityType(
-                                  EntityType(EntityTypeName::kPassport)))
-      .WillRepeatedly(Return(RequestStatus::kPending));
-
-  EXPECT_CALL(access_manager,
-              ServerHasSpiiPresenceSignal(EntityType(EntityTypeName::kVehicle)))
-      .WillRepeatedly(Return(true));
-  EXPECT_CALL(access_manager, GetPrefetchStatusByEntityType(
-                                  EntityType(EntityTypeName::kVehicle)))
-      .WillRepeatedly(Return(RequestStatus::kPending));
-
-  EXPECT_THAT(
-      CreateAutofillAiFillingSuggestions(field(2)),
-      ElementsAre(EqualsSuggestion(SuggestionType::kFetchingAmbientData),
-                  EqualsSuggestion(SuggestionType::kSeparator),
-                  EqualsSuggestion(SuggestionType::kManageAutofillAi)));
 }
 
 class AutofillAiSuggestionGeneratorPolicyTest

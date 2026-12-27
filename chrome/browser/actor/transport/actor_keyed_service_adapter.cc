@@ -5,6 +5,7 @@
 #include "chrome/browser/actor/transport/actor_keyed_service_adapter.h"
 
 #include <optional>
+#include <string>
 #include <utility>
 #include <vector>
 
@@ -12,7 +13,6 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/location.h"
-#include "base/notimplemented.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/types/optional_util.h"
 #include "chrome/browser/actor/actor_keyed_service.h"
@@ -259,6 +259,30 @@ proto::StartTaskResponse::Status ValidateExistingSurface(
   return proto::StartTaskResponse::STATUS_OK;
 }
 
+// Returns the source info for a task started by `request`.
+TaskSourceInfo BuildTaskSourceInfo(const proto::StartTaskRequest& request) {
+  const proto::ConversationContext& conversation_context =
+      request.conversation_context();
+  switch (conversation_context.source_case()) {
+    case proto::ConversationContext::kGemini: {
+      const std::string& conversation_id =
+          conversation_context.gemini().conversation_id();
+      if (!conversation_id.empty()) {
+        return TaskSourceInfo(
+            TaskSourceInfo::Client::kBrowserActuator, /*id=*/std::nullopt,
+            TaskSourceInfo::Conversation{
+                TaskSourceInfo::Conversation::Provider::kGemini,
+                conversation_id});
+      }
+      break;
+    }
+    case proto::ConversationContext::SOURCE_NOT_SET:
+      break;
+  }
+  return TaskSourceInfo(TaskSourceInfo::Client::kBrowserActuator,
+                        /*id=*/std::nullopt);
+}
+
 }  // namespace
 
 ActorKeyedServiceAdapter::ActorKeyedServiceAdapter(
@@ -310,9 +334,7 @@ void ActorKeyedServiceAdapter::StartTask(const proto::StartTaskRequest& request,
   }
 
   TaskId task_id = actor_service_->CreateTaskWithOptions(
-      TaskSourceInfo(TaskSourceInfo::Client::kBrowserActuator,
-                     /*id=*/std::nullopt),
-      enterprise_policy_checker_,
+      BuildTaskSourceInfo(request), enterprise_policy_checker_,
       ui::ActorUiStateManager::Get(actor_service_->GetProfile()),
       std::move(options));
 
@@ -424,6 +446,18 @@ void ActorKeyedServiceAdapter::Act(TaskId task_id,
           std::move(observation_config), std::move(callback)));
 }
 
+void ActorKeyedServiceAdapter::ResolveYield(
+    TaskId task_id,
+    const proto::ResolveYieldRequest& request,
+    ResolveYieldCallback callback) {
+  // TODO(crbug.com/584863288): Match `request.yield_id()` against a pending
+  // yield for `task_id` and resume the paused action.
+  proto::ResolveYieldResponse response;
+  response.set_status(
+      proto::ResolveYieldResponse::STATUS_YIELD_NOT_FOUND_OR_EXPIRED);
+  std::move(callback).Run(std::move(response));
+}
+
 // static
 optimization_guide::proto::Actions ActorKeyedServiceAdapter::BuildActionsProto(
     TaskId task_id,
@@ -494,9 +528,12 @@ void ActorKeyedServiceAdapter::RequestToShowCredentialSelectionDialog(
     const base::flat_map<std::string, gfx::Image>& icons,
     const std::vector<actor_login::Credential>& credentials,
     CredentialSelectedCallback callback) {
-  // TODO(crbug.com/565389892): Forward credential selection request over
-  // transport.
-  NOTIMPLEMENTED();
+  // TODO(crbug.com/591850687): Forward credential selection request over
+  // transport instead of failing the task.
+  auto response = webui::mojom::SelectCredentialDialogResponse::New();
+  response->task_id = task_id.value();
+  FailTaskForUnsupportedRequest(
+      task_id, base::BindOnce(std::move(callback), std::move(response)));
 }
 
 void ActorKeyedServiceAdapter::RequestToShowUserConfirmationDialog(
@@ -504,18 +541,33 @@ void ActorKeyedServiceAdapter::RequestToShowUserConfirmationDialog(
     const url::Origin& navigation_origin,
     bool for_blocklisted_origin,
     UserConfirmationDialogCallback callback) {
-  // TODO(crbug.com/565389892): Forward user confirmation request over
-  // transport.
-  NOTIMPLEMENTED();
+  // TODO(crbug.com/591851144): Forward user confirmation request over
+  // transport instead of failing the task.
+  FailTaskForUnsupportedRequest(
+      task_id,
+      base::BindOnce(
+          std::move(callback),
+          webui::mojom::UserConfirmationDialogResponse::New(
+              webui::mojom::ConfirmationRequestResult::NewPermissionGranted(
+                  false))));
 }
 
 void ActorKeyedServiceAdapter::RequestToConfirmNavigation(
     TaskId task_id,
     const url::Origin& navigation_origin,
     NavigationConfirmationCallback callback) {
-  // TODO(crbug.com/565389892): Forward navigation confirmation request over
-  // transport.
-  NOTIMPLEMENTED();
+  // TODO(crbug.com/591850700): Forward navigation confirmation request over
+  // transport. Until then, auto-approve without stopping the task so
+  // navigations can complete, and revisit the `Actor.NavigationGating` metrics
+  // this records. The response is posted so the requesting tool is never
+  // re-entered.
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE,
+      base::BindOnce(
+          std::move(callback),
+          webui::mojom::NavigationConfirmationResponse::New(
+              webui::mojom::ConfirmationRequestResult::NewPermissionGranted(
+                  true))));
 }
 
 void ActorKeyedServiceAdapter::RequestToShowAutofillSuggestionsDialog(
@@ -523,16 +575,31 @@ void ActorKeyedServiceAdapter::RequestToShowAutofillSuggestionsDialog(
     std::vector<autofill::ActorFormFillingRequest> requests,
     base::WeakPtr<AutofillSelectionDialogEventHandler> event_handler,
     AutofillSuggestionSelectedCallback callback) {
-  // TODO(crbug.com/565389892): Forward autofill suggestions request over
-  // transport.
-  NOTIMPLEMENTED();
+  // TODO(crbug.com/591851968): Forward autofill suggestions request over
+  // transport instead of failing the task.
+  FailTaskForUnsupportedRequest(
+      task_id,
+      base::BindOnce(
+          std::move(callback),
+          webui::mojom::SelectAutofillSuggestionsDialogResponse::New(
+              task_id.value(),
+              webui::mojom::SelectAutofillSuggestionsDialogResult::
+                  NewErrorReason(
+                      webui::mojom::SelectAutofillSuggestionsDialogErrorReason::
+                          kNoActorTaskDelegate))));
 }
 
 void ActorKeyedServiceAdapter::RequestToShowGmailOtpOptInDialog(
     TaskId task_id,
     GmailOtpOptInCallback callback) {
-  // TODO(crbug.com/565389892): Forward Gmail OTP opt-in request over transport.
-  NOTIMPLEMENTED();
+  // TODO(crbug.com/591851224): Forward Gmail OTP opt-in request over transport
+  // instead of failing the task.
+  FailTaskForUnsupportedRequest(
+      task_id,
+      base::BindOnce(
+          std::move(callback),
+          webui::mojom::GmailOtpOptInResult::NewErrorReason(
+              webui::mojom::GmailOtpErrorReason::kRequestPromiseNoSubscriber)));
 }
 
 void ActorKeyedServiceAdapter::RequestToShowGmailOtpConfirmationDialog(
@@ -540,9 +607,29 @@ void ActorKeyedServiceAdapter::RequestToShowGmailOtpConfirmationDialog(
     const std::string& verification_code,
     const std::string& sender_address,
     GmailOtpConfirmationCallback callback) {
-  // TODO(crbug.com/565389892): Forward Gmail OTP confirmation request over
-  // transport.
-  NOTIMPLEMENTED();
+  // TODO(crbug.com/591850809): Forward Gmail OTP confirmation request over
+  // transport instead of failing the task.
+  FailTaskForUnsupportedRequest(
+      task_id,
+      base::BindOnce(
+          std::move(callback),
+          webui::mojom::GmailOtpConfirmationResult::NewErrorReason(
+              webui::mojom::GmailOtpErrorReason::kRequestPromiseNoSubscriber)));
+}
+
+void ActorKeyedServiceAdapter::FailTaskForUnsupportedRequest(
+    TaskId task_id,
+    base::OnceClosure respond) {
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, base::BindOnce(&ActorKeyedServiceAdapter::RespondAndStopTask,
+                                weak_ptr_factory_.GetWeakPtr(), task_id,
+                                std::move(respond)));
+}
+
+void ActorKeyedServiceAdapter::RespondAndStopTask(TaskId task_id,
+                                                  base::OnceClosure respond) {
+  std::move(respond).Run();
+  actor_service_->StopTask(task_id, ActorTask::StoppedReason::kChromeFailure);
 }
 
 void ActorKeyedServiceAdapter::DidToolValidation(

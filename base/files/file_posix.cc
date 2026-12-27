@@ -266,12 +266,14 @@ void File::Close() {
 
   SCOPED_FILE_TRACE("Close");
   ScopedBlockingCall scoped_blocking_call(FROM_HERE, BlockingType::MAY_BLOCK);
+  file_.reset();
 #if BUILDFLAG(IS_ANDROID)
   if (java_parcel_file_descriptor_) {
     internal::ContentUriClose(java_parcel_file_descriptor_);
+    java_parcel_file_descriptor_.Reset();
   }
 #endif
-  file_.reset();
+  path_.clear();
 }
 
 int64_t File::Seek(Whence whence, int64_t offset) {
@@ -344,14 +346,15 @@ std::optional<size_t> File::ReadNoBestEffort(int64_t offset,
   ScopedBlockingCall scoped_blocking_call(FROM_HERE, BlockingType::MAY_BLOCK);
   DCHECK(IsValid());
   CHECK(IsValueInRangeForNumericType<int>(data.size()));
-  if (!IsValueInRangeForNumericType<off_t>(offset)) {
+  std::optional<off_t> maybe_offset = try_cast<off_t>(offset);
+  if (!maybe_offset) {
     return std::nullopt;
   }
 
   SCOPED_FILE_TRACE_WITH_SIZE("ReadNoBestEffort",
                               static_cast<int64_t>(data.size()));
-  const ssize_t bytes_read = HANDLE_EINTR(
-      pread(file_.get(), data.data(), data.size(), static_cast<off_t>(offset)));
+  const ssize_t bytes_read =
+      HANDLE_EINTR(pread(file_.get(), data.data(), data.size(), *maybe_offset));
   if (bytes_read < 0) {
     return std::nullopt;
   }
@@ -593,9 +596,10 @@ void File::DoInitialize(const FilePath& path, uint32_t flags) {
     }
 
     // Save path for any call to GetInfo().
-    path_ = result->content_uri;
-    file_.reset(result->fd);
-    java_parcel_file_descriptor_ = result->java_parcel_file_descriptor;
+    path_ = std::move(result->content_uri);
+    file_ = std::move(result->fd);
+    java_parcel_file_descriptor_ =
+        std::move(result->java_parcel_file_descriptor);
     created_ = result->created;
     async_ = (flags & FLAG_ASYNC);
     error_details_ = FILE_OK;

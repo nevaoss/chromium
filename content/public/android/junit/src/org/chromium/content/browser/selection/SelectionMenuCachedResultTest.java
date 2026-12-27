@@ -6,7 +6,6 @@ package org.chromium.content.browser.selection;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
-import static org.mockito.ArgumentMatchers.anyInt;
 
 import android.content.Context;
 import android.view.textclassifier.TextClassification;
@@ -23,11 +22,12 @@ import org.mockito.junit.MockitoRule;
 
 import org.chromium.base.SelectionActionMenuClientWrapper.MenuType;
 import org.chromium.base.test.BaseRobolectricTestRunner;
-import org.chromium.content_public.browser.PendingSelectionMenu;
-import org.chromium.content_public.browser.SelectionClient;
-import org.chromium.content_public.browser.SelectionClient.Result;
-import org.chromium.content_public.browser.SelectionMenuItem;
+import org.chromium.content_public.browser.selection.PendingSelectionMenu;
 import org.chromium.content_public.browser.selection.SelectionActionMenuDelegate;
+import org.chromium.content_public.browser.selection.SelectionClient;
+import org.chromium.content_public.browser.selection.SelectionClient.Result;
+import org.chromium.content_public.browser.selection.SelectionMenuItem;
+import org.chromium.content_public.browser.test.util.TestSelectionActionMenuDelegate;
 import org.chromium.ui.base.Clipboard;
 
 /** Unit tests for {@link SelectionMenuCachedResult}. */
@@ -36,20 +36,20 @@ public class SelectionMenuCachedResultTest {
     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
     @Mock private TextClassification mTextClassification1;
     @Mock private TextClassification mTextClassification2;
-    @Mock private SelectionActionMenuDelegate mSelectionActionMenuDelegate;
     @Mock private Context mContext;
     private final SelectionClient.Result mClassificationResult1 = new Result();
     private final SelectionClient.Result mClassificationResult2 = new Result();
 
     private PendingSelectionMenu mMenuItems;
+    private SelectionActionMenuDelegate mSelectionActionMenuDelegate;
 
     @Before
     public void setUp() {
         mMenuItems = new PendingSelectionMenu(mContext);
 
         mClassificationResult1.setTextClassificationForTesting(mTextClassification1);
-        Mockito.when(mSelectionActionMenuDelegate.canReuseCachedSelectionMenu(anyInt()))
-                .thenReturn(true);
+        // Caching is enabled by default in the test delegate.
+        mSelectionActionMenuDelegate = new TestSelectionActionMenuDelegate();
         Mockito.when(mTextClassification1.getText()).thenReturn("phone");
     }
 
@@ -252,8 +252,13 @@ public class SelectionMenuCachedResultTest {
                         0,
                         MenuType.FLOATING,
                         mMenuItems);
-        Mockito.when(mSelectionActionMenuDelegate.canReuseCachedSelectionMenu(anyInt()))
-                .thenReturn(false);
+        mSelectionActionMenuDelegate =
+                new TestSelectionActionMenuDelegate() {
+                    @Override
+                    public boolean canReuseCachedSelectionMenu(int menuType) {
+                        return false;
+                    }
+                };
 
         Assert.assertFalse(
                 menuParams.canReuseResult(

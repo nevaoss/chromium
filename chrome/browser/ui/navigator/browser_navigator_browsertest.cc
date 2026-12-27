@@ -11,6 +11,7 @@
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/test/metrics/histogram_tester.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "build/build_config.h"
@@ -3254,11 +3255,16 @@ class BrowserNavigatorTestAlwaysOnTop : public BrowserNavigatorTest {
 
 IN_PROC_BROWSER_TEST_F(BrowserNavigatorTestAlwaysOnTop,
                        AlwaysOnTopPopupAttribute) {
-  ASSERT_TRUE(embedded_test_server()->Start());
-  GURL opener_url(embedded_test_server()->GetURL("/title1.html"));
+  net::EmbeddedTestServer https_server(net::EmbeddedTestServer::TYPE_HTTPS);
+  https_server.SetSSLConfig(net::EmbeddedTestServer::CERT_TEST_NAMES);
+  https_server.AddDefaultHandlers(GetChromeTestDataDir());
+  ASSERT_TRUE(https_server.Start());
+  GURL opener_url(https_server.GetURL("a.test", "/title1.html"));
+  GURL cross_origin_url(https_server.GetURL("b.test", "/title2.html"));
   ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), opener_url));
 
-  // 1. Without permission, window.alwaysOnTopPopup should return false.
+  // 1. Without permission, window.alwaysOnTopPopup should return false (both
+  // with an opener and with noopener).
   {
     ui_test_utils::BrowserCreatedObserver observer;
     EXPECT_EQ(false,
@@ -3277,12 +3283,35 @@ IN_PROC_BROWSER_TEST_F(BrowserNavigatorTestAlwaysOnTop,
     ASSERT_TRUE(new_contents);
     EXPECT_EQ(false, content::EvalJs(new_contents, "window.alwaysOnTopPopup"));
   }
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    ASSERT_TRUE(content::ExecJs(
+        browser()->tab_strip_model()->GetActiveWebContents(),
+        content::JsReplace(
+            "window.open($1, '_blank', 'popup,noopener,alwaysontop=true');",
+            opener_url)));
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_POPUP);
+    content::WebContents* new_contents =
+        popup_browser->GetActiveTabInterface()->GetContents();
+    ASSERT_TRUE(new_contents);
+    ASSERT_TRUE(content::WaitForLoadStop(new_contents));
+    EXPECT_EQ(false, content::EvalJs(new_contents, "window.alwaysOnTopPopup"));
+  }
 
-  // 2. With permission, window.alwaysOnTopPopup should return true.
-  HostContentSettingsMapFactory::GetForProfile(browser()->GetProfile())
-      ->SetContentSettingDefaultScope(opener_url, opener_url,
-                                      ContentSettingsType::WINDOW_MANAGEMENT,
-                                      CONTENT_SETTING_ALLOW);
+  // 2. With permission granted to both a.com and b.com, main-frame popups
+  // (including noopener) should open as TYPE_FLOATING with alwaysOnTopPopup
+  // true.
+  auto* settings_map =
+      HostContentSettingsMapFactory::GetForProfile(browser()->GetProfile());
+  settings_map->SetContentSettingDefaultScope(
+      opener_url, opener_url, ContentSettingsType::WINDOW_MANAGEMENT,
+      CONTENT_SETTING_ALLOW);
+  settings_map->SetContentSettingDefaultScope(
+      cross_origin_url, cross_origin_url,
+      ContentSettingsType::WINDOW_MANAGEMENT, CONTENT_SETTING_ALLOW);
 
   {
     ui_test_utils::BrowserCreatedObserver observer;
@@ -3297,10 +3326,397 @@ IN_PROC_BROWSER_TEST_F(BrowserNavigatorTestAlwaysOnTop,
               BrowserWindowInterface::Type::TYPE_FLOATING);
     EXPECT_FALSE(DesktopBrowserWindowCapabilities::IsDocumentPictureInPicture(
         popup_browser));
+    const auto* init_state = BrowserInitState::From(popup_browser);
+    EXPECT_FALSE(init_state->create_params().can_maximize);
+    EXPECT_FALSE(init_state->create_params().can_fullscreen);
+    EXPECT_TRUE(init_state->create_params().omit_from_session_restore);
+    EXPECT_TRUE(init_state->omit_from_session_restore());
     content::WebContents* new_contents =
         popup_browser->GetActiveTabInterface()->GetContents();
     ASSERT_TRUE(new_contents);
     EXPECT_EQ(true, content::EvalJs(new_contents, "window.alwaysOnTopPopup"));
+  }
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    ASSERT_TRUE(content::ExecJs(
+        browser()->tab_strip_model()->GetActiveWebContents(),
+        content::JsReplace(
+            "window.open($1, '_blank', 'popup,noopener,alwaysontop=true');",
+            opener_url)));
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_FLOATING);
+    content::WebContents* new_contents =
+        popup_browser->GetActiveTabInterface()->GetContents();
+    ASSERT_TRUE(new_contents);
+    ASSERT_TRUE(content::WaitForLoadStop(new_contents));
+    EXPECT_EQ(true, content::EvalJs(new_contents, "window.alwaysOnTopPopup"));
+  }
+
+  // 3. Same-origin subframe with window-management permissions policy disabled
+  // cannot open an always-on-top popup.
+  content::WebContents* opener_contents =
+      browser()->tab_strip_model()->GetActiveWebContents();
+  {
+    ASSERT_TRUE(
+        content::ExecJs(opener_contents,
+                        "const iframe = document.createElement('iframe');"
+                        "iframe.allow = \"window-management 'none'\";"
+                        "iframe.src = '/title2.html';"
+                        "document.body.appendChild(iframe);"));
+    ASSERT_TRUE(content::WaitForLoadStop(opener_contents));
+    content::RenderFrameHost* subframe =
+        content::ChildFrameAt(opener_contents->GetPrimaryMainFrame(), 0);
+    ASSERT_TRUE(subframe);
+
+    ui_test_utils::BrowserCreatedObserver observer;
+    EXPECT_EQ(false,
+              content::EvalJs(
+                  subframe,
+                  "window.open('about:blank', 'popup3', 'alwaysontop=true')"
+                  ".alwaysOnTopPopup;"));
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_POPUP);
+    content::WebContents* new_contents =
+        popup_browser->GetActiveTabInterface()->GetContents();
+    ASSERT_TRUE(new_contents);
+    EXPECT_EQ(false, content::EvalJs(new_contents, "window.alwaysOnTopPopup"));
+  }
+
+  // 4. Cross-origin OOPIF a.com(b.com) without allow="window-management" (and
+  // nested a.com(b.com(a.com)) beneath it) cannot open an always-on-top popup,
+  // whereas a.com(b.com) with allow="window-management" succeeds.
+  {
+    ASSERT_TRUE(content::ExecJs(
+        opener_contents,
+        content::JsReplace("const oopif = document.createElement('iframe');"
+                           "oopif.src = $1;"
+                           "document.body.appendChild(oopif);",
+                           cross_origin_url)));
+    ASSERT_TRUE(content::WaitForLoadStop(opener_contents));
+    content::RenderFrameHost* oopif_denied =
+        content::ChildFrameAt(opener_contents->GetPrimaryMainFrame(), 1);
+    ASSERT_TRUE(oopif_denied);
+
+    ui_test_utils::BrowserCreatedObserver denied_observer;
+    EXPECT_EQ(false,
+              content::EvalJs(
+                  oopif_denied,
+                  "window.open('about:blank', 'popup4', 'alwaysontop=true')"
+                  ".alwaysOnTopPopup;"));
+    BrowserWindowInterface* denied_browser = denied_observer.Wait();
+    ASSERT_TRUE(denied_browser);
+    EXPECT_EQ(denied_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_POPUP);
+
+    // Nested a.com inside un-delegated b.com must also be denied.
+    ASSERT_TRUE(content::ExecJs(
+        oopif_denied,
+        content::JsReplace("const nested = document.createElement('iframe');"
+                           "nested.allow = 'window-management';"
+                           "nested.src = $1;"
+                           "document.body.appendChild(nested);",
+                           opener_url)));
+    ASSERT_TRUE(content::WaitForLoadStop(opener_contents));
+    content::RenderFrameHost* nested_a = content::ChildFrameAt(oopif_denied, 0);
+    ASSERT_TRUE(nested_a);
+
+    ui_test_utils::BrowserCreatedObserver nested_observer;
+    EXPECT_EQ(false,
+              content::EvalJs(
+                  nested_a,
+                  "window.open('about:blank', 'popup5', 'alwaysontop=true')"
+                  ".alwaysOnTopPopup;"));
+    BrowserWindowInterface* nested_browser = nested_observer.Wait();
+    ASSERT_TRUE(nested_browser);
+    EXPECT_EQ(nested_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_POPUP);
+
+    // Delegating allow="window-management" to cross-origin b.com succeeds.
+    ASSERT_TRUE(content::ExecJs(
+        opener_contents,
+        content::JsReplace("const allowed = document.createElement('iframe');"
+                           "allowed.allow = 'window-management';"
+                           "allowed.src = $1;"
+                           "document.body.appendChild(allowed);",
+                           cross_origin_url)));
+    ASSERT_TRUE(content::WaitForLoadStop(opener_contents));
+    content::RenderFrameHost* oopif_allowed =
+        content::ChildFrameAt(opener_contents->GetPrimaryMainFrame(), 2);
+    ASSERT_TRUE(oopif_allowed);
+
+    ui_test_utils::BrowserCreatedObserver allowed_observer;
+    EXPECT_EQ(true,
+              content::EvalJs(
+                  oopif_allowed,
+                  "window.open('about:blank', 'popup6', 'alwaysontop=true')"
+                  ".alwaysOnTopPopup;"));
+    BrowserWindowInterface* allowed_browser = allowed_observer.Wait();
+    ASSERT_TRUE(allowed_browser);
+    EXPECT_EQ(allowed_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_FLOATING);
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(BrowserNavigatorTestAlwaysOnTop,
+                       BlockedAlwaysOnTopPopupEnforcesPermission) {
+  net::EmbeddedTestServer https_server(net::EmbeddedTestServer::TYPE_HTTPS);
+  https_server.SetSSLConfig(net::EmbeddedTestServer::CERT_TEST_NAMES);
+  https_server.AddDefaultHandlers(GetChromeTestDataDir());
+  ASSERT_TRUE(https_server.Start());
+  GURL opener_url(https_server.GetURL("a.test", "/title1.html"));
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), opener_url));
+
+  content::WebContents* opener_contents =
+      browser()->tab_strip_model()->GetActiveWebContents();
+  auto* popup_blocker =
+      blocked_content::PopupBlockerTabHelper::FromWebContents(opener_contents);
+  ASSERT_TRUE(popup_blocker);
+  auto* settings_map =
+      HostContentSettingsMapFactory::GetForProfile(browser()->GetProfile());
+
+  // 1. Blocked popup requested without window-management permission opens as a
+  // normal TYPE_POPUP when the user clicks through in the omnibox UI.
+  content::ExecuteScriptAsyncWithoutUserGesture(
+      opener_contents,
+      "window.open('about:blank', 'blocked1', 'popup,alwaysontop=true');");
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return popup_blocker->GetBlockedPopupsCount() == 1u; }));
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    popup_blocker->ShowBlockedPopup(
+        popup_blocker->GetBlockedPopupRequests().begin()->first,
+        ui::mojom::WindowOpenDisposition::kCurrentTab);
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_POPUP);
+  }
+
+  // 2. Blocked popup requested while window-management was granted, then
+  // revoked before clicking through, must also fall back to TYPE_POPUP.
+  settings_map->SetContentSettingDefaultScope(
+      opener_url, opener_url, ContentSettingsType::WINDOW_MANAGEMENT,
+      CONTENT_SETTING_ALLOW);
+  content::ExecuteScriptAsyncWithoutUserGesture(
+      opener_contents,
+      "window.open('about:blank', 'blocked2', 'popup,alwaysontop=true');");
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return popup_blocker->GetBlockedPopupsCount() == 1u; }));
+  settings_map->SetContentSettingDefaultScope(
+      opener_url, opener_url, ContentSettingsType::WINDOW_MANAGEMENT,
+      CONTENT_SETTING_BLOCK);
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    popup_blocker->ShowBlockedPopup(
+        popup_blocker->GetBlockedPopupRequests().begin()->first,
+        ui::mojom::WindowOpenDisposition::kCurrentTab);
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_POPUP);
+  }
+
+  // 3. Blocked popup requested and clicked through while window-management
+  // remains granted opens as TYPE_FLOATING.
+  settings_map->SetContentSettingDefaultScope(
+      opener_url, opener_url, ContentSettingsType::WINDOW_MANAGEMENT,
+      CONTENT_SETTING_ALLOW);
+  content::ExecuteScriptAsyncWithoutUserGesture(
+      opener_contents,
+      "window.open('about:blank', 'blocked3', 'popup,alwaysontop=true');");
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return popup_blocker->GetBlockedPopupsCount() == 1u; }));
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    popup_blocker->ShowBlockedPopup(
+        popup_blocker->GetBlockedPopupRequests().begin()->first,
+        ui::mojom::WindowOpenDisposition::kCurrentTab);
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_FLOATING);
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(BrowserNavigatorTestAlwaysOnTop,
+                       AlwaysOnTopFromAppWindow) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL opener_url(embedded_test_server()->GetURL("/title1.html"));
+
+  BrowserWindowInterface* app_browser =
+      CreateEmptyBrowserForApp(browser()->GetProfile());
+  ASSERT_TRUE(app_browser);
+  const std::string app_name =
+      BrowserInitState::From(app_browser)->create_params().app_name;
+  ASSERT_FALSE(app_name.empty());
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(app_browser, opener_url));
+  content::WebContents* app_contents =
+      app_browser->GetTabStripModel()->GetActiveWebContents();
+  ASSERT_TRUE(app_contents);
+
+  // 1. Without window-management permission, an app opener falls back to
+  // TYPE_APP_POPUP with alwaysOnTopPopup == false.
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    EXPECT_EQ(
+        false,
+        content::EvalJs(
+            app_contents,
+            "window.open('about:blank', 'app_popup1', 'popup,alwaysontop=true')"
+            ".alwaysOnTopPopup;"));
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_APP_POPUP);
+  }
+
+  // 2. With window-management permission granted, an app opener creates a
+  // TYPE_FLOATING window that preserves app_name and sets alwaysOnTopPopup.
+  HostContentSettingsMapFactory::GetForProfile(browser()->GetProfile())
+      ->SetContentSettingDefaultScope(opener_url, opener_url,
+                                      ContentSettingsType::WINDOW_MANAGEMENT,
+                                      CONTENT_SETTING_ALLOW);
+
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    EXPECT_EQ(
+        true,
+        content::EvalJs(
+            app_contents,
+            "window.open('about:blank', 'app_popup2', 'popup,alwaysontop=true')"
+            ".alwaysOnTopPopup;"));
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_FLOATING);
+    EXPECT_FALSE(DesktopBrowserWindowCapabilities::IsDocumentPictureInPicture(
+        popup_browser));
+    const auto* init_state = BrowserInitState::From(popup_browser);
+    EXPECT_EQ(init_state->create_params().app_name, app_name);
+    EXPECT_FALSE(init_state->create_params().can_maximize);
+    EXPECT_FALSE(init_state->create_params().can_fullscreen);
+    EXPECT_TRUE(init_state->omit_from_session_restore());
+    content::WebContents* new_contents =
+        popup_browser->GetActiveTabInterface()->GetContents();
+    ASSERT_TRUE(new_contents);
+    EXPECT_EQ(true, content::EvalJs(new_contents, "window.alwaysOnTopPopup"));
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(BrowserNavigatorTestAlwaysOnTop,
+                       AlwaysOnTopInitialBoundsClamping) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  GURL opener_url(embedded_test_server()->GetURL("/title1.html"));
+  ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(), opener_url));
+
+  HostContentSettingsMapFactory::GetForProfile(browser()->GetProfile())
+      ->SetContentSettingDefaultScope(opener_url, opener_url,
+                                      ContentSettingsType::WINDOW_MANAGEMENT,
+                                      CONTENT_SETTING_ALLOW);
+
+  content::WebContents* opener_contents =
+      browser()->tab_strip_model()->GetActiveWebContents();
+  ASSERT_TRUE(opener_contents);
+
+  const display::Display display =
+      display::Screen::Get()->GetDisplayNearestWindow(
+          browser()->GetWindow()->GetNativeWindow());
+  const gfx::Size min_inner_size =
+      PictureInPictureWindowManager::GetMinimumInnerWindowSize();
+  const gfx::Size max_window_size =
+      PictureInPictureWindowManager::GetMaximumWindowSize(display);
+
+  // 1. Omitted width/height gets sensible non-maximized default bounds within
+  // [min_inner_size, max_window_size] rather than inheriting the opener's
+  // normal browser bounds or maximized state.
+  browser()->GetWindow()->Maximize();
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    ASSERT_TRUE(content::ExecJs(opener_contents,
+                                "window.open('about:blank', 'default_bounds', "
+                                "'popup,alwaysontop=true');"));
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_FLOATING);
+    EXPECT_FALSE(popup_browser->GetWindow()->IsMaximized());
+
+    const gfx::Rect bounds =
+        BrowserInitState::From(popup_browser)->override_bounds();
+    EXPECT_GE(bounds.width(), min_inner_size.width());
+    EXPECT_GE(bounds.height(), min_inner_size.height());
+    EXPECT_LE(bounds.width(), max_window_size.width());
+    EXPECT_LE(bounds.height(), max_window_size.height());
+  }
+
+  // 2. Oversized width/height is clamped to <= max_window_size (80% of
+  // display).
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    ASSERT_TRUE(
+        content::ExecJs(opener_contents,
+                        "window.open('about:blank', 'oversized_bounds', "
+                        "'popup,alwaysontop=true,width=5000,height=5000');"));
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_FLOATING);
+
+    const gfx::Rect bounds =
+        BrowserInitState::From(popup_browser)->override_bounds();
+    EXPECT_EQ(bounds.size(), max_window_size);
+    EXPECT_LE(popup_browser->GetWindow()->GetBounds().width(),
+              max_window_size.width());
+    EXPECT_LE(popup_browser->GetWindow()->GetBounds().height(),
+              max_window_size.height());
+  }
+
+  // 3. Undersized width/height is clamped to >= minimum floating window size.
+  {
+    ui_test_utils::BrowserCreatedObserver observer;
+    ASSERT_TRUE(
+        content::ExecJs(opener_contents,
+                        "window.open('about:blank', 'undersized_bounds', "
+                        "'popup,alwaysontop=true,width=50,height=50');"));
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_FLOATING);
+
+    const gfx::Rect bounds =
+        BrowserInitState::From(popup_browser)->override_bounds();
+    EXPECT_GE(bounds.width(), min_inner_size.width());
+    EXPECT_GE(bounds.height(), min_inner_size.height());
+    EXPECT_GE(popup_browser->GetWindow()->GetBounds().width(),
+              min_inner_size.width());
+    EXPECT_GE(popup_browser->GetWindow()->GetBounds().height(),
+              min_inner_size.height());
+  }
+
+  // 4. Caller-specified left/top within display work_area is respected.
+  {
+    const gfx::Point target_origin =
+        display.work_area().origin() + gfx::Vector2d(50, 60);
+    ui_test_utils::BrowserCreatedObserver observer;
+    ASSERT_TRUE(content::ExecJs(
+        opener_contents,
+        content::JsReplace(
+            "window.open('about:blank', 'positioned_bounds', "
+            "'popup,alwaysontop=true,left=' + $1 + ',top=' + $2 + "
+            "',width=320,height=240');",
+            target_origin.x(), target_origin.y())));
+    BrowserWindowInterface* popup_browser = observer.Wait();
+    ASSERT_TRUE(popup_browser);
+    EXPECT_EQ(popup_browser->GetType(),
+              BrowserWindowInterface::Type::TYPE_FLOATING);
+
+    const gfx::Rect bounds =
+        BrowserInitState::From(popup_browser)->override_bounds();
+    EXPECT_EQ(bounds.origin(), target_origin);
   }
 }
 

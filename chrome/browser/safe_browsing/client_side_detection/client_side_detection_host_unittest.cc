@@ -219,7 +219,10 @@ class MockClientSideDetectionService : public ClientSideDetectionService {
                     ClientReportPhishingRequestCallback,
                     const std::string&));
   MOCK_CONST_METHOD1(IsPrivateIPAddress, bool(const net::IPAddress&));
-  MOCK_METHOD2(GetValidCachedResult, bool(const GURL&, bool*));
+  MOCK_METHOD3(GetValidCachedResult,
+               bool(const GURL&,
+                    bool*,
+                    std::optional<ClientSideDetectionType>*));
   MOCK_METHOD0(AtPhishingReportLimit, bool());
   MOCK_CONST_METHOD0(GetModelSharedMemoryRegion,
                      base::ReadOnlySharedMemoryRegion());
@@ -696,7 +699,9 @@ class ClientSideDetectionHostTestBase : public ChromeRenderViewHostTestHarness {
       const bool* is_private = nullptr,
       const bool* match_csd_allowlist = nullptr,
       const bool* get_valid_cached_result = nullptr,
-      const bool* over_phishing_report_limit = nullptr) {
+      const bool* over_phishing_report_limit = nullptr,
+      std::optional<ClientSideDetectionType> cached_request_type =
+          std::nullopt) {
     if (is_private) {
       EXPECT_CALL(*csd_service_, IsPrivateIPAddress(_))
           .WillOnce(Return(*is_private));
@@ -712,9 +717,17 @@ class ClientSideDetectionHostTestBase : public ChromeRenderViewHostTestHarness {
           .Times(0);
     }
     if (get_valid_cached_result) {
-      EXPECT_CALL(*csd_service_, GetValidCachedResult(url, NotNull()))
-          .WillOnce(
-              DoAll(SetArgPointee<1>(true), Return(*get_valid_cached_result)));
+      const bool cache_hit = *get_valid_cached_result;
+      EXPECT_CALL(*csd_service_, GetValidCachedResult(url, NotNull(), _))
+          .WillOnce([cache_hit, cached_request_type](
+                        const GURL&, bool* is_phishing,
+                        std::optional<ClientSideDetectionType>* request_type) {
+            *is_phishing = true;
+            if (request_type) {
+              *request_type = cached_request_type;
+            }
+            return cache_hit;
+          });
     }
     if (over_phishing_report_limit) {
       EXPECT_CALL(*csd_service_, AtPhishingReportLimit())
@@ -1057,6 +1070,7 @@ TEST_F(ClientSideDetectionHostTest, PhishingDetectionDoneShowInterstitial) {
   EXPECT_EQ(SBThreatType::SB_THREAT_TYPE_URL_CLIENT_SIDE_PHISHING,
             resource.threat_type);
   EXPECT_EQ(ThreatSource::CLIENT_SIDE_DETECTION, resource.threat_source);
+  EXPECT_EQ(false, resource.is_from_notification_permission_prompt);
   EXPECT_EQ(web_contents(),
             unsafe_resource_util::GetWebContentsForResource(resource));
   EXPECT_TRUE(resource.navigation_id.has_value());
@@ -1069,6 +1083,7 @@ TEST_F(ClientSideDetectionHostTest, PhishingDetectionDoneShowInterstitial) {
 }
 
 TEST_F(ClientSideDetectionHostTest, UserReportSkipsAllowlist) {
+  base::HistogramTester histogram_tester;
   GURL url("http://allowlisted.com/");
 
   // Set the URL as allowlisted.
@@ -1094,19 +1109,37 @@ TEST_F(ClientSideDetectionHostTest, UserReportSkipsAllowlist) {
   // TRIGGER_MODELS.
   EXPECT_FALSE(fake_phishing_detector_.phishing_detection_started());
 
-  // Now trigger USER_REPORT. It should skip allowlist and start classification.
-  // CheckCsdAllowlistUrl should NOT be called again.
+  // Now trigger USER_REPORT. It should skip allowlist and send a report
+  // without running image classification scoring. CheckCsdAllowlistUrl should
+  // NOT be called again.
+  ClientPhishingRequest verdict;
+  verdict.set_url(url.spec());
+  verdict.set_client_score(0.0f);
+  verdict.set_is_phishing(false);
+  EXPECT_CALL(*csd_service_, SendClientReportPhishingRequest(
+                                 PartiallyEqualVerdict(verdict), _, _))
+      .Times(1);
+
   base::test::TestFuture<void> future;
   csd_host_->ReportUnsafeSite(SkBitmap(), future.GetCallback());
 
   base::RunLoop().RunUntilIdle();
 
   EXPECT_TRUE(future.IsReady());
-
-  fake_phishing_detector_.CheckMessage(&url);
+  fake_phishing_detector_.CheckMessage(nullptr);
+  histogram_tester.ExpectUniqueSample(
+      "SBClientPhishing.PreClassificationCheckResult.UserReport",
+      PreClassificationCheckResult::CLASSIFY, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SBClientPhishing.PhishingDetectorResult.UserReport",
+      mojom::PhishingDetectorResult::CLASSIFICATION_SKIPPED, 1);
+  histogram_tester.ExpectBucketCount(
+      "SBClientPhishing.ClientSideDetectionTypeRequest",
+      ClientSideDetectionType::USER_REPORT, 1);
 }
 
 TEST_F(ClientSideDetectionHostTest, UserReportSkipsReportLimit) {
+  base::HistogramTester histogram_tester;
   GURL url("http://example.com/");
 
   // Set that we are at the phishing report limit.
@@ -1129,16 +1162,32 @@ TEST_F(ClientSideDetectionHostTest, UserReportSkipsReportLimit) {
   // TRIGGER_MODELS.
   EXPECT_FALSE(fake_phishing_detector_.phishing_detection_started());
 
-  // Now trigger USER_REPORT. It should skip report limit and start
-  // classification.
+  // Now trigger USER_REPORT. It should skip report limit and send a report
+  // without running image classification scoring.
+  ClientPhishingRequest verdict;
+  verdict.set_url(url.spec());
+  verdict.set_client_score(0.0f);
+  verdict.set_is_phishing(false);
+  EXPECT_CALL(*csd_service_, SendClientReportPhishingRequest(
+                                 PartiallyEqualVerdict(verdict), _, _))
+      .Times(1);
+
   base::test::TestFuture<void> future;
   csd_host_->ReportUnsafeSite(SkBitmap(), future.GetCallback());
 
   base::RunLoop().RunUntilIdle();
 
   EXPECT_TRUE(future.IsReady());
-
-  fake_phishing_detector_.CheckMessage(&url);
+  fake_phishing_detector_.CheckMessage(nullptr);
+  histogram_tester.ExpectUniqueSample(
+      "SBClientPhishing.PreClassificationCheckResult.UserReport",
+      PreClassificationCheckResult::CLASSIFY, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SBClientPhishing.PhishingDetectorResult.UserReport",
+      mojom::PhishingDetectorResult::CLASSIFICATION_SKIPPED, 1);
+  histogram_tester.ExpectBucketCount(
+      "SBClientPhishing.ClientSideDetectionTypeRequest",
+      ClientSideDetectionType::USER_REPORT, 1);
 }
 
 #if BUILDFLAG(IS_LINUX) && defined(THREAD_SANITIZER)
@@ -1156,6 +1205,7 @@ TEST_F(ClientSideDetectionHostTest,
     GTEST_SKIP();
   }
 
+  base::HistogramTester histogram_tester;
   base::test::ScopedFeatureList feature_list;
   feature_list.InitAndEnableFeature(kProactivePasswordProtection);
 
@@ -1175,12 +1225,34 @@ TEST_F(ClientSideDetectionHostTest,
 
   // Trigger UNFAMILIAR_LOGIN_PAGE.
   ExpectPreClassificationChecks(url, &kFalse, &kFalse, nullptr, &kFalse);
+  EXPECT_CALL(*raw_token_fetcher_, Start(_))
+      .WillOnce([](SafeBrowsingTokenFetcher::Callback cb) {
+        std::move(cb).Run("fake_access_token");
+      });
+  ClientPhishingRequest verdict;
+  verdict.set_url(url.spec());
+  verdict.set_client_score(0.0f);
+  verdict.set_is_phishing(false);
+  base::RunLoop run_loop;
+  EXPECT_CALL(*csd_service_,
+              SendClientReportPhishingRequest(PartiallyEqualVerdict(verdict), _,
+                                              "fake_access_token"))
+      .WillOnce(testing::InvokeWithoutArgs(&run_loop, &base::RunLoop::Quit));
+
   csd_host_->OnUnfamiliarLoginPageDetected();
   WaitAndCheckPreClassificationChecks();
+  run_loop.Run();
 
-  fake_phishing_detector_.CheckMessage(&url);
-  EXPECT_EQ(safe_browsing::mojom::ClientSideDetectionType::kUnfamiliarLoginPage,
-            fake_phishing_detector_.last_request_type());
+  fake_phishing_detector_.CheckMessage(nullptr);
+  histogram_tester.ExpectUniqueSample(
+      "SBClientPhishing.PreClassificationCheckResult.UnfamiliarLoginPage",
+      PreClassificationCheckResult::CLASSIFY, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SBClientPhishing.PhishingDetectorResult.UnfamiliarLoginPage",
+      mojom::PhishingDetectorResult::CLASSIFICATION_SKIPPED, 1);
+  histogram_tester.ExpectBucketCount(
+      "SBClientPhishing.ClientSideDetectionTypeRequest",
+      ClientSideDetectionType::UNFAMILIAR_LOGIN_PAGE, 1);
 }
 
 // TODO(crbug.com/542592773): Flaky on Linux TSAN.
@@ -1297,6 +1369,7 @@ TEST_F(ClientSideDetectionHostTest, PhishingDetectionDoneMultiplePings) {
   EXPECT_EQ(SBThreatType::SB_THREAT_TYPE_URL_CLIENT_SIDE_PHISHING,
             resource.threat_type);
   EXPECT_EQ(ThreatSource::CLIENT_SIDE_DETECTION, resource.threat_source);
+  EXPECT_EQ(false, resource.is_from_notification_permission_prompt);
   EXPECT_EQ(web_contents(),
             unsafe_resource_util::GetWebContentsForResource(resource));
 }
@@ -1351,6 +1424,7 @@ TEST_F(
   EXPECT_EQ(SBThreatType::SB_THREAT_TYPE_URL_CLIENT_SIDE_PHISHING,
             resource.threat_type);
   EXPECT_EQ(ThreatSource::CLIENT_SIDE_DETECTION, resource.threat_source);
+  EXPECT_EQ(false, resource.is_from_notification_permission_prompt);
   EXPECT_EQ(web_contents(),
             unsafe_resource_util::GetWebContentsForResource(resource));
 
@@ -3479,7 +3553,8 @@ TEST_F(ClientSideDetectionHostCreditCardFormTest,
   // We navigate to a different URL to clear the host-level cache.
   GURL url2("http://host2.com/");
   for (int i = 0; i < 2; i++) {
-    history_service_->AddPage(url2, counted_visit_time, history::SOURCE_BROWSED);
+    history_service_->AddPage(url2, counted_visit_time,
+                              history::SOURCE_BROWSED);
   }
 
   database_manager_->SetAllowlistLookupDetailsForUrl(url2, /*match=*/false);
@@ -3509,7 +3584,8 @@ TEST_F(ClientSideDetectionHostCreditCardFormTest,
   }
 
   // Total samples in the histogram should be 2.
-  histogram_tester_.ExpectTotalCount("SBClientPhishing.CreditCardFormEvent3", 2);
+  histogram_tester_.ExpectTotalCount("SBClientPhishing.CreditCardFormEvent3",
+                                     2);
 }
 
 TEST_F(ClientSideDetectionHostCreditCardFormTest,
@@ -4221,7 +4297,8 @@ TEST_F(ClientSideDetectionHostNotificationTest,
                                 /*over_phishing_report_limit=*/&kFalse);
 
   ClientPhishingRequest verdict;
-  verdict.set_client_score(0.8f);
+  verdict.set_url(url.spec());
+  verdict.set_client_score(0.0f);
 
   EXPECT_CALL(*csd_service_,
               SendClientReportPhishingRequest(
@@ -4258,9 +4335,9 @@ TEST_F(ClientSideDetectionHostNotificationTest,
 
   EXPECT_TRUE(request_state.granted);
 
-  histogram_tester.ExpectTotalCount(
+  histogram_tester.ExpectUniqueSample(
       "SBClientPhishing.PhishingDetectorResult.NotificationPermissionPrompt",
-      1);
+      mojom::PhishingDetectorResult::CLASSIFICATION_SKIPPED, 1);
   histogram_tester.ExpectBucketCount(
       "SBClientPhishing.ClientSideDetectionTypeRequest",
       ClientSideDetectionType::NOTIFICATION_PERMISSION_PROMPT, 1);
@@ -4301,6 +4378,68 @@ TEST_F(ClientSideDetectionHostNotificationTest,
   histogram_tester.ExpectBucketCount(
       "SBClientPhishing.ClientSideDetectionTypeRequest",
       ClientSideDetectionType::NOTIFICATION_PERMISSION_PROMPT, 1);
+}
+
+TEST_F(ClientSideDetectionHostNotificationTest,
+       PhishingVerdictSetsNotificationFlagOnLiveAndCachedWarnings) {
+  GURL url("http://example.com/");
+  ClientPhishingRequest verdict;
+  verdict.set_url(url.spec());
+  verdict.set_client_score(0.8f);
+  verdict.set_is_phishing(false);
+  verdict.set_client_side_detection_type(
+      ClientSideDetectionType::NOTIFICATION_PERMISSION_PROMPT);
+
+  ClientSideDetectionService::ClientReportPhishingRequestCallback report_cb;
+  EXPECT_CALL(*csd_service_,
+              SendClientReportPhishingRequest(
+                  PartiallyEqualVerdict(verdict), _,
+                  "fake_access_token_notification_permission_prompt"))
+      .WillOnce(MoveArg<1>(&report_cb));
+
+  SafeBrowsingTokenFetcher::Callback token_cb;
+  EXPECT_CALL(*raw_token_fetcher_, Start(_)).WillOnce(MoveArg<0>(&token_cb));
+
+  PhishingDetectionDone(mojo_base::ProtoWrapper(verdict));
+  EXPECT_TRUE(Mock::VerifyAndClear(raw_token_fetcher_));
+  ASSERT_FALSE(token_cb.is_null());
+  std::move(token_cb).Run("fake_access_token_notification_permission_prompt");
+  ASSERT_FALSE(report_cb.is_null());
+
+  UnsafeResource live_resource;
+  EXPECT_CALL(*ui_manager_.get(), DisplayBlockingPage(_))
+      .WillOnce(SaveArg<0>(&live_resource));
+  std::move(report_cb).Run(url, /*is_phishing=*/true, net::HTTP_OK,
+                           std::nullopt);
+  EXPECT_TRUE(Mock::VerifyAndClear(ui_manager_.get()));
+  EXPECT_EQ(ThreatSource::CLIENT_SIDE_DETECTION, live_resource.threat_source);
+  EXPECT_EQ(true, live_resource.is_from_notification_permission_prompt);
+
+  // Simulate revisiting `url` while the positive verdict from
+  // NOTIFICATION_PERMISSION_PROMPT is cached in `csd_service_`.
+  base::HistogramTester cached_histogram_tester;
+  database_manager_->SetAllowlistLookupDetailsForUrl(url, false);
+
+  UnsafeResource cached_resource;
+  EXPECT_CALL(*ui_manager_.get(), DisplayBlockingPage(_))
+      .WillOnce(SaveArg<0>(&cached_resource));
+  ExpectPreClassificationChecks(
+      url, /*is_private=*/&kFalse,
+      /*match_csd_allowlist=*/&kFalse,
+      /*get_valid_cached_result=*/&kTrue,
+      /*over_phishing_report_limit=*/nullptr,
+      ClientSideDetectionType::NOTIFICATION_PERMISSION_PROMPT);
+  NavigateAndCommit(url);
+  WaitAndCheckPreClassificationChecks();
+  EXPECT_TRUE(Mock::VerifyAndClear(ui_manager_.get()));
+  EXPECT_EQ(ThreatSource::CLIENT_SIDE_DETECTION, cached_resource.threat_source);
+  EXPECT_EQ(true, cached_resource.is_from_notification_permission_prompt);
+  cached_histogram_tester.ExpectBucketCount(
+      "SBClientPhishing.ClientSideDetectionEvent.TriggerModel",
+      ClientSideDetectionEvent::kWarningShown, 1);
+  cached_histogram_tester.ExpectTotalCount(
+      "SBClientPhishing.ClientSideDetectionEvent.NotificationPermissionPrompt",
+      0);
 }
 
 class ClientSideDetectionRTLookupResponseForceRequestTest
@@ -4903,7 +5042,7 @@ TEST_F(ClientSideDetectionHostDebugFeaturesTest,
   GURL url("http://host.com/");
   database_manager_->SetAllowlistLookupDetailsForUrl(url, false);
   ExpectPreClassificationChecks(url, &kFalse, nullptr, nullptr, nullptr);
-  EXPECT_CALL(*csd_service_, GetValidCachedResult(url, NotNull())).Times(0);
+  EXPECT_CALL(*csd_service_, GetValidCachedResult(url, NotNull(), _)).Times(0);
   NavigateAndCommit(url);
   WaitAndCheckPreClassificationChecks();
   fake_phishing_detector_.CheckMessage(&url);
@@ -5020,11 +5159,10 @@ class ClientSideDetectionHostScamDetectionTest
     SetIntelligentScanCallback(should_return_response, example_scam_score_);
   }
 
-  void SetIntelligentScanCallback(
-      bool should_return_response,
-      std::optional<float> returned_scam_score,
-      testing::Matcher<std::optional<std::string>> expected_tab_screenshot =
-          _) {
+  void SetIntelligentScanCallback(bool should_return_response,
+                                  std::optional<float> returned_scam_score,
+                                  testing::Matcher<std::optional<std::string>>
+                                      expected_tab_screenshot = _) {
     EXPECT_CALL(*intelligent_scan_delegate_,
                 StartIntelligentScan(_, example_url_.spec(),
                                      expected_tab_screenshot, _))
@@ -5113,14 +5251,6 @@ class ClientSideDetectionHostScamDetectionTest
           } else {
             EXPECT_FALSE(request->intelligent_scan_info().has_scam_score());
           }
-          EXPECT_THAT(
-              request->population().finch_active_groups(),
-              testing::Contains(
-                  base::FeatureList::IsEnabled(
-                      kClientSideDetectionScamDetectionRequestWithUrl)
-                      ? "ClientSideDetectionScamDetectionRequestWithUrl.Enabled"
-                      : "ClientSideDetectionScamDetectionRequestWithUrl."
-                        "Control"));
           if (request->client_side_detection_type() ==
               ClientSideDetectionType::FORCE_REQUEST) {
             EXPECT_THAT(
@@ -5147,13 +5277,6 @@ class ClientSideDetectionHostScamDetectionTest
                         : "ClientSideDetectionSecondForceRequestWithDelay"
                           ".Control")));
           }
-          EXPECT_THAT(
-              request->population().finch_active_groups(),
-              testing::Contains(
-                  base::FeatureList::IsEnabled(
-                      kClientSideDetectionServerModelMultimodal)
-                      ? "ClientSideDetectionServerModelMultimodal.Enabled"
-                      : "ClientSideDetectionServerModelMultimodal.Control"));
           std::move(callback).Run(example_url_, returned_is_phishing,
                                   net::HTTP_OK,
                                   returned_intelligent_scan_verdict);
@@ -8145,8 +8268,6 @@ TEST_F(ClientSideDetectionHostCopyFromSurfaceTest,
   ASSERT_TRUE(sent_verdict);
   EXPECT_EQ(sent_verdict->image_feature_embedding().embedding_value_size(), 1);
   EXPECT_TRUE(sent_verdict->visual_features().has_image());
-  EXPECT_THAT(sent_verdict->population().finch_active_groups(),
-              testing::Contains("ClientSideDetectionCopyFromSurface.Enabled"));
   Mock::VerifyAndClearExpectations(scorer_);
 }
 

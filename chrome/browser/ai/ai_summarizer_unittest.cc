@@ -219,8 +219,7 @@ class AISummarizerTest : public AITestUtils::AITestBase {
     AITestUtils::TestStreamingResponder responder;
     summarizer.Summarize(input, context, responder.BindRemote());
     EXPECT_TRUE(responder.WaitForCompletion());
-    // Return Summarizer's response without the final empty string chunk.
-    return responder.responses_without_last();
+    return responder.responses();
   }
 
   void EnsureModelIsReady() {
@@ -569,6 +568,21 @@ TEST_F(AISummarizerTest, MultipleSummarize) {
   EXPECT_THAT(Summarize(*summarizer_remote, "input string 2", "test context 2"),
               ElementsAreArray(result2));
 }
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(AISummarizerTest, SummarizeReportsExecutionDuration) {
+  auto summarizer_remote = GetAISummarizerRemote();
+  fake_broker_->settings().set_append_delay(base::Milliseconds(45));
+  fake_broker_->settings().set_execute_delay(base::Milliseconds(123));
+
+  AITestUtils::TestStreamingResponder responder;
+  summarizer_remote->Summarize(kInputString, kContextString,
+                               responder.BindRemote());
+  task_environment()->FastForwardBy(base::Milliseconds(168));
+  EXPECT_TRUE(responder.WaitForCompletion());
+  EXPECT_EQ(responder.execution_duration(), base::Milliseconds(168));
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 TEST_F(AISummarizerTest, MeasureUsage) {
 #if BUILDFLAG(IS_ANDROID)

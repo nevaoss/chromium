@@ -37,7 +37,9 @@
 #include "mojo/public/cpp/bindings/receiver.h"
 #include "mojo/public/cpp/bindings/remote.h"
 #include "mojo/public/cpp/system/data_pipe.h"
+#include "net/base/network_handle.h"
 #include "net/base/url_util.h"
+#include "net/http/http_request_headers.h"
 #include "net/http/http_status_code.h"
 #include "net/http/http_util.h"
 #include "net/url_request/redirect_info.h"
@@ -176,6 +178,15 @@ bool IsHttpsFirstModeExemptedError(int error) {
          error == net::ERR_ADDRESS_UNREACHABLE;
 }
 
+// HttpsOnlyModeTabHelper tracks a single navigation per tab and
+// HttpsUpgradesNavigationThrottle only runs for primary main frame navigations;
+// only those may read or write the tab helper's state.
+bool IsPrimaryMainFrameNavigation(content::WebContents* web_contents,
+                                  content::FrameTreeNodeId frame_tree_node_id) {
+  return web_contents->GetPrimaryMainFrame()->GetFrameTreeNodeId() ==
+         frame_tree_node_id;
+}
+
 }  // namespace
 
 using RequestHandler = HttpsUpgradesInterceptor::RequestHandler;
@@ -245,6 +256,26 @@ UpgradeExclusion GetNavigationUpgradeExclusion(
   captive_portal::CaptivePortalTabHelper* captive_portal_tab_helper =
       captive_portal::CaptivePortalTabHelper::FromWebContents(contents);
 #endif
+
+  // A network-bound Custom Tab is the Android captive portal sign-in surface.
+  // Handle it the same way as Chrome's own captive portal detection flow
+  // handles its sign-in window (the is_captive_portal_window() check below):
+  // - Exempt every navigation in it, including redirects and navigations
+  //   started by the portal page.
+  // - Don't write to the HTTP allowlist. The portal picks the hosts, and the
+  //   regular browser uses the same allowlist.
+  // - Like Chrome's flow, this does not apply with strict HTTPS-First Mode or
+  //   Advanced Protection (see the caller). The user still gets the warning.
+  //
+  // Ideally this should not be tied to the target network. It is fine for now,
+  // because only privileged system apps can open a network-bound Custom Tab,
+  // and today only the captive portal app does. NET_CAPABILITY_CAPTIVE_PORTAL
+  // may be a better signal later.
+  if (contents->GetTargetNetwork() != net::handles::kInvalidNetworkHandle) {
+    RecordNavigationRequestSecurityLevel(
+        NavigationRequestSecurityLevel::kCaptivePortalLogin);
+    return UpgradeExclusion::kExemptWithoutAllowlist;
+  }
 
   // Marked as not-to-be-upgraded when the navigation started: the user typed
   // an explicit http:// URL, or the surface opted its initial load out.
@@ -474,6 +505,8 @@ void HttpsUpgradesInterceptor::MaybeCreateLoaderOnHstsQueryCompleted(
     std::move(callback).Run({});
     return;
   }
+  const bool is_primary_main_frame =
+      IsPrimaryMainFrameNavigation(web_contents, frame_tree_node_id_);
   Profile* profile =
       Profile::FromBrowserContext(web_contents->GetBrowserContext());
   HttpsOnlyModeTabHelper* tab_helper =
@@ -490,7 +523,8 @@ void HttpsUpgradesInterceptor::MaybeCreateLoaderOnHstsQueryCompleted(
   }
 
   // Only serve upgrade redirects for main frame, GET requests.
-  if (!is_outermost_main_frame || method != "GET") {
+  if (!is_outermost_main_frame ||
+      method != net::HttpRequestHeaders::kGetMethod) {
     RecordNavigationRequestSecurityLevel(
         NavigationRequestSecurityLevel::kInsecure);
     std::move(callback).Run({});
@@ -612,7 +646,8 @@ void HttpsUpgradesInterceptor::MaybeCreateLoaderOnHstsQueryCompleted(
   // "extra" interstitial entry to be added to the history list and lose other
   // entries.
   auto* entry = web_contents->GetController().GetPendingEntry();
-  if (entry && entry->GetTransitionType() & ui::PAGE_TRANSITION_FORWARD_BACK &&
+  if (is_primary_main_frame && entry &&
+      entry->GetTransitionType() & ui::PAGE_TRANSITION_FORWARD_BACK &&
       tab_helper->has_failed_upgrade(url)) {
     RecordNavigationRequestSecurityLevel(
         NavigationRequestSecurityLevel::kInsecure);
@@ -652,6 +687,15 @@ void HttpsUpgradesInterceptor::MaybeCreateLoaderOnHstsQueryCompleted(
       !MustDisableSiteEngagementHeuristic(profile)) {
     RecordNavigationRequestSecurityLevel(
         NavigationRequestSecurityLevel::kHttpsEnforcedOnHostname);
+  }
+
+  if (!is_primary_main_frame) {
+    // Still upgrade non-primary outermost main frames (e.g. prerenders) so
+    // they can't bypass upgrades, but don't touch tab-wide upgrade state.
+    RecordNavigationRequestSecurityLevel(
+        NavigationRequestSecurityLevel::kUpgraded);
+    std::move(callback).Run(CreateRedirectHandler(UpgradeUrlToHttps(url)));
+    return;
   }
 
   // If the request URL is in the set of URLs that HttpsUpgradesInterceptor has
@@ -767,6 +811,13 @@ bool HttpsUpgradesInterceptor::MaybeCreateLoaderForResponse(
     return false;
   }
 
+  // Only GET navigations are upgraded and redirects never turn a GET into
+  // another method, so a non-GET request cannot be a failed upgrade. Never
+  // replay a request body to the fallback URL.
+  if (request.method != net::HttpRequestHeaders::kGetMethod) {
+    return false;
+  }
+
   auto* web_contents =
       content::WebContents::FromFrameTreeNodeId(frame_tree_node_id_);
   if (!web_contents) {
@@ -776,7 +827,8 @@ bool HttpsUpgradesInterceptor::MaybeCreateLoaderForResponse(
   }
 
   auto* tab_helper = HttpsOnlyModeTabHelper::FromWebContents(web_contents);
-  if (!tab_helper || !tab_helper->is_navigation_upgraded()) {
+  if (!IsPrimaryMainFrameNavigation(web_contents, frame_tree_node_id_) ||
+      !tab_helper || !tab_helper->is_navigation_upgraded()) {
     return false;
   }
 

@@ -2,58 +2,111 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
+const SVG_NAMESPACE = 'http://www.w3.org/2000/svg';
+const XLINK_NAMESPACE = 'http://www.w3.org/1999/xlink';
+const SMIL_TAG_NAMES = new Set([
+  'animate',
+  'animateColor',
+  'animateMotion',
+  'animateTransform',
+  'discard',
+  'set',
+]);
+
 /**
- * Visits all links on the page, preserve http and https links and have them
- * open to new tab. Remove (i.e., unwrap) otherwise.
+ * Classifies an anchor href attribute value.
+ * @param {string} href The raw attribute value.
+ * @return {'external'|'fragment'|'invalid'}
+ */
+function classifyHref(href) {
+  if (!href) {
+    return 'invalid';
+  }
+  if (href.startsWith('#')) {
+    return href.length > 1 ? 'fragment' : 'invalid';
+  }
+  // Use a try-catch block to handle malformed URLs gracefully.
+  try {
+    const url = new URL(href, window.location.href);
+    // In particular, reject javascript:.
+    if (url.protocol === 'http:' || url.protocol === 'https:') {
+      return 'external';
+    }
+  } catch (error) {
+    // URL is malformed.
+  }
+  return 'invalid';
+}
+
+/**
+ * Visits all links on the page, strip SVG SMIL animation elements, preserve
+ * http and https links and have them open to new tab, and preserve non-empty
+ * #in-page links. Remove (i.e., unwrap) otherwise.
  * @param {HTMLElement} element The element to sanitize links in.
  */
 function sanitizeLinks(element) {
+  // Remove SVG SMIL animation elements across the subtree before inspecting
+  // links so they cannot animate href/xlink:href/target or discard nodes.
+  // Use getElementsByTagNameNS() to avoid HTML/XML camelCase CSS selector
+  // mismatches and leave non-SVG elements untouched.
+  [...element.getElementsByTagNameNS(SVG_NAMESPACE, '*')].forEach(svgEl => {
+    if (SMIL_TAG_NAMES.has(svgEl.localName)) {
+      svgEl.remove();
+    }
+  });
+
+  const unwrapElement = (el) => {
+    const parent = el.parentNode;
+    if (parent) {
+      // Iterate through the link's child nodes and move them to the parent.
+      // Using a spread operator to create a copy, as childNodes is a live
+      // list.
+      [...el.childNodes].forEach(node => {
+        parent.insertBefore(node, el);
+      });
+
+      // Remove the original anchor tag.
+      el.remove();
+    }
+  };
+
   const allLinks = element.querySelectorAll('a');
 
   allLinks.forEach(linkElement => {
-    const href = linkElement.getAttribute('href') ||
-        linkElement.getAttributeNS('http://www.w3.org/1999/xlink', 'href');
+    const href = linkElement.getAttribute('href');
+    const xlinkHref = linkElement.getAttributeNS(XLINK_NAMESPACE, 'href');
 
-    if (href) {
-      let keepLink = false;
-      if (href.startsWith('#')) {
-        if (href.length > 1) {
-          // Preserve non-empty #in-page links, don't open to new tab.
-          keepLink = true;
-        }
-      } else {
-        // Use a try-catch block to handle malformed URLs gracefully.
-        try {
-          const url = new URL(href, window.location.href);
-          // In particular, reject javascript:.
-          if (url.protocol === 'http:' || url.protocol === 'https:') {
-            keepLink = true;
-            // Open to new tab.
-            linkElement.target = '_blank';
-          }
-        } catch (error) {
-          // URL is malformed.
-        }
+    if (href === null && xlinkHref === null) {
+      // Without href, an HTML anchor can be a placeholder. Unwrap bare SVG
+      // anchors as defense in depth.
+      if (linkElement.namespaceURI === SVG_NAMESPACE) {
+        unwrapElement(linkElement);
       }
-
-      if (!keepLink) {
-        // If the protocol is invalid or the URL is malformed, unwrap the link.
-        const parent = linkElement.parentNode;
-
-        if (parent) {
-          // Iterate through the link's child nodes and move them to the parent.
-          // Using a spread operator to create a copy, as childNodes is a live
-          // list.
-          [...linkElement.childNodes].forEach(node => {
-            parent.insertBefore(node, linkElement);
-          });
-
-          // Remove the original anchor tag.
-          linkElement.remove();
-        }
-      }
+      return;
     }
-    // With href, an anchor can be a placeholder. Leave these alone.
+
+    const hrefKind = href !== null ? classifyHref(href) : null;
+    const xlinkHrefKind = xlinkHref !== null ? classifyHref(xlinkHref) : null;
+
+    if (hrefKind === 'invalid' || xlinkHrefKind === 'invalid' ||
+        (hrefKind !== null && xlinkHrefKind !== null &&
+         hrefKind !== xlinkHrefKind)) {
+      unwrapElement(linkElement);
+      return;
+    }
+
+    const effectiveKind = hrefKind ?? xlinkHrefKind;
+    // Strip xlink:show so SVG links cannot override target="_blank" or open
+    // fragments in a new tab.
+    linkElement.removeAttributeNS(XLINK_NAMESPACE, 'show');
+    if (effectiveKind === 'external') {
+      // Open to new tab. Use setAttribute() because SVGAElement.target is a
+      // read-only SVGAnimatedString.
+      linkElement.setAttribute('target', '_blank');
+    } else {
+      // Preserve non-empty #in-page links in the current document.
+      linkElement.removeAttribute('target');
+    }
   });
 }
 
@@ -81,83 +134,95 @@ function identifyEmptySVGs(element) {
   }
 }
 
-/**
- * Locates youtube embeds generated by WebDistiller, and creates an iframe for
- * each.
- * @param {HTMLElement} element The element to search for placeholders in.
- */
-function fillYouTubePlaceholders(element) {
-  const placeholders = element.querySelectorAll(
-      '.embed-placeholder[data-type="youtube"][data-id]');
-  for (const placeholder of placeholders.values()) {
-    const embed = document.createElement('iframe');
-    const url =
-        'http://www.youtube.com/embed/' + placeholder.getAttribute('data-id');
-    embed.setAttribute('src', url);
-    embed.setAttribute('type', 'text/html');
-    embed.setAttribute('frameborder', '0');
+// LINT.IfChange(AllowedIframeHosts)
+const ALLOWED_IFRAME_HOSTS = new Set([
+  'www.youtube.com',
+  'youtube.com',
+  'www.youtube-nocookie.com',
+]);
+// LINT.ThenChange(//components/web_distiller/content/browser/web_distiller_viewer_source.cc:AllowedIframeHosts)
 
-    // The placeholder must be replaced with the new element before it is
-    // passed to embedYoutubeIFrame, which expects the element to have a
-    // parent.
-    const parent = placeholder.parentElement;
-    if (parent) {
-      parent.replaceChild(embed, placeholder);
-      embedYoutubeIFrame(embed);
-    }
+/**
+ * Strips disallowed embedded frame elements and non-allowlisted iframes, and
+ * wraps surviving YouTube iframes with viewer styling.
+ * @param {HTMLElement} element The element to sanitize iframes in.
+ */
+function sanitizeIframes(element) {
+  const disallowedElements =
+      element.querySelectorAll('frame, embed, object, fencedframe');
+  for (const el of disallowedElements) {
+    el.remove();
   }
-}
 
-/**
- * Locates existing youtube iframes and applies viewer stylings to them when
- * the distiller leaves iframes in the result (whereas placeholders are handled
- * by #fillYouTubePlaceholders).
- * @param {HTMLElement} element The element to search for iframes in.
- */
-function addClassesToYoutubeIFrames(element) {
-  const iframes = element.getElementsByTagName('iframe');
-  for (let i = 0; i < iframes.length; i++) {
-    const iframe = iframes[i];
-    if (!isYouTubeIframe(iframe.src)) {
+  const iframes = element.querySelectorAll('iframe');
+  for (const iframe of iframes) {
+    const src = getAllowedYouTubeIframeSrc(iframe);
+    if (!src) {
+      iframe.remove();
       continue;
     }
-    embedYoutubeIFrame(iframe);
+    embedYoutubeIFrame(iframe, src);
   }
 }
 
 /**
- * Checks if an iframe element is a YouTube video embed.
- * @param src The iframe element to check.
- * @returns True if the iframe is a YouTube video, false otherwise.
+ * Returns the canonical URL string if an iframe element is an allowlisted
+ * HTTPS YouTube video embed, or null otherwise.
+ * @param {Element} iframe The iframe element to check.
+ * @return {?string} The validated canonical URL, or null if disallowed.
  */
-function isYouTubeIframe(src) {
+function getAllowedYouTubeIframeSrc(iframe) {
+  if (!(iframe instanceof HTMLIFrameElement)) {
+    return null;
+  }
+
+  if (iframe.hasAttribute('srcdoc')) {
+    return null;
+  }
+
+  const src = iframe.getAttribute('src');
+  if (!src) {
+    return null;
+  }
+
   try {
     const url = new URL(src);
-    const hostname = url.hostname;
-
-    // Check for standard youtube.com or the privacy-enhanced
-    // youtube-nocookie.com
-    return (
-        hostname === 'www.youtube.com' || hostname === 'youtube.com' ||
-        hostname === 'www.youtube-nocookie.com');
+    if (url.protocol === 'https:' && url.port === '' && url.username === '' &&
+        url.password === '' && ALLOWED_IFRAME_HOSTS.has(url.hostname)) {
+      return url.href;
+    }
+    return null;
   } catch (error) {
-    // Invalid URL in src, so it's not a valid YouTube embed
-    return false;
+    return null;
   }
 }
 
 /**
- * Takes the given youtube iframe, adds a class and embeds it in a div. This is
- * used to apply consistent styling for all youtube embeds.
- * @param element The iframe element to embed within a container.
+ * Replaces the given YouTube iframe with a fresh, attribute-sanitized iframe
+ * wrapped in a div.youtubeContainer for consistent viewer styling.
+ * @param {HTMLElement} element The original iframe element to replace.
+ * @param {string} src The validated canonical YouTube URL.
  */
-function embedYoutubeIFrame(element) {
-  const parent = element.parentElement;
+function embedYoutubeIFrame(element, src) {
   const container = document.createElement('div');
-  element.setAttribute('class', 'youtubeIframe');
   container.setAttribute('class', 'youtubeContainer');
-  parent.replaceChild(container, element);
-  container.appendChild(element);
+
+  const cleanIframe = document.createElement('iframe');
+  cleanIframe.setAttribute('class', 'youtubeIframe');
+  cleanIframe.setAttribute('src', src);
+  cleanIframe.setAttribute('allowfullscreen', '');
+  cleanIframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+  const title = element.getAttribute('title')?.trim();
+  if (title) {
+    cleanIframe.setAttribute('title', title);
+  }
+  const ariaLabel = element.getAttribute('aria-label')?.trim();
+  if (ariaLabel) {
+    cleanIframe.setAttribute('aria-label', ariaLabel);
+  }
+
+  container.appendChild(cleanIframe);
+  element.replaceWith(container);
 }
 
 /**
@@ -228,7 +293,8 @@ function removeExtraneousElementsFrom(container) {
     }
 
     // 3. Remove visually hidden elements.
-    if (removableTags.includes(elt.tagName)) {
+    if (removableTags.includes(elt.tagName) &&
+        !elt.classList.contains('youtubeContainer')) {
       const rect = elt.getBoundingClientRect();
       if (rect.width === 0 && rect.height === 0 &&
           textContent.trim().length === 0) {

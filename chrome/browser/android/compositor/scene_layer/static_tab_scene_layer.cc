@@ -72,7 +72,8 @@ void StaticTabSceneLayer::UpdateTabLayer(JNIEnv* env,
       }
     }
   }
-  content_layer_->SetProperties(id, can_use_thumbnail_, std::move(live_layer));
+  content_layer_->SetProperties(id, can_use_thumbnail_ || !can_use_live_layer,
+                                std::move(live_layer));
 
   content_layer_->layer()->SetPosition(gfx::PointF(x, y));
   content_layer_->layer()->SetIsDrawable(true);
@@ -82,11 +83,9 @@ void StaticTabSceneLayer::UpdateTabLayer(JNIEnv* env,
 }
 
 void StaticTabSceneLayer::SetTabContentManager(
-    JNIEnv* env,
-    const base::android::JavaRef<jobject>& jtab_content_manager) {
+    TabContentManager* tab_content_manager) {
   if (!tab_content_manager_) {
-    tab_content_manager_ =
-        TabContentManager::FromJavaObject(jtab_content_manager);
+    tab_content_manager_ = tab_content_manager;
   }
 }
 

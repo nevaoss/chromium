@@ -56,31 +56,47 @@ class PA_COMPONENT_EXPORT(PARTITION_ALLOC) PoolOffsetLookup {
   PoolOffsetLookup()
       : base_address_(0), base_mask_(static_cast<uintptr_t>(-1)) {}
 
-  PA_ALWAYS_INLINE uintptr_t GetOffset(uintptr_t address) const {
+  [[nodiscard]] PA_ALWAYS_INLINE uintptr_t
+  GetOffset(tagging::UntaggedAddr address) const {
     PA_DCHECK(Includes(address));
-    return address & ~base_mask_;
+    return address.value() & ~base_mask_;
   }
 
-  // Similar to `GetOffset()`, but with MTE tag left in the top bits.
-  PA_ALWAYS_INLINE uintptr_t GetTaggedOffset(void* ptr) const {
-    const uintptr_t address = reinterpret_cast<uintptr_t>(ptr);
+  // Compresses `ptr` into a pool offset while preserving its pointer tag bits.
+  [[nodiscard]] PA_ALWAYS_INLINE uintptr_t GetTaggedOffset(void* ptr) const {
+    auto [address, tag] = tagging::SplitTag(ptr);
+#if PA_X86_DCHECK_POISON_TOP_BYTE
+    if (address && tag == 0) {
+      tag = tagging::kX86DcheckPoisonTag;
+    }
+#endif
     PA_DCHECK(Includes(address));
-    return address & (kPtrTagMask | ~base_mask_);
+    const uintptr_t offset = address.value() & ~base_mask_;
+    return static_cast<uintptr_t>(tagging::SlotTagSpec::Attach(offset, tag));
   }
 
-  PA_ALWAYS_INLINE void* GetPointer(uintptr_t tagged_offset) const {
+  [[nodiscard]] PA_ALWAYS_INLINE void* GetPointer(
+      uintptr_t tagged_offset) const {
     PA_DCHECK(IsValidTaggedOffset(tagged_offset));
-    return reinterpret_cast<void*>(base_address_ | tagged_offset);
+    const uintptr_t offset =
+        static_cast<uintptr_t>(tagging::SlotTagSpec::Strip(tagged_offset));
+    const uint8_t tag = tagging::SlotTagSpec::Extract(tagged_offset);
+    return (tagging::UntaggedAddr::FromUntaggedValue(base_address_) + offset)
+        .WithTag(tag);
   }
 
   // Determines if a given address belongs to address range for this pool.
-  PA_ALWAYS_INLINE bool Includes(uintptr_t address) const {
-    return (UntagAddr(address) & base_mask_) == base_address_;
+  [[nodiscard]] PA_ALWAYS_INLINE bool Includes(
+      tagging::UntaggedAddr address) const {
+    return (address.value() & base_mask_) == base_address_;
   }
 
-  // Ensures that a given offset does not contain a bit for "base" part.
-  PA_ALWAYS_INLINE bool IsValidTaggedOffset(uintptr_t tagged_offset) const {
-    return !(tagged_offset & base_mask_ & ~kPtrTagMask);
+  // Ensures that a given offset does not contain bits in the pool base mask or
+  // non-tag upper bits.
+  [[nodiscard]] PA_ALWAYS_INLINE bool IsValidTaggedOffset(
+      uintptr_t tagged_offset) const {
+    return (tagged_offset & (base_mask_ | tagging::kTopByteMask) &
+            ~tagging::SlotTagSpec::kTagMask) == 0;
   }
 
  private:
@@ -121,7 +137,7 @@ class CBE_BASE_EXPORT PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace
   }
 #endif
 
-  PA_ALWAYS_INLINE static PoolInfo GetPoolInfo(uintptr_t address);
+  PA_ALWAYS_INLINE static PoolInfo GetPoolInfo(tagging::UntaggedAddr address);
   PA_ALWAYS_INLINE static constexpr size_t ConfigurablePoolMaxSize() {
     return kConfigurablePoolMaxSize;
   }
@@ -207,25 +223,26 @@ class CBE_BASE_EXPORT PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace
 #endif
 
   // Returns false for nullptr.
-  PA_ALWAYS_INLINE static bool IsInRegularPool(uintptr_t address) {
+  PA_ALWAYS_INLINE static bool IsInRegularPool(tagging::UntaggedAddr address) {
 #if PA_CONFIG(DYNAMICALLY_SELECT_POOL_SIZE)
     const uintptr_t regular_pool_base_mask = setup_.core_pool_base_mask_;
 #else
     constexpr uintptr_t regular_pool_base_mask = kCorePoolBaseMask;
 #endif
-    return (address & regular_pool_base_mask) ==
+    return (address.value() & regular_pool_base_mask) ==
            setup_.regular_pool_base_address_;
   }
 
   PA_ALWAYS_INLINE static uintptr_t RegularPoolBase();
   // Returns false for nullptr.
-  PA_ALWAYS_INLINE static bool IsInBRPPool(uintptr_t address) {
+  PA_ALWAYS_INLINE static bool IsInBRPPool(tagging::UntaggedAddr address) {
 #if PA_CONFIG(DYNAMICALLY_SELECT_POOL_SIZE)
     const uintptr_t brp_pool_base_mask = setup_.core_pool_base_mask_;
 #else
     constexpr uintptr_t brp_pool_base_mask = kCorePoolBaseMask;
 #endif
-    return (address & brp_pool_base_mask) == setup_.brp_pool_base_address_;
+    return (address.value() & brp_pool_base_mask) ==
+           setup_.brp_pool_base_address_;
   }
 
 #if PA_CONFIG(MOVE_METADATA_OUT_OF_GIGACAGE)
@@ -234,7 +251,7 @@ class CBE_BASE_EXPORT PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace
 
   // Checks whether the address belongs to either regular or BRP pool.
   // Returns false for nullptr.
-  PA_ALWAYS_INLINE static bool IsInCorePools(uintptr_t address) {
+  PA_ALWAYS_INLINE static bool IsInCorePools(tagging::UntaggedAddr address) {
 #if PA_CONFIG(DYNAMICALLY_SELECT_POOL_SIZE)
     const uintptr_t core_pools_base_mask = setup_.glued_pools_base_mask_;
 #else
@@ -243,8 +260,8 @@ class CBE_BASE_EXPORT PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace
     // appropriately.
     constexpr uintptr_t core_pools_base_mask = kCorePoolBaseMask << 1;
 #endif  // PA_CONFIG(DYNAMICALLY_SELECT_POOL_SIZE)
-    bool ret =
-        (address & core_pools_base_mask) == setup_.regular_pool_base_address_;
+    bool ret = (address.value() & core_pools_base_mask) ==
+               setup_.regular_pool_base_address_;
     PA_DCHECK(ret == (IsInRegularPool(address) || IsInBRPPool(address)));
     return ret;
   }
@@ -257,10 +274,12 @@ class CBE_BASE_EXPORT PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace
   }
 #endif  // PA_CONFIG(DYNAMICALLY_SELECT_POOL_SIZE)
 
-  PA_ALWAYS_INLINE static uintptr_t OffsetInBRPPool(uintptr_t address);
+  PA_ALWAYS_INLINE static uintptr_t OffsetInBRPPool(
+      tagging::UntaggedAddr address);
   // Returns false for nullptr.
-  PA_ALWAYS_INLINE static bool IsInConfigurablePool(uintptr_t address) {
-    return (address & setup_.configurable_pool_base_mask_) ==
+  PA_ALWAYS_INLINE static bool IsInConfigurablePool(
+      tagging::UntaggedAddr address) {
+    return (address.value() & setup_.configurable_pool_base_mask_) ==
            setup_.configurable_pool_base_address_;
   }
 
@@ -268,8 +287,9 @@ class CBE_BASE_EXPORT PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace
 
 #if PA_BUILDFLAG(ENABLE_THREAD_ISOLATION)
   // Returns false for nullptr.
-  PA_ALWAYS_INLINE static bool IsInThreadIsolatedPool(uintptr_t address) {
-    return (address & kThreadIsolatedPoolBaseMask) ==
+  PA_ALWAYS_INLINE static bool IsInThreadIsolatedPool(
+      tagging::UntaggedAddr address) {
+    return (address.value() & kThreadIsolatedPoolBaseMask) ==
            setup_.thread_isolated_pool_base_address_;
   }
 #endif
@@ -289,7 +309,7 @@ class CBE_BASE_EXPORT PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace
   PA_ALWAYS_INLINE static std::ptrdiff_t MetadataOffset(pool_handle pool);
 
   PA_ALWAYS_INLINE static std::ptrdiff_t MetadataOffsetFromAddr(
-      uintptr_t address);
+      tagging::UntaggedAddr address);
 
   // TODO(crbug.com/40238514): Confirm we can use kConfigurablePoolMaxSize/4
   // for iOS and confirm iOS EarlyGrey tests pass when the external  metadata
@@ -304,7 +324,8 @@ class CBE_BASE_EXPORT PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace
   PA_ALWAYS_INLINE static bool IsInMetadataRegion(uintptr_t address);
 #endif  // PA_BUILDFLAG(DCHECKS_ARE_ON)
 
-  PA_ALWAYS_INLINE static pool_handle GetPoolHandle(uintptr_t address);
+  PA_ALWAYS_INLINE static pool_handle GetPoolHandle(
+      tagging::UntaggedAddr address);
 
   static void InitMetadataRegionAndOffsets();
 #endif  // PA_CONFIG(MOVE_METADATA_OUT_OF_GIGACAGE)
@@ -481,7 +502,8 @@ class CBE_BASE_EXPORT PA_COMPONENT_EXPORT(PARTITION_ALLOC) PartitionAddressSpace
 }  // namespace internal
 
 // Returns false for nullptr.
-PA_ALWAYS_INLINE bool IsManagedByPartitionAlloc(uintptr_t address) {
+[[nodiscard]] PA_ALWAYS_INLINE bool IsManagedByPartitionAlloc(
+    tagging::UntaggedAddr address) {
   // When ENABLE_BACKUP_REF_PTR_SUPPORT is off, BRP pool isn't used.
 #if !PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT)
   PA_DCHECK(!internal::PartitionAddressSpace::IsInBRPPool(address));
@@ -493,10 +515,19 @@ PA_ALWAYS_INLINE bool IsManagedByPartitionAlloc(uintptr_t address) {
 #endif
          || internal::PartitionAddressSpace::IsInConfigurablePool(address);
 }
+[[nodiscard]] PA_ALWAYS_INLINE bool IsManagedByPartitionAlloc(
+    uintptr_t address) {
+  return IsManagedByPartitionAlloc(tagging::StripTag(address));
+}
 
 // Returns false for nullptr.
-PA_ALWAYS_INLINE bool IsManagedByPartitionAllocBRPPool(uintptr_t address) {
+[[nodiscard]] PA_ALWAYS_INLINE bool IsManagedByPartitionAllocBRPPool(
+    tagging::UntaggedAddr address) {
   return internal::PartitionAddressSpace::IsInBRPPool(address);
+}
+[[nodiscard]] PA_ALWAYS_INLINE bool IsManagedByPartitionAllocBRPPool(
+    uintptr_t address) {
+  return IsManagedByPartitionAllocBRPPool(tagging::StripTag(address));
 }
 
 }  // namespace partition_alloc

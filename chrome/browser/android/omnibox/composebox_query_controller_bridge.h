@@ -19,6 +19,7 @@
 #include "components/contextual_search/internal/composebox_query_controller.h"
 #include "components/contextual_tasks/public/query_contextualizer.h"
 #include "components/lens/proto/server/lens_overlay_response.pb.h"
+#include "components/omnibox/common/input_state.h"
 #include "third_party/jni_zero/jni_zero.h"
 
 namespace content {
@@ -61,14 +62,20 @@ class ComposeboxQueryControllerBridge
   // tool (image gen, deep search, etc). The input state will be polled for this
   // information. This reduces client side knowledge of how to use tools (and
   // soon models), as the information of what parameters to add is coming from
-  // the server.
+  // the server. With dynamic AIM fulfillment, the URL goes to AI Mode or the
+  // Search results page, as the input state model decides.
   void GetAimUrlFromInputState(GURL url,
                                base::OnceCallback<void(GURL)> callback);
+  // Sets where `request_info` goes (AIM or SRP) and its params from `model`.
+  // Without dynamic AIM fulfillment, it goes to AIM with the tool and model
+  // params, as before.
+  static void ApplyInputStateToRequest(
+      contextual_search::InputStateModel* model,
+      ComposeboxQueryController::CreateSearchUrlRequestInfo& request_info);
   void RemoveAttachment(const std::string& token);
   bool IsFuseboxEligible();
-  bool IsPdfUploadEligible();
-  void SetActiveTool(omnibox::ToolMode tool_mode);
-  void SetActiveModel(omnibox::ModelMode model_mode);
+  void SetActiveTool(omnibox::ToolKey tool_mode);
+  void SetActiveModel(omnibox::ModelKey model_mode);
   // Enters AI Mode explicitly (e.g. from the AI Mode button). Leaving it needs
   // no separate call: clearing the model with `SetActiveModel()` does that.
   void EnterExplicitAimMode();

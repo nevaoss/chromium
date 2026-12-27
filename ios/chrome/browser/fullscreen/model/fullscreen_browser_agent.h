@@ -116,16 +116,17 @@ class FullscreenBrowserAgent : public BrowserUserData<FullscreenBrowserAgent> {
   // `velocity` is the current velocity of the scroll gesture (in pt/s).
   void IncrementalScroll(CGFloat amount, CGFloat velocity, PassKey);
 
-  // Enters or exits fullscreen mode.
+  // Enters fullscreen mode. No-op if fullscreen is disabled.
   void EnterFullscreen(PassKey,
                        FullscreenModeTransitionTrigger trigger,
                        bool animated);
+
+  // Exits fullscreen mode.
   void ExitFullscreen(PassKey,
                       FullscreenModeTransitionTrigger trigger,
                       bool animated);
 
-  // Increments the disabled counter. If the counter becomes 1, it exits
-  // fullscreen mode.
+  // Increments the disabled counter and exits fullscreen mode.
   void IncrementDisabledCounter(PassKey, bool animated);
 
   // Decrements the disabled counter.
@@ -140,8 +141,9 @@ class FullscreenBrowserAgent : public BrowserUserData<FullscreenBrowserAgent> {
   // Enables or disables forced fullscreen mode for `feature`.
   void ForceFullscreen(PassKey, bool enable, ForceFullscreenFeature feature);
 
-  // Exits forced fullscreen mode for all features immediately.
-  void ExitForceFullscreen(PassKey);
+  // Clears all forced fullscreen features and exits fullscreen mode immediately
+  // with `trigger`.
+  void ExitForceFullscreen(PassKey, FullscreenModeTransitionTrigger trigger);
 
   // Clears forced fullscreen for `feature` without triggering an exit
   // transition on its own, allowing a subsequent `ExitFullscreen()` call to

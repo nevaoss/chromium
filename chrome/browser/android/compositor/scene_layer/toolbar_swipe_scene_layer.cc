@@ -25,8 +25,7 @@ ToolbarSwipeSceneLayer::ToolbarSwipeSceneLayer(JNIEnv* env,
 
 ToolbarSwipeSceneLayer::~ToolbarSwipeSceneLayer() = default;
 
-void ToolbarSwipeSceneLayer::UpdateLayer(JNIEnv* env,
-                                         int32_t id,
+void ToolbarSwipeSceneLayer::UpdateLayer(int32_t id,
                                          bool left_tab,
                                          bool can_use_live_layer,
                                          int32_t default_background_color,
@@ -51,10 +50,8 @@ void ToolbarSwipeSceneLayer::UpdateLayer(JNIEnv* env,
 }
 
 void ToolbarSwipeSceneLayer::SetTabContentManager(
-    JNIEnv* env,
-    const base::android::JavaRef<jobject>& jtab_content_manager) {
-  tab_content_manager_ =
-      TabContentManager::FromJavaObject(jtab_content_manager);
+    TabContentManager* tab_content_manager) {
+  tab_content_manager_ = tab_content_manager;
 
   left_content_layer_ = ContentLayer::Create(tab_content_manager_);
   layer()->AddChild(left_content_layer_->layer());

@@ -8,17 +8,22 @@
 #include <string>
 #include <utility>
 
+#include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/logging.h"
+#include "base/strings/string_util.h"
+#include "base/strings/utf_string_conversions.h"
 #include "base/time/time.h"
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/browser/contextual_search/contextual_search_web_contents_helper.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_panel_controller.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_permission_controller.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_scrim_view.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_base.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_utils.h"
+#include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 #include "chrome/browser/file_select_helper.h"
 #include "chrome/browser/media/webrtc/media_capture_devices_dispatcher.h"
 #include "chrome/browser/profiles/profile.h"
@@ -29,8 +34,10 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/lens/lens_search_controller.h"
 #include "chrome/browser/ui/views/infobars/infobar_container_view.h"
+#include "chrome/browser/ui/views/side_panel/side_panel.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
 #include "chrome/common/webui_url_constants.h"
+#include "components/browser_apis/ui_controllers/toolbar/toolbar_ui_api_data_model.mojom.h"
 #include "components/contextual_tasks/public/contextual_task.h"
 #include "components/contextual_tasks/public/features.h"
 #include "components/infobars/content/content_infobar_manager.h"
@@ -60,12 +67,15 @@
 #include "ui/base/metadata/metadata_impl_macros.h"
 #include "ui/base/mojom/window_open_disposition.mojom.h"
 #include "ui/content_accelerators/accelerator_util.h"
+#include "ui/events/keycodes/keyboard_codes.h"
 #include "ui/gfx/geometry/size.h"
 #include "ui/views/accessibility/view_accessibility.h"
+#include "ui/views/accessible_pane_view.h"
 #include "ui/views/background.h"
 #include "ui/views/controls/webview/web_contents_delegate_views.h"
 #include "ui/views/controls/webview/web_contents_set_background_color.h"
 #include "ui/views/controls/webview/webview.h"
+#include "ui/views/focus/focus_manager.h"
 #include "ui/views/layout/box_layout.h"
 #include "ui/views/layout/fill_layout.h"
 #include "ui/views/view_class_properties.h"
@@ -77,20 +87,44 @@ namespace {
 
 constexpr SkColor kDarkModeBackgroundColor = SkColorSetRGB(34, 36, 43);
 
-void UpdateToolbarStateForUrl(const GURL& url,
+std::optional<std::string> ResolveToolbarThreadTitle(content::WebContents* wc,
+                                                     const GURL& url,
+                                                     bool is_ai_url) {
+  if (!is_ai_url || !wc) {
+    return std::nullopt;
+  }
+  if (url == wc->GetLastCommittedURL()) {
+    if (auto* user_data =
+            ContextualTasksWebContentsUserData::FromWebContents(wc)) {
+      if (std::optional<std::string> synced_title =
+              user_data->GetSyncedThreadTitle()) {
+        return synced_title;
+      }
+      if (user_data->GetPageState() ==
+          ContextualTasksWebContentsUserData::PageState::kZeroState) {
+        return std::nullopt;
+      }
+    }
+  }
+  std::string query_value;
+  if (net::GetValueForKeyInQuery(url, "q", &query_value)) {
+    std::string trimmed = base::UTF16ToUTF8(
+        base::TrimWhitespace(base::UTF8ToUTF16(query_value), base::TRIM_ALL));
+    if (!trimmed.empty()) {
+      return trimmed;
+    }
+  }
+  return std::nullopt;
+}
+
+void UpdateToolbarStateForUrl(content::WebContents* wc,
+                              const GURL& url,
                               ContextualTasksUiService* ui_service,
                               ContextualTasksUIBase* toolbar_ui) {
   const bool is_ai_url = ui_service && ui_service->IsAiUrl(url);
   toolbar_ui->SetIsAiPage(is_ai_url);
   toolbar_ui->UpdateProfileIndicator(url);
-
-  std::string query_value;
-  if (is_ai_url && net::GetValueForKeyInQuery(url, "q", &query_value) &&
-      !query_value.empty()) {
-    toolbar_ui->SetThreadTitle(query_value);
-  } else {
-    toolbar_ui->SetThreadTitle(std::nullopt);
-  }
+  toolbar_ui->SetThreadTitle(ResolveToolbarThreadTitle(wc, url, is_ai_url));
 }
 
 // Returns the zoom change that the browser's accelerator table binds to
@@ -122,6 +156,115 @@ std::optional<content::PageZoom> GetPageZoomForKeyboardEvent(
 }
 
 }  // namespace
+
+// Hosts the WebUI header toolbar (`chrome://contextual-tasks-toolbar`) rendered
+// above the main page `content_web_view_` when the side panel rearchitecture is
+// enabled. `ContextualTasksWebView` is a composite container for the entire
+// side panel rather than a single `WebView`, so this subclass owns the toolbar
+// `WebContentsDelegate` wiring needed to forward unhandled accelerators (such
+// as `F6` and `Escape`) and `Tab`/`Shift+Tab` (`TakeFocus()`) out of the
+// toolbar renderer while safely clearing the delegate on detach/destruction.
+class ContextualTasksWebView::ToolbarWebView : public views::WebView {
+  METADATA_HEADER(ToolbarWebView, views::WebView)
+
+ public:
+  explicit ToolbarWebView(content::BrowserContext* browser_context)
+      : views::WebView(browser_context) {
+    SetAcceleratorHandling(views::WebContentsAcceleratorHandling::kEnabled);
+  }
+  ToolbarWebView(const ToolbarWebView&) = delete;
+  ToolbarWebView& operator=(const ToolbarWebView&) = delete;
+  ~ToolbarWebView() override { SetWebContents(nullptr); }
+
+  // views::WebView:
+  void SetWebContents(content::WebContents* wc) override {
+    if (content::WebContents* old_wc = web_contents();
+        old_wc && old_wc != wc && old_wc->GetDelegate() == this) {
+      old_wc->SetDelegate(nullptr);
+    }
+    views::WebView::SetWebContents(wc);
+    if (wc) {
+      wc->SetDelegate(this);
+    }
+  }
+
+  // content::WebContentsDelegate:
+  bool TakeFocus(content::WebContents* source, bool reverse) override {
+    if (views::FocusManager* focus_manager = GetFocusManager()) {
+      focus_manager->AdvanceFocus(reverse);
+      return true;
+    }
+    return false;
+  }
+};
+
+BEGIN_METADATA(ContextualTasksWebView, ToolbarWebView)
+END_METADATA
+
+// Accessible pane wrapper around `ToolbarWebView` for `F6` pane rotation.
+// Bridges `views::AccessiblePaneView` semantics with a single WebUI `WebView`:
+// focuses the first DOM control when entered via pane rotation and supports
+// `Escape` to restore previous focus, without trapping `Tab`/`Shift+Tab` or
+// intercepting arrow/Home/End keys intended for the WebUI DOM.
+class ContextualTasksWebView::ToolbarPaneView
+    : public views::AccessiblePaneView {
+  METADATA_HEADER(ToolbarPaneView, views::AccessiblePaneView)
+
+ public:
+  ToolbarPaneView() {
+    SetLayoutManager(std::make_unique<views::FillLayout>());
+    SetPreferredSize(gfx::Size(0, 46));
+  }
+  ToolbarPaneView(const ToolbarPaneView&) = delete;
+  ToolbarPaneView& operator=(const ToolbarPaneView&) = delete;
+  ~ToolbarPaneView() override { toolbar_web_view_ = nullptr; }
+
+  void set_toolbar_web_view(views::WebView* toolbar_web_view) {
+    toolbar_web_view_ = toolbar_web_view;
+  }
+
+  // views::AccessiblePaneView:
+  views::FocusTraversable* GetPaneFocusTraversable() override {
+    // Allow Tab/Shift+Tab (`TakeFocus()` -> `FocusManager::AdvanceFocus()`) to
+    // exit `toolbar_web_view_` instead of wrapping back onto the single child
+    // `WebView`. `OnDidChangeFocus()` cleans up `pane_has_focus()` once focus
+    // leaves `this`.
+    return nullptr;
+  }
+
+  bool SetPaneFocusAndFocusDefault() override {
+    if (GetVisible() && toolbar_web_view_ && toolbar_web_view_->GetVisible() &&
+        toolbar_web_view_->GetEnabled() && toolbar_web_view_->web_contents() &&
+        !toolbar_web_view_->web_contents()->IsCrashed()) {
+      // `WebView::OnFocus()` only focuses the native `RenderWidgetHostView`
+      // (`document.body`). Advance into the document so pane rotation lands on
+      // the first focusable toolbar control (e.g. `<permission-chip>`).
+      toolbar_web_view_->web_contents()->FocusThroughTabTraversal(
+          /*reverse=*/false);
+    }
+    return SetPaneFocus(toolbar_web_view_);
+  }
+
+  bool AcceleratorPressed(const ui::Accelerator& accelerator) override {
+    // `AccessiblePaneView` registers `Home`, `End`, `Left`, and `Right` to move
+    // Views focus across multiple child `views::View`s. Because this pane hosts
+    // a single `views::WebView` whose controls live in the WebUI DOM, letting
+    // `AccessiblePaneView` process unhandled navigation keys from the renderer
+    // would call `FocusManager::AdvanceFocus()` and move focus out of the
+    // toolbar `WebView`. Only forward `VKEY_ESCAPE` so pressing Escape exits
+    // pane focus and restores the previously focused view.
+    if (accelerator.key_code() == ui::VKEY_ESCAPE) {
+      return views::AccessiblePaneView::AcceleratorPressed(accelerator);
+    }
+    return false;
+  }
+
+ private:
+  raw_ptr<views::WebView> toolbar_web_view_ = nullptr;
+};
+
+BEGIN_METADATA(ContextualTasksWebView, ToolbarPaneView)
+END_METADATA
 
 // static
 void ContextualTasksWebView::ConfigureWebContentsBackground(
@@ -172,8 +315,11 @@ ContextualTasksWebView::ContextualTasksWebView(
         SetLayoutManager(std::make_unique<views::BoxLayout>(
             views::BoxLayout::Orientation::kVertical));
 
-    toolbar_web_view_ = AddChildView(
-        std::make_unique<views::WebView>(browser_window->GetProfile()));
+    auto toolbar_pane = std::make_unique<ToolbarPaneView>();
+    toolbar_web_view_ = toolbar_pane->AddChildView(
+        std::make_unique<ToolbarWebView>(browser_window->GetProfile()));
+    toolbar_pane->set_toolbar_web_view(toolbar_web_view_);
+    toolbar_pane_ = AddChildView(std::move(toolbar_pane));
     if (toolbar_web_contents) {
       ConfigureWebContentsBackground(toolbar_web_contents,
                                      browser_window->GetProfile());
@@ -183,7 +329,6 @@ ContextualTasksWebView::ContextualTasksWebView(
                                      browser_window->GetProfile());
     }
 
-    toolbar_web_view_->SetPreferredSize(gfx::Size(0, 46));
     webui::SetBrowserWindowInterface(toolbar_web_view_->GetWebContents(),
                                      browser_window);
     if (owns_toolbar_web_contents_) {
@@ -222,6 +367,10 @@ ContextualTasksWebView::ContextualTasksWebView(
 
     content_container_ = AddChildView(std::move(content_container));
     layout->SetFlexForView(content_container_, 1);
+
+    SidePanel::SetAccessiblePanesCallback(
+        this, base::BindRepeating(&ContextualTasksWebView::GetAccessiblePanes,
+                                  base::Unretained(this)));
   } else {
     SetLayoutManager(std::make_unique<views::FillLayout>());
     content_web_view_ = AddChildView(
@@ -230,6 +379,7 @@ ContextualTasksWebView::ContextualTasksWebView(
 }
 
 ContextualTasksWebView::~ContextualTasksWebView() {
+  thread_title_changed_subscription_ = {};
   Observe(nullptr);
   if (toolbar_web_view_ && toolbar_web_view_->web_contents()) {
     if (owns_toolbar_web_contents_) {
@@ -289,6 +439,14 @@ void ContextualTasksWebView::SetWebContents(content::WebContents* wc) {
           wc ? infobars::ContentInfoBarManager::FromWebContents(wc) : nullptr);
     }
     ignore_next_stop_loading_for_about_blank_ = false;
+    thread_title_changed_subscription_ = {};
+    if (wc) {
+      thread_title_changed_subscription_ =
+          ContextualTasksWebContentsUserData::GetOrCreateForWebContents(wc)
+              ->RegisterThreadTitleChangedCallback(base::BindRepeating(
+                  &ContextualTasksWebView::OnThreadTitleChanged,
+                  base::Unretained(this)));
+    }
     Observe(wc);
     UpdateToolbarStateFromWebContents(wc);
     if (wc) {
@@ -535,7 +693,8 @@ void ContextualTasksWebView::DidFinishNavigation(
         browser_window_->GetProfile());
   }
 
-  UpdateToolbarStateForUrl(navigation_handle->GetURL(), ui_service, toolbar_ui);
+  UpdateToolbarStateForUrl(web_contents(), navigation_handle->GetURL(),
+                           ui_service, toolbar_ui);
   toolbar_ui->MaybeTriggerPinningPromo();
 
   if (ui_service) {
@@ -776,6 +935,48 @@ std::optional<gfx::Rect> ContextualTasksWebView::GetWindowBoundsInScreen() {
   return std::nullopt;
 }
 
+bool ContextualTasksWebView::TakeFocus(content::WebContents* source,
+                                       bool reverse) {
+  if (views::FocusManager* focus_manager = GetFocusManager()) {
+    focus_manager->AdvanceFocus(reverse);
+    return true;
+  }
+  return false;
+}
+
+std::vector<views::View*> ContextualTasksWebView::GetAccessiblePanes() {
+  if (!IsContextualTasksSidePanelRearchitectureEnabled()) {
+    return {};
+  }
+
+  std::vector<views::View*> panes;
+
+  if (infobar_container_ && infobar_container_->GetVisible()) {
+    panes.push_back(infobar_container_);
+  }
+  if (content_web_view_ && (!scrim_view_ || !scrim_view_->GetVisible())) {
+    panes.push_back(content_web_view_);
+  }
+
+  if (toolbar_pane_) {
+    if (IsPermissionChipVisible()) {
+      panes.push_back(toolbar_pane_);
+    } else {
+      panes.insert(panes.begin(), toolbar_pane_);
+    }
+  }
+
+  return panes;
+}
+
+views::AccessiblePaneView* ContextualTasksWebView::toolbar_pane() {
+  return toolbar_pane_;
+}
+
+views::WebView* ContextualTasksWebView::toolbar_web_view() {
+  return toolbar_web_view_;
+}
+
 web_modal::WebContentsModalDialogHost*
 ContextualTasksWebView::GetWebContentsModalDialogHost(
     content::WebContents* web_contents) {
@@ -828,6 +1029,27 @@ bool ContextualTasksWebView::IsTaskWaitingForUrl() const {
          ui_service->IsTaskWaitingForUrl(helper->task_id().value());
 }
 
+bool ContextualTasksWebView::IsPermissionChipVisible() const {
+  if (!browser_window_) {
+    return false;
+  }
+  ContextualTasksPanelController* panel_controller =
+      ContextualTasksPanelController::From(browser_window_);
+  if (!panel_controller) {
+    return false;
+  }
+  ContextualTasksPermissionController* permission_controller =
+      panel_controller->permission_controller();
+  if (!permission_controller) {
+    return false;
+  }
+  toolbar_ui_api::mojom::PermissionDashboardStatePtr state =
+      permission_controller->GetState();
+  return state &&
+         ((state->request_chip && state->request_chip->is_visible) ||
+          (state->indicator_chip && state->indicator_chip->is_visible));
+}
+
 ContextualTasksUIBase* ContextualTasksWebView::GetToolbarUI() const {
   if (!toolbar_web_view_) {
     return nullptr;
@@ -851,11 +1073,38 @@ void ContextualTasksWebView::UpdateToolbarStateFromWebContents(
     return;
   }
 
-  auto* ui_service = ContextualTasksUiServiceFactory::GetForBrowserContext(
-      browser_window_->GetProfile());
   const GURL& url =
       use_last_committed_url ? wc->GetLastCommittedURL() : wc->GetVisibleURL();
-  UpdateToolbarStateForUrl(url, ui_service, toolbar_ui);
+  if (url == wc->GetLastCommittedURL() && wc->GetPrimaryMainFrame() &&
+      wc->GetPrimaryMainFrame()->IsErrorDocument()) {
+    toolbar_ui->SetIsAiPage(false);
+    toolbar_ui->SetThreadTitle(std::nullopt);
+    toolbar_ui->UpdateProfileIndicator(GURL());
+    return;
+  }
+
+  auto* ui_service = ContextualTasksUiServiceFactory::GetForBrowserContext(
+      browser_window_->GetProfile());
+  UpdateToolbarStateForUrl(wc, url, ui_service, toolbar_ui);
+}
+
+void ContextualTasksWebView::OnThreadTitleChanged() {
+  ContextualTasksUIBase* toolbar_ui = GetToolbarUI();
+  content::WebContents* wc = web_contents();
+  if (!toolbar_ui || !wc || !browser_window_ ||
+      !browser_window_->GetProfile()) {
+    return;
+  }
+  if (wc->GetPrimaryMainFrame() &&
+      wc->GetPrimaryMainFrame()->IsErrorDocument()) {
+    toolbar_ui->SetThreadTitle(std::nullopt);
+    return;
+  }
+  auto* ui_service = ContextualTasksUiServiceFactory::GetForBrowserContext(
+      browser_window_->GetProfile());
+  const GURL& url = wc->GetLastCommittedURL();
+  const bool is_ai_url = ui_service && ui_service->IsAiUrl(url);
+  toolbar_ui->SetThreadTitle(ResolveToolbarThreadTitle(wc, url, is_ai_url));
 }
 
 void ContextualTasksWebView::UpdateScrimVisibility() {

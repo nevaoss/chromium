@@ -388,7 +388,6 @@ void InputStateModel::SetIdentityState(
       browser_identity_matches_aim_identity;
 
   UpdateHintText();
-  RebuildAllowedInputTypes();
   UpdateDisabledState();
   NotifySubscribers();
 }
@@ -413,9 +412,7 @@ bool InputStateModel::UpdateConfig(const SearchboxConfig& config) {
   }
 
   UpdateDisabledState();
-  RebuildAllowedInputTypes();
-
-  subscribers_.Notify(state_);
+  NotifySubscribers();
   return true;
 }
 
@@ -452,7 +449,7 @@ InputStateModel::InputStateModel(
   lens_crop_ = new_input_state_model.lens_crop_;
   lens_crop_sequence_ = new_input_state_model.lens_crop_sequence_;
   // The copy goes to the next surface (e.g. AI Mode follow-ups) and doesn't
-  // keep the opt-in, so reset `will_fulfill_in_aim`.
+  // keep dynamic AIM fulfillment enabled, so reset `will_fulfill_in_aim`.
   RecomputeRouting();
 }
 
@@ -985,21 +982,9 @@ void InputStateModel::RecomputeRouting() {
     fulfillment_url_params_.clear();
     return;
   }
-  std::vector<FileInfo> file_infos;
-  size_t pending_tabs = 0;
-  if (session_handle_) {
-    file_infos = session_handle_->GetUploadedContextFileInfos();
-    pending_tabs =
-        GetPendingTabContextCount(*session_handle_, file_infos.size());
-  }
-  const SrpInputMode srp_input_mode =
-      omnibox::kDynamicAimFulfillmentUseServerInputRules.Get() &&
-              server_srp_input_mode_.has_value()
-          ? *server_srp_input_mode_
-          : SrpInputModeFromFeatureParams();
   const FulfillmentDecision decision = ComputeFulfillment(
-      state_, aim_mode_active_, CountAttachments(file_infos, pending_tabs),
-      EligibleAttachmentsForMode(srp_input_mode), has_valid_config_);
+      state_, aim_mode_active_, GetAttachmentCounts(),
+      EligibleAttachmentsForMode(GetSrpInputMode()), has_valid_config_);
   state_.will_fulfill_in_aim = decision.will_fulfill_in_aim;
   // Going to AIM enters AI Mode, unless it's only because no config has
   // arrived yet.
@@ -1008,6 +993,32 @@ void InputStateModel::RecomputeRouting() {
   }
   state_.active_model = decision.model;
   fulfillment_url_params_ = decision.url_params;
+}
+
+bool InputStateModel::CanAttachmentsGoToSrp() const {
+  // Without dynamic AIM fulfillment, every composition goes to AIM.
+  if (!dynamic_aim_fulfillment_enabled_) {
+    return false;
+  }
+  return AttachmentsCanGoToSrp(GetAttachmentCounts(),
+                               EligibleAttachmentsForMode(GetSrpInputMode()));
+}
+
+AttachmentCounts InputStateModel::GetAttachmentCounts() const {
+  if (!session_handle_) {
+    return AttachmentCounts();
+  }
+  const std::vector<FileInfo> file_infos =
+      session_handle_->GetUploadedContextFileInfos();
+  return CountAttachments(file_infos, GetPendingTabContextCount(
+                                          *session_handle_, file_infos.size()));
+}
+
+SrpInputMode InputStateModel::GetSrpInputMode() const {
+  return omnibox::kDynamicAimFulfillmentUseServerInputRules.Get() &&
+                 server_srp_input_mode_.has_value()
+             ? *server_srp_input_mode_
+             : SrpInputModeFromFeatureParams();
 }
 
 void InputStateModel::UpdateHintText() {

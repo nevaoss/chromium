@@ -32,6 +32,7 @@
 #include <string>
 #include <utility>
 
+#include "base/i18n/rtl.h"
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/test/run_until.h"
@@ -109,9 +110,43 @@ class ContextualTasksBrowserTest : public WebUIMochaBrowserTest {
   base::CallbackListSubscription create_services_subscription_;
 };
 
-// TODO(crbug.com/487147580): Re-enable the test
-IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, DISABLED_App) {
-  RunTest("contextual_tasks/app_test.js", "mocha.run();");
+// app_test.js is split into small suites, each run as a separate test so that
+// every group has its own per-test time budget.
+// TODO(crbug.com/487147580): On debug builds each Mocha case takes several
+// seconds, so even these suites exceed the timeout there.
+#if defined(NDEBUG)
+#define MAYBE_App App
+#define MAYBE_App_History App_History
+#define MAYBE_App_PageState App_PageState
+#define MAYBE_App_Toolbar App_Toolbar
+#define MAYBE_App_ComposeboxBounds App_ComposeboxBounds
+#define MAYBE_App_ComposeboxHidden App_ComposeboxHidden
+#define MAYBE_App_Navigation App_Navigation
+#define MAYBE_App_LoadAbort App_LoadAbort
+#define MAYBE_App_ComposeboxHeader App_ComposeboxHeader
+#define MAYBE_App_ZeroState App_ZeroState
+#define MAYBE_App_Tooltip App_Tooltip
+#else
+#define MAYBE_App DISABLED_App
+#define MAYBE_App_History DISABLED_App_History
+#define MAYBE_App_PageState DISABLED_App_PageState
+#define MAYBE_App_Toolbar DISABLED_App_Toolbar
+#define MAYBE_App_ComposeboxBounds DISABLED_App_ComposeboxBounds
+#define MAYBE_App_ComposeboxHidden DISABLED_App_ComposeboxHidden
+#define MAYBE_App_Navigation DISABLED_App_Navigation
+#define MAYBE_App_LoadAbort DISABLED_App_LoadAbort
+#define MAYBE_App_ComposeboxHeader DISABLED_App_ComposeboxHeader
+#define MAYBE_App_ZeroState DISABLED_App_ZeroState
+#define MAYBE_App_Tooltip DISABLED_App_Tooltip
+#endif
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_History) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppHistoryTest')");
 }
 
 // TODO(crbug.com/565086795): Flaky on Android.
@@ -129,7 +164,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, DISABLED_App) {
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
                        MAYBE_App_TracksFinishedTopLevelNavigation) {
   RunTest("contextual_tasks/app_test.js",
-          "runMochaTest('ContextualTasksAppTest', "
+          "runMochaTest('ContextualTasksAppNavigationTest', "
           "'tracks finished top level navigation')");
 }
 
@@ -137,7 +172,7 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
                        MAYBE_App_TracksFinishedTopLevelNavigationRace) {
   RunTest(
       "contextual_tasks/app_test.js",
-      "runMochaTest('ContextualTasksAppTest', "
+      "runMochaTest('ContextualTasksAppNavigationTest', "
       "'tracks finished top level navigation when content load wins race')");
 }
 
@@ -145,35 +180,35 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
                        App_SidePanelZeroStateVisibleBeforeDomContentLoads) {
   RunTest("contextual_tasks/app_test.js",
-          "runMochaTest('ContextualTasksAppTest', "
+          "runMochaTest('ContextualTasksAppZeroStateTest', "
           "'side panel zero state is visible before DOM content loads')");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
                        App_ComposeboxHiddenUntilZeroStateKnown) {
   RunTest("contextual_tasks/app_test.js",
-          "runMochaTest('ContextualTasksAppTest', "
+          "runMochaTest('ContextualTasksAppZeroStateTest', "
           "'composebox stays hidden until zero state is known')");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
                        App_ComposeboxShownOnLoadWhenZeroStateKnown) {
   RunTest("contextual_tasks/app_test.js",
-          "runMochaTest('ContextualTasksAppTest', "
+          "runMochaTest('ContextualTasksAppZeroStateTest', "
           "'composebox is shown on load when zero state is known')");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
                        App_NewThreadClickWhenThreadFrameSrcIsEmpty) {
   RunTest("contextual_tasks/app_test.js",
-          "runMochaTest('ContextualTasksAppTest', "
+          "runMochaTest('ContextualTasksAppToolbarTest', "
           "'new thread click when threadFrame src is empty does not throw')");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
                        App_NewThreadClickWhenBrowserMovesTabToNewThread) {
   RunTest("contextual_tasks/app_test.js",
-          "runMochaTest('ContextualTasksAppTest', "
+          "runMochaTest('ContextualTasksAppToolbarTest', "
           "'new thread click keeps thread when browser moves tab to new "
           "thread')");
 }
@@ -181,8 +216,53 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
                        App_DarkModeUpdatesToolbarButtonIconColor) {
   RunTest("contextual_tasks/app_test.js",
-          "runMochaTest('ContextualTasksAppTest', "
+          "runMochaTest('ContextualTasksAppToolbarTest', "
           "'dark mode updates toolbar button icon color token')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_PageState) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppPageStateTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_Toolbar) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppToolbarTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_ComposeboxBounds) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppComposeboxBoundsTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_ComposeboxHidden) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppComposeboxHiddenTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_Navigation) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppNavigationTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_LoadAbort) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppLoadAbortTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_ComposeboxHeader) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppComposeboxHeaderTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_ZeroState) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppZeroStateTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_App_Tooltip) {
+  RunTest("contextual_tasks/app_test.js",
+          "runMochaSuite('ContextualTasksAppTooltipTest')");
 }
 
 // Run each BasicMode nested suite as a separate test so each group has its own
@@ -215,23 +295,37 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
           "NlmAndOnboardingTooltip')");
 }
 
-// TODO(crbug.com/480689282): Re-enable the test.
-// TODO(crbug.com/527559266): Flaky on ChromeOS.
-IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, DISABLED_Composebox) {
-  RunTest("contextual_tasks/composebox_test.js", "mocha.run();");
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_LayoutTooltipsAndNavigation) {
+  RunTest("contextual_tasks/composebox_test.js",
+          "runMochaSuite('ContextualTasksComposeboxTest "
+          "LayoutTooltipsAndNavigation')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_AutocompleteFocusAndOffline) {
+  RunTest("contextual_tasks/composebox_test.js",
+          "runMochaSuite('ContextualTasksComposeboxTest "
+          "AutocompleteFocusAndOffline')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_CanvasAndAutoSuggestedTabs) {
+  RunTest("contextual_tasks/composebox_test.js",
+          "runMochaSuite('ContextualTasksComposeboxTest "
+          "CanvasAndAutoSuggestedTabs')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_AutoSuggestedTabContextUploadMode) {
+  RunTest("contextual_tasks/composebox_test.js",
+          "runMochaSuite('ContextualTasksComposeboxTest "
+          "AutoSuggestedTabContextUploadMode')");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, Composebox_Smoke) {
   RunTest("contextual_tasks/composebox_test.js",
           "runMochaSuite('ContextualTasksComposeboxForkSmokeTest')");
-}
-
-IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
-                       Composebox_HiddenDuringNavigationToZeroState) {
-  RunTest("contextual_tasks/composebox_test.js",
-          "runMochaTest('ContextualTasksComposeboxTest', "
-          "'composebox is hidden during subsequent navigation to zero-state "
-          "until DOM loads')");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, Composebox_BasicInput) {
@@ -458,6 +552,15 @@ class ContextualTasksExtensionBrowserTestBase
                 content::EvalJs(
                     child_rfh,
                     "getComputedStyle(document.documentElement).colorScheme"));
+      EXPECT_EQ(base::i18n::IsRTL() ? "rtl" : "ltr",
+                content::EvalJs(
+                    child_rfh, "document.documentElement.getAttribute('dir')"));
+      std::string lang =
+          content::EvalJs(child_rfh,
+                          "document.documentElement.getAttribute('lang')")
+              .ExtractString();
+      EXPECT_FALSE(lang.empty()) << expectation.tag_name;
+      EXPECT_FALSE(lang.starts_with("$i18n")) << expectation.tag_name;
 
       // Verify the custom element's resolved scheme, suppress hover/focus
       // backgrounds, and paint a per-pass bottom sentinel strip so readback
@@ -620,32 +723,126 @@ IN_PROC_BROWSER_TEST_F(
 }
 #endif
 
-// TODO(crbug.com/480689282): Flaky on ChromeOS debug.
-// TODO(crbug.com/487147580): Re-enable on Linux.
-// TODO(crbug.com/490250939): Flaky elsewhere as well.
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
-                       DISABLED_Composebox_MiscInputs) {
-  RunTest("contextual_tasks/composebox_misc_inputs_test.js", "mocha.run();");
+                       Composebox_MiscInputs_DragAndExpand) {
+  RunTest("contextual_tasks/composebox_misc_inputs_test.js",
+          "runMochaSuite('ContextualTasksComposeboxMiscInputsTest "
+          "DragAndExpand');");
 }
 
-// TODO(crbug.com/487147580): Re-enable the test
-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
-#define MAYBE_Composebox_Submit DISABLED_Composebox_Submit
-#else
-#define MAYBE_Composebox_Submit Composebox_Submit
-#endif
-IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_Composebox_Submit) {
-  RunTest("contextual_tasks/composebox_submit_test.js", "mocha.run();");
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_MiscInputs_ToolModeToggleAndSubmit) {
+  RunTest("contextual_tasks/composebox_misc_inputs_test.js",
+          "runMochaSuite('ContextualTasksComposeboxMiscInputsTest "
+          "ToolModeToggleAndSubmit');");
 }
 
-// TODO(crbug.com/480689282): Flaky on Linux and ChromeOS.
-#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
-#define MAYBE_Composebox_ZeroState DISABLED_Composebox_ZeroState
-#else
-#define MAYBE_Composebox_ZeroState Composebox_ZeroState
-#endif
-IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_Composebox_ZeroState) {
-  RunTest("contextual_tasks/composebox_zero_state_test.js", "mocha.run();");
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_MiscInputs_ToolModeCancelAndEscape) {
+  RunTest("contextual_tasks/composebox_misc_inputs_test.js",
+          "runMochaSuite('ContextualTasksComposeboxMiscInputsTest "
+          "ToolModeCancelAndEscape');");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_MiscInputs_TabUploadSpinner) {
+  RunTest("contextual_tasks/composebox_misc_inputs_test.js",
+          "runMochaSuite('ContextualTasksComposeboxMiscInputsTest "
+          "TabUploadSpinner');");
+}
+
+// Run each Composebox_Submit suite as a separate test so each group has its own
+// per-test time budget.
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_Submit_BasicModeAndUploads) {
+  RunTest("contextual_tasks/composebox_submit_test.js",
+          "runMochaSuite('ContextualTasksComposeboxSubmitTest "
+          "BasicModeAndUploads')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_Submit_KeyboardAndAnimations) {
+  RunTest("contextual_tasks/composebox_submit_test.js",
+          "runMochaSuite('ContextualTasksComposeboxSubmitTest "
+          "KeyboardAndAnimations')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_Submit_DelayedTabsAndStatuses) {
+  RunTest("contextual_tasks/composebox_submit_test.js",
+          "runMochaSuite('ContextualTasksComposeboxSubmitTest "
+          "DelayedTabsAndStatuses')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_Submit_ForkSubmit) {
+  RunTest("contextual_tasks/composebox_submit_test.js",
+          "runMochaSuite('ContextualTasksComposeboxForkSubmitTest')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_Submit_InjectInput_SubmitAndFields) {
+  RunTest("contextual_tasks/composebox_submit_test.js",
+          "runMochaSuite('ContextualTasksComposeboxForkInjectInputTest "
+          "SubmitAndFields')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_Submit_InjectInput_DeferredAndLate) {
+  RunTest("contextual_tasks/composebox_submit_test.js",
+          "runMochaSuite('ContextualTasksComposeboxForkInjectInputTest "
+          "DeferredAndLate')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_Submit_InjectInput_UnimodalAndDelete) {
+  RunTest("contextual_tasks/composebox_submit_test.js",
+          "runMochaSuite('ContextualTasksComposeboxForkInjectInputTest "
+          "UnimodalAndDelete')");
+}
+
+// Run each Composebox_ZeroState suite as a separate test so each group has its
+// own per-test time budget.
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_ZeroState_SuggestionsAndAnimations) {
+  RunTest("contextual_tasks/composebox_zero_state_test.js",
+          "runMochaSuite('ContextualTasksComposeboxZeroStateTest "
+          "SuggestionsAndAnimations')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_ZeroState_DropdownTooltipAndFocus) {
+  RunTest("contextual_tasks/composebox_zero_state_test.js",
+          "runMochaSuite('ContextualTasksComposeboxZeroStateTest "
+          "DropdownTooltipAndFocus')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_ZeroState_AimLayoutAndUploads) {
+  RunTest("contextual_tasks/composebox_zero_state_test.js",
+          "runMochaSuite('ContextualTasksComposeboxZeroStateTest "
+          "AimLayoutAndUploads')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_ZeroState_PlaceholderHints) {
+  RunTest("contextual_tasks/composebox_zero_state_test.js",
+          "runMochaSuite('ContextualTasksComposeboxZeroStateTest "
+          "PlaceholderHints')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_ZeroState_KeyboardAndLoading) {
+  RunTest("contextual_tasks/composebox_zero_state_test.js",
+          "runMochaSuite('ContextualTasksComposeboxZeroStateTest "
+          "KeyboardAndLoading')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       Composebox_ZeroState_NextboxAnimationLimiting) {
+  RunTest("contextual_tasks/composebox_zero_state_test.js",
+          "runMochaSuite('ContextualTasksComposeboxZeroStateTest "
+          "NextboxAnimationLimiting')");
 }
 
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, UnboundedMenu) {
@@ -759,15 +956,18 @@ IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_OnboardingTooltip) {
 IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, InfoTooltip) {
   RunTest("contextual_tasks/info_tooltip_test.js", "mocha.run();");
 }
-// TODO(crbug.com/529817776): Re-enable when the timeouts get fixed.
-#if BUILDFLAG(IS_LINUX) && !defined(NDEBUG)
-#define MAYBE_WebView DISABLED_WebView
-#else
-#define MAYBE_WebView WebView
-#endif
-IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, MAYBE_WebView) {
+
+// Run each WebView suite as a separate test so each group of <webview>
+// guest-process tests has its own per-test time budget.
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest, WebView_UrlParams) {
   RunTest("contextual_tasks/contextual_tasks_webview_browsertest.js",
-          "mocha.run();");
+          "runMochaSuite('ContextualTasksWebviewTest UrlParams')");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextualTasksBrowserTest,
+                       WebView_HeadersHostAndViewport) {
+  RunTest("contextual_tasks/contextual_tasks_webview_browsertest.js",
+          "runMochaSuite('ContextualTasksWebviewTest HeadersHostAndViewport')");
 }
 
 class ContextualTasksToolbarThemeBrowserTest

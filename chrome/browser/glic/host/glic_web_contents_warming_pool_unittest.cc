@@ -296,9 +296,9 @@ TEST_F(GlicWebContentsWarmingPoolTest, TakeContainerReplacesCrashedContainer) {
   TestGlicWebContentsWarmingPool warming_pool(&profile_, enabling_.get(),
                                               &web_contents_factory_);
   ASSERT_TRUE(warming_pool.MaybeStartWarming(GlicWarmingTrigger::kStartup));
-  auto warmed_contents = warming_pool.GetWarmedWebContents();
-  ASSERT_TRUE(warmed_contents);
-  content::WebContents* contents = warmed_contents->webui_contents;
+  auto* container = warming_pool.GetWarmedContainerForTesting();
+  ASSERT_TRUE(container);
+  content::WebContents* contents = container->active_web_contents();
   ASSERT_TRUE(contents);
 
   // Crash the container.
@@ -579,9 +579,9 @@ TEST_F(GlicWebContentsWarmingPoolTest, WarmedContainerFate_Crashed) {
   TestGlicWebContentsWarmingPool warming_pool(&profile_, enabling_.get(),
                                               &web_contents_factory_);
   ASSERT_TRUE(warming_pool.MaybeStartWarming(GlicWarmingTrigger::kStartup));
-  auto warmed_contents = warming_pool.GetWarmedWebContents();
-  ASSERT_TRUE(warmed_contents);
-  content::WebContents* contents = warmed_contents->webui_contents;
+  auto* container = warming_pool.GetWarmedContainerForTesting();
+  ASSERT_TRUE(container);
+  content::WebContents* contents = container->active_web_contents();
   ASSERT_TRUE(contents);
 
   // Crash the container.
@@ -1424,12 +1424,14 @@ TEST_F(GlicWebContentsWarmingPoolTest,
   TestGlicWebContentsWarmingPool warming_pool(&profile_, enabling_.get(),
                                               &web_contents_factory_);
   ASSERT_TRUE(warming_pool.MaybeStartWarming(GlicWarmingTrigger::kStartup));
-  auto warmed_contents = warming_pool.GetWarmedWebContents();
-  ASSERT_TRUE(warmed_contents);
+  auto* container = warming_pool.GetWarmedContainerForTesting();
+  ASSERT_TRUE(container);
+  content::WebContents* contents = container->active_web_contents();
+  ASSERT_TRUE(contents);
 
   task_environment_.FastForwardBy(base::Seconds(7));
-  content::WebContentsTester::For(warmed_contents->webui_contents)
-      ->SetIsCrashed(base::TERMINATION_STATUS_PROCESS_CRASHED, 0);
+  content::WebContentsTester::For(contents)->SetIsCrashed(
+      base::TERMINATION_STATUS_PROCESS_CRASHED, 0);
   task_environment_.FastForwardBy(base::Seconds(2));
 
   ASSERT_TRUE(warming_pool.TakeContainer());

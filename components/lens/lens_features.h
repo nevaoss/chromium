@@ -74,6 +74,11 @@ BASE_DECLARE_FEATURE(kLensOverlayUploadChunking);
 COMPONENT_EXPORT(LENS_FEATURES)
 BASE_DECLARE_FEATURE(kLensBypassCompressionForC2pa);
 
+// Enables the updated image downscaling and JPEG quality params for Desktop
+// image uploads, to align with the params used on web and mobile.
+COMPONENT_EXPORT(LENS_FEATURES)
+BASE_DECLARE_FEATURE(kLensDesktopImageUploadParams);
+
 // Enables a new feedback entrypoint in the Lens side panel.
 COMPONENT_EXPORT(LENS_FEATURES)
 BASE_DECLARE_FEATURE(kLensSearchSidePanelNewFeedback);
@@ -146,11 +151,6 @@ BASE_DECLARE_FEATURE(kLensVideoCitations);
 // entrypoint, but updates the existing one.
 COMPONENT_EXPORT(LENS_FEATURES)
 BASE_DECLARE_FEATURE(kLensUpdatedFeedbackEntrypoint);
-
-// Unifies the Lens and Contextual Tasks side panels into a single cohesive
-// panel and prepares for the removal of the old LensOverlay panel.
-COMPONENT_EXPORT(LENS_FEATURES)
-BASE_DECLARE_FEATURE(kLensSidePanelUnification);
 
 // Enables using the non-blocking privacy notice for the Lens overlay.
 COMPONENT_EXPORT(LENS_FEATURES)
@@ -302,6 +302,20 @@ extern std::string GetLensOverlayResultsSearchURL();
 // feature.
 COMPONENT_EXPORT(LENS_FEATURES)
 extern int GetLensOverlayImageCompressionQuality();
+
+// Returns whether the updated Desktop image upload params are enabled.
+COMPONENT_EXPORT(LENS_FEATURES)
+extern bool IsLensDesktopImageUploadParamsEnabled();
+
+// Returns the finch configured JPEG quality (0-100) to use for Desktop image
+// uploads when `kLensDesktopImageUploadParams` is enabled.
+COMPONENT_EXPORT(LENS_FEATURES)
+extern int GetLensDesktopImageUploadJpegQuality();
+
+// Returns the finch configured max image area, in pixels, to use for the NTP
+// Lens upload dialog when `kLensDesktopImageUploadParams` is enabled.
+COMPONENT_EXPORT(LENS_FEATURES)
+extern int GetLensDesktopNtpImageUploadMaxArea();
 
 // Returns the finch configured image compression quality for the full
 // screenshot being used for the lens overlay feature. This is different than
@@ -623,14 +637,6 @@ extern bool IsLensOverlayTranslateButtonEnabled();
 // Whether to enable the "open in new tab" option in the side panel.
 COMPONENT_EXPORT(LENS_FEATURES)
 extern bool IsLensOverlaySidePanelOpenInNewTabEnabled();
-
-// Whether to enable the unified side panel.
-COMPONENT_EXPORT(LENS_FEATURES)
-extern bool IsLensSidePanelUnificationEnabled();
-
-// Whether to allow routing signed out users to the unified side panel.
-COMPONENT_EXPORT(LENS_FEATURES)
-extern bool IsLensSidePanelUnificationAllowSignedOut();
 
 // Returns whether to use the new optimized request flow which makes a request
 // to get the cluster info prior to uploading any image or page content bytes.

@@ -3033,6 +3033,9 @@ ci.thin_tester(
             "gpu_all_win_release_telemetry_tests",
         ],
         mixins = [
+            # TODO(crbug.com/581458341): Remove the limited capacity mixin if
+            # we ever manage to get the fleet usage under control.
+            "limited_capacity_bot",
             "win10_intel_uhd_630_stable",
         ],
         per_test_modifications = {
@@ -3090,6 +3093,12 @@ ci.thin_tester(
                 # CI-only due to capacity reasons since this is mirrored by the
                 # optional trybot.
                 ci_only = True,
+                swarming = targets.swarming(
+                    # TODO(crbug.com/592268894): Either remove this modification
+                    # or update the comment once a fleet-wide audit of sharding
+                    # for this suite is performed.
+                    shards = 7,
+                ),
             ),
             "xr_browser_tests": targets.mixin(
                 args = [
@@ -3097,6 +3106,9 @@ ci.thin_tester(
                     # resolved.
                     "--gtest_filter=-WebXrVrOpenXrBrowserTest.TestNoStalledFrameLoop",
                 ],
+                # CI-only due to capacity reasons since this is mirrored by the
+                # optional trybot.
+                ci_only = True,
             ),
         },
     ),

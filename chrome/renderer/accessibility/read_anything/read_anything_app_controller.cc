@@ -1361,38 +1361,12 @@ gin::ObjectTemplateBuilder ReadAnythingAppController::GetObjectTemplateBuilder(
       .SetProperty<&ReadAnythingAppController::ImagesEnabled>("imagesEnabled")
       .SetProperty<&ReadAnythingAppController::LetterSpacing>("letterSpacing")
       .SetProperty<&ReadAnythingAppController::LineSpacing>("lineSpacing")
-      .SetProperty<&ReadAnythingAppController::StandardLineSpacing>(
-          "standardLineSpacing")
-      .SetProperty<&ReadAnythingAppController::LooseLineSpacing>(
-          "looseLineSpacing")
-      .SetProperty<&ReadAnythingAppController::VeryLooseLineSpacing>(
-          "veryLooseLineSpacing")
       .SetProperty<&ReadAnythingAppController::ColorTheme>("colorTheme")
       .SetProperty<&ReadAnythingAppController::HighlightGranularity>(
           "highlightGranularity")
       .SetProperty<&ReadAnythingAppController::LastNonDisabledLineFocus>(
           "lastNonDisabledLineFocus")
       .SetProperty<&ReadAnythingAppController::IsLineFocusOn>("isLineFocusOn")
-      .SetProperty<&ReadAnythingAppController::DefaultTheme>("defaultTheme")
-      .SetProperty<&ReadAnythingAppController::LightTheme>("lightTheme")
-      .SetProperty<&ReadAnythingAppController::DarkTheme>("darkTheme")
-      .SetProperty<&ReadAnythingAppController::YellowTheme>("yellowTheme")
-      .SetProperty<&ReadAnythingAppController::BlueTheme>("blueTheme")
-      .SetProperty<&ReadAnythingAppController::HighContrastTheme>(
-          "highContrastTheme")
-      .SetProperty<&ReadAnythingAppController::LowContrastLightTheme>(
-          "lowContrastLightTheme")
-      .SetProperty<&ReadAnythingAppController::LowContrastDarkTheme>(
-          "lowContrastDarkTheme")
-      .SetProperty<&ReadAnythingAppController::AutoHighlighting>(
-          "autoHighlighting")
-      .SetProperty<&ReadAnythingAppController::WordHighlighting>(
-          "wordHighlighting")
-      .SetProperty<&ReadAnythingAppController::PhraseHighlighting>(
-          "phraseHighlighting")
-      .SetProperty<&ReadAnythingAppController::SentenceHighlighting>(
-          "sentenceHighlighting")
-      .SetProperty<&ReadAnythingAppController::NoHighlighting>("noHighlighting")
       .SetProperty<&ReadAnythingAppController::PauseButtonStopSource>(
           "pauseButtonStopSource")
       .SetProperty<&ReadAnythingAppController::KeyboardShortcutStopSource>(
@@ -1406,23 +1380,6 @@ gin::ObjectTemplateBuilder ReadAnythingAppController::GetObjectTemplateBuilder(
       .SetProperty<
           &ReadAnythingAppController::UnexpectedUpdateContentStopSource>(
           "unexpectedUpdateContentStopSource")
-      .SetProperty<&ReadAnythingAppController::LineFocusOff>("lineFocusOff")
-      .SetProperty<&ReadAnythingAppController::LineFocusSmallStaticWindow>(
-          "lineFocusSmallStaticWindow")
-      .SetProperty<&ReadAnythingAppController::LineFocusMediumStaticWindow>(
-          "lineFocusMediumStaticWindow")
-      .SetProperty<&ReadAnythingAppController::LineFocusLargeStaticWindow>(
-          "lineFocusLargeStaticWindow")
-      .SetProperty<&ReadAnythingAppController::LineFocusSmallCursorWindow>(
-          "lineFocusSmallCursorWindow")
-      .SetProperty<&ReadAnythingAppController::LineFocusMediumCursorWindow>(
-          "lineFocusMediumCursorWindow")
-      .SetProperty<&ReadAnythingAppController::LineFocusLargeCursorWindow>(
-          "lineFocusLargeCursorWindow")
-      .SetProperty<&ReadAnythingAppController::LineFocusStaticLine>(
-          "lineFocusStaticLine")
-      .SetProperty<&ReadAnythingAppController::LineFocusCursorLine>(
-          "lineFocusCursorLine")
       .SetProperty<&ReadAnythingAppController::MaxLineWidth>("maxLineWidth")
       .SetProperty<&ReadAnythingAppController::WebUiOwner>(
           "activePresentationState")
@@ -1708,73 +1665,8 @@ bool ReadAnythingAppController::IsLineFocusOn() const {
   return model_.line_focus_enabled();
 }
 
-int ReadAnythingAppController::StandardLineSpacing() const {
-  return std::to_underlying(read_anything::mojom::LineSpacing::kStandard);
-}
-
-int ReadAnythingAppController::LooseLineSpacing() const {
-  return std::to_underlying(read_anything::mojom::LineSpacing::kLoose);
-}
-
-int ReadAnythingAppController::VeryLooseLineSpacing() const {
-  return std::to_underlying(read_anything::mojom::LineSpacing::kVeryLoose);
-}
-
-int ReadAnythingAppController::DefaultTheme() const {
-  return std::to_underlying(read_anything::mojom::Colors::kDefault);
-}
-
-int ReadAnythingAppController::LightTheme() const {
-  return std::to_underlying(read_anything::mojom::Colors::kLight);
-}
-
-int ReadAnythingAppController::DarkTheme() const {
-  return std::to_underlying(read_anything::mojom::Colors::kDark);
-}
-
-int ReadAnythingAppController::YellowTheme() const {
-  return std::to_underlying(read_anything::mojom::Colors::kYellow);
-}
-
-int ReadAnythingAppController::BlueTheme() const {
-  return std::to_underlying(read_anything::mojom::Colors::kBlue);
-}
-
-int ReadAnythingAppController::HighContrastTheme() const {
-  return std::to_underlying(read_anything::mojom::Colors::kHighContrast);
-}
-
-int ReadAnythingAppController::LowContrastLightTheme() const {
-  return std::to_underlying(read_anything::mojom::Colors::kLowContrastLight);
-}
-
-int ReadAnythingAppController::LowContrastDarkTheme() const {
-  return std::to_underlying(read_anything::mojom::Colors::kLowContrastDark);
-}
-
 bool ReadAnythingAppController::IsHighlightOn() {
   return read_aloud_model_.IsHighlightOn();
-}
-
-int ReadAnythingAppController::AutoHighlighting() const {
-  return static_cast<int>(read_anything::mojom::HighlightGranularity::kOn);
-}
-
-int ReadAnythingAppController::WordHighlighting() const {
-  return static_cast<int>(read_anything::mojom::HighlightGranularity::kWord);
-}
-
-int ReadAnythingAppController::PhraseHighlighting() const {
-  return static_cast<int>(read_anything::mojom::HighlightGranularity::kPhrase);
-}
-
-int ReadAnythingAppController::SentenceHighlighting() const {
-  return static_cast<int>(
-      read_anything::mojom::HighlightGranularity::kSentence);
-}
-
-int ReadAnythingAppController::NoHighlighting() const {
-  return static_cast<int>(read_anything::mojom::HighlightGranularity::kOff);
 }
 
 int ReadAnythingAppController::PauseButtonStopSource() const {
@@ -1804,48 +1696,6 @@ int ReadAnythingAppController::ContentFinishedStopSource() const {
 int ReadAnythingAppController::UnexpectedUpdateContentStopSource() const {
   return std::to_underlying(
       ReadAloudAppModel::ReadAloudStopSource::kUnexpectedUpdateContent);
-}
-
-int ReadAnythingAppController::LineFocusOff() const {
-  return std::to_underlying(read_anything::mojom::LineFocus::kOff);
-}
-
-int ReadAnythingAppController::LineFocusSmallStaticWindow() const {
-  return std::to_underlying(
-      read_anything::mojom::LineFocus::kSmallStaticWindow);
-}
-
-int ReadAnythingAppController::LineFocusMediumStaticWindow() const {
-  return std::to_underlying(
-      read_anything::mojom::LineFocus::kMediumStaticWindow);
-}
-
-int ReadAnythingAppController::LineFocusLargeStaticWindow() const {
-  return std::to_underlying(
-      read_anything::mojom::LineFocus::kLargeStaticWindow);
-}
-
-int ReadAnythingAppController::LineFocusSmallCursorWindow() const {
-  return std::to_underlying(
-      read_anything::mojom::LineFocus::kSmallCursorWindow);
-}
-
-int ReadAnythingAppController::LineFocusMediumCursorWindow() const {
-  return std::to_underlying(
-      read_anything::mojom::LineFocus::kMediumCursorWindow);
-}
-
-int ReadAnythingAppController::LineFocusLargeCursorWindow() const {
-  return std::to_underlying(
-      read_anything::mojom::LineFocus::kLargeCursorWindow);
-}
-
-int ReadAnythingAppController::LineFocusStaticLine() const {
-  return std::to_underlying(read_anything::mojom::LineFocus::kLineStatic);
-}
-
-int ReadAnythingAppController::LineFocusCursorLine() const {
-  return std::to_underlying(read_anything::mojom::LineFocus::kLineCursor);
 }
 
 int ReadAnythingAppController::MaxLineWidth() const {
@@ -2495,14 +2345,15 @@ void ReadAnythingAppController::OnLetterSpacingChange(int value) {
 
 void ReadAnythingAppController::OnLineSpacingChange(int value) {
   if (const auto maybe_enum =
-          ToEnum<read_anything::mojom::LineSpacing>(value)) {
+          ToMojomEnum<read_anything::mojom::LineSpacing>(value)) {
     page_handler_->OnLineSpaceChange(maybe_enum.value());
     model_.set_line_spacing(maybe_enum.value());
   }
 }
 
 void ReadAnythingAppController::OnThemeChange(int value) {
-  if (const auto maybe_enum = ToEnum<read_anything::mojom::Colors>(value)) {
+  if (const auto maybe_enum =
+          ToMojomEnum<read_anything::mojom::Colors>(value)) {
     page_handler_->OnColorChange(maybe_enum.value());
     model_.set_color_theme(maybe_enum.value());
   }
@@ -2543,18 +2394,21 @@ void ReadAnythingAppController::OnLanguagePrefChange(const std::string& lang,
 
 void ReadAnythingAppController::OnHighlightGranularityChanged(
     const int granularity) {
-  page_handler_->OnHighlightGranularityChanged(
-      static_cast<read_anything::mojom::HighlightGranularity>(granularity));
-  read_aloud_model_.set_highlight_granularity(granularity);
+  if (const auto maybe_enum =
+          ToMojomEnum<read_anything::mojom::HighlightGranularity>(
+              granularity)) {
+    page_handler_->OnHighlightGranularityChanged(maybe_enum.value());
+    read_aloud_model_.set_highlight_granularity(granularity);
+  }
 }
 
 void ReadAnythingAppController::OnLineFocusChanged(
     int current_line_focus,
     int last_non_disabled_line_focus) {
   const auto maybe_current =
-      ToEnum<read_anything::mojom::LineFocus>(current_line_focus);
-  const auto maybe_last =
-      ToEnum<read_anything::mojom::LineFocus>(last_non_disabled_line_focus);
+      ToMojomEnum<read_anything::mojom::LineFocus>(current_line_focus);
+  const auto maybe_last = ToMojomEnum<read_anything::mojom::LineFocus>(
+      last_non_disabled_line_focus);
   if (maybe_current && maybe_last) {
     page_handler_->OnLineFocusChanged(maybe_current.value(),
                                       maybe_last.value());
@@ -2576,8 +2430,8 @@ double ReadAnythingAppController::GetLineSpacingValue(int line_spacing) const {
           {LineSpacing::kLoose, 1.5},
           {LineSpacing::kVeryLoose, 2.0},
       });
-  return kEnumToValue.at(
-      ToEnum<LineSpacing>(line_spacing).value_or(LineSpacing::kDefaultValue));
+  return kEnumToValue.at(ToMojomEnum<LineSpacing>(line_spacing)
+                             .value_or(LineSpacing::kDefaultValue));
 }
 
 double ReadAnythingAppController::GetLetterSpacingValue(

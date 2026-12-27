@@ -123,6 +123,9 @@ constexpr auto kSimplePolicyMap = std::to_array<PolicyToPreferenceMapEntry>({
   { policy::key::kPasswordManagerPasskeysEnabled,
     password_manager::prefs::kCredentialsEnablePasskeys,
     base::Value::Type::BOOLEAN },
+  { policy::key::kPasswordProtectionChangePasswordURL,
+    prefs::kPasswordProtectionChangePasswordURL,
+    base::Value::Type::STRING },
   { policy::key::kPasswordSharingEnabled,
     password_manager::prefs::kPasswordSharingEnabled,
     base::Value::Type::BOOLEAN },
@@ -360,6 +363,10 @@ std::unique_ptr<policy::ConfigurationPolicyHandlerList> BuildPolicyHandlerList(
   gen_ai_default_policies.emplace_back(
       policy::key::kThirdPartyAiChatSettings,
       omnibox::kThirdPartyAiChatSettings,
+      GenAiDefaultSettingsPolicyHandler::PolicyValueToPrefMap(
+          {{0, 0}, {1, 0}, {2, 1}}));
+  gen_ai_default_policies.emplace_back(
+      policy::key::kGeminiSettings, prefs::kGeminiEnabledByPolicy,
       GenAiDefaultSettingsPolicyHandler::PolicyValueToPrefMap(
           {{0, 0}, {1, 0}, {2, 1}}));
   // Default value for SearchContentSharingSettings is 0 if

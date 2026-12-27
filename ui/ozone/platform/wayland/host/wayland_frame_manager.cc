@@ -11,6 +11,7 @@
 #include <ranges>
 #include <variant>
 
+#include "base/command_line.h"
 #include "base/containers/fixed_flat_set.h"
 #include "base/feature_list.h"
 #include "base/functional/bind.h"
@@ -20,6 +21,7 @@
 #include "base/trace_event/typed_macros.h"
 #include "third_party/perfetto/include/perfetto/tracing/track.h"
 #include "ui/base/ui_base_features.h"
+#include "ui/base/ui_base_switches.h"
 #include "ui/gfx/color_space.h"
 #include "ui/gfx/geometry/rect_conversions.h"
 #include "ui/gfx/geometry/rrect_f.h"
@@ -69,6 +71,11 @@ constexpr base::TimeDelta kPresentationFlushTimerStopThreshold =
 
 constexpr char kBoundsRectNanOrInf[] =
     "Overlay bounds_rect is invalid (NaN or infinity).";
+
+bool IsBackgroundingOccludedWindowsDisabled() {
+  return base::CommandLine::ForCurrentProcess()->HasSwitch(
+      switches::kDisableBackgroundingOccludedWindowsForTesting);
+}
 
 bool ContainsVideo(const wl::WaylandOverlayConfig& config) {
   return config.priority_hint ==
@@ -204,8 +211,12 @@ void WaylandFrameManager::MaybeProcessPendingFrame() {
 
   // Window is still neither configured nor has pending configure bounds, need
   // to wait. Probably happens only in early stages of window initialization.
-  if (!window_->received_configure_event())
+  // When acking swaps without commit (e.g. a hidden captured window with no
+  // shell role), no configure event will arrive and no surface commit is made.
+  if (!should_ack_swap_without_commit_ &&
+      !window_->received_configure_event()) {
     return;
+  }
 
   // Ensure wl_buffer existence. This is called for the first time in the
   // following cases:
@@ -264,10 +275,11 @@ void WaylandFrameManager::MaybeProcessPendingFrame() {
   //    https://crbug.com/1313023.
   // 3. A fatal error message has been set.
   if (!fatal_error_message_.empty() || frame->buffer_lost ||
-      !window_->IsSurfaceConfigured())
+      (!should_ack_swap_without_commit_ && !window_->IsSurfaceConfigured())) {
     DiscardFrame(std::move(pending_frames_.front()));
-  else
+  } else {
     PlayBackFrame(std::move(pending_frames_.front()));
+  }
 
   pending_frames_.pop_front();
 
@@ -303,7 +315,6 @@ void WaylandFrameManager::MaybeProcessPendingFrame() {
 
 void WaylandFrameManager::PlayBackFrame(std::unique_ptr<WaylandFrame> frame) {
   CHECK(!frame->buffer_lost, base::NotFatalUntil::M163);
-  CHECK(window_->IsSurfaceConfigured(), base::NotFatalUntil::M163);
 
   TRACE_EVENT(
       "viz,benchmark,graphics.pipeline", "Graphics.Pipeline",
@@ -328,6 +339,8 @@ void WaylandFrameManager::PlayBackFrame(std::unique_ptr<WaylandFrame> frame) {
 
     return;
   }
+
+  CHECK(window_->IsSurfaceConfigured(), base::NotFatalUntil::M163);
 
   auto* root_surface = frame->root_surface.get();
   auto& root_config = frame->root_config;
@@ -1093,9 +1106,10 @@ void WaylandFrameManager::ProcessOldSubmittedFrame(WaylandFrame* frame) {
         base::NotFatalUntil::M163);
   frame->submission_acked = true;
 
-  // If presentation feedback is not supported, use a fake feedback. This
-  // literally means there are no presentation feedback callbacks created.
-  if (!connection_->presentation()) {
+  // If presentation feedback is not supported, use a fake feedback unless
+  // feedback has already been set (e.g. when acking swaps without commit or
+  // discarding a frame).
+  if (!connection_->presentation() && !frame->feedback.has_value()) {
     SetFakeFeedback(frame);
   }
 }
@@ -1204,6 +1218,7 @@ void WaylandFrameManager::Hide() {
   }
 
   MaybeProcessSubmittedFrames();
+  EvaluateShouldAckSwapWithoutCommit();
 }
 
 void WaylandFrameManager::SetVideoCapture() {
@@ -1242,13 +1257,27 @@ void WaylandFrameManager::OnWindowSuspensionChanged() {
   }
 }
 
+void WaylandFrameManager::OnWindowVisibilityChanged() {
+  DVLOG(1) << __func__ << " surface=" << GetRootSurfaceId()
+           << " is_visible=" << window_->IsVisible();
+  EvaluateShouldAckSwapWithoutCommit();
+}
+
 void WaylandFrameManager::EvaluateShouldAckSwapWithoutCommit() {
   bool prev_should_ack_swap_without_commit = should_ack_swap_without_commit_;
-  should_ack_swap_without_commit_ =
-      video_capture_count_ > 0 && window_->IsSuspended();
+  const bool suspended = window_->IsSuspended();
+  const bool hidden = !window_->IsVisible();
+  // Video capture needs frames even when the window is throttled or unmapped.
+  const bool ack_for_capture =
+      video_capture_count_ > 0 && (suspended || hidden);
+  // --disable-backgrounding-occluded-windows only affects occluded windows,
+  // not hidden ones, matching WebContentsImpl.
+  const bool ack_for_occluded =
+      suspended && !hidden && IsBackgroundingOccludedWindowsDisabled();
+  should_ack_swap_without_commit_ = ack_for_capture || ack_for_occluded;
   if (begin_frame_source_) {
-    // Frames acked without commit still feed the video capturer, so keep
-    // producing them while suspended.
+    // Frames acked without commit still feed the video capturer or an
+    // unthrottled occluded window, so keep producing them while suspended.
     begin_frame_source_->SetProductionSuspended(
         window_->IsSuspended() && !should_ack_swap_without_commit_);
   }
@@ -1272,7 +1301,11 @@ void WaylandFrameManager::EvaluateShouldAckSwapWithoutCommit() {
     // Now we need to ensure pending frames are processed again.
     // It should be safe to do so as after this point frame callbacks will not
     // be used.
+    auto weak_this = weak_factory_.GetWeakPtr();
     MaybeProcessPendingFrame();
+    if (!weak_this) {
+      return;
+    }
 
     if (begin_frame_source_) {
       begin_frame_source_->OnFrameCallbackUnavailable();
@@ -1295,7 +1328,8 @@ void WaylandFrameManager::EvaluateShouldSkipFrameCallbacks() {
   // [3]
   // https://gitlab.gnome.org/GNOME/mutter/-/merge_requests/3019/diffs#0d2bb2c9a5b108a9e8d01556d3f3bf5d3e4ecca2_115_117
   should_skip_frame_callbacks_ =
-      video_capture_count_ > 0 && frame_callback_freeze_detected_;
+      (video_capture_count_ > 0 || IsBackgroundingOccludedWindowsDisabled()) &&
+      frame_callback_freeze_detected_;
 
   if (!prev_skip_frame_callbacks && should_skip_frame_callbacks_) {
     DVLOG(1) << "surface=" << window_->root_surface()->get_surface_id()

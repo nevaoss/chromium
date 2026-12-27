@@ -13,7 +13,7 @@ export function getHtml(this: SettingsOnDeviceAiPageElement) {
     search-icon="cr:search" @search-term-changed="${this.onSearchTermChanged_}">
   <settings-toggle-button id="onDeviceAiToggle"
       pref-key="synthetic.settings.on_device_ai_enabled"
-      label="$i18n{onDeviceAiCapabilitiesLabel}"
+      label="$i18n{onDeviceAiCapabilitiesLabel}" aria-show-label
       sub-label-with-link="$i18n{onDeviceAiCapabilitiesSubLabel}" no-set-pref
       no-toggle-on-host-click @click="${this.onInfoExpandClick_}"
       @sub-label-link-clicked="${this.onOnDeviceAiSubLabelLinkClicked_}"
@@ -76,14 +76,13 @@ export function getHtml(this: SettingsOnDeviceAiPageElement) {
       $i18n{onDeviceAiModelsDescription}
     </div>
     ${this.matchingCapabilities_.length > 0 ? html`
-      <settings-focus-list-container id="modelsList" role="list"
-          aria-labelledby="modelsHeader">
+      <div id="modelsList" role="list" aria-labelledby="modelsHeader">
         ${repeat(this.matchingCapabilities_, item => item.id, item => html`
           <settings-on-device-ai-page-entry role="listitem"
               .capability="${item}" @delete-click="${this.onEntryDeleteClick_}">
           </settings-on-device-ai-page-entry>
         `)}
-      </settings-focus-list-container>
+      </div>
     ` : html`
       ${this.capabilities_.length > 0 ? html`
         <div id="noSearchResults" class="secondary">

@@ -34,6 +34,7 @@
 #include "ui/base/unowned_user_data/user_data_factory.h"
 
 class ActorBorderViewController;
+class ActorTaskSidePanelCoordinator;
 class ActorUiWindowController;
 class AvatarToolbarIphController;
 class BookmarkBarController;
@@ -93,6 +94,7 @@ class InstantController;
 class IOSPromoController;
 class LocationBarModel;
 class MemorySaverOptInIPHController;
+class OmniboxLatencyTracker;
 class ProfileMenuCoordinator;
 class OrganizerPanelController;
 class ReadingListSidePanelCoordinator;
@@ -124,7 +126,6 @@ class TranslateController;
 class UnloadController;
 class UpgradeNotificationController;
 class VerticalTabIphController;
-class WebUIBrowserSidePanelUI;
 class WindowFeatureController;
 class WindowMetadataController;
 class ZoomBubbleCoordinator;
@@ -146,13 +147,15 @@ class DownloadToolbarUIController;
 class OverscrollPrefManager;
 #endif  // defined(USE_AURA)
 
-#if BUILDFLAG(ENABLE_EXTENSIONS) && (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC))
-class DefaultSearchExtensionControlledController;
-#endif
-
 #if BUILDFLAG(USE_ON_DEVICE_MODEL_SERVICE) && BUILDFLAG(GOOGLE_CHROME_BRANDING)
 class AIPageActionController;
 #endif
+
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+namespace agents {
+class AgentWindowController;
+}  // namespace agents
+#endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 
 #if BUILDFLAG(IS_CHROMEOS)
 namespace ash::boca {
@@ -318,6 +321,8 @@ class BrowserWindowFeatures {
   // Members owned by all browser window types.
   std::unique_ptr<UnloadController> unload_controller_;
   std::unique_ptr<ActorBorderViewController> actor_border_view_controller_;
+  std::unique_ptr<ActorTaskSidePanelCoordinator>
+      actor_task_side_panel_coordinator_;
   std::unique_ptr<ttc::AiOverlayDialogController> ai_overlay_dialog_controller_;
 
   // Helper which handles bookmark app specific browser configuration.
@@ -515,18 +520,16 @@ class BrowserWindowFeatures {
       memory_saver_opt_in_iph_controller_;
   std::unique_ptr<new_tab_footer::NewTabFooterController>
       new_tab_footer_controller_;
+  std::unique_ptr<OmniboxLatencyTracker> omnibox_latency_tracker_;
   std::unique_ptr<omnibox::OmniboxPopupCloser> omnibox_popup_closer_;
   std::unique_ptr<ScrimViewController> scrim_view_controller_;
   std::unique_ptr<tab_groups::SharedTabGroupFeedbackController>
       shared_tab_group_feedback_controller_;
-  std::unique_ptr<SidePanelUI> side_panel_coordinator_;
+  std::unique_ptr<SidePanelUI> side_panel_ui_;
   std::unique_ptr<skills::SkillsUiWindowController>
       skills_ui_window_controller_;
   std::unique_ptr<split_tabs::SplitTabHighlightController>
       split_tab_highlight_controller_;
-
-  // Members owned only when a WebUIBrowserWindow is used.
-  std::unique_ptr<WebUIBrowserSidePanelUI> webui_browser_side_panel_ui_;
 
   // Platform-specific members.
 #if BUILDFLAG(IS_MAC)
@@ -564,14 +567,13 @@ class BrowserWindowFeatures {
   std::unique_ptr<OverscrollPrefManager> overscroll_pref_manager_;
 #endif  // defined(USE_AURA)
 
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+  std::unique_ptr<agents::AgentWindowController> agent_window_controller_;
+#endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+
 #if BUILDFLAG(ENABLE_EXTENSIONS)
   std::unique_ptr<extensions::ExtensionBrowserWindowHelper>
       extension_browser_window_helper_;
-
-#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
-  std::unique_ptr<DefaultSearchExtensionControlledController>
-      default_search_extension_controlled_controller_;
-#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
 #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
 
 #if BUILDFLAG(USE_ON_DEVICE_MODEL_SERVICE) && BUILDFLAG(GOOGLE_CHROME_BRANDING)

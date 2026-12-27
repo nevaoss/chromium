@@ -90,6 +90,7 @@ zx_vm_option_t PageAccessibilityToZxVmOptions(
       return ZX_VM_PERM_READ | ZX_VM_PERM_WRITE | ZX_VM_PERM_EXECUTE;
     case PageAccessibilityConfiguration::kInaccessible:
     case PageAccessibilityConfiguration::kInaccessibleWillJitLater:
+    case PageAccessibilityConfiguration::kInaccessibleWillBeTaggedLater:
       return 0;
   };
   PA_NOTREACHED();
@@ -182,7 +183,7 @@ uintptr_t TrimMappingInternal(uintptr_t base_address,
 
 PA_ALWAYS_INLINE zx::unowned_vmar GetVmarForAddress(uintptr_t address) {
 #if PA_BUILDFLAG(HAS_64_BIT_POINTERS)
-  if (PartitionAddressSpace::IsInConfigurablePool(address)) {
+  if (PartitionAddressSpace::IsInConfigurablePool(tagging::StripTag(address))) {
     return PartitionAddressSpace::GetConfigurablePoolVmar();
   }
 #endif  // PA_BUILDFLAG(HAS_64_BIT_POINTERS)
@@ -237,9 +238,11 @@ void DecommitSystemPagesInternal(
   DiscardSystemPagesInternal(address, length);
 }
 
-bool DecommitAndZeroSystemPagesInternal(uintptr_t address,
-                                        size_t length,
-                                        PageTag page_tag) {
+bool DecommitAndZeroSystemPagesInternal(
+    uintptr_t address,
+    size_t length,
+    PageTag page_tag,
+    [[maybe_unused]] PageAccessibilityConfiguration accessibility) {
   SetSystemPagesAccess(address, length,
                        PageAccessibilityConfiguration(
                            PageAccessibilityConfiguration::kInaccessible));

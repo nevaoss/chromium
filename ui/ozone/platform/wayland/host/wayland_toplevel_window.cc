@@ -27,6 +27,7 @@
 #include "ui/gfx/geometry/rect.h"
 #include "ui/ozone/common/features.h"
 #include "ui/ozone/platform/wayland/host/dump_util.h"
+#include "ui/ozone/platform/wayland/host/gtk_shell1.h"
 #include "ui/ozone/platform/wayland/host/org_kde_kwin_appmenu.h"
 #include "ui/ozone/platform/wayland/host/wayland_bubble.h"
 #include "ui/ozone/platform/wayland/host/wayland_buffer_manager_host.h"
@@ -224,6 +225,7 @@ void WaylandToplevelWindow::Hide() {
             this, base::BindOnce(&WaylandToplevelWindow::OnDeferredHide,
                                  weak_ptr_factory_.GetWeakPtr()))) {
       hide_deferred_ = true;
+      frame_manager()->OnWindowVisibilityChanged();
       MaybeUpdateOcclusionState();
       return;
     }
@@ -618,6 +620,27 @@ bool WaylandToplevelWindow::ShouldUpdateWindowShape() const {
 
 bool WaylandToplevelWindow::CanSetDecorationInsets() const {
   return connection()->SupportsSetWindowGeometry();
+}
+
+void WaylandToplevelWindow::OnDecorationInsetsChanged() {
+  if (!xdg_toplevel_) {
+    return;
+  }
+  // Keep the window geometry size and derive the bounds from it with the new
+  // insets. Otherwise the window geometry, which excludes the insets, would
+  // grow or shrink (crbug.com/40276143).
+  PlatformWindowDelegate::State state = GetLatestRequestedState();
+  if (!ShouldSetBounds(state.window_state) ||
+      state.geometry_size_dip.IsEmpty()) {
+    return;
+  }
+  const gfx::Size bounds_size = GeometrySizeToBoundsSizeDIP(
+      state.geometry_size_dip, state.window_state, state.ui_scale);
+  if (bounds_size == state.bounds_dip.size()) {
+    return;
+  }
+  state.bounds_dip.set_size(bounds_size);
+  RequestStateFromClient(state);
 }
 
 void WaylandToplevelWindow::SetOpaqueRegion(
@@ -1024,18 +1047,12 @@ void WaylandToplevelWindow::HandleToplevelConfigureWithOrigin(
 // reason. Keep disabled for webOS until this issue is investigated.
 #if !BUILDFLAG(IS_WEBOS)
 void WaylandToplevelWindow::SetBoundsInDIP(const gfx::Rect& bounds_dip) {
-  auto state = GetLatestRequestedState();
+  const auto state = GetLatestRequestedState();
   const bool compositor_sized =
       state.window_state == PlatformWindowState::kMaximized ||
       state.window_state == PlatformWindowState::kFullScreen ||
       (ShouldSetBounds(state.window_state) &&
        state.tiled_edges != WindowTiledEdges());
-  if (!compositor_sized || !IsSurfaceConfigured() ||
-      state.geometry_size_dip.IsEmpty()) {
-    WaylandWindow::SetBoundsInDIP(bounds_dip);
-    return;
-  }
-
   // The size of a maximized, fullscreen or tiled window is set by the
   // compositor, which may keep it at the configured size regardless of the
   // committed window geometry, and committing a different size while maximized
@@ -1043,8 +1060,10 @@ void WaylandToplevelWindow::SetBoundsInDIP(const gfx::Rect& bounds_dip) {
   // resize (e.g. window.resizeTo()) does not shrink the window inside its tile
   // or work area (crbug.com/586203821). This matches OnStateRequestApplied(),
   // which treats any tiled edge as compositor-sized.
-  state.bounds_dip.set_origin(bounds_dip.origin());
-  RequestStateFromClient(state);
+  WaylandWindow::SetBoundsInDIP(
+      compositor_sized && IsSurfaceConfigured()
+          ? gfx::Rect(bounds_dip.origin(), state.bounds_dip.size())
+          : bounds_dip);
 }
 #endif  // !BUILDFLAG(IS_WEBOS)
 
@@ -1075,7 +1094,7 @@ uint32_t WaylandToplevelWindow::DispatchEvent(const PlatformEvent& event) {
 }
 
 void WaylandToplevelWindow::OnSequencePoint(int64_t seq) {
-  if (!xdg_toplevel_) {
+  if (!IsVisible()) {
     return;
   }
 
@@ -1321,6 +1340,18 @@ void WaylandToplevelWindow::UnsetAppmenu() {
   appmenu_.reset();
   appmenu_service_name_.clear();
   appmenu_object_path_.clear();
+}
+
+void WaylandToplevelWindow::SetGtkApplicationDBusProperties(
+    const std::string& unique_bus_name,
+    const std::string& application_object_path) {
+  gtk_unique_bus_name_ = unique_bus_name;
+  gtk_application_object_path_ = application_object_path;
+
+  if (xdg_toplevel_) {
+    TryAnnounceGtkApplicationDBusProperties();
+    connection()->Flush();
+  }
 }
 
 void WaylandToplevelWindow::SetSystemModal(bool modal) {
@@ -1669,6 +1700,7 @@ void WaylandToplevelWindow::SetUpShellIntegration() {
   // This method should be called after the XDG surface is initialized.
   CHECK(xdg_toplevel_, base::NotFatalUntil::M163);
   TryAnnounceAppmenu();
+  TryAnnounceGtkApplicationDBusProperties();
 }
 
 void WaylandToplevelWindow::OnDecorationModeChanged() {
@@ -1706,7 +1738,8 @@ void WaylandToplevelWindow::UpdateSessionStateIfNeeded() {
     const auto& session_data = session_data_.value();
     if (toplevel_session_) {
       CHECK(session_data.restore_id.has_value());
-      toplevel_session_->Remove();
+      session_->RemoveToplevel(std::move(toplevel_session_),
+                               session_data.restore_id.value());
     }
     if (session_data.window_id) {
       toplevel_session_ = session_->TrackToplevel(this, session_data.window_id,
@@ -1755,6 +1788,26 @@ void WaylandToplevelWindow::MaybeUpdateOcclusionState() {
     occlusion_state_ = occlusion_state;
     delegate()->OnOcclusionStateChanged(occlusion_state);
   }
+}
+
+void WaylandToplevelWindow::TryAnnounceGtkApplicationDBusProperties() {
+  auto* gtk_shell1 = connection()->gtk_shell1();
+  if (!gtk_shell1) {
+    return;
+  }
+  // Empty properties only need to be sent to clear ones sent before.
+  const bool clear =
+      gtk_unique_bus_name_.empty() || gtk_application_object_path_.empty();
+  if (clear && !gtk_surface1_) {
+    return;
+  }
+  if (!gtk_surface1_) {
+    gtk_surface1_ = gtk_shell1->GetGtkSurface1(root_surface()->surface());
+  }
+  // Mutter applies the properties to the current toplevel window, so they are
+  // sent again for each new xdg_toplevel.
+  gtk_surface1_->SetDbusProperties(gtk_unique_bus_name_,
+                                   gtk_application_object_path_);
 }
 
 }  // namespace ui

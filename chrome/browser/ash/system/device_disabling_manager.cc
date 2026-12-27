@@ -4,6 +4,9 @@
 
 #include "chrome/browser/ash/system/device_disabling_manager.h"
 
+#include <optional>
+#include <string>
+
 #include "ash/constants/ash_policy_pref_names.h"
 #include "ash/constants/ash_switches.h"
 #include "base/check_deref.h"
@@ -12,7 +15,6 @@
 #include "base/logging.h"
 #include "base/values.h"
 #include "chrome/browser/ash/login/existing_user_controller.h"
-#include "chrome/browser/ash/policy/core/browser_policy_connector_ash.h"
 #include "chrome/browser/ash/policy/server_backed_state/server_backed_device_state.h"
 #include "chrome/browser/browser_process.h"
 #include "chrome/browser/browser_process_platform_part.h"
@@ -34,14 +36,12 @@ DeviceDisablingManager::Delegate::~Delegate() = default;
 
 DeviceDisablingManager::DeviceDisablingManager(
     const PrefService* local_state,
-    const policy::BrowserPolicyConnectorAsh* browser_policy_connector_ash,
     policy::DeviceRestrictionScheduleController*
         device_restriction_schedule_controller,
     Delegate* delegate,
     CrosSettings* cros_settings,
     session_manager::SessionManager* session_manager)
     : local_state_(CHECK_DEREF(local_state)),
-      browser_policy_connector_ash_(CHECK_DEREF(browser_policy_connector_ash)),
       device_restriction_schedule_controller_(
           CHECK_DEREF(device_restriction_schedule_controller)),
       delegate_(delegate),
@@ -127,22 +127,20 @@ void DeviceDisablingManager::CheckWhetherDeviceDisabledDuringOOBE(
 
   // Update the enrollment domain.
   enrollment_domain_.clear();
-  const std::string* maybe_enrollment_domain =
-      local_state_->GetDict(ash::prefs::kServerBackedDeviceState)
-          .FindString(policy::kDeviceStateManagementDomain);
   enrollment_domain_ =
-      maybe_enrollment_domain ? *maybe_enrollment_domain : std::string();
+      local_state_->GetDict(ash::prefs::kServerBackedDeviceState)
+          .FindStr(policy::kDeviceStateManagementDomain)
+          .value_or("");
 
   // Update the serial number.
   serial_number_ = std::string(
       StatisticsProvider::GetInstance()->GetMachineID().value_or(""));
 
   // Update the disabled message.
-  const std::string* maybe_disabled_message =
+  std::string disabled_message(
       local_state_->GetDict(ash::prefs::kServerBackedDeviceState)
-          .FindString(policy::kDeviceStateDisabledMessage);
-  std::string disabled_message =
-      maybe_disabled_message ? *maybe_disabled_message : std::string();
+          .FindStr(policy::kDeviceStateDisabledMessage)
+          .value_or(""));
   CacheDisabledMessageAndNotify(disabled_message);
 
   // Update the location tracking enabled state.
@@ -252,8 +250,7 @@ void DeviceDisablingManager::Update() {
   }
 
   // Cache the enrollment domain.
-  enrollment_domain_ =
-      browser_policy_connector_ash_->GetEnterpriseEnrollmentDomain();
+  enrollment_domain_ = InstallAttributes::Get()->GetDomain();
 
   // Cache the device serial number.
   serial_number_ = std::string(

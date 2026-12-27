@@ -46,7 +46,7 @@ TEST(HardeningTest, PartialCorruption) {
   // detection will make the code crash, because shadow_ doesn't match
   // encoded_next_.
   FreelistEntry::EmplaceAndInitForTest(
-      SlotStart::Checked(data, &root).Untag().value(), data, false);
+      SlotStart::Checked(data, &root).StripTag(), data, false);
 
   EXPECT_DEATH(root.Alloc(kAllocSize), "");
 }
@@ -67,8 +67,7 @@ TEST(HardeningTest, OffHeapPointerCrashing) {
   // See "PartialCorruption" above for details. This time, make shadow_
   // consistent.
   FreelistEntry::EmplaceAndInitForTest(
-      SlotStart::Checked(data, &root).Untag().value(), different_superpage,
-      true);
+      SlotStart::Checked(data, &root).StripTag(), different_superpage, true);
 
   // Crashes, because |to_corrupt| is not on the same superpage as data.
   EXPECT_DEATH(root.Alloc(kAllocSize), "");
@@ -85,7 +84,7 @@ TEST(HardeningTest, MetadataPointerCrashing) {
   root.Free(data2);
   root.Free(data);
 
-  UntaggedSlotStart slot_start = SlotStart::Checked(data, &root).Untag();
+  UntaggedSlotStart slot_start = SlotStart::Checked(data, &root).StripTag();
   auto* metadata = SlotSpanMetadata::FromSlotStart(slot_start, &root);
 
 #if PA_CONFIG(MOVE_METADATA_OUT_OF_GIGACAGE)
@@ -96,11 +95,10 @@ TEST(HardeningTest, MetadataPointerCrashing) {
   GTEST_SKIP() << "Skipping MetadataPointerCrashing because of PartitionAlloc "
                   "External Metadata trial.";
 #endif  // PA_BUILDFLAG(ENABLE_MOVE_METADATA_OUT_OF_GIGACAGE_TRIAL)
-  EXPECT_DEATH(
-      FreelistEntry::EmplaceAndInitForTest(slot_start.value(), metadata, true),
-      "");
+  EXPECT_DEATH(FreelistEntry::EmplaceAndInitForTest(slot_start, metadata, true),
+               "");
 #else   // PA_CONFIG(MOVE_METADATA_OUT_OF_GIGACAGE)
-  FreelistEntry::EmplaceAndInitForTest(slot_start.value(), metadata, true);
+  FreelistEntry::EmplaceAndInitForTest(slot_start, metadata, true);
 
   // Crashes, because |metadata| points inside the metadata area.
   EXPECT_DEATH(root.Alloc(kAllocSize), "");
@@ -130,8 +128,8 @@ TEST(HardeningTest, SuccessfulCorruption) {
   root.Free(data2);
   root.Free(data);
 
-  FreelistEntry::EmplaceAndInitForTest(SlotStart::Unchecked(data).value(),
-                                       to_corrupt, true);
+  FreelistEntry::EmplaceAndInitForTest(
+      SlotStart::Checked(data, &root).StripTag(), to_corrupt, true);
 
   // Next allocation is what was in
   // root->bucket->active_slot_span_head->freelist_head, so not the corrupted
@@ -166,7 +164,7 @@ TEST(HardeningTest, ConstructPoolOffsetFromStackPointerCrashing) {
 
   EXPECT_DEATH(
       FreelistEntry::EmplaceAndInitForTest(
-          SlotStart::Checked(data, &root).Untag().value(), to_corrupt, true),
+          SlotStart::Checked(data, &root).StripTag(), to_corrupt, true),
       "");
 }
 
@@ -180,7 +178,7 @@ TEST(HardeningTest, PoolOffsetMetadataPointerCrashing) {
   root.Free(data2);
   root.Free(data);
 
-  UntaggedSlotStart slot_start = SlotStart::Checked(data, &root).Untag();
+  UntaggedSlotStart slot_start = SlotStart::Checked(data, &root).StripTag();
   auto* metadata = SlotSpanMetadata::FromSlotStart(slot_start, &root);
 
 #if PA_CONFIG(MOVE_METADATA_OUT_OF_GIGACAGE)
@@ -191,11 +189,10 @@ TEST(HardeningTest, PoolOffsetMetadataPointerCrashing) {
   GTEST_SKIP() << "Skipping MetadataPointerCrashing because of PartitionAlloc "
                   "External Metadata trial.";
 #endif  // PA_BUILDFLAG(ENABLE_MOVE_METADATA_OUT_OF_GIGACAGE_TRIAL)
-  EXPECT_DEATH(
-      FreelistEntry::EmplaceAndInitForTest(slot_start.value(), metadata, true),
-      "");
+  EXPECT_DEATH(FreelistEntry::EmplaceAndInitForTest(slot_start, metadata, true),
+               "");
 #else   // PA_CONFIG(MOVE_METADATA_OUT_OF_GIGACAGE)
-  FreelistEntry::EmplaceAndInitForTest(slot_start.value(), metadata, true);
+  FreelistEntry::EmplaceAndInitForTest(slot_start, metadata, true);
 
   // Crashes, because |metadata| points inside the metadata area.
   EXPECT_DEATH(root.Alloc(kAllocSize), "");
@@ -222,7 +219,7 @@ TEST(HardeningTest, PoolOffsetSuccessfulCorruption) {
   root.Free(data);
 
   FreelistEntry::EmplaceAndInitForTest(
-      SlotStart::Checked(data, &root).Untag().value(), to_corrupt, true);
+      SlotStart::Checked(data, &root).StripTag(), to_corrupt, true);
 
   // Next allocation is what was in
   // root->bucket->active_slot_span_head->freelist_head, so not the corrupted

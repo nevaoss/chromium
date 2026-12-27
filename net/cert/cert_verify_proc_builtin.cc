@@ -51,6 +51,8 @@
 #include "net/log/net_log_values.h"
 #include "net/log/net_log_with_source.h"
 #include "net/net_buildflags.h"
+#include "third_party/boringssl/src/include/openssl/evp.h"
+#include "third_party/boringssl/src/include/openssl/nid.h"
 #include "third_party/boringssl/src/pki/cert_errors.h"
 #include "third_party/boringssl/src/pki/cert_issuer_source_static.h"
 #include "third_party/boringssl/src/pki/common_cert_errors.h"
@@ -61,6 +63,7 @@
 #include "third_party/boringssl/src/pki/trust_store.h"
 #include "third_party/boringssl/src/pki/trust_store_collection.h"
 #include "third_party/boringssl/src/pki/trust_store_in_memory.h"
+#include "third_party/boringssl/src/pki/verify_signed_data.h"
 #include "url/url_canon.h"
 
 #if BUILDFLAG(CHROME_ROOT_STORE_SUPPORTED)
@@ -101,6 +104,9 @@ DEFINE_CERT_ERROR_ID(kPathLacksQwacPolicy, "Path does not have QWAC policies");
 DEFINE_CERT_ERROR_ID(kChromeRootConstraintsFailed,
                      "Path does not satisfy CRS constraints");
 DEFINE_CERT_ERROR_ID(kCertValidityTooLong, "Cert validity too long");
+DEFINE_CERT_ERROR_ID(
+    kNonLeafEcdsaP256PublicKey,
+    "ECDSA P-256 public key is not allowed in non-leaf certificate");
 
 base::DictValue NetLogCertParams(const CRYPTO_BUFFER* cert_handle,
                                  const bssl::CertErrors& errors) {
@@ -383,9 +389,14 @@ class CertVerifyProcTrustStore {
     return system_trust_store_->GetChromeRootConstraints(path);
   }
 
-  const TrustStoreChrome::MtcAnchorExtraData* GetMTCAnchorData(
-      base::span<const uint8_t> ca_id) const {
-    return system_trust_store_->GetMTCAnchorData(ca_id);
+  base::optional_ref<const Signer> GetSignerConfigForCert(
+      const bssl::CertPathBuilderResultPath* path) const {
+    return system_trust_store_->GetSignerConfigForCert(path);
+  }
+
+  const TrustStoreChrome::AnchorExtraData* GetMtcCaDataForRevocation(
+      const bssl::ParsedCertificate& mtc_ca_cert) const {
+    return system_trust_store_->GetMtcCaDataForRevocation(mtc_ca_cert);
   }
 
   std::optional<bssl::VerifyCertificateChainDelegate::MTCCosigner>
@@ -628,6 +639,21 @@ class PathBuilderDelegateImpl : public bssl::SimplePathBuilderDelegate {
 #if BUILDFLAG(CHROME_ROOT_STORE_SUPPORTED)
     CheckChromeRootConstraints(path);
 #endif
+    if (base::FeatureList::IsEnabled(
+            features::kRejectNonLeafEcdsaP256ForKnownRoots) &&
+        delegate_data->is_issued_by_known_root) {
+      for (size_t i = 1; i < path->certs.size(); ++i) {
+        bssl::UniquePtr<EVP_PKEY> public_key;
+        if (bssl::ParsePublicKey(path->certs[i]->tbs().spki_tlv, &public_key) &&
+            EVP_PKEY_id(public_key.get()) == EVP_PKEY_EC &&
+            EVP_PKEY_get_ec_curve_nid(public_key.get()) ==
+                NID_X9_62_prime256v1) {
+          bssl::CertErrors* cert_errors = path->errors.GetErrorsForCert(i);
+          cert_errors->AddWarning(kNonLeafEcdsaP256PublicKey);
+          cert_errors->AddError(bssl::cert_errors::kUnacceptablePublicKey);
+        }
+      }
+    }
 
     // If the path is already invalid, don't check revocation status. The
     // chain is expected to be valid when doing revocation checks (since for
@@ -672,10 +698,10 @@ class PathBuilderDelegateImpl : public bssl::SimplePathBuilderDelegate {
     }
 
     if (mtc_ca_cert) {
-      // Check MTC revocation and policies from SignerSet configuration.
+      // Check MTC revocation and policies from Chrome Root Store.
       // (Note that cosigner policy is checked separately by
-      // IsCosignatureVerificationResultAcceptable when necessary.)
-      CheckMTCRevocationAndPolicy(path, *mtc_ca_cert, delegate_data);
+      // IsMTCCosignatureVerificationResultAcceptable when necessary.)
+      CheckMTCPolicyAndRevocation(path, *mtc_ca_cert, delegate_data);
     }
 
     if (policy.check_revocation) {
@@ -699,71 +725,81 @@ class PathBuilderDelegateImpl : public bssl::SimplePathBuilderDelegate {
     CheckCertificateTransparency(path, cert_for_ct_verify.get(), delegate_data);
   }
 
-  void CheckMTCRevocationAndPolicy(
+  // Checks Chrome Root Store policy and revocation for the MTC `path`.
+  // Policy checks are keyed by the MTC CA certificate's DER, like the Chrome
+  // Root Store constraints for other roots.
+  // Revocation checks are keyed by CA ID and key, so they apply to any MTC CA
+  // certificate representing the same MTC CA, such as a locally trusted copy of
+  // a Chrome Root Store MTC CA. This matches the CRLSet behavior for other
+  // certs.
+  // This function returns early after the first error.
+  void CheckMTCPolicyAndRevocation(
       bssl::CertPathBuilderResultPath* path,
       const bssl::ParsedCertificate& mtc_ca_cert,
       const PathBuilderDelegateDataImpl* delegate_data) {
-    // Revocation information for MTCs is distributed in the PKI Metadata
-    // Fastpush component, which is part of the Chrome Root Store.
+    // Policy and revocation information for MTCs is distributed in the PKI
+    // Metadata components, which are part of the Chrome Root Store.
 #if BUILDFLAG(CHROME_ROOT_STORE_SUPPORTED)
-    const TrustStoreChrome::MtcAnchorExtraData* mtc_anchor_data =
-        trust_store_->GetMTCAnchorData(mtc_ca_cert.mtc_ca_info()->ca_id);
-    if (!mtc_anchor_data) {
-      return;
-    }
-
     const auto& leaf = path->certs.front();
-
-    if (mtc_anchor_data->signer_config.max_cert_lifetime) {
-      base::Time not_before;
-      base::Time not_after;
-      if (!GeneralizedTimeToTime(leaf->tbs().validity_not_before,
-                                 &not_before) ||
-          !GeneralizedTimeToTime(leaf->tbs().validity_not_after, &not_after)) {
-        // It should be impossible to get here with validity times that can't
-        // be converted to base::Time without already having caused an error
-        // somewhere earlier, so kInternalError should be fine.
-        path->errors.GetErrorsForCert(0)->AddError(
-            bssl::cert_errors::kInternalError);
-        return;
-      }
-      if (not_after - not_before >
-          mtc_anchor_data->signer_config.max_cert_lifetime) {
-        path->errors.GetErrorsForCert(0)->AddError(kCertValidityTooLong);
-        return;
-      }
-    }
-
     uint64_t serial;
-    // This method is only called on MTCs that boringssl verified successfully,
+    // This method is only called on MTCs that BoringSSL verified successfully,
     // so the serial number is already known to be valid and we don't need to
     // gracefully handle a failure here.
     CHECK(bssl::der::ParseUint64(leaf->tbs().serial_number, &serial));
+    const uint16_t log_number = serial >> 48;
 
-    uint16_t log_number = serial >> 48;
-    if (log_number < mtc_anchor_data->signer_config.min_log_number) {
-      path->errors.GetErrorsForCert(0)->AddError(
-          bssl::cert_errors::kCertificateRevoked);
-      return;
-    }
-    // CQRP policy specifies a maximum allowable log number. The
-    // is_issued_by_known_root check is probably redundant here since only a
-    // known anchor would have a result in GetMTCAnchorData, but it is more
-    // future-proof to check.
-    if (delegate_data->is_issued_by_known_root &&
-        log_number > kCqrpMaxMtcLogNumber) {
-      path->errors.GetErrorsForCert(0)->AddError(
-          bssl::cert_errors::kCertificateRevoked);
-      return;
+    if (base::optional_ref<const Signer> mtc_issuer =
+            trust_store_->GetSignerConfigForCert(path)) {
+      if (mtc_issuer->max_cert_lifetime) {
+        base::Time not_before;
+        base::Time not_after;
+        if (!GeneralizedTimeToTime(leaf->tbs().validity_not_before,
+                                   &not_before) ||
+            !GeneralizedTimeToTime(leaf->tbs().validity_not_after,
+                                   &not_after)) {
+          // It should be impossible to get here with validity times that can't
+          // be converted to base::Time without already having caused an error
+          // somewhere earlier, so kInternalError should be fine.
+          path->errors.GetErrorsForCert(0)->AddError(
+              bssl::cert_errors::kInternalError);
+          return;
+        }
+        if (not_after - not_before > mtc_issuer->max_cert_lifetime) {
+          path->errors.GetErrorsForCert(0)->AddError(kCertValidityTooLong);
+          return;
+        }
+      }
+
+      // CQRP policy specifies a maximum allowable log number. The
+      // is_issued_by_known_root check is probably redundant here since only a
+      // known root has a non-null `mtc_issuer`, but it is more future-proof to
+      // check.
+      if (delegate_data->is_issued_by_known_root &&
+          log_number > kCqrpMaxMtcLogNumber) {
+        path->errors.GetErrorsForCert(0)->AddError(
+            bssl::cert_errors::kCertificateRevoked);
+        return;
+      }
     }
 
-    auto it = mtc_anchor_data->revoked_serials.upper_bound(serial);
-    if (it != mtc_anchor_data->revoked_serials.end() && serial >= it->second) {
-      path->errors.GetErrorsForCert(0)->AddError(
-          bssl::cert_errors::kCertificateRevoked);
-      return;
+    if (const TrustStoreChrome::AnchorExtraData* revocation_data =
+            trust_store_->GetMtcCaDataForRevocation(mtc_ca_cert)) {
+      if (revocation_data->signer_config &&
+          log_number < revocation_data->signer_config->min_log_number) {
+        path->errors.GetErrorsForCert(0)->AddError(
+            bssl::cert_errors::kCertificateRevoked);
+        return;
+      }
+
+      auto it = revocation_data->revoked_serials.upper_bound(serial);
+      if (it != revocation_data->revoked_serials.end() &&
+          serial >= it->second) {
+        path->errors.GetErrorsForCert(0)->AddError(
+            bssl::cert_errors::kCertificateRevoked);
+        return;
+      }
     }
-#endif
+#endif  // BUILDFLAG(CHROME_ROOT_STORE_SUPPORTED)
   }
 
   void CheckCertificateTransparency(

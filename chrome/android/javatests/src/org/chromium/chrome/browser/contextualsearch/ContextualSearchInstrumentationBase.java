@@ -65,11 +65,11 @@ import org.chromium.chrome.test.transit.AutoResetCtaTransitTestRule;
 import org.chromium.chrome.test.transit.ChromeTransitTestRules;
 import org.chromium.chrome.test.transit.page.WebPageStation;
 import org.chromium.components.embedder_support.view.ContentView;
-import org.chromium.content_public.browser.SelectAroundCaretResult;
-import org.chromium.content_public.browser.SelectionClient;
-import org.chromium.content_public.browser.SelectionPopupController;
 import org.chromium.content_public.browser.Visibility;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.content_public.browser.selection.SelectAroundCaretResult;
+import org.chromium.content_public.browser.selection.SelectionClient;
+import org.chromium.content_public.browser.selection.SelectionPopupController;
 import org.chromium.content_public.browser.test.util.DOMUtils;
 import org.chromium.content_public.browser.test.util.TestSelectionPopupController;
 import org.chromium.content_public.browser.test.util.TouchCommon;
@@ -921,8 +921,10 @@ public class ContextualSearchInstrumentationBase {
      * @param nodeId A string containing the node ID.
      */
     protected void clickWordNode(String nodeId) throws TimeoutException {
+        int lastPeekSequence =
+                ThreadUtils.runOnUiThreadBlocking(() -> mPanel.getLastPeekSequence());
         clickNode(nodeId);
-        waitForPanelToFreshlyPeek();
+        waitForPanelToFreshlyPeek(lastPeekSequence);
     }
 
     /**
@@ -1102,10 +1104,11 @@ public class ContextualSearchInstrumentationBase {
 
     /**
      * Waits for the Search Panel (the Search Bar) to peek up from the bottom, and asserts that it
-     * did peek. Ignores an existing Search Panel that peeked.
+     * did peek since {@code lastPeekSequence}. Ignores an existing Search Panel that peeked.
+     *
+     * @param lastPeekSequence The peek sequence number captured before the triggering action.
      */
-    protected void waitForPanelToFreshlyPeek() {
-        int lastPeekSequence = mPanel.getLastPeekSequence();
+    protected void waitForPanelToFreshlyPeek(int lastPeekSequence) {
         final @PanelState int state = PanelState.PEEKED;
         CriteriaHelper.pollUiThread(
                 () -> {

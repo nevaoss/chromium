@@ -768,14 +768,12 @@ ToolbarView::CreateGlicSecondaryButton() {
   glic_secondary_button->SetProperty(views::kCrossAxisAlignmentKey,
                                      views::LayoutAlignment::kCenter);
 
-  if (base::FeatureList::IsEnabled(features::kToolbarGlicButtonResizing)) {
-    glic_secondary_button->SetProperty(
-        views::kFlexBehaviorKey,
-        views::FlexSpecification(
-            views::LayoutOrientation::kHorizontal,
-            views::MinimumFlexSizeRule::kPreferredSnapToMinimum,
-            views::MaximumFlexSizeRule::kPreferred));
-  }
+  glic_secondary_button->SetProperty(
+      views::kFlexBehaviorKey,
+      views::FlexSpecification(
+          views::LayoutOrientation::kHorizontal,
+          views::MinimumFlexSizeRule::kPreferredSnapToMinimum,
+          views::MaximumFlexSizeRule::kPreferred));
 
   return glic_secondary_button;
 }
@@ -956,7 +954,11 @@ void ToolbarView::ShowGlicSecondaryButton() {
     glic_button_ = glic_button_view_;
   }
   SetGlicSecondaryButtonShowState(true);
-  SetGlicShowState(true);
+  if (glic::GlicEnabling::ShouldShowGlicButton(browser_->GetProfile())) {
+    SetGlicShowState(true);
+  } else {
+    UpdateGlicButtonVisibility();
+  }
   if (glic_button_view_ &&
       !base::FeatureList::IsEnabled(features::kGlicActivityHub)) {
     glic_button_view_->Collapse();
@@ -1199,9 +1201,10 @@ void ToolbarView::UpdateGlicButtonVisibility() {
   }
 
   if (glic_actor_button_container_) {
-    // glic_actor_button_container_ should only be visible at the same time as
-    // glic_button_.
-    glic_actor_button_container_->SetVisible(is_glic_visible);
+    // glic_actor_button_container_ should only be visible when glic_button_ is
+    // visible and the secondary button is shown.
+    glic_actor_button_container_->SetVisible(
+        is_glic_visible && should_show_glic_secondary_button_);
   } else if (glic_secondary_button_) {
     // The WebUI toolbar has no container, so the actor task icon is told
     // directly whether it can show.
@@ -1646,13 +1649,10 @@ void ToolbarView::InitLayout() {
   // This will cause them to be the first ones to drop out or shrink to minimum.
   // Order 1 - kOrderOffset will be assigned to new flex-able elements.
   constexpr int kOrderOffset = 1000;
-  // If kOmniboxResizingPrioritization is enabled, give the location bar the
-  // highest priority as it will first shrink down to its soft minimum but won't
-  // hit its hard minimum until all other items have dropped out.
-  const int location_bar_flex_order =
-      base::FeatureList::IsEnabled(features::kOmniboxResizingPrioritization)
-          ? 1
-          : kOrderOffset + 1;
+  // Give the location bar the highest priority as it will first shrink down to
+  // its soft minimum but won't hit its hard minimum until all other items have
+  // dropped out.
+  constexpr int kLocationBarFlexOrder = 1;
   constexpr int kToolbarActionsFlexOrder = kOrderOffset + 2;
   constexpr int kExtensionsFlexOrder = kOrderOffset + 3;
 
@@ -1660,7 +1660,7 @@ void ToolbarView::InitLayout() {
       views::FlexSpecification(views::LayoutOrientation::kHorizontal,
                                views::MinimumFlexSizeRule::kScaleToMinimum,
                                views::MaximumFlexSizeRule::kUnbounded)
-          .WithOrder(location_bar_flex_order);
+          .WithOrder(kLocationBarFlexOrder);
 
   layout_manager_ = SetLayoutManager(std::make_unique<views::FlexLayout>());
 
@@ -1704,8 +1704,7 @@ void ToolbarView::InitLayout() {
             0, GetLayoutConstant(LayoutConstant::kToolbarDividerSpacing)));
   }
 
-  if (glic_button_view_ &&
-      base::FeatureList::IsEnabled(features::kToolbarGlicButtonResizing)) {
+  if (glic_button_view_) {
     glic_button_view_->SetProperty(
         views::kFlexBehaviorKey,
         views::FlexSpecification(
@@ -1714,8 +1713,7 @@ void ToolbarView::InitLayout() {
             views::MaximumFlexSizeRule::kPreferred));
   }
 
-  if (app_menu_button_ &&
-      base::FeatureList::IsEnabled(features::kToolbarAppMenuLabelResizing)) {
+  if (app_menu_button_) {
     app_menu_button_->SetProperty(
         views::kFlexBehaviorKey,
         views::FlexSpecification(views::LayoutOrientation::kHorizontal,
@@ -1723,8 +1721,7 @@ void ToolbarView::InitLayout() {
                                  views::MaximumFlexSizeRule::kPreferred));
   }
 
-  if (avatar_ &&
-      base::FeatureList::IsEnabled(features::kToolbarProfileChipResizing)) {
+  if (avatar_) {
     // Flex order for the profile avatar button is determined by the
     // `toolbar_controller`.
     avatar_->SetProperty(
@@ -1744,8 +1741,7 @@ void ToolbarView::InitLayout() {
   // If there are any non-WebUI controls, needs to set up the ToolbarController
   // to handle overflow. Otherwise, the toolbar controller is not needed.
   if (!features::IsWebUIToolbarFullyEnabled()) {
-    // Order 1 is reserved for the location bar if
-    // kOmniboxResizingPrioritization is enabled.
+    // Order 1 is reserved for the location bar.
     constexpr int kToolbarFlexOrderStart = 2;
 
     // TODO(crbug.com/40929989): Ignore containers till issue addressed.
@@ -1763,7 +1759,7 @@ void ToolbarView::InitLayout() {
           views::kFlexBehaviorKey,
           toolbar_webview_->GetFlexSpecification(
               toolbar_controller_->webui_toolbar_button_flex_order(),
-              location_bar_flex_order));
+              kLocationBarFlexOrder));
     } else {
       // If `toolbar_controller_` is nullptr, then the WebUI toolbar is managing
       // all controls, so don't need to worry about integrating with
@@ -1994,10 +1990,14 @@ gfx::Rect ToolbarView::GetFindBarBoundingBox(int contents_bottom) {
 }
 
 void ToolbarView::FocusToolbar() {
-  SetPaneFocus(nullptr);
-  if (toolbar_webview_) {
-    toolbar_webview_->AdjustForToolbarFocus();
+  if (GetVisible() && toolbar_webview_) {
+    if (views::View* first = GetFirstFocusableChild();
+        first && toolbar_webview_->Contains(first)) {
+      toolbar_webview_->FocusFirstFocusable();
+      return;
+    }
   }
+  SetPaneFocus(/*initial_focus=*/nullptr);
 }
 
 views::AccessiblePaneView* ToolbarView::GetAsAccessiblePaneView() {

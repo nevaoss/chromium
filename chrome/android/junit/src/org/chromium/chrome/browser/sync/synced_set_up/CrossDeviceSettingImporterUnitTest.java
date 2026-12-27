@@ -182,7 +182,7 @@ public class CrossDeviceSettingImporterUnitTest {
         UserPrefs.setPrefServiceForTesting(mPrefService);
         HomeModulesConfigManager.setInstanceForTesting(mHomeModulesConfigManager);
         NtpCustomizationConfigManager.setInstanceForTesting(mNtpCustomizationConfigManager);
-        NtpCustomizationUtils.setImageFetcherForTesting(mImageFetcher);
+        NtpCustomizationUtils.setNetworkImageFetcherForTesting(mImageFetcher);
         SyncServiceFactory.setInstanceForTesting(mSyncService);
 
         // Sync and Cross-Device tracker mocks.
@@ -1964,6 +1964,18 @@ public class CrossDeviceSettingImporterUnitTest {
     public void testIsThemeFeatureEnabled_DisabledByPolicy_ReturnsFalse() {
         NtpCustomizationPolicyManager policyManager = mock(NtpCustomizationPolicyManager.class);
         when(policyManager.isNtpCustomBackgroundEnabled()).thenReturn(false);
+        NtpCustomizationPolicyManager.setInstanceForTesting(policyManager);
+
+        CrossDeviceSettingImporter importer = initializeCrossDeviceSettingImporter();
+        assertFalse(importer.isThemeFeatureEnabled());
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.XPLAT_SYNCED_SETUP_THEMES)
+    public void testIsThemeFeatureEnabled_PolicyThemeColorSet_ReturnsFalse() {
+        NtpCustomizationPolicyManager policyManager = mock(NtpCustomizationPolicyManager.class);
+        when(policyManager.isNtpCustomBackgroundEnabled()).thenReturn(true);
+        when(policyManager.getPolicyThemeColor()).thenReturn(0xFF1A73E8);
         NtpCustomizationPolicyManager.setInstanceForTesting(policyManager);
 
         CrossDeviceSettingImporter importer = initializeCrossDeviceSettingImporter();

@@ -29,6 +29,7 @@ import org.mockito.junit.MockitoRule;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowLooper;
 
+import org.chromium.base.Callback;
 import org.chromium.base.FakeTimeTestRule;
 import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
@@ -47,7 +48,9 @@ import org.chromium.chrome.browser.ui.default_browser_promo.DefaultBrowserPromoU
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetController;
 import org.chromium.components.browser_ui.bottomsheet.BottomSheetObserver;
 import org.chromium.components.feature_engagement.FeatureConstants;
+import org.chromium.components.feature_engagement.FeatureProperties;
 import org.chromium.components.feature_engagement.Tracker;
+import org.chromium.components.feature_engagement.UiFormat;
 import org.chromium.components.signin.SigninFeatures;
 import org.chromium.components.signin.identitymanager.IdentityManager;
 import org.chromium.components.sync.SyncService;
@@ -62,6 +65,9 @@ import java.util.Set;
 @Config(shadows = {ShadowAppCompatResources.class})
 @EnableFeatures(SigninFeatures.ENABLE_ACTIVITYLESS_SIGNIN_ALL_ENTRY_POINT)
 public class EducationalTipModuleMediatorUnitTest {
+    private static final FeatureProperties MAGIC_STACK_FEATURE_PROPERTIES =
+            new FeatureProperties(UiFormat.MAGIC_STACK);
+
     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
     @Rule public FakeTimeTestRule mFakeTime = new FakeTimeTestRule();
 
@@ -82,6 +88,7 @@ public class EducationalTipModuleMediatorUnitTest {
             mDefaultBrowserPromoTriggerStateListener;
 
     @Captor private ArgumentCaptor<BottomSheetObserver> mBottomSheetObserverCaptor;
+    @Captor private ArgumentCaptor<Callback<Boolean>> mTrackerInitializedCallbackCaptor;
 
     SettableMonotonicObservableSupplier<Profile> mProfileSupplier;
     private Context mContext;
@@ -94,6 +101,11 @@ public class EducationalTipModuleMediatorUnitTest {
         when(mActionDelegate.getContext()).thenReturn(mContext);
         mDefaultModuleTypeForTesting = ModuleType.DEFAULT_BROWSER_PROMO;
         TrackerFactory.setTrackerForTests(mTracker);
+        when(mTracker.isInitialized()).thenReturn(true);
+        when(mTracker.wouldTriggerHelpUi(
+                        FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
+                        MAGIC_STACK_FEATURE_PROPERTIES))
+                .thenReturn(true);
         DefaultBrowserPromoUtils.setInstanceForTesting(mMockDefaultBrowserPromoUtils);
         SetupListManager.setInstanceForTesting(mSetupListManager);
         when(mActionDelegate.getBottomSheetController()).thenReturn(mBottomSheetController);
@@ -103,6 +115,7 @@ public class EducationalTipModuleMediatorUnitTest {
         mProfileSupplier.set(mProfile);
         when(mProfile.getOriginalProfile()).thenReturn(mProfile);
         when(mActionDelegate.getProfileSupplier()).thenReturn(mProfileSupplier);
+        when(mModuleDelegate.getProfile()).thenReturn(mProfile);
         IdentityServicesProvider.setInstanceForTests(mIdentityServicesProvider);
         when(mIdentityServicesProvider.getIdentityManager(mProfile)).thenReturn(mIdentityManager);
         SyncServiceFactory.setInstanceForTesting(mSyncService);
@@ -110,11 +123,7 @@ public class EducationalTipModuleMediatorUnitTest {
         mModel = new PropertyModel.Builder(EducationalTipModuleProperties.ALL_KEYS).build();
         mEducationalTipModuleMediator =
                 new EducationalTipModuleMediator(
-                        mDefaultModuleTypeForTesting,
-                        mModel,
-                        mModuleDelegate,
-                        mActionDelegate,
-                        mProfile);
+                        mDefaultModuleTypeForTesting, mModel, mModuleDelegate, mActionDelegate);
     }
 
     @Test
@@ -288,7 +297,6 @@ public class EducationalTipModuleMediatorUnitTest {
         when(mSetupListManager.isModuleAwaitingCompletionAnimation(
                         ModuleType.ENHANCED_SAFE_BROWSING_PROMO))
                 .thenReturn(true);
-        when(mProfile.getOriginalProfile()).thenReturn(mProfile);
 
         mEducationalTipModuleMediator.showModule();
         mEducationalTipModuleMediator.updateModule();
@@ -326,11 +334,17 @@ public class EducationalTipModuleMediatorUnitTest {
 
         mEducationalTipModuleMediator.showModule();
         mEducationalTipModuleMediator.onViewCreated();
+        mEducationalTipModuleMediator.onViewCreated();
+        verify(mTracker).shouldTriggerHelpUi(FeatureConstants.DEFAULT_BROWSER_PROMO_MAGIC_STACK);
+        verify(mTracker, never()).dismissed(any());
         verify(mMockDefaultBrowserPromoUtils)
                 .removeListener(
                         mEducationalTipModuleMediator
                                 .getDefaultBrowserPromoTriggerStateListenerForTesting());
         verify(mMockDefaultBrowserPromoUtils).notifyDefaultBrowserPromoVisible();
+
+        mEducationalTipModuleMediator.destroy();
+        verify(mTracker).dismissed(FeatureConstants.DEFAULT_BROWSER_PROMO_MAGIC_STACK);
     }
 
     @Test
@@ -343,20 +357,50 @@ public class EducationalTipModuleMediatorUnitTest {
         mEducationalTipModuleMediator.onViewCreated();
         verify(mMockDefaultBrowserPromoUtils, never()).removeListener(any());
         verify(mMockDefaultBrowserPromoUtils, never()).notifyDefaultBrowserPromoVisible();
+
+        mEducationalTipModuleMediator.destroy();
+        verify(mTracker, never()).dismissed(any());
     }
 
     @Test
-    public void testOnViewCreated_DefaultBrowserPromo_TrackerNotInitialized() {
-        when(mTracker.isInitialized()).thenReturn(false);
+    public void testOnViewCreated_DefaultBrowserPromo_TrackerNotInitialized_ShouldDisplay() {
+        when(mTracker.shouldTriggerHelpUi(FeatureConstants.DEFAULT_BROWSER_PROMO_MAGIC_STACK))
+                .thenReturn(true);
 
-        mEducationalTipModuleMediator.showModule();
-        mEducationalTipModuleMediator.onViewCreated();
+        Callback<Boolean> onInitializedCallback = captureTrackerOnInitializedCallback();
         verify(mMockDefaultBrowserPromoUtils)
                 .removeListener(
                         mEducationalTipModuleMediator
                                 .getDefaultBrowserPromoTriggerStateListenerForTesting());
         verify(mMockDefaultBrowserPromoUtils).notifyDefaultBrowserPromoVisible();
-        verify(mTracker).addOnInitializedCallback(any());
+
+        onInitializedCallback.onResult(true);
+        verify(mTracker).shouldTriggerHelpUi(FeatureConstants.DEFAULT_BROWSER_PROMO_MAGIC_STACK);
+        verify(mTracker, never()).dismissed(any());
+
+        mEducationalTipModuleMediator.destroy();
+        verify(mTracker).dismissed(FeatureConstants.DEFAULT_BROWSER_PROMO_MAGIC_STACK);
+    }
+
+    @Test
+    public void testOnViewCreated_DefaultBrowserPromo_TrackerInitFailed() {
+        Callback<Boolean> onInitializedCallback = captureTrackerOnInitializedCallback();
+
+        onInitializedCallback.onResult(false);
+        verify(mTracker, never()).shouldTriggerHelpUi(any());
+
+        mEducationalTipModuleMediator.destroy();
+        verify(mTracker, never()).dismissed(any());
+    }
+
+    @Test
+    public void testOnViewCreated_DefaultBrowserPromo_DestroyedBeforeTrackerInit() {
+        Callback<Boolean> onInitializedCallback = captureTrackerOnInitializedCallback();
+
+        mEducationalTipModuleMediator.destroy();
+        onInitializedCallback.onResult(true);
+        verify(mTracker, never()).shouldTriggerHelpUi(any());
+        verify(mTracker, never()).dismissed(any());
     }
 
     @Test
@@ -380,6 +424,154 @@ public class EducationalTipModuleMediatorUnitTest {
         inOrder.verify(mActionDelegate).optInToTipsNotifications();
         inOrder.verify(mModuleDelegate).onModuleClicked(ModuleType.TIPS_NOTIFICATIONS_PROMO);
         inOrder.verify(mModuleDelegate).removeModule(ModuleType.TIPS_NOTIFICATIONS_PROMO);
+    }
+
+    @Test
+    public void testShowModule_NtpThemePromo_WouldNotTrigger() {
+        mEducationalTipModuleMediator.setModuleTypeForTesting(ModuleType.NTP_THEME_PROMO);
+        when(mTracker.wouldTriggerHelpUi(
+                        FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
+                        MAGIC_STACK_FEATURE_PROPERTIES))
+                .thenReturn(false);
+
+        mEducationalTipModuleMediator.showModule();
+        verify(mModuleDelegate).onDataFetchFailed(ModuleType.NTP_THEME_PROMO);
+        verify(mModuleDelegate, never()).onDataReady(anyInt(), any());
+    }
+
+    @Test
+    public void testDestroy_NtpThemePromo_BeforeOnViewCreated_DoesNotCallDismissed() {
+        mEducationalTipModuleMediator.setModuleTypeForTesting(ModuleType.NTP_THEME_PROMO);
+
+        mEducationalTipModuleMediator.showModule();
+        verify(mModuleDelegate).onDataReady(ModuleType.NTP_THEME_PROMO, mModel);
+
+        mEducationalTipModuleMediator.destroy();
+        verify(mTracker, never()).dismissed(any());
+    }
+
+    @Test
+    public void testOnViewCreated_NtpThemePromo_TrackerInitialized() {
+        mEducationalTipModuleMediator.setModuleTypeForTesting(ModuleType.NTP_THEME_PROMO);
+        when(mTracker.shouldTriggerHelpUi(
+                        FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
+                        MAGIC_STACK_FEATURE_PROPERTIES))
+                .thenReturn(true);
+
+        mEducationalTipModuleMediator.showModule();
+        mEducationalTipModuleMediator.onViewCreated();
+        verify(mTracker)
+                .shouldTriggerHelpUi(
+                        FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
+                        MAGIC_STACK_FEATURE_PROPERTIES);
+        verify(mTracker, never())
+                .dismissed(FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE);
+
+        mEducationalTipModuleMediator.destroy();
+        verify(mTracker)
+                .dismissed(FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE);
+    }
+
+    @Test
+    public void testOnViewCreated_NtpThemePromo_RepeatedCalls_OnlyTriggersOnce() {
+        mEducationalTipModuleMediator.setModuleTypeForTesting(ModuleType.NTP_THEME_PROMO);
+        when(mTracker.shouldTriggerHelpUi(
+                        FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
+                        MAGIC_STACK_FEATURE_PROPERTIES))
+                .thenReturn(true, false);
+
+        mEducationalTipModuleMediator.showModule();
+        mEducationalTipModuleMediator.onViewCreated();
+        mEducationalTipModuleMediator.onViewCreated();
+        ShadowLooper.runMainLooperOneTask();
+
+        verify(mTracker)
+                .shouldTriggerHelpUi(
+                        FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
+                        MAGIC_STACK_FEATURE_PROPERTIES);
+        verify(mModuleDelegate, never()).removeModule(anyInt());
+    }
+
+    @Test
+    public void testOnViewCreated_NtpThemePromo_TrackerInitialized_ShouldNotTrigger() {
+        mEducationalTipModuleMediator.setModuleTypeForTesting(ModuleType.NTP_THEME_PROMO);
+        when(mTracker.shouldTriggerHelpUi(
+                        FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
+                        MAGIC_STACK_FEATURE_PROPERTIES))
+                .thenReturn(false);
+
+        mEducationalTipModuleMediator.showModule();
+        mEducationalTipModuleMediator.onViewCreated();
+        ShadowLooper.runMainLooperOneTask();
+        verify(mTracker)
+                .shouldTriggerHelpUi(
+                        FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
+                        MAGIC_STACK_FEATURE_PROPERTIES);
+        verify(mModuleDelegate).removeModule(ModuleType.NTP_THEME_PROMO);
+
+        mEducationalTipModuleMediator.destroy();
+        verify(mTracker, never())
+                .dismissed(FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE);
+    }
+
+    @Test
+    public void testShowModule_NtpThemePromo_TrackerNotInitialized_WouldTrigger() {
+        mEducationalTipModuleMediator.setModuleTypeForTesting(ModuleType.NTP_THEME_PROMO);
+        when(mTracker.isInitialized()).thenReturn(false);
+
+        mEducationalTipModuleMediator.showModule();
+        verify(mTracker).addOnInitializedCallback(mTrackerInitializedCallbackCaptor.capture());
+        verify(mModuleDelegate, never()).onDataReady(anyInt(), any());
+        verify(mModuleDelegate, never()).onDataFetchFailed(anyInt());
+
+        mTrackerInitializedCallbackCaptor.getValue().onResult(true);
+        verify(mModuleDelegate).onDataReady(ModuleType.NTP_THEME_PROMO, mModel);
+    }
+
+    @Test
+    public void testShowModule_NtpThemePromo_TrackerNotInitialized_WouldNotTrigger() {
+        mEducationalTipModuleMediator.setModuleTypeForTesting(ModuleType.NTP_THEME_PROMO);
+        when(mTracker.isInitialized()).thenReturn(false);
+        when(mTracker.wouldTriggerHelpUi(
+                        FeatureConstants.NEW_TAB_PAGE_THEME_CUSTOMIZATION_MAGIC_STACK_FEATURE,
+                        MAGIC_STACK_FEATURE_PROPERTIES))
+                .thenReturn(false);
+
+        mEducationalTipModuleMediator.showModule();
+        verify(mTracker).addOnInitializedCallback(mTrackerInitializedCallbackCaptor.capture());
+
+        mTrackerInitializedCallbackCaptor.getValue().onResult(true);
+        verify(mModuleDelegate).onDataFetchFailed(ModuleType.NTP_THEME_PROMO);
+        verify(mModuleDelegate, never()).onDataReady(anyInt(), any());
+    }
+
+    @Test
+    public void testShowModule_NtpThemePromo_TrackerNotInitialized_InitFailed() {
+        mEducationalTipModuleMediator.setModuleTypeForTesting(ModuleType.NTP_THEME_PROMO);
+        when(mTracker.isInitialized()).thenReturn(false);
+
+        mEducationalTipModuleMediator.showModule();
+        verify(mTracker).addOnInitializedCallback(mTrackerInitializedCallbackCaptor.capture());
+
+        mTrackerInitializedCallbackCaptor.getValue().onResult(false);
+        verify(mTracker, never()).wouldTriggerHelpUi(any(), any());
+        verify(mModuleDelegate).onDataFetchFailed(ModuleType.NTP_THEME_PROMO);
+        verify(mModuleDelegate, never()).onDataReady(anyInt(), any());
+    }
+
+    @Test
+    public void testShowModule_NtpThemePromo_TrackerNotInitialized_DestroyedBeforeCallback() {
+        mEducationalTipModuleMediator.setModuleTypeForTesting(ModuleType.NTP_THEME_PROMO);
+        when(mTracker.isInitialized()).thenReturn(false);
+
+        mEducationalTipModuleMediator.showModule();
+        verify(mTracker).addOnInitializedCallback(mTrackerInitializedCallbackCaptor.capture());
+
+        mEducationalTipModuleMediator.destroy();
+        mTrackerInitializedCallbackCaptor.getValue().onResult(true);
+        verify(mTracker, never()).wouldTriggerHelpUi(any(), any());
+        verify(mModuleDelegate, never()).onDataReady(anyInt(), any());
+        verify(mModuleDelegate, never()).onDataFetchFailed(anyInt());
     }
 
     @Test
@@ -407,14 +599,18 @@ public class EducationalTipModuleMediatorUnitTest {
         mEducationalTipModuleMediator.setModuleTypeForTesting(
                 ModuleType.ENHANCED_SAFE_BROWSING_PROMO);
         verify(mBottomSheetController).addObserver(mBottomSheetObserverCaptor.capture());
+        // updateModule() uses the magic stack's profile, not the profile of the action delegate.
+        when(mActionDelegate.getProfileSupplier())
+                .thenReturn(ObservableSuppliers.createMonotonic());
 
         // Simulate sheet dismissal.
         mBottomSheetObserverCaptor
                 .getValue()
                 .onSheetStateChanged(BottomSheetController.SheetState.HIDDEN, 0);
 
-        // verify it triggers a profile check as part of updateModule().
-        verify(mActionDelegate).getProfileSupplier();
+        // Verify it primes the completion status of the magic stack's profile as part of
+        // updateModule().
+        verify(mSetupListManager).maybePrimeCompletionStatus(mProfile);
     }
 
     private void testShowModuleImpl(
@@ -461,5 +657,14 @@ public class EducationalTipModuleMediatorUnitTest {
 
         verify(mModuleDelegate).onDataReady(moduleType, mModel);
         verify(mModuleDelegate, never()).onDataFetchFailed(moduleType);
+    }
+
+    private Callback<Boolean> captureTrackerOnInitializedCallback() {
+        when(mTracker.isInitialized()).thenReturn(false);
+
+        mEducationalTipModuleMediator.showModule();
+        mEducationalTipModuleMediator.onViewCreated();
+        verify(mTracker).addOnInitializedCallback(mTrackerInitializedCallbackCaptor.capture());
+        return mTrackerInitializedCallbackCaptor.getValue();
     }
 }

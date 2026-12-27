@@ -5,15 +5,18 @@
 #include "chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.h"
 
 #include <optional>
+#include <string_view>
 
 #include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/values.h"
 #include "build/build_config.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/test/base/chrome_render_view_host_test_harness.h"
 #include "chrome/test/base/testing_profile.h"
+#include "components/search/ntp_features.h"
 #include "components/user_education/common/user_education_features.h"
 #include "components/variations/scoped_variations_ids_provider.h"
 #include "content/public/browser/web_contents.h"
@@ -132,4 +135,45 @@ TEST_F(NtpLoadTimeDataTest, BuildBackgroundColorLoadTimeData) {
   ASSERT_NE(update.FindString("backgroundColor"), nullptr);
   EXPECT_EQ(*update.FindString("backgroundColor"),
             skia::SkColorToHexString(SkColorSetRGB(0xAA, 0xBB, 0xCC)));
+}
+
+TEST_F(NtpLoadTimeDataTest, PresetChipStringsPopulated) {
+  base::DictValue dict =
+      ntp::BuildLoadTimeData(profile(), /*session_allows_drag_and_drop=*/false);
+  EXPECT_NE(dict.FindString("presetChipAriaLabel"), nullptr);
+  EXPECT_NE(dict.FindString("presetMenuEditedLabel"), nullptr);
+  EXPECT_NE(dict.FindString("presetMenuManageAction"), nullptr);
+}
+
+TEST_F(NtpLoadTimeDataTest, FocusModeToggleStringsPopulated) {
+  base::DictValue dict =
+      ntp::BuildLoadTimeData(profile(), /*session_allows_drag_and_drop=*/false);
+  const std::optional<std::string_view> aria_label =
+      dict.FindStr("focusModeToggleAriaLabel");
+  ASSERT_TRUE(aria_label.has_value());
+  EXPECT_FALSE(aria_label->empty());
+
+  const std::optional<std::string_view> focus_label =
+      dict.FindStr("focusModeLabel");
+  ASSERT_TRUE(focus_label.has_value());
+  EXPECT_FALSE(focus_label->empty());
+
+  const std::optional<std::string_view> start_label =
+      dict.FindStr("startModeLabel");
+  ASSERT_TRUE(start_label.has_value());
+  EXPECT_FALSE(start_label->empty());
+}
+
+TEST_F(NtpLoadTimeDataTest, WidgetPlatformDisabledByDefault) {
+  base::DictValue dict =
+      ntp::BuildLoadTimeData(profile(), /*session_allows_drag_and_drop=*/false);
+  EXPECT_EQ(dict.FindBool("widgetPlatformEnabled"), false);
+}
+
+TEST_F(NtpLoadTimeDataTest, WidgetPlatformEnabledWhenFeatureEnabled) {
+  base::test::ScopedFeatureList feature_list(ntp_features::kNtpWidgetPlatform);
+  base::DictValue dict =
+      ntp::BuildLoadTimeData(profile(), /*session_allows_drag_and_drop=*/false);
+  EXPECT_EQ(dict.FindBool("widgetPlatformEnabled"), true);
+  EXPECT_NE(dict.FindString("presetMenuManageAction"), nullptr);
 }

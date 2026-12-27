@@ -50,8 +50,7 @@ PendingLayer::PendingLayer(const PaintArtifact& artifact,
       property_tree_state_(first_chunk.properties.Unalias()),
       bounds_(first_chunk.bounds),
       rect_known_to_be_opaque_(first_chunk.rect_known_to_be_opaque),
-      solid_color_chunk_index_(
-          first_chunk.background_color.is_solid_color ? 0 : kNotFound),
+      solid_color_chunk_index_(first_chunk.is_solid_color ? 0 : kNotFound),
       compositing_type_(compositing_type),
       hit_test_opaqueness_(first_chunk.hit_test_opaqueness),
       canvas_drawable_id_(canvas_drawable_id),
@@ -199,6 +198,9 @@ bool PendingLayer::Matches(const PendingLayer& old_pending_layer) const {
   if (ChunkRequiresOwnLayer() &&
       compositing_type_ != old_pending_layer.compositing_type_)
     return false;
+  if (canvas_drawable_id_ != old_pending_layer.canvas_drawable_id_) {
+    return false;
+  }
   return FirstPaintChunk().Matches(old_pending_layer.FirstPaintChunk());
 }
 
@@ -697,8 +699,10 @@ void PendingLayer::UpdateContentLayer(
   }
   if (!content_layer_client_) {
     content_layer_client_ = MakeGarbageCollected<ContentLayerClientImpl>();
-    content_layer_client_->GetRasterInvalidator().SetTracksRasterInvalidations(
-        tracks_raster_invalidations);
+    if (canvas_drawable_id_ == kInvalidDOMNodeId) {
+      content_layer_client_->GetRasterInvalidator()
+          .SetTracksRasterInvalidations(tracks_raster_invalidations);
+    }
   }
   content_layer_client_->UpdateCcPictureLayer(*this, property_state_for_paint);
 }
@@ -747,7 +751,7 @@ bool PendingLayer::UsesSolidColorLayer() const {
 
 SkColor4f PendingLayer::GetSolidColor() const {
   CHECK_NE(solid_color_chunk_index_, kNotFound);
-  DCHECK(chunks_[solid_color_chunk_index_].background_color.is_solid_color);
+  DCHECK(chunks_[solid_color_chunk_index_].is_solid_color);
   return chunks_[solid_color_chunk_index_].background_color.color;
 }
 
@@ -827,9 +831,12 @@ void PendingLayer::UpdateCompositedLayerForRepaint(
       // call to |UpdateCcPictureLayer| when no repainting occurs for this
       // PendingLayer.
       if (chunks_unchanged) {
-        // See RasterInvalidator::SetOldPaintArtifact() for the reason for this.
-        content_layer_client_->GetRasterInvalidator().SetOldPaintArtifact(
-            Chunks().GetPaintArtifact());
+        if (canvas_drawable_id_ == kInvalidDOMNodeId) {
+          // See RasterInvalidator::SetOldPaintArtifact() for the reason for
+          // this.
+          content_layer_client_->GetRasterInvalidator().SetOldPaintArtifact(
+              Chunks().GetPaintArtifact());
+        }
       } else {
         content_layer_client_->UpdateCcPictureLayer(*this,
                                                     property_state_for_paint);
@@ -841,7 +848,7 @@ void PendingLayer::UpdateCompositedLayerForRepaint(
 }
 
 void PendingLayer::UpdateForRasterInducingScroll() {
-  if (content_layer_client_ &&
+  if (content_layer_client_ && canvas_drawable_id_ == kInvalidDOMNodeId &&
       content_layer_client_->HasRasterInducingScroll()) {
     content_layer_client_->GetRasterInvalidator().UpdateForRasterInducingScroll(
         Chunks());
@@ -911,6 +918,11 @@ SkColor4f PendingLayer::ComputeBackgroundColor() const {
 bool PendingLayer::HasVideo() const {
   return Chunks().size() == 1 && FirstPaintChunk().size() == 1 &&
          FirstDisplayItem().GetType() == DisplayItem::kForeignLayerVideo;
+}
+
+bool PendingLayer::HasCanvas() const {
+  return Chunks().size() == 1 && FirstPaintChunk().size() == 1 &&
+         FirstDisplayItem().GetType() == DisplayItem::kForeignLayerCanvas;
 }
 
 }  // namespace blink

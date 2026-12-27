@@ -14,7 +14,6 @@
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/glic_profile_manager.h"
 #include "chrome/browser/glic/glic_warming_checks.h"
-#include "chrome/browser/glic/host/glic_ui.h"
 #include "chrome/browser/glic/host/glic_web_client_manager.h"
 #include "chrome/browser/glic/host/glic_web_contents_manager.h"
 #include "chrome/browser/glic/public/features.h"
@@ -211,11 +210,12 @@ IN_PROC_BROWSER_TEST_F(GlicManualWarmingPoolBrowserTest,
       },
       "Wait for initial cold warming"));
   {
-    auto warmed_contents = warming_pool.GetWarmedWebContents();
-    ASSERT_TRUE(warmed_contents);
-    content::WaitForLoadStop(warmed_contents->guest_contents
-                                 ? warmed_contents->guest_contents.get()
-                                 : warmed_contents->webui_contents.get());
+    auto* warmed_container = warming_pool.GetWarmedContainerForTesting();
+    ASSERT_TRUE(warmed_container);
+    auto* guest_contents =
+        warmed_container->web_client_manager().web_client_contents();
+    ASSERT_TRUE(guest_contents);
+    content::WaitForLoadStop(guest_contents);
   }
 
   ProfileDestructionWaiter profile_destruction_waiter(new_profile);

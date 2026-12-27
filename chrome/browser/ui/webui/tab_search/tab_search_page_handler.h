@@ -96,9 +96,11 @@ class TabSearchPageHandler
   void CloseWebUiTab() override;
   void GetProfileData(GetProfileDataCallback callback) override;
   void GetIsSplit(GetIsSplitCallback callback) override;
-  void SwitchToTab(
-      tab_search::mojom::SwitchToTabInfoPtr switch_to_tab_info) override;
-  void OpenRecentlyClosedEntry(int32_t session_id) override;
+  void SwitchToTab(tab_search::mojom::SwitchToTabInfoPtr switch_to_tab_info,
+                   SwitchToTabCallback callback) override;
+  void OpenRecentlyClosedEntry(
+      int32_t session_id,
+      OpenRecentlyClosedEntryCallback callback) override;
   void ReplaceActiveSplitTab(int32_t replacement_tab_id) override;
   void SaveRecentlyClosedExpandedPref(bool expanded) override;
   void MaybeShowUI() override;
@@ -212,7 +214,6 @@ class TabSearchPageHandler
   const raw_ptr<content::WebUI> web_ui_;
   const raw_ptr<Profile> profile_;
   const raw_ptr<TopChromeWebUIController> webui_controller_;
-  raw_ptr<BrowserWindowInterface> browser_;
   const raw_ptr<MetricsReporter> metrics_reporter_;
   std::unique_ptr<base::RetainingOneShotTimer> debounce_timer_;
   PrefChangeRegistrar pref_change_registrar_;
@@ -239,8 +240,8 @@ class TabSearchPageHandler
   // Notifies this when the browser window context changes.
   base::CallbackListSubscription browser_window_changed_subscription_;
 
-  // Tracks the SessionIDs of all entries currently in TabRestoreService so
-  // newly created tab entries can be identified on TabRestoreServiceChanged().
+  // Tracks the `SessionID`s of all entries currently in `TabRestoreService` so
+  // newly created entries can be identified on `TabRestoreServiceChanged()`.
   std::set<SessionID> existing_tab_restore_ids_;
 
   // Tracks the SessionIDs of newly created recently closed tab entries waiting

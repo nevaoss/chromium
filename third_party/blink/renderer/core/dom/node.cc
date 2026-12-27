@@ -112,6 +112,7 @@
 #include "third_party/blink/renderer/core/html/forms/html_form_control_element.h"
 #include "third_party/blink/renderer/core/html/forms/html_form_element.h"
 #include "third_party/blink/renderer/core/html/forms/html_input_element.h"
+#include "third_party/blink/renderer/core/html/forms/html_range_group_element.h"
 #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
 #include "third_party/blink/renderer/core/html/forms/text_control_element.h"
 #include "third_party/blink/renderer/core/html/html_body_element.h"
@@ -809,6 +810,14 @@ void Node::moveBefore(Node* new_child,
   }
 
   insertBefore(new_child, ref_child, exception_state);
+  if (!exception_state.HadException() && moved_element &&
+      RuntimeEnabledFeatures::RangeGroupEnabled()) {
+    CHECK(old_parent);
+    // Keep disabled-state updates inside the atomic move so controls do not
+    // synchronously dispatch focus or change events.
+    HTMLRangeGroupElement::ReconcileDisabledStateAfterMove(*moved_element,
+                                                           *old_parent);
+  }
   GetDocument().SetStatePreservingAtomicMoveType(
       Document::AtomicMoveType::kNone);
 
@@ -1100,6 +1109,7 @@ ContainerNode* ParentForHTMLInsertion(Node* self,
                                     "Invalid parent for HTML insertion");
   return nullptr;
 }
+
 }  // namespace
 
 void Node::replaceWithHTML(const String& html,
@@ -1220,6 +1230,18 @@ WritableStream* Node::streamBeforeHTMLUnsafe(
   if (!resolved_options) {
     return nullptr;
   }
+  // Script must never have access to a PseudoElement. Most DOM mutation
+  // methods only reach the tree through
+  // ContainerNode::EnsurePreInsertionValidity() and related checks, which
+  // CHECK against PseudoElements, so they don't need CHECKs of their own. HTML
+  // streaming bypasses those checks, because the streaming parser inserts
+  // nodes directly. HTMLStream::Create() CHECKs its target and reference node,
+  // but the stream{Before,After,ReplaceWith}HTML() methods pass it parentNode()
+  // and, for After and ReplaceWith, nextSibling() rather than `this`, so it
+  // can't always see a PseudoElement here. A PseudoElement's parentNode() is
+  // its originating element, but it isn't in that element's child list, so
+  // streaming relative to one would corrupt the tree.
+  CHECK(!IsPseudoElement());
   ContainerNode* parent = parentNode();
   if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
     return nullptr;
@@ -1232,6 +1254,8 @@ WritableStream* Node::streamBeforeHTMLUnsafe(
 WritableStream* Node::streamBeforeHTML(ScriptState* script_state,
                                        SetHTMLOptions* options,
                                        ExceptionState& exception_state) {
+  // See the comment in streamBeforeHTMLUnsafe().
+  CHECK(!IsPseudoElement());
   ContainerNode* parent = parentNode();
   if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
     return nullptr;
@@ -1252,6 +1276,8 @@ WritableStream* Node::streamAfterHTMLUnsafe(
   if (!resolved_options) {
     return nullptr;
   }
+  // See the comment in streamBeforeHTMLUnsafe().
+  CHECK(!IsPseudoElement());
   ContainerNode* parent = parentNode();
   if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
     return nullptr;
@@ -1264,6 +1290,8 @@ WritableStream* Node::streamAfterHTMLUnsafe(
 WritableStream* Node::streamAfterHTML(ScriptState* script_state,
                                       SetHTMLOptions* options,
                                       ExceptionState& exception_state) {
+  // See the comment in streamBeforeHTMLUnsafe().
+  CHECK(!IsPseudoElement());
   ContainerNode* parent = parentNode();
   if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
     return nullptr;
@@ -1285,6 +1313,8 @@ WritableStream* Node::streamReplaceWithHTMLUnsafe(
   if (!resolved_options) {
     return nullptr;
   }
+  // See the comment in streamBeforeHTMLUnsafe().
+  CHECK(!IsPseudoElement());
   ContainerNode* parent = parentNode();
   if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
     return nullptr;
@@ -1298,6 +1328,8 @@ WritableStream* Node::streamReplaceWithHTMLUnsafe(
 WritableStream* Node::streamReplaceWithHTML(ScriptState* script_state,
                                             SetHTMLOptions* options,
                                             ExceptionState& exception_state) {
+  // See the comment in streamBeforeHTMLUnsafe().
+  CHECK(!IsPseudoElement());
   ContainerNode* parent = parentNode();
   if (parent && !parent->CheckValidParentForPartialInsertion(exception_state)) {
     return nullptr;
@@ -1641,7 +1673,10 @@ Element* Node::FlatTreeParentForChildDirty() const {
   }
   if (IsChildOfShadowHost()) {
     if (auto* data = GetFlatTreeNodeData()) {
-      return data->AssignedSlot();
+      HTMLSlotElement* slot = data->AssignedSlot();
+      if (slot && slot->OwnerShadowHost() == parentElement()) {
+        return slot;
+      }
     }
     return nullptr;
   }
@@ -3837,17 +3872,20 @@ HTMLSlotElement* Node::AssignedSlotWithoutRecalc() const {
   }
 
   if (FlatTreeNodeData* data = GetFlatTreeNodeData()) {
-    return data->AssignedSlot();
+    HTMLSlotElement* slot = data->AssignedSlot();
+    if (slot && slot->OwnerShadowHost() == parentElement()) {
+      return slot;
+    }
   }
 
   return nullptr;
 }
 
 HTMLSlotElement* Node::assignedSlotForBinding() {
-  // assignedSlot doesn't need to recalc slot assignment
+  // assignedSlot doesn't need to recalc slot assignment.
   if (ShadowRoot* root = ShadowRootOfParent()) {
     if (root->GetMode() == ShadowRootMode::kOpen) {
-      return AssignedSlot();
+      return root->AssignedSlotFor(*this);
     }
   }
   return nullptr;
@@ -4036,7 +4074,8 @@ void Node::FlatTreeParentChanged() {
   const bool had_style_or_layout = IsDirtyForStyleRecalc() ||
                                    ChildNeedsStyleRecalc() || style ||
                                    GetLayoutObject();
-  if (ShouldSkipMarkingStyleDirty()) {
+  const bool skip_marking_style_dirty = ShouldSkipMarkingStyleDirty();
+  if (skip_marking_style_dirty) {
     // If we should not mark the node dirty in the new flat tree position,
     // detach to make sure all computes styles, layout objects, and dirty
     // flags are cleared.
@@ -4046,12 +4085,10 @@ void Node::FlatTreeParentChanged() {
       DetachLayoutTree();
       engine.FlatTreePositionChanged(*this);
     }
-  }
-
-  // The node changed the flat tree position by being slotted to a new slot or
-  // slotted for the first time. We need to recalc style since the inheritance
-  // parent may have changed.
-  if (!ShouldSkipMarkingStyleDirty()) {
+  } else {
+    // The node changed the flat tree position by being slotted to a new slot or
+    // slotted for the first time. We need to recalc style since the inheritance
+    // parent may have changed.
     if (NeedsStyleRecalc()) {
       // The ancestor chain may have changed. We need to make sure that the
       // child-dirty flags are updated, but the SetNeedsStyleRecalc() call below
@@ -4073,10 +4110,22 @@ void Node::FlatTreeParentChanged() {
     // We also need to force a layout tree re-attach since the layout tree
     // parent box may have changed.
     SetForceReattachLayoutTree();
-    if (had_style_or_layout) {
-      GetDocument().GetStyleEngine().AddFlatTreeMovedNode(*this);
-      GetDocument().ScheduleLayoutTreeUpdateIfNeeded();
-    }
+  }
+
+  // Queue this node for
+  // StyleEngine::DetachDisplayLockedFlatTreeMovedNodesIfNeeded so moved layout
+  // trees under locked ancestors are detached once slot assignments are clean.
+  // Also queue when top-layer elements exist: moving a node via moveBefore() or
+  // slot reassignment preserves open popovers/dialogs in the top layer without
+  // calling ElementAddedToTopLayer() or ElementRemovedFromTopLayer(), so
+  // display-lock top-layer ancestor flags must be recomputed even if the
+  // destination skips style recalc (e.g. moving out of a lock into an unstyled
+  // subtree) or the node was previously detached.
+  if ((!skip_marking_style_dirty && had_style_or_layout) ||
+      (IsElementNode() && !GetDocument().TopLayerElements().empty() &&
+       GetDocument().GetDisplayLockDocumentState().DisplayLockCount() > 0)) {
+    GetDocument().GetStyleEngine().AddFlatTreeMovedNode(*this);
+    GetDocument().ScheduleLayoutTreeUpdateIfNeeded();
   }
   if (auto* element = DynamicTo<Element>(this)) {
     bool is_in_canvas_subtree = false;
@@ -4107,6 +4156,15 @@ void Node::RemovedFromFlatTree() {
     DetachLayoutTree();
   }
   GetDocument().GetStyleEngine().FlatTreePositionChanged(*this);
+  // Removing a node from the flat tree (e.g. unslotting an open popover) does
+  // not remove it from the top layer, so ElementRemovedFromTopLayer() is not
+  // called. Queue a flat-tree move check so ancestor display locks update their
+  // top-layer state once slot assignments are clean.
+  if (IsElementNode() && !GetDocument().TopLayerElements().empty() &&
+      GetDocument().GetDisplayLockDocumentState().DisplayLockCount() > 0) {
+    engine.AddFlatTreeMovedNode(*this);
+    GetDocument().ScheduleLayoutTreeUpdateIfNeeded();
+  }
 }
 
 void Node::RegisterScrollTimeline(ScrollTimeline* timeline) {

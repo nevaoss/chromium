@@ -6,7 +6,6 @@ package org.chromium.chrome.browser.history;
 
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
@@ -22,6 +21,7 @@ import android.view.View;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
+import org.jni_zero.JniUniquePtr;
 import org.junit.Assert;
 import org.junit.Before;
 import org.junit.Rule;
@@ -1103,35 +1103,91 @@ public class HistoryAdapterTest {
         // Ensure the app ID passed from BrowsingHistoryBridge is stored in the item
         // object, and later gets passed down when marking the item for removal.
         BrowsingHistoryBridgeJni.setInstanceForTesting(mBrowsingHistoryBridgeJni);
+        doAnswer(inv -> JniUniquePtr.createForTesting(1L))
+                .when(mBrowsingHistoryBridgeJni)
+                .init(any(), any());
         BrowsingHistoryBridge browsingHistoryBridge = new BrowsingHistoryBridge(mProfile);
-        HistoryContentManager contentManager = Mockito.mock(HistoryContentManager.class);
-        HistoryAdapter adapter =
+        try {
+            HistoryContentManager contentManager = Mockito.mock(HistoryContentManager.class);
+            HistoryAdapter adapter =
+                    new HistoryAdapter(
+                            contentManager,
+                            browsingHistoryBridge,
+                            mHistorySyncPromoCoordinator,
+                            /* shouldClusterByDomain= */ false);
+            browsingHistoryBridge.setObserver(adapter);
+
+            List<HistoryItem> items = new ArrayList<>();
+            List<GURL> urls = List.of(GURL.emptyGURL());
+            List<long[]> timestampsList = List.of(new long[0]);
+            String appId = "org.chromium.dino.Trex";
+            BrowsingHistoryBridge.createHistoryItemAndAddToList(
+                    items,
+                    GURL.emptyGURL(),
+                    "domain.com",
+                    "title",
+                    appId,
+                    0,
+                    urls,
+                    timestampsList,
+                    false,
+                    false,
+                    /* criticalActions= */ List.of());
+            browsingHistoryBridge.onQueryHistoryComplete(items, false);
+
+            adapter.markItemForRemoval(items.get(0));
+            verify(mBrowsingHistoryBridgeJni).markItemForRemoval(any(), any(), eq(appId), any());
+        } finally {
+            browsingHistoryBridge.destroy();
+        }
+    }
+
+    @Test
+    public void testOnUserScrolledWhileLoading_OnlyRetriesWhileLoadingMore() {
+        HistoryProvider mockProvider = Mockito.mock(HistoryProvider.class);
+        mAdapter =
                 new HistoryAdapter(
-                        contentManager,
-                        browsingHistoryBridge,
+                        mContentManager,
+                        mockProvider,
                         mHistorySyncPromoCoordinator,
                         /* shouldClusterByDomain= */ false);
-        browsingHistoryBridge.setObserver(adapter);
+        mAdapter.generateHeaderItemsForTest();
+        mAdapter.generateFooterItemsForTest(mButton);
 
-        List<HistoryItem> items = new ArrayList<>();
-        List<GURL> urls = List.of(GURL.emptyGURL());
-        List<long[]> timestampsList = List.of(new long[0]);
-        String appId = "org.chromium.dino.Trex";
-        BrowsingHistoryBridge.createHistoryItemAndAddToList(
-                items,
-                GURL.emptyGURL(),
-                "domain.com",
-                "title",
-                appId,
-                0,
-                urls,
-                timestampsList,
-                false,
-                false,
-                /* criticalActions= */ List.of());
-        browsingHistoryBridge.onQueryHistoryComplete(items, false);
+        // Initial load is a first page, not a continuation.
+        mAdapter.startLoadingItems();
+        mAdapter.onUserScrolledWhileLoading();
+        verify(mockProvider, Mockito.never()).retryPendingWebHistoryNow();
 
-        adapter.markItemForRemoval(items.get(0));
-        verify(mBrowsingHistoryBridgeJni).markItemForRemoval(anyLong(), any(), eq(appId), any());
+        // Not loading after the first page returns.
+        Date today = new Date();
+        List<HistoryItem> items =
+                List.of(StubbedHistoryProvider.createHistoryItem(0, today.getTime()));
+        mAdapter.onQueryHistoryComplete(items, /* hasMorePotentialMatches= */ true);
+        mAdapter.onUserScrolledWhileLoading();
+        verify(mockProvider, Mockito.never()).retryPendingWebHistoryNow();
+
+        // A new search is also a first page, even though mHasMorePotentialItems is still true.
+        mAdapter.search("query");
+        mAdapter.onUserScrolledWhileLoading();
+        verify(mockProvider, Mockito.never()).retryPendingWebHistoryNow();
+        mAdapter.onQueryHistoryComplete(items, /* hasMorePotentialMatches= */ true);
+
+        // Loading a continuation: user scroll asks the provider to retry immediately.
+        mAdapter.loadMoreItems();
+        mAdapter.onUserScrolledWhileLoading();
+        verify(mockProvider).retryPendingWebHistoryNow();
+
+        // After the continuation completes with no more items, scrolling does nothing.
+        Mockito.clearInvocations(mockProvider);
+        mAdapter.onQueryHistoryComplete(
+                Collections.emptyList(), /* hasMorePotentialMatches= */ false);
+        mAdapter.onUserScrolledWhileLoading();
+        verify(mockProvider, Mockito.never()).retryPendingWebHistoryNow();
+
+        // After destroy, scrolling does nothing.
+        mAdapter.onDestroyed();
+        mAdapter.onUserScrolledWhileLoading();
+        verify(mockProvider, Mockito.never()).retryPendingWebHistoryNow();
     }
 }

@@ -6,6 +6,7 @@
 
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/containers/flat_map.h"
@@ -56,6 +57,7 @@
 #include "third_party/blink/public/common/navigation/navigation_params_mojom_traits.h"
 #include "third_party/blink/public/common/origin_trials/scoped_test_origin_trial_policy.h"
 #include "third_party/blink/public/common/runtime_feature_state/runtime_feature_state_context.h"
+#include "third_party/blink/public/common/tokens/tokens.h"
 #include "third_party/blink/public/mojom/fetch/fetch_api_request.mojom.h"
 #include "third_party/blink/public/mojom/loader/transferrable_url_loader.mojom.h"
 #include "url/url_constants.h"
@@ -2649,6 +2651,145 @@ TEST_F(NavigationRequestTest,
   EXPECT_TRUE(request->response()->request_cookies.empty());
 
   navigation->Commit();
+}
+
+namespace {
+
+constexpr char kOwnerOrigin[] = "https://owner.example.com";
+constexpr char kGeneratedDocumentUrl[] = "https://example.com/generated";
+
+class GeneratedDocumentOwnerContentBrowserClient
+    : public TestContentBrowserClient {
+ public:
+  explicit GeneratedDocumentOwnerContentBrowserClient(
+      const url::Origin& owner_origin)
+      : owner_origin_(owner_origin) {}
+
+  std::optional<url::Origin> GetOwnerOriginForGeneratedDocument(
+      NavigationHandle& navigation_handle) override {
+    ++call_count_;
+    return owner_origin_;
+  }
+
+  int call_count() const { return call_count_; }
+
+ private:
+  const url::Origin owner_origin_;
+  int call_count_ = 0;
+};
+
+}  // namespace
+
+TEST_F(NavigationRequestTest, GeneratedDocumentOwnerOriginComesFromEmbedder) {
+  {
+    // By default, a document has no generated document owner.
+    auto navigation = NavigationSimulatorImpl::CreateRendererInitiated(
+        GURL(kGeneratedDocumentUrl), main_rfh());
+    navigation->ReadyToCommit();
+    EXPECT_EQ(std::nullopt,
+              NavigationRequest::From(navigation->GetNavigationHandle())
+                  ->commit_params()
+                  .generated_document_owner_origin);
+    navigation->Commit();
+  }
+  {
+    const url::Origin owner_origin = url::Origin::Create(GURL(kOwnerOrigin));
+    GeneratedDocumentOwnerContentBrowserClient client(owner_origin);
+    ScopedContentBrowserClientSetting setting(&client);
+    auto navigation = NavigationSimulatorImpl::CreateRendererInitiated(
+        GURL(kGeneratedDocumentUrl), main_rfh());
+    navigation->ReadyToCommit();
+    EXPECT_EQ(owner_origin,
+              NavigationRequest::From(navigation->GetNavigationHandle())
+                  ->commit_params()
+                  .generated_document_owner_origin);
+    navigation->Commit();
+  }
+}
+
+TEST_F(NavigationRequestTest, GeneratedDocumentOwnerOriginIsResetForErrorPage) {
+  GeneratedDocumentOwnerContentBrowserClient client(
+      url::Origin::Create(GURL(kOwnerOrigin)));
+  ScopedContentBrowserClientSetting setting(&client);
+
+  auto navigation = NavigationSimulatorImpl::CreateRendererInitiated(
+      GURL(kGeneratedDocumentUrl), main_rfh());
+  navigation->Start();
+  auto& registry = navigation->GetNavigationThrottleRegistry();
+  auto throttle = std::make_unique<TestNavigationThrottle>(registry);
+  throttle->SetResponse(TestNavigationThrottle::WILL_PROCESS_RESPONSE,
+                        TestNavigationThrottle::SYNCHRONOUS,
+                        NavigationThrottle::BLOCK_RESPONSE);
+  registry.AddThrottle(std::move(throttle));
+  navigation->ReadyToCommit();
+  ASSERT_EQ(NavigationThrottle::BLOCK_RESPONSE,
+            navigation->GetLastThrottleCheckResult());
+
+  EXPECT_EQ(std::nullopt,
+            NavigationRequest::From(navigation->GetNavigationHandle())
+                ->commit_params()
+                .generated_document_owner_origin);
+  navigation->CommitErrorPage();
+}
+
+TEST_F(NavigationRequestTest,
+       GeneratedDocumentOwnerOriginNotAskedForSameDocumentNavigation) {
+  NavigationSimulator::NavigateAndCommitFromBrowser(
+      contents(), GURL(kGeneratedDocumentUrl));
+  GeneratedDocumentOwnerContentBrowserClient client(
+      url::Origin::Create(GURL(kOwnerOrigin)));
+  ScopedContentBrowserClientSetting setting(&client);
+
+  // A browser-initiated fragment navigation commits without a URL loader.
+  NavigationSimulatorImpl::CreateBrowserInitiated(
+      GURL(std::string(kGeneratedDocumentUrl) + "#section"), contents())
+      ->CommitSameDocument();
+
+  EXPECT_EQ(client.call_count(), 0);
+}
+
+TEST_F(NavigationRequestTest,
+       DocumentTokenPopulatedBeforeReadyToCommitNavigation) {
+  class DocumentTokenObserver : public WebContentsObserver {
+   public:
+    explicit DocumentTokenObserver(WebContents* web_contents)
+        : WebContentsObserver(web_contents) {}
+
+    void ReadyToCommitNavigation(NavigationHandle* navigation_handle) override {
+      observed_token_ =
+          NavigationRequest::From(navigation_handle)->GetDocumentToken();
+    }
+
+    std::optional<blink::DocumentToken> TakeObservedToken() {
+      return std::exchange(observed_token_, std::nullopt);
+    }
+
+   private:
+    std::optional<blink::DocumentToken> observed_token_;
+  };
+
+  DocumentTokenObserver observer(web_contents());
+  const blink::DocumentToken initial_token = main_rfh()->GetDocumentToken();
+
+  // Normal cross-document commit.
+  NavigationSimulator::NavigateAndCommitFromBrowser(
+      web_contents(), GURL("https://a.example/page"));
+  std::optional<blink::DocumentToken> committed_token =
+      observer.TakeObservedToken();
+  ASSERT_TRUE(committed_token.has_value());
+  EXPECT_EQ(*committed_token, main_rfh()->GetDocumentToken());
+  EXPECT_NE(*committed_token, initial_token);
+
+  // Failed navigation (error page commit).
+  auto failed_nav = NavigationSimulator::CreateBrowserInitiated(
+      GURL("https://b.example/fail"), web_contents());
+  failed_nav->Fail(net::ERR_CONNECTION_RESET);
+  failed_nav->CommitErrorPage();
+  std::optional<blink::DocumentToken> error_token =
+      observer.TakeObservedToken();
+  ASSERT_TRUE(error_token.has_value());
+  EXPECT_EQ(*error_token, main_rfh()->GetDocumentToken());
+  EXPECT_NE(*error_token, *committed_token);
 }
 
 }  // namespace content

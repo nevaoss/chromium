@@ -62,8 +62,8 @@ import org.chromium.components.embedder_support.util.UrlUtilities;
 import org.chromium.components.embedder_support.view.ContentView;
 import org.chromium.content_public.browser.GestureListenerManager;
 import org.chromium.content_public.browser.NavigationHandle;
-import org.chromium.content_public.browser.SelectionPopupController;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.content_public.browser.selection.SelectionPopupController;
 import org.chromium.ui.base.ViewUtils;
 
 import java.lang.ref.WeakReference;
@@ -747,10 +747,23 @@ public abstract class FullscreenHtmlApiHandlerBase
     }
 
     @VisibleForTesting
+    SelectionPopupController getSelectionPopupController(WebContents webContents) {
+        return SelectionPopupController.fromWebContents(webContents);
+    }
+
+    @VisibleForTesting
     /* package */ void destroySelectActionMode(Tab tab) {
         WebContents webContents = tab.getWebContents();
         if (webContents != null) {
-            SelectionPopupController.fromWebContents(webContents).destroySelectActionMode();
+            SelectionPopupController controller = getSelectionPopupController(webContents);
+            controller.destroySelectActionMode();
+            // Defensive guard: dismiss any open web-content popups (e.g., HTML <select> dropdowns)
+            // and selection dropdown menus (e.g., right-click text-selection menu) so they cannot
+            // remain floating over fullscreen if fullscreen is entered without an outside tap.
+            if (ChromeFeatureList.sAndroidZoomImmersive.isEnabled()) {
+                controller.getActionModeCallbackHelper().dismissMenu();
+                controller.hidePopupsAndPreserveSelection();
+            }
         }
     }
 

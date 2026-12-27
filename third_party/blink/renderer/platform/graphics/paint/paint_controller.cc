@@ -7,6 +7,7 @@
 #include <memory>
 
 #include "base/logging.h"
+#include "base/memory/values_equivalent.h"
 #include "base/metrics/histogram_macros.h"
 #include "cc/paint/paint_op.h"
 #include "third_party/blink/renderer/platform/graphics/paint/drawing_display_item.h"
@@ -285,7 +286,7 @@ bool PaintController::UseCachedItemIfPossible(const DisplayItemClient& client,
 
   DisplayItem& new_item =
       new_paint_artifact_->GetDisplayItemList().AppendByMoving(
-          CurrentDisplayItemList()[cached_item]);
+          CurrentDisplayItemList(), cached_item);
   new_item.SetPaintInvalidationReason(PaintInvalidationReason::kNone);
   ProcessNewItem(client, new_item);
 
@@ -377,6 +378,15 @@ bool PaintController::UseCachedSubsequenceIfPossible(
     // encountered the DCHECK at the end of EndSubsequence() during the previous
     // paint.
     DUMP_WILL_BE_NOTREACHED();
+    return false;
+  }
+
+  // Do not reuse a cached subsequence if the current frame origin changed,
+  // since AppendSubsequenceByMoving() moves cached chunks with their recorded
+  // frame_origin verbatim.
+  if (!base::ValuesEquivalent(
+          CurrentPaintChunks()[markers.start_chunk_index].frame_origin.Get(),
+          CurrentFrameOrigin())) {
     return false;
   }
 

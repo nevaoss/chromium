@@ -2,6 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import("//build/buildflag_header.gni")
 import("//build/config/chrome_build.gni")
 import("//build/config/linux/pkg_config.gni")
 import("//build/config/python.gni")
@@ -83,6 +84,11 @@ source_set("host") {
   deps = [ "//remoting/host/file_transfer" ]
 }
 
+buildflag_header("host_entry_point_buildflags") {
+  header = "host_entry_point_buildflags.h"
+  flags = [ "REMOTING_USE_HOST_ENTRY_POINT=$remoting_use_host_entry_point" ]
+}
+
 source_set("host_main_headers") {
   visibility = [
     ":*",
@@ -108,7 +114,10 @@ source_set("host_main_headers") {
     "//remoting/host/win:remoting_peer_connection",
   ]
   sources = [ "host_main.h" ]
-  public_deps = [ "//remoting/base:remoting_export" ]
+  public_deps = [
+    ":host_entry_point_buildflags",
+    "//remoting/base:remoting_export",
+  ]
 }
 
 source_set("common_headers") {
@@ -689,7 +698,10 @@ static_library("common") {
       "linux/certificate_watcher.h",
     ]
 
-    deps += [ "//build/config/linux/gtk" ]
+    deps += [
+      "//build/config/linux/gtk",
+      "//remoting/host/linux:host_types",
+    ]
 
     if (remoting_use_x11) {
       deps += [ "linux:x11" ]
@@ -1214,6 +1226,11 @@ if (enable_me2me_host) {
         "//remoting/host/win:elevated_exe_manifest",
         "//remoting/host/win:remoting_windows_resources",
       ]
+
+      if (remoting_use_host_entry_point) {
+        no_default_deps = true
+        ldflags = [ "/ENTRY:HostEntryPoint" ]
+      }
     }
   }
 

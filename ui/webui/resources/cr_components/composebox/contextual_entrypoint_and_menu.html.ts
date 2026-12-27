@@ -9,7 +9,7 @@ import type {ContextualEntrypointAndMenuElement} from './contextual_entrypoint_a
 
 export function getHtml(this: ContextualEntrypointAndMenuElement) {
   return html`<!--_html_template_start_-->
-${hasAllowedInputs(this.inputState, this.usePecApi) ? html`
+${hasAllowedInputs(this.inputState) ? html`
   <cr-composebox-contextual-entrypoint-button id="entrypointButton"
       exportparts="context-menu-entrypoint-icon, entrypoint-button"
       .inputState="${this.inputState}" .sharedTabs="${this.sharedTabs}"
@@ -18,6 +18,7 @@ ${hasAllowedInputs(this.inputState, this.usePecApi) ? html`
       @context-menu-entrypoint-click="${this.onContextMenuEntrypointClick_}"
       @context-menu-entrypoint-hover="${this.onContextMenuEntrypointHover_}"
       ?show-context-menu-description="${this.showContextMenuDescription}"
+      ?has-virtual-focus="${this.hasVirtualFocus}"
       .glifAnimationState="${this.glifAnimationState}"
       .energyEffectAnimationEnabled="${this.energyEffectAnimationEnabled}"
       .disableFallbackGlifAnimation="${this.disableFallbackGlifAnimation}">

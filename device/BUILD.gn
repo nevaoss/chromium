@@ -163,7 +163,10 @@ test("device_unittests") {
   ]
 
   if (is_android && enable_chrome_android_internal) {
-    data_deps += [ "//clank/build/bot/filters:device_unittests_filters" ]
+    data_deps += [
+      "//clank/build/bot/filters:device_unittests_filters",
+      "//internal/testing/filters:device_unittests_filters",
+    ]
   }
 
   if (!is_ios) {
@@ -212,6 +215,7 @@ test("device_unittests") {
 
     deps += [
       "//components/sync/protocol",
+      "//device/fido:cablev2_authenticator",
       "//device/fido:cablev2_test_util",
       "//device/fido:mocks",
       "//services/data_decoder/public/cpp:test_support",
@@ -244,6 +248,7 @@ test("device_unittests") {
     sources += [
       "fido/win/authenticator_unittest.cc",
       "fido/win/type_conversions_unittest.cc",
+      "fido/win/webauthn_api_unittest.cc",
     ]
   }
 

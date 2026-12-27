@@ -1488,7 +1488,6 @@ public class WebContentsAccessibilityTest {
     @Test
     @SmallTest
     @DisableFeatures(ContentFeatures.ACCESSIBILITY_DEPRECATE_JAVA_NODE_CACHE)
-    @DisabledTest(message = "Flaky, see crbug.com/457725708")
     public void testUMAHistograms_Cache() throws Throwable {
         // Build a simple web page with a few nodes to traverse.
         setupTestWithHTML(
@@ -4597,6 +4596,7 @@ public class WebContentsAccessibilityTest {
      */
     @Test
     @SmallTest
+    @DisabledTest(message = "https://crbug.com/592684022")
     public void testPerformAction_setExtendedSelection_ignoredNodes() throws Throwable {
         setupTestWithHTML("<p id=\"target\">Selectable text</p>");
 
@@ -5573,6 +5573,59 @@ public class WebContentsAccessibilityTest {
             throws Throwable {
         runTestGetExtendedSelection_containerWithAriaHiddenChild(
                 /* expectChildOffsetOnRoot= */ false);
+    }
+
+    /**
+     * Test extending selection right past a trailing {@code <br>} line break ({@code (br, 1,
+     * kText)}), both before and after inline text boxes are loaded. The trailing {@code
+     * aria-hidden} span keeps a valid DOM position after {@code <br>} while making {@code <br>} the
+     * last child of {@code p} in the accessibility tree so offset 7 resolves to {@code (br, 1)}.
+     */
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_SELECTION_OFFSET_TYPES)
+    public void testPerformAction_setExtendedSelection_acrossLineBreak() throws Throwable {
+        setupTestWithHTML("<p id='p'>Line 1<br><span aria-hidden='true'>Hidden</span></p>");
+
+        int rootVvid = waitForNodeMatching(sClassNameMatcher, "android.webkit.WebView");
+        int pVvid = waitForNodeMatching(sViewIdResourceNameMatcher, "p");
+
+        // Offset 6 is before `<br>`; offset 7 is immediately after `<br>`. Select up to 6 first so
+        // advancing to 7 changes the selection and dispatches a selection event.
+        setAndAssertExtendedSelection(
+                rootVvid, pVvid, 0, OFFSET_TYPE_TEXT, pVvid, 6, OFFSET_TYPE_TEXT);
+        setAndAssertExtendedSelection(
+                rootVvid, pVvid, 0, OFFSET_TYPE_TEXT, pVvid, 7, OFFSET_TYPE_TEXT);
+
+        // Repeat with inline text boxes loaded on `p`.
+        focusNode(pVvid);
+        setAndAssertExtendedSelection(
+                rootVvid, pVvid, 0, OFFSET_TYPE_TEXT, pVvid, 6, OFFSET_TYPE_TEXT);
+        setAndAssertExtendedSelection(
+                rootVvid, pVvid, 0, OFFSET_TYPE_TEXT, pVvid, 7, OFFSET_TYPE_TEXT);
+    }
+
+    /**
+     * End-to-end smoke test for legacy {@code ACTION_SET_SELECTION} on a {@code contenteditable}
+     * starting with a void {@code <img>} element, where {@code CreatePositionForSelectionAt(0)}
+     * sends {@code (img, 0, OffsetType::kText)}. Since {@code <img>} has text length 0 on Android,
+     * this verifies the action succeeds without hitting the {@code DUMP_WILL_BE_CHECK} in {@code
+     * WebAXObject::SetSelection()}, rather than distinguishing before vs. after {@code <img>}
+     * (covered by {@code WebAXObjectSetSelectionOnVoidLeafAndEmptyContainer} in Blink).
+     */
+    @Test
+    @SmallTest
+    @EnableFeatures(AccessibilityFeatures.ACCESSIBILITY_SELECTION_OFFSET_TYPES)
+    public void testPerformAction_setSelection_contentEditableStartingWithImage() throws Throwable {
+        setupTestWithHTML("<div id='ce' contenteditable='true'><img alt='pic'>Hello</div>");
+
+        int ceVvid = waitForNodeMatching(sViewIdResourceNameMatcher, "ce");
+        Assert.assertTrue(setSelection(ceVvid, /* start= */ 0, /* end= */ 3));
+
+        mActivityTestRule.sendEndOfTestSignal();
+        AccessibilityNodeInfoCompat ceNodeInfo = createAccessibilityNodeInfo(ceVvid);
+        Assert.assertEquals(PERFORM_ACTION_ERROR, 0, ceNodeInfo.getTextSelectionStart());
+        Assert.assertEquals(PERFORM_ACTION_ERROR, 3, ceNodeInfo.getTextSelectionEnd());
     }
 
     /** Test that the performAction for ACTION_CUT works properly with accessibility. */
@@ -7255,6 +7308,10 @@ public class WebContentsAccessibilityTest {
         Assert.assertNotNull(NODE_TIMEOUT_ERROR, nodeInfo1);
         Assert.assertNotNull(NODE_TIMEOUT_ERROR, nodeInfo2);
         Assert.assertNotNull(NODE_TIMEOUT_ERROR, nodeInfo3);
+
+        // Flush an atomic update so mMaxNodesInCache records all 4 cached nodes (root + 3
+        // paragraphs) before focusNode() evicts entries from mNodeInfoCache.
+        mActivityTestRule.sendReadyForTestSignal();
 
         // Focus each node in turn to generate events.
         focusNode(vvId1);

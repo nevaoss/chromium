@@ -25,7 +25,6 @@
 #import "base/strings/string_util.h"
 #import "base/strings/sys_string_conversions.h"
 #import "base/timer/elapsed_timer.h"
-#import "ios/public/provider/web/navigation_api.h"
 #import "ios/web/common/features.h"
 #import "ios/web/navigation/back_forward_navigation_type.h"
 #import "ios/web/navigation/crw_navigation_item_holder.h"
@@ -48,8 +47,6 @@ void SetNavigationItemInWKItem(WKBackForwardListItem* wk_item,
                                std::unique_ptr<web::NavigationItemImpl> item) {
   DCHECK(wk_item);
   if (item) {
-    item->SetWasCreatedAutomatically(
-        web::provider::WasCreatedAutomatically(wk_item));
     web::WKBackForwardListItemHolder::FromNavigationItem(item.get())
         ->set_back_forward_list_item(wk_item);
   }
@@ -120,14 +117,6 @@ int ClampLastCommittedItemIndex(int last_committed_item_index, int count) {
 namespace web {
 
 const char kRestoreNavigationItemCount[] = "IOS.RestoreNavigationItemCount";
-
-BASE_FEATURE(kSkipAutomaticNavigationInBackForwardListKillSwitch,
-             base::FEATURE_ENABLED_BY_DEFAULT);
-
-bool SkipAutomaticNavigationInBackForwardList() {
-  return !base::FeatureList::IsEnabled(
-      kSkipAutomaticNavigationInBackForwardListKillSwitch);
-}
 
 class NavigationManagerImpl::GoToParams {
  public:
@@ -683,17 +672,7 @@ void NavigationManagerImpl::GoTo(GoToParams params) {
   WKBackForwardListItem* wk_item = web_view_cache_.GetWKItemAtIndex(index);
   if (wk_item) {
     base::AutoReset<bool> auto_reset(&going_to_back_forward_list_item_, true);
-
-    // When determining the target of the back/forward navigation using the
-    // heuristic in NavigationManagerImpl, use kToEntry as the navigation
-    // type to avoid using both //ios/web and WebKit heuristics.
-
-    const BackForwardNavigationType navigation_type =
-        SkipAutomaticNavigationInBackForwardList()
-            ? BackForwardNavigationType::kToEntry
-            : params.navigation_type();
-
-    delegate_->GoToBackForwardListItem(wk_item, item, navigation_type,
+    delegate_->GoToBackForwardListItem(wk_item, item, params.navigation_type(),
                                        params.initiation_type(),
                                        params.has_user_gesture());
   } else {
@@ -705,113 +684,16 @@ void NavigationManagerImpl::GoTo(GoToParams params) {
 }
 
 int NavigationManagerImpl::IndexForParams(GoToParams params) {
-  const BackForwardNavigationType type = params.navigation_type();
-  if (type == BackForwardNavigationType::kToEntry) {
-    // For kToEntry, the index is stored in params.
-    return params.index();
-  }
-
-  if (!SkipAutomaticNavigationInBackForwardList()) {
-    // If the feature is disabled, then use GetIndexForOffset(+/-1) to
-    // compute the target index.
-    return GetIndexForOffset(type == BackForwardNavigationType::kForward ? +1
-                                                                         : -1);
-  }
-
-  // If the feature is enabled, we need to check whether there is automatic
-  // items (i.e. items inserted by "pushState(...)" or "replaceState(...)"
-  // calls in JavaScript).
-
-  // Say we have the following navigations, where #foo, ... are inserted by
-  // the page using "pushState(...)" when the document is loaded without any
-  // user interaction (i.e. automatic items). From the user perspective, those
-  // navigations are unexpected, and moving back/forward should skip over them.
-  //
-  //  a.com/a -> b.com/b -> b.com/b#foo -> b.com/b#bar -> c.com/c
-
-  int index = -1;
-  NavigationItemImpl* item = nullptr;
-  const int current_index = GetIndexForOffset(0);
-
-  switch (type) {
+  switch (params.navigation_type()) {
     case BackForwardNavigationType::kToEntry:
-      NOTREACHED();
+      return params.index();
 
-    case BackForwardNavigationType::kBackward: {
-      // When navigating back, if the current item is not an automatic item
-      // (e.g. c.com/c), then the navigation is relative to `current_index`.
-      item = GetNavigationItemImplAtIndex(current_index);
-      if (!item || !item->WasCreatedAutomatically()) {
-        return current_index - 1;
-      }
+    case BackForwardNavigationType::kForward:
+      return GetIndexForOffset(1);
 
-      // Otherwise, the current item is part of a chain of automatic items,
-      // skip over all those items to determine the item that corresponded
-      // to an user initiated navigation.
-      //
-      // In the exemple above, this would correspond to a back initiated
-      // from either "b.com/b#foo" or "b.com/b#bar" which should both be
-      // interpreted as relative to "b.com" instead.
-      index = current_index - 1;
-      item = GetNavigationItemImplAtIndex(index);
-      while (item && item->WasCreatedAutomatically()) {
-        index -= 1;
-        item = GetNavigationItemImplAtIndex(index);
-      }
-
-      if (!item) {
-        // The navigation history is incomplete, and all items up to the
-        // current item are automatic. Fall back to navigating relative
-        // to `current_index`.
-        return current_index - 1;
-      }
-
-      index -= 1;
-      item = GetNavigationItemImplAtIndex(index);
-      if (!item) {
-        // The navigation history is incomplete, and all items up to the
-        // current item are automatic. Fall back to navigating relative
-        // to `current_index`.
-        return current_index - 1;
-      }
-
-      return index;
-    }
-
-    case BackForwardNavigationType::kForward: {
-      // Starting from current_index + 1, skip over any automatic item
-      // (this corresponding navigating forward from "b.com/b" where we
-      // should skip over "b.com/b#foo" and "b.com/b#bar").
-      index = current_index + 1;
-      item = GetNavigationItemImplAtIndex(index);
-      while (item && item->WasCreatedAutomatically()) {
-        index += 1;
-        item = GetNavigationItemImplAtIndex(index);
-      }
-
-      if (!item) {
-        // The navigation history is incomplete, and all items up to the
-        // current item are automatic. Fall back to navigating relative
-        // to `current_index`.
-        return current_index + 1;
-      }
-
-      // After determining the potential target, check whether it is
-      // followed by any automatic navigations, and in that case, move
-      // to the back of the chain (this correspond to navigating forward
-      // from "a.com/a" where the previous iteration would have picked
-      // the index of "b.com/b" but we should navigate to "b.com/b#bar").
-      item = GetNavigationItemImplAtIndex(index + 1);
-      while (item && item->WasCreatedAutomatically()) {
-        index += 1;
-        item = GetNavigationItemImplAtIndex(index + 1);
-      }
-
-      return index;
-    }
+    case BackForwardNavigationType::kBackward:
+      return GetIndexForOffset(-1);
   }
-
-  NOTREACHED();
 }
 
 void NavigationManagerImpl::GoToIndex(int index) {
@@ -871,14 +753,26 @@ NavigationItemImpl* NavigationManagerImpl::GetLastCommittedItemImpl() const {
     return empty_window_open_item_.get();
   }
 
-  int index = GetLastCommittedItemIndex();
-  if (index == -1) {
-    DCHECK_EQ(0, GetItemCount());
-    return nullptr;
+  NavigationItemImpl* last_committed_item = nullptr;
+  // Gets the item directly from the `WKBackForwardList` to avoid scanning the
+  // list with the index.
+  if (base::FeatureList::IsEnabled(
+          features::kOptimizeWKBackForwardListAccess) &&
+      pending_item_index_ == -1 && web_view_cache_.IsAttachedToWebView()) {
+    last_committed_item = GetNavigationItemFromWKItem(
+        delegate_->GetWebViewNavigationProxy().backForwardList.currentItem);
   }
 
-  NavigationItemImpl* last_committed_item =
-      GetNavigationItemImplAtIndex(static_cast<size_t>(index));
+  if (!last_committed_item) {
+    int index = GetLastCommittedItemIndex();
+    if (index == -1) {
+      DCHECK_EQ(0, GetItemCount());
+      return nullptr;
+    }
+
+    last_committed_item =
+        GetNavigationItemImplAtIndex(static_cast<size_t>(index));
+  }
   if (last_committed_item && GetWebState() &&
       !CanTrustLastCommittedItem(last_committed_item)) {
     // Don't check trust level here, as at this point it's expected

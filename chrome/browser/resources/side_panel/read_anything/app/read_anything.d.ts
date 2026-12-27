@@ -78,24 +78,6 @@ declare namespace chrome {
     // Whether line focus is currently on. i.e. it is in a mode other than off.
     let isLineFocusOn: boolean;
 
-    // Enum values for various visual theme changes.
-    let standardLineSpacing: number;
-    let looseLineSpacing: number;
-    let veryLooseLineSpacing: number;
-    let defaultTheme: number;
-    let lightTheme: number;
-    let darkTheme: number;
-    let yellowTheme: number;
-    let blueTheme: number;
-    let highContrastTheme: number;
-    let lowContrastLightTheme: number;
-    let lowContrastDarkTheme: number;
-    let autoHighlighting: number;
-    let wordHighlighting: number;
-    let phraseHighlighting: number;
-    let sentenceHighlighting: number;
-    let noHighlighting: number;
-
     // Enum values for speech stop sources.
     let pauseButtonStopSource: number;
     let keyboardShortcutStopSource: number;
@@ -103,17 +85,6 @@ declare namespace chrome {
     let engineErrorStopSource: number;
     let contentFinishedStopSource: number;
     let unexpectedUpdateContentStopSource: number;
-
-    // Enum values for line focus modes.
-    let lineFocusOff: number;
-    let lineFocusSmallStaticWindow: number;
-    let lineFocusMediumStaticWindow: number;
-    let lineFocusLargeStaticWindow: number;
-    let lineFocusSmallCursorWindow: number;
-    let lineFocusMediumCursorWindow: number;
-    let lineFocusLargeCursorWindow: number;
-    let lineFocusStaticLine: number;
-    let lineFocusCursorLine: number;
 
     // Whether the Improved Read Aloud feature flag is enabled.
     let isImprovedReadAloudEnabled: boolean;

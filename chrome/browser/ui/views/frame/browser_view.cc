@@ -48,6 +48,7 @@
 #include "chrome/browser/enterprise/data_protection/data_protection_overlay_view.h"
 #include "chrome/browser/enterprise/isolated_mode/isolated_mode_settings_service_factory.h"
 #include "chrome/browser/enterprise/watermark/settings.h"
+#include "chrome/browser/extensions/app_tab_helper.h"
 #include "chrome/browser/extensions/browser_extension_window_controller.h"
 #include "chrome/browser/extensions/extension_util.h"
 #include "chrome/browser/feature_engagement/tracker_factory.h"
@@ -1630,6 +1631,14 @@ bool BrowserView::IsOnCurrentWorkspace() const {
   return gfx::IsWindowOnCurrentVirtualDesktop(
              native_win->GetHost()->GetAcceleratedWidget(),
              virtual_desktop_manager) != false;
+#elif BUILDFLAG(IS_LINUX)
+  // The workspace is unknown on some platforms (e.g. Wayland) or window
+  // managers; assume the window is on the current workspace then.
+  const std::string current_workspace =
+      display::Screen::Get()->GetCurrentWorkspace();
+  const std::string workspace = GetWorkspace();
+  return current_workspace.empty() || workspace.empty() ||
+         IsVisibleOnAllWorkspaces() || workspace == current_workspace;
 #else
   return true;
 #endif  // BUILDFLAG(IS_CHROMEOS)
@@ -2009,7 +2018,9 @@ gfx::Size BrowserView::GetContentsSize() const {
 }
 
 void BrowserView::SetContentsSize(const gfx::Size& size) {
-  CHECK(!GetContentsSize().IsEmpty(), base::NotFatalUntil::M162);
+  // TODO(crbug.com/592164083): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(!GetContentsSize().IsEmpty());
 
   int width_diff = size.width() - GetContentsSize().width();
   int height_diff = size.height() - GetContentsSize().height();
@@ -2081,7 +2092,8 @@ void BrowserView::RestoreFocus() {
 
 void BrowserView::FullscreenStateChanging() {
   // Skip view changes during close, especially to avoid making new OS requests.
-  if (browser_widget_->IsClosed()) {
+  if (!browser_widget_ || browser_widget_->IsClosed() ||
+      browser_->IsDeleteScheduled()) {
     return;
   }
 
@@ -2105,6 +2117,11 @@ void BrowserView::FullscreenStateChanging() {
 }
 
 void BrowserView::FullscreenStateChanged() {
+  if (!browser_widget_ || browser_widget_->IsClosed() ||
+      browser_->IsDeleteScheduled()) {
+    return;
+  }
+
 #if BUILDFLAG(IS_CHROMEOS)
   const auto* frame_view =
       views::AsViewClass<BrowserFrameViewChromeOS>(GetFrameView());
@@ -2556,6 +2573,7 @@ void BrowserView::UpdateWindowControlsOverlayAvailable() {
 }
 
 void BrowserView::UpdateUnframedModeEnabled() {
+  const bool was_unframed_mode_enabled = IsUnframedModeEnabled();
   bool unframed_mode_enabled = AppUsesUnframedMode();
 
   // The final visibility of both the CustomTabBarView and the
@@ -2609,20 +2627,32 @@ void BrowserView::UpdateUnframedModeEnabled() {
     window_management_permission_granted_ = unframed_mode_enabled;
   }
 
-  if (unframed_mode_enabled == unframed_mode_enabled_) {
-    return;
+  if (unframed_mode_enabled != unframed_mode_enabled_) {
+    unframed_mode_enabled_ = unframed_mode_enabled;
+    if (web_app_frame_toolbar()) {
+      web_app_frame_toolbar()->UpdateUnframedModeEnabled();
+    }
   }
-  unframed_mode_enabled_ = unframed_mode_enabled;
+  MaybeNotifyUnframedModeChanged(was_unframed_mode_enabled);
+}
 
-  if (web_app_frame_toolbar()) {
-    web_app_frame_toolbar()->UpdateUnframedModeEnabled();
+void BrowserView::MaybeNotifyUnframedModeChanged(
+    bool was_unframed_mode_enabled) {
+  // Unframed mode uses different frame insets. Skip this during
+  // initialization: the BrowserViewLayout isn't installed yet, and the
+  // initial insets are applied once widget initialization completes.
+  if (initialized_ && IsUnframedModeEnabled() != was_unframed_mode_enabled &&
+      browser_widget() && browser_widget()->browser_native_widget()) {
+    browser_widget()->browser_native_widget()->FrameInsetsChanged();
   }
 }
 
 void BrowserView::UpdateWindowManagementPermission(
     content::PermissionResult result) {
+  const bool was_unframed_mode_enabled = IsUnframedModeEnabled();
   window_management_permission_granted_ =
       result.status == blink::mojom::PermissionStatus::GRANTED;
+  MaybeNotifyUnframedModeChanged(was_unframed_mode_enabled);
 
   // The layout has to update to reflect the unframed mode view change.
   InvalidateLayout();
@@ -3413,12 +3443,12 @@ void BrowserView::OnSplitTabChanged(const SplitTabChange& change) {
       content::WebContents* active_web_contents =
           multi_contents_view_->GetActiveContentsView()->web_contents();
 
-      if (std::any_of(change.GetRemovedChange()->tabs().begin(),
-                      change.GetRemovedChange()->tabs().end(),
-                      [active_web_contents](
-                          const std::pair<tabs::TabInterface*, int>& pair) {
-                        return pair.first->GetContents() == active_web_contents;
-                      })) {
+      if (std::ranges::any_of(change.GetRemovedChange()->tab_handles(),
+                              [active_web_contents](tabs::TabHandle handle) {
+                                tabs::TabInterface* tab = handle.Get();
+                                return tab && tab->GetContents() ==
+                                                  active_web_contents;
+                              })) {
         HideSplitView();
       }
       break;
@@ -3841,7 +3871,19 @@ bool BrowserView::ShouldShowWindowIcon() const {
 ui::ImageModel BrowserView::GetWindowAppIcon() {
   web_app::AppBrowserController* app_controller =
       web_app::AppBrowserController::From(browser());
-  return app_controller ? app_controller->GetWindowAppIcon() : GetWindowIcon();
+  if (app_controller) {
+    return app_controller->GetWindowAppIcon();
+  }
+  if (browser_->GetType() == BrowserWindowInterface::Type::TYPE_APP_POPUP) {
+    if (auto* tab_helper =
+            extensions::AppTabHelper::FromWebContents(GetActiveWebContents())) {
+      if (const SkBitmap* icon = tab_helper->GetExtensionAppIcon()) {
+        return ui::ImageModel::FromImageSkia(
+            gfx::ImageSkia::CreateFrom1xBitmap(*icon));
+      }
+    }
+  }
+  return GetWindowIcon();
 }
 
 ui::ImageModel BrowserView::GetWindowIcon() {
@@ -4093,8 +4135,10 @@ void BrowserView::OnWidgetActivationChanged(views::Widget* widget,
         restore_focus_on_activation_ = false;
 
         // Set initial focus change on the first activation if there is no
-        // modal dialog.
-        if (!WidgetHasChildModalDialog(GetWidget())) {
+        // modal dialog. Skip it while the organizer tray is open: the tray
+        // takes focus when shown and closes when focus moves outside of it.
+        if (!WidgetHasChildModalDialog(GetWidget()) &&
+            !(organizer_tray_ && organizer_tray_->GetVisible())) {
           RestoreFocus();
         }
       }
@@ -4411,7 +4455,7 @@ void BrowserView::GetAccessiblePanes(std::vector<views::View*>* panes) {
     panes->push_back(infobar_container_);
   }
   if (side_panel_) {
-    panes->push_back(side_panel_);
+    side_panel_->GetAccessiblePanes(panes);
   }
   for (views::View* pane : multi_contents_view_->GetAccessiblePanes()) {
     panes->push_back(pane);
@@ -5466,7 +5510,8 @@ void BrowserView::PrepareFullscreen(bool fullscreen) {
 void BrowserView::ProcessFullscreen(bool fullscreen, const int64_t display_id) {
   CHECK(!base::FeatureList::IsEnabled(features::kAsyncFullscreenWindowState));
 
-  if (in_process_fullscreen_) {
+  if (in_process_fullscreen_ || !browser_widget_ ||
+      browser_widget_->IsClosed() || browser_->IsDeleteScheduled()) {
     return;
   }
   in_process_fullscreen_ = true;
@@ -5483,6 +5528,12 @@ void BrowserView::ProcessFullscreen(bool fullscreen, const int64_t display_id) {
   base::WeakPtr<BrowserView> weak_this = GetAsWeakPtr();
   RequestFullscreen(fullscreen, display_id);
   if (!weak_this) {
+    return;
+  }
+
+  if (!browser_widget_ || browser_widget_->IsClosed() ||
+      browser_->IsDeleteScheduled()) {
+    in_process_fullscreen_ = false;
     return;
   }
 

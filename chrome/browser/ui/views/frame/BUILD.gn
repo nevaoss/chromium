@@ -1460,7 +1460,6 @@ source_set("multi_contents_view_drop_target_controller") {
   ]
   deps = [
     "//base:i18n",
-    "//chrome/browser/ui:ui_features",
     "//chrome/browser/ui/tabs",
     "//chrome/browser/ui/tabs:features",
     "//chrome/browser/ui/views/tabs/dragging",
@@ -2144,11 +2143,9 @@ source_set("system_menu_model_builder_impl") {
     "//chrome/browser/ui/tabs:features",
     "//chrome/browser/ui/toolbar",
     "//chrome/browser/ui/web_applications",
-    "//chrome/browser/user_education",
     "//chrome/common:chrome_features",
     "//chrome/common:constants",
     "//components/strings:components_strings",
-    "//components/user_education/common",
     "//components/vector_icons",
     "//ui/base",
     "//ui/menus",
@@ -2191,7 +2188,6 @@ source_set("unit_tests") {
     ":web_contents_close_handler_delegate",
     "//base/i18n:test_support",
     "//base/test:test_support",
-    "//chrome/browser/ui:ui_features",
     "//chrome/browser/ui/tabs:tab_model",
     "//chrome/browser/ui/tabs:tab_strip",
     "//chrome/browser/ui/tabs:test_support",
@@ -2344,18 +2340,47 @@ source_set("browser_tests") {
       "//ui/views",
     ]
 
+    if (use_dbus) {
+      sources += [ "dbus_appmenu_browsertest.cc" ]
+      deps += [
+        ":dbus_appmenu",
+        "//chrome/browser:browser_process",
+        "//chrome/browser/favicon",
+        "//chrome/browser/profiles:profile",
+        "//chrome/browser/profiles:profile_manager",
+        "//chrome/browser/sessions",
+        "//components/dbus/menu",
+        "//components/favicon/core",
+        "//components/history/core/browser",
+        "//components/keyed_service/core",
+        "//components/sessions",
+        "//ui/gfx:test_support",
+      ]
+    }
+
     if (ozone_platform_x11) {
       sources += [ "browser_native_widget_aura_linux_browsertest.cc" ]
       deps += [
         ":browser_native_widget",
+        ":browser_view_header",
         "//chrome/browser:shell_integration_linux",
+        "//chrome/browser/extensions",
+        "//chrome/browser/extensions:test_support",
         "//chrome/browser/profiles:profile",
         "//chrome/browser/ui:browser_window_header",
+        "//chrome/browser/ui/tabs:tab_strip",
         "//chrome/browser/ui/web_applications/test:test_support_ui",
         "//chrome/browser/web_applications",
         "//chrome/browser/web_applications:web_applications_test_support",
         "//chrome/common",
+        "//extensions:test_support",
+        "//extensions/browser:test_support",
+        "//extensions/common",
+        "//skia",
         "//ui/aura",
+        "//ui/display",
+        "//ui/gfx",
+        "//ui/gfx/codec",
         "//ui/gfx/x",
         "//url",
       ]
@@ -2622,6 +2647,7 @@ if (is_linux) {
         "//chrome/app:command_ids",
         "//chrome/app:generated_resources",
         "//chrome/browser:browser_process",
+        "//chrome/browser/favicon",
         "//chrome/browser/feedback:feedback_impl",
         "//chrome/browser/history",
         "//chrome/browser/profiles:profile",
@@ -2633,7 +2659,10 @@ if (is_linux) {
         "//chrome/browser/ui/profiles",
         "//chrome/browser/ui/views/frame:browser_view_header",
         "//components/bookmarks/common",
+        "//components/favicon/core",
+        "//components/favicon_base",
         "//components/history/core/browser",
+        "//components/keyed_service/core",
         "//components/prefs",
         "//components/sessions",
         "//components/strings:components_strings",
@@ -2679,10 +2708,15 @@ if (is_linux) {
       "//chrome/browser/profiles:profile",
       "//chrome/browser/ui:browser_init_state",
       "//chrome/browser/ui/browser_window",
+      "//chrome/browser/ui/tabs:tab_strip",
       "//chrome/browser/web_applications",
       "//chrome/common:constants",
+      "//content/public/browser",
+      "//extensions/browser",
+      "//extensions/common",
       "//ui/ozone",
       "//ui/views",
+      "//url",
     ]
   }
 
@@ -2714,6 +2748,8 @@ if (is_linux) {
       "//base",
       "//build:buildflag_header_h",
       "//build/config/linux/dbus:buildflags",
+      "//chrome/browser:shell_integration_linux",
+      "//chrome/browser/profiles:profile",
       "//chrome/browser/themes",
       "//chrome/browser/ui:browser_init_state",
       "//chrome/browser/ui/exclusive_access",
@@ -2732,7 +2768,10 @@ if (is_linux) {
       "//ui/views",
     ]
     if (use_dbus) {
-      deps += [ ":dbus_appmenu" ]
+      deps += [
+        ":dbus_appmenu",
+        "//chrome/browser/lifetime",
+      ]
     }
   }
 

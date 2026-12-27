@@ -103,6 +103,8 @@ class NET_EXPORT_PRIVATE QuicHttpStream : public MultiplexedHttpStream {
   };
 
   void OnIOComplete(int rv);
+  void OnUploadStopped(int rv);
+  void CancelRequestBody();
   void DoCallback(int rv);
 
   int DoLoop(int rv);
@@ -172,6 +174,7 @@ class NET_EXPORT_PRIVATE QuicHttpStream : public MultiplexedHttpStream {
   base::Time request_time_;
   // The priority of the request.
   RequestPriority priority_ = MINIMUM_PRIORITY;
+  bool priority_incremental_ = kDefaultPriorityIncremental;
   // |response_info_| is the HTTP response data object which is filled in
   // when a the response headers are read.  It is not owned by this stream.
   raw_ptr<HttpResponseInfo> response_info_ = nullptr;

@@ -888,6 +888,7 @@ TEST_F(CompositingStructTraitsTest, CompositorFrameMetadata) {
   input.surface_backing_size_scale_factor = surface_backing_size_scale_factor;
   input.scrollable_viewport_size = scrollable_viewport_size;
   input.may_contain_video = may_contain_video;
+  input.is_main_thread_scroll = true;
   input.root_background_color = root_background_color;
   input.latency_info = latency_infos;
   input.referenced_surfaces = referenced_surfaces;
@@ -911,6 +912,7 @@ TEST_F(CompositingStructTraitsTest, CompositorFrameMetadata) {
             output.surface_backing_size_scale_factor);
   EXPECT_EQ(scrollable_viewport_size, output.scrollable_viewport_size);
   EXPECT_EQ(may_contain_video, output.may_contain_video);
+  EXPECT_TRUE(output.is_main_thread_scroll);
   EXPECT_EQ(root_background_color, output.root_background_color);
   EXPECT_EQ(latency_infos.size(), output.latency_info.size());
   EXPECT_TRUE(output.latency_info[0].FindLatency(
@@ -1882,7 +1884,7 @@ TEST_F(CompositingStructTraitsTest, CopyOutputResult_Texture) {
   if (base::FeatureList::IsEnabled(
           features::kUseAutomaticSyncTokenManagement)) {
     EXPECT_EQ(input->GetSharedImage()->GetSyncTokensForDisplayCompositor(
-                  gpu::SyncToken()),
+                  gpu::SyncToken(), /*readonly=*/false),
               std::vector<gpu::SyncToken>{sync_token});
   }
 }

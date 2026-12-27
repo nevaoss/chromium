@@ -267,6 +267,13 @@ class Host : public GlicSharingManagerProvider {
     return pending_provider_change_;
   }
 
+  // Whether the user had completed the FRE of the latched provider when this
+  // host was created, i.e. had already used it. Fixed like
+  // `pending_provider_change()`.
+  bool onboarded_to_latched_provider() const {
+    return onboarded_to_latched_provider_;
+  }
+
   // The provider switch to tell the user about in this host, or `kNone`. Set
   // when the host is created, unless a provider change is pending, and cleared
   // once the user acknowledges it, in this or another instance.
@@ -284,6 +291,11 @@ class Host : public GlicSharingManagerProvider {
 
   // Signals the glic WebUI that the glic window will be shown soon.
   void NotifyWindowIntentToShow();
+
+  // Reloads the client if it is in a recoverable failure/crashed state when
+  // the host's active embedder window becomes active again (e.g. returning to
+  // Chrome after a background renderer kill).
+  void MaybeReloadOnReactivation();
 
   // Waits for the client load to finish, or runs `callback` immediately if
   // loading has already succeeded or failed.
@@ -363,7 +375,14 @@ class Host : public GlicSharingManagerProvider {
   // This transitions to false after PanelWasClosed() is called.
   bool IsPrimaryClientOpen() const;
 
+  // The state of the web client, or `kUninitialized` if there is none. This is
+  // `kWarmed` between `WebClientCreated()` and `WebClientInitialized()`, while
+  // `IsWebClientConnected()` is still false.
   mojom::WebClientState web_client_state() const;
+
+  // What the guest is showing, or `std::nullopt` if the host is hibernated or
+  // its contents manager does not track it.
+  std::optional<GuestState> GetGuestState() const;
 
   // Whether the primary web client is connected. Guaranteed not to be true
   // until the initialize() handshake has completed.
@@ -571,6 +590,7 @@ class Host : public GlicSharingManagerProvider {
   raw_ptr<Profile> profile_;
 
   const GlicProviderChange pending_provider_change_;
+  const bool onboarded_to_latched_provider_;
 
   GlicProviderChange provider_switch_notice_;
   // Watches the known provider while `provider_switch_notice_` is set.

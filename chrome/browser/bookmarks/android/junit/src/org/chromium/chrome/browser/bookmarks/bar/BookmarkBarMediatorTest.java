@@ -12,6 +12,7 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -40,6 +41,7 @@ import org.junit.Rule;
 import org.junit.Test;
 import org.junit.runner.RunWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.Captor;
 import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
@@ -47,6 +49,7 @@ import org.mockito.junit.MockitoRule;
 import org.chromium.base.Callback;
 import org.chromium.base.ContextUtils;
 import org.chromium.base.supplier.ObservableSuppliers;
+import org.chromium.base.supplier.OneshotSupplierImpl;
 import org.chromium.base.supplier.SettableNonNullObservableSupplier;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.RobolectricUtil;
@@ -76,6 +79,7 @@ import org.chromium.components.bookmarks.BookmarkItem;
 import org.chromium.components.bookmarks.BookmarkType;
 import org.chromium.components.prefs.PrefService;
 import org.chromium.components.user_prefs.UserPrefsJni;
+import org.chromium.ui.base.ActivityWindowAndroid;
 import org.chromium.ui.base.TestActivity;
 import org.chromium.ui.listmenu.ListItemType;
 import org.chromium.ui.listmenu.ListMenuItemProperties;
@@ -92,6 +96,7 @@ import java.util.List;
 
 @RunWith(BaseRobolectricTestRunner.class)
 @DisableFeatures({
+    ChromeFeatureList.ANDROID_BOOKMARK_BAR_UI_CONTROLLER,
     ChromeFeatureList.BOOKMARKS_BAR_NTP,
     ChromeFeatureList.ANDROID_DESKTOP_BOOKMARK_LAYOUT,
     ChromeFeatureList.ANDROID_DESKTOP_BOOKMARK_DIALOG
@@ -136,6 +141,8 @@ public class BookmarkBarMediatorTest {
     @Mock private PrefService mPrefService;
     @Mock private ImageServiceBridgeJni mImageServiceBridgeJni;
     @Mock private FaviconHelperJni mFaviconHelperJni;
+    @Mock private ActivityWindowAndroid mWindowAndroid;
+    @Captor private ArgumentCaptor<Snackbar> mSnackbarCaptor;
 
     private final SettableNonNullObservableSupplier<Boolean> mItemsOverflowSupplier =
             ObservableSuppliers.createNonNull(false);
@@ -174,6 +181,8 @@ public class BookmarkBarMediatorTest {
         mMediator =
                 new BookmarkBarMediator(
                         mActivity,
+                        mWindowAndroid,
+                        /* chromeAndroidTaskSupplier= */ new OneshotSupplierImpl<>(),
                         mAllBookmarksButtonModel,
                         mItemsModel,
                         mLayoutManager,
@@ -257,6 +266,20 @@ public class BookmarkBarMediatorTest {
         ListItem l2ListItem = submenuItems.get(0);
         assertEquals(ListItemType.MENU_ITEM, l2ListItem.type);
         assertEquals("L2", l2ListItem.model.get(ListMenuItemProperties.TITLE));
+    }
+
+    @Test
+    public void testBuildMenuModelListForFolder_Incognito() {
+        when(mProfile.isOffTheRecord()).thenReturn(true);
+        BookmarkId f1 =
+                mBookmarkModel.addFolder(mBookmarkModel.getDesktopFolderId(), /* index= */ 0, "F1");
+        mBookmarkModel.addBookmark(f1, /* index= */ 0, "L1", JUnitTestGURLs.URL_1);
+
+        ModelList modelList = mMediator.buildMenuModelListForFolder(mBookmarkModel, f1);
+        assertEquals(1, modelList.size());
+        assertEquals(
+                R.style.TextAppearance_DensityAdaptive_TextLarge_Primary_Baseline_Light,
+                modelList.get(0).model.get(ListMenuItemProperties.TEXT_APPEARANCE_ID));
     }
 
     @Test
@@ -1403,6 +1426,8 @@ public class BookmarkBarMediatorTest {
 
     @Test
     public void testOnProfileChange_ClearsState() {
+        RobolectricUtil.runAllBackgroundAndUi();
+
         BookmarkId bookmarkId =
                 mBookmarkModel.addBookmark(
                         mBookmarkModel.getDesktopFolderId(),
@@ -1411,6 +1436,8 @@ public class BookmarkBarMediatorTest {
                         JUnitTestGURLs.URL_1);
 
         mMediator.deleteBookmark(bookmarkId);
+        verify(mSnackbarManager).showSnackbar(mSnackbarCaptor.capture());
+        clearInvocations(mItemsModel, mPopupCoordinator, mSnackbarManager);
 
         Profile newProfile = mock(Profile.class);
         when(newProfile.getOriginalProfile()).thenReturn(newProfile);
@@ -1419,7 +1446,9 @@ public class BookmarkBarMediatorTest {
         mProfileSupplier.set(newProfile);
         RobolectricUtil.runAllBackgroundAndUi();
 
-        assertNull(mBookmarkModel.getBookmarkById(bookmarkId));
+        verify(mItemsModel).clear();
+        verify(mPopupCoordinator).dismiss();
+        verify(mSnackbarManager).dismissSnackbars(mSnackbarCaptor.getValue().getController());
     }
 
     @Test
@@ -1437,5 +1466,23 @@ public class BookmarkBarMediatorTest {
                 R.style.TextAppearance_TextMedium_Disabled,
                 menuModelList.get(0).model.get(ListMenuItemProperties.TEXT_APPEARANCE_ID));
         assertFalse(menuModelList.get(0).model.get(ListMenuItemProperties.ENABLED));
+    }
+
+    @Test
+    public void testDestroy_CancelsPendingBookmarkModelLoadCallback() {
+        BookmarkModel mockBookmarkModel = mock(BookmarkModel.class);
+        BookmarkModel.setInstanceForTesting(mockBookmarkModel);
+
+        Profile newProfile = mock(Profile.class);
+        mProfileSupplier.set(newProfile);
+        RobolectricUtil.runAllBackgroundAndUi();
+
+        ArgumentCaptor<Runnable> runnableCaptor = ArgumentCaptor.forClass(Runnable.class);
+        verify(mockBookmarkModel).finishLoadingBookmarkModel(runnableCaptor.capture());
+
+        mMediator.destroy();
+        runnableCaptor.getValue().run();
+
+        verify(mockBookmarkModel, never()).addObserver(any());
     }
 }

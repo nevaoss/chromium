@@ -5,11 +5,14 @@
 #include "chrome/browser/ui/webui/organizer_panel/tab_groups_organizer_page_handler.h"
 
 #include <cstddef>
+#include <memory>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "base/functional/callback_helpers.h"
+#include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
@@ -36,8 +39,13 @@
 #include "mojo/public/cpp/bindings/remote.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "ui/base/interaction/element_identifier.h"
+#include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/base/page_transition_types.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/menus/simple_menu_model.h"
+#include "ui/views/controls/menu/menu_runner.h"
+#include "ui/views/controls/menu/menu_types.h"
+#include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 
 namespace {
@@ -77,6 +85,62 @@ IN_PROC_BROWSER_TEST_F(TabGroupsOrganizerPageHandlerInteractiveUiTest,
       tab_groups::saved_tab_groups::metrics::SavedTabGroupOpenedSubmenuDesktop::
           kOrganizerPanel,
       1);
+}
+
+IN_PROC_BROWSER_TEST_F(TabGroupsOrganizerPageHandlerInteractiveUiTest,
+                       ShowContextMenuInvokesCallbackWhenBlockedByActiveMenu) {
+  tab_groups::TabGroupSyncService* service = sync_service();
+  ASSERT_TRUE(service);
+
+  base::Uuid id = base::Uuid::GenerateRandomV4();
+  tab_groups::SavedTabGroupTab tab(GURL("https://www.google.com"), u"Google",
+                                   id, /*position=*/0);
+  tab_groups::SavedTabGroup group(u"Group 1",
+                                  tab_groups::TabGroupColorId::kBlue, {tab},
+                                  /*position=*/std::nullopt, id);
+  service->AddGroup(group);
+
+  ASSERT_TRUE(ui_test_utils::BringBrowserWindowToFront(browser()));
+
+  // Open an active menu on a separate widget so `MenuRunner::RunMenuAt()` in
+  // `handler` cancels it and returns early without starting a new menu.
+  views::Widget* browser_widget = views::Widget::GetTopLevelWidgetForNativeView(
+      browser()->GetTabStripModel()->GetActiveWebContents()->GetNativeView());
+  ASSERT_TRUE(browser_widget);
+
+  views::Widget other_widget;
+  views::Widget::InitParams params(
+      views::Widget::InitParams::CLIENT_OWNS_WIDGET,
+      views::Widget::InitParams::TYPE_CONTROL);
+  params.parent = browser_widget->GetNativeView();
+  params.bounds = gfx::Rect(0, 0, 10, 10);
+  other_widget.Init(std::move(params));
+
+  ui::SimpleMenuModel other_menu_model(nullptr);
+  other_menu_model.AddItem(1, u"Item");
+  views::MenuRunner other_runner(
+      &other_menu_model,
+      views::MenuRunner::CONTEXT_MENU | views::MenuRunner::IS_NESTED);
+  other_runner.RunMenuAt(&other_widget, nullptr, gfx::Rect(0, 0, 10, 10),
+                         views::MenuAnchorPosition::kTopLeft,
+                         ui::mojom::MenuSourceType::kMouse);
+  ASSERT_TRUE(other_runner.IsRunning());
+
+  FakeTabGroupsOrganizerPage page;
+  mojo::Remote<organizer_panel::mojom::TabGroupsOrganizerPageHandler>
+      handler_remote;
+  TabGroupsOrganizerPageHandler handler(
+      handler_remote.BindNewPipeAndPassReceiver(), page.BindAndPassRemote(),
+      browser()->GetTabStripModel()->GetActiveWebContents());
+
+  base::test::TestFuture<void> closed_future;
+  handler_remote->ShowContextMenu(id.AsLowercaseString(),
+                                  gfx::Rect(10, 20, 30, 40),
+                                  closed_future.GetCallback());
+  EXPECT_TRUE(closed_future.Wait());
+  EXPECT_FALSE(other_runner.IsRunning());
+  EXPECT_FALSE(handler.IsContextMenuRunningForTesting());
+  EXPECT_EQ(handler.menu_model_for_testing(), nullptr);
 }
 
 class TabGroupsOrganizerPageHandlerContextMenuUiTest
@@ -128,6 +192,19 @@ class TabGroupsOrganizerPageHandlerContextMenuUiTest
              << "Organizer panel closed unexpectedly after layout.";
     }
     return testing::AssertionSuccess();
+  }
+
+  base::Uuid AddSavedGroup(const std::u16string& title = u"Test Group") {
+    tab_groups::TabGroupSyncService* const service = sync_service();
+    CHECK(service);
+    base::Uuid group_guid = base::Uuid::GenerateRandomV4();
+    tab_groups::SavedTabGroupTab tab(GURL("about:blank"), u"Blank", group_guid,
+                                     /*position=*/0);
+    tab_groups::SavedTabGroup group(title, tab_groups::TabGroupColorId::kGrey,
+                                    {tab}, /*position=*/std::nullopt,
+                                    group_guid);
+    service->AddGroup(group);
+    return group_guid;
   }
 
  private:
@@ -307,7 +384,8 @@ IN_PROC_BROWSER_TEST_F(TabGroupsOrganizerPageHandlerContextMenuUiTest,
 
   // OpenTabGroup records kOpenTabGroup when the panel closes.
   ASSERT_TRUE(PrepareOrganizerPanel(browser(), host_contents));
-  handler_remote->OpenTabGroup(group_guid.AsLowercaseString());
+  handler_remote->OpenTabGroup(group_guid.AsLowercaseString(),
+                               base::DoNothing());
   handler_remote.FlushForTesting();
   if (organizer_controller->IsOrganizerPanelVisible()) {
     organizer_controller->SetOrganizerVisible(false, /*immediate=*/true);
@@ -431,6 +509,179 @@ IN_PROC_BROWSER_TEST_F(TabGroupsOrganizerPageHandlerContextMenuUiTest,
   EXPECT_FALSE(GetIndexOfElementId(
                    model, tab_groups::STGTabsMenuModel::kLeaveGroupMenuItem)
                    .has_value());
+}
+
+IN_PROC_BROWSER_TEST_F(TabGroupsOrganizerPageHandlerContextMenuUiTest,
+                       HidesContextMenuWhenOrganizerPanelCloses) {
+  tab_groups::TabGroupSyncService* const service = sync_service();
+  ASSERT_TRUE(service);
+
+  base::Uuid group_guid = base::Uuid::GenerateRandomV4();
+  tab_groups::SavedTabGroupTab tab(GURL("about:blank"), u"Blank", group_guid,
+                                   /*position=*/0);
+  tab_groups::SavedTabGroup group(u"Test Group",
+                                  tab_groups::TabGroupColorId::kGrey, {tab},
+                                  /*position=*/std::nullopt, group_guid);
+  service->AddGroup(group);
+
+  ASSERT_TRUE(PrepareOrganizerPanel(browser()));
+  OrganizerPanelController* const organizer_controller =
+      OrganizerPanelController::From(browser());
+  ASSERT_TRUE(organizer_controller);
+
+  FakeTabGroupsOrganizerPage page;
+  mojo::Remote<organizer_panel::mojom::TabGroupsOrganizerPageHandler>
+      handler_remote;
+  TabGroupsOrganizerPageHandler handler(
+      handler_remote.BindNewPipeAndPassReceiver(), page.BindAndPassRemote(),
+      organizer_controller->web_contents());
+
+  base::test::TestFuture<void> menu_closed_future;
+  handler_remote->ShowContextMenu(group_guid.AsLowercaseString(),
+                                  gfx::Rect(10, 20, 30, 40),
+                                  menu_closed_future.GetCallback());
+  handler_remote.FlushForTesting();
+  ASSERT_TRUE(handler.IsContextMenuRunningForTesting());
+
+  organizer_controller->SetOrganizerVisible(false, /*immediate=*/true);
+  EXPECT_TRUE(menu_closed_future.Wait());
+  EXPECT_FALSE(handler.IsContextMenuRunningForTesting());
+  EXPECT_EQ(nullptr, handler.menu_model_for_testing());
+}
+
+IN_PROC_BROWSER_TEST_F(TabGroupsOrganizerPageHandlerContextMenuUiTest,
+                       DoesNotShowContextMenuWhenOrganizerPanelClosed) {
+  base::HistogramTester histogram_tester;
+  const base::Uuid group_guid = AddSavedGroup();
+
+  ASSERT_TRUE(PrepareOrganizerPanel(browser()));
+  OrganizerPanelController* const organizer_controller =
+      OrganizerPanelController::From(browser());
+  ASSERT_TRUE(organizer_controller);
+
+  FakeTabGroupsOrganizerPage page;
+  mojo::Remote<organizer_panel::mojom::TabGroupsOrganizerPageHandler>
+      handler_remote;
+  TabGroupsOrganizerPageHandler handler(
+      handler_remote.BindNewPipeAndPassReceiver(), page.BindAndPassRemote(),
+      organizer_controller->web_contents());
+
+  organizer_controller->SetOrganizerVisible(false, /*immediate=*/true);
+  ASSERT_FALSE(organizer_controller->IsOrganizerPanelVisible());
+
+  base::test::TestFuture<void> menu_closed_future;
+  handler_remote->ShowContextMenu(group_guid.AsLowercaseString(),
+                                  gfx::Rect(10, 20, 30, 40),
+                                  menu_closed_future.GetCallback());
+  EXPECT_TRUE(menu_closed_future.Wait());
+  EXPECT_FALSE(handler.IsContextMenuRunningForTesting());
+  EXPECT_EQ(nullptr, handler.menu_model_for_testing());
+  histogram_tester.ExpectTotalCount("TabGroups.ContextMenu.Accessed", 0);
+}
+
+IN_PROC_BROWSER_TEST_F(TabGroupsOrganizerPageHandlerContextMenuUiTest,
+                       CancelsContextMenuWhenHandlerDestroyed) {
+  const base::Uuid group_guid = AddSavedGroup();
+
+  ASSERT_TRUE(PrepareOrganizerPanel(browser()));
+  OrganizerPanelController* const organizer_controller =
+      OrganizerPanelController::From(browser());
+  ASSERT_TRUE(organizer_controller);
+
+  FakeTabGroupsOrganizerPage page;
+  mojo::Remote<organizer_panel::mojom::TabGroupsOrganizerPageHandler>
+      handler_remote;
+  auto handler = std::make_unique<TabGroupsOrganizerPageHandler>(
+      handler_remote.BindNewPipeAndPassReceiver(), page.BindAndPassRemote(),
+      organizer_controller->web_contents());
+
+  base::test::TestFuture<void> menu_closed_future;
+  handler_remote->ShowContextMenu(group_guid.AsLowercaseString(),
+                                  gfx::Rect(10, 20, 30, 40),
+                                  menu_closed_future.GetCallback());
+  handler_remote.FlushForTesting();
+  ASSERT_TRUE(handler->IsContextMenuRunningForTesting());
+
+  handler.reset();
+  EXPECT_TRUE(menu_closed_future.Wait());
+
+  // Hiding the panel afterwards should not hit a stale subscription.
+  organizer_controller->SetOrganizerVisible(false, /*immediate=*/true);
+}
+
+IN_PROC_BROWSER_TEST_F(TabGroupsOrganizerPageHandlerContextMenuUiTest,
+                       ReplacesRunningContextMenuOnSecondShowContextMenu) {
+  const base::Uuid first_group_guid = AddSavedGroup(u"First Group");
+  const base::Uuid second_group_guid = AddSavedGroup(u"Second Group");
+
+  ASSERT_TRUE(PrepareOrganizerPanel(browser()));
+  OrganizerPanelController* const organizer_controller =
+      OrganizerPanelController::From(browser());
+  ASSERT_TRUE(organizer_controller);
+
+  FakeTabGroupsOrganizerPage page;
+  mojo::Remote<organizer_panel::mojom::TabGroupsOrganizerPageHandler>
+      handler_remote;
+  TabGroupsOrganizerPageHandler handler(
+      handler_remote.BindNewPipeAndPassReceiver(), page.BindAndPassRemote(),
+      organizer_controller->web_contents());
+
+  base::test::TestFuture<void> first_menu_closed_future;
+  handler_remote->ShowContextMenu(first_group_guid.AsLowercaseString(),
+                                  gfx::Rect(10, 20, 30, 40),
+                                  first_menu_closed_future.GetCallback());
+  handler_remote.FlushForTesting();
+  ASSERT_TRUE(handler.IsContextMenuRunningForTesting());
+  ASSERT_TRUE(handler.menu_model_for_testing());
+  EXPECT_EQ(first_group_guid, handler.menu_model_for_testing()->sync_id());
+
+  base::test::TestFuture<void> second_menu_closed_future;
+  handler_remote->ShowContextMenu(second_group_guid.AsLowercaseString(),
+                                  gfx::Rect(10, 20, 30, 40),
+                                  second_menu_closed_future.GetCallback());
+  EXPECT_TRUE(first_menu_closed_future.Wait());
+  EXPECT_FALSE(second_menu_closed_future.IsReady());
+  EXPECT_TRUE(handler.IsContextMenuRunningForTesting());
+  ASSERT_TRUE(handler.menu_model_for_testing());
+  EXPECT_EQ(second_group_guid, handler.menu_model_for_testing()->sync_id());
+
+  organizer_controller->SetOrganizerVisible(false, /*immediate=*/true);
+  EXPECT_TRUE(second_menu_closed_future.Wait());
+  EXPECT_FALSE(handler.IsContextMenuRunningForTesting());
+  EXPECT_EQ(nullptr, handler.menu_model_for_testing());
+}
+
+IN_PROC_BROWSER_TEST_F(
+    TabGroupsOrganizerPageHandlerContextMenuUiTest,
+    CloseCallbackRunsAfterMenuStopsRunningAndSupportsHandlerDestroy) {
+  const base::Uuid group_guid = AddSavedGroup();
+
+  ASSERT_TRUE(PrepareOrganizerPanel(browser()));
+  OrganizerPanelController* const organizer_controller =
+      OrganizerPanelController::From(browser());
+  ASSERT_TRUE(organizer_controller);
+
+  FakeTabGroupsOrganizerPage page;
+  mojo::Remote<organizer_panel::mojom::TabGroupsOrganizerPageHandler>
+      handler_remote;
+  auto handler = std::make_unique<TabGroupsOrganizerPageHandler>(
+      handler_remote.BindNewPipeAndPassReceiver(), page.BindAndPassRemote(),
+      organizer_controller->web_contents());
+
+  bool callback_ran = false;
+  handler->ShowContextMenu(
+      group_guid.AsLowercaseString(), gfx::Rect(10, 20, 30, 40),
+      base::BindLambdaForTesting([&]() {
+        callback_ran = true;
+        EXPECT_FALSE(handler->IsContextMenuRunningForTesting());
+        EXPECT_EQ(nullptr, handler->menu_model_for_testing());
+        handler.reset();
+      }));
+  ASSERT_TRUE(handler->IsContextMenuRunningForTesting());
+
+  organizer_controller->SetOrganizerVisible(false, /*immediate=*/true);
+  EXPECT_TRUE(callback_ran);
+  EXPECT_EQ(nullptr, handler);
 }
 
 }  // namespace

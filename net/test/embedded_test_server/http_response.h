@@ -53,6 +53,12 @@ class HttpResponseDelegate {
   // will hang until this is called.
   virtual void FinishResponse() = 0;
 
+  // Finishes the response with a trailer block. Call it instead of
+  // FinishResponse(), after the body is sent with SendContents(). Only HTTP/2
+  // connections support it: an HTTP/1 handler writes its own chunked body,
+  // trailers included, with SendContents().
+  virtual void SendTrailersAndFinish(const base::StringPairs& trailers) = 0;
+
   // The following functions are essentially shorthand for common combinations
   // of function calls that may have a more efficient layout than just calling
   // one after the other.
@@ -76,6 +82,20 @@ class HttpResponse {
   // delegate must either be from the same thread or posted to the original
   // task runner
   virtual void SendResponse(base::WeakPtr<HttpResponseDelegate> delegate) = 0;
+};
+
+// A response that reads the request body as it arrives. Only HTTP/2
+// connections use it, see
+// EmbeddedTestServer::RegisterStreamingRequestHandler().
+class StreamingRequestHttpResponse : public HttpResponse {
+ public:
+  // Called with each piece of the request body, after SendResponse(). Pieces
+  // can still arrive after the response has finished.
+  virtual void OnRequestBodyData(std::string_view data) = 0;
+
+  // Called once the request has ended. Not called if the stream is reset
+  // first.
+  virtual void OnRequestBodyEnd() = 0;
 };
 
 // This class is used to handle basic HTTP responses with commonly used

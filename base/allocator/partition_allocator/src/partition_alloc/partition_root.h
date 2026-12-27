@@ -54,7 +54,7 @@
 #include "partition_alloc/partition_bucket.h"
 #include "partition_alloc/partition_lock.h"
 #include "partition_alloc/reservation_offset_table.h"
-#include "partition_alloc/scheduler_loop_quarantine.h"
+#include "partition_alloc/scheduler_loop_quarantine_impl.h"
 #include "partition_alloc/slot_address_and_size.h"
 #include "partition_alloc/slot_start.h"
 #include "partition_alloc/thread_cache.h"
@@ -199,7 +199,8 @@ class alignas(internal::kPartitionCachelineSize)
   using DirectMapExtent = internal::PartitionDirectMapExtent;
 
   struct RawAllocResult {
-    SlotAddressAndSize slot_and_size = {};
+    SlotStart slot_start = {};
+    size_t slot_size = 0;
     size_t usable_size = 0;
     bool is_already_zeroed = false;
     bool can_store_raw_size = false;
@@ -370,8 +371,9 @@ class alignas(internal::kPartitionCachelineSize)
   // prevent deadlocks. Instead, `TryAcquire()`.
   internal::Lock thread_cache_construction_lock_;
 
-  size_t scheduler_loop_quarantine_branch_capacity_in_bytes_ = 0;
-  internal::SchedulerLoopQuarantineRoot scheduler_loop_quarantine_root_;
+  internal::SchedulerLoopQuarantineRoot<
+      internal::PartitionAllocQuarantineTraits>
+      scheduler_loop_quarantine_root_;
   internal::GlobalSchedulerLoopQuarantineBranch scheduler_loop_quarantine_;
   internal::SanitizedObjectSchedulerLoopQuarantineBranch
       scheduler_loop_quarantine_for_sanitized_object_;
@@ -424,7 +426,7 @@ class alignas(internal::kPartitionCachelineSize)
   PA_ALWAYS_INLINE static PartitionRoot* FromFirstSuperPage(
       uintptr_t super_page);
   PA_ALWAYS_INLINE static PartitionRoot* FromAddrInFirstSuperpage(
-      uintptr_t address);
+      tagging::UntaggedAddr address);
 
   PA_ALWAYS_INLINE void DecreaseTotalSizeOfAllocatedBytes(uintptr_t slot_start,
                                                           size_t len);
@@ -602,8 +604,10 @@ class alignas(internal::kPartitionCachelineSize)
 #endif  // PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT)
   PA_NOINLINE size_t GetSlotSizeForTesting(const void* object) const;
 
-  PA_ALWAYS_INLINE bool IsMemoryTaggingEnabled() const;
-  PA_ALWAYS_INLINE TagViolationReportingMode
+  [[nodiscard]] PA_ALWAYS_INLINE bool IsMemoryTaggingEnabled() const;
+  [[nodiscard]] PA_ALWAYS_INLINE bool ShouldTagSlotsOfSize(
+      size_t slot_size) const;
+  [[nodiscard]] PA_ALWAYS_INLINE TagViolationReportingMode
   memory_tagging_reporting_mode() const;
 
   // Frees memory from this partition, if possible, by decommitting pages or
@@ -646,7 +650,7 @@ class alignas(internal::kPartitionCachelineSize)
       size_t requested_size,
       const SlotSpanMetadata* slot_span) const;
 
-  PA_ALWAYS_INLINE void FreeInSlotSpan(UntaggedSlotStart slot_start,
+  PA_ALWAYS_INLINE void FreeInSlotSpan(SlotStart slot_start,
                                        SlotSpanMetadata* slot_span)
       PA_EXCLUSIVE_LOCKS_REQUIRED(internal::PartitionRootLock(this));
 
@@ -659,13 +663,19 @@ class alignas(internal::kPartitionCachelineSize)
       SlotStart slot_start,
       internal::BucketSizeDetails size_details,
       SlotSpanMetadata* slot_span);
+  PA_ALWAYS_INLINE void RawFreeWithThreadCache(
+      SlotStart slot_start,
+      internal::BucketSizeDetails size_details,
+      SlotSpanMetadata* slot_span,
+      internal::ThreadCache* thread_cache);
 
 #if PA_BUILDFLAG(HAS_MEMORY_TAGGING)
-  // Sets a new MTE tag on the slot. This must not be called when an object
-  // enters BRP quarantine because it might cause a race with |raw_ptr|'s
-  // ref-count decrement. (crbug.com/357526108)
-  PA_ALWAYS_INLINE void RetagSlotIfNeeded(UntaggedSlotStart slot_start_ptr,
-                                          size_t slot_size);
+  // Sets a new MTE tag on the slot and returns the newly tagged `SlotStart`.
+  // This must not be called when an object enters BRP quarantine because it
+  // might cause a race with |raw_ptr|'s ref-count decrement.
+  // (crbug.com/357526108)
+  [[nodiscard]] PA_ALWAYS_INLINE SlotStart
+  RetagSlotIfNeeded(SlotStart slot_start, size_t slot_size);
 #endif
 
   // This is safe to do because we are switching to a bucket distribution with
@@ -930,7 +940,7 @@ class alignas(internal::kPartitionCachelineSize)
       PA_EXCLUSIVE_LOCKS_REQUIRED(internal::PartitionRootLock(this));
   void DecommitEmptySlotSpans()
       PA_EXCLUSIVE_LOCKS_REQUIRED(internal::PartitionRootLock(this));
-  PA_ALWAYS_INLINE void RawFreeLocked(UntaggedSlotStart slot_start,
+  PA_ALWAYS_INLINE void RawFreeLocked(SlotStart slot_start,
                                       SlotSpanMetadata* slot_span)
       PA_EXCLUSIVE_LOCKS_REQUIRED(internal::PartitionRootLock(this));
   internal::ThreadCache* MaybeInitThreadCache()
@@ -947,7 +957,8 @@ class alignas(internal::kPartitionCachelineSize)
   // Must NOT be used inside (de)allocation code path.
   PA_ALWAYS_INLINE internal::ThreadCache* EnsureThreadCache();
 
-  PA_ALWAYS_INLINE internal::SchedulerLoopQuarantineRoot&
+  PA_ALWAYS_INLINE internal::SchedulerLoopQuarantineRoot<
+      internal::PartitionAllocQuarantineTraits>&
   GetSchedulerLoopQuarantineRoot();
 
   PA_ALWAYS_INLINE void SchedulerLoopQuarantine(
@@ -994,8 +1005,9 @@ class alignas(internal::kPartitionCachelineSize)
 #if PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT)
   friend class internal::InSlotMetadata;
 #endif  // PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT)
-  template <bool, internal::QuarantineTarget>
+  template <bool, internal::QuarantineTarget, typename Traits>
   friend class internal::SchedulerLoopQuarantineBranch;
+  friend struct internal::PartitionAllocQuarantineTraits::AllocatorInterface;
 };
 
 PA_ALWAYS_INLINE bool PartitionRoot::IsMemoryTaggingEnabled() const {
@@ -1004,6 +1016,12 @@ PA_ALWAYS_INLINE bool PartitionRoot::IsMemoryTaggingEnabled() const {
 #else
   return false;
 #endif  // PA_BUILDFLAG(HAS_MEMORY_TAGGING)
+}
+
+PA_ALWAYS_INLINE bool PartitionRoot::ShouldTagSlotsOfSize(
+    size_t slot_size) const {
+  return IsMemoryTaggingEnabled() &&
+         slot_size <= internal::kMaxMemoryTaggingSize;
 }
 
 PA_ALWAYS_INLINE TagViolationReportingMode

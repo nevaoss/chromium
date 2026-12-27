@@ -28,12 +28,12 @@
 #import "ios/chrome/browser/policy/model/policy_earl_grey_utils.h"
 #import "ios/chrome/browser/settings/manage_sync/public/manage_sync_settings_constants.h"
 #import "ios/chrome/browser/settings/password/public/passwords_table_view_constants.h"
+#import "ios/chrome/browser/settings/password/reauthentication/public/local_reauthentication_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/password_details/password_details_table_view_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/password_manager_egtest_utils.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/password_settings/password_settings_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/password_settings_app_interface.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/passwords_in_other_apps/passwords_in_other_apps_app_interface.h"
-#import "ios/chrome/browser/settings/ui_bundled/password/reauthentication/local_reauthentication_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/password/widget_promo_instructions/widget_promo_instructions_constants.h"
 #import "ios/chrome/browser/settings/ui_bundled/settings_root_table_constants.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
@@ -58,7 +58,6 @@
 #import "ios/web/public/test/element_selector.h"
 #import "ui/base/l10n/l10n_util.h"
 
-using base::test::ios::kWaitForPageLoadTimeout;
 using base::test::ios::kWaitForUIElementTimeout;
 using base::test::ios::WaitUntilConditionOrTimeout;
 using chrome_test_util::AutofillAndPasswordsTableViewMatcher;
@@ -3400,26 +3399,15 @@ TAG_SMOKE_TEST(PasswordManagerAddTestCase, testAddNewPasswordCredential);
                                           grey_kindOfClass([UIButton class]),
                                           nil)] performAction:grey_tap()];
 
-  // Check the the info popup is visible.
+  // Check that the info popup and its "About passkeys" link are visible.
+  // Navigating to `kAboutPasskeysURL` on link tap is covered by
+  // `PasswordDetailsTableViewControllerTest` to avoid live external requests.
   [[EarlGrey selectElementWithMatcher:grey_accessibilityID(
                                           kHiddenPasskeyInfoPopoverViewID)]
       assertWithMatcher:grey_sufficientlyVisible()];
-
-  // Tap the "About passkeys" link in the popup.
   [[EarlGrey
       selectElementWithMatcher:grey_accessibilityLabel(@"About passkeys")]
-      performAction:grey_tap()];
-
-  // Check that the help center article was opened.
-  GREYAssert(WaitUntilConditionOrTimeout(
-                 kWaitForPageLoadTimeout,
-                 ^bool {
-                   return [ChromeEarlGrey webStateVisibleURL].GetHost() ==
-                          "support.google.com";
-                 }),
-             @"Did not navigate to the help center article.");
-
-  [ChromeEarlGrey waitForPageToFinishLoading];
+      assertWithMatcher:grey_sufficientlyVisible()];
 }
 
 // Tests that reauthentication is not required to show password when notes are

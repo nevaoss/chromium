@@ -20,10 +20,10 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "hard_timeout": 1800,
           "io_timeout": 1800,
-          "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com",
-          "shards": 2
+          "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com"
         },
         "test": "gl_tests",
         "test_id_prefix": "ninja://gpu:gl_tests/"
@@ -51,6 +51,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "hard_timeout": 1800,
           "io_timeout": 1800,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com"
@@ -85,6 +86,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "hard_timeout": 1800,
           "io_timeout": 1800,
           "service_account": "chromium-tester@chops-service-accounts.iam.gserviceaccount.com"
@@ -124,6 +126,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "hard_timeout": 1800,
           "idempotent": false,
           "io_timeout": 1800,
@@ -166,6 +169,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "hard_timeout": 1800,
           "idempotent": false,
           "io_timeout": 1800,
@@ -205,6 +209,7 @@
             "os": "Windows-10",
             "pool": "chromium.tests.gpu"
           },
+          "expiration": 21600,
           "hard_timeout": 1800,
           "idempotent": false,
           "io_timeout": 1800,

@@ -1,0 +1,11 @@
+include_rules = [
+  "+ash/public/cpp/notification_utils.h",
+  "+components/session_manager/core",
+  "+components/vector_icons",
+]
+
+specific_include_rules = {
+  ".*_unittest\\.cc": [
+    "+components/session_manager/test/user_session_test_environment.h",
+  ],
+}

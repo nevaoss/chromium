@@ -32,14 +32,18 @@
 #import "ios/chrome/browser/shared/public/commands/open_new_tab_command.h"
 #import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/tab_insertion/model/tab_insertion_browser_agent.h"
+#import "ios/chrome/browser/url_loading/model/java_script_url_target.h"
 #import "ios/chrome/browser/url_loading/model/scene_url_loading_service.h"
 #import "ios/chrome/browser/url_loading/model/url_interceptor.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_notifier_browser_agent.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_params.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_util.h"
+#import "ios/chrome/browser/voice/model/voice_search_url_rewriter.h"
 #import "ios/chrome/browser/web/model/load_timing_tab_helper.h"
+#import "ios/web/public/web_state.h"
 #import "net/base/url_util.h"
 #import "ui/base/mojom/window_open_disposition.mojom-shared.h"
+#import "url/url_constants.h"
 
 namespace {
 
@@ -200,7 +204,8 @@ void UrlLoadingBrowserAgent::Load(const UrlLoadParams& params) {
   }
 }
 
-void UrlLoadingBrowserAgent::LoadURLForQuery(NSString* query) {
+void UrlLoadingBrowserAgent::LoadURLForQuery(NSString* query,
+                                             bool is_voice_search) {
   // Since the query is not user typed, sanitize it to make sure it's safe.
   std::u16string sanitized_query =
       omnibox::SanitizeTextForPaste(base::SysNSStringToUTF16(query));
@@ -214,6 +219,9 @@ void UrlLoadingBrowserAgent::LoadURLForQuery(NSString* query) {
     search_url = GetDefaultSearchURLForSearchTerms(
         ios::TemplateURLServiceFactory::GetForProfile(profile),
         sanitized_query);
+    if (is_voice_search) {
+      search_url = AppendVoiceSearchQueryParam(search_url);
+    }
   }
   if (search_url.is_valid()) {
     // It is necessary to include PAGE_TRANSITION_FROM_ADDRESS_BAR in the
@@ -541,4 +549,34 @@ void UrlLoadingBrowserAgent::LoadUrlInNewTabImpl(
     web_state->GetNavigationManager()->LoadIfNecessary();
     notifier_->NewTabDidLoadUrl(params.web_params.url, params.user_initiated);
   }
+}
+
+JavaScriptURLTarget UrlLoadingBrowserAgent::CaptureJavaScriptURLTarget() const {
+  return JavaScriptURLTarget::Capture(
+      browser_->GetWebStateList()->GetActiveWebState());
+}
+
+void UrlLoadingBrowserAgent::LoadJavaScriptURL(
+    const GURL& url,
+    const JavaScriptURLTarget& target) {
+  DCHECK(url.SchemeIs(url::kJavaScriptScheme));
+  web::WebState* active_web_state =
+      browser_->GetWebStateList()->GetActiveWebState();
+  if (!target.Matches(active_web_state)) {
+    return;
+  }
+  ExecuteJavaScriptURL(url, active_web_state);
+}
+
+void UrlLoadingBrowserAgent::ExecuteJavaScriptURL(const GURL& url,
+                                                  web::WebState* web_state) {
+  DCHECK(url.SchemeIs(url::kJavaScriptScheme));
+  DCHECK(web_state);
+  if (PrerenderBrowserAgent* prerender_browser_agent =
+          PrerenderBrowserAgent::FromBrowser(browser_)) {
+    prerender_browser_agent->CancelPrerender();
+  }
+  NSString* js_to_eval = [base::SysUTF8ToNSString(url.GetContent())
+      stringByRemovingPercentEncoding];
+  web_state->ExecuteUserJavaScript(js_to_eval);
 }

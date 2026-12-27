@@ -37,6 +37,10 @@ namespace signin {
 class IdentityManager;
 }
 
+namespace ui {
+class ClipboardFormatType;
+}  // namespace ui
+
 namespace enterprise_connectors {
 
 // Alias to reduce verbosity when using TriggeredRule::Actions.
@@ -119,7 +123,11 @@ enum class EnterpriseReportingEventType {
   // sent by all managed browsers and profiles for auditing purposes.
   kBrowserLaunchEvent = 14,
 
-  kMaxValue = kBrowserLaunchEvent,
+  // Browser histogram event is not reported through reporting connector; it is
+  // controlled by Chrome Enterprise UMA metrics collection.
+  kBrowserHistogramEvent = 15,
+
+  kMaxValue = kBrowserHistogramEvent,
 };
 
 // Mapping from event name to UMA enum for logging histogram.
@@ -153,6 +161,8 @@ inline constexpr auto kEventNameToUmaEnumMap =
         {kKeyBrowserLaunchEvent,
          EnterpriseReportingEventType::kBrowserLaunchEvent},
 #endif
+        {kKeyBrowserHistogramEvent,
+         EnterpriseReportingEventType::kBrowserHistogramEvent},
     });
 
 // Struct holding the necessary data to tweak the behavior of the reporting
@@ -369,6 +379,11 @@ std::string GetSuccessfulUploadDurationUmaMetricName(
 // Returns the UMA metrics for tracking the failed-to-upload event duration.
 std::string GetFailedUploadDurationUmaMetricName(
     EnterpriseReportingEventType event_type);
+
+// Returns the MIME type corresponding to `clipboard_format`, or an empty string
+// if the format has no known MIME type equivalent.
+std::string GetMimeTypeForClipboardFormat(
+    const ui::ClipboardFormatType& clipboard_format);
 
 // Access points used to record UMA metrics and specify which code location is
 // initiating a deep scan. Any new caller of

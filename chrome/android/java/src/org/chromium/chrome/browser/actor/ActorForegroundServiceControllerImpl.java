@@ -36,6 +36,7 @@ import org.chromium.chrome.browser.notifications.NotificationConstants;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabDelegateFactory;
+import org.chromium.chrome.browser.tab.TabId;
 import org.chromium.chrome.browser.tab.TabLaunchType;
 import org.chromium.chrome.browser.tabmodel.TabCreator;
 import org.chromium.chrome.browser.tabmodel.TabModel;
@@ -198,18 +199,21 @@ public class ActorForegroundServiceControllerImpl implements ActorForegroundServ
     }
 
     @Override
-    public @Nullable Intent createTrustedBringTabToFrontIntent(ActorTask task) {
+    public @Nullable Intent createTrustedBringTabToFrontIntent(
+            int taskId,
+            @TabId int targetTabId,
+            @Nullable String glicConversationId,
+            @ActorTaskState int taskState) {
         Intent intent =
                 IntentHandler.createTrustedBringTabToFrontIntent(
-                        task.getTargetTabId(), IntentHandler.BringToFrontSource.NOTIFICATION);
+                        targetTabId, IntentHandler.BringToFrontSource.NOTIFICATION);
         intent.putExtra(ActorNotificationFactory.EXTRA_SHOW_ACTOR_CONTROL, true);
         if (ChromeFeatureList.sActorNotificationIntentRouting.isEnabled()
-                && !TextUtils.isEmpty(task.getGlicConversationId())) {
-            intent.putExtra(
-                    GlicIntentConstants.EXTRA_CONVERSATION_ID, task.getGlicConversationId());
+                && !TextUtils.isEmpty(glicConversationId)) {
+            intent.putExtra(GlicIntentConstants.EXTRA_CONVERSATION_ID, glicConversationId);
         }
-        intent.putExtra(NotificationConstants.EXTRA_ACTOR_TASK_ID, task.getId());
-        intent.putExtra(NotificationConstants.EXTRA_ACTOR_TASK_STATE, task.getState());
+        intent.putExtra(NotificationConstants.EXTRA_ACTOR_TASK_ID, taskId);
+        intent.putExtra(NotificationConstants.EXTRA_ACTOR_TASK_STATE, taskState);
         return intent;
     }
 
@@ -225,6 +229,15 @@ public class ActorForegroundServiceControllerImpl implements ActorForegroundServ
 
     @Override
     public boolean isActivityVisibleForTabs(Set<Integer> tabIds) {
+        return isActivityVisibleForTabs(tabIds, /* allowNtp= */ false);
+    }
+
+    @Override
+    public boolean isActivityVisibleForTabsIncludingNtp(Set<Integer> tabIds) {
+        return isActivityVisibleForTabs(tabIds, /* allowNtp= */ true);
+    }
+
+    private boolean isActivityVisibleForTabs(Set<Integer> tabIds, boolean allowNtp) {
         ThreadUtils.assertOnUiThread();
         Activity activity = ApplicationStatus.getLastTrackedFocusedActivity();
 
@@ -239,10 +252,14 @@ public class ActorForegroundServiceControllerImpl implements ActorForegroundServ
                 TabModelSelectorSupplier.getValueOrNullFrom(asyncInitActivity.getWindowAndroid());
         if (selector == null || selector.isIncognitoBrandedModelSelected()) return false;
 
-        // If the user is on the NTP, the user has no visible indicators that there is an active
-        // task. So, this is treated as not visible.
+        // If the user is on the NTP, there are no visible indicators of a background task, so
+        // treat it as not visible unless allowNtp is enabled for this NTP tab (or tabIds is empty).
         Tab currentTab = selector.getCurrentTab();
-        if (currentTab != null && UrlUtilities.isNtpUrl(currentTab.getUrl())) return false;
+        if (currentTab != null && UrlUtilities.isNtpUrl(currentTab.getUrl())) {
+            boolean isNtpAllowed =
+                    allowNtp && (tabIds.isEmpty() || tabIds.contains(currentTab.getId()));
+            if (!isNtpAllowed) return false;
+        }
 
         // TODO(crbug.com/494093802): When the task first starts and ends, getTabs is empty. This
         // check is neccesarry to ensure that we have silent notifications when the user is on the

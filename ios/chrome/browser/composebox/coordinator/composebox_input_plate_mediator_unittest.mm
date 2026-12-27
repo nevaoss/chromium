@@ -4,6 +4,9 @@
 
 #import "ios/chrome/browser/composebox/coordinator/composebox_input_plate_mediator.h"
 
+#import <UniformTypeIdentifiers/UniformTypeIdentifiers.h>
+
+#import <atomic>
 #import <memory>
 #import <string>
 #import <string_view>
@@ -16,9 +19,13 @@
 #import "base/functional/callback_helpers.h"
 #import "base/memory/raw_ptr.h"
 #import "base/memory/raw_ref.h"
+#import "base/memory/ref_counted.h"
+#import "base/memory/scoped_refptr.h"
 #import "base/no_destructor.h"
 #import "base/run_loop.h"
 #import "base/strings/sys_string_conversions.h"
+#import "base/task/sequenced_task_runner.h"
+#import "base/task/thread_pool.h"
 #import "base/test/metrics/histogram_tester.h"
 #import "base/test/run_until.h"
 #import "base/test/scoped_feature_list.h"
@@ -52,6 +59,7 @@
 #import "ios/chrome/browser/cobrowse/shared/metrics/assistant_aim_metrics_constants.h"
 #import "ios/chrome/browser/cobrowse/shared/metrics/assistant_aim_metrics_recorder.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_constants.h"
+#import "ios/chrome/browser/composebox/coordinator/composebox_drag_and_drop_test_utils.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_input_plate_mediator+testing.h"
 #import "ios/chrome/browser/composebox/coordinator/composebox_url_loader.h"
 #import "ios/chrome/browser/composebox/debugger/composebox_debugger_event.h"
@@ -61,6 +69,7 @@
 #import "ios/chrome/browser/composebox/public/composebox_focus_params.h"
 #import "ios/chrome/browser/composebox/public/composebox_input_plate_controls.h"
 #import "ios/chrome/browser/composebox/public/features.h"
+#import "ios/chrome/browser/composebox/shared/coordinator/composebox_picker_image_result.h"
 #import "ios/chrome/browser/composebox/shared/metrics/composebox_metrics_recorder.h"
 #import "ios/chrome/browser/composebox/ui/composebox_input_item.h"
 #import "ios/chrome/browser/composebox/ui/composebox_input_plate_consumer.h"
@@ -88,14 +97,17 @@
 #import "ios/web/public/test/fakes/fake_web_state.h"
 #import "ios/web/public/test/web_task_environment.h"
 #import "net/base/apple/url_conversions.h"
+#import "net/base/url_util.h"
 #import "services/network/public/cpp/shared_url_loader_factory.h"
 #import "services/network/public/cpp/weak_wrapper_shared_url_loader_factory.h"
 #import "services/network/test/test_url_loader_factory.h"
 #import "testing/gmock/include/gmock/gmock.h"
 #import "testing/gtest/include/gtest/gtest.h"
+#import "testing/gtest_mac.h"
 #import "testing/platform_test.h"
 #import "third_party/ocmock/OCMock/OCMock.h"
 #import "third_party/ocmock/gtest_support.h"
+#import "third_party/omnibox_proto/aim_eligibility_response.pb.h"
 #import "third_party/omnibox_proto/searchbox_config.pb.h"
 #import "url/gurl.h"
 
@@ -123,6 +135,9 @@
 @property(nonatomic, assign) BOOL showedSnackbarForItemUploadDidFail;
 @property(nonatomic, assign) NSUInteger reloadAutocompleteCallCount;
 @property(nonatomic, assign) BOOL lastReloadAutocompleteRestarting;
+// The mediator's input state when suggestions were last reloaded.
+@property(nonatomic, assign) std::optional<contextual_search::InputState>
+    lastReloadInputState;
 @property(nonatomic, weak) ComposeboxInputPlateMediator* mediator;
 @property(nonatomic, strong) ComposeboxUIInputState* lastDelegateUIInputState;
 @property(nonatomic, assign) NSUInteger uiStateUpdateCallCount;
@@ -132,6 +147,7 @@
 - (void)reloadAutocompleteSuggestionsRestarting:(BOOL)restart {
   _reloadAutocompleteCallCount++;
   _lastReloadAutocompleteRestarting = restart;
+  _lastReloadInputState = [self.mediator inputState];
 }
 - (void)refineWithText:(NSString*)text {
 }
@@ -352,6 +368,8 @@ class ComposeboxInputPlateMediatorTest : public PlatformTest {
           this->aim_eligibility_callback_ = callback;
           return base::CallbackListSubscription();
         });
+    ON_CALL(*aim_eligibility_service_, GetMostRecentResponse())
+        .WillByDefault(testing::ReturnRef(aim_eligibility_response_));
 
     omnibox::RuleSet* rule_set = searchbox_config_.mutable_rule_set();
     rule_set->set_max_total_inputs(kMaxTotalInputs);
@@ -797,6 +815,7 @@ class ComposeboxInputPlateMediatorTest : public PlatformTest {
   std::unique_ptr<FakeVariationsClient> fake_variations_client_;
   search_engines::SearchEnginesTestEnvironment search_engines_test_environment_;
   std::unique_ptr<contextual_search::ContextualSearchService> service_;
+  omnibox::AimEligibilityResponse aim_eligibility_response_;
   std::unique_ptr<testing::NiceMock<MockAimEligibilityService>>
       aim_eligibility_service_;
   std::unique_ptr<FakeWebStateListDelegate> web_state_list_delegate_;
@@ -852,6 +871,33 @@ TEST_F(ComposeboxInputPlateMediatorTest,
       [consumer_ showsControls:ComposeboxInputPlateControls::kLeadingImage]);
   EXPECT_TRUE([consumer_ showsControls:ComposeboxInputPlateControls::kSend]);
   EXPECT_FALSE([consumer_ showsControls:ComposeboxInputPlateControls::kAIM]);
+}
+
+// Tests that, with dynamic AIM fulfillment, closing Create Images reloads the
+// suggestions once the input state has left the tool.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       DynamicAimFulfillmentClosingToolReloadsSuggestionsWithoutTool) {
+  scoped_feature_list_.Reset();
+  scoped_feature_list_.InitWithFeatures({omnibox::kDynamicAimFulfillment},
+                                        {kComposeboxAIMNudge});
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+  SetCreateImageEligible(true);
+  TestComposeboxInputPlateMediatorDelegate* delegate =
+      [[TestComposeboxInputPlateMediatorDelegate alloc] init];
+  delegate.mediator = mediator_;
+  mediator_.delegate = delegate;
+  [mediator_ toggleToolMode:omnibox::ToolMode::TOOL_MODE_IMAGE_GEN
+           activationSource:AiModeActivationSource::kToolMenu];
+  ASSERT_EQ([mediator_ inputState]->active_tool,
+            omnibox::ToolMode::TOOL_MODE_IMAGE_GEN);
+
+  [mediator_ toggleToolMode:omnibox::ToolMode::TOOL_MODE_IMAGE_GEN
+           activationSource:AiModeActivationSource::kToolMenu];
+
+  ASSERT_TRUE(delegate.lastReloadInputState.has_value());
+  EXPECT_EQ(delegate.lastReloadInputState->active_tool,
+            omnibox::ToolMode::TOOL_MODE_UNSPECIFIED);
 }
 
 // Tests that, with dynamic AIM fulfillment, accepting a search suggestion with
@@ -1302,6 +1348,186 @@ TEST_F(ComposeboxInputPlateMediatorTest, UploadsRawFilesWithDynamicMimeType) {
   [test_mediator disconnect];
 }
 
+namespace {
+
+// Captured metadata and bytes from `StartFileContextUploadFlow`.
+struct CapturedFileUpload {
+  std::string file_name;
+  std::string mime_type;
+  std::string bytes;
+};
+
+// Captures uploaded files from `mock_session->StartFileContextUploadFlow`.
+void CaptureFileUploads(
+    contextual_search::MockContextualSearchSessionHandle* mock_session,
+    std::vector<CapturedFileUpload>* uploads) {
+  ON_CALL(*mock_session, StartFileContextUploadFlow)
+      .WillByDefault([uploads](const base::UnguessableToken&,
+                               std::string file_name, std::string mime_type,
+                               mojo_base::BigBuffer bytes,
+                               std::optional<lens::ImageEncodingOptions>) {
+        uploads->push_back({std::move(file_name), std::move(mime_type),
+                            std::string(bytes.begin(), bytes.end())});
+      });
+}
+
+// Drains any callbacks already posted to the current sequence.
+void FlushCurrentSequence() {
+  base::RunLoop run_loop;
+  base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+      FROM_HERE, run_loop.QuitClosure());
+  run_loop.Run();
+}
+
+}  // namespace
+
+// Fixture providing a mediator backed by a mock session handle for dropped-file
+// attachment tests.
+class ComposeboxInputPlateMediatorDroppedFileTest
+    : public ComposeboxInputPlateMediatorTest {
+ protected:
+  void SetUp() override {
+    ComposeboxInputPlateMediatorTest::SetUp();
+    real_session_ = service_->CreateSession(
+        std::make_unique<contextual_search::ContextualSearchContextController::
+                             ConfigParams>(),
+        contextual_search::ContextualSearchSource::kUnknown, std::nullopt);
+    auto mock_session = std::make_unique<testing::NiceMock<
+        contextual_search::MockContextualSearchSessionHandle>>();
+    mock_session_ = mock_session.get();
+    ON_CALL(*mock_session_, GetController())
+        .WillByDefault(testing::Return(real_session_->GetController()));
+
+    dropped_file_mediator_ =
+        CreateMediator(std::move(mock_session), ComposeboxEntrypoint::kOther);
+    dropped_file_consumer_ = [[TestComposeboxInputPlateConsumer alloc] init];
+    dropped_file_delegate_ =
+        [[TestComposeboxInputPlateMediatorDelegate alloc] init];
+    dropped_file_mediator_.consumer = dropped_file_consumer_;
+    dropped_file_mediator_.delegate = dropped_file_delegate_;
+  }
+
+  void TearDown() override {
+    DisconnectDroppedFileMediator();
+    real_session_.reset();
+    ComposeboxInputPlateMediatorTest::TearDown();
+  }
+
+  void DisconnectDroppedFileMediator() {
+    mock_session_ = nullptr;
+    [dropped_file_mediator_ disconnect];
+    dropped_file_mediator_ = nil;
+  }
+
+  std::unique_ptr<contextual_search::ContextualSearchSessionHandle>
+      real_session_;
+  raw_ptr<contextual_search::MockContextualSearchSessionHandle> mock_session_ =
+      nullptr;
+  ComposeboxInputPlateMediator* dropped_file_mediator_ = nil;
+  TestComposeboxInputPlateConsumer* dropped_file_consumer_ = nil;
+  TestComposeboxInputPlateMediatorDelegate* dropped_file_delegate_ = nil;
+};
+
+// Tests that a dropped PDF `NSItemProvider` is read into memory and uploaded as
+// a PDF drag-and-drop item without setting a local `fileURL`.
+TEST_F(ComposeboxInputPlateMediatorDroppedFileTest,
+       DropsPDFItemProviderInMemoryWithoutTempCopy) {
+  base::ScopedTempDir source_dir;
+  NSURL* file_url =
+      WriteTempFile(source_dir, "dropped_report.pdf", "pdf drop payload");
+
+  std::vector<CapturedFileUpload> uploads;
+  CaptureFileUploads(mock_session_, &uploads);
+
+  NSItemProvider* provider =
+      MakeComposeboxTestFileItemProvider(file_url, UTTypePDF);
+  [dropped_file_mediator_ processFileItemProvider:provider isPDF:YES];
+  ASSERT_TRUE(base::test::RunUntil([&]() { return uploads.size() == 1U; }));
+
+  EXPECT_EQ(uploads[0].file_name, "dropped_report.pdf");
+  EXPECT_EQ(uploads[0].mime_type, "application/pdf");
+  EXPECT_EQ(uploads[0].bytes, "pdf drop payload");
+  ASSERT_EQ(dropped_file_consumer_.items.count, 1U);
+  EXPECT_NSEQ(dropped_file_consumer_.items[0].title, @"dropped_report.pdf");
+  EXPECT_EQ(dropped_file_consumer_.items[0].type,
+            ComposeboxInputItemType::kComposeboxInputItemTypePDF);
+  EXPECT_EQ(dropped_file_consumer_.items[0].source,
+            ComposeboxInputItemSource::kDragAndDrop);
+  EXPECT_EQ(dropped_file_consumer_.items[0].fileURL, nil);
+}
+
+// Tests that dropping a file larger than `kMaxFileAttachmentSize` shows the
+// failure snackbar and skips uploading.
+TEST_F(ComposeboxInputPlateMediatorDroppedFileTest,
+       RejectsOversizedDroppedFileAndShowsFailureSnackbar) {
+  base::ScopedTempDir source_dir;
+  ASSERT_TRUE(source_dir.CreateUniqueTempDir());
+  base::FilePath file_path =
+      source_dir.GetPath().AppendASCII("dropped_oversized.pdf");
+  base::File sparse_file(
+      file_path, base::File::FLAG_CREATE_ALWAYS | base::File::FLAG_WRITE);
+  ASSERT_TRUE(sparse_file.IsValid());
+  ASSERT_TRUE(
+      sparse_file.SetLength(static_cast<int64_t>(kMaxFileAttachmentSize) + 1));
+  sparse_file.Close();
+
+  NSURL* file_url =
+      [NSURL fileURLWithPath:base::SysUTF8ToNSString(file_path.value())];
+  EXPECT_CALL(*mock_session_, StartFileContextUploadFlow).Times(0);
+
+  NSItemProvider* provider =
+      MakeComposeboxTestFileItemProvider(file_url, UTTypePDF);
+  [dropped_file_mediator_ processFileItemProvider:provider isPDF:YES];
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return dropped_file_delegate_.showedSnackbarForItemUploadDidFail;
+  }));
+
+  EXPECT_EQ(dropped_file_consumer_.items.count, 0U);
+}
+
+// Tests that a dropped-file load completing after `-disconnect` is ignored
+// safely without crashing or uploading.
+TEST_F(ComposeboxInputPlateMediatorDroppedFileTest,
+       IgnoresDroppedFileAfterDisconnect) {
+  base::ScopedTempDir source_dir;
+  NSURL* file_url =
+      WriteTempFile(source_dir, "dropped_late.pdf", "late pdf payload");
+
+  // No upload expectation: `-disconnect` destroys the mock session, so the
+  // consumer and delegate assertions below are the post-disconnect oracle.
+  auto load_started =
+      base::MakeRefCounted<base::RefCountedData<std::atomic<bool>>>();
+  __block void (^pending_completion)(NSURL*, BOOL, NSError*) = nil;
+  NSItemProvider* provider = [[NSItemProvider alloc] init];
+  RegisterComposeboxTestFileRepresentation(
+      provider, UTTypePDF,
+      ^NSProgress*(void (^completion_handler)(NSURL*, BOOL, NSError*)) {
+        pending_completion = [completion_handler copy];
+        load_started->data.store(true);
+        return nil;
+      });
+
+  [dropped_file_mediator_ processFileItemProvider:provider isPDF:YES];
+  ASSERT_TRUE(
+      base::test::RunUntil([&]() { return load_started->data.load(); }));
+  DisconnectDroppedFileMediator();
+
+  auto completion_finished =
+      base::MakeRefCounted<base::RefCountedData<std::atomic<bool>>>();
+  void (^completion_to_run)(NSURL*, BOOL, NSError*) = pending_completion;
+  pending_completion = nil;
+  base::ThreadPool::PostTask(FROM_HERE, {base::MayBlock()}, base::BindOnce(^{
+                               completion_to_run(file_url, NO, nil);
+                               completion_finished->data.store(true);
+                             }));
+  ASSERT_TRUE(
+      base::test::RunUntil([&]() { return completion_finished->data.load(); }));
+  FlushCurrentSequence();
+
+  EXPECT_EQ(dropped_file_consumer_.items.count, 0U);
+  EXPECT_FALSE(dropped_file_delegate_.showedSnackbarForItemUploadDidFail);
+}
+
 #pragma mark - Awaiting Attachments Signals
 
 // Tests that the `awaitingAttachmentSignals` flag is set to `YES` when the
@@ -1330,6 +1556,141 @@ TEST_F(ComposeboxInputPlateMediatorTest, AwaitingSignalsSetOnFocus) {
   id<ComposeboxOmniboxClientDelegate> delegate =
       (id<ComposeboxOmniboxClientDelegate>)mediator_;
   EXPECT_TRUE([delegate awaitingAttachmentSignals]);
+}
+
+// Tests that an image URL in `attachments.files` is routed through the image
+// attachment flow with `kFilePicker` source.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       UpdateAttachmentsRoutesImageFileToImagePath) {
+  UIGraphicsImageRenderer* renderer =
+      [[UIGraphicsImageRenderer alloc] initWithSize:CGSizeMake(4, 4)];
+  UIImage* image =
+      [renderer imageWithActions:^(UIGraphicsImageRendererContext* context){
+      }];
+  NSData* png_data = UIImagePNGRepresentation(image);
+  ASSERT_TRUE(png_data);
+
+  base::ScopedTempDir temp_dir;
+  NSURL* image_url =
+      WriteTempFile(temp_dir, "picked_photo.png",
+                    std::string_view(static_cast<const char*>(png_data.bytes),
+                                     png_data.length));
+  ComposeboxAttachmentSelection* selection =
+      [[ComposeboxAttachmentSelection alloc] initWithTabSelection:{}
+                                                           images:@[]
+                                                            files:@[ image_url ]
+                                                       driveItems:@[]];
+
+  [mediator_ updateAttachments:selection];
+
+  ASSERT_EQ(consumer_.items.count, 1U);
+  EXPECT_EQ(consumer_.items[0].type,
+            ComposeboxInputItemType::kComposeboxInputItemTypeImage);
+  EXPECT_EQ(consumer_.items[0].source, ComposeboxInputItemSource::kFilePicker);
+}
+
+// Tests that an unreadable file URL in `attachments.files` shows the failure
+// snackbar and skips attaching an item.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       UpdateAttachmentsShowsFailureSnackbarWhenFileUnreadable) {
+  TestComposeboxInputPlateMediatorDelegate* mediator_delegate =
+      [[TestComposeboxInputPlateMediatorDelegate alloc] init];
+  mediator_.delegate = mediator_delegate;
+
+  base::ScopedTempDir temp_dir;
+  ASSERT_TRUE(temp_dir.CreateUniqueTempDir());
+  base::FilePath missing_path = temp_dir.GetPath().AppendASCII("missing.png");
+  NSURL* missing_url =
+      [NSURL fileURLWithPath:base::SysUTF8ToNSString(missing_path.value())];
+  ComposeboxAttachmentSelection* selection =
+      [[ComposeboxAttachmentSelection alloc]
+          initWithTabSelection:{}
+                        images:@[]
+                         files:@[ missing_url ]
+                    driveItems:@[]];
+
+  [mediator_ updateAttachments:selection];
+
+  EXPECT_EQ(consumer_.items.count, 0U);
+  EXPECT_TRUE(mediator_delegate.showedSnackbarForItemUploadDidFail);
+}
+
+// Tests that `awaitingAttachmentSignals` stays `YES` and autocomplete is not
+// prematurely reloaded when `applyFocusParams:` sets an AIM tool mode alongside
+// initial image attachments.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       AwaitingSignalsPreservedOnFocusWithAimToolModeAndImage) {
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+
+  TestComposeboxInputPlateMediatorDelegate* mediator_delegate =
+      [[TestComposeboxInputPlateMediatorDelegate alloc] init];
+  mediator_.delegate = mediator_delegate;
+
+  UIImage* image = [[UIImage alloc] init];
+  NSItemProvider* provider = [[NSItemProvider alloc] initWithObject:image];
+  ComposeboxPickerImageResult* image_result =
+      [[ComposeboxPickerImageResult alloc]
+          initWithImageProvider:provider
+                        assetID:@"asset-1"
+                         source:ComposeboxInputItemSource::kGalleryPicker];
+  ComposeboxAttachmentSelection* selection =
+      [[ComposeboxAttachmentSelection alloc]
+          initWithTabSelection:{}
+                        images:@[ image_result ]
+                         files:@[]
+                    driveItems:@[]];
+
+  ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
+      initWithEntrypoint:ComposeboxEntrypoint::kNTPAttachImageButton
+                   query:nil
+                toolMode:omnibox::ToolMode::TOOL_MODE_AIM
+               modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
+          attachmentList:selection];
+
+  [mediator_ applyFocusParams:params];
+
+  id<ComposeboxOmniboxClientDelegate> omnibox_delegate =
+      (id<ComposeboxOmniboxClientDelegate>)mediator_;
+  EXPECT_EQ(mediator_delegate.reloadAutocompleteCallCount, 0U);
+  EXPECT_TRUE([omnibox_delegate awaitingAttachmentSignals]);
+  EXPECT_EQ(consumer_.items.count, 1U);
+}
+
+// Tests that `awaitingAttachmentSignals` is cleared at the end of
+// `applyFocusParams:` if no initial attachments could be added.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       AwaitingSignalsClearedWhenInitialAttachmentsFailToAdd) {
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+
+  // An empty `NSItemProvider` cannot load a `UIImage`, so no item is added.
+  NSItemProvider* invalid_provider = [[NSItemProvider alloc] init];
+  ComposeboxPickerImageResult* image_result =
+      [[ComposeboxPickerImageResult alloc]
+          initWithImageProvider:invalid_provider
+                        assetID:@"invalid-asset"
+                         source:ComposeboxInputItemSource::kGalleryPicker];
+  ComposeboxAttachmentSelection* selection =
+      [[ComposeboxAttachmentSelection alloc]
+          initWithTabSelection:{}
+                        images:@[ image_result ]
+                         files:@[]
+                    driveItems:@[]];
+
+  ComposeboxFocusParams* params = [[ComposeboxFocusParams alloc]
+      initWithEntrypoint:ComposeboxEntrypoint::kNTPAttachImageButton
+                   query:nil
+                toolMode:omnibox::ToolMode::TOOL_MODE_AIM
+               modelMode:omnibox::ModelMode::MODEL_MODE_UNSPECIFIED
+          attachmentList:selection];
+
+  [mediator_ applyFocusParams:params];
+
+  id<ComposeboxOmniboxClientDelegate> omnibox_delegate =
+      (id<ComposeboxOmniboxClientDelegate>)mediator_;
+  EXPECT_FALSE([omnibox_delegate awaitingAttachmentSignals]);
+  EXPECT_EQ(consumer_.items.count, 0U);
 }
 
 // Tests that the `awaitingAttachmentSignals` flag is cleared (set to `NO`)
@@ -1656,6 +2017,161 @@ TEST_F(ComposeboxInputPlateMediatorTest,
                   ->IsExpectingVoiceSearch());
 }
 
+// Tests that `sendVoiceSearchQuery:` appends `inm=vs` (and not `vse=1`) for
+// Google DSE regular search, leaves non-voice `sendText:` untagged, and omits
+// `inm` for non-Google DSEs.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       SendVoiceSearchQueryTagsGoogleSearchWithInmVsOnly) {
+  VoiceSearchNavigationTabHelper::CreateForWebState(
+      web_state_list_->GetActiveWebState());
+  FakeComposeboxURLLoader* fake_loader = [[FakeComposeboxURLLoader alloc] init];
+  mediator_.URLLoader = fake_loader;
+
+  SetDSEGoogle(true);
+  [mediator_ sendVoiceSearchQuery:@"weather today"];
+
+  ASSERT_TRUE(fake_loader.loadedURL.is_valid());
+  std::string inm_value;
+  EXPECT_TRUE(
+      net::GetValueForKeyInQuery(fake_loader.loadedURL, "inm", &inm_value));
+  EXPECT_EQ("vs", inm_value);
+  EXPECT_FALSE(
+      net::GetValueForKeyInQuery(fake_loader.loadedURL, "vse", &inm_value));
+
+  [mediator_ sendText:@"weather today"];
+  ASSERT_TRUE(fake_loader.loadedURL.is_valid());
+  EXPECT_FALSE(
+      net::GetValueForKeyInQuery(fake_loader.loadedURL, "inm", &inm_value));
+
+  SetDSEGoogle(false);
+  [mediator_ sendVoiceSearchQuery:@"weather today"];
+
+  ASSERT_TRUE(fake_loader.loadedURL.is_valid());
+  EXPECT_EQ("search.yahoo.com", fake_loader.loadedURL.host());
+  EXPECT_FALSE(
+      net::GetValueForKeyInQuery(fake_loader.loadedURL, "inm", &inm_value));
+}
+
+// Tests that `sendVoiceSearchQuery:` in AIM mode appends `inm=vs` to the
+// generated Google Search URL.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       SendVoiceSearchQueryInAimAppendsInmVs) {
+  VoiceSearchNavigationTabHelper::CreateForWebState(
+      web_state_list_->GetActiveWebState());
+  auto config_params = std::make_unique<
+      contextual_search::ContextualSearchContextController::ConfigParams>();
+  std::unique_ptr<contextual_search::ContextualSearchSessionHandle>
+      real_session = service_->CreateSession(
+          std::move(config_params),
+          contextual_search::ContextualSearchSource::kUnknown, std::nullopt);
+  contextual_search::ContextualSearchContextController* real_controller =
+      real_session->GetController();
+
+  auto mock_session = std::make_unique<testing::NiceMock<
+      contextual_search::MockContextualSearchSessionHandle>>();
+  contextual_search::MockContextualSearchSessionHandle* raw_mock =
+      mock_session.get();
+  ON_CALL(*raw_mock, GetController())
+      .WillByDefault(testing::Return(real_controller));
+
+  SetAIMEligible(true);
+  SetDSEGoogle(true);
+  ComposeboxInputPlateMediator* test_mediator =
+      CreateMediator(std::move(mock_session), ComposeboxEntrypoint::kOther,
+                     ComposeboxMode::kAIM);
+  FakeComposeboxURLLoader* fake_loader = [[FakeComposeboxURLLoader alloc] init];
+  test_mediator.URLLoader = fake_loader;
+  base::ScopedClosureRunner disconnect_runner(base::BindOnce(^{
+    [test_mediator disconnect];
+  }));
+
+  EXPECT_CALL(*raw_mock, CreateSearchUrl(testing::_, testing::_))
+      .WillOnce([](std::unique_ptr<
+                       contextual_search::ContextualSearchContextController::
+                           CreateSearchUrlRequestInfo> info,
+                   base::OnceCallback<void(GURL)> callback) {
+        std::move(callback).Run(
+            GURL("https://www.google.com/search?q=voice+aim&udm=50"));
+      });
+
+  [test_mediator sendVoiceSearchQuery:@"voice aim"];
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return fake_loader.loadURLCallCount == 1u; }));
+
+  std::string inm_value;
+  EXPECT_TRUE(
+      net::GetValueForKeyInQuery(fake_loader.loadedURL, "inm", &inm_value));
+  EXPECT_EQ("vs", inm_value);
+  EXPECT_FALSE(
+      net::GetValueForKeyInQuery(fake_loader.loadedURL, "vse", &inm_value));
+}
+
+// Tests that `didCreateSearchURL:fromVoiceSearch:YES` in Cobrowse AIM mode
+// sets `inm=vs` on the `CobrowseContext` URL before handing off to Assistant.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       DidCreateSearchURLFromVoiceSearchInCobrowseAppendsInmVs) {
+  base::test::ScopedFeatureList cobrowse_features;
+  cobrowse_features.InitWithFeatures(
+      {contextual_tasks::kContextualTasks, kAimCobrowse}, {});
+
+  SetAIMEligible(true);
+  EXPECT_CALL(*aim_eligibility_service_, IsCobrowseEligible())
+      .WillRepeatedly(testing::Return(true));
+  SetDSEGoogle(true);
+
+  web::FakeWebState* active_web_state =
+      static_cast<web::FakeWebState*>(web_state_list_->GetActiveWebState());
+  ASSERT_TRUE(active_web_state);
+  PrepareForAutoAttachment(active_web_state);
+
+  TestBrowser browser(profile_.get());
+  CobrowseBrowserAgent::CreateForBrowser(&browser);
+  CobrowseBrowserAgent* cobrowse_agent =
+      CobrowseBrowserAgent::FromBrowser(&browser);
+
+  id mock_browser_coordinator_handler =
+      OCMProtocolMock(@protocol(BrowserCoordinatorCommands));
+  id mock_scene_handler = OCMProtocolMock(@protocol(SceneCommands));
+
+  auto mock_session =
+      std::make_unique<testing::NiceMock<TestContextualSearchSessionHandle>>();
+  TestContextualSearchSessionHandle* raw_mock_session = mock_session.get();
+  testing::NiceMock<contextual_search::MockContextualSearchContextController>
+      mock_controller;
+  ON_CALL(*raw_mock_session, GetController())
+      .WillByDefault(testing::Return(&mock_controller));
+
+  ComposeboxInputPlateMediator* mediator =
+      CreateMediator(std::move(mock_session), ComposeboxEntrypoint::kOther,
+                     ComposeboxMode::kAIM, cobrowse_agent,
+                     mock_browser_coordinator_handler, mock_scene_handler);
+  TestComposeboxInputPlateConsumer* consumer =
+      [[TestComposeboxInputPlateConsumer alloc] init];
+  mediator.consumer = consumer;
+  base::ScopedClosureRunner disconnect_runner(base::BindOnce(^{
+    [mediator disconnect];
+  }));
+
+  base::UnguessableToken identifier = [mediator
+      createInputItemForWebState:active_web_state
+                          source:ComposeboxInputItemSource::kCurrentTab];
+  ComposeboxInputItem* tab_item = consumer.items.firstObject;
+  ASSERT_TRUE(tab_item);
+  EXPECT_EQ(tab_item.identifier, identifier);
+  tab_item.serverToken = base::UnguessableToken::Create();
+  [mediator setState:ComposeboxInputItemState::kLoaded onItem:tab_item];
+
+  GURL search_url("https://www.google.com/search?q=voice+cobrowse&udm=50");
+  [mediator didCreateSearchURL:search_url fromVoiceSearch:YES];
+
+  CobrowseContext* context = cobrowse_agent->GetCobrowseContext();
+  ASSERT_TRUE(context);
+  std::string inm_value;
+  EXPECT_TRUE(net::GetValueForKeyInQuery(context.url, "inm", &inm_value));
+  EXPECT_EQ("vs", inm_value);
+  EXPECT_FALSE(net::GetValueForKeyInQuery(context.url, "vse", &inm_value));
+}
+
 // Tests that sending text in regular search mode with no attachments bypasses
 // the session and loads a standard search URL.
 TEST_F(ComposeboxInputPlateMediatorTest,
@@ -1869,7 +2385,7 @@ class ComposeboxInputPlateMediatorDynamicAimFulfillmentSubmitTest
   }
 
   // Expects one `CreateSearchUrl` call and stores its request in
-  // `search_url_request_`.
+  // `search_url_request_` and its callback in `search_url_callback_`.
   void ExpectCreateSearchUrl() {
     EXPECT_CALL(*session_, CreateSearchUrl(testing::_, testing::_))
         .WillOnce(
@@ -1878,6 +2394,7 @@ class ComposeboxInputPlateMediatorDynamicAimFulfillmentSubmitTest
                            CreateSearchUrlRequestInfo> info,
                    base::OnceCallback<void(GURL)> callback) {
               search_url_request_ = std::move(info);
+              search_url_callback_ = std::move(callback);
             });
   }
 
@@ -1887,6 +2404,10 @@ class ComposeboxInputPlateMediatorDynamicAimFulfillmentSubmitTest
   }
 
   const base::UnguessableToken server_token_ = base::UnguessableToken::Create();
+  // Outlives `submit_mediator_`, which records session end metrics on
+  // disconnect.
+  contextual_search::ContextualSearchMetricsRecorder metrics_recorder_{
+      contextual_search::ContextualSearchSource::kOmnibox};
   std::unique_ptr<contextual_search::ContextualSearchSessionHandle>
       real_session_;
   raw_ptr<TestContextualSearchSessionHandle> session_ = nullptr;
@@ -1894,6 +2415,7 @@ class ComposeboxInputPlateMediatorDynamicAimFulfillmentSubmitTest
   std::unique_ptr<contextual_search::ContextualSearchContextController::
                       CreateSearchUrlRequestInfo>
       search_url_request_;
+  base::OnceCallback<void(GURL)> search_url_callback_;
 };
 
 // Tests that a query with attachments that the Search results page takes is
@@ -1946,6 +2468,141 @@ TEST_F(ComposeboxInputPlateMediatorDynamicAimFulfillmentSubmitTest,
             contextual_search::ContextualSearchContextController::
                 SearchUrlType::kAim);
   EXPECT_EQ(search_url_request_->additional_params["udm"], "50");
+}
+
+// Tests that a query sent to the Search results page records that destination.
+TEST_F(ComposeboxInputPlateMediatorDynamicAimFulfillmentSubmitTest,
+       RecordsSearchResultsPageDestination) {
+  base::HistogramTester histogram_tester;
+  ON_CALL(*session_, GetMetricsRecorder())
+      .WillByDefault(testing::Return(&metrics_recorder_));
+  ExpectCreateSearchUrl();
+
+  [submit_mediator_ sendText:@"test query"];
+
+  ASSERT_TRUE(WaitForCreateSearchUrl());
+  // Nothing is recorded until the query is sent.
+  histogram_tester.ExpectTotalCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox", 0);
+
+  std::move(search_url_callback_)
+      .Run(GURL("https://www.google.com/search?q=test+query"));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return histogram_tester
+               .GetAllSamples(
+                   "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox")
+               .size() > 0;
+  }));
+  histogram_tester.ExpectUniqueSample(
+      "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox",
+      contextual_search::ContextualSearchDynamicAimFulfillmentDestination::kSrp,
+      1);
+}
+
+// Tests that a query sent to AI Mode records that destination.
+TEST_F(ComposeboxInputPlateMediatorDynamicAimFulfillmentSubmitTest,
+       RecordsAIModeDestination) {
+  base::HistogramTester histogram_tester;
+  ON_CALL(*session_, GetMetricsRecorder())
+      .WillByDefault(testing::Return(&metrics_recorder_));
+  [submit_mediator_ setModel:omnibox::ModelMode::MODEL_MODE_GEMINI_REGULAR
+          explicitUserAction:YES];
+  ExpectCreateSearchUrl();
+
+  [submit_mediator_ sendText:@"test query"];
+
+  ASSERT_TRUE(WaitForCreateSearchUrl());
+  // Nothing is recorded until the query is sent.
+  histogram_tester.ExpectTotalCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox", 0);
+
+  std::move(search_url_callback_)
+      .Run(GURL("https://www.google.com/search?q=test+query"));
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return histogram_tester
+               .GetAllSamples(
+                   "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox")
+               .size() > 0;
+  }));
+  histogram_tester.ExpectUniqueSample(
+      "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox",
+      contextual_search::ContextualSearchDynamicAimFulfillmentDestination::kAim,
+      1);
+}
+
+// Fixture with dynamic AIM fulfillment enabled and a regular search mediator
+// whose session has a metrics recorder, with nothing attached.
+class ComposeboxInputPlateMediatorDestinationMetricsTest
+    : public ComposeboxInputPlateMediatorTest {
+ protected:
+  void SetUp() override {
+    ComposeboxInputPlateMediatorTest::SetUp();
+    scoped_feature_list_.Reset();
+    scoped_feature_list_.InitWithFeatures({omnibox::kDynamicAimFulfillment},
+                                          {});
+    SetAIMEligible(true);
+    SetDSEGoogle(true);
+    auto session = std::make_unique<
+        testing::NiceMock<TestContextualSearchSessionHandle>>();
+    ON_CALL(*session, GetController())
+        .WillByDefault(testing::Return(&controller_));
+    ON_CALL(*session, GetMetricsRecorder())
+        .WillByDefault(testing::Return(&metrics_recorder_));
+    plain_mediator_ =
+        CreateMediator(std::move(session), ComposeboxEntrypoint::kOther,
+                       ComposeboxMode::kRegularSearch);
+    url_loader_ = [[FakeComposeboxURLLoader alloc] init];
+    plain_mediator_.URLLoader = url_loader_;
+  }
+
+  void TearDown() override {
+    [plain_mediator_ disconnect];
+    plain_mediator_ = nil;
+    ComposeboxInputPlateMediatorTest::TearDown();
+  }
+
+  testing::NiceMock<contextual_search::MockContextualSearchContextController>
+      controller_;
+  contextual_search::ContextualSearchMetricsRecorder metrics_recorder_{
+      contextual_search::ContextualSearchSource::kOmnibox};
+  ComposeboxInputPlateMediator* plain_mediator_;
+  FakeComposeboxURLLoader* url_loader_;
+};
+
+// Tests that a search accepted in regular search with nothing attached records
+// the Search results page destination.
+TEST_F(ComposeboxInputPlateMediatorDestinationMetricsTest,
+       PlainSearchRecordsSearchResultsPageDestination) {
+  base::HistogramTester histogram_tester;
+
+  GURL search_url("https://www.google.com/search?q=query");
+  [plain_mediator_ omniboxDidAcceptText:u"query"
+                         destinationURL:search_url
+                          URLLoadParams:UrlLoadParams::InCurrentTab(search_url)
+                           isSearchType:YES];
+
+  EXPECT_EQ(url_loader_.loadedURL, search_url);
+  histogram_tester.ExpectUniqueSample(
+      "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox",
+      contextual_search::ContextualSearchDynamicAimFulfillmentDestination::kSrp,
+      1);
+}
+
+// Tests that a URL suggestion accepted in regular search doesn't record a
+// destination, since it isn't a query.
+TEST_F(ComposeboxInputPlateMediatorDestinationMetricsTest,
+       URLSuggestionDoesNotRecordDestination) {
+  base::HistogramTester histogram_tester;
+
+  GURL page_url("https://example.com/");
+  [plain_mediator_ omniboxDidAcceptText:u"example.com"
+                         destinationURL:page_url
+                          URLLoadParams:UrlLoadParams::InCurrentTab(page_url)
+                           isSearchType:NO];
+
+  EXPECT_EQ(url_loader_.loadedURL, page_url);
+  histogram_tester.ExpectTotalCount(
+      "ContextualSearch.DynamicAimFulfillment.Destination.Omnibox", 0);
 }
 
 // Tests that closing an attached tab in cobrowse mode removes the item and
@@ -2812,6 +3469,28 @@ TEST_F(ComposeboxInputPlateMediatorTest,
   ASSERT_EQ(consumer_.items.count, 2U);
   EXPECT_EQ(consumer_.items[0].state, ComposeboxInputItemState::kLoading);
   EXPECT_EQ(consumer_.items[1].state, ComposeboxInputItemState::kLoading);
+}
+
+// Tests that an attached tab item with an empty URL stays matched to its
+// pre-commit WebState while the WebState's visible URL is also empty, and stops
+// matching once the WebState navigates to a non-empty URL.
+TEST_F(ComposeboxInputPlateMediatorTest,
+       EmptyUrlTabItemMatchesPreCommitWebStateUntilNavigated) {
+  StubPageContextExtraction();
+  web::FakeWebState* active_web_state =
+      static_cast<web::FakeWebState*>(web_state_list_->GetActiveWebState());
+  active_web_state->SetVisibleURL(GURL());
+  web::WebStateID tab_id = active_web_state->GetUniqueIdentifier();
+
+  [mediator_
+      attachTabSelection:ComposeboxTabSelection{.selected_ids = {tab_id}}];
+  ASSERT_EQ(consumer_.items.count, 1U);
+  EXPECT_TRUE(consumer_.items.firstObject.tabURL.is_empty());
+  EXPECT_TRUE([mediator_ attachedWebStateIDsInCurrentContext].contains(tab_id));
+
+  active_web_state->SetVisibleURL(GURL("https://example.com"));
+  EXPECT_FALSE(
+      [mediator_ attachedWebStateIDsInCurrentContext].contains(tab_id));
 }
 
 // Tests that refreshing the auto-attached active tab in Co-browse, as focusing

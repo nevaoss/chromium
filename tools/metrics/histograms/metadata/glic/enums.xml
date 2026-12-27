@@ -64,6 +64,54 @@ chromium-metrics-reviews@google.com.
 
 <!-- LINT.ThenChange(//chrome/browser/glic/gemini_enterprise/gemini_enterprise.mojom:CloseAuthTabResult) -->
 
+<!-- LINT.IfChange(GeicGuestClientType) -->
+
+<enum name="GeicGuestClientType">
+  <summary>
+    The Gemini Enterprise web client initialized in the GEiC side panel,
+    classified from the configured guest URL path shape and bare /side-panel
+    host (or from the committed navigation URL when the configured guest URL is
+    a bare root with path /). No URL, host string, or CID is recorded.
+  </summary>
+  <int value="0" label="Unspecified">
+    Reserved default value; never emitted. Profiles with an unset, invalid, or
+    disallowed configured GEiC guest URL latch to consumer Glic instead of GEiC
+    and do not record this histogram.
+  </int>
+  <int value="1" label="Classic">
+    Classified URL (the configured guest URL, or the committed navigation URL
+    when configured as bare root /) has normalized path /side-panel (raw, or
+    canonicalized from /home/cid/&lt;cid&gt; or
+    /&lt;location&gt;/home/cid/&lt;cid&gt;) on any other host (not a
+    root-mounted Gemini Agent host and not gemini.google.com), e.g.
+    business.gemini.google, vertexaisearch.*, ucs-*.corp.*.
+  </int>
+  <int value="2" label="GeminiAgent">
+    Classified URL (the configured guest URL, or the committed navigation URL
+    when configured as bare root /) has normalized path ending with /side-panel
+    under a Gemini Agent route prefix (raw, or canonicalized from a standalone
+    landing path such as
+    /[work/|gemini-enterprise/][u/&lt;n&gt;/][&lt;loc&gt;/]cid/&lt;cid&gt;, e.g.
+    /gemini-enterprise/cid/&lt;cid&gt;/side-panel,
+    /work/cid/&lt;cid&gt;/side-panel, /cid/&lt;cid&gt;/side-panel,
+    /work/side-panel, /work/u/&lt;n&gt;/side-panel, /u/&lt;n&gt;/side-panel,
+    /gemini-enterprise/side-panel), or is bare /side-panel on a root-mounted
+    Gemini Agent host (enterprise.gemini.google.com,
+    enterprise.gemini.cloud.google, or gemini.cloud.google).
+  </int>
+  <int value="3" label="Unrecognized">
+    Emitted when a valid configured GEiC guest URL (from policy, Finch, or
+    --geic-guest-url) with a non-root path matches neither Classic /side-panel
+    nor a Gemini Agent side-panel route, or when a bare-root (/) configured URL
+    with no prior Classic or GeminiAgent load in the guest commits a URL whose
+    path/host matches neither client (e.g. bare /, /work/cid/,
+    /cid/&lt;cid&gt;/sessions/&lt;id&gt;, bare /side-panel on gemini.google.com,
+    or dev paths).
+  </int>
+</enum>
+
+<!-- LINT.ThenChange(//chrome/browser/glic/gemini_enterprise/geic_guest_url.h:GeicGuestClientType) -->
+
 <!-- LINT.IfChange(GeicOpenAuthTabResult) -->
 
 <enum name="GeicOpenAuthTabResult">
@@ -352,6 +400,7 @@ chromium-metrics-reviews@google.com.
   <int value="0" label="Generic Error"/>
   <int value="1" label="Offline"/>
   <int value="2" label="Cookie Sync Failed"/>
+  <int value="3" label="Timeout"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/resources/glic/experimental_opt_in/experimental_opt_in.ts:GlicExperimentalTriggeringErrorType) -->
@@ -461,6 +510,7 @@ chromium-metrics-reviews@google.com.
   <int value="20" label="Cannot Act On Web"/>
   <int value="21" label="Deferred For Background Opt-In"/>
   <int value="22" label="Opt-In Dialog Already Showing"/>
+  <int value="23" label="Locked Fullscreen"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/glic/experimental_triggering/glic_experimental_triggering_metrics.h:GlicExperimentalTriggeringIncomingMessageResult) -->
@@ -680,6 +730,7 @@ chromium-metrics-reviews@google.com.
   <int value="115" label="SwitchAssistant"/>
   <int value="116" label="ShowDrivePicker"/>
   <int value="117" label="SubscribeToActionFirstSuggestions"/>
+  <int value="118" label="SendTabToSelf"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/glic/public/glic_api_metrics.h:GlicHostApiRequestId) -->
@@ -1014,7 +1065,7 @@ chromium-metrics-reviews@google.com.
   <int value="1" label="Experimental Triggering Opt-In Modal"/>
 </enum>
 
-<!-- LINT.ThenChange(//chrome/browser/glic/glic_metrics.h:OptInFlow) -->
+<!-- LINT.ThenChange(//chrome/browser/glic/service/metrics/metrics_types.h:GlicOptInFlowSource) -->
 
 <enum name="GlicPasteFailedEligibilityReason">
   <int value="0" label="PageContextIneligible"/>

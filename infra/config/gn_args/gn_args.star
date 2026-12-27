@@ -1117,6 +1117,17 @@ gn_args.config(
     },
 )
 
+# Used by binary-size bots so V8 tryjobs (which sync src/v8 to HEAD without
+# builtins PGO profiles) can run without clobber builds or separate bots.
+# Builtins PGO only reorders blocks/builtins in mksnapshot and does not
+# meaningfully affect binary size deltas.
+gn_args.config(
+    name = "no_v8_builtins_optimization",
+    args = {
+        "v8_enable_builtins_optimization": False,
+    },
+)
+
 gn_args.config(
     name = "octopus",
     args_file = "//build/args/chromeos/octopus.gni",
@@ -1368,6 +1379,13 @@ gn_args.config(
     args = {
         "tint_build_mesa": True,
         "tint_build_fuzzer_vulkan_support": True,
+    },
+)
+
+gn_args.config(
+    name = "translate_kit_mock_library",
+    args = {
+        "translate_kit_android_use_mock_library": True,
     },
 )
 

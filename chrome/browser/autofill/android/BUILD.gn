@@ -269,6 +269,7 @@ android_resources("java_resources") {
     "java/res/drawable/store_locally_tooltip_background.xml",
     "java/res/layout/autofill_ai_attribute_info.xml",
     "java/res/layout/autofill_ai_attribution_header_item.xml",
+    "java/res/layout/autofill_ai_attribution_verification_attribute_row.xml",
     "java/res/layout/autofill_ai_attribution_verification_sheet.xml",
     "java/res/layout/autofill_ai_preference.xml",
     "java/res/layout/autofill_ai_save_entity_prompt.xml",
@@ -315,6 +316,7 @@ android_library("test_java") {
   sources = [
     "javatest/src/org/chromium/chrome/browser/autofill/AutofillThirdPartyModeContentProviderIntegrationTest.java",
     "javatest/src/org/chromium/chrome/browser/autofill/SaveUpdateAddressProfilePromptRenderTest.java",
+    "javatest/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiAttributionVerificationSheetRenderTest.java",
     "javatest/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSaveUpdateEntityPromptRenderTest.java",
     "javatest/src/org/chromium/chrome/browser/autofill/autofill_ai/AutofillAiSourceAttributionRenderTest.java",
     "javatest/src/org/chromium/chrome/browser/autofill/editors/address/AddressEditorRenderTest.java",

@@ -153,6 +153,7 @@ source_set("impl") {
     deps += [
       "//chrome/browser/pdf",
       "//components/pdf/browser",
+      "//components/pdf/common:constants",
     ]
   }
   if (enable_printing) {
@@ -199,6 +200,7 @@ source_set("browser_tests") {
     "//chrome/browser/ui/webui/side_panel/read_anything",
     "//chrome/test:test_support",
     "//chrome/test/base:browser_test_waiters",
+    "//chrome/test/base:chrome_test_path_utils",
     "//chrome/test/user_education:impl",
     "//components/optimization_guide/core",
     "//components/page_load_metrics/browser:test_support",
@@ -215,15 +217,21 @@ source_set("browser_tests") {
     "//ui/views",
   ]
 
+  if (enable_pdf) {
+    deps += [ "//components/pdf/browser" ]
+  }
+
   if (enable_print_preview) {
     sources += [ "read_anything_printing_browsertest.cc" ]
     deps += [
       "//chrome/browser/printing",
       "//chrome/browser/printing:test_support",
       "//chrome/browser/ui/webui/print_preview",
+      "//components/url_formatter",
       "//components/web_modal",
       "//printing",
       "//printing/backend:test_support",
+      "//testing/gmock",
       "//ui/views:test_support",
     ]
   }
@@ -240,6 +248,7 @@ source_set("interactive_ui_tests") {
   ]
 
   deps = [
+    ":impl",
     ":read_anything",
     "//base",
     "//base/test:test_support",

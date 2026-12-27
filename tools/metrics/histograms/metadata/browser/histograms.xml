@@ -54,6 +54,7 @@ chromium-metrics-reviews@google.com.
 
 <variants name="SidePanelEntry">
   <variant name="AboutThisSite" summary="about this site"/>
+  <variant name="ActorTask" summary="actor task"/>
   <variant name="Assistant" summary="assistant"/>
   <variant name="Bookmarks" summary="bookmarks"/>
   <variant name="Comments" summary="comments"/>
@@ -72,6 +73,7 @@ chromium-metrics-reviews@google.com.
   <variant name="Performance" summary="performance"/>
   <variant name="ReadAnything" summary="read anything"/>
   <variant name="ReadingList" summary="reading list"/>
+  <variant name="RecordReplay" summary="record and replay"/>
   <variant name="ShoppingInsights" summary="shopping insights"/>
   <variant name="SidePanelDev" summary="side panel dev feature"/>
   <variant name="SideSearch" summary="side search"/>
@@ -218,7 +220,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Browser.DarkModeStatus" enum="DarkModeStatus"
-    expires_after="2027-03-28">
+    expires_after="2027-05-30">
   <owner>lgrey@chromium.org</owner>
   <owner>robliao@chromium.org</owner>
   <summary>
@@ -1338,6 +1340,19 @@ chromium-metrics-reviews@google.com.
   <token key="TabSwitchingType" variants="TabSwitchingType"/>
 </histogram>
 
+<histogram name="Browser.UnloadController.UnloadPhaseDuration" units="ms"
+    expires_after="2027-08-01">
+  <owner>aattar@google.com</owner>
+  <owner>catan-team@chromium.org</owner>
+  <summary>
+    Measures the wall-clock time spent in UnloadController's Phase 2 unload
+    state (from entering State::kRunningUnload until entering
+    State::kUnloadCompleted, reset if a tab dynamically registers a beforeunload
+    handler mid-close and returns to beforeunload) when closing a browser window
+    that had at least one tab requiring unload processing.
+  </summary>
+</histogram>
+
 <histogram name="Browser.UpdaterWebUI.HistoryFilterChanged"
     enum="UpdaterWebUIHistoryFilterCategory" expires_after="2027-03-27">
   <owner>noahrose@google.com</owner>
@@ -2390,7 +2405,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="{SidePanelType}.OpenOrChangeEntryTrigger"
-    enum="SidePanelOpenTrigger" expires_after="2027-03-28">
+    enum="SidePanelOpenTrigger" expires_after="2027-05-30">
   <owner>corising@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
   <summary>
@@ -2465,7 +2480,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="{SidePanelType}.{SidePanelAnimationType}.TimeOfLongestAnimationStep"
-    units="ms" expires_after="2027-03-28">
+    units="ms" expires_after="2027-05-30">
   <owner>corising@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
   <summary>

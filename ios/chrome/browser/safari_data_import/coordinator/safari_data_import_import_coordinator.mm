@@ -40,7 +40,7 @@
 #import "ios/chrome/browser/safari_data_import/public/metrics.h"
 #import "ios/chrome/browser/safari_data_import/public/safari_data_import_stage.h"
 #import "ios/chrome/browser/safari_data_import/ui/safari_data_import_import_view_controller.h"
-#import "ios/chrome/browser/settings/ui_bundled/password/reauthentication/local_reauthentication_coordinator.h"
+#import "ios/chrome/browser/settings/password/reauthentication/coordinator/local_reauthentication_coordinator.h"
 #import "ios/chrome/browser/shared/model/application_context/application_context.h"
 #import "ios/chrome/browser/shared/model/browser/browser.h"
 #import "ios/chrome/browser/shared/model/profile/profile_ios.h"
@@ -250,7 +250,11 @@ constexpr NSInteger kExpectedItemsCount = 4;
 }
 
 - (void)resetToInitialImportStage:(DataImportResetReason)reason {
-  if (self.importStage == SafariDataImportStage::kNotStarted) {
+  /// A reset is only meaningful while a file is loading. This method is
+  /// reached from file picker callbacks that are outside of Chromium's
+  /// control, so it can be invoked at any other stage; the view controller
+  /// cannot return to `kNotStarted` once the import table is displayed.
+  if (self.importStage != SafariDataImportStage::kFileLoading) {
     return;
   }
   UIAlertController* alert = nil;

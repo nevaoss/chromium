@@ -19,10 +19,6 @@ import android.os.Process;
 import androidx.test.ext.junit.runners.AndroidJUnit4;
 import androidx.test.filters.SmallTest;
 
-import io.netty.channel.ChannelHandler;
-import io.netty.channel.ChannelHandlerContext;
-import io.netty.channel.ChannelInboundHandlerAdapter;
-
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -55,6 +51,9 @@ import org.chromium.net.impl.NetworkExceptionImpl;
 import org.chromium.net.impl.TestLogger;
 import org.chromium.net.impl.UrlResponseInfoImpl;
 import org.chromium.net.impl.UserAgentTestUtil;
+import org.chromium.net.test.Protocol;
+import org.chromium.net.test.ServerCertificate;
+import org.chromium.net.test.Type;
 
 import java.nio.ByteBuffer;
 import java.util.AbstractMap;
@@ -78,6 +77,11 @@ import java.util.regex.Pattern;
 public class BidirectionalStreamTest {
     private static final String TAG = BidirectionalStreamTest.class.getSimpleName();
 
+    // Answers with the request method as the body and ":status" as the only header, so that
+    // tests can compare the whole response.
+    private static final String BARE_ECHO_METHOD_PATH = "/bare_echo_method";
+    private static final String COMBINED_HEADERS_PATH = "/combined_headers";
+
     public final CronetTestRule mTestRule = CronetTestRule.withManualEngineStartup();
 
     private ExperimentalCronetEngine mCronetEngine;
@@ -88,39 +92,40 @@ public class BidirectionalStreamTest {
 
     private TestLogger mTestLogger;
 
-    private boolean mDropConnectionPackets;
-    private ConditionVariable mPacketDropped;
-
-    @ChannelHandler.Sharable
-    private final class DroppingPacketHandler extends ChannelInboundHandlerAdapter {
-        @Override
-        public void channelRead(ChannelHandlerContext ctx, Object msg) throws Exception {
-            if (mDropConnectionPackets) {
-                Log.i(TAG, "Dropping packet" + msg);
-                mPacketDropped.open();
-                return;
-            }
-            ctx.fireChannelRead(msg);
-        }
-    }
+    private NativeTestServer mTestServer;
 
     @Before
     public void setUp() throws Exception {
         mTestLogger = mLoggerTestRule.mTestLogger;
-        mDropConnectionPackets = false;
-        mPacketDropped = new ConditionVariable();
         mCronetEngine = mTestRule.getTestFramework().startEngine();
-        assertThat(
-                        Http2TestServer.startHttp2TestServer(
-                                new Http2TestServer.ServerStartOptions(
-                                                mTestRule.getTestFramework().getContext())
-                                        .setPreTlsPacketHandler(new DroppingPacketHandler())))
-                .isTrue();
+        mTestServer =
+                new NativeTestServer(
+                        mTestRule.getTestFramework().getContext(), Type.HTTPS, Protocol.HTTP2);
+        mTestServer.setSSLConfig(ServerCertificate.CERT_OK);
+        mTestServer.registerRequestHandler(
+                request -> {
+                    switch (request.getRelativeUrl()) {
+                        case BARE_ECHO_METHOD_PATH:
+                            return NativeTestServer.RawHttpResponse.create(
+                                    List.of("HTTP/1.1 200 OK"), request.getMethod());
+                        case COMBINED_HEADERS_PATH:
+                            return NativeTestServer.RawHttpResponse.create(
+                                    List.of("HTTP/1.1 200 OK", "foo: bar", "foo: bar2"), "GET");
+                        default:
+                            return NativeTestServer.RawHttpResponse.createFromHeaders(
+                                    List.of("HTTP/1.1 404 Not Found"));
+                    }
+                });
+        mTestServer.start();
     }
 
     @After
     public void tearDown() throws Exception {
-        assertThat(Http2TestServer.shutdownHttp2TestServer()).isTrue();
+        mTestServer.close();
+    }
+
+    private String getBareEchoMethodUrl() {
+        return mTestServer.getFileURL(BARE_ECHO_METHOD_PATH);
     }
 
     private static void checkResponseInfo(
@@ -175,7 +180,7 @@ public class BidirectionalStreamTest {
     }
 
     private void runGetWithExpectedReceivedByteCount(int expectedReceivedBytes) throws Exception {
-        String url = Http2TestServer.getEchoMethodUrl();
+        String url = getBareEchoMethodUrl();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         TestRequestFinishedListener requestFinishedListener = new TestRequestFinishedListener();
         mCronetEngine.addRequestFinishedListener(requestFinishedListener);
@@ -202,8 +207,7 @@ public class BidirectionalStreamTest {
                         ":status",
                         "200");
         mTestRule.assertResponseEquals(urlResponseInfo, callback.getResponseInfoWithChecks());
-        checkResponseInfo(
-                callback.getResponseInfoWithChecks(), Http2TestServer.getEchoMethodUrl(), 200, "");
+        checkResponseInfo(callback.getResponseInfoWithChecks(), getBareEchoMethodUrl(), 200, "");
         RequestFinishedInfo finishedInfo = requestFinishedListener.getRequestInfo();
         assertThat(finishedInfo.getAnnotations()).isEmpty();
     }
@@ -219,8 +223,7 @@ public class BidirectionalStreamTest {
         }
     }
 
-    private static void runBuilderCheckNativeImpl(ExperimentalCronetEngine engine)
-            throws Exception {
+    private void runBuilderCheckNativeImpl(ExperimentalCronetEngine engine) throws Exception {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
 
         Executor executor = callback.getExecutor();
@@ -235,7 +238,7 @@ public class BidirectionalStreamTest {
                         NullPointerException.class,
                         () ->
                                 engine.newBidirectionalStreamBuilder(
-                                        Http2TestServer.getServerUrl(),
+                                        mTestServer.getEchoStreamURL(),
                                         null,
                                         callback.getExecutor()));
         assertThat(e).hasMessageThat().isEqualTo("Callback is required.");
@@ -245,13 +248,13 @@ public class BidirectionalStreamTest {
                         NullPointerException.class,
                         () ->
                                 engine.newBidirectionalStreamBuilder(
-                                        Http2TestServer.getServerUrl(), callback, null));
+                                        mTestServer.getEchoStreamURL(), callback, null));
         assertThat(e).hasMessageThat().isEqualTo("Executor is required.");
 
         // Verify successful creation doesn't throw.
         BidirectionalStream.Builder builder =
                 engine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getServerUrl(), callback, callback.getExecutor());
+                        mTestServer.getEchoStreamURL(), callback, callback.getExecutor());
 
         e = assertThrows(NullPointerException.class, () -> builder.addHeader(null, "value"));
         assertThat(e).hasMessageThat().isEqualTo("Invalid header name.");
@@ -268,7 +271,7 @@ public class BidirectionalStreamTest {
                 UnsupportedOperationException.class,
                 () ->
                         engine.newBidirectionalStreamBuilder(
-                                Http2TestServer.getServerUrl(), callback, callback.getExecutor()));
+                                mTestServer.getEchoStreamURL(), callback, callback.getExecutor()));
     }
 
     @Test
@@ -315,9 +318,9 @@ public class BidirectionalStreamTest {
     private void testSimpleGetImpl() throws Exception {
         // Since this is the first request on the connection, the expected received bytes count
         // must account for an HPACK dynamic table size update.
-        int expectedReceivedBytes = 31;
+        int expectedReceivedBytes = 26;
 
-        String url = Http2TestServer.getEchoMethodUrl();
+        String url = getBareEchoMethodUrl();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         // Create stream.
         BidirectionalStream stream =
@@ -341,8 +344,7 @@ public class BidirectionalStreamTest {
                         ":status",
                         "200");
         mTestRule.assertResponseEquals(urlResponseInfo, callback.getResponseInfoWithChecks());
-        checkResponseInfo(
-                callback.getResponseInfoWithChecks(), Http2TestServer.getEchoMethodUrl(), 200, "");
+        checkResponseInfo(callback.getResponseInfoWithChecks(), getBareEchoMethodUrl(), 200, "");
     }
 
     @Test
@@ -353,7 +355,7 @@ public class BidirectionalStreamTest {
         BidirectionalStream stream =
                 mCronetEngine
                         .newBidirectionalStreamBuilder(
-                                Http2TestServer.getEchoMethodUrl(),
+                                getBareEchoMethodUrl(),
                                 callback,
                                 new Executor() {
                                     @Override
@@ -381,9 +383,9 @@ public class BidirectionalStreamTest {
     public void testSimpleGetWithFallbackForcingHttpEngine() throws Exception {
         // Since this is the first request on the connection, the expected received bytes count
         // must account for an HPACK dynamic table size update.
-        int expectedReceivedBytes = 31;
+        int expectedReceivedBytes = 26;
 
-        String url = Http2TestServer.getEchoMethodUrl();
+        String url = getBareEchoMethodUrl();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         // Create stream.
         BidirectionalStream stream =
@@ -412,15 +414,14 @@ public class BidirectionalStreamTest {
                         ":status",
                         "200");
         mTestRule.assertResponseEquals(urlResponseInfo, callback.getResponseInfoWithChecks());
-        checkResponseInfo(
-                callback.getResponseInfoWithChecks(), Http2TestServer.getEchoMethodUrl(), 200, "");
+        checkResponseInfo(callback.getResponseInfoWithChecks(), getBareEchoMethodUrl(), 200, "");
     }
 
     @Test
     @SmallTest
     @Flags(boolFlags = {@BoolFlag(name = JavaCronetProvider.FORCE_HTTPENGINE_FLAG, value = false)})
     public void testSimpleGetWithFallbackForcingHttpEngineDisabled() throws Exception {
-        String url = Http2TestServer.getEchoMethodUrl();
+        String url = getBareEchoMethodUrl();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         // Create stream.
         CronetEngine engine =
@@ -441,7 +442,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testSimpleHead() throws Exception {
-        String url = Http2TestServer.getEchoMethodUrl();
+        String url = getBareEchoMethodUrl();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         // Create stream.
         BidirectionalStream stream =
@@ -459,19 +460,18 @@ public class BidirectionalStreamTest {
                         new String[] {url},
                         "",
                         200,
-                        32,
+                        27,
                         mTestRule.implementationUnderTest(),
                         ":status",
                         "200");
         mTestRule.assertResponseEquals(urlResponseInfo, callback.getResponseInfoWithChecks());
-        checkResponseInfo(
-                callback.getResponseInfoWithChecks(), Http2TestServer.getEchoMethodUrl(), 200, "");
+        checkResponseInfo(callback.getResponseInfoWithChecks(), getBareEchoMethodUrl(), 200, "");
     }
 
     @Test
     @SmallTest
     public void testSimplePost() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         callback.addWriteData("Test String".getBytes());
         callback.addWriteData("1234567890".getBytes());
@@ -506,8 +506,9 @@ public class BidirectionalStreamTest {
     @SmallTest
     public void tlsConnectionFails_throwsConnectionTimeoutError() throws Exception {
         // Drop all packets before TLS handshake, so that the connection times out.
-        mDropConnectionPackets = true;
-        String url = Http2TestServer.getEchoStreamUrl();
+        mTestServer.setConnectionCallback(
+                new DroppingConnectionCallback(DroppingConnectionCallback.Drop.ALL_BEFORE_TLS));
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         // Create stream.
         BidirectionalStream stream =
@@ -529,7 +530,7 @@ public class BidirectionalStreamTest {
     @SmallTest
     public void testPostWithFinishedListener() throws Exception {
         CronetImplementation implementationUnderTest = mTestRule.implementationUnderTest();
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         callback.addWriteData("Test String".getBytes());
         callback.addWriteData("1234567890".getBytes());
@@ -584,9 +585,7 @@ public class BidirectionalStreamTest {
         BidirectionalStream stream =
                 mCronetEngine
                         .newBidirectionalStreamBuilder(
-                                Http2TestServer.getEchoStreamUrl(),
-                                callback,
-                                callback.getExecutor())
+                                mTestServer.getEchoStreamURL(), callback, callback.getExecutor())
                         .build();
         assertThat(mCronetEngine.getActiveRequestCount()).isEqualTo(0);
         stream.start();
@@ -606,9 +605,7 @@ public class BidirectionalStreamTest {
         BidirectionalStream stream =
                 mCronetEngine
                         .newBidirectionalStreamBuilder(
-                                Http2TestServer.getEchoStreamUrl(),
-                                callback,
-                                callback.getExecutor())
+                                mTestServer.getEchoStreamURL(), callback, callback.getExecutor())
                         .addHeader("", "") // Deliberately invalid
                         .build();
         assertThat(mCronetEngine.getActiveRequestCount()).isEqualTo(0);
@@ -619,7 +616,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testSimpleGetWithCombinedHeader() throws Exception {
-        String url = Http2TestServer.getCombinedHeadersUrl();
+        String url = mTestServer.getFileURL(COMBINED_HEADERS_PATH);
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         // Create stream.
         BidirectionalStream stream =
@@ -641,7 +638,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testSimplePostWithFlush() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         callback.addWriteData("Test String".getBytes(), false);
         callback.addWriteData("1234567890".getBytes(), false);
@@ -684,7 +681,7 @@ public class BidirectionalStreamTest {
     // Tests that a delayed flush() only sends buffers that have been written
     // before it is called, and it doesn't flush buffers in mPendingQueue.
     public void testFlushData() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         final ConditionVariable waitOnStreamReady = new ConditionVariable();
         final ConditionVariable waitForHeaders = new ConditionVariable();
         TestBidirectionalStreamCallback callback =
@@ -801,7 +798,7 @@ public class BidirectionalStreamTest {
     @SmallTest
     // Regression test for crbug.com/692168.
     public void testCancelWhileWriteDataPending() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         // Use a direct executor to avoid race.
         TestBidirectionalStreamCallback callback =
                 new TestBidirectionalStreamCallback(/* useDirectExecutor= */ true) {
@@ -862,7 +859,7 @@ public class BidirectionalStreamTest {
     public void testSimpleGetWithFlush() throws Exception {
         // TODO(xunjieli): Use ParameterizedTest instead of the loop.
         for (int i = 0; i < 2; i++) {
-            String url = Http2TestServer.getEchoStreamUrl();
+            String url = mTestServer.getEchoStreamURL();
             TestBidirectionalStreamCallback callback =
                     new TestBidirectionalStreamCallback() {
                         @Override
@@ -919,7 +916,7 @@ public class BidirectionalStreamTest {
     public void testSimplePostWithFlushAfterOneWrite() throws Exception {
         // TODO(xunjieli): Use ParameterizedTest instead of the loop.
         for (int i = 0; i < 2; i++) {
-            String url = Http2TestServer.getEchoStreamUrl();
+            String url = mTestServer.getEchoStreamURL();
             TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
             callback.addWriteData("Test String".getBytes(), true);
             BidirectionalStream stream =
@@ -953,7 +950,7 @@ public class BidirectionalStreamTest {
     public void testSimplePostWithFlushTwice() throws Exception {
         // TODO(xunjieli): Use ParameterizedTest instead of the loop.
         for (int i = 0; i < 2; i++) {
-            String url = Http2TestServer.getEchoStreamUrl();
+            String url = mTestServer.getEchoStreamURL();
             TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
             callback.addWriteData("Test String".getBytes(), false);
             callback.addWriteData("1234567890".getBytes(), false);
@@ -991,7 +988,7 @@ public class BidirectionalStreamTest {
     @SmallTest
     // Tests that it is legal to call read() in onStreamReady().
     public void testReadDuringOnStreamReady() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback =
                 new TestBidirectionalStreamCallback() {
                     @Override
@@ -1037,7 +1034,7 @@ public class BidirectionalStreamTest {
     // Tests that it is legal to call flush() when previous nativeWritevData has
     // yet to complete.
     public void testSimplePostWithFlushBeforePreviousWriteCompleted() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback =
                 new TestBidirectionalStreamCallback() {
                     @Override
@@ -1086,7 +1083,7 @@ public class BidirectionalStreamTest {
         String methodName = "PUT";
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getServerUrl(), callback, callback.getExecutor());
+                        mTestServer.getEchoStreamURL(), callback, callback.getExecutor());
         builder.setHttpMethod(methodName);
         builder.build().start();
         callback.blockForDone();
@@ -1103,7 +1100,7 @@ public class BidirectionalStreamTest {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getServerUrl(), callback, callback.getExecutor());
+                        mTestServer.getEchoStreamURL(), callback, callback.getExecutor());
         builder.setHttpMethod("bad:method!");
         BidirectionalStream bidirectionalStream = builder.build();
         IllegalArgumentException e =
@@ -1117,7 +1114,7 @@ public class BidirectionalStreamTest {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getServerUrl(), callback, callback.getExecutor());
+                        mTestServer.getEchoStreamURL(), callback, callback.getExecutor());
         builder.addHeader("goodheader1", "headervalue");
         builder.addHeader("header:name", "headervalue");
         builder.addHeader("goodheader2", "headervalue");
@@ -1142,7 +1139,7 @@ public class BidirectionalStreamTest {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getServerUrl(), callback, callback.getExecutor());
+                        mTestServer.getEchoStreamURL(), callback, callback.getExecutor());
         builder.addHeader("headername", "bad header\r\nvalue");
         BidirectionalStream bidirectionalStream = builder.build();
         IllegalArgumentException e =
@@ -1167,9 +1164,7 @@ public class BidirectionalStreamTest {
         String headerValue = "header-value";
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoHeaderUrl(headerName),
-                        callback,
-                        callback.getExecutor());
+                        mTestServer.getEchoHeaderURL(headerName), callback, callback.getExecutor());
         builder.addHeader(headerName, headerValue);
         builder.setHttpMethod("GET");
         builder.build().start();
@@ -1187,7 +1182,7 @@ public class BidirectionalStreamTest {
         String headerValue2 = "header-value2";
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoAllHeadersUrl(), callback, callback.getExecutor());
+                        mTestServer.getEchoAllHeadersURL(), callback, callback.getExecutor());
         builder.addHeader(headerName, headerValue1);
         builder.addHeader(headerName, headerValue2);
         builder.setHttpMethod("GET");
@@ -1209,16 +1204,17 @@ public class BidirectionalStreamTest {
     @SmallTest
     public void testEchoTrailers() throws Exception {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
+        callback.addWriteData("Test String".getBytes());
         String headerName = "header-name";
         String headerValue = "header-value";
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoTrailersUrl(), callback, callback.getExecutor());
+                        mTestServer.getEchoTrailersURL(), callback, callback.getExecutor());
         builder.addHeader(headerName, headerValue);
-        builder.setHttpMethod("GET");
         builder.build().start();
         callback.blockForDone();
         assertThat(callback.getResponseInfoWithChecks()).hasHttpStatusCodeThat().isEqualTo(200);
+        assertThat(callback.mResponseAsString).isEqualTo("Test String");
         assertThat(callback.mTrailers).isNotNull();
         // Verify that header value is properly echoed in trailers.
         assertThat(callback.mTrailers.getAsMap())
@@ -1233,7 +1229,7 @@ public class BidirectionalStreamTest {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoHeaderUrl(userAgentName),
+                        mTestServer.getEchoHeaderURL(userAgentName),
                         callback,
                         callback.getExecutor());
         builder.setHttpMethod("GET");
@@ -1256,7 +1252,7 @@ public class BidirectionalStreamTest {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream.Builder builder =
                 engine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoHeaderUrl(userAgentName),
+                        mTestServer.getEchoHeaderURL(userAgentName),
                         callback,
                         callback.getExecutor());
         builder.setHttpMethod("GET");
@@ -1273,7 +1269,7 @@ public class BidirectionalStreamTest {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoHeaderUrl(userAgentName),
+                        mTestServer.getEchoHeaderURL(userAgentName),
                         callback,
                         callback.getExecutor());
         builder.setHttpMethod("GET");
@@ -1288,7 +1284,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testEchoStream() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         String[] testData = {"Test String", createLongString("1234567890", 50000), "woot!"};
         StringBuilder stringData = new StringBuilder();
@@ -1319,7 +1315,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testEchoStreamEmptyWrite() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         callback.addWriteData(new byte[0]);
         // Create stream.
@@ -1337,7 +1333,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testDoubleWrite() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback =
                 new TestBidirectionalStreamCallback() {
                     @Override
@@ -1367,7 +1363,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testDoubleRead() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback =
                 new TestBidirectionalStreamCallback() {
                     @Override
@@ -1399,7 +1395,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testReadAndWrite() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback =
                 new TestBidirectionalStreamCallback() {
                     @Override
@@ -1431,7 +1427,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testEchoStreamWriteFirst() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         callback.setAutoAdvance(false);
         String[] testData = {"a", "bb", "ccc", "Test String", "1234567890", "woot!"};
@@ -1474,7 +1470,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testEchoStreamStepByStep() throws Exception {
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         callback.setAutoAdvance(false);
         String[] testData = {"a", "bb", "ccc", "Test String", "1234567890", "woot!"};
@@ -1524,7 +1520,7 @@ public class BidirectionalStreamTest {
         // Since the method is "GET", the expected response body is also "GET".
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoMethodUrl(), callback, callback.getExecutor());
+                        getBareEchoMethodUrl(), callback, callback.getExecutor());
         BidirectionalStream stream = builder.setHttpMethod("GET").build();
         stream.start();
         callback.waitForNextReadStep();
@@ -1589,8 +1585,7 @@ public class BidirectionalStreamTest {
 
         assertThat(callback.getResponseInfoWithChecks()).hasHttpStatusCodeThat().isEqualTo(200);
         assertThat(callback.mResponseAsString).isEqualTo("GET");
-        checkResponseInfo(
-                callback.getResponseInfoWithChecks(), Http2TestServer.getEchoMethodUrl(), 200, "");
+        checkResponseInfo(callback.getResponseInfoWithChecks(), getBareEchoMethodUrl(), 200, "");
 
         // Check that buffer contents were not modified.
         assertThat(bufferContentsToString(readBuffer, 0, 5)).isEqualTo("FORTE");
@@ -1613,7 +1608,7 @@ public class BidirectionalStreamTest {
         // The expected received bytes count is lower than it would be for the first request on the
         // connection, because the server includes an HPACK dynamic table size update only in the
         // first response HEADERS frame.
-        runGetWithExpectedReceivedByteCount(27);
+        runGetWithExpectedReceivedByteCount(22);
     }
 
     @Test
@@ -1623,7 +1618,7 @@ public class BidirectionalStreamTest {
         callback.setAutoAdvance(false);
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoMethodUrl(), callback, callback.getExecutor());
+                        getBareEchoMethodUrl(), callback, callback.getExecutor());
         BidirectionalStream stream = builder.setHttpMethod("GET").build();
         stream.start();
         callback.waitForNextReadStep();
@@ -1668,7 +1663,7 @@ public class BidirectionalStreamTest {
         mCronetEngine.addRequestFinishedListener(requestFinishedListener);
         BidirectionalStream.Builder streamBuilder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoMethodUrl(), callback, callback.getExecutor());
+                        getBareEchoMethodUrl(), callback, callback.getExecutor());
         BidirectionalStream stream = streamBuilder.setHttpMethod("GET").build();
         Date startTime = new Date();
         stream.start();
@@ -1752,7 +1747,7 @@ public class BidirectionalStreamTest {
     @Test
     @SmallTest
     public void testCancelBeforeResponse() {
-        // Use a hanging endpoint to prevent race between getting a response and cancel().
+        // The default POST never sends its body, so the server does not answer before cancel().
         // Cronet only records the responseInfo once onResponseHeadersReceived is called.
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream.Builder builder =
@@ -1760,9 +1755,7 @@ public class BidirectionalStreamTest {
                         .getTestFramework()
                         .getEngine()
                         .newBidirectionalStreamBuilder(
-                                Http2TestServer.getHangingRequestUrl(),
-                                callback,
-                                callback.getExecutor());
+                                mTestServer.getFileURL("/hung"), callback, callback.getExecutor());
         BidirectionalStream stream = builder.build();
         stream.start();
         stream.cancel();
@@ -1779,7 +1772,7 @@ public class BidirectionalStreamTest {
         callback.setFailure(FailureType.THROW_SYNC, ResponseStep.ON_SUCCEEDED);
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoMethodUrl(), callback, callback.getExecutor());
+                        getBareEchoMethodUrl(), callback, callback.getExecutor());
         BidirectionalStream stream = builder.setHttpMethod("GET").build();
         stream.start();
         callback.blockForDone();
@@ -1802,7 +1795,7 @@ public class BidirectionalStreamTest {
         callback.setAutoAdvance(false);
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoMethodUrl(), callback, callback.getExecutor());
+                        getBareEchoMethodUrl(), callback, callback.getExecutor());
         CronetBidirectionalStream stream =
                 (CronetBidirectionalStream) builder.setHttpMethod("GET").build();
         stream.start();
@@ -1844,7 +1837,7 @@ public class BidirectionalStreamTest {
         callback.setAutoAdvance(false);
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoMethodUrl(), callback, callback.getExecutor());
+                        getBareEchoMethodUrl(), callback, callback.getExecutor());
         BidirectionalStream stream = builder.setHttpMethod("GET").build();
         stream.start();
         Exception e = assertThrows(Exception.class, mCronetEngine::shutdown);
@@ -1881,7 +1874,7 @@ public class BidirectionalStreamTest {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoMethodUrl(), callback, callback.getExecutor());
+                        getBareEchoMethodUrl(), callback, callback.getExecutor());
         BidirectionalStream stream = builder.setHttpMethod("GET").build();
         stream.start();
         callback.setFailure(FailureType.THROW_SYNC, ResponseStep.ON_READ_COMPLETED);
@@ -1901,7 +1894,7 @@ public class BidirectionalStreamTest {
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream.Builder builder =
                 mCronetEngine.newBidirectionalStreamBuilder(
-                        Http2TestServer.getEchoMethodUrl(), callback, callback.getExecutor());
+                        getBareEchoMethodUrl(), callback, callback.getExecutor());
         BidirectionalStream stream = builder.setHttpMethod("GET").build();
 
         // Block callback when response starts to verify that shutdown fails
@@ -1986,7 +1979,7 @@ public class BidirectionalStreamTest {
             Log.i(TAG, "Skipping test - GetTaggedBytes unsupported.");
             return;
         }
-        String url = Http2TestServer.getEchoStreamUrl();
+        String url = mTestServer.getEchoStreamURL();
 
         // Test untagged requests are given tag 0.
         int tag = 0;
@@ -2064,7 +2057,7 @@ public class BidirectionalStreamTest {
     }
 
     private void testBindToInvalidNetworkFailsImpl() {
-        String url = Http2TestServer.getEchoMethodUrl();
+        String url = getBareEchoMethodUrl();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
 
         BidirectionalStream.Builder builder =
@@ -2128,7 +2121,7 @@ public class BidirectionalStreamTest {
         Network defaultNetwork = wrapper.getDefaultNetwork();
         assume().that(defaultNetwork).isNotNull();
 
-        String url = Http2TestServer.getEchoMethodUrl();
+        String url = getBareEchoMethodUrl();
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
 
         BidirectionalStream.Builder builder =
@@ -2163,23 +2156,23 @@ public class BidirectionalStreamTest {
         // Drop pre-TLS packets so that net::BidirectionalStream stays in the stream_request_
         // (net::HttpStreamRequest) phase before OnBidirectionalStreamImplReady resets
         // stream_request_.
-        mDropConnectionPackets = true;
+        DroppingConnectionCallback droppingCallback =
+                new DroppingConnectionCallback(DroppingConnectionCallback.Drop.ALL_BEFORE_TLS);
+        mTestServer.setConnectionCallback(droppingCallback);
 
         TestBidirectionalStreamCallback callback = new TestBidirectionalStreamCallback();
         BidirectionalStream stream =
                 mCronetEngine
                         .newBidirectionalStreamBuilder(
-                                Http2TestServer.getEchoMethodUrl(),
-                                callback,
-                                callback.getExecutor())
+                                getBareEchoMethodUrl(), callback, callback.getExecutor())
                         .setHttpMethod("GET")
                         .bindToNetwork(defaultNetwork.getNetworkHandle())
                         .build();
         stream.start();
 
-        // Wait until the TLS ClientHello is dropped so stream_request_ is guaranteed to be
-        // in-flight on the network thread.
-        assertThat(mPacketDropped.block(/* timeoutMs= */ 5000)).isTrue();
+        // Wait until the server refuses to read the connection so stream_request_ is guaranteed
+        // to be in-flight on the network thread.
+        assertThat(droppingCallback.waitForRefusedRead(/* timeoutMs= */ 5000)).isTrue();
 
         CronetLibraryLoader.postToInitThread(
                 () -> {
@@ -2209,7 +2202,7 @@ public class BidirectionalStreamTest {
                 };
 
         startStreamAndAssertCallback(
-                Http2TestServer.getServerUrl(), callback, callbackStream, "GET");
+                mTestServer.getEchoStreamURL(), callback, callbackStream, "GET");
     }
 
     // While our documentation does not specify that the stream passed to the callbacks is the same
@@ -2232,7 +2225,7 @@ public class BidirectionalStreamTest {
                 };
 
         startStreamAndAssertCallback(
-                Http2TestServer.getServerUrl(), callback, callbackStream, "GET");
+                mTestServer.getEchoStreamURL(), callback, callbackStream, "GET");
     }
 
     // While our documentation does not specify that the stream passed to the callbacks is the same
@@ -2256,7 +2249,7 @@ public class BidirectionalStreamTest {
         callback.addWriteData("1".getBytes());
 
         startStreamAndAssertCallback(
-                Http2TestServer.getServerUrl(), callback, callbackStream, "POST");
+                mTestServer.getEchoStreamURL(), callback, callbackStream, "POST");
     }
 
     // While our documentation does not specify that the stream passed to the callbacks is the same
@@ -2276,7 +2269,7 @@ public class BidirectionalStreamTest {
                 };
 
         startStreamAndAssertCallback(
-                Http2TestServer.getServerUrl(), callback, callbackStream, "GET");
+                mTestServer.getEchoStreamURL(), callback, callbackStream, "GET");
     }
 
     // While our documentation does not specify that the stream passed to the callbacks is the same
@@ -2298,7 +2291,7 @@ public class BidirectionalStreamTest {
                 };
 
         startStreamAndAssertCallback(
-                Http2TestServer.getEchoTrailersUrl(), callback, callbackStream, "GET");
+                mTestServer.getEchoTrailersURL(), callback, callbackStream, "GET");
     }
 
     // While our documentation does not specify that the stream passed to the callbacks is the same
@@ -2317,7 +2310,7 @@ public class BidirectionalStreamTest {
                 };
 
         startStreamAndAssertCallback(
-                Http2TestServer.getServerUrl(), callback, callbackStream, "GET");
+                mTestServer.getEchoStreamURL(), callback, callbackStream, "GET");
     }
 
     // While our documentation does not specify that the stream passed to the callbacks is the same
@@ -2340,7 +2333,7 @@ public class BidirectionalStreamTest {
         callback.setFailure(FailureType.THROW_SYNC, ResponseStep.ON_STREAM_READY);
 
         startStreamAndAssertCallback(
-                Http2TestServer.getServerUrl(), callback, callbackStream, "GET");
+                mTestServer.getEchoStreamURL(), callback, callbackStream, "GET");
     }
 
     // While our documentation does not specify that the stream passed to the callbacks is the same
@@ -2361,7 +2354,7 @@ public class BidirectionalStreamTest {
         callback.setFailure(FailureType.CANCEL_SYNC, ResponseStep.ON_STREAM_READY);
 
         startStreamAndAssertCallback(
-                Http2TestServer.getServerUrl(), callback, callbackStream, "GET");
+                mTestServer.getEchoStreamURL(), callback, callbackStream, "GET");
     }
 
     private void startStreamAndAssertCallback(
@@ -2428,7 +2421,7 @@ public class BidirectionalStreamTest {
                         .getTestFramework()
                         .getEngine()
                         .newBidirectionalStreamBuilder(
-                                Http2TestServer.getServerUrl(), callback, callback.getExecutor())
+                                mTestServer.getEchoStreamURL(), callback, callback.getExecutor())
                         .setHttpMethod("GET");
         BidirectionalStream stream1 = builder.build();
         BidirectionalStream stream2 = builder.build();

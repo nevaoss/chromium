@@ -7,6 +7,7 @@ package org.chromium.chrome.browser.compositor.scene_layer;
 import androidx.annotation.VisibleForTesting;
 
 import org.jni_zero.JNINamespace;
+import org.jni_zero.JniType;
 import org.jni_zero.NativeMethods;
 
 import org.chromium.build.annotations.NullMarked;
@@ -43,8 +44,10 @@ public class StaticTabSceneLayer extends SceneLayer {
     /**
      * Creates a {@link StaticTabSceneLayer}.
      *
-     * @param canUseThumbnail Whether to allow drawing a cached static thumbnail when the live layer
-     *     is not drawing.
+     * @param canUseThumbnail Whether to allow drawing a cached static thumbnail when a live layer
+     *     is expected ({@link LayoutTab#CAN_USE_LIVE_TEXTURE} is true) but not drawing. When {@link
+     *     LayoutTab#CAN_USE_LIVE_TEXTURE} is false (e.g., native or sad pages), cached static
+     *     thumbnails are still used as fallback.
      */
     public StaticTabSceneLayer(boolean canUseThumbnail) {
         mNativePtr = StaticTabSceneLayerJni.get().init(this, canUseThumbnail);
@@ -118,6 +121,7 @@ public class StaticTabSceneLayer extends SceneLayer {
                 @Nullable OffsetTag contentLayerOffsetToken);
 
         void setTabContentManager(
-                long nativeStaticTabSceneLayer, TabContentManager tabContentManager);
+                long nativeStaticTabSceneLayer,
+                @JniType("android::TabContentManager*") TabContentManager tabContentManager);
     }
 }

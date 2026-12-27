@@ -99,6 +99,7 @@ source_set("impl") {
   public_deps = [ ":omnibox_everywhere" ]
   deps = [
     ":prefs",
+    "desktop_windows",
     "//build:branding_buildflags",
     "//chrome/app:branded_strings",
     "//chrome/app:generated_resources",
@@ -121,6 +122,7 @@ source_set("impl") {
     "//chrome/browser/ui/omnibox",
     "//chrome/browser/ui/profiles",
     "//chrome/browser/ui/webui:webui_util",
+    "//chrome/browser/ui/webui/cr_components/searchbox",
     "//chrome/browser/ui/webui/omnibox_everywhere",
     "//chrome/browser/ui/webui/omnibox_popup",
     "//chrome/browser/ui/webui/omnibox_popup:dogfood_feedback",
@@ -208,6 +210,7 @@ if (is_mac || is_win) {
       "//chrome/browser/themes",
       "//chrome/browser/ui/color:color_headers",
       "//chrome/browser/ui/omnibox",
+      "//chrome/browser/ui/webui/cr_components/searchbox",
       "//chrome/test:test_support",
       "//chrome/test/base:testing_browser_process",
       "//chrome/test/views",

@@ -7,12 +7,14 @@
 #include <memory>
 #include <optional>
 #include <utility>
+#include <vector>
 
 #include "base/containers/flat_set.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/raw_ref.h"
+#include "base/test/gmock_callback_support.h"
 #include "base/test/mock_callback.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
@@ -76,6 +78,7 @@
 #include "components/prefs/pref_service.h"
 #include "components/security_state/core/security_state.h"
 #include "components/strings/grit/components_strings.h"
+#include "components/sync_preferences/testing_pref_service_syncable.h"
 #include "content/public/browser/browser_context.h"
 #include "content/public/browser/navigation_controller.h"
 #include "content/public/browser/navigation_entry.h"
@@ -112,6 +115,7 @@
 #include "chrome/browser/ui/android/autofill/autofill_snackbar_type.h"
 #include "chrome/browser/ui/android/autofill/email_verification_bottom_sheet_bridge.h"
 #include "components/autofill/core/browser/payments/autofill_save_card_ui_info.h"
+#include "components/autofill/core/browser/ui/autofill_ai/entity_attribute_update_details.h"
 #include "components/autofill/core/browser/ui/autofill_tapjacking_protector.h"
 #include "components/autofill/core/browser/ui/mock_autofill_tapjacking_protector.h"
 #include "ui/android/window_android.h"
@@ -1176,6 +1180,100 @@ TEST_F(ChromeAutofillClientTest,
   EXPECT_FALSE(client()->IsAutofillEnabled());
 }
 
+// Tests that IsAutofillEnabled returns true if only offers and loyalty cards
+// are enabled, and false once they are blocked.
+TEST_F(ChromeAutofillClientTest,
+       IsAutofillEnabled_OnlyOffersAndLoyaltyCardsEnabled) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kAutofillEnableOffersAndLoyaltyCardsSettings},
+      {features::kAutofillEnableAutofillSettingsEnterprisePolicy});
+  NavigateAndCommit(GURL("https://example.com"));
+
+  // Disable profile and payments so IsAutofillEnabled depends on offers and
+  // loyalty cards.
+  profile()->GetPrefs()->SetBoolean(prefs::kAutofillProfileEnabled, false);
+  profile()->GetPrefs()->SetBoolean(prefs::kAutofillCreditCardEnabled, false);
+  profile()->GetPrefs()->SetBoolean(
+      prefs::kAutofillOffersAndLoyaltyCardsEnabled, true);
+  EXPECT_TRUE(client()->IsAutofillEnabled());
+
+  // The user turns off offers and loyalty cards.
+  profile()->GetPrefs()->SetBoolean(
+      prefs::kAutofillOffersAndLoyaltyCardsEnabled, false);
+  EXPECT_FALSE(client()->IsAutofillEnabled());
+}
+
+// Tests that IsAutofillEnabled returns false if offers and loyalty cards are
+// blocked by the legacy AutofillCreditCardEnabled policy.
+TEST_F(ChromeAutofillClientTest,
+       IsAutofillEnabled_OffersAndLoyaltyCardsBlockedByCreditCardPolicy) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kAutofillEnableOffersAndLoyaltyCardsSettings},
+      {features::kAutofillEnableAutofillSettingsEnterprisePolicy});
+  NavigateAndCommit(GURL("https://example.com"));
+
+  profile()->GetPrefs()->SetBoolean(prefs::kAutofillProfileEnabled, false);
+  profile()->GetPrefs()->SetBoolean(
+      prefs::kAutofillOffersAndLoyaltyCardsEnabled, true);
+  profile()->GetTestingPrefService()->SetManagedPref(
+      prefs::kAutofillCreditCardEnabled, base::Value(false));
+
+  EXPECT_FALSE(client()->IsAutofillEnabled());
+}
+
+// Tests that IsAutofillEnabled returns false if offers and loyalty cards are
+// blocked by the AutofillSettings policy.
+TEST_F(ChromeAutofillClientTest,
+       IsAutofillEnabled_OffersAndLoyaltyCardsBlockedByAutofillSettingsPolicy) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {features::kAutofillEnableOffersAndLoyaltyCardsSettings,
+       features::kAutofillEnableAutofillSettingsEnterprisePolicy},
+      {});
+  NavigateAndCommit(GURL("https://example.com"));
+
+  profile()->GetPrefs()->SetBoolean(prefs::kAutofillProfileEnabled, false);
+  profile()->GetPrefs()->SetBoolean(prefs::kAutofillCreditCardEnabled, false);
+  profile()->GetPrefs()->SetBoolean(
+      prefs::kAutofillOffersAndLoyaltyCardsEnabled, true);
+
+  // Block the Autofill AI types, so that IsAutofillEnabled depends on offers
+  // and loyalty cards.
+  profile()->GetPrefs()->Set(prefs::kAutofillTypesBlocked,
+                             base::test::ParseJson(
+                                 R"([{"url_pattern": "https://example.com",
+               "blocked_types": ["identity_docs", "travel", "shopping"]}])"));
+  EXPECT_TRUE(client()->IsAutofillEnabled());
+
+  profile()->GetPrefs()->Set(prefs::kAutofillTypesBlocked,
+                             base::test::ParseJson(
+                                 R"([{"url_pattern": "https://example.com",
+               "blocked_types": ["identity_docs", "travel", "shopping",
+                                 "deals_and_rewards"]}])"));
+  EXPECT_FALSE(client()->IsAutofillEnabled());
+}
+
+// Tests that IsAutofillEnabled does not consider offers and loyalty cards when
+// kAutofillEnableOffersAndLoyaltyCardsSettings is disabled, since they are
+// controlled by the payments pref.
+TEST_F(ChromeAutofillClientTest,
+       IsAutofillEnabled_OffersAndLoyaltyCardsGatedBySettingsFeature) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitWithFeatures(
+      {}, {features::kAutofillEnableOffersAndLoyaltyCardsSettings,
+           features::kAutofillEnableAutofillSettingsEnterprisePolicy});
+  NavigateAndCommit(GURL("https://example.com"));
+
+  profile()->GetPrefs()->SetBoolean(prefs::kAutofillProfileEnabled, false);
+  profile()->GetPrefs()->SetBoolean(prefs::kAutofillCreditCardEnabled, false);
+  profile()->GetPrefs()->SetBoolean(
+      prefs::kAutofillOffersAndLoyaltyCardsEnabled, true);
+
+  EXPECT_FALSE(client()->IsAutofillEnabled());
+}
+
 TEST_F(ChromeAutofillClientTest, GetAffiliationService) {
   EXPECT_EQ(AffiliationServiceFactory::GetForProfile(profile()),
             client()->GetAffiliationService());
@@ -1266,7 +1364,8 @@ class MockAutofillAiAttributionVerificationSheetBridge
 
   MOCK_METHOD(void,
               RequestShowContent,
-              (AutofillClient::AutofillAiVerificationDecisionCallback),
+              (const std::vector<EntityAttributeUpdateDetails>&,
+               AutofillClient::AutofillAiVerificationDecisionCallback),
               (override));
 };
 
@@ -1280,12 +1379,16 @@ TEST_F(ChromeAutofillClientTest,
   test_api(*client()).set_autofill_ai_attribution_verification_sheet_bridge(
       std::move(mock_bridge));
 
-  EXPECT_CALL(*bridge_ptr, RequestShowContent)
-      .WillOnce(
-          [](AutofillClient::AutofillAiVerificationDecisionCallback callback) {
-            std::move(callback).Run(
-                AutofillClient::AutofillAiVerificationDecision::kConfirm);
-          });
+  const EntityInstance entity = test::GetPassportEntityInstance(
+      {.record_type = EntityInstance::RecordType::kPersonalContext});
+  const std::vector<EntityAttributeUpdateDetails> expected_attributes =
+      EntityAttributeUpdateDetails::GetUpdatedAttributesDetails(
+          entity, /*old_entity=*/std::nullopt, client()->GetAppLocale());
+  ASSERT_FALSE(expected_attributes.empty());
+
+  EXPECT_CALL(*bridge_ptr, RequestShowContent(expected_attributes, _))
+      .WillOnce(base::test::RunOnceCallback<1>(
+          AutofillClient::AutofillAiVerificationDecision::kConfirm));
 
   base::MockCallback<AutofillClient::AutofillAiVerificationDecisionCallback>
       decision_cb;
@@ -1293,9 +1396,7 @@ TEST_F(ChromeAutofillClientTest,
               Run(AutofillClient::AutofillAiVerificationDecision::kConfirm));
 
   client()->ShowAutofillAiAttributionVerification(
-      test::GetPassportEntityInstance(
-          {.record_type = EntityInstance::RecordType::kPersonalContext}),
-      GURL("https://mail.google.com/mail/u/0/#inbox/1"),
+      entity, GURL("https://mail.google.com/mail/u/0/#inbox/1"),
       gfx::RectF(0, 0, 10, 10), decision_cb.Get());
 }
 

@@ -14,6 +14,7 @@ import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -44,6 +45,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import androidx.activity.OnBackPressedDispatcher;
@@ -75,10 +77,12 @@ import org.chromium.base.test.BaseRobolectricTestRule;
 import org.chromium.base.test.RobolectricUtil;
 import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
+import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.base.test.util.UserActionTester;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.R;
 import org.chromium.chrome.browser.IntentHandler;
+import org.chromium.chrome.browser.app.download.home.DownloadActivity;
 import org.chromium.chrome.browser.back_press.BackPressHelper;
 import org.chromium.chrome.browser.back_press.BackPressManager;
 import org.chromium.chrome.browser.device_lock.DeviceLockActivityLauncherImpl;
@@ -109,6 +113,7 @@ import org.chromium.components.browser_ui.widget.gesture.BackPressHandler;
 import org.chromium.components.browser_ui.widget.selectable_list.SelectableItemViewBase;
 import org.chromium.components.browser_ui.widget.selectable_list.SelectableItemViewHolder;
 import org.chromium.components.browser_ui.widget.selectable_list.SelectableListToolbar.NavigationButton;
+import org.chromium.components.critical_actions.ActionType;
 import org.chromium.components.favicon.LargeIconBridge;
 import org.chromium.components.favicon.LargeIconBridgeJni;
 import org.chromium.components.prefs.PrefChangeRegistrar;
@@ -194,11 +199,13 @@ public class HistoryUiTest {
     @Mock private SnackbarManager mSnackbarManager;
     @Mock private BottomSheetController mBottomSheetController;
     @Mock private Supplier<ModalDialogManager> mModalDialogManagerSupplier;
+    @Mock private Supplier<HistoryProvider> mHistoryProviderSupplier;
     @Mock private ActivityResultTracker mActivityResultTracker;
     @Mock private Profile mProfile;
+    @Mock private Profile mIncognitoProfile;
     @Mock LargeIconBridge.Natives mMockLargeIconBridgeJni;
     @Mock private UserPrefs.Natives mUserPrefsJni;
-    @Mock private PrefService mPrefService;
+    private final PrefService mPrefService = PrefService.createForTesting();
     @Mock private IdentityServicesProvider mIdentityService;
     @Mock private SigninManager mSigninManager;
     @Mock private IdentityManager mIdentityManager;
@@ -241,8 +248,9 @@ public class HistoryUiTest {
         doReturn(1L).when(mMockLargeIconBridgeJni).init();
         UserPrefsJni.setInstanceForTesting(mUserPrefsJni);
         doReturn(mPrefService).when(mUserPrefsJni).get(mProfile);
-        doReturn(true).when(mPrefService).getBoolean(Pref.ALLOW_DELETING_BROWSER_HISTORY);
-        doReturn(true).when(mPrefService).getBoolean(HistoryManager.HISTORY_CLUSTERS_VISIBLE_PREF);
+        mPrefService.setBoolean(Pref.ALLOW_DELETING_BROWSER_HISTORY, true);
+        mPrefService.setBoolean(HistoryManager.HISTORY_CLUSTERS_VISIBLE_PREF, true);
+        mPrefService.setBoolean(Pref.HISTORY_HOME_SHOW_INFO, true);
         IdentityServicesProvider.setInstanceForTests(mIdentityService);
         doReturn(mSigninManager).when(mIdentityService).getSigninManager(mProfile);
         doReturn(mIdentityManager).when(mIdentityService).getIdentityManager(mProfile);
@@ -315,7 +323,7 @@ public class HistoryUiTest {
                         /* modalDialogManagerSupplier= */ mModalDialogManagerSupplier,
                         /* activityResultTracker= */ mActivityResultTracker,
                         /* tabSupplier= */ null,
-                        mHistoryProvider,
+                        SupplierUtils.of(mHistoryProvider),
                         new HistoryUmaRecorder(),
                         clientPackageName,
                         /* shouldShowClearData= */ true,
@@ -327,6 +335,7 @@ public class HistoryUiTest {
                         new ChromeAsyncTabLauncher(/* incognito= */ false, mActivity),
                         new ChromeAsyncTabLauncher(/* incognito= */ true, mActivity),
                         new HistoryUrlOpenerImpl(mActivity, launchedForApp),
+                        CriticalActionLinkoutLauncherImpl::new,
                         SigninAndHistorySyncActivityLauncherImpl.get(),
                         DeviceLockActivityLauncherImpl.get());
         mCreatedHistoryManagers.add(historyManager);
@@ -354,6 +363,19 @@ public class HistoryUiTest {
         Assert.assertEquals(3, mAdapter.getItemCount());
         Assert.assertEquals(View.VISIBLE, mRecyclerView.getVisibility());
         Assert.assertEquals(View.GONE, mHistoryManager.getEmptyViewForTests().getVisibility());
+    }
+
+    @Test
+    public void testIncognitoPlaceholderDefaultFocusHighlightDisabled() {
+        doReturn(true).when(mProfile).isOffTheRecord();
+        HistoryManager incognitoManager = createHistoryManager();
+        ViewGroup placeholderView = incognitoManager.getView();
+        ScrollView scrollView = (ScrollView) placeholderView.getChildAt(1);
+
+        Assert.assertTrue(placeholderView.isFocusable());
+        Assert.assertTrue(placeholderView.isFocusableInTouchMode());
+        Assert.assertFalse(placeholderView.getDefaultFocusHighlightEnabled());
+        Assert.assertFalse(scrollView.getDefaultFocusHighlightEnabled());
     }
 
     @Test
@@ -583,7 +605,7 @@ public class HistoryUiTest {
     @EnableFeatures(ChromeFeatureList.CRITICAL_ACTION_HISTORY)
     public void testCriticalActions_DeletionDisabled_EndPadding() {
         // Deleting history is disabled by policy, so rows have no remove button.
-        doReturn(false).when(mPrefService).getBoolean(Pref.ALLOW_DELETING_BROWSER_HISTORY);
+        mPrefService.setBoolean(Pref.ALLOW_DELETING_BROWSER_HISTORY, false);
         mAdapter.setSelectionActive(false);
         HistoryItem itemWithActions = createItemWithCriticalActions();
         HistoryItem itemWithoutActions =
@@ -683,6 +705,56 @@ public class HistoryUiTest {
         animator.end();
         Assert.assertEquals(View.GONE, panelContainer.getVisibility());
         Assert.assertEquals(collapsedHeight, measureHeight(view));
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.CRITICAL_ACTION_HISTORY)
+    public void testCriticalActionRows() {
+        long timestamp = mItem2.getTimestamp() - 1000;
+        GURL url = JUnitTestGURLs.URL_1;
+        mHistoryProvider.addItem(
+                new HistoryItem(
+                        url,
+                        "www.one.com",
+                        "Bar",
+                        /* appId= */ null,
+                        timestamp,
+                        Map.of(url, new long[] {timestamp * 1000}),
+                        /* blockedVisit= */ false,
+                        /* isActorVisit= */ true,
+                        List.of(
+                                new CriticalAction(
+                                        "id1",
+                                        ActionType.DOWNLOAD,
+                                        "File downloaded",
+                                        "Go to downloads"),
+                                new CriticalAction(
+                                        "id2",
+                                        ActionType.WEB_MCP_TOOL,
+                                        "Book flight",
+                                        "See website actions"))));
+        loadItems();
+        ViewGroup list = expandCriticalActions(/* position= */ 4);
+
+        // Tapping a row opens the surface where the action can be reviewed.
+        View downloadRow = list.getChildAt(0);
+        Assert.assertTrue(downloadRow.isClickable());
+        Assert.assertNotNull(downloadRow.getBackground());
+        assertClickActionLabel(downloadRow, "Go to downloads");
+        try (HistogramWatcher watcher =
+                HistogramWatcher.newSingleRecordWatcher(
+                        "HistoryPage.CriticalAction.Click", ActionType.DOWNLOAD)) {
+            downloadRow.performClick();
+        }
+        Intent intent = shadowOf(mActivity).getNextStartedActivity();
+        Assert.assertNotNull(intent);
+        Assert.assertEquals(DownloadActivity.class.getName(), intent.getComponent().getClassName());
+
+        // WebMCP tool use has nothing to review.
+        View toolRow = list.getChildAt(1);
+        Assert.assertFalse(toolRow.isClickable());
+        Assert.assertNull(toolRow.getBackground());
+        assertClickActionLabel(toolRow, /* expectedLabel= */ null);
     }
 
     private static void assertClickActionLabel(View view, @Nullable String expectedLabel) {
@@ -1555,12 +1627,14 @@ public class HistoryUiTest {
         headerGroup = mAdapter.getFirstGroupForTests();
         Assert.assertTrue(mAdapter.hasListHeader());
         Assert.assertEquals(1, headerGroup.size());
+        assertFalse(mPrefService.getBoolean(Pref.HISTORY_HOME_SHOW_INFO));
 
         // Toggle Info Menu Item to on
         mHistoryManager.onMenuItemClick(infoMenuItem);
         headerGroup = mAdapter.getFirstGroupForTests();
         Assert.assertTrue(mAdapter.hasListHeader());
         Assert.assertEquals(2, headerGroup.size());
+        assertTrue(mPrefService.getBoolean(Pref.HISTORY_HOME_SHOW_INFO));
     }
 
     @Test
@@ -1695,6 +1769,12 @@ public class HistoryUiTest {
                         /* clientPackageName= */ appId,
                         /* launchedForApp= */ true,
                         /* showAppFilter= */ false);
+        // The info header is shown the first time, and marked as seen.
+        assertTrue(
+                mHistoryManager
+                        .getContentManagerForTests()
+                        .getShouldShowPrivacyDisclaimersIfAvailable());
+        assertTrue(mPrefService.getBoolean(Pref.HISTORY_APP_SPECIFIC_INFO_SEEN));
         InfoHeaderPref headerPref = mHistoryManager.getInfoHeaderPrefForTests();
         assertFalse(headerPref.isVisible());
         HistoryManagerToolbar toolbar = mHistoryManager.getToolbarForTests();
@@ -1900,6 +1980,53 @@ public class HistoryUiTest {
                 historyManager.getHandleBackPressChangedSupplier().get());
     }
 
+    @Test
+    public void testIncognito_doesNotCreateHistoryProviderOrReadUserPrefs() {
+        clearInvocations(mUserPrefsJni);
+        when(mIncognitoProfile.isOffTheRecord()).thenReturn(true);
+
+        HistoryManager incognitoHistoryManager =
+                new HistoryManager(
+                        mIncognitoProfile,
+                        mWindowAndroid,
+                        mActivity,
+                        /* isSeparateActivity= */ true,
+                        mSnackbarManager,
+                        SupplierUtils.of(mBottomSheetController),
+                        mModalDialogManagerSupplier,
+                        mActivityResultTracker,
+                        /* tabSupplier= */ null,
+                        mHistoryProviderSupplier,
+                        new HistoryUmaRecorder(),
+                        /* clientPackageName= */ null,
+                        /* shouldShowClearData= */ true,
+                        /* launchedForApp= */ false,
+                        /* showAppFilter= */ false,
+                        /* shouldClusterByDomain= */ false,
+                        /* openHistoryItemCallback= */ null,
+                        /* edgeToEdgePadAdjusterGenerator= */ null,
+                        new ChromeAsyncTabLauncher(/* incognito= */ false, mActivity),
+                        new ChromeAsyncTabLauncher(/* incognito= */ true, mActivity),
+                        new HistoryUrlOpenerImpl(mActivity, /* launchedForApp= */ false),
+                        CriticalActionLinkoutLauncherImpl::new,
+                        SigninAndHistorySyncActivityLauncherImpl.get(),
+                        DeviceLockActivityLauncherImpl.get());
+
+        assertNotNull(
+                incognitoHistoryManager
+                        .getView()
+                        .findViewById(R.id.close_history_placeholder_button));
+        assertNotNull(incognitoHistoryManager.getView().findViewById(R.id.incognito_history_image));
+        assertNull(incognitoHistoryManager.getContentManagerForTests());
+        assertNull(incognitoHistoryManager.getSelectableListLayout());
+        assertNull(incognitoHistoryManager.getToolbarForTests());
+
+        incognitoHistoryManager.onDestroyed();
+
+        verify(mHistoryProviderSupplier, never()).get();
+        verify(mUserPrefsJni, never()).get(any());
+    }
+
     private @Nullable ValueAnimator getCriticalActionsAnimator(HistoryItemView view) {
         CriticalActionsCoordinator coordinator =
                 mAdapter.getCriticalActionsCoordinatorForTests(view);
@@ -1912,6 +2039,15 @@ public class HistoryUiTest {
         ValueAnimator animator = getCriticalActionsAnimator(view);
         Assert.assertNotNull(animator);
         animator.end();
+    }
+
+    /** Expands the critical actions of the item at the given position and returns their list. */
+    private ViewGroup expandCriticalActions(int position) {
+        HistoryItemView view = (HistoryItemView) getItemView(position);
+        view.getCriticalActionsExpandIcon().performClick();
+        endCriticalActionsAnimation(view);
+        return view.getCriticalActionsContainer()
+                .findViewById(org.chromium.chrome.browser.history.R.id.critical_actions_list);
     }
 
     private int measureHeight(View view) {
@@ -1953,7 +2089,7 @@ public class HistoryUiTest {
         // user setting will be reset.
         mAccountManagerTestRule.addAccount(TestAccounts.ACCOUNT1);
         doReturn(true).when(mProfile).isChild();
-        doReturn("ChildAccountSUID").when(mPrefService).getString(Pref.SUPERVISED_USER_ID);
+        mPrefService.setString(Pref.SUPERVISED_USER_ID, "ChildAccountSUID");
         IncognitoUtils.setEnabledForTesting(false);
         mHistoryManager.getContentManagerForTests().onPreferenceChange();
         layoutRecyclerView();
@@ -1961,7 +2097,7 @@ public class HistoryUiTest {
 
     private void signOut() {
         // Clear supervised user id.
-        doReturn("").when(mPrefService).getString(Pref.SUPERVISED_USER_ID);
+        mPrefService.setString(Pref.SUPERVISED_USER_ID, "");
         mAccountManagerTestRule.removeAccount(TestAccounts.ACCOUNT1.getId());
     }
 

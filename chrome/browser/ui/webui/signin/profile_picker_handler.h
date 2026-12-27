@@ -33,7 +33,7 @@ class SigninUIError;
 // LINT.IfChange(ProfilePickerAction)
 enum class ProfilePickerAction {
   kLaunchExistingProfile = 0,
-  kLaunchExistingProfileCustomizeSettings = 1,
+  kLaunchExistingProfileToEdit = 1,
   kLaunchGuestProfile = 2,
   kLaunchNewProfile = 3,
   kDeleteProfile = 4,
@@ -59,7 +59,13 @@ class ProfilePickerHandler : public content::WebUIMessageHandler,
                              public content::WebContentsObserver,
                              public ProfileAttributesStorage::Observer {
  public:
-  explicit ProfilePickerHandler(bool is_glic_version);
+  enum class Version {
+    kRegular,
+    kGlic,
+    kOmniboxEverywhere,
+  };
+
+  explicit ProfilePickerHandler(Version version);
 
   ProfilePickerHandler(const ProfilePickerHandler&) = delete;
   ProfilePickerHandler& operator=(const ProfilePickerHandler&) = delete;
@@ -119,7 +125,7 @@ class ProfilePickerHandler : public content::WebUIMessageHandler,
       CreateSignedInProfileSigninAlreadyExists_CancelSwitch);
 
   void HandleMainViewInitialize(const base::ListValue& args);
-  void HandleLaunchSelectedProfile(bool open_settings,
+  void HandleLaunchSelectedProfile(bool open_edit_profile,
                                    const base::ListValue& args);
   void HandleLaunchGuestProfile(const base::ListValue& args);
   void HandleAskOnStartupChanged(const base::ListValue& args);
@@ -210,7 +216,7 @@ class ProfilePickerHandler : public content::WebUIMessageHandler,
   // profiles and glic ineligible profiles if applicable.
   std::vector<ProfileAttributesEntry*> GetProfilesAttributesForDisplay();
 
-  const bool is_glic_version_;
+  const Version version_;
 
   // Observes changes to profile attributes, and notifies the WebUI.
   base::ScopedObservation<ProfileAttributesStorage,

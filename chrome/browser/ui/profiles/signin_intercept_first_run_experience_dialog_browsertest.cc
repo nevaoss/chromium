@@ -8,7 +8,6 @@
 #include "base/containers/enum_set.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/run_until.h"
-#include "base/test/scoped_feature_list.h"
 #include "build/build_config.h"
 #include "chrome/browser/enterprise/util/managed_browser_utils.h"
 #include "chrome/browser/feature_engagement/tracker_factory.h"
@@ -40,9 +39,7 @@
 #include "components/policy/core/common/policy_types.h"
 #include "components/policy/policy_constants.h"
 #include "components/signin/public/base/consent_level.h"
-#include "components/signin/public/base/signin_switches.h"
 #include "components/signin/public/identity_manager/signin_constants.h"
-#include "components/sync/base/features.h"
 #include "components/sync/test/test_sync_service.h"
 #include "components/user_education/common/feature_promo/feature_promo_controller.h"
 #include "content/public/browser/web_contents.h"
@@ -699,27 +696,10 @@ INSTANTIATE_TEST_SUITE_P(All,
 class
     SigninInterceptFirstRunExperienceDialogEnterpriseManagementHandlingBrowserTest
     : public SigninInterceptFirstRunExperienceDialogEnterpriseUserBrowserTest,
-      public ::testing::WithParamInterface<
-          std::tuple</*uno_phase2_follow_ups=*/bool,
-                     /*enforce_managed_disclaimer=*/bool,
-                     /*with_policies=*/bool>> {
+      public ::testing::WithParamInterface</*with_policies=*/bool> {
  public:
   SigninInterceptFirstRunExperienceDialogEnterpriseManagementHandlingBrowserTest() {
-    std::vector<base::test::FeatureRef> enabled_features;
-    std::vector<base::test::FeatureRef> disabled_features;
-    if (std::get<0>(GetParam())) {
-      enabled_features.push_back(syncer::kUnoPhase2FollowUp);
-    } else {
-      disabled_features.push_back(syncer::kUnoPhase2FollowUp);
-    }
-    if (std::get<1>(GetParam())) {
-      enabled_features.push_back(switches::kEnforceManagementDisclaimer);
-    } else {
-      disabled_features.push_back(switches::kEnforceManagementDisclaimer);
-    }
-    feature_list_.InitWithFeatures(enabled_features, disabled_features);
-
-    if (std::get<2>(GetParam())) {
+    if (GetParam()) {
       // Set a policy not affecting the interception dialog's flow.
       policy::PolicyMap policy_map;
       policy_map.Set(policy::key::kCloudReportingEnabled,
@@ -729,27 +709,6 @@ class
       UpdateChromePolicy(policy_map);
     }
   }
-
-  void WaitForNextScreen() {
-    if (base::FeatureList::IsEnabled(syncer::kUnoPhase2FollowUp)) {
-      history_sync_observer_->Wait();
-      EXPECT_EQ(dialog()
-                    ->GetModalDialogWebContentsForTesting()
-                    ->GetLastCommittedURL(),
-                kHistorySyncUrl);
-    } else {
-      theme_service()->GetThemeSyncableService()->NotifyOnSyncStartedForTesting(
-          ThemeSyncableService::ThemeSyncState::kApplied);
-      profile_customization_observer_->Wait();
-      EXPECT_EQ(dialog()
-                    ->GetModalDialogWebContentsForTesting()
-                    ->GetLastCommittedURL(),
-                kProfileCustomizationUrl);
-    }
-  }
-
- private:
-  base::test::ScopedFeatureList feature_list_;
 };
 
 // Tests that management is accepted for managed users, without any action from
@@ -760,7 +719,6 @@ IN_PROC_BROWSER_TEST_P(
   SignIn(/*update_extended_account_info=*/false);
   ExpectPrimaryAccountWithExactConsentLevel(signin::ConsentLevel::kSignin);
   history_sync_observer_->StartWatchingNewWebContents();
-  profile_customization_observer_->StartWatchingNewWebContents();
 
   controller()->ShowModalInterceptFirstRunExperienceDialog(
       account_id(), /*is_forced_intercept=*/false);
@@ -780,26 +738,20 @@ IN_PROC_BROWSER_TEST_P(
       [&]() { return fake_policy_service->policy_fetched(); }));
   ExpectPrimaryAccountWithExactConsentLevel(signin::ConsentLevel::kSignin);
 
-  // Ensures that the right screen is shown depending on the enabled features.
-  WaitForNextScreen();
+  // Ensures that the history sync screen is shown.
+  history_sync_observer_->Wait();
+  EXPECT_EQ(
+      dialog()->GetModalDialogWebContentsForTesting()->GetLastCommittedURL(),
+      kHistorySyncUrl);
 
-  if (!base::FeatureList::IsEnabled(syncer::kUnoPhase2FollowUp)) {
-    // Keep the dialog open when `kUnoPhase2FollowUp` is enabled to ensure the
-    // browser's teardown happens smoothly when a dialog is showing.
-    controller()->CloseModalSignin();
-  }
+  // Keep the dialog open to ensure the browser's teardown happens smoothly when
+  // a dialog is showing.
 }
 
 INSTANTIATE_TEST_SUITE_P(
     All,
     SigninInterceptFirstRunExperienceDialogEnterpriseManagementHandlingBrowserTest,
-    ::testing::Combine(::testing::Bool(), ::testing::Bool(), ::testing::Bool()),
+    ::testing::Bool(),
     [](const auto& info) {
-      return std::string(std::get<0>(info.param) ? "WithUno2Followups"
-                                                 : "WithoutUno2Followups") +
-             std::string(std::get<1>(info.param)
-                             ? "WithEnforcedManagedDisclaimer"
-                             : "WithoutEnforcedManagedDisclaimer") +
-             std::string(std::get<2>(info.param) ? "WithPolicies"
-                                                 : "NoPolicies");
+      return info.param ? "WithPolicies" : "NoPolicies";
     });

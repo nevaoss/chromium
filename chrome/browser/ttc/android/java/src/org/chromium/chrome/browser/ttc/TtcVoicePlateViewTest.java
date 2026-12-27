@@ -103,6 +103,46 @@ public class TtcVoicePlateViewTest {
     }
 
     @Test
+    public void testCloseButton() {
+        ImageButton close = mPlate.getCloseButtonForTesting();
+        String closeLabel = mActivity.getString(R.string.close);
+        assertEquals(closeLabel, close.getContentDescription());
+        assertEquals(closeLabel, close.getTooltipText());
+
+        // At the end of the pill, as on desktop.
+        FloatingPillView pill = mPlate.getPillForTesting();
+        assertSame(close, pill.getChildAt(pill.getChildCount() - 1));
+
+        mPlate.setOnCloseClickListener(mOnClickListener);
+        close.performClick();
+        verify(mOnClickListener).onClick(close);
+    }
+
+    @Test
+    public void testSaveTraceButton() {
+        ImageButton saveTrace = mPlate.getSaveTraceButtonForTesting();
+        String saveTraceLabel = mActivity.getString(R.string.ttc_voice_plate_save_trace);
+        assertEquals(saveTraceLabel, saveTrace.getContentDescription());
+        assertEquals(saveTraceLabel, saveTrace.getTooltipText());
+
+        // Between the pause and close buttons, as on desktop.
+        FloatingPillView pill = mPlate.getPillForTesting();
+        int index = pill.indexOfChild(saveTrace);
+        assertSame(mPlate.getPauseButtonForTesting(), pill.getChildAt(index - 1));
+        assertSame(mPlate.getCloseButtonForTesting(), pill.getChildAt(index + 1));
+
+        // Only shown while it can save a trace.
+        assertEquals(View.GONE, saveTrace.getVisibility());
+        mPlate.setOnSaveTraceClickListener(mOnClickListener);
+        assertEquals(View.VISIBLE, saveTrace.getVisibility());
+        saveTrace.performClick();
+        verify(mOnClickListener).onClick(saveTrace);
+
+        mPlate.setOnSaveTraceClickListener(null);
+        assertEquals(View.GONE, saveTrace.getVisibility());
+    }
+
+    @Test
     public void testMutedShowsResume() {
         ImageButton pause = mPlate.getPauseButtonForTesting();
         String resumeLabel = mActivity.getString(R.string.ttc_voice_plate_resume);

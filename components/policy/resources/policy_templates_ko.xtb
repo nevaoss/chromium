@@ -139,6 +139,13 @@ URL 패턴은 <ph name="CONTROLLED_FRAME_ALLOWED_FOR_URLS_POLICY_NAME" />와 충
 <translation id="1087187152710800704">기본적으로 모든 사이트에서 창 관리 권한 거부</translation>
 <translation id="1087437665304381368">이 정책은 <ph name="PRODUCT_OS_NAME" /> 개발자 모드만 제어합니다. Android 개발자 옵션에 액세스하지 못하게 하려면 <ph name="DEVELOPER_TOOLS_DISABLED_POLICY_NAME" /> 정책을 설정해야 합니다.</translation>
 <translation id="1087707496788636333">Chrome Enterprise 정책 목록이 이동됩니다. 북마크를 <ph name="POLICY_DOCUMENTATION_URL" /> 페이지로 업데이트하세요.</translation>
+<translation id="1089035308341363573">이 정책은 지원이 중단되므로 대신 <ph name="WINDOW_MANAGEMENT_ALLOWED_FOR_URLS_POLICY_NAME" /> 정책을 사용하세요. <ph name="WINDOW_MANAGEMENT_ALLOWED_FOR_URLS_POLICY_NAME" /> 정책이 설정된 경우 이 정책은 무시됩니다.
+
+창 배치 권한을 자동으로 부여하는 사이트를 지정하도록 사이트 URL 패턴 목록을 설정할 수 있습니다. 이렇게 하면 사이트에서 기기 화면에 관한 정보를 본 다음, 해당 정보를 사용하여 창을 열고 배치하거나 특정 화면에서는 전체 화면을 요청하는 기능이 확장됩니다.
+
+유효한 사이트 URL 패턴에 관해 자세히 알아보려면 https://chromeenterprise.google/policies/url-patterns를 참고하세요. 와일드 카드(<ph name="WILDCARD_VALUE" />)를 사용할 수 있습니다. 이 정책은 출처만 기준으로 일치 여부를 판단하므로 URL 패턴의 경로는 무시됩니다.
+
+사이트에 해당 정책을 설정하지 않으면 <ph name="DEFAULT_WINDOW_MANAGEMENT_SETTING_POLICY_NAME" />의 정책(<ph name="DEFAULT_WINDOW_MANAGEMENT_SETTING_POLICY_NAME" />이 설정되어 있지 않은 경우 지원 중단된 <ph name="DEFAULT_WINDOW_PLACEMENT_SETTING_POLICY_NAME" />)이 설정되어 있는 경우 사이트에 적용됩니다. 설정되어 있지 않다면 권한이 브라우저의 기본값을 따르고 사용자는 사이트별로 이 권한을 선택할 수 있습니다.</translation>
 <translation id="1089150222292592899">SAML IdP 페이지에서 사용자 이름 자동 완성</translation>
 <translation id="1090430607214486535">중요</translation>
 <translation id="1091765729282771296">사이트에서 사용자에게 HID 기기 액세스를 요청하도록 허용</translation>
@@ -497,6 +504,15 @@ PromptInTab으로 설정하면, 사용자의 인증이 만료되는 즉시 Googl
 <translation id="1386369130542976774">ChromeOS 기기를 사용할 수 없는 주간 간격 지정</translation>
 <translation id="138847842893090358">OS 업데이트 상태 보고</translation>
 <translation id="1389138080311956934">최대 수준으로 메모리 절약</translation>
+<translation id="1389862042962362405"><ph name="YOUTUBE_PRODUCT_NAME" /> 쿠키의 수동 삭제를 방지합니다.
+
+이 정책은 사용자가 사이트 설정 페이지에서 <ph name="YOUTUBE_PRODUCT_NAME" /> 쿠키를 수동으로 삭제한 후 무단으로 <ph name="YOUTUBE_PRODUCT_NAME" />에 액세스하는 일을 방지합니다.
+
+이 정책을 사용 설정하면 <ph name="YOUTUBE_PRODUCT_NAME" /> 쿠키가 수동으로 삭제되는 일이 방지됩니다.
+
+이 정책을 사용 중지하거나 값을 설정하지 않으면 <ph name="YOUTUBE_PRODUCT_NAME" /> 쿠키의 정상적인 삭제가 가능합니다.
+
+참고: 이 정책은 사이트 설정 UI에서만 수동 삭제를 방지합니다. <ph name="CLEAR_BROWSING_DATA_ON_EXIT_LIST_POLICY_NAME" /> 또는 <ph name="BROWSING_DATA_LIFETIME_POLICY_NAME" /> 정책에 의한 자동 삭제는 방지하지 않습니다. 사용자는 이 정책과 관계없이 인터넷 사용 기록 삭제 대화상자를 통해 모든 쿠키를 삭제할 수 있습니다.</translation>
 <translation id="1390529781843037070">정책을 사용 설정하거나 설정하지 않으면 사용자가 <ph name="PRODUCT_NAME" /> 인쇄 대화상자에서 <ph name="CLOUD_PRINT_NAME" />(으)로 인쇄할 수 있습니다. <ph name="PRODUCT_NAME" />에서 인쇄를 위해 <ph name="CLOUD_PRINT_NAME" />에 문서를 보낼 수 있습니다. 이렇게 해도 사용자는 웹사이트에서 계속 인쇄 작업을 제출할 수 있습니다.
 
       정책을 사용 중지하면 사용자가 <ph name="PRODUCT_NAME" /> 인쇄 대화상자에서 <ph name="CLOUD_PRINT_NAME" />(으)로 인쇄할 수 없습니다.
@@ -1457,11 +1473,6 @@ Manifest V2 확장 프로그램 지원이 중단되며 향후 모든 확장 프�
 <translation id="1885782360784839335">전체 탭 프로모션 콘텐츠 표시 기능을 사용합니다.</translation>
 <translation id="1888871729456797026">데스크톱의 클라우드 정책 등록 토큰</translation>
 <translation id="1890850749633603276">허용 Chrome 앱 <ph name="WEBVIEW_TAG_NAME" /> 동작 복원</translation>
-<translation id="1893271062894546361">정책을 사용 설정하면 로컬 네트워크에 있는 다른 기기에서 시작한 <ph name="PRODUCT_NAME" /> 세션에 미디어 재생 컨트롤 UI를 사용할 수 있습니다.
-
-      기업 사용자에게 이 정책이 설정되어 있지 않거나 사용 중지되면 로컬 네트워크에 있는 다른 기기에서 시작한 <ph name="PRODUCT_NAME" /> 세션에서 미디어 재생 컨트롤 UI를 사용할 수 없습니다.
-
-      <ph name="ENABLE_MEDIA_ROUTER_POLICY_NAME" /> 정책이 사용 중지되면 <ph name="PRODUCT_NAME" />의 모든 기능이 사용 중지되므로 이 정책 값이 어떠한 영향도 주지 않습니다.</translation>
 <translation id="1894790493260633497">기본적으로 배경 그래픽 인쇄 모드 사용</translation>
 <translation id="1894798677636924604">정책을 설정하지 않으면 별도의 프로필을 새로 만들기 위해 계정에 로그인할 필요가 없습니다.
 
@@ -3772,6 +3783,13 @@ ClearCrossSiteCrossBrowsingContextGroupWindowName 변형은 크로스 사이트 
 
       구성된 웹사이트는 자동으로 <ph name="PRODUCT_NAME" />이(가) 아닌 다른 브라우저에서 열립니다.</translation>
 <translation id="3252724033247471310">출처의 동일한 출처 탭 캡처 허용</translation>
+<translation id="3253165262360868986">URL 패턴 목록을 설정하여 Gemini 앱 통합이 웹페이지에서 직접 작동해서는 안 되는 사이트를 지정할 수 있습니다.
+
+허용 목록 또는 차단 목록과 일치하지 않는 URL에는 <ph name="GEMINI_ACT_ON_WEB_SETTINGS_POLICY_NAME" /> 정책이 사용됩니다.
+
+URL이 허용 목록 및 차단 목록과 모두 일치하는 경우 가장 구체적인 필터에 따라 허용 또는 차단 여부가 결정됩니다. 두 목록의 동일하게 구체적인 필터가 일치하는 경우 허용 목록이 우선 적용됩니다.
+
+유효한 URL 패턴에 관해 자세히 알아보려면 https://support.google.com/chrome/a?p=url_blocklist_filter_format 페이지를 참고하세요.</translation>
 <translation id="325374928725737694">정책이 사용 중지되면 키오스크 웹 앱이 오프라인으로 작동할 수 없음을 나타냅니다. 기기가 오프라인인 경우에만 키오스크 세션 시작 시 네트워크 메시지가 표시됩니다. 이렇게 하면 앱이 실행되기 전에 기기가 온라인 상태인지 확인할 수 있습니다.
 
 앱이 자동 실행되도록 설정되어 있고 <ph name="PROMPT_POLICY_NAME" />(<ph name="PROMPT_POLICY_URL" />)이 사용 중지된 경우 이 네트워크 메시지가 표시되지 않을 수 있습니다.
@@ -4663,6 +4681,8 @@ HTTPS용 RSA 인증서에 두 가지를 모두 포함해야 합니다.</translat
 
 <ph name="MAC_OS_NAME" />의 경우 이 정책은 MDM을 통해 관리되거나, MCX를 통해 도메인에 연결되거나, <ph name="CHROME_ENTERPRISE_CORE_NAME" />에 등록된 인스턴스에서만 사용할 수 있습니다.</translation>
 <translation id="3845318141474759319">AI 모델을 개선하지 않고 생성형 AI 배경화면 허용</translation>
+<translation id="3847544623017056918">셀룰러 네트워크가 아닌 모든 네트워크에서 네트워크 작업을 예측합니다.
+          (버전 50에서 지원 중단되었으며, <ph name="IOS_NAME" /> 이외의 플랫폼에서는 버전 52에서 삭제되었습니다. <ph name="IOS_NAME" />에서 값 1을 설정하면 웹페이지 미리 로드가 Wi-Fi 연결로 제한됩니다. 52 이후의 다른 플랫폼에서는 0으로 취급되어 모든 네트워크 연결에서 네트워크 작업을 예측합니다.)</translation>
 <translation id="3848302969721895938">ServiceWorkerAutoPreload 사용 중지</translation>
 <translation id="3849923496599301707">키오스크 모드에서 Chrome 앱 강제 허용</translation>
 <translation id="3851443303439635700">자바스크립트 setTimeout() 함수가 고정되기 전에 중첩 기준점 제어</translation>
@@ -5885,6 +5905,7 @@ URL 패턴은 <ph name="CONTROLLED_FRAME_BLOCKED_FOR_URLS_POLICY_NAME" /> 정책
 <translation id="46321462262887935">맨 위 키를 기능 키로 사용하지만 사용자가 변경하도록 허용</translation>
 <translation id="4635757219046879316">최소 보통 이상의 <ph name="YOUTUBE_PRODUCT_NAME" /> 제한 모드 강제 적용</translation>
 <translation id="4636354638176939375">관리 대상 사용자 만들기 사용 중지</translation>
+<translation id="4638220930074097125">시스템 네트워크 요청에 대한 클라이언트 인증서 자동 선택</translation>
 <translation id="46383668315040154">기기에서 사용해야 할 특정 출시 채널을 지정합니다.
 
 <ph name="CHROME_OS_RELEASE_CHANNEL_POLICY_NAME" /> 설정은 <ph name="CHROME_OS_RELEASE_CHANNEL_DELEGATED_POLICY_NAME" />를 false로 설정하는 경우에만 적용됩니다.</translation>
@@ -6192,6 +6213,17 @@ POST 매개변수는 <ph name="DEFAULT_SEARCH_PROVIDER_IMAGE_URL_POST_PARMS_POLI
 <translation id="4804828344300125154">사용자 로그아웃 시 항상 재부팅합니다.</translation>
 <translation id="4807950475297505572">충분한 공간을 확보할 때까지 가장 오래된 사용자가 삭제됩니다.</translation>
 <translation id="4808129082654355104">기기 로그인 화면의 TLS에서 특정 암호화 알고리즘 선호</translation>
+<translation id="4809022804442831955">이 정책은 <ph name="PRODUCT_NAME" /> 버전 160에서 지원 중단되며 버전 166까지 제공될 예정입니다. 이후 버전에서는 정책 및 파티션되지 않은 구현에 대한 지원이 삭제됩니다.
+
+이 정책은 가져오기 및 탐색 중에 Blob URL을 파티셔닝할지를 제어합니다.
+정책을 사용으로 설정하거나 설정하지 않으면 Blob URL이 파티셔닝됩니다.
+정책을 사용 중지로 설정하면 Blob URL이 파티셔닝되지 않습니다.
+
+정책을 사용해야 하는 경우 <ph name="BUG_URL" />에서 사용 사례를 설명하는 버그를 제출하세요.
+
+참고: 새로 시작된 렌더기 프로세스만 브라우저가 실행되는 동안 이 정책의 변경사항을 반영합니다.
+
+서드 파티 저장용량 파티셔닝에 관한 자세한 내용은 https://developers.google.com/privacy-sandbox/cookies/storage-partitioning 페이지를 참고하세요.</translation>
 <translation id="4812270373673968774">정책을 Always로 설정하면 <ph name="PRODUCT_OS_NAME" /> 앱 표시줄이 자동 숨김됩니다. 정책을 Never로 설정하면 앱 표시줄이 자동 숨김되지 않습니다.
 
       정책을 설정하면 사용자가 변경할 수 없습니다. 정책을 설정하지 않으면 사용자가 앱 표시줄의 자동 숨김 여부를 결정합니다.</translation>
@@ -7122,6 +7154,15 @@ False로 설정하면 <ph name="PRODUCT_NAME" />에서 시스템 알림을 사�
 <translation id="532848608876725157">안전하지 않은 대체를 포함하여 DNS-over-HTTPS 사용</translation>
 <translation id="5328965694451556034">로그인/로그아웃 보고</translation>
 <translation id="5329018127554115226">고효율 모드가 사용 중지됩니다.</translation>
+<translation id="5329329053077644873">이 정책은 분리형 웹 앱(IWA)이 기본적으로 하위 앱을 추가할 수 있는지 여부를 제어합니다.
+
+정책을 1로 설정하면 IWA 출처에서 하위 앱을 추가하고 사용자 동작 또는 사용자 확인 요구사항을 우회할 수 있습니다.
+
+정책을 2로 설정하면 IWA 출처에서 하위 앱을 추가하지 못하도록 차단합니다.
+
+정책을 3으로 설정하거나 설정하지 않으면 분리형 웹 앱 출처에서 사용자 확인을 받고 하위 앱을 추가할 수 있습니다.
+
+특정 분리형 웹 앱 출처의 경우 <ph name="SUB_APPS_WITHOUT_PROMPTS_ALLOWED_FOR_ORIGINS_POLICY_NAME" /> 및 <ph name="SUB_APPS_WITHOUT_PROMPTS_BLOCKED_FOR_ORIGINS_POLICY_NAME" /> 정책을 사용하여 이 정책을 재정의할 수 있습니다.</translation>
 <translation id="5331342092479819688">TLS 핸드셰이크에서 안전하지 않은 해시 허용</translation>
 <translation id="5331746669335642668"><ph name="PRODUCT_NAME" /> 클라우드 정책이 플랫폼 정책에 우선합니다.</translation>
 <translation id="533287753294126753">탭 비교를 허용하고 AI 모델을 개선합니다.</translation>
@@ -8233,6 +8274,11 @@ URL이 <ph name="AUTOMATIC_DOWNLOADS_ALLOWED_FOR_URLS_POLICY_NAME" /> 및 <ph na
 <translation id="602318745029752898">텍스트 읽어주기의 향상된 네트워크 텍스트 음성 변환 음성 허용</translation>
 <translation id="6026722971789064331">쓰기 관련 File System API 사용 제어</translation>
 <translation id="602728333950205286">기본 검색 공급자 순간 검색 URL</translation>
+<translation id="6029494776986262071">이 정책은 <ph name="PRODUCT_NAME" />의 네트워크 예측을 제어합니다. 또한 DNS 미리 가져오기, TCP 및 SSL 사전 연결, 웹페이지 사전 렌더링을 제어합니다.
+
+      이 정책을 설정하면 사용자가 변경할 수 없습니다. 설정하지 않으면 네트워크 예측이 사용 설정되지만 사용자가 이를 변경할 수 있습니다.
+
+      <ph name="IOS_NAME" />에서 이 정책은 <ph name="PRODUCT_NAME" />의 웹페이지 미리 로드를 제어합니다. 1로 설정하면 웹페이지 미리 로드가 Wi-Fi 연결로 제한됩니다. 이 정책을 설정하지 않으면 웹페이지 미리 로드가 Wi-Fi 전용으로 설정되며 사용자가 변경할 수 있습니다.</translation>
 <translation id="603410445099326293">POST를 사용하는 추천 URL용 매개변수</translation>
 <translation id="6034341625190551415">공개 세션 및 키오스크 계정 유형을 제어합니다.</translation>
 <translation id="6035597431797865964">관리 게스트 세션에서 화면 속성을 유지하도록 허용</translation>
@@ -8469,11 +8515,6 @@ ArcEnabled 및 UnaffiliatedArcAllowed 정책에서 적용하는 제한사항과 
 
       유효한 <ph name="URL_LABEL" /> 패턴에 관한 자세한 내용은 https://chromeenterprise.google/policies/url-patterns 페이지를 참고하세요. <ph name="WILDCARD_VALUE" />는 이 정책에 허용되는 값이 아닙니다.</translation>
 <translation id="6187632100458475876">관리 계정 툴바 아바타 라벨 설정</translation>
-<translation id="6191963383731098056">이 정책으로 관리자는 <ph name="PRODUCT_NAME" />의 테마 색상을 구성할 수 있습니다. 입력 문자열은 '#RRGGBB' 형식의 유효한 16진수 색상이어야 합니다.
-
-      정책을 유효한 16진수 색상으로 설정하면 색상을 토대로 테마가 자동 생성되어 브라우저에 적용됩니다. 정책에 의해 설정된 테마는 사용자가 변경할 수 없습니다.
-
-      정책을 설정하지 않으면 사용자가 원하는 대로 브라우저의 테마를 변경할 수 있습니다.</translation>
 <translation id="6195356309340063061">URL 목록에 <ph name="CHROME_ENTERPRISE_DEVICE_TRUST_CONNECTOR" />를 사용 설정합니다.
 
 이 정책을 설정하면 관리 브라우저의 증명 흐름을 시작하기 위해 <ph name="PRODUCT_NAME" />에서 제공하는 URL을 지정합니다. 후자를 사용하면 이러한 웹사이트가 기기에서 증명된 컨텍스트 인식 신호 집합을 가져올 수 있습니다.
@@ -8758,7 +8799,6 @@ Origin-Agent-Cluster: 헤더가 설정되지 않았을 때 M111의 기본값은 
 이 정책을 설정하지 않으면 사용자는 <ph name="PRODUCT_NAME" />의 모든 확장 프로그램을 설치할 수 있습니다.
 
 참고: 이 정책은 확장 프로그램을 지원하는 플랫폼에만 적용됩니다.</translation>
-<translation id="6353890097388312479">정책을 모두(0)로 설정하거나 설정하지 않으면 사용자는 모든 CA 인증서의 신뢰 설정을 수정하고 사용자가 가져온 인증서를 삭제하며 인증서 관리자를 사용하여 인증서를 가져올 수 있습니다. 정책을 사용자전용(1)으로 설정하면 사용자는 사용자가 가져온 인증서만 관리할 수 있으며 내장 인증서의 신뢰 설정은 변경할 수 없습니다. 정책을 없음(2)으로 설정하면 사용자는 CA 인증서를 볼 수만 있고 관리할 수는 없습니다.</translation>
 <translation id="6358320368815225772">기기 원격 증명 사용 중지</translation>
 <translation id="6362210464341005867"><ph name="RESTORE_ON_STARTUP_POLICY_NAME" /> 정책이 이전 세션의 URL을 영구적으로 복원하도록 설정되어 있지 않을 경우, <ph name="COOKIES_SESSION_ONLY_FOR_URLS_POLICY_NAME" />를 설정하면 세션 하나에 대한 사이트의 쿠키 설정 여부를 지정하는 URL 패턴 목록을 만들 수 있습니다.
 
@@ -9333,6 +9373,11 @@ M157 이전에는 개인 정보 보호를 위해 <ph name="AL_HEADER_NAME" /> HT
 참고: 새로 시작된 렌더기 프로세스만 브라우저가 실행되는 동안 이 정책의 변경사항을 반영합니다.</translation>
 <translation id="6665670272107384733">빠른 잠금 해제를 사용하기 위해 사용자가 비밀번호를 얼마나 자주 입력해야 하는지 설정</translation>
 <translation id="6667586534922258705">로그인 및 잠금 화면에 비밀번호 표시 버튼이 표시됩니다</translation>
+<translation id="666806063660570600">정책을 1로 설정하면 모든 사이트에서 쿠키를 설정할 수 있습니다. 정책을 2로 설정하면 모든 사이트에서 쿠키를 설정하지 못하도록 차단합니다. 정책을 4로 설정하면 세션 기간 동안 쿠키가 유지됩니다(백그라운드 모드에서는 마지막 창이 닫혀도 세션이 종료되지 않을 수 있음, <ph name="BACKGROUND_MODE_ENABLED_POLICY_NAME" /> 참고).
+
+정책을 설정하지 않으면 쿠키가 허용되며 사용자가 이 설정을 변경할 수 있습니다.
+
+<ph name="COOKIES_ALLOWED_FOR_URLS_POLICY_NAME" />, <ph name="COOKIES_BLOCKED_FOR_URLS_POLICY_NAME" />, <ph name="COOKIES_SESSION_ONLY_FOR_URLS_POLICY_NAME" /> 정책을 사용하여 특정 URL 패턴에 대한 예외를 구성할 수 있습니다.</translation>
 <translation id="6669244130218275293">시크릿 모드에서 <ph name="PRIVACY_SANDBOX_NAME" /> 디지털 지문 수집 보호 기능의 사용 설정 여부를 선택합니다.</translation>
 <translation id="6669691206059842248">각 확장 프로그램의 추가 OAuth 리디렉션 URL 구성</translation>
 <translation id="6669700740683748046">이 기능을 사용하여 주소 표시줄에 전체 URL을 표시할 수 있습니다.
@@ -9859,6 +9904,25 @@ SkyVault 사용자에게만 적용됩니다. 즉, LocalUserFilesAllowed가 false
 이 정책을 <ph name="PROVISION_MANAGED_CLIENT_CERTIFICATE_FOR_USER_DISABLED" />(값 0)로 설정하면 브라우저에서 클라이언트 인증서를 요청할 수 없습니다. 프로필의 관리형 클라이언트 인증서가 이미 프로비저닝된 경우, 이 정책이 이전에 사용 설정되었으므로 삭제되지는 않지만 mTLS 연결에 사용할 수 없으며 만료 시 갱신되지 않습니다.</translation>
 <translation id="7013484314513229844">AC로 부팅 사용 설정</translation>
 <translation id="7014427417852575165">고급 보호 프로그램에 등록된 사용자에게 추가 보호 기능 제공</translation>
+<translation id="7015932415645227254">서버 또는 프록시에서 클라이언트 인증서를 요청하는 경우 시스템 네트워크 요청(예: 시스템 서비스 요청 중 mTLS HTTPS 프록시에 인증) 중에 <ph name="PRODUCT_OS_NAME" />에서 기기 전체 클라이언트 인증서를 자동으로 선택하는 URL 패턴 및 인증서 필터 목록을 지정할 수 있습니다.
+
+이 정책은 소비자 게스트 세션 및 연결되지 않은 사용자 세션 중에는 사용 중지됩니다. 구성된 필터와 관계없이 서버 또는 프록시의 인증서 요청과 일치하는 기기 전체 클라이언트 인증서만 선택됩니다. <ph name="WILDCARD_VALUE" /> 같은 광범위한 와일드 카드 패턴은 사용하지 마세요. 기기 클라이언트 인증서가 공용 또는 신뢰할 수 없는 네트워크의 의도하지 않은 서버에 노출될 수 있습니다. 패턴을 엔터프라이즈 프록시와 같은 신뢰할 수 있는 특정 호스트로 제한하세요.
+
+<ph name="FILTER_PLACEHOLDER" /> 사전 사용의 예:
+
+* <ph name="FILTER_PLACEHOLDER" />를 <ph name="AUTO_SELECT_CERTIFICATE_FOR_URLS_FILTER_EXAMPLE" />로 설정하면 CommonName이 <ph name="ISSUER_CN_PLACEHOLDER" />인 인증서에서 발급한 클라이언트 인증서만 선택됩니다.
+
+* <ph name="FILTER_PLACEHOLDER" />에 <ph name="ISSUER_STRING_VALUE" /> 및 <ph name="SUBJECT_STRING_VALUE" /> 섹션이 모두 포함된 경우 두 조건을 모두 만족하는 클라이언트 인증서만 선택됩니다.
+
+* <ph name="FILTER_PLACEHOLDER" />에 <ph name="FILTER_STRING_ORGANIZATION" /> 값이 있는 <ph name="SUBJECT_STRING_VALUE" /> 섹션이 포함된 경우 선택되려면 인증서에 지정된 값과 일치하는 조직이 하나 이상 있어야 합니다.
+
+* <ph name="FILTER_PLACEHOLDER" />에 <ph name="FILTER_STRING_ORGANIZATIONAL_UNIT" /> 값이 있는 <ph name="SUBJECT_STRING_VALUE" /> 섹션이 포함된 경우 선택되려면 인증서에 지정된 값과 일치하는 조직 단위가 하나 이상 있어야 합니다.
+
+* <ph name="FILTER_PLACEHOLDER" />를 <ph name="EMPTY_DICTIONARY" />로 설정하면 서버 또는 프록시의 인증서 요청 외에 클라이언트 인증서 선택에 추가로 적용되는 제한은 없습니다.
+
+이 정책을 설정하지 않거나 빈 목록으로 설정하면 시스템 네트워크 요청에 대해 클라이언트 인증서가 자동으로 선택되지 않습니다.
+
+유효한 URL 패턴에 관한 자세한 내용은 https://chromeenterprise.google/policies/url-patterns/ 페이지를 참고하세요.</translation>
 <translation id="7016587686120059767">게스트 모드 사용 안함</translation>
 <translation id="7019805045859631636">Fast</translation>
 <translation id="7021590945154530517">기기 상태 모니터링 사용</translation>
@@ -9928,6 +9992,13 @@ SkyVault 사용자에게만 적용됩니다. 즉, LocalUserFilesAllowed가 false
 <ph name="MS_WIN_NAME" />의 경우 이 정책은 <ph name="MS_AD_NAME" /> 도메인에 연결되거나, <ph name="MS_AAD_NAME" />에 연결되거나, <ph name="CHROME_ENTERPRISE_CORE_NAME" />에 등록된 인스턴스에서만 사용할 수 있습니다.
 
 <ph name="MAC_OS_NAME" />의 경우 이 정책은 MDM을 통해 관리되거나, MCX를 통해 도메인에 연결되거나, <ph name="CHROME_ENTERPRISE_CORE_NAME" />에 등록된 인스턴스에서만 사용할 수 있습니다.</translation>
+<translation id="7054215949625146346">이 정책은 지원이 중단되므로 대신 <ph name="WINDOW_MANAGEMENT_BLOCKED_FOR_URLS_POLICY_NAME" /> 정책을 사용하세요. <ph name="WINDOW_MANAGEMENT_BLOCKED_FOR_URLS_POLICY_NAME" /> 정책이 설정된 경우 이 정책은 무시됩니다.
+
+창 배치 권한을 자동으로 거부하는 사이트를 지정하도록 사이트 URL 패턴 목록을 설정할 수 있습니다. 이렇게 하면 사이트에서 기기 화면에 관한 정보를 본 다음, 해당 정보를 사용하여 창을 열고 배치하거나 특정 화면에서는 전체 화면을 요청하는 기능이 제한됩니다.
+
+유효한 사이트 URL 패턴에 관해 자세히 알아보려면 https://chromeenterprise.google/policies/url-patterns를 참고하세요. 와일드 카드(<ph name="WILDCARD_VALUE" />)를 사용할 수 있습니다. 이 정책은 출처만 기준으로 일치 여부를 판단하므로 URL 패턴의 경로는 무시됩니다.
+
+사이트에 해당 정책을 설정하지 않으면 <ph name="DEFAULT_WINDOW_MANAGEMENT_SETTING_POLICY_NAME" />의 정책(<ph name="DEFAULT_WINDOW_MANAGEMENT_SETTING_POLICY_NAME" />이 설정되어 있지 않은 경우 지원 중단된 <ph name="DEFAULT_WINDOW_PLACEMENT_SETTING_POLICY_NAME" />)이 설정되어 있는 경우 사이트에 적용됩니다. 설정되어 있지 않다면 권한이 브라우저의 기본값을 따르고 사용자는 사이트별로 이 권한을 선택할 수 있습니다.</translation>
 <translation id="7054840304131108563">렌더러 접근성 기능 사용 중지</translation>
 <translation id="7055022222176591388">오래된 <ph name="FLASH_PLUGIN_NAME" /> 차단</translation>
 <translation id="7056040036973126753">Chrome 사용자 측정항목(UMA) 정책에 따라 도메인 안정성 데이터가 Google로 전송될 수 있음</translation>
@@ -11805,24 +11876,6 @@ False로 설정하면 로그인 화면이 표시될 때 개인 정보 보호 화
 <translation id="8244525275280476362">정책 무효화 후 최대 가져오기 지연</translation>
 <translation id="8247143534027746614">인증 도중 URL 패턴 목록 액세스 차단하기</translation>
 <translation id="824818544897669723">브라우저 및 다운로드 기록 삭제 사용 중지</translation>
-<translation id="8249289413721808395">정책을 0(기본값)으로 설정하면 <ph name="CHROME_DEVTOOLS_NAME" /> 및 JavaScript 콘솔에 액세스할 수 있지만 기업 정책으로 설치한 확장 프로그램의 컨텍스트나 버전 114 이상을 사용 중이며 관리 사용자인 경우 브라우저에 내장된 확장 프로그램의 컨텍스트에서는 액세스할 수 없습니다. 정책을 1로 설정하면 기업 정책으로 설치한 확장 프로그램을 비롯한 모든 컨텍스트에서 <ph name="CHROME_DEVTOOLS_NAME" /> 및 JavaScript 콘솔에 액세스할 수 있습니다. 정책을 2로 설정하면 <ph name="CHROME_DEVTOOLS_NAME" />에 액세스할 수 없으며 웹사이트 요소를 검사할 수 없습니다.
-
-또한 이 설정은 <ph name="CHROME_DEVTOOLS_NAME" /> 또는 JavaScript 콘솔을 여는 키보드 단축키, 메뉴 항목, 컨텍스트 메뉴 항목의 사용을 중지합니다.
-
-<ph name="PRODUCT_NAME" /> 버전 99부터는 '페이지 소스 보기' 기능의 진입점도 제어합니다. 이 정책을 'DeveloperToolsDisallowed'(값 2)로 설정하면 사용자가 단축키 또는 컨텍스트 메뉴를 통해 소스 보기에 액세스할 수 없습니다. 소스 보기를 완전히 차단하려면 <ph name="URL_BLOCKLIST_POLICY_NAME" /> 정책에 'view-source:*'도 추가해야 합니다.
-
-<ph name="PRODUCT_NAME" /> 버전 119부터 이 설정으로 분리형 웹 앱의 개발자 모드 활성화 및 사용 여부도 제어할 수 있습니다.
-
-<ph name="PRODUCT_NAME" /> 버전 128부터는 <ph name="EXTENSION_DEVELOPER_MODE_SETTINGS_POLICY_NAME" /> 정책이 설정된 경우 이 설정으로 확장 프로그램 페이지의 개발자 모드를 제어할 수 없습니다.
-
-이 정책은 <ph name="CHROME_DEVTOOLS_NAME" />, 직접 Chrome DevTools 프로토콜(CDP) 액세스(예: --remote-debugging-port 또는 --remote-debugging-pipe로 실행된 경우), chrome.debugger API를 통한 Chrome DevTools 프로토콜(CDP) 액세스에 영향을 미칩니다. 이 정책과 <ph name="REMOTE_DEBUGGING_ALLOWED_POLICY_NAME" /> 정책이 모두 적용됩니다. <ph name="REMOTE_DEBUGGING_ALLOWED_POLICY_NAME" /> 정책은 원격 디버깅을 시작할 수 있는지 여부를 제어하는 반면, 이 정책은 원격 디버깅이 실행 중인 경우에도 개별 타겟을 검사할 수 있는지 여부를 제한합니다.
-
-<ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" /> 및 <ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" /> 정책이 이 정책보다 우선 적용됩니다. <ph name="CHROME_DEVTOOLS_NAME" />의 사용 가능 여부는 다음 우선순위로 결정됩니다.
-
-1. URL이 <ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" /> 정책의 패턴과 일치하면 <ph name="CHROME_DEVTOOLS_NAME" />가 허용됩니다.
-2. <ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" />가 설정되고 <ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" />가 설정되지 않은 경우 허용 목록에 없는 모든 URL이 차단됩니다.
-3. URL이 <ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" /> 정책의 패턴과 일치하면 <ph name="CHROME_DEVTOOLS_NAME" />가 차단됩니다.
-4. 두 정책이 모두 설정되지 않았거나 URL이 어느 목록과도 일치하지 않으면 이 정책(<ph name="DEVELOPER_TOOLS_AVAILABILITY_POLICY_NAME" />)이 대체 메커니즘으로 사용됩니다.</translation>
 <translation id="8250048892729838843">지원 중단된 정책입니다. 정책을 사용으로 설정하거나 설정하지 않은 채로 두면 기기가 상세 보고 제어 권한을 받을 수 있습니다.
       정책을 사용 안함으로 설정하면 등록된 기기가 상세 보고 제어 권한을 받을 수 없습니다.</translation>
 <translation id="82501412047133986">이 정책은 M88부터 지원 중단되며 Chrome에서는 플래시가 더 이상 지원되지 않습니다. 정책을 설정하면 <ph name="FLASH_PLUGIN_NAME" /> 플러그인 실행이 불가능한 사이트를 지정하는 URL 패턴 목록을 설정할 수 있습니다.
@@ -11985,6 +12038,19 @@ Windows에서는 GPO를 통해 정책을 설정하는 것이 좋습니다. 하�
 <translation id="8339420913453596618">2단계 인증 사용 안함</translation>
 <translation id="8341175887542205077">Linux 가상 머신 백업 및 복원 사용 중지</translation>
 <translation id="8344454543174932833">처음 실행 시 기본 브라우저에서 북마크 가져오기</translation>
+<translation id="8346800453980727307">기존 기술을 사용하는 페이지를 URL에 기반하여 보고할지 제어합니다.
+
+정책이 설정되면 접두사가 허용 목록 항목과 일치하는 URL이 보고서를 생성하고 업로드하는 데 사용됩니다. 일치하지 않는 URL은 무시됩니다.
+정책을 설정하지 않거나 빈 목록으로 설정하면 보고서가 생성되지 않습니다.
+
+일치 패턴은 '<ph name="URL_BLOCKLIST_POLICY_NAME" />' 정책(https://support.google.com/chrome/a?p=url_blocklist_filter_format의 설명 참고)과 비슷한 형식을 사용합니다. 몇 가지 예외는 아래와 같습니다.
+ * 와일드 카드 '*' 기호는 지원되지 않습니다.
+ * 스키마, 포트, 쿼리는 무시됩니다.
+ * 최대 1,000개의 URL을 허용 목록에 추가할 수 있습니다.
+
+<ph name="PRODUCT_NAME" />의 경우 이 정책은 기기가 <ph name="CLOUD_MANAGEMENT_ENROLLMENT_TOKEN" />에 등록되어 있을 때만 적용됩니다.
+
+기존 기술에 관한 자세한 정보는 https://chromestatus.com/features에서 확인할 수 있습니다.</translation>
 <translation id="8347993687936322631">이 정책은 지원이 중단되었으며 <ph name="PRODUCT_OS_NAME" /> 버전 85에서 삭제될 예정입니다. 대신 <ph name="POWER_MANAGEMENT_IDLE_SETTINGS_POLICY_NAME" /> 정책을 사용하세요.
 
           이 정책은 <ph name="IDLE_ACTION_AC_POLICY_NAME" /> 및 <ph name="IDLE_ACTION_BATTERY_POLICY_NAME" /> 정책과 같이 더 구체적인 정책의 대체 값을 제공합니다. 더 구체적인 정책이 설정되지 않은 경우 이 정책에 설정된 대체 값이 사용됩니다.
@@ -12097,6 +12163,13 @@ M159 이전까지 이 기능은 앱, 웹페이지 등 볼 만한 신규 콘텐�
 
       정책을 설정하지 않으면 기본 속도인 15분이 적용됩니다.</translation>
 <translation id="8420426128163801949">사용자가 블루투스를 사용 설정 또는 중지하도록 허용</translation>
+<translation id="8420679458381299852">URL 패턴 목록을 설정하여 Gemini 앱 통합이 웹페이지에서 직접 작동해도 되는 사이트를 지정할 수 있습니다.
+
+허용 목록 또는 차단 목록과 일치하지 않는 URL에는 <ph name="GEMINI_ACT_ON_WEB_SETTINGS_POLICY_NAME" /> 정책이 사용됩니다.
+
+URL이 허용 목록 및 차단 목록과 모두 일치하는 경우 가장 구체적인 필터에 따라 허용 또는 차단 여부가 결정됩니다. 두 목록의 동일하게 구체적인 필터가 일치하는 경우 허용 목록이 우선 적용됩니다.
+
+유효한 URL 패턴에 관해 자세히 알아보려면 https://support.google.com/chrome/a?p=url_blocklist_filter_format 페이지를 참고하세요.</translation>
 <translation id="8421202694245456861"><ph name="CLASS_TOOLS_NAME" /> 자막 기능 구성</translation>
 <translation id="8422658829373743789">disabled 양식 컨트롤에서 이벤트 전달을 위한 새 동작을 제어합니다.</translation>
 <translation id="8423237137411858515">로컬 파일을 읽기 전용 모드로 유지</translation>
@@ -12392,6 +12465,17 @@ M159 이전까지 이 기능은 앱, 웹페이지 등 볼 만한 신규 콘텐�
 <translation id="8598252733604444967">관리자가 설치한 Chrome 앱을 실행하도록 허용합니다.</translation>
 <translation id="859937827887158048">P2P 자동 업데이트 다운로드 허용 안함</translation>
 <translation id="8600280933078435582">Linux 애플리케이션</translation>
+<translation id="8602170250942247815">이 정책을 사용하면 쿠키 범위 지정의 기존 동작으로 되돌릴 수 있습니다.
+
+특정 프로토콜(예: HTTPS) 또는 포트에 설정된 쿠키를 다른 프로토콜 또는 포트에서 액세스할 수 있다는 의미입니다.
+
+정책을 1로 설정하면 쿠키가 원래 스킴 및 포트에 바인딩되지 않습니다.
+
+정책을 0으로 설정하거나 설정하지 않으면 쿠키가 출처 바인딩 범위로 동작합니다.
+
+이 구성은 최상위 도메인(예: example.com)에만 적용되며 하위 도메인(예: sub.example.com)에는 적용되지 않습니다.
+
+정책이 향후 삭제될 예정입니다.</translation>
 <translation id="8603454805657060638">정책을 설정하면 기기를 도크에 연결할 때 관리자가 미디어 액세스 제어(MAC) 주소를 변경할 수 있습니다. 일부 기기 모델에 도크가 연결되면 기본적으로 이더넷에서 기기를 식별하기 위해 기기에서 지정된 도크 MAC 주소가 사용됩니다.
 
       'DeviceDockMacAddress'가 선택되거나 정책이 설정되지 않으면 기기에서 지정된 도크 MAC 주소가 사용됩니다.
@@ -13074,6 +13158,26 @@ https://chromeenterprise.google/policies/url-patterns 페이지를 참고하세�
 <translation id="904090524252041302">성능을 개선하기 위해 접근성 엔진에서 <ph name="PRODUCT_NAME" />의 접근성 트리 필터를 동적으로 계산할 수 있는지를 제어하는 정책입니다.
 정책을 사용으로 설정하거나 설정하지 않으면 접근성 엔진이 <ph name="PRODUCT_NAME" />에서 접근성 트리의 필터 모드를 동적으로 계산할 수 있으므로 성능이 개선될 수 있습니다.
 정책을 사용 안함으로 설정하면 접근성 엔진이 접근성 트리의 필터 모드를 동적으로 계산할 수 없습니다.</translation>
+<translation id="9045831045345316780">정책을 0(기본값)으로 설정하면 <ph name="CHROME_DEVTOOLS_NAME" /> 및 JavaScript 콘솔에 액세스할 수 있지만 기업 정책으로 설치한 확장 프로그램의 컨텍스트나 버전 114 이상을 사용 중이며 관리 사용자인 경우 브라우저에 내장된 확장 프로그램의 컨텍스트에서는 액세스할 수 없습니다. 정책을 1로 설정하면 기업 정책으로 설치한 확장 프로그램을 비롯한 모든 컨텍스트에서 <ph name="CHROME_DEVTOOLS_NAME" /> 및 JavaScript 콘솔에 액세스할 수 있습니다. 정책을 2로 설정하면 <ph name="CHROME_DEVTOOLS_NAME" />에 액세스할 수 없으며 웹사이트 요소를 검사할 수 없습니다.
+
+또한 이 설정은 <ph name="CHROME_DEVTOOLS_NAME" /> 또는 JavaScript 콘솔을 여는 키보드 단축키, 메뉴 항목, 컨텍스트 메뉴 항목의 사용을 중지합니다.
+
+<ph name="PRODUCT_NAME" /> 버전 99부터는 '페이지 소스 보기' 기능의 진입점도 제어합니다. 이 정책을 'DeveloperToolsDisallowed'(값 2)로 설정하면 사용자가 키보드 단축키 또는 컨텍스트 메뉴를 통해 소스 보기에 액세스할 수 없습니다. 소스 보기를 완전히 차단하려면 <ph name="URL_BLOCKLIST_POLICY_NAME" /> 정책에 'view-source:*'도 추가해야 합니다.
+
+<ph name="PRODUCT_NAME" /> 버전 119부터 이 설정으로 분리형 웹 앱의 개발자 모드 활성화 및 사용 여부도 제어할 수 있습니다.
+
+<ph name="PRODUCT_NAME" /> 버전 128부터는 <ph name="EXTENSION_DEVELOPER_MODE_SETTINGS_POLICY_NAME" /> 정책이 설정된 경우 이 설정으로 확장 프로그램 페이지의 개발자 모드를 제어할 수 없습니다.
+
+이 정책은 <ph name="CHROME_DEVTOOLS_NAME" />, 직접 Chrome DevTools 프로토콜(CDP) 액세스(예: --remote-debugging-port 또는 --remote-debugging-pipe로 실행된 경우), chrome.debugger API를 통한 Chrome DevTools 프로토콜(CDP) 액세스에 영향을 미칩니다. 이 정책과 <ph name="REMOTE_DEBUGGING_ALLOWED_POLICY_NAME" /> 정책이 모두 적용됩니다. <ph name="REMOTE_DEBUGGING_ALLOWED_POLICY_NAME" /> 정책은 원격 디버깅을 시작할 수 있는지 여부를 제어하는 반면, 이 정책은 원격 디버깅이 실행 중인 경우에도 개별 타겟을 검사할 수 있는지 여부를 제한합니다.
+
+<ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" /> 및 <ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" /> 정책이 이 정책보다 우선 적용됩니다. <ph name="CHROME_DEVTOOLS_NAME" />의 사용 가능 여부는 다음 우선순위로 결정됩니다.
+
+1. URL이 <ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" /> 정책의 패턴과 일치하면 <ph name="CHROME_DEVTOOLS_NAME" />가 허용됩니다.
+2. <ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" />가 설정되고 <ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" />가 설정되지 않은 경우 허용 목록에 없는 모든 URL이 차단됩니다.
+3. URL이 <ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" /> 정책의 패턴과 일치하면 <ph name="CHROME_DEVTOOLS_NAME" />가 차단됩니다.
+4. 두 정책이 모두 설정되지 않았거나 URL이 어느 목록과도 일치하지 않으면 이 정책(<ph name="DEVELOPER_TOOLS_AVAILABILITY_POLICY_NAME" />)이 대체 메커니즘으로 사용됩니다.
+
+<ph name="IOS_NAME" />에서 이 정책을 2로 설정하면 웹 검사기 설정이 사용 중지되고 연결된 컴퓨터에서 웹페이지를 검사할 수 없게 됩니다. 이 정책을 0 또는 1로 설정하거나 설정하지 않으면 사용자가 콘텐츠 설정에서 웹 검사기 설정을 제어할 수 있습니다(기본적으로 사용 중지됨). 이 정책의 변경사항은 변경사항이 적용된 후 열린 탭에 적용됩니다. 이미 열려 있는 웹페이지는 탭을 다시 열거나 브라우저를 다시 시작할 때까지 현재 웹 검사기 상태를 유지합니다.</translation>
 <translation id="9046248916118130378">정책을 사용 설정하면 <ph name="PRODUCT_NAME" />에서 Google Meet과 같은 Google 서비스의 WebRTC 텍스트 로그를 수집하고 Google에 업로드할 수 있습니다. 이러한 로그에는 수신 및 발신 WebRTC 스트림을 설명하는 텍스트 메타데이터, WebRTC 관련 로그 항목, 추가 시스템 정보와 같이 <ph name="PRODUCT_NAME" />에서 음성/화상 회의와 관련된 문제를 디버깅하는 데 유용한 진단 정보가 포함됩니다. 이러한 로그에는 회의의 오디오/동영상 콘텐츠가 포함되지 않습니다.
 정책을 사용 안함으로 설정하면 이러한 로그가 Google에 업로드되지 않습니다. 로그는 사용자의 기기에 로컬로 계속 누적됩니다.
 정책을 설정하지 않으면 <ph name="PRODUCT_NAME" />에서 기본적으로 이러한 로그를 수집하고 업로드할 수 있습니다.</translation>

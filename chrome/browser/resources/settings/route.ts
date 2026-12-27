@@ -304,7 +304,8 @@ function createRoutes(): SettingsRoutes {
     }
     // <if expr="_google_chrome">
     if (loadTimeData.getBoolean('showOnDeviceAiAdvancedSettings')) {
-      r.ON_DEVICE_AI = r.AI.createChild('/ai/onDeviceAi');
+      r.ON_DEVICE_AI =
+          r.AI.createChild('/ai/onDeviceAi', 'settings20:screensaver-auto');
     }
     // </if>
   }
@@ -313,7 +314,9 @@ function createRoutes(): SettingsRoutes {
     r.APPEARANCE = r.BASIC.createSection(
         '/appearance', 'appearance',
         loadTimeData.getString('appearancePageTitle'), 'settings:palette');
-    r.FONTS = r.APPEARANCE.createChild('/fonts');
+    if (!isSettingsRefresh2026Enabled) {
+      r.FONTS = r.APPEARANCE.createChild('/fonts');
+    }
   }
 
   if (visibility.yourSavedInfo !== false) {
@@ -396,6 +399,10 @@ function createRoutes(): SettingsRoutes {
     // <if expr="is_linux">
     r.CAPTIONS = r.ACCESSIBILITY.createChild('/captions');
     // </if>
+
+    if (isSettingsRefresh2026Enabled) {
+      r.FONTS = r.ACCESSIBILITY.createChild('font');
+    }
   }
 
   if (isSettingsRefresh2026Enabled && visibility.general !== false) {

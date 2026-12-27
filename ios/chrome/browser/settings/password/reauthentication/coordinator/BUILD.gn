@@ -1,0 +1,53 @@
+# Copyright 2026 The Chromium Authors
+# Use of this source code is governed by a BSD-style license that can be
+# found in the LICENSE file.
+
+source_set("coordinator") {
+  sources = [
+    "local_reauthentication_coordinator.h",
+    "local_reauthentication_coordinator.mm",
+  ]
+  public_deps = [ "//ios/chrome/browser/shared/coordinator/chrome_coordinator" ]
+  deps = [
+    "//base",
+    "//components/strings",
+    "//ios/chrome/app/strings",
+    "//ios/chrome/browser/device_reauth/model",
+    "//ios/chrome/browser/settings/password/public:features",
+    "//ios/chrome/browser/settings/password/reauthentication/public:constants",
+    "//ios/chrome/browser/settings/password/reauthentication/ui",
+    "//ios/chrome/browser/shared/coordinator/alert",
+    "//ios/chrome/browser/shared/coordinator/scene:scene_state_header",
+    "//ios/chrome/browser/shared/coordinator/scene:scene_state_observer",
+    "//ios/chrome/browser/shared/model/browser",
+    "//ios/chrome/browser/shared/public/commands",
+    "//ios/chrome/common/ui/reauthentication",
+    "//ios/public/provider/chrome/browser/passcode_settings:passcode_settings_api",
+    "//ui/base",
+    "//url",
+  ]
+  frameworks = [ "UIKit.framework" ]
+}
+
+source_set("unit_tests") {
+  testonly = true
+  sources = [ "local_reauthentication_coordinator_unittest.mm" ]
+  deps = [
+    ":coordinator",
+    "//base/test:test_support",
+    "//ios/chrome/browser/device_reauth/model",
+    "//ios/chrome/browser/device_reauth/model:fake_reauthentication_service",
+    "//ios/chrome/browser/settings/password/public:features",
+    "//ios/chrome/browser/settings/password/reauthentication/ui",
+    "//ios/chrome/browser/shared/coordinator/scene:scene_state_header",
+    "//ios/chrome/browser/shared/model/browser/test:test_support",
+    "//ios/chrome/browser/shared/model/profile",
+    "//ios/chrome/browser/shared/model/profile/test",
+    "//ios/chrome/common/ui/reauthentication:fake_reauthentication_module",
+    "//ios/chrome/test:test_support",
+    "//ios/web/public/test",
+    "//testing/gtest",
+    "//third_party/ocmock",
+  ]
+  frameworks = [ "UIKit.framework" ]
+}

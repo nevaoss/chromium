@@ -473,7 +473,7 @@ void ContextualSearchboxHandler::GetTabPreview(int32_t tab_id,
 
   const tabs::TabHandle handle = tabs::TabHandle(tab_id);
   tabs::TabInterface* const tab = handle.Get();
-  if (!tab) {
+  if (!tab || tab->GetProfile() != profile_) {
     std::move(callback).Run(std::nullopt);
     return;
   }
@@ -515,6 +515,13 @@ ContextualSearchboxHandler::CreateTabPreviewEncodingOptions(
 void ContextualSearchboxHandler::WaitForTabFaviconLoad(
     int32_t tab_id,
     WaitForTabFaviconLoadCallback callback) {
+  const tabs::TabHandle handle = tabs::TabHandle(tab_id);
+  tabs::TabInterface* const tab = handle.Get();
+  if (!tab || tab->GetProfile() != profile_) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+
   tab_favicon_helper_->WaitForTabFaviconLoad(tab_id, std::move(callback));
 }
 
@@ -652,6 +659,7 @@ ContextualSearchboxHandler::ContextualSearchboxHandler(
   // cancelling any pending callbacks.
   desktop_delegate_ =
       std::make_unique<contextual_tasks::DesktopQueryContextualizerDelegate>(
+          profile,
           base::BindRepeating(
               &ContextualSearchboxHandler::GetContextualSessionHandle,
               base::Unretained(this)),
@@ -1334,7 +1342,12 @@ void ContextualSearchboxHandler::ContinueAddTabContext(
   // ContextualSessionHandle.
   const tabs::TabHandle handle = tabs::TabHandle(tab_id);
   tabs::TabInterface* const tab = handle.Get();
-  if (!tab) {
+  if (!tab || tab->GetProfile() != profile_) {
+    if (contextual_search::
+            ContextualSearchSessionHandle* contextual_session_handle =
+                GetContextualSessionHandle()) {
+      contextual_session_handle->RemoveUploadedContextToken(context_token);
+    }
     std::move(callback).Run(base::unexpected(
         contextual_search::ContextUploadErrorType::kBrowserProcessingError));
     return;
@@ -1512,8 +1525,6 @@ void ContextualSearchboxHandler::OnSelection(
     success_file->token = token;
     success_file->file_name = file.file_name;
     success_file->mime_type = file.mime_type;
-    success_file->thumbnail_url =
-        file.thumbnail_url ? file.thumbnail_url->spec() : "";
     success_file->icon_url = file.icon_url;
 
     response->files.push_back(std::move(success_file));
@@ -1829,8 +1840,8 @@ ContextualSearchboxHandler::GetOrCreateInputStateModelForSession(
   return user_data->GetOrCreateInputStateModel(session_handle);
 }
 
-void ContextualSearchboxHandler::OptInToDynamicAimFulfillment() {
-  opted_in_to_dynamic_aim_fulfillment_ = true;
+void ContextualSearchboxHandler::EnableDynamicAimFulfillment() {
+  dynamic_aim_fulfillment_enabled_ = true;
   if (input_state_model_) {
     input_state_model_->EnableDynamicAimFulfillment();
     UpdateServerSrpInputMode();
@@ -1838,7 +1849,7 @@ void ContextualSearchboxHandler::OptInToDynamicAimFulfillment() {
 }
 
 void ContextualSearchboxHandler::UpdateServerSrpInputMode() {
-  if (!input_state_model_ || !opted_in_to_dynamic_aim_fulfillment_) {
+  if (!input_state_model_ || !dynamic_aim_fulfillment_enabled_) {
     return;
   }
   auto* aim_eligibility_service =
@@ -1849,19 +1860,8 @@ void ContextualSearchboxHandler::UpdateServerSrpInputMode() {
   }
   const omnibox::AimEligibilityResponse& response =
       aim_eligibility_service->GetMostRecentResponse();
-  if (response.has_srp_input_mode()) {
-    if (omnibox::AimEligibilityResponse::SrpInputMode_IsValid(
-            response.srp_input_mode())) {
-      input_state_model_->SetServerSrpInputMode(
-          static_cast<contextual_search::SrpInputMode>(
-              response.srp_input_mode()));
-    } else {
-      input_state_model_->SetServerSrpInputMode(
-          contextual_search::SrpInputMode::kAnyCombinationAllTypes);
-    }
-  } else {
-    input_state_model_->SetServerSrpInputMode(std::nullopt);
-  }
+  input_state_model_->SetServerSrpInputMode(
+      contextual_search::ServerSrpInputModeFromResponse(response));
 }
 
 void ContextualSearchboxHandler::InitializeInputStateModel() {
@@ -1870,8 +1870,9 @@ void ContextualSearchboxHandler::InitializeInputStateModel() {
   if (!input_state_model_) {
     return;
   }
-  // The model can be created or replaced here, so apply the opt-in to it.
-  if (opted_in_to_dynamic_aim_fulfillment_) {
+  // `GetOrCreateInputStateModel()` may return a new model, which starts with
+  // dynamic AIM fulfillment disabled, so enable it again.
+  if (dynamic_aim_fulfillment_enabled_) {
     input_state_model_->EnableDynamicAimFulfillment();
     UpdateServerSrpInputMode();
   }
@@ -2355,7 +2356,7 @@ void ContextualSearchboxHandler::ComputeAndOpenQueryUrl(
     UploadSnapshotTabContextIfPresent();
 
     SearchUrlType search_url_type = SearchUrlType::kAim;
-    if (input_state_model_ && opted_in_to_dynamic_aim_fulfillment_) {
+    if (input_state_model_ && dynamic_aim_fulfillment_enabled_) {
       // The query goes where the input state model decided (AIM or SRP), unless
       // its params ask for AIM (e.g. an AI Mode suggestion). Typed queries are
       // submitted as their "search what you typed" match, with no `udm`.
@@ -2399,6 +2400,7 @@ void ContextualSearchboxHandler::ComputeAndOpenQueryUrl(
     // searchbox handler will be destroyed when this query is submitted and
     // AIM/cobrowsing opens via `CreateSearchUrl`. Tabs are passed to cobrowse
     // composebox through web contents instead.
+    auto weak_this = weak_ptr_factory_.GetWeakPtr();
     contextual_session_handle->CreateSearchUrl(
         std::move(search_url_request_info),
         base::BindOnce(
@@ -2408,7 +2410,10 @@ void ContextualSearchboxHandler::ComputeAndOpenQueryUrl(
                 self->ProcessContextAndOpenUrl(url, disposition);
               }
             },
-            weak_ptr_factory_.GetWeakPtr(), disposition));
+            weak_this, disposition));
+    if (!weak_this) {
+      return;
+    }
   }
 
   ClearFiles(/*should_block_auto_suggested_tabs=*/false,
@@ -2424,12 +2429,15 @@ void ContextualSearchboxHandler::OnGetTabPageContext(
     return;
   }
 
-  auto* contextual_session_handle = tab_context_fetch->session.get();
+  // `GetContextualSessionHandle()` can replace and destroy the session that
+  // started this fetch, so re-check `session` after the lookup.
+  auto* current_session_handle =
+      tab_context_fetch->session ? GetContextualSessionHandle() : nullptr;
   const bool token_active =
-      contextual_session_handle &&
-      contextual_session_handle == GetContextualSessionHandle() &&
-      std::ranges::contains(
-          contextual_session_handle->GetUploadedContextTokens(), context_token);
+      current_session_handle &&
+      current_session_handle == tab_context_fetch->session.get() &&
+      std::ranges::contains(current_session_handle->GetUploadedContextTokens(),
+                            context_token);
 
   if (page_content_data && token_active) {
     if (tab_context_fetch->add_tab_context_callback) {
@@ -2447,8 +2455,8 @@ void ContextualSearchboxHandler::OnGetTabPageContext(
     return;
   }
 
-  if (contextual_session_handle) {
-    contextual_session_handle->RemoveUploadedContextToken(context_token);
+  if (tab_context_fetch->session) {
+    tab_context_fetch->session->RemoveUploadedContextToken(context_token);
   }
   if (!tab_context_fetch->add_tab_context_callback) {
     ReportTabContextFetchFailure(context_token);
@@ -2586,9 +2594,13 @@ void ContextualSearchboxHandler::ProcessContextAndOpenUrl(
   // A Search results page URL opens like a normal search: skip the AIM side
   // panel and don't hand the session to the target tab, where a later AIM
   // navigation would pick up its context.
-  if (opted_in_to_dynamic_aim_fulfillment_ &&
+  if (dynamic_aim_fulfillment_enabled_ &&
       !contextual_search::UrlRoutesToAim(url)) {
+    auto weak_this = weak_ptr_factory_.GetWeakPtr();
     OpenUrl(url, disposition, base::DoNothing());
+    if (!weak_this) {
+      return;
+    }
     if (base::FeatureList::IsEnabled(omnibox::kContextManagementInComposebox)) {
       ClearFiles(/*should_block_auto_suggested_tabs=*/false,
                  /*query_submitted=*/true);
@@ -2720,7 +2732,11 @@ void ContextualSearchboxHandler::ProcessContextAndOpenUrl(
       std::move(new_contextual_session_handle),
       std::move(new_input_state_model), std::move(selected_tab_ids));
 
+  auto weak_this = weak_ptr_factory_.GetWeakPtr();
   OpenUrl(url, disposition, std::move(navigation_handle_callback));
+  if (!weak_this) {
+    return;
+  }
   if (base::FeatureList::IsEnabled(omnibox::kContextManagementInComposebox)) {
     ClearFiles(/*should_block_auto_suggested_tabs=*/false,
                /*query_submitted=*/true);
@@ -2735,10 +2751,8 @@ void ContextualSearchboxHandler::OpenUrl(
         navigation_handle_callback) {
   // TODO(crbug.com/469137247): Consider moving this logic to the specific
   // subclasses that have aim navigation.
-  bool should_open_url = true;
 #if !BUILDFLAG(IS_ANDROID)
   if (OmniboxPopupWebContentsHelper::FromWebContents(web_contents_.get())) {
-    should_open_url = false;
     // For the omnibox navigation case, the active tab's web contents differs
     // from the omnibox one. We transfer the session by creating a new handle
     // (copied from the omnibox handle) and assigning it to the active tab.
@@ -2779,15 +2793,16 @@ void ContextualSearchboxHandler::OpenUrl(
         disposition != ui::mojom::WindowOpenDisposition::kNewBackgroundTab) {
       target_web_contents->Focus();
     }
+    return;
   }
 #endif  // !BUILDFLAG(IS_ANDROID)
 
-  if (should_open_url) {
-    content::OpenURLParams params =
-        content::OpenURLParams::CreateBrowserInitiated(
-            url, disposition, ui::PAGE_TRANSITION_LINK);
-    web_contents_->OpenURL(params, std::move(navigation_handle_callback));
-  }
+  // `web_contents_` hosts the WebUI that owns `this`, so the navigation must
+  // not run on this stack; see `OpenUrlAsync()`.
+  OpenUrlAsync(web_contents_,
+               content::OpenURLParams::CreateBrowserInitiated(
+                   url, disposition, ui::PAGE_TRANSITION_LINK),
+               std::move(navigation_handle_callback));
 }
 
 std::optional<base::Uuid> ContextualSearchboxHandler::GetTaskId() const {

@@ -17,10 +17,9 @@
 #include "base/run_loop.h"
 #include "base/test/bind.h"
 #include "base/test/scoped_feature_list.h"
-#include "base/threading/sequence_bound.h"
 #include "components/performance_manager/graph/page_node_impl.h"
 #include "components/performance_manager/persistence/site_data/site_data_cache.h"
-#include "components/performance_manager/persistence/site_data/site_data_cache_factory.h"
+#include "components/performance_manager/persistence/site_data/site_data_cache_registry.h"
 #include "components/performance_manager/persistence/site_data/site_data_impl.h"
 #include "components/performance_manager/persistence/site_data/site_data_writer.h"
 #include "components/performance_manager/persistence/site_data/tab_visibility.h"
@@ -31,8 +30,6 @@
 #include "components/performance_manager/test_support/persistence/test_site_data_reader.h"
 #include "components/performance_manager/test_support/persistence/unittest_utils.h"
 #include "content/public/browser/browser_context.h"
-#include "content/public/browser/browser_task_traits.h"
-#include "content/public/browser/browser_thread.h"
 #include "content/public/test/web_contents_tester.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
@@ -128,8 +125,7 @@ class MockDataCache : public SiteDataCache {
   ::testing::NiceMock<testing::MockSiteDataImplOnDestroyDelegate> delegate_;
 };
 
-void NavigatePageNodeOnUIThread(content::WebContents* contents,
-                                const GURL& url) {
+void NavigatePageNode(content::WebContents* contents, const GURL& url) {
   EXPECT_TRUE(contents);
   content::WebContentsTester* web_contents_tester =
       content::WebContentsTester::For(contents);
@@ -153,15 +149,11 @@ class SiteDataRecorderTest : public PerformanceManagerTestHarness {
 
   void SetUp() override {
     PerformanceManagerTestHarness::SetUp();
-    cache_factory_ = std::make_unique<SiteDataCacheFactory>();
     recorder_ = PerformanceManager::GetGraph()->PassToGraph(
         std::make_unique<SiteDataRecorder>());
 
-    auto browser_context_id = GetBrowserContext()->UniqueToken();
-    auto* factory = SiteDataCacheFactory::GetInstance();
-    ASSERT_TRUE(factory);
-    factory->SetCacheForTesting(browser_context_id,
-                                std::make_unique<MockDataCache>());
+    SiteDataCacheRegistry::Register(GetBrowserContext()->UniqueToken(),
+                                    &mock_data_cache_);
 
     SetContents(CreateTestWebContents());
     base::WeakPtr<PageNode> page_node =
@@ -175,7 +167,7 @@ class SiteDataRecorderTest : public PerformanceManagerTestHarness {
   void TearDown() override {
     DeleteContents();
     recorder_ = nullptr;
-    cache_factory_ = nullptr;
+    SiteDataCacheRegistry::Unregister(GetBrowserContext()->UniqueToken());
     PerformanceManagerTestHarness::TearDown();
   }
 
@@ -184,7 +176,7 @@ class SiteDataRecorderTest : public PerformanceManagerTestHarness {
 
  private:
   raw_ptr<SiteDataRecorder> recorder_ = nullptr;
-  std::unique_ptr<SiteDataCacheFactory> cache_factory_;
+  MockDataCache mock_data_cache_;
 };
 
 TEST_F(SiteDataRecorderTest, NavigationEventsBasicTests) {
@@ -196,7 +188,7 @@ TEST_F(SiteDataRecorderTest, NavigationEventsBasicTests) {
 
   // Send a navigation event with the |committed| bit set and make sure that a
   // writer has been created for this origin.
-  NavigatePageNodeOnUIThread(web_contents(), kTestUrl1);
+  NavigatePageNode(web_contents(), kTestUrl1);
 
   MockDataWriter* mock_writer = GetMockWriterForPageNode(page_node.get());
   ASSERT_TRUE(mock_writer);
@@ -209,12 +201,12 @@ TEST_F(SiteDataRecorderTest, NavigationEventsBasicTests) {
 
     mock_writer->SetOnDestroyIndicator(&writer_has_been_destroyed);
 
-    NavigatePageNodeOnUIThread(web_contents(), kTestUrl1);
+    NavigatePageNode(web_contents(), kTestUrl1);
     EXPECT_FALSE(writer_has_been_destroyed);
 
     // Navigate to a different origin and make sure that this causes the
     // destruction of the writer.
-    NavigatePageNodeOnUIThread(web_contents(), kTestUrl2);
+    NavigatePageNode(web_contents(), kTestUrl2);
 
     EXPECT_TRUE(writer_has_been_destroyed);
     mock_writer = GetMockWriterForPageNode(page_node.get());
@@ -233,7 +225,7 @@ TEST_F(SiteDataRecorderTest, FeatureEventsGetForwardedWhenInBackground) {
   base::WeakPtr<PageNode> page_node =
       PerformanceManager::GetPrimaryPageNodeForWebContents(web_contents());
 
-  NavigatePageNodeOnUIThread(web_contents(), kTestUrl1);
+  NavigatePageNode(web_contents(), kTestUrl1);
 
   MockDataWriter* mock_writer = nullptr;
   PageNodeImpl* node_impl = nullptr;
@@ -323,7 +315,7 @@ TEST_F(SiteDataRecorderTest, FeatureEventsGetForwardedWhenInBackground) {
 
   EXPECT_CALL(*mock_writer, NotifySiteUnloaded(TabVisibility::kBackground));
 
-  NavigatePageNodeOnUIThread(web_contents(), GURL("about:blank"));
+  NavigatePageNode(web_contents(), GURL("about:blank"));
 }
 
 TEST_F(SiteDataRecorderTest,
@@ -334,7 +326,7 @@ TEST_F(SiteDataRecorderTest,
 
   base::WeakPtr<PageNode> page_node =
       PerformanceManager::GetPrimaryPageNodeForWebContents(web_contents());
-  NavigatePageNodeOnUIThread(web_contents(), kTestUrl1);
+  NavigatePageNode(web_contents(), kTestUrl1);
 
   MockDataWriter* mock_writer = GetMockWriterForPageNode(page_node.get());
   ASSERT_TRUE(mock_writer);
@@ -360,13 +352,13 @@ TEST_F(SiteDataRecorderTest,
   ::testing::Mock::VerifyAndClear(mock_writer);
 
   EXPECT_CALL(*mock_writer, NotifySiteUnloaded(TabVisibility::kBackground));
-  NavigatePageNodeOnUIThread(web_contents(), GURL("about:blank"));
+  NavigatePageNode(web_contents(), GURL("about:blank"));
 }
 
 TEST_F(SiteDataRecorderTest, FeatureEventsIgnoredWhenLoadingInBackground) {
   base::WeakPtr<PageNode> page_node =
       PerformanceManager::GetPrimaryPageNodeForWebContents(web_contents());
-  NavigatePageNodeOnUIThread(web_contents(), kTestUrl1);
+  NavigatePageNode(web_contents(), kTestUrl1);
 
   MockDataWriter* mock_writer = GetMockWriterForPageNode(page_node.get());
   ASSERT_TRUE(mock_writer);
@@ -386,7 +378,7 @@ TEST_F(SiteDataRecorderTest, FeatureEventsIgnoredWhenLoadingInBackground) {
 TEST_F(SiteDataRecorderTest, VisibilityEvent) {
   base::WeakPtr<PageNode> page_node =
       PerformanceManager::GetPrimaryPageNodeForWebContents(web_contents());
-  NavigatePageNodeOnUIThread(web_contents(), kTestUrl1);
+  NavigatePageNode(web_contents(), kTestUrl1);
 
   MockDataWriter* mock_writer = GetMockWriterForPageNode(page_node.get());
   PageNodeImpl* node_impl = PageNodeImpl::FromNode(page_node.get());
@@ -405,7 +397,7 @@ TEST_F(SiteDataRecorderTest, VisibilityEvent) {
 TEST_F(SiteDataRecorderTest, LoadEvent) {
   base::WeakPtr<PageNode> page_node =
       PerformanceManager::GetPrimaryPageNodeForWebContents(web_contents());
-  NavigatePageNodeOnUIThread(web_contents(), kTestUrl1);
+  NavigatePageNode(web_contents(), kTestUrl1);
 
   MockDataWriter* mock_writer = GetMockWriterForPageNode(page_node.get());
   PageNodeImpl* node_impl = PageNodeImpl::FromNode(page_node.get());
@@ -433,7 +425,7 @@ TEST_F(SiteDataRecorderTest, NodeDataAccessors) {
   EXPECT_FALSE(data.writer());
   EXPECT_FALSE(SiteDataRecorder::Data::GetReaderForPageNode(page_node.get()));
 
-  NavigatePageNodeOnUIThread(web_contents(), kTestUrl1);
+  NavigatePageNode(web_contents(), kTestUrl1);
 
   ASSERT_TRUE(page_node);
   EXPECT_TRUE(data.reader());

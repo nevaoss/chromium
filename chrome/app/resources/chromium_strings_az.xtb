@@ -66,7 +66,6 @@ Bəzi funksiyalar əlçatmaz ola bilər ki, nəticədə tərcihlərə edilən d�
 <translation id="1722488837206509557">Bu, əlçatan cihazlardan seçim etmək və oradakı kontenti göstərmək imkanı verəcək.</translation>
 <translation id="1733725117201708356">Chromium tezliklə baxış datasını siləcək</translation>
 <translation id="1736443181683099871">Chromium naviqasiyaları HTTPS-ə təkmilləşdirməyə cəhd edəcək</translation>
-<translation id="1736662517232558588">Təmizlənmiş Chromium datası</translation>
 <translation id="1745121272106313518">Chromium <ph name="REMAINING_TIME" /> sonra yenidən başladılacaq</translation>
 <translation id="1749104137266986751">HTTPS əlçatan olmadıqda Chromium xəbərdarlıq etmədən təhlükəli bağlantı istifadə edəcək</translation>
 <translation id="1774152462503052664">Chromium'a fonda işləməyə icazə verin</translation>
@@ -120,6 +119,7 @@ Bəzi funksiyalar əlçatmaz ola bilər ki, nəticədə tərcihlərə edilən d�
 <translation id="2174917724755363426">Quraşdırma tamamlanmayıb. Ləğv etmək istədiyinizə əminsiniz?</translation>
 <translation id="2185166961232948079">Chromium - Şəbəkəyə Giriş - <ph name="PAGE_TITLE" /></translation>
 <translation id="2190166659037789668">Yeniləmə yoxlaması xətası: <ph name="UPDATE_CHECK_ERROR" />.</translation>
+<translation id="2197044454642338662">Bütün cihazlarınızda Chromium-da eyni hesabdan istifadə etdiyiniz zaman daha çox datanızı əldə edə və qaldığınız yerdən davam edə bilərsiniz.</translation>
 <translation id="2199210295479376551">Hesabı Chromium-dan silin</translation>
 <translation id="2199625713624030299">Chrome-da axtarışı bağlayın</translation>
 <translation id="2209877494277346829">Chromium-u digər tətbiqlərdən təcrid edin</translation>
@@ -356,6 +356,7 @@ Bəzi funksiyalar əlçatmaz ola bilər ki, nəticədə tərcihlərə edilən d�
 <translation id="4746050847053251315">Chromium'dan istənilən halda çıxılsın?</translation>
 <translation id="4748217263233248895">Chromium üçün xüsusi güvənlik güncəllənməsi indicə tətbiq edildi. Yenidən başladaraq açıq qalmış tablarınızı bərpa edə bilərsiniz.</translation>
 <translation id="4771701986670315895">Bu yaxınlarda daxil olmamısınız. Chromium sildi: <ph name="PERMISSION_1" />, <ph name="PERMISSION_2" /> və daha <ph name="COUNT" /> icazə.</translation>
+<translation id="4780594963498128279">Yadda saxlanılmış Chromium məlumatlarınızdan daha çoxunu əldə edin</translation>
 <translation id="4786083865378785874">Chromium-da Gemini açıqdırsa, yeni tablar yaradılarkən yan panel açıq qalır</translation>
 <translation id="479167709087336770">Bu, Google axtarışda istifadə edilən eyni orfoqrafiya yoxlayandan istifadə edir. Brauzerdə yazdığınız mətn Google'a göndərilir. Bunu istənilən vaxt ayarlardan dəyişə bilərsiniz.</translation>
 <translation id="4814736265800133385">Hesab olmadan Chromium istifadə edin</translation>
@@ -421,6 +422,7 @@ Bu səhifə gözlənildiyi kimi işləmirsə, optimallaşdırmaya icazə verməy
 <translation id="5595526984151073167">{NUM_TABS,plural, =1{Tabı Axtarış ilə paylaşın}other{# tabı Axtarış ilə paylaşın}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{Administrator güncəllənməni tətbiq etmək üçün Chromium-u yenidən başlatmağınızı tələb edir. İzolə edilmiş pəncərəniz yenidən açılmayacaq.}other{Administrator güncəllənməni tətbiq etmək üçün Chromium-u yenidən başlatmağınızı tələb edir. # İzolə edilmiş pəncərəniz yenidən açılmayacaq.}}</translation>
 <translation id="5596627076506792578">Əlavə seçimlər</translation>
+<translation id="5602727230429365683">Yeni funksiyaları və təhlükəsizlik düzəlişlərini əldən verirsiniz. Chromium-u güncəlləmək üçün paket menecerindən istifadə edin.</translation>
 <translation id="5608863008645990586"><ph name="DOMAIN" /> tərəfindən idarə olunan Gemini Enterprise-a keçin</translation>
 <translation id="5614149501995591823"><ph name="IMPORTANT_UPDATE" /> hazırdır. İndi yenidən başlada və ya Chromium-u növbəti dəfə ekranınız <ph name="IDLE_DURATION" /> aktiv və istifadəsiz qaldıqda güncəllənməyə ayarlaya bilərsiniz.</translation>
 <translation id="5623402015214259806">{0,plural, =0{Chromium güncəlləməsi əlçatandır}=1{Chromium güncəlləməsi əlçatandır}other{Chromium güncəlləməsi # gün ərzində əlçatan olub}}</translation>
@@ -453,6 +455,7 @@ Bu səhifə gözlənildiyi kimi işləmirsə, optimallaşdırmaya icazə verməy
 <translation id="5924017743176219022">İnternetə qoşulur...</translation>
 <translation id="5941711191222866238">Minimallaşdırın</translation>
 <translation id="5953657885167112863">Chromium-u özünüzə uyğunlaşdırın</translation>
+<translation id="5959107183803051449">Bu menyudan Chromium-da hesabınızı idarə edə bilərsiniz.</translation>
 <translation id="5960071705175224773">Ayarlarınız naməlum tətbiq tərəfindən dəyişdirildi</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{Chromium 1 dəqiqə istifadə edilmədikdə təşkilat onu avtomatik bağlayır.}other{Chromium # dəqiqə istifadə edilmədikdə təşkilat onu avtomatik bağlayır.}}</translation>
 <translation id="5990360079535151574">Alətlər panelindəki "Kontekstual tapşırıqlar" düyməsi ilə axtarış edərkən sual vermək üçün Kontekstual tapşırıqları yenidən aça bilərsiniz</translation>

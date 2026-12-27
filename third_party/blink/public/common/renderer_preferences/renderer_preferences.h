@@ -82,6 +82,7 @@ struct BLINK_COMMON_EXPORT RendererPreferences {
   std::u16string message_font_family_name;
   int32_t message_font_height{0};
 #endif
+<<<<<<< HEAD
   ///@name IS_NEVA_APPRUNTIME
   ///@{
   std::string application_id;
@@ -94,6 +95,9 @@ struct BLINK_COMMON_EXPORT RendererPreferences {
   bool is_enact_browser{false};
   ///@}
 #if BUILDFLAG(IS_OZONE)
+=======
+#if BUILDFLAG(IS_OZONE) && !BUILDFLAG(IS_CHROMEOS)
+>>>>>>> 161.0.8200.0~1
   bool selection_clipboard_buffer_available{false};
 #endif
 #if BUILDFLAG(IS_LINUX)

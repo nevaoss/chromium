@@ -58,6 +58,7 @@
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/menus/simple_menu_model.h"
+#include "url/gurl.h"
 
 #if BUILDFLAG(ENTERPRISE_CONTENT_ANALYSIS)
 #include "chrome/browser/enterprise/connectors/analysis/copy_warning_delegate_tracker.h"
@@ -128,14 +129,6 @@ void ToastService::RegisterToasts() {
                     SidePanelOpenTrigger::kReadingListToast);
               }))
           .AddCloseButton()
-          .Build());
-
-  toast_registry_->RegisterToast(
-      ToastId::kClearBrowsingData,
-      ToastSpecification::Builder(features::IsRoundedIconsEnabled()
-                                      ? kDeleteIcon
-                                      : kTrashCanRefreshOldIcon,
-                                  IDS_CLEAR_BROWSING_DATA_TOAST_BODY)
           .Build());
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
@@ -470,23 +463,21 @@ void ToastService::RegisterToasts() {
             .AddCloseButton()
             .AddActionButton(
                 IDS_AUTOFILL_AI_ENTITY_SUPPRESSION_UNDO_TOAST_ACTION_BUTTON,
-                base::BindRepeating(
-                    [](BrowserWindowInterface* window,
-                       const base::Value& entity_id) {
-                      Profile* profile = window->GetProfile();
-                      if (!profile || !entity_id.is_string()) {
-                        return;
-                      }
-                      using autofill::
-                          PersonalContextEntityMetadataManagerFactory;
-                      if (auto* entity_metadata_manager =
-                              PersonalContextEntityMetadataManagerFactory::
-                                  GetForProfile(profile)) {
-                        entity_metadata_manager->UndoInSessionSuppressedEntity(
-                            autofill::EntityInstance::EntityId(
-                                entity_id.GetString()));
-                      }
-                    }))
+                base::BindRepeating([](BrowserWindowInterface* window,
+                                       const base::Value& entity_id) {
+                  Profile* profile = window->GetProfile();
+                  if (!profile || !entity_id.is_string()) {
+                    return;
+                  }
+                  using autofill::PersonalContextEntityMetadataManagerFactory;
+                  if (auto* entity_metadata_manager =
+                          PersonalContextEntityMetadataManagerFactory::
+                              GetForProfile(profile)) {
+                    entity_metadata_manager->UndoInSessionSuppressedEntity(
+                        autofill::EntityInstance::EntityId(
+                            entity_id.GetString()));
+                  }
+                }))
             .AddGlobalScoped()
             .Build());
   }
@@ -664,6 +655,21 @@ void ToastService::RegisterToasts() {
         ToastSpecification::Builder(
             features::IsRoundedIconsEnabled() ? kCheckSmallIcon : kCheckOldIcon,
             IDS_INDIGO_DELETE_SUCCESS_TOAST_BODY)
+            .Build());
+    toast_registry_->RegisterToast(
+        ToastId::kIndigoWebAndAppActivityOff,
+        ToastSpecification::Builder(features::IsRoundedIconsEnabled()
+                                        ? vector_icons::kErrorIcon
+                                        : vector_icons::kErrorOutlineOldIcon,
+                                    IDS_INDIGO_WEB_AND_APP_ACTIVITY_TOAST_BODY)
+            .AddActionButton(
+                IDS_INDIGO_WEB_AND_APP_ACTIVITY_TOAST_MANAGE_BUTTON,
+                base::BindRepeating([](BrowserWindowInterface* window) {
+                  window->OpenGURL(
+                      GURL(features::kIndigoWebAndAppActivityUrl.Get()),
+                      ui::mojom::WindowOpenDisposition::kNewForegroundTab);
+                }))
+            .AddCloseButton()
             .Build());
   }
 
@@ -844,6 +850,15 @@ void ToastService::RegisterToasts() {
                                         ? vector_icons::kErrorIcon
                                         : vector_icons::kErrorOldIcon,
                                     IDS_TTC_SAFETY_BLOCKED_ERROR_TOAST)
+            .AddCloseButton()
+            .AddGlobalScoped()
+            .Build());
+    toast_registry_->RegisterToast(
+        ToastId::kTtcPageRestricted,
+        ToastSpecification::Builder(features::IsRoundedIconsEnabled()
+                                        ? vector_icons::kInfoIcon
+                                        : vector_icons::kInfoRefreshOldIcon,
+                                    IDS_TTC_PAGE_RESTRICTED_TOAST)
             .AddCloseButton()
             .AddGlobalScoped()
             .Build());

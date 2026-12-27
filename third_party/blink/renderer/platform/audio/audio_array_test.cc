@@ -108,21 +108,19 @@ TEST(AudioBusTest, TryCreateBySampleRateConvertingInvalidSampleRate) {
       AudioBus::TryCreateBySampleRateConverting(
           bus.get(), false, audio_utilities::MaxAudioBufferSampleRate() + 1),
       nullptr);
+  EXPECT_EQ(AudioBus::TryCreateBySampleRateConverting(
+                bus.get(), false, std::numeric_limits<double>::quiet_NaN()),
+            nullptr);
+  EXPECT_EQ(AudioBus::TryCreateBySampleRateConverting(
+                bus.get(), false, std::numeric_limits<double>::infinity()),
+            nullptr);
+  EXPECT_EQ(AudioBus::TryCreateBySampleRateConverting(
+                bus.get(), false, -std::numeric_limits<double>::infinity()),
+            nullptr);
 
   // Both source and target sample rates are valid.
-  EXPECT_NE(
-      AudioBus::TryCreateBySampleRateConverting(bus.get(), false, 48000),
-      nullptr);
-}
-
-TEST(WebAudioBusTest, SafeCast) {
-  WebAudioBus web_bus;
-  // Requesting a length that is out of bounds for wtf_size_t (uint32_t).
-  // TryInitialize should return false instead of crashing.
-  // Use a value that is large but doesn't truncate to 0 on 32-bit systems.
-  bool success =
-      web_bus.TryInitialize(2, std::numeric_limits<size_t>::max(), 44100);
-  EXPECT_FALSE(success);
+  EXPECT_NE(AudioBus::TryCreateBySampleRateConverting(bus.get(), false, 48000),
+            nullptr);
 }
 
 namespace {

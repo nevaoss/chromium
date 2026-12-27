@@ -50,12 +50,14 @@ android_library("pref_service_java") {
 # target for each pref file.
 java_cpp_strings("java_pref_names_srcjar") {
   sources = [
+    "//chrome/browser/android/preferences/pref_names.h",
     "//chrome/browser/first_run/android/first_run_prefs.cc",
     "//chrome/browser/new_tab_page/prefs/ntp_pref_names.h",
     "//chrome/browser/ttc/core/prefs.h",
     "//chrome/browser/ui/safety_hub/safety_hub_prefs.h",
     "//chrome/common/pref_names.h",
     "//components/autofill/core/common/autofill_prefs.h",
+    "//components/blocked_content/pref_names.cc",
     "//components/bookmarks/common/bookmark_pref_names.h",
     "//components/commerce/core/pref_names.h",
     "//components/content_settings/core/common/pref_names.h",
@@ -79,6 +81,7 @@ java_cpp_strings("java_pref_names_srcjar") {
     "//components/saved_tab_groups/public/pref_names.h",
     "//components/signin/public/base/signin_pref_names.cc",
     "//components/supervised_user/core/common/pref_names.h",
+    "//components/themes/pref_names.h",
     "//components/translate/core/browser/translate_pref_names.h",
     "//components/unified_consent/pref_names.cc",
     "//components/universal_optout/prefs.h",

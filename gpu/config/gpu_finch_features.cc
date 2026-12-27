@@ -222,11 +222,10 @@ BASE_FEATURE(kSharedImageStubHighPriority, base::FEATURE_DISABLED_BY_DEFAULT);
 // Enable GPU Rasterization by default. This can still be overridden by
 // --enable-gpu-rasterization or --disable-gpu-rasterization.
 // DefaultEnableGpuRasterization has launched on Mac, Windows, ChromeOS,
-// Android, Fuchsia and Linux.
+// Android and Linux.
 BASE_FEATURE(kDefaultEnableGpuRasterization,
 #if BUILDFLAG(IS_APPLE) || BUILDFLAG(IS_WIN) || BUILDFLAG(IS_CHROMEOS) || \
-    BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_FUCHSIA) ||                     \
-    BUILDFLAG(USE_WEBGPU_ON_VULKAN_VIA_GL_INTEROP)
+    BUILDFLAG(IS_ANDROID) || BUILDFLAG(USE_WEBGPU_ON_VULKAN_VIA_GL_INTEROP)
              base::FEATURE_ENABLED_BY_DEFAULT
 #else
              base::FEATURE_DISABLED_BY_DEFAULT
@@ -415,22 +414,17 @@ BASE_FEATURE(kSkiaGraphite,
 BASE_FEATURE(kSkiaGraphiteWinIntel,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
-#if BUILDFLAG(IS_WIN) && defined(ARCH_CPU_ARM64)
-// Allow Graphite on Windows ARM64 through a field trial before launch. The GPU
-// blocklist still restricts the supported Qualcomm devices and driver versions.
-BASE_FEATURE(kSkiaGraphiteQualcommWindows, base::FEATURE_DISABLED_BY_DEFAULT);
-#endif
+// Controls Skia Graphite specifically for Qualcomm GPUs on Windows
+// independently of SkiaGraphite. This feature only works if
+// `kLateGraphiteFeatureCheck` is also enabled and is subject to the GPU
+// blocklist.
+BASE_FEATURE(kSkiaGraphiteWinQualcomm, base::FEATURE_DISABLED_BY_DEFAULT);
 
 // When enabled, this feature allows ClientSharedImage to store and use a
 // scoped_refptr to SharedImageInterface, instead of the raw_ptr as used in
 // SharedImageInterfaceHolder.
 BASE_FEATURE(kUseStrongRefToSharedImageInterface,
-#if BUILDFLAG(IS_CHROMEOS)
-             base::FEATURE_DISABLED_BY_DEFAULT
-#else
-             base::FEATURE_ENABLED_BY_DEFAULT
-#endif
-);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 // When enabled, this feature lets ClientSharedImage handle all SyncToken
 // management (i.e. generation, waiting and storing) internally. All SyncTokens
@@ -592,7 +586,9 @@ bool IsSkiaGraphiteSupportedByDevice() {
   // if device would already be using Ganesh/Vulkan.
   return IsUsingVulkan();
 #elif BUILDFLAG(IS_WIN) && defined(ARCH_CPU_ARM64)
-  return base::FeatureList::IsEnabled(kSkiaGraphiteQualcommWindows);
+  // Graphite on Windows ARM64 is gated by vendor-specific features (such as
+  // kSkiaGraphiteWinQualcomm) in GetSkiaGraphiteFeatureStatus().
+  return false;
 #elif BUILDFLAG(IS_WIN)
   return true;
 #else
@@ -639,6 +635,14 @@ bool IsSkiaGraphiteEnabled(const base::CommandLine* command_line) {
 bool IsSkiaGraphiteWinIntelEnabled() {
   if (base::FeatureList::IsEnabled(kSkiaGraphiteWinIntel)) {
     InitSkiaGraphiteFeatureParams(&kSkiaGraphiteWinIntel);
+    return true;
+  }
+  return false;
+}
+
+bool IsSkiaGraphiteWinQualcommEnabled() {
+  if (base::FeatureList::IsEnabled(kSkiaGraphiteWinQualcomm)) {
+    InitSkiaGraphiteFeatureParams(&kSkiaGraphiteWinQualcomm);
     return true;
   }
   return false;

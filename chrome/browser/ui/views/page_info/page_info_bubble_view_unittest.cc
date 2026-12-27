@@ -9,6 +9,7 @@
 
 #include "base/memory/raw_ptr.h"
 #include "base/strings/utf_string_conversions.h"
+#include "base/test/metrics/histogram_tester.h"
 #include "base/test/mock_callback.h"
 #include "base/test/values_test_util.h"
 #include "build/build_config.h"
@@ -39,6 +40,7 @@
 #include "chrome/test/base/testing_profile.h"
 #include "chrome/test/base/testing_profile_manager.h"
 #include "chrome/test/views/chrome_test_views_delegate.h"
+#include "components/content_settings/browser/page_specific_content_settings.h"
 #include "components/content_settings/core/browser/content_settings_registry.h"
 #include "components/content_settings/core/browser/content_settings_uma_util.h"
 #include "components/content_settings/core/browser/host_content_settings_map.h"
@@ -56,6 +58,7 @@
 #include "components/permissions/permission_util.h"
 #include "components/permissions/permissions_client.h"
 #include "components/prefs/testing_pref_service.h"
+#include "components/sync_preferences/testing_pref_service_syncable.h"
 #include "components/privacy_sandbox/privacy_sandbox_features.h"
 #include "components/strings/grit/components_strings.h"
 #include "components/ukm/test_ukm_recorder.h"
@@ -220,6 +223,8 @@ class PageInfoBubbleViewTestApi {
   PageInfoNavigationHandler* navigation_handler() {
     return navigation_handler_;
   }
+
+  PageInfo* presenter() { return presenter_; }
 
   std::u16string GetWindowTitle() { return bubble_delegate_->GetWindowTitle(); }
 
@@ -896,12 +901,95 @@ TEST_F(PageInfoBubbleViewTest, SetPermissionInfoWithPolicyUsbDevices) {
       GetChosenObjectDescriptionLabel(chosen_object_children);
   EXPECT_EQ(u"USB device allowed by your administrator", desc_label->GetText());
 
+  // Policy-only USB permissions cannot be reset, so the reset button must stay
+  // hidden and disabled.
+  EXPECT_FALSE(api_->reset_permissions_button()->GetVisible());
+  EXPECT_FALSE(api_->reset_permissions_button()->GetEnabled());
+
   // Policy granted USB permissions should not be able to be deleted.
   const ui::MouseEvent event(ui::EventType::kMousePressed, gfx::Point(),
                              gfx::Point(), ui::EventTimeForNow(), 0, 0);
   views::test::ButtonTestApi(button).NotifyClick(event);
   api_->SetPermissionInfo(list);
   EXPECT_EQ(kExpectedChildren + 1, api_->GetPermissionsCount());
+}
+
+TEST_F(PageInfoBubbleViewTest,
+       ResetPermissionsWithUserAndPolicyUsbDevicesDisablesResetButton) {
+  EXPECT_CALL(*mock_sentiment_service_, InteractedWithPageInfo).Times(2);
+  const auto origin = url::Origin::Create(GURL(kUrl));
+
+  Profile* profile = web_contents_helper_->profile();
+  profile->GetPrefs()->Set(prefs::kManagedWebUsbAllowDevicesForUrls,
+                           ParseJson(kWebUsbPolicySetting));
+
+  device::FakeUsbDeviceManager usb_device_manager;
+  mojo::PendingRemote<device::mojom::UsbDeviceManager> device_manager;
+  usb_device_manager.AddReceiver(
+      device_manager.InitWithNewPipeAndPassReceiver());
+  UsbChooserContext* store = UsbChooserContextFactory::GetForProfile(profile);
+  store->SetDeviceManagerForTesting(std::move(device_manager));
+
+  auto device_info = usb_device_manager.CreateAndAddDevice(
+      0, 0, "Google", "Gizmo", "1234567890");
+  store->GrantDevicePermission(origin, *device_info);
+
+  PermissionInfoList list;
+  api_->SetPermissionInfo(list);
+  ASSERT_EQ(2u, api_->GetPermissionsCount());
+  ASSERT_TRUE(api_->reset_permissions_button()->GetVisible());
+  ASSERT_TRUE(api_->reset_permissions_button()->GetEnabled());
+  EXPECT_EQ(u"Reset permissions", api_->reset_permissions_button()->GetText());
+
+  const ui::MouseEvent event(ui::EventType::kMousePressed, gfx::Point(),
+                             gfx::Point(), ui::EventTimeForNow(), 0, 0);
+  views::test::ButtonTestApi(api_->reset_permissions_button())
+      .NotifyClick(event);
+
+  EXPECT_FALSE(store->HasDevicePermission(origin, *device_info));
+  EXPECT_EQ(1u, store->GetGrantedObjects(origin).size());
+  EXPECT_TRUE(api_->reset_permissions_button()->GetVisible());
+  EXPECT_FALSE(api_->reset_permissions_button()->GetEnabled());
+}
+
+TEST_F(PageInfoBubbleViewTest, ResetPermissionsSkipsPolicyManagedRows) {
+  EXPECT_CALL(*mock_sentiment_service_, InteractedWithPageInfo).Times(2);
+  TestingProfile* profile =
+      web_contents_helper_->profile()->AsTestingProfile();
+  ASSERT_TRUE(profile);
+  profile->GetTestingPrefService()->SetManagedPref(
+      prefs::kManagedDefaultNotificationsSetting,
+      base::Value(CONTENT_SETTING_BLOCK));
+
+  HostContentSettingsMapFactory::GetForProfile(profile)
+      ->SetContentSettingDefaultScope(GURL(kUrl), GURL(kUrl),
+                                      ContentSettingsType::SOUND,
+                                      CONTENT_SETTING_BLOCK);
+
+  api_->CreateView();
+  ASSERT_EQ(2u, api_->GetPermissionsCount());
+  EXPECT_EQ(nullptr, api_->GetToggleViewAt(0));
+  ASSERT_NE(nullptr, api_->GetToggleViewAt(1));
+  EXPECT_FALSE(api_->GetPermissionToggleIsOnAt(1));
+  ASSERT_TRUE(api_->reset_permissions_button()->GetVisible());
+  ASSERT_TRUE(api_->reset_permissions_button()->GetEnabled());
+
+  base::HistogramTester histograms;
+  const ui::MouseEvent event(ui::EventType::kMousePressed, gfx::Point(),
+                             gfx::Point(), ui::EventTimeForNow(), 0, 0);
+  views::test::ButtonTestApi(api_->reset_permissions_button())
+      .NotifyClick(event);
+
+  EXPECT_TRUE(api_->GetPermissionToggleIsOnAt(1));
+  EXPECT_FALSE(api_->reset_permissions_button()->GetEnabled());
+  histograms.ExpectUniqueSample(
+      "WebsiteSettings.OriginInfo.PermissionChanged",
+      content_settings_uma_util::ContentSettingTypeToHistogramValue(
+          ContentSettingsType::SOUND),
+      1);
+
+  api_->current_view()->GetWidget()->CloseNow();
+  EXPECT_FALSE(api_->reload_prompt());
 }
 
 // Test UI construction and reconstruction with both user and policy USB
@@ -1783,4 +1871,108 @@ TEST_F(PageInfoBubbleViewTest,
   identity.certificate = nullptr;
   security_content_view->SetIdentityInfo(identity);
   EXPECT_EQ(nullptr, api_->certificate_button());
+}
+
+// Regression test for crbug.com/574922161: multiple STORAGE_ACCESS rows must
+// be keyed by requesting origin so in-place refreshes update each row
+// independently and toggles/resets act on the row's own requesting origin.
+TEST_F(PageInfoBubbleViewTest, StorageAccessRowsUpdateAndToggleByOrigin) {
+  const GURL top_level_url(kSecureUrl);
+  const GURL embedded_a("https://a-embedded.test/");
+  const GURL embedded_b("https://b-embedded.test/");
+  const GURL embedded_c("https://c-embedded.test/");
+
+  HostContentSettingsMap* content_settings =
+      HostContentSettingsMapFactory::GetForProfile(
+          web_contents_helper_->profile());
+  content_settings->SetContentSettingDefaultScope(
+      embedded_a, top_level_url, ContentSettingsType::STORAGE_ACCESS,
+      CONTENT_SETTING_ALLOW);
+  content_settings->SetContentSettingDefaultScope(
+      embedded_b, top_level_url, ContentSettingsType::STORAGE_ACCESS,
+      CONTENT_SETTING_BLOCK);
+
+  api_->CreateView(base::RepeatingClosure(), top_level_url);
+
+  ASSERT_EQ(2u, api_->GetPermissionsCount());
+  EXPECT_THAT(base::UTF16ToUTF8(api_->GetTextOnView(api_->GetToggleViewAt(0))),
+              testing::HasSubstr("a-embedded.test"));
+  EXPECT_TRUE(api_->GetPermissionToggleIsOnAt(0));
+  EXPECT_THAT(base::UTF16ToUTF8(api_->GetTextOnView(api_->GetToggleViewAt(1))),
+              testing::HasSubstr("b-embedded.test"));
+  EXPECT_FALSE(api_->GetPermissionToggleIsOnAt(1));
+
+  // Trigger an in-place permission refresh via PageSpecificContentSettings
+  // (e.g. a blocked popup while Page Info is open). Row 0 must retain
+  // a-embedded.test's state instead of adopting b-embedded.test's state.
+  auto* pscs = content_settings::PageSpecificContentSettings::GetForFrame(
+      web_contents_helper_->web_contents()->GetPrimaryMainFrame());
+  ASSERT_TRUE(pscs);
+  pscs->OnContentBlocked(ContentSettingsType::POPUPS);
+
+  EXPECT_TRUE(api_->GetPermissionToggleIsOnAt(0));
+  EXPECT_FALSE(api_->GetPermissionToggleIsOnAt(1));
+
+  // Verify in-place updates reach row 1 independently and a newly appearing
+  // requester does not overwrite existing rows.
+  content_settings->SetContentSettingDefaultScope(
+      embedded_b, top_level_url, ContentSettingsType::STORAGE_ACCESS,
+      CONTENT_SETTING_ALLOW);
+  content_settings->SetContentSettingDefaultScope(
+      embedded_c, top_level_url, ContentSettingsType::STORAGE_ACCESS,
+      CONTENT_SETTING_BLOCK);
+  api_->presenter()->UpdatePermissions();
+
+  EXPECT_TRUE(api_->GetPermissionToggleIsOnAt(0));
+  EXPECT_TRUE(api_->GetPermissionToggleIsOnAt(1));
+
+  content_settings->SetContentSettingDefaultScope(
+      embedded_b, top_level_url, ContentSettingsType::STORAGE_ACCESS,
+      CONTENT_SETTING_BLOCK);
+  content_settings->SetContentSettingDefaultScope(
+      embedded_c, top_level_url, ContentSettingsType::STORAGE_ACCESS,
+      CONTENT_SETTING_DEFAULT);
+  api_->presenter()->UpdatePermissions();
+
+  EXPECT_TRUE(api_->GetPermissionToggleIsOnAt(0));
+  EXPECT_FALSE(api_->GetPermissionToggleIsOnAt(1));
+
+  // Clicking row 0's toggle must modify only a-embedded.test.
+  const ui::MouseEvent event(ui::EventType::kMousePressed, gfx::Point(),
+                             gfx::Point(), ui::EventTimeForNow(), 0, 0);
+  views::test::ButtonTestApi(api_->GetToggleViewAt(0)).NotifyClick(event);
+
+  EXPECT_FALSE(api_->GetPermissionToggleIsOnAt(0));
+  EXPECT_FALSE(api_->GetPermissionToggleIsOnAt(1));
+  EXPECT_EQ(CONTENT_SETTING_BLOCK, content_settings->GetContentSetting(
+                                       embedded_a, top_level_url,
+                                       ContentSettingsType::STORAGE_ACCESS));
+  EXPECT_EQ(CONTENT_SETTING_BLOCK, content_settings->GetContentSetting(
+                                       embedded_b, top_level_url,
+                                       ContentSettingsType::STORAGE_ACCESS));
+
+  // Clicking row 1's toggle must modify only b-embedded.test.
+  views::test::ButtonTestApi(api_->GetToggleViewAt(1)).NotifyClick(event);
+
+  EXPECT_FALSE(api_->GetPermissionToggleIsOnAt(0));
+  EXPECT_TRUE(api_->GetPermissionToggleIsOnAt(1));
+  EXPECT_EQ(CONTENT_SETTING_BLOCK, content_settings->GetContentSetting(
+                                       embedded_a, top_level_url,
+                                       ContentSettingsType::STORAGE_ACCESS));
+  EXPECT_EQ(CONTENT_SETTING_ALLOW, content_settings->GetContentSetting(
+                                       embedded_b, top_level_url,
+                                       ContentSettingsType::STORAGE_ACCESS));
+
+  // Resetting permissions must clear both a-embedded.test and b-embedded.test.
+  ASSERT_NE(nullptr, api_->reset_permissions_button());
+  views::test::ButtonTestApi(api_->reset_permissions_button())
+      .NotifyClick(event);
+
+  EXPECT_EQ(CONTENT_SETTING_ASK, content_settings->GetContentSetting(
+                                     embedded_a, top_level_url,
+                                     ContentSettingsType::STORAGE_ACCESS));
+  EXPECT_EQ(CONTENT_SETTING_ASK, content_settings->GetContentSetting(
+                                     embedded_b, top_level_url,
+                                     ContentSettingsType::STORAGE_ACCESS));
+  EXPECT_EQ(0u, api_->GetPermissionsCount());
 }

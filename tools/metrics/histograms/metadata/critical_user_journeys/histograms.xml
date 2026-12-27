@@ -27,9 +27,11 @@ chromium-metrics-reviews@google.com.
 <variants name="JourneyNames">
   <variant name="ChroMenuSearchJourney" summary="ChroMenu Search"/>
   <variant name="ClearBrowsingHistoryJourney"/>
-  <variant name="CustomizeChromeJourney"
-      summary="Customize Chrome Themes &amp; Colors"/>
+  <variant name="CustomizeChromeJourney" summary="Customize Chrome"/>
+  <variant name="FocusModeJourney"
+      summary="Tab Group and Non-Group Selection Focus Mode"/>
   <variant name="PinExtensionJourney"/>
+  <variant name="PrintPreviewJourney" summary="Print Preview"/>
   <variant name="ReadAnythingJourney" summary="Reading Mode (Read Anything)"/>
   <variant name="SettingsAppearanceThemesJourney"
       summary="Settings Appearance &amp; GM3 Themes"/>
@@ -43,6 +45,7 @@ chromium-metrics-reviews@google.com.
       summary="Settings Sites Dashboard &amp; Permissions"/>
   <variant name="SettingsSuperchargedSearchJourney"
       summary="Settings Supercharged Search"/>
+  <variant name="ShareUrlJourney" summary="Share URL"/>
   <variant name="SplitViewJourney" summary="Split View"/>
   <variant name="TabSearchJourney" summary="Tab Search &amp; Switch Tab"/>
   <variant name="ViewDownloadedFileFromAppMenuJourney"/>
@@ -82,12 +85,32 @@ chromium-metrics-reviews@google.com.
   <token key="StepAction" variants="CriticalUserJourneyStepAction"/>
 </histogram>
 
+<histogram name="CriticalUserJourney.FocusModeJourney.{StepAction}"
+    enum="FocusModeJourneySteps" expires_after="2027-05-09">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Recorded when a step is {StepAction} in the FocusModeJourney.
+  </summary>
+  <token key="StepAction" variants="CriticalUserJourneyStepAction"/>
+</histogram>
+
 <histogram name="CriticalUserJourney.PinExtensionJourney.{StepAction}"
     enum="PinExtensionJourneySteps" expires_after="2027-05-09">
   <owner>stluong@chromium.org</owner>
   <owner>top-chrome-desktop-ui@google.com</owner>
   <summary>
     Recorded when a step is {StepAction} in the PinExtensionJourney.
+  </summary>
+  <token key="StepAction" variants="CriticalUserJourneyStepAction"/>
+</histogram>
+
+<histogram name="CriticalUserJourney.PrintPreviewJourney.{StepAction}"
+    enum="PrintPreviewJourneySteps" expires_after="2027-11-25">
+  <owner>kunaldaftari@google.com</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Recorded when a step is {StepAction} in the PrintPreviewJourney.
   </summary>
   <token key="StepAction" variants="CriticalUserJourneyStepAction"/>
 </histogram>
@@ -165,6 +188,16 @@ chromium-metrics-reviews@google.com.
   <summary>
     Recorded when a step is {StepAction} in the
     SettingsSuperchargedSearchJourney.
+  </summary>
+  <token key="StepAction" variants="CriticalUserJourneyStepAction"/>
+</histogram>
+
+<histogram name="CriticalUserJourney.ShareUrlJourney.{StepAction}"
+    enum="ShareUrlJourneySteps" expires_after="2027-05-09">
+  <owner>dljames@chromium.org</owner>
+  <owner>top-chrome-desktop-ui@google.com</owner>
+  <summary>
+    Recorded when a step is {StepAction} in the ShareUrlJourney.
   </summary>
   <token key="StepAction" variants="CriticalUserJourneyStepAction"/>
 </histogram>

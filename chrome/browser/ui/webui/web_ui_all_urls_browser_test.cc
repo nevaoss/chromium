@@ -7,6 +7,7 @@
 #include "base/strings/string_util.h"
 #include "base/test/bind.h"
 #include "chrome/browser/contextual_cueing/features.h"
+#include "chrome/browser/ttc/core/buildflags.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/webui/webui_urls_for_test.h"
 #include "chrome/common/chrome_features.h"
@@ -36,6 +37,10 @@
 
 #if BUILDFLAG(ENABLE_BIDI_MAPPER)
 #include "components/bidi_mapper/host/features.h"
+#endif
+
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+#include "chrome/browser/ttc/core/features.h"
 #endif
 
 #if BUILDFLAG(IS_CHROMEOS)
@@ -78,6 +83,7 @@ WebUIAllUrlsBrowserTest::WebUIAllUrlsBrowserTest() {
 #endif
 
   enable_feature(features::kTabsFromOtherDevicesSidePanel);
+  enable_feature(features::kActorTaskUi);
   enable_feature(contextual_cueing::kContextualCueingV2);
 
 #if !BUILDFLAG(IS_ANDROID)
@@ -88,6 +94,12 @@ WebUIAllUrlsBrowserTest::WebUIAllUrlsBrowserTest() {
 
 #if BUILDFLAG(ENABLE_BIDI_MAPPER)
   enable_feature(bidi_mapper::features::kChromeDriverExtensionApi);
+#endif
+
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+  // chrome://ttc-internals.
+  enable_feature(ttc::kTtc);
+  enable_feature(ttc::kTtcDebugTools);
 #endif
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)

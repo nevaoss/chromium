@@ -332,6 +332,24 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="BackForwardCache.CCNS.JSNetworkRequestResponseClassification"
+    enum="BackForwardCacheCCNSJSNetworkRequestClassification"
+    expires_after="2027-05-02">
+  <owner>leimy@chromium.org</owner>
+  <owner>bfcache-dev@chromium.org</owner>
+  <summary>
+    Classifies each ThreadableLoader response carrying a Cache-Control: no-store
+    header by request context, opaque response type, header-guaranteed empty
+    body (HTTP 204 or Content-Length: 0 without Transfer-Encoding),
+    Timing-Allow-Origin pass status, and credentials inclusion.
+
+    Recorded every time ThreadableLoader receives a response with Cache-Control:
+    no-store, alongside
+    BackForwardCache.CCNS.JSNetworkRequestIncludesCredentials, to size the empty
+    opaque fetch BFCache exemption.
+  </summary>
+</histogram>
+
 <histogram name="BackForwardCache.EvictedAfterDocumentRestoredReason"
     enum="BackForwardCacheEvictedAfterDocumentRestoredReason"
     expires_after="2024-09-15">
@@ -774,7 +792,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.BeforeUnloadExecutionMode.IsInOutermostMainFrame{SameOrCrossOrigin}"
-    enum="BeforeUnloadExecutionMode" expires_after="2027-04-11">
+    enum="BeforeUnloadExecutionMode" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -845,7 +863,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.CommitNavigationWithParams.Time.IsStandardLoadType.IsHTTPOrHTTPS"
-    units="microseconds" expires_after="2027-04-01">
+    units="microseconds" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -996,7 +1014,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.DuplicateNavigationsIgnoredCountPerNavigation"
-    units="count" expires_after="2027-03-28">
+    units="count" expires_after="2027-05-30">
   <owner>annasato@chromium.org</owner>
   <owner>chrome-navigation@google.com</owner>
   <summary>
@@ -1158,7 +1176,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.Experimental.FastFetch.OpportunityTime.FetchStart"
-    units="ms" expires_after="2027-03-28">
+    units="ms" expires_after="2027-05-30">
   <owner>bashi@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -1168,7 +1186,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.Experimental.FastFetch.OpportunityTime.LoaderStart"
-    units="ms" expires_after="2027-03-28">
+    units="ms" expires_after="2027-05-30">
   <owner>bashi@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -1275,7 +1293,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.GetFrameHostForNavigationTime.InDidCreateNavigationRequest.IsHTTPOrHTTPS"
-    units="microseconds" expires_after="2027-04-01">
+    units="microseconds" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -1437,7 +1455,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.IsProcessBackgrounded2.{Timing}" enum="Boolean"
-    expires_after="2027-04-01">
+    expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -1515,7 +1533,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.MainFrame.NewNavigation.IgnoreRestore.IsHTTPOrHTTPS.{DurationFromTo}.Time2"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>yyanagisawa@chromium.org</owner>
   <owner>kouhei@chromium.org</owner>
@@ -1617,7 +1635,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.MainFrameProfileTypeDifferentPage2"
-    enum="BrowserProfileType" expires_after="2027-03-28">
+    enum="BrowserProfileType" expires_after="2027-05-30">
   <owner>dullweber@chromium.org</owner>
   <owner>chrome-privacy-core@google.com</owner>
   <summary>
@@ -1712,7 +1730,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.OnBeforeUnloadOverheadTime.BeforeUnloadHandlerRegistered{SyncAsync}"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -1747,7 +1765,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.OnBeforeUnloadOverheadTime.NoBeforeUnloadHandlerRegistered"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -1760,7 +1778,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.OnBeforeUnloadTotalTime" units="ms"
-    expires_after="2027-04-01">
+    expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -1839,7 +1857,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.PageLifecycleStateFromNewPageCommit.Duration"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -2184,7 +2202,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.RendererRunLoopStartToFirstCommitNavigation2.{FrameType}"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -2302,7 +2320,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.AllFrames"
-    enum="NavigationStartAdjustmentType" expires_after="2027-09-13">
+    enum="NavigationStartAdjustmentType" expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2318,7 +2336,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.BeforeUnloadDialog" units="ms"
-    expires_after="2027-09-13">
+    expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2331,7 +2349,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.BeforeUnloadDialog.Negative"
-    units="ms" expires_after="2027-09-13">
+    units="ms" expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2345,7 +2363,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.BeforeUnloadDialog.Percentage"
-    units="%" expires_after="2027-09-13">
+    units="%" expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2357,7 +2375,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.BeforeUnloadHandlers" units="ms"
-    expires_after="2027-09-13">
+    expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2371,7 +2389,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.BeforeUnloadHandlers.Negative"
-    units="ms" expires_after="2027-09-13">
+    units="ms" expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2386,7 +2404,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.BeforeUnloadHandlers.Percentage"
-    units="%" expires_after="2027-09-13">
+    units="%" expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2399,7 +2417,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.LegacyPostTask" units="ms"
-    expires_after="2027-09-13">
+    expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2413,7 +2431,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.LegacyPostTask.Negative" units="ms"
-    expires_after="2027-09-13">
+    expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2428,7 +2446,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.LegacyPostTask.Percentage"
-    units="%" expires_after="2027-09-13">
+    units="%" expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2441,7 +2459,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.StartAdjustment.MainFrameOnly"
-    enum="NavigationStartAdjustmentType" expires_after="2027-09-13">
+    enum="NavigationStartAdjustmentType" expires_after="2028-01-20">
   <owner>kouhei@chromium.org</owner>
   <owner>chikamune@chromium.org</owner>
   <owner>creis@chromium.org</owner>
@@ -2609,7 +2627,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation.Timeline.IgnoredCorrectly.Duration" units="ms"
-    expires_after="2027-03-25">
+    expires_after="2027-05-30">
   <owner>alexmos@chromium.org</owner>
   <owner>creis@chromium.org</owner>
   <summary>
@@ -2693,7 +2711,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.Timeline.InteractionToActualNavigationStart.MainFrameOnly.Duration"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -2709,7 +2727,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.Timeline.InteractionToNavigationFinished{ExcludingBeforeUnload}.MainFrameOnly.Duration"
-    units="ms" expires_after="2027-04-01">
+    units="ms" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -2732,7 +2750,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Navigation.Timeline.Total{ExcludingBeforeUnload}.MainFrameOnly.Duration"
-    units="ms" expires_after="2027-03-25">
+    units="ms" expires_after="2027-05-30">
   <owner>creis@chromium.org</owner>
   <owner>alexmos@chromium.org</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -3120,8 +3138,9 @@ chromium-metrics-reviews@google.com.
     that was previously created for the navigation (i.e. when the
     WastedSpeculativeRFHCase metric records kWasted_NowUseCurrentRFH or
     kWasted_NowUseNewSpeculativeRFH), records whether the speculative RFH was
-    wasted because the navigation was excluded from origin isolation due to
-    being tagged as an ad.
+    wasted because the navigation was excluded from origin isolation, either
+    because it was tagged as an ad or because it has a same-site ancestor
+    document that was excluded as an ad.
 
     Recorded on RenderFrameHostManager::GetFrameHostForNavigation(), for
     {InitiatorType} navigations that picked a RenderFrameHost that is different
@@ -3562,7 +3581,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Navigation{Initiator}.ShouldDispatchBeforeUnload"
-    enum="Boolean" expires_after="2027-04-01">
+    enum="Boolean" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>

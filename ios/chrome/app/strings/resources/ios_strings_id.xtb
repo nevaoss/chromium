@@ -150,6 +150,7 @@
 <translation id="1408847409015257906">Ketuk “Privasi &amp; Keamanan”.</translation>
 <translation id="1411386976162024013">Penelusuran visual Lens</translation>
 <translation id="1414315029670184034">Jangan izinkan situs menggunakan kamera Anda</translation>
+<translation id="141484693809490782"><ph name="WEBSITE" /> ingin mendownload file dan membukanya di Wallet Anda.</translation>
 <translation id="1426410128494586442">Ya</translation>
 <translation id="1430915738399379752">Cetak</translation>
 <translation id="1433478348197382180">Mode Baca</translation>
@@ -973,7 +974,6 @@
 <translation id="4004204301268239848">Sandi disimpan di Akun Google Anda agar Anda dapat menggunakannya di perangkat mana pun.</translation>
 <translation id="4007463141047732631">Edit Grup</translation>
 <translation id="4011489366247192265">Dari</translation>
-<translation id="4014099645251211155">Tanyakan apa pun tentang halaman Anda dengan Gemini di Chrome</translation>
 <translation id="4017599800655151880">Thumbnail</translation>
 <translation id="4018440314314549819">Isi Otomatis Sandi Tersimpan</translation>
 <translation id="4021447724486050609">Update Browser Anda</translation>
@@ -1123,7 +1123,6 @@
 <translation id="4509345063551561634">Lokasi:</translation>
 <translation id="4517684186578051919">Informasi Perangkat</translation>
 <translation id="4520798012560649652">Pelajari lebih lanjut mode Samaran</translation>
-<translation id="4524737913322680818">Belanja, buat rencana, dan lebih produktif dengan Gemini di Chrome</translation>
 <translation id="452503091941773389">{count,plural, =1{{count} bookmark}other{{count} bookmark}}</translation>
 <translation id="4525629404718770519">Tampilkan pratinjau link</translation>
 <translation id="452750746583162491">Tinjau data Anda yang disinkronkan</translation>
@@ -2596,6 +2595,7 @@ Anda dapat memulai ulang kapan saja.</translation>
 <translation id="8909459547399237818">Pilih Pengelola Sandi, lalu ketuk Tambahkan Widget</translation>
 <translation id="891282356902782456">Sandi ini hanya disimpan ke perangkat ini. Untuk menggunakannya di perangkat lain, simpan sandi di Akun Google Anda, <ph name="EMAIL" />.</translation>
 <translation id="8915916167043355778">Tutup semua</translation>
+<translation id="8917404568798356367"><ph name="WEBSITE" /> ingin mendownload file dan menambahkannya ke kalender Anda.</translation>
 <translation id="892185197271200809">Semua orang akan langsung kehilangan akses ke grup tab “<ph name="GROUP_NAME" />", dan grup tersebut akan dihapus dari semua perangkat</translation>
 <translation id="8923178205567790913">Sandi</translation>
 <translation id="8926498511977337209">Menjelajah dalam mode Samaran</translation>

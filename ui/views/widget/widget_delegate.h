@@ -29,7 +29,6 @@ class AutoPipSettingView;
 class DesktopMediaPickerDialogView;
 class DigitalIdentityMultiStepDialogDelegate;
 class ExtensionsMenuCoordinator;
-class ExternalProtocolNoHandlersTelSchemeDialog;
 class ForceInstalledDeprecatedAppsDialogView;
 class ForceInstalledPreinstalledDeprecatedAppDialogView;
 class HoverDetectionBubbleView;
@@ -42,8 +41,6 @@ class MessageBoxDialog;
 class OverlayWindowWidgetDelegate;
 class ParentAccessView;
 class PresentationReceiverWindowView;
-class PrivacySandboxDialog;
-class ProcessSharingInfobarDelegate;
 class ProfilePickerView;
 class SSLClientCertificateSelector;
 class ScheduledRebootDialog;
@@ -51,7 +48,6 @@ class ScreenCaptureNotificationUIViews;
 class SearchEngineChoiceDialog;
 class ShareThisTabDialogView;
 class SigninViewControllerDelegateViews;
-class SimpleWebViewDialog;
 class TabModalConfirmDialogViews;
 class TestBaseWidgetDelegate;
 class UpdateRecommendedMessageBox;
@@ -59,7 +55,6 @@ class ViewTracker;
 class WebDialogBrowserTest;
 FORWARD_DECLARE_TEST(AcceleratorCommandsFullscreenBrowserTest,
                      ToggleFullscreen);
-FORWARD_DECLARE_TEST(TabStripScrollContainerTest, AnchoredWidgetHidesOnScroll);
 
 #if !BUILDFLAG(IS_CHROMEOS)
 class DownloadBubbleContentsViewTest;
@@ -69,14 +64,12 @@ class DownloadToolbarUIController;
 
 namespace arc {
 class ArcTaskWindowBuilder;
-class ArcVmDataMigrationConfirmationDialog;
 }  // namespace arc
 
 namespace ash {
 class ActiveSessionAuthControllerImpl;
 class AmbientWidgetDelegate;
 class AppListView;
-class AssistantWebContainerView;
 class AuthDialogContentsViewPixelTest;
 class AuthDialogContentsViewTest;
 class BootingAnimationController;
@@ -176,10 +169,6 @@ namespace extensions {
 class WebFileHandlersPermissionHandler;
 }
 
-namespace eye_dropper {
-class EyeDropperView;
-}
-
 namespace gfx {
 class Rect;
 }
@@ -233,9 +222,9 @@ FORWARD_DECLARE_TEST(DesktopWidgetTest, LockPaintAsActiveAndCloseParent);
 
 namespace web_app {
 class IsolatedWebAppInstallerViewController;
-class SubAppsInstallDialogController;
 }  // namespace web_app
 
+<<<<<<< HEAD
 namespace webid {
 class TestAccountSelectionView;
 }  // namespace webid
@@ -249,6 +238,8 @@ class WebAppWindow;
 }  // namespace neva_app_runtime
 #endif
 
+=======
+>>>>>>> 161.0.8200.0~1
 namespace views {
 
 namespace test {
@@ -266,7 +257,6 @@ class VIEWS_EXPORT WidgetDelegate {
   using ClientViewFactory =
       base::OnceCallback<std::unique_ptr<ClientView>(Widget*,
                                                      /*contents_view=*/View*)>;
-  using OverlayViewFactory = base::OnceCallback<std::unique_ptr<View>()>;
 
   // FrameViewFactory is a RepeatingCallback because the
   // FrameView is rebuilt on Aura platforms when WindowTreeHost
@@ -277,92 +267,6 @@ class VIEWS_EXPORT WidgetDelegate {
   // changes in a more granular way.
   using FrameViewFactory =
       base::RepeatingCallback<std::unique_ptr<FrameView>(Widget*)>;
-
-  struct Params {
-    Params();
-    ~Params();
-
-    // The window's role. Useful values include kWindow (a plain window),
-    // kDialog (a dialog), and kAlertDialog (a high-priority dialog whose body
-    // is read when it appears). Using a role outside this set is not likely to
-    // work across platforms.
-    ax::mojom::Role accessible_role = ax::mojom::Role::kWindow;
-
-    // The accessible title for the window, often more descriptive than the
-    // plain title. If no accessible title is present the result of
-    // GetWindowTitle() will be used.
-    std::u16string accessible_title;
-
-    // Whether the window should display controls for the user to minimize,
-    // maximize, resize it, or go into fullscreen.
-    bool can_fullscreen = false;
-    bool can_maximize = false;
-    bool can_minimize = false;
-    bool can_resize = false;
-
-#if defined(USE_AURA)
-    // Whether to center the widget's title within the frame.
-    bool center_title = false;
-#endif
-
-    // Controls focus traversal past the first/last focusable view.
-    // If true, focus moves out of this Widget and to this Widget's toplevel
-    // Widget; if false, focus cycles within this Widget.
-    bool focus_traverses_out = false;
-
-    // Controls whether the user can traverse a Widget's views using up/down
-    // and left/right arrow keys in addition to TAB. Applies only to the
-    // current widget so can be set independently even on widgets that share a
-    // focus manager.
-    bool enable_arrow_key_traversal = false;
-
-    // The widget's icon, if any.
-    ui::ImageModel icon;
-
-    // The widget's app icon, a larger icon used for task bar and Alt-Tab.
-    ui::ImageModel app_icon;
-
-    // The widget's initially focused view, if any. This can only be set before
-    // this WidgetDelegate is used to initialize a Widget.
-    std::unique_ptr<ViewTracker> initially_focused_view;
-
-    // This is used by modal dialogs to override and constrain desired bounds
-    // calculations.
-    // TODO(pbos): Consider if we could express bounds constraints in views and
-    // keep them in sync rather than constrained_window owning the calculation
-    // here. Considering this wasn't very expedient at the time.
-    base::RepeatingCallback<gfx::Rect()> desired_bounds_delegate;
-
-    // The widget's internal name, used to identify it in window-state
-    // restoration (if this widget participates in that) and in debugging
-    // contexts. Never displayed to the user, and not translated.
-    std::string internal_name;
-
-    // The widget's modality type. Note that ModalType::kSystem does not work at
-    // all on Mac.
-    ui::mojom::ModalType modal_type = ui::mojom::ModalType::kNone;
-
-    // Whether to show a close button in the widget frame.
-    bool show_close_button = true;
-
-    // Whether to show the widget's icon.
-    // TODO(ellyjones): What if this was implied by !icon.isNull()?
-    bool show_icon = false;
-
-    // Whether to display the widget's title in the frame.
-    bool show_title = true;
-
-    // The widget's title, if any.
-    // TODO(ellyjones): Should it be illegal to have show_title && !title?
-    std::u16string title;
-
-    // If set to true, force using desktop widget (DesktopNativeWidgetAura).
-    // Otherwise, widget type is determined automatically.
-    // This is used for child widgets on Desktop Aura (i.e. Windows and Linux)
-    // when they need to be rendered beyond their parent window's boundary.
-    // This setting has no effect on other platforms (e.g. ChromeOS or macOS).
-    bool use_desktop_widget_override = false;
-  };
 
   class OwnedByWidgetPassKey {
    private:
@@ -377,7 +281,6 @@ class VIEWS_EXPORT WidgetDelegate {
     friend class ::DownloadToolbarUIController;
 #endif
     friend class ::ExtensionsMenuCoordinator;
-    friend class ::ExternalProtocolNoHandlersTelSchemeDialog;
     friend class ::ForceInstalledDeprecatedAppsDialogView;
     friend class ::ForceInstalledPreinstalledDeprecatedAppDialogView;
     friend class ::HoverDetectionBubbleView;
@@ -386,8 +289,6 @@ class VIEWS_EXPORT WidgetDelegate {
     friend class ::MessageBoxDialog;
     friend class ::OverlayWindowWidgetDelegate;
     friend class ::ParentAccessView;
-    friend class ::PrivacySandboxDialog;
-    friend class ::ProcessSharingInfobarDelegate;
     friend class ::ProfilePickerView;
     friend class ::ScheduledRebootDialog;
     friend class ::SearchEngineChoiceDialog;
@@ -395,10 +296,7 @@ class VIEWS_EXPORT WidgetDelegate {
     friend class ::TestBaseWidgetDelegate;
     friend class ::UpdateRecommendedMessageBox;
     friend class ::WebDialogBrowserTest;
-    FRIEND_TEST_ALL_PREFIXES(::TabStripScrollContainerTest,
-                             AnchoredWidgetHidesOnScroll);
     friend class ::arc::ArcTaskWindowBuilder;
-    friend class ::arc::ArcVmDataMigrationConfirmationDialog;
     friend class ::ash::ActiveSessionAuthControllerImpl;
     friend class ::ash::AmbientWidgetDelegate;
     friend class ::ash::AuthDialogContentsViewPixelTest;
@@ -420,7 +318,6 @@ class VIEWS_EXPORT WidgetDelegate {
     friend class ::ash::ShelfNavigationWidgetDelegate;
     friend class ::ash::ShelfWidgetDelegateView;
     friend class ::ash::ShellTest;
-    friend class ::SimpleWebViewDialog;
     friend class ::ash::StatusAreaWidgetDelegate;
     friend class ::ash::StuckWidgetDelegate;
     friend class ::ash::SystemUIComponentsStyleViewerView;
@@ -437,7 +334,6 @@ class VIEWS_EXPORT WidgetDelegate {
     friend class FocusTraversalTest;
     FRIEND_TEST_ALL_PREFIXES(BubbleUmaLoggerTest, LogMetricFromDelegate);
     friend class ::web_app::IsolatedWebAppInstallerViewController;
-    friend class ::web_app::SubAppsInstallDialogController;
 
     OwnedByWidgetPassKey() = default;
   };
@@ -486,6 +382,19 @@ class VIEWS_EXPORT WidgetDelegate {
     RegisterDeleteCallbackPassKey() = default;
   };
 
+  class AsViewPassKey {
+   private:
+    friend class ScopedWidget;
+    FRIEND_TEST_ALL_PREFIXES(WidgetDelegateAsViewTest,
+                             AsViewReturnsNullForPlainDelegate);
+    FRIEND_TEST_ALL_PREFIXES(DialogDelegateCloseTest,
+                             AsViewDistinguishesDialogDelegateView);
+    FRIEND_TEST_ALL_PREFIXES(BubbleDialogDelegateViewTest,
+                             AsViewDistinguishesBubbleDelegateView);
+
+    AsViewPassKey() = default;
+  };
+
   WidgetDelegate();
   WidgetDelegate(const WidgetDelegate&) = delete;
   WidgetDelegate& operator=(const WidgetDelegate&) = delete;
@@ -525,6 +434,9 @@ class VIEWS_EXPORT WidgetDelegate {
 
   virtual BubbleDialogDelegate* AsBubbleDialogDelegate();
   virtual DialogDelegate* AsDialogDelegate();
+
+  // Returns this delegate as a View if it inherits from View, or nullptr.
+  virtual const View* AsView(AsViewPassKey) const;
 
   // Returns true if the window can be resized.
   // This has side-effect on Windows. A resizable Windows cannot be translucent,
@@ -737,9 +649,6 @@ class VIEWS_EXPORT WidgetDelegate {
   void SetShowTitle(bool show_title);
   void SetTitle(const std::u16string& title);
   void SetTitle(int title_message_id);
-#if defined(USE_AURA)
-  void SetCenterTitle(bool center_title);
-#endif
 
   // DEPRECATED: Instead of having the Widget own the Delegate, the client
   // should directly own both (note: this implies the Widget is using the
@@ -754,8 +663,8 @@ class VIEWS_EXPORT WidgetDelegate {
     return raw_contents;
   }
 
-  // A convenience wrapper that does all three of SetCanMaximize,
-  // SetCanMinimize, and SetCanResize.
+  // A convenience wrapper that does all four of SetCanFullscreen,
+  // SetCanMaximize, SetCanMinimize, and SetCanResize.
   void SetHasWindowSizeControls(bool has_controls);
 
   void RegisterWidgetInitializedCallback(base::OnceClosure callback);
@@ -779,10 +688,6 @@ class VIEWS_EXPORT WidgetDelegate {
 
   void SetClientViewFactory(ClientViewFactory factory);
   void SetFrameViewFactory(FrameViewFactory factory);
-  void SetOverlayViewFactory(OverlayViewFactory factory);
-
-  // Returns true if the title text should be centered.
-  bool ShouldCenterWindowTitleText() const;
 
   bool focus_traverses_out() const { return params_.focus_traverses_out; }
   bool enable_arrow_key_traversal() const {
@@ -824,25 +729,105 @@ class VIEWS_EXPORT WidgetDelegate {
 
   bool owned_by_widget() const { return owned_by_widget_; }
 
-  void set_internal_name(std::string name) { params_.internal_name = name; }
+  void set_internal_name(std::string name) {
+    params_.internal_name = std::move(name);
+  }
   std::string internal_name() const { return params_.internal_name; }
 
   void set_use_desktop_widget_override(bool use_desktop_widget_override) {
     params_.use_desktop_widget_override = use_desktop_widget_override;
   }
-  bool use_desktop_widget_override() {
+  bool use_desktop_widget_override() const {
     return params_.use_desktop_widget_override;
   }
 
-  bool has_desired_bounds_delegate() const {
-    return static_cast<bool>(params_.desired_bounds_delegate);
-  }
   void set_desired_bounds_delegate(
       base::RepeatingCallback<gfx::Rect()> desired_bounds_delegate) {
     params_.desired_bounds_delegate = std::move(desired_bounds_delegate);
   }
 
  private:
+  struct Params {
+    Params();
+    ~Params();
+
+    // The window's role. Useful values include kWindow (a plain window),
+    // kDialog (a dialog), and kAlertDialog (a high-priority dialog whose body
+    // is read when it appears). Using a role outside this set is not likely to
+    // work across platforms.
+    ax::mojom::Role accessible_role = ax::mojom::Role::kWindow;
+
+    // The accessible title for the window, often more descriptive than the
+    // plain title. If no accessible title is present the result of
+    // GetWindowTitle() will be used.
+    std::u16string accessible_title;
+
+    // Whether the window should display controls for the user to minimize,
+    // maximize, resize it, or go into fullscreen.
+    bool can_fullscreen = false;
+    bool can_maximize = false;
+    bool can_minimize = false;
+    bool can_resize = false;
+
+    // Controls focus traversal past the first/last focusable view.
+    // If true, focus moves out of this Widget and to this Widget's toplevel
+    // Widget; if false, focus cycles within this Widget.
+    bool focus_traverses_out = false;
+
+    // Controls whether the user can traverse a Widget's views using up/down
+    // and left/right arrow keys in addition to TAB. Applies only to the
+    // current widget so can be set independently even on widgets that share a
+    // focus manager.
+    bool enable_arrow_key_traversal = false;
+
+    // The widget's icon, if any.
+    ui::ImageModel icon;
+
+    // The widget's app icon, a larger icon used for task bar and Alt-Tab.
+    ui::ImageModel app_icon;
+
+    // The widget's initially focused view, if any. This can only be set before
+    // this WidgetDelegate is used to initialize a Widget.
+    std::unique_ptr<ViewTracker> initially_focused_view;
+
+    // This is used by modal dialogs to override and constrain desired bounds
+    // calculations.
+    // TODO(pbos): Consider if we could express bounds constraints in views and
+    // keep them in sync rather than constrained_window owning the calculation
+    // here. Considering this wasn't very expedient at the time.
+    base::RepeatingCallback<gfx::Rect()> desired_bounds_delegate;
+
+    // The widget's internal name, used to identify it in window-state
+    // restoration (if this widget participates in that) and in debugging
+    // contexts. Never displayed to the user, and not translated.
+    std::string internal_name;
+
+    // The widget's modality type. Note that ModalType::kSystem does not work at
+    // all on Mac.
+    ui::mojom::ModalType modal_type = ui::mojom::ModalType::kNone;
+
+    // Whether to show a close button in the widget frame.
+    bool show_close_button = true;
+
+    // Whether to show the widget's icon.
+    // TODO(ellyjones): What if this was implied by !icon.isNull()?
+    bool show_icon = false;
+
+    // Whether to display the widget's title in the frame.
+    bool show_title = true;
+
+    // The widget's title, if any.
+    // TODO(ellyjones): Should it be illegal to have show_title && !title?
+    std::u16string title;
+
+    // If set to true, force using desktop widget (DesktopNativeWidgetAura).
+    // Otherwise, widget type is determined automatically.
+    // This is used for child widgets on Desktop Aura (i.e. Windows and Linux)
+    // when they need to be rendered beyond their parent window's boundary.
+    // This setting has no effect on other platforms (e.g. ChromeOS or macOS).
+    bool use_desktop_widget_override = false;
+  };
+
   // We're using a vector of OnceClosures instead of a OnceCallbackList because
   // most of the clients of WidgetDelegate don't have a convenient place to
   // store the CallbackLists' subscription objects.
@@ -895,7 +880,6 @@ class VIEWS_EXPORT WidgetDelegate {
 
   ClientViewFactory client_view_factory_;
   FrameViewFactory frame_view_factory_;
-  OverlayViewFactory overlay_view_factory_;
 
   TitleChangedCallback title_changed_callback_;
   AccessibleTitleChangedCallback accessible_title_changed_callback_;
@@ -931,6 +915,7 @@ class VIEWS_EXPORT WidgetDelegateView : public WidgetDelegate, public View {
   Widget* GetWidget() override;
   const Widget* GetWidget() const override;
   View* GetContentsView() override;
+  const View* AsView(AsViewPassKey) const override;
 
  private:
   // DO NOT ADD TO THIS LIST!
@@ -943,7 +928,6 @@ class VIEWS_EXPORT WidgetDelegateView : public WidgetDelegate, public View {
   FRIEND_TEST_ALL_PREFIXES(::AcceleratorCommandsFullscreenBrowserTest,
                            ToggleFullscreen);
   friend class ::ash::AppListView;
-  friend class ::ash::AssistantWebContainerView;
   friend class ::ash::ClientControlledStateTestWidgetDelegate;
   friend class ::ash::ConnectionErrorDialogDelegateView;
   friend class ::ash::DeskButtonWidgetDelegateView;
@@ -982,7 +966,6 @@ class VIEWS_EXPORT WidgetDelegateView : public WidgetDelegate, public View {
   friend class ::ash::sharesheet::TestWidgetDelegate;
   friend class ::ash::shell::ToplevelWindow;
   friend class ::autofill::PopupBaseView;
-  friend class ::eye_dropper::EyeDropperView;
   friend class ::message_center::MessagePopupView;
   friend class ::native_app_window::NativeAppWindowViews;
   friend class ::ui::ime::CandidateViewTest;
@@ -992,7 +975,6 @@ class VIEWS_EXPORT WidgetDelegateView : public WidgetDelegate, public View {
                            FocusManagerUpdatedDuringDestruction);
   friend class test::GetNativeThemeFromDestructorView;
   friend class test::TestingWidgetDelegateView;
-  friend class webid::TestAccountSelectionView;
   FRIEND_TEST_ALL_PREFIXES(test::WidgetOwnsNativeWidgetTest,
                            WidgetDelegateView);
   // TODO(neva): Remove when WidgetDelegateView is not in use in

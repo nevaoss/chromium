@@ -3,7 +3,6 @@
 # found in the LICENSE file.
 
 import("//build/config/python.gni")
-import("//extensions/buildflags/buildflags.gni")
 import("//tools/typescript/webui_ts_library.gni")
 import("//ui/webui/resources/tools/build_webui.gni")
 import("//ui/webui/resources/tools/optimize_webui.gni")
@@ -34,7 +33,6 @@ build_webui("build") {
     "main.ts",
     "observable.ts",
     "shared/glic_request_headers.ts",
-    "shared/web_view_type.ts",
     "task_queue.ts",
     "timer.ts",
     "webview.ts",
@@ -57,10 +55,12 @@ build_webui("build") {
   extra_grdp_files = [ "$target_gen_dir/glic_api_injection.grdp" ]
 
   mojo_files_deps = [
+    "//chrome/browser/glic:glic_provider_feature_mojom_ts__generator",
     "//chrome/browser/glic:mojo_bindings_ts__generator",
     "//chrome/common:glic_enums_mojom_ts__generator",
   ]
   mojo_files = [
+    "$root_gen_dir/chrome/browser/glic/host/glic_provider_feature.mojom-webui.ts",
     "$root_gen_dir/chrome/browser/glic/host/glic_internals.mojom-webui.ts",
     "$root_gen_dir/chrome/browser/glic/host/glic_overlay.mojom-webui.ts",
     "$root_gen_dir/chrome/browser/glic/host/glic_webui.mojom-webui.ts",
@@ -77,14 +77,6 @@ build_webui("build") {
     "//tools/typescript/definitions/webview_tag.d.ts",
   ]
 
-  if (!enable_extensions_core) {
-    ts_deps += [ "//chrome/browser/resources/guest_view_shared:build_ts" ]
-    ts_path_mappings =
-        [ "/shared/guest_view/*|" + rebase_path(
-              "$root_gen_dir/chrome/browser/resources/guest_view_shared/tsc/*",
-              target_gen_dir) ]
-  }
-
   if (optimize_webui) {
     extra_grdp_deps += [ ":build_internals_grdp" ]
     extra_grdp_files += [ "$target_gen_dir/internals_resources.grdp" ]
@@ -94,13 +86,6 @@ build_webui("build") {
       "glic.js",
       "glic_overlay.js",
     ]
-
-    if (!enable_extensions_core) {
-      optimize_webui_external_paths =
-          [ "/shared/guest_view|" + rebase_path(
-                "$root_gen_dir/chrome/browser/resources/guest_view_shared/tsc",
-                root_build_dir) ]
-    }
   }
 
   ts_composite = true

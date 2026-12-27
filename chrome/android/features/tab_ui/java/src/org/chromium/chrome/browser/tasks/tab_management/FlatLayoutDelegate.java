@@ -4,12 +4,12 @@
 
 package org.chromium.chrome.browser.tasks.tab_management;
 
-import org.chromium.base.Token;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tabmodel.TabList;
 import org.chromium.chrome.browser.tabmodel.TabModel;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.ui.modelutil.PropertyModel;
 
 import java.util.Objects;
@@ -56,12 +56,12 @@ class FlatLayoutDelegate extends TabListLayoutDelegate {
     // TabGroupObserver implementation.
 
     @Override
-    public void didChangeTabGroupTitle(Token tabGroupId, String newTitle) {
+    public void didChangeTabGroupTitle(TabGroupId tabGroupId, String newTitle) {
         // No update needed. Flat layout does not display tab group headers.
     }
 
     @Override
-    public void didMoveTabOutOfGroup(Tab movedTab, Token oldTabGroupId) {
+    public void didMoveTabOutOfGroup(Tab movedTab, TabGroupId oldTabGroupId) {
         int curTabListModelIndex = getIndexFromTabId(movedTab.getId());
         if (!mModelList.isValidIndex(curTabListModelIndex)) return;
 

@@ -180,12 +180,19 @@ bool TestWaylandServerThread::Start() {
       !xx_session_manager_.Initialize(display_.get())) {
     return false;
   }
+  if (config_.supports_xdg_session_management &&
+      !xdg_session_manager_.Initialize(display_.get())) {
+    return false;
+  }
   if (config_.supports_xdg_output &&
       !zxdg_output_manager_.Initialize(display_.get())) {
     return false;
   }
   if (config_.supports_xdg_decoration &&
       !zxdg_decoration_manager_v1_.Initialize(display_.get())) {
+    return false;
+  }
+  if (config_.supports_gtk_shell && !gtk_shell1_.Initialize(display_.get())) {
     return false;
   }
 

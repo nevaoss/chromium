@@ -1007,6 +1007,9 @@ static bool ExecuteTranspose(LocalFrame& frame,
   // TODO(editing-dev): The use of UpdateStyleAndLayout
   // needs to be audited.  See http://crbug.com/590369 for more details.
   document->UpdateStyleAndLayout(DocumentUpdateReason::kEditing);
+  if (!frame.GetEditor().IsExecutingCommandDocumentCurrent()) {
+    return false;
+  }
 
   // 'beforeinput' event handler may change selection, we need to re-calculate
   // range.
@@ -1075,14 +1078,18 @@ static bool ExecuteYank(LocalFrame& frame,
     return true;
   }
 
-  // 'beforeinput' event handler may destroy document.
-  if (frame.GetDocument()->GetFrame() != &frame) {
+  // 'beforeinput' event handler may destroy or navigate document.
+  if (frame.GetDocument()->GetFrame() != &frame ||
+      !frame.GetEditor().IsExecutingCommandDocumentCurrent()) {
     return false;
   }
 
   // TODO(editing-dev): The use of UpdateStyleAndLayout
   // needs to be audited. see http://crbug.com/590369 for more details.
   frame.GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kEditing);
+  if (!frame.GetEditor().IsExecutingCommandDocumentCurrent()) {
+    return false;
+  }
 
   frame.GetEditor().InsertTextWithoutSendingTextEvent(
       yank_string, false, nullptr, InputEvent::InputType::kInsertFromYank);
@@ -1102,14 +1109,18 @@ static bool ExecuteYankAndSelect(LocalFrame& frame,
     return true;
   }
 
-  // 'beforeinput' event handler may destroy document.
-  if (frame.GetDocument()->GetFrame() != &frame) {
+  // 'beforeinput' event handler may destroy or navigate document.
+  if (frame.GetDocument()->GetFrame() != &frame ||
+      !frame.GetEditor().IsExecutingCommandDocumentCurrent()) {
     return false;
   }
 
   // TODO(editing-dev): The use of UpdateStyleAndLayout
   // needs to be audited. see http://crbug.com/590369 for more details.
   frame.GetDocument()->UpdateStyleAndLayout(DocumentUpdateReason::kEditing);
+  if (!frame.GetEditor().IsExecutingCommandDocumentCurrent()) {
+    return false;
+  }
 
   frame.GetEditor().InsertTextWithoutSendingTextEvent(
       frame.GetEditor().GetKillRing().Yank(), true, nullptr,
@@ -1341,11 +1352,21 @@ static bool IsRemoveFormatAllowed(LocalFrame& frame,
   return EnabledRangeInRichlyEditableText(frame, event, source);
 }
 
-static bool EnabledRedo(LocalFrame& frame, Event*, EditorCommandSource) {
+static bool EnabledRedo(LocalFrame& frame, Event*, EditorCommandSource source) {
+  if (RuntimeEnabledFeatures::EditContextBeforeInputForUndoRedoEnabled() &&
+      source == EditorCommandSource::kDom &&
+      frame.GetInputMethodController().GetActiveEditContext()) {
+    return false;
+  }
   return frame.GetEditor().CanRedo();
 }
 
-static bool EnabledUndo(LocalFrame& frame, Event*, EditorCommandSource) {
+static bool EnabledUndo(LocalFrame& frame, Event*, EditorCommandSource source) {
+  if (RuntimeEnabledFeatures::EditContextBeforeInputForUndoRedoEnabled() &&
+      source == EditorCommandSource::kDom &&
+      frame.GetInputMethodController().GetActiveEditContext()) {
+    return false;
+  }
   return frame.GetEditor().CanUndo();
 }
 
@@ -2170,14 +2191,20 @@ bool EditorCommand::Execute(const String& parameter,
       UndoStep* undo_step = nullptr;
       // The node associated with the Undo/Redo command may not necessarily be
       // the currently focused node. See
-      // https://issues.chromium.org/issues/326117120 for more details.
+      // https://issues.chromium.org/issues/326117120 for more details. This
+      // doesn't apply to an active EditContext, which owns its undo/redo
+      // history.
+      const bool edit_context_owns_history =
+          RuntimeEnabledFeatures::EditContextBeforeInputForUndoRedoEnabled() &&
+          frame_->GetInputMethodController().GetActiveEditContext();
       if (RuntimeEnabledFeatures::
-              UseUndoStepElementDispatchBeforeInputEnabled()) {
+              UseUndoStepElementDispatchBeforeInputEnabled() &&
+          !edit_context_owns_history) {
         if (command_->command_type == EditingCommandType::kUndo &&
-            frame_->GetEditor().CanUndo()) {
+            frame_->GetEditor().GetUndoStack().CanUndo()) {
           undo_step = *frame_->GetEditor().GetUndoStack().UndoSteps().begin();
         } else if (command_->command_type == EditingCommandType::kRedo &&
-                   frame_->GetEditor().CanRedo()) {
+                   frame_->GetEditor().GetUndoStack().CanRedo()) {
           undo_step = *frame_->GetEditor().GetUndoStack().RedoSteps().begin();
         }
       }
@@ -2200,6 +2227,13 @@ bool EditorCommand::Execute(const String& parameter,
             frame_->GetInputMethodController().GetActiveEditContext()) {
       // From EditContext's point of view, there are 3 kinds of commands:
       switch (command_->command_type) {
+        case EditingCommandType::kUndo:
+        case EditingCommandType::kRedo:
+          if (RuntimeEnabledFeatures::
+                  EditContextBeforeInputForUndoRedoEnabled()) {
+            return true;
+          }
+          break;
         case EditingCommandType::kToggleBold:
         case EditingCommandType::kToggleItalic:
         case EditingCommandType::kToggleUnderline:
@@ -2243,6 +2277,8 @@ bool EditorCommand::Execute(const String& parameter,
   if (!IsCurrentDocument()) {
     return false;
   }
+  Editor::ScopedExecutingCommandDocument executing_document(frame_->GetEditor(),
+                                                            document_);
   return command_->execute(*frame_, triggering_event, source_, parameter);
 }
 
@@ -2275,6 +2311,8 @@ bool EditorCommand::IsEnabled(Event* triggering_event) const {
   if (!IsSupported() || !IsCurrentDocument()) {
     return false;
   }
+  Editor::ScopedExecutingCommandDocument executing_document(frame_->GetEditor(),
+                                                            document_);
   return command_->is_enabled(*frame_, triggering_event, source_) &&
          IsCurrentDocument();
 }

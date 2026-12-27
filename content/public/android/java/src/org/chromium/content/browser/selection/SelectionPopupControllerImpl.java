@@ -68,21 +68,21 @@ import org.chromium.content.browser.WindowEventObserverManager;
 import org.chromium.content.browser.input.ImeAdapterImpl;
 import org.chromium.content.browser.selection.SelectActionMenuHelper.TextSelectionCapabilitiesDelegate;
 import org.chromium.content.browser.webcontents.WebContentsImpl;
-import org.chromium.content_public.browser.ActionModeCallback;
-import org.chromium.content_public.browser.ActionModeCallbackHelper;
 import org.chromium.content_public.browser.ContentFeatureMap;
 import org.chromium.content_public.browser.ImeEventObserver;
-import org.chromium.content_public.browser.PendingSelectionMenu;
 import org.chromium.content_public.browser.RenderFrameHost;
-import org.chromium.content_public.browser.SelectAroundCaretResult;
-import org.chromium.content_public.browser.SelectionClient;
-import org.chromium.content_public.browser.SelectionMenuItem;
-import org.chromium.content_public.browser.SelectionMenuItem.ItemGroupOffset;
-import org.chromium.content_public.browser.SelectionPopupController;
 import org.chromium.content_public.browser.WebContents;
 import org.chromium.content_public.browser.WebContents.UserDataFactory;
+import org.chromium.content_public.browser.selection.ActionModeCallback;
+import org.chromium.content_public.browser.selection.ActionModeCallbackHelper;
+import org.chromium.content_public.browser.selection.PendingSelectionMenu;
+import org.chromium.content_public.browser.selection.SelectAroundCaretResult;
 import org.chromium.content_public.browser.selection.SelectionActionMenuDelegate;
+import org.chromium.content_public.browser.selection.SelectionClient;
 import org.chromium.content_public.browser.selection.SelectionDropdownMenuDelegate;
+import org.chromium.content_public.browser.selection.SelectionMenuItem;
+import org.chromium.content_public.browser.selection.SelectionMenuItem.ItemGroupOffset;
+import org.chromium.content_public.browser.selection.SelectionPopupController;
 import org.chromium.content_public.browser.selection.SelectionUtils;
 import org.chromium.content_public.common.ContentFeatures;
 import org.chromium.ui.base.Clipboard;
@@ -1259,28 +1259,6 @@ public class SelectionPopupControllerImpl extends ActionModeCallbackHelper
     }
 
     // End of TextSelectionCapabilitiesDelegate overrides.
-
-    /** Testing use only. Initialize the menu items for processing text, if there is any. */
-    /* package */ void initializeTextProcessingMenuForTesting(ActionMode mode, Menu menu) {
-        if (!isSelectActionModeAllowed(MENU_ITEM_PROCESS_TEXT)) {
-            return;
-        }
-        assert mContext != null;
-
-        PendingSelectionMenu pendingMenu = new PendingSelectionMenu(mContext);
-        SelectActionMenuHelper.addTextProcessingItems(
-                pendingMenu,
-                mContext,
-                MenuType.FLOATING,
-                false,
-                false,
-                "test",
-                true,
-                new SelectActionMenuHelper.ItemBuilder(
-                        mSelectionActionMenuDelegate, MenuType.FLOATING, false, "test"),
-                mSelectionActionMenuDelegate);
-        pendingMenu.getMenuAsActionMode(menu);
-    }
 
     @Override
     public boolean onActionItemClicked(ActionMode mode, MenuItem item) {

@@ -10,6 +10,7 @@ import org.chromium.base.Token;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.components.tab_groups.TabGroupColorId;
+import org.chromium.components.tab_groups.TabGroupId;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
@@ -47,9 +48,7 @@ public interface TabGroupObserver {
      *
      * @param tabGroupId The tab group id of the group being moved.
      */
-    // TODO(crbug.com/517544602): tabGroupId is unused across call sites. Evaluate updating/removing
-    // this method.
-    default void willMoveTabGroup(Token tabGroupId) {}
+    default void willMoveTabGroup(TabGroupId tabGroupId) {}
 
     /**
      * This method is called before a tab within a group is moved out of the group.
@@ -75,7 +74,8 @@ public interface TabGroupObserver {
      * @param tabModelOldIndex The old index of the first tab in the group in the {@link TabModel}.
      * @param tabModelNewIndex The new index of the first tab in the group in the {@link TabModel}.
      */
-    default void onTabGroupMoved(Token tabGroupId, int tabModelOldIndex, int tabModelNewIndex) {}
+    default void onTabGroupMoved(
+            TabGroupId tabGroupId, int tabModelOldIndex, int tabModelNewIndex) {}
 
     /**
      * This method is called after a tab within a group is moved.
@@ -93,7 +93,7 @@ public interface TabGroupObserver {
      * @param oldTabGroupId The tab group ID of the group where {@code movedTab} was before
      *     ungrouping.
      */
-    default void didMoveTabOutOfGroup(Tab movedTab, Token oldTabGroupId) {}
+    default void didMoveTabOutOfGroup(Tab movedTab, TabGroupId oldTabGroupId) {}
 
     /**
      * This method is called after a group is created and an undo group snackbar should be shown.
@@ -108,7 +108,7 @@ public interface TabGroupObserver {
      *
      * @param tabGroupId The tab group ID of the newly created group.
      */
-    default void onTabGroupCreated(Token tabGroupId) {}
+    default void onTabGroupCreated(TabGroupId tabGroupId) {}
 
     /**
      * This method is called after a new title is set on a tab group.
@@ -116,7 +116,7 @@ public interface TabGroupObserver {
      * @param tabGroupId The tab group id.
      * @param newTitle The new title.
      */
-    default void didChangeTabGroupTitle(Token tabGroupId, String newTitle) {}
+    default void didChangeTabGroupTitle(TabGroupId tabGroupId, String newTitle) {}
 
     /**
      * This method is called after a new color is set on a tab group.

@@ -158,10 +158,14 @@ class X11Window : public PlatformWindow,
   void SizeConstraintsChanged() override;
   void SetOpacity(float opacity) override;
   bool CanSetDecorationInsets() const override;
+  void OnDecorationInsetsChanged() override;
   void SetOpaqueRegion(
       std::optional<std::vector<gfx::Rect>> region_px) override;
   void SetInputRegion(std::optional<std::vector<gfx::Rect>> region_px) override;
   void NotifyStartupComplete(const std::string& startup_id) override;
+  void SetGtkApplicationDBusProperties(
+      const std::string& unique_bus_name,
+      const std::string& application_object_path) override;
 
   // WorkspaceExtension:
   std::string GetWorkspace() const override;
@@ -479,6 +483,13 @@ class X11Window : public PlatformWindow,
   // The workspace containing |xwindow_|.  This will be std::nullopt when
   // _NET_WM_DESKTOP is unset.
   std::optional<int> workspace_;
+
+  // The workspace requested in Initialize(), if it is not the current one.
+  // Reset in Map() otherwise, and on the first MapNotify, which the window
+  // manager sends once that workspace is shown.  Activating such a window
+  // makes some window managers (e.g. xfwm4) move it to the current workspace,
+  // so Activate() does nothing while its map is pending.
+  std::optional<int> initial_workspace_;
 
   // True if the window should stay on top of most other windows.
   bool is_always_on_top_ = false;

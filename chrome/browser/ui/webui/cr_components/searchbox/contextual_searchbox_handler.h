@@ -389,7 +389,7 @@ class ContextualSearchboxHandler
 
   // Turns on dynamic AIM fulfillment for each input state model this handler
   // uses. Called by the NTP and Omnibox popup when their feature is enabled.
-  void OptInToDynamicAimFulfillment();
+  void EnableDynamicAimFulfillment();
 
   // Returns the input state model that a handler in `web_contents` uses for
   // `session_handle`, creating it if needed. For the Omnibox popup, that's the
@@ -418,6 +418,9 @@ class ContextualSearchboxHandler
       GURL url,
       const ui::mojom::WindowOpenDisposition disposition);
 
+  // Opens `url`. An override that navigates the tab hosting this handler must
+  // do so with `OpenUrlAsync()`: that navigation can destroy `this`, and
+  // callers keep using `this` after `OpenUrl()` returns.
   virtual void OpenUrl(GURL url,
                        const ui::mojom::WindowOpenDisposition disposition,
                        base::OnceCallback<void(content::NavigationHandle&)>
@@ -433,7 +436,7 @@ class ContextualSearchboxHandler
       std::map<std::string, std::string> additional_params,
       bool is_voice_search);
 
-  // When this handler opted in to dynamic AIM fulfillment, opens AIM or the
+  // When dynamic AIM fulfillment is enabled for this handler, opens AIM or the
   // Search results page as the input state model and `additional_params`
   // decide.
   void ComputeAndOpenQueryUrl(
@@ -610,11 +613,11 @@ class ContextualSearchboxHandler
   base::CallbackListSubscription aim_eligibility_subscription_;
 
   // Passes the server SRP input mode from `AimEligibilityService` to the
-  // `InputStateModel` if opted in to dynamic AIM fulfillment.
+  // `InputStateModel` if dynamic AIM fulfillment is enabled.
   void UpdateServerSrpInputMode();
 
-  // Whether `OptInToDynamicAimFulfillment()` was called.
-  bool opted_in_to_dynamic_aim_fulfillment_ = false;
+  // Whether `EnableDynamicAimFulfillment()` was called.
+  bool dynamic_aim_fulfillment_enabled_ = false;
 
  protected:
   std::optional<bool> smart_tab_sharing_active_for_thread_;

@@ -4,16 +4,24 @@
 
 #include "components/infobars/core/infobar_manager.h"
 
+#include <stddef.h>
+
 #include <algorithm>
+#include <memory>
 #include <utility>
 
+#include "base/check_op.h"
 #include "base/command_line.h"
 #include "base/observer_list.h"
 #include "build/branding_buildflags.h"
 #include "components/infobars/core/confirm_infobar_delegate.h"
 #include "components/infobars/core/infobar.h"
+#include "components/infobars/core/infobar_delegate.h"
 #include "components/infobars/core/infobars_switches.h"
+
+#if !BUILDFLAG(CHROME_FOR_TESTING)
 #include "ui/gfx/switches.h"
+#endif
 
 namespace infobars {
 
@@ -52,11 +60,11 @@ void InfoBarManager::Observer::OnManagerWillBeDestroyed(
 InfoBar* InfoBarManager::AddInfoBarInternal(
     std::unique_ptr<InfoBar> new_infobar,
     bool replace_existing) {
-  DCHECK(new_infobar);
+  CHECK(new_infobar);
 
   for (infobars::InfoBar* infobar : infobars_) {
     if (infobar->delegate()->EqualsDelegate(new_infobar->delegate())) {
-      DCHECK_NE(infobar->delegate(), new_infobar->delegate());
+      CHECK_NE(infobar->delegate(), new_infobar->delegate());
       return replace_existing ? ReplaceInfoBar(infobar, std::move(new_infobar))
                               : nullptr;
     }
@@ -90,8 +98,8 @@ void InfoBarManager::RemoveAllInfoBars(bool animate) {
 InfoBar* InfoBarManager::ReplaceInfoBarInternal(
     InfoBar* old_infobar,
     std::unique_ptr<InfoBar> new_infobar) {
-  DCHECK(old_infobar);
-  DCHECK(new_infobar);
+  CHECK(old_infobar);
+  CHECK(new_infobar);
 
   if (!ShouldShowInfoBar(new_infobar.get())) {
     RemoveInfoBar(old_infobar);
@@ -139,10 +147,10 @@ InfoBarManager::~InfoBarManager() {
 
 void InfoBarManager::OnNavigation(
     const InfoBarDelegate::NavigationDetails& details) {
-  // NOTE: It is not safe to change the following code to count upwards or
-  // use iterators, as the RemoveInfoBar() call synchronously modifies our
-  // delegate list.
-  for (size_t i = infobars_.size(); i > 0; --i) {
+  // Count downward and clamp the index on every step because `RemoveInfoBar`
+  // notifies observers synchronously and may remove additional infobars.
+  for (size_t i = infobars_.size(); i > 0;
+       i = std::min(i - 1, infobars_.size())) {
     InfoBar* infobar = infobars_[i - 1];
     if (infobar->delegate()->ShouldExpire(details)) {
       RemoveInfoBar(infobar);
@@ -151,7 +159,7 @@ void InfoBarManager::OnNavigation(
 }
 
 void InfoBarManager::RemoveInfoBarInternal(InfoBar* infobar, bool animate) {
-  DCHECK(infobar);
+  CHECK(infobar);
 
   auto i = std::ranges::find(infobars_, infobar);
   CHECK(i != infobars_.end());
@@ -176,7 +184,7 @@ bool InfoBarManager::ShouldHideInFullscreen() const {
 }
 
 bool InfoBarManager::ShouldShowInfoBar(const InfoBar* infobar) const {
-  DCHECK(infobar);
+  CHECK(infobar);
 
   if (infobars_enabled_) {
     return true;

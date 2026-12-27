@@ -121,6 +121,7 @@ import org.chromium.chrome.browser.night_mode.NightModeStateProvider;
 import org.chromium.chrome.browser.profiles.OtrProfileId;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.profiles.ProfileProvider;
+import org.chromium.chrome.browser.profiles.ProfileTokenUtils;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabDestroyStatus;
 import org.chromium.chrome.browser.tab.TabState;
@@ -537,7 +538,8 @@ public abstract class BaseCustomTabActivity extends ChromeActivity {
 
     @Override
     protected OneshotSupplier<ProfileProvider> createProfileProvider() {
-        return new ActivityProfileProvider(getLifecycleDispatcher()) {
+        return new ActivityProfileProvider(
+                getLifecycleDispatcher(), ProfileTokenUtils.getProfileToken(getIntent())) {
 
             @Override
             protected @Nullable OtrProfileId createOffTheRecordProfileId() {
@@ -1186,8 +1188,8 @@ public abstract class BaseCustomTabActivity extends ChromeActivity {
     @Override
     protected boolean shouldApplyBrowserThemeToWindow() {
         // BaseCustomTabActivity (including popups) uses CustomTabNightModeStateController and
-        // returns false from maybeApplyCustomizedColors(), so keep its WindowAndroid on Activity
-        // night mode rather than Chrome's ThemeService.
+        // returns false from shouldApplyNtpThemeCustomization(), so keep its WindowAndroid on
+        // Activity night mode rather than Chrome's ThemeService.
         return false;
     }
 
@@ -1198,7 +1200,7 @@ public abstract class BaseCustomTabActivity extends ChromeActivity {
     }
 
     @Override
-    protected boolean maybeApplyCustomizedColors() {
+    protected boolean shouldApplyNtpThemeCustomization() {
         return false;
     }
 

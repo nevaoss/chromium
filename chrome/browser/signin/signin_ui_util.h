@@ -16,16 +16,10 @@
 #include "components/signin/public/base/signin_metrics.h"
 #include "url/gurl.h"
 
-class AccountInfo;
 struct CoreAccountInfo;
 class Profile;
 class ProfileAttributesEntry;
 class ProfileAttributesStorage;
-
-namespace signin {
-class AccountPreviewDataService;
-class IdentityManager;
-}
 
 // Utility functions to gather status information from the various signed in
 // services and construct messages suitable for showing in UI.
@@ -112,21 +106,18 @@ void EnableHistorySyncFromMultiAccountPromo(
     bool is_default_promo_account);
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
-// Returns single account to use in promos. If `account_preview_data_service` is
-// non-null and has a preferred account for signin, that account is returned.
-// Otherwise, returns the default account for promo.
-// TODO(crbug.com/570417844): Move this helper (and any related account-list
-// helpers in `signin_ui_util`) to a dedicated utility file in
-// `components/signin/core/browser/` alongside
-// `signin::GetOrderedAccountsForDisplay()`.
-AccountInfo GetSingleAccountForPromos(
-    const signin::IdentityManager* identity_manager,
-    const signin::AccountPreviewDataService* account_preview_data_service);
-
 // Returns an existing re-usable Dice signin tab with the given access point.
 content::WebContents* GetSignInTabWithAccessPoint(
     BrowserWindowInterface* browser_window_interface,
     signin_metrics::AccessPoint access_point);
+
+// Returns true if `browser_window` or any other open browser window of its
+// profile is showing (or has pending) signin or avatar-button UI, including
+// signin bubbles or modal dialogs, cross-device promo bubbles, pending or
+// active Dice migration toasts, explicit or promo avatar button states,
+// anchored dialogs, profile menu, toasts, and active feature promos.
+// `browser_window` may be null, in which case this returns false.
+bool IsShowingSigninAvatarUi(BrowserWindowInterface* browser_window);
 #endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
 
 // Returns the short user identity to display for |profile|. It is based on the

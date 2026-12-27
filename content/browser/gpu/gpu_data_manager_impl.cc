@@ -341,6 +341,11 @@ base::ListValue GpuDataManagerImpl::GetLogMessages() const {
   return private_->GetLogMessages();
 }
 
+std::vector<std::string> GpuDataManagerImpl::GetLogMessagesAsStrings() const {
+  base::AutoLock auto_lock(lock_);
+  return private_->GetLogMessagesAsStrings();
+}
+
 void GpuDataManagerImpl::BlockDomainsFrom3DAPIs(const std::set<GURL>& urls,
                                                 gpu::DomainGuilt guilt) {
   base::AutoLock auto_lock(lock_);
@@ -417,6 +422,18 @@ bool GpuDataManagerImpl::IsGpuMemoryBufferNV12Supported() {
   return private_->IsGpuMemoryBufferNV12Supported();
 }
 #endif  // BUILDFLAG(IS_LINUX)
+
+#if BUILDFLAG(IS_ANDROID)
+void GpuDataManagerImpl::SetAndroidIsolated(bool android_isolated) {
+  base::AutoLock auto_lock(lock_);
+  private_->SetAndroidIsolated(android_isolated);
+}
+
+bool GpuDataManagerImpl::IsAndroidIsolated() const {
+  base::AutoLock auto_lock(lock_);
+  return private_->IsAndroidIsolated();
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 // static
 void GpuDataManagerImpl::BindReceiver(

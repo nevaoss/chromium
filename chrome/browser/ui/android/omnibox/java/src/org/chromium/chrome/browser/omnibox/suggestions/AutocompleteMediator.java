@@ -10,7 +10,6 @@ import android.animation.Animator;
 import android.animation.AnimatorListenerAdapter;
 import android.app.Activity;
 import android.content.Context;
-import android.content.Intent;
 import android.os.Build;
 import android.os.Handler;
 import android.os.SystemClock;
@@ -24,7 +23,6 @@ import androidx.annotation.StringRes;
 import androidx.annotation.VisibleForTesting;
 
 import org.chromium.base.Callback;
-import org.chromium.base.TimeUtils.UptimeMillisTimer;
 import org.chromium.base.TraceEvent;
 import org.chromium.base.metrics.RecordUserAction;
 import org.chromium.base.supplier.NonNullObservableSupplier;
@@ -236,12 +234,9 @@ class AutocompleteMediator
     private boolean mIgnoreOmniboxItemSelection = true;
     private boolean mActivityWindowFocused;
 
-    // The number of touch down events sent to native during an omnibox session.
-    private int mNumTouchDownEventForwardedInOmniboxSession;
-    // The number of prefetches that were started from touch down events during an omnibox session.
-    private int mNumPrefetchesStartedInOmniboxSession;
-    // The suggestion that the last prefetch was started for within the current omnibox session.
-    private @Nullable AutocompleteMatch mLastPrefetchStartedSuggestion;
+    // Forwards navigation-likely signals to native for prefetch, and owns the per-session prefetch
+    // state.
+    private final NavigationPrefetcher mNavigationPrefetcher = new NavigationPrefetcher();
 
     // Observer watching for changes to the visual state of the omnibox suggestions.
     private @Nullable OmniboxSuggestionsVisualStateObserver mOmniboxSuggestionsVisualStateObserver;
@@ -308,9 +303,7 @@ class AutocompleteMediator
                 .getSideUiStateProviderSupplier()
                 .addSyncObserverAndCallIfNonNull(mSideUiStateProviderObserver);
 
-        var pm = context.getPackageManager();
-        var dialIntent = new Intent(Intent.ACTION_DIAL);
-        OmniboxActionFactory.setDialerAvailable(!pm.queryIntentActivities(dialIntent, 0).isEmpty());
+        OmniboxActionFactory.preloadDialerAvailability();
 
         mAnimationDriver = initializeAnimationDriver();
 
@@ -534,6 +527,7 @@ class AutocompleteMediator
         setAutocompleteController(session.getAutocompleteController());
         mSessionState = session;
         setFuseboxAttachmentModelList(mSessionState.getFuseboxAttachmentModelList());
+        mNavigationPrefetcher.beginInput();
 
         if (!alreadyInInput) {
             // Propagate the information about omnibox session state change to all the processors
@@ -605,15 +599,9 @@ class AutocompleteMediator
             OmniboxMetrics.recordSuggestionsListScrolled(
                     mAutocompleteInput.getPageClassification(),
                     mAutocompleteInput.isSuggestionsListScrolled());
-
-            // Reset the per omnibox session state of touch down prefetch.
-            OmniboxMetrics.recordNumPrefetchesStartedInOmniboxSession(
-                    mNumPrefetchesStartedInOmniboxSession);
         }
 
-        mNumTouchDownEventForwardedInOmniboxSession = 0;
-        mNumPrefetchesStartedInOmniboxSession = 0;
-        mLastPrefetchStartedSuggestion = null;
+        mNavigationPrefetcher.endInput(/* wasInInputSession= */ isInInputSession());
 
         mOmniboxInZeroPrefixState = null;
         mNewOmniboxEditSessionTimestamp = -1;
@@ -703,6 +691,10 @@ class AutocompleteMediator
             mAutocompleteInput
                     .getSiteSearchDataSupplier()
                     .addSyncObserver(mOnSiteSearchDataChanged);
+            SiteSearchData siteSearchData = mAutocompleteInput.getSiteSearchData();
+            if (siteSearchData != null) {
+                mUrlBarEditingTextProvider.setSiteSearchChip(siteSearchData.fullName);
+            }
             // Don't call onTextChange right away, wait for the user text supplier to be added.
             mAutocompleteInput
                     .getShouldAllowUserTextAutocompletionSupplier()
@@ -855,41 +847,14 @@ class AutocompleteMediator
     @Override
     public void onSuggestionTouchDown(
             AutocompleteMatch suggestion, int matchIndex, long eventTime) {
-        onNavigationLikely(suggestion, matchIndex, eventTime, NavigationPredictor.TOUCH_DOWN);
-    }
-
-    /**
-     * Signals that the user is likely about to navigate to a suggestion (non-search matches are
-     * ignored natively).
-     *
-     * @param suggestion The AutocompleteMatch that is about to be opened.
-     * @param matchIndex Position of the suggestion in the drop down view.
-     * @param eventTime Uptime of the triggering input event in milliseconds.
-     * @param navigationPredictor The user interaction that triggered this signal.
-     */
-    void onNavigationLikely(
-            AutocompleteMatch suggestion,
-            int matchIndex,
-            long eventTime,
-            @NavigationPredictor.EnumType int navigationPredictor) {
         if (!isInInputSession()) return;
-        if (mNumTouchDownEventForwardedInOmniboxSession
-                >= OmniboxFeatures.getMaxPrefetchesPerOmniboxSession()) {
-            return;
-        }
-        mNumTouchDownEventForwardedInOmniboxSession++;
-
-        OmniboxMetrics.recordSuggestionTouchDownDelay(
-                new UptimeMillisTimer(eventTime).getElapsedMillis());
-
-        @Nullable WebContents webContents = mSessionState.getContextualTasksWebContents();
-        boolean wasPrefetchStarted =
-                mAutocomplete.onNavigationLikely(
-                        webContents, suggestion, matchIndex, navigationPredictor);
-        if (wasPrefetchStarted) {
-            mNumPrefetchesStartedInOmniboxSession++;
-            mLastPrefetchStartedSuggestion = suggestion;
-        }
+        mNavigationPrefetcher.onNavigationLikely(
+                mAutocomplete,
+                mSessionState.getContextualTasksWebContents(),
+                suggestion,
+                matchIndex,
+                eventTime,
+                NavigationPredictor.TOUCH_DOWN);
     }
 
     @Override
@@ -1575,6 +1540,7 @@ class AutocompleteMediator
         // navigation while the Omnibox input session is not active.
         try (TraceEvent e = TraceEvent.scoped("AutocompleteMediator.loadTypedOmniboxText")) {
             if (!isInInputSession()) return;
+            mNavigationPrefetcher.onTypedTextActivated(eventTime);
             boolean openInBackground = target == NavigationTarget.NEW_BACKGROUND_TAB;
             boolean openInNewTab =
                     target == NavigationTarget.NEW_TAB
@@ -1694,10 +1660,64 @@ class AutocompleteMediator
                 openInBackground);
     }
 
-    private @Nullable AutocompleteMatch getSuggestionMatchForUrlText(String urlText) {
-        if (getSuggestionCount() > 0
+    /**
+     * Handles the IME signal for a touch-down on its action key (e.g. Go/Search), sent before the
+     * key is released. Prefetches the default match, only if the current suggestions were computed
+     * for the current Omnibox text. Stale suggestions (e.g. when the latest keystroke has not been
+     * processed by autocomplete yet) and zero-prefix suggestions are not prefetched.
+     *
+     * @param downTimeMs The validated touch-down time in the uptimeMillis time base, or {@code
+     *     null} if the IME did not provide a valid timestamp.
+     */
+    void onImeActionKeyDown(@Nullable Long downTimeMs) {
+        if (!isInInputSession()) {
+            mNavigationPrefetcher.onImeActionKeyDownOutsideInputSession();
+            return;
+        }
+        // Null if the current suggestions are stale. Otherwise areSuggestionsForUrlText()
+        // guarantees that there is at least one suggestion.
+        AutocompleteMatch defaultMatchForCurrentText =
+                areSuggestionsForUrlText(mUrlBarEditingTextProvider.getTextWithAutocomplete())
+                        ? getDefaultMatch()
+                        : null;
+        mNavigationPrefetcher.onImeActionKeyDown(
+                mAutocomplete,
+                mSessionState.getContextualTasksWebContents(),
+                downTimeMs,
+                mAutocompleteInput.isInZeroPrefixContext(),
+                defaultMatchForCurrentText);
+    }
+
+    /**
+     * Triggers a prefetch for the default match. On Enter key-down, the match is skipped if the IME
+     * action key-down signal already forwarded it in this session (see {@link
+     * NavigationPrefetcher#onNavigationLikely}).
+     *
+     * @param eventTime Uptime of the triggering input event in milliseconds.
+     * @param navigationPredictor The user interaction that triggered this signal.
+     */
+    void prefetchDefaultMatch(
+            long eventTime, @NavigationPredictor.EnumType int navigationPredictor) {
+        AutocompleteMatch defaultMatch = getDefaultMatch();
+        if (defaultMatch == null || !isInInputSession()) return;
+        mNavigationPrefetcher.onNavigationLikely(
+                mAutocomplete,
+                mSessionState.getContextualTasksWebContents(),
+                defaultMatch,
+                /* matchIndex= */ 0,
+                eventTime,
+                navigationPredictor);
+    }
+
+    /** Returns whether the current suggestions were computed for the supplied Omnibox text. */
+    private boolean areSuggestionsForUrlText(String urlText) {
+        return getSuggestionCount() > 0
                 && mUrlTextAfterSuggestionsReceived != null
-                && urlText.trim().equals(mUrlTextAfterSuggestionsReceived.trim())) {
+                && urlText.trim().equals(mUrlTextAfterSuggestionsReceived.trim());
+    }
+
+    private @Nullable AutocompleteMatch getSuggestionMatchForUrlText(String urlText) {
+        if (areSuggestionsForUrlText(urlText)) {
             // Common case: the user typed something, received suggestions, then pressed enter.
             // This triggers the Default Match.
             return getDefaultMatch();
@@ -2178,7 +2198,7 @@ class AutocompleteMediator
             if (mAutocompleteResult == null) return;
             assert isInInputSession();
 
-            OmniboxMetrics.recordTouchDownPrefetchResult(match, mLastPrefetchStartedSuggestion);
+            mNavigationPrefetcher.onSuggestionOpened(match);
 
             GURL currentPageUrl = mAutocompleteInput.getPageUrl();
             long elapsedTimeSinceModified = getElapsedTimeSinceInputChange();

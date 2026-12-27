@@ -3,6 +3,8 @@
 # found in the LICENSE file.
 
 import("//build/config/android/rules.gni")
+import("//printing/buildflags/buildflags.gni")
+import("//third_party/jni_zero/jni_zero.gni")
 
 # Printing interfaces that are available whether or not printing is built.
 android_library("java") {
@@ -15,4 +17,63 @@ android_library("java") {
     "//chrome/browser/tab:java",
     "//components/prefs/android:java",
   ]
+}
+
+if (enable_printing) {
+  android_library("impl_java") {
+    resources_package = "org.chromium.chrome.browser.printing"
+    srcjar_deps = [ ":jni_headers" ]
+    sources = [
+      "java/src/org/chromium/chrome/browser/printing/ChromeThinWebViewPrintingController.java",
+      "java/src/org/chromium/chrome/browser/printing/PrintHelper.java",
+      "java/src/org/chromium/chrome/browser/printing/PrintingDelegateImpl.java",
+      "java/src/org/chromium/chrome/browser/printing/TabPrinter.java",
+      "java/src/org/chromium/chrome/browser/printing/WebContentsPrinter.java",
+    ]
+    deps = [
+      ":java",
+      "//base:base_java",
+      "//base:supplier_java",
+      "//build/android:build_java",
+      "//chrome/browser/contextual_tasks:utils_java",
+      "//chrome/browser/preferences:java",
+      "//chrome/browser/profiles/android:java",
+      "//chrome/browser/tab:java",
+      "//chrome/browser/tabmodel:java",
+      "//chrome/browser/ui/android/native_page:java",
+      "//chrome/browser/ui/android/pdf:pdf_utils_java",
+      "//chrome/browser/ui/android/strings:ui_strings_grd",
+      "//components/embedder_support/android:util_java",
+      "//components/prefs/android:java",
+      "//components/thin_webview:java",
+      "//components/user_prefs/android:java",
+      "//content/public/android:content_java",
+      "//printing:printing_java",
+      "//third_party/jni_zero:jni_zero_java",
+      "//ui/android:ui_no_recycler_view_java",
+      "//url:url_java",
+    ]
+  }
+
+  generate_jni("jni_headers") {
+    sources = [
+      "java/src/org/chromium/chrome/browser/printing/TabPrinter.java",
+      "java/src/org/chromium/chrome/browser/printing/WebContentsPrinter.java",
+    ]
+  }
+
+  robolectric_library("junit") {
+    sources = [
+      "junit/src/org/chromium/chrome/browser/printing/TabPrinterUnitTest.java",
+      "junit/src/org/chromium/chrome/browser/printing/WebContentsPrinterUnitTest.java",
+    ]
+    deps = [
+      ":impl_java",
+      "//base:base_junit_test_support",
+      "//chrome/browser/tab:java",
+      "//content/public/android:content_java",
+      "//third_party/junit",
+      "//third_party/mockito:mockito_java",
+    ]
+  }
 }

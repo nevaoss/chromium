@@ -152,10 +152,12 @@
 #include "chrome/browser/ui/views/location_bar/zoom_bubble_manager_views.h"
 #include "chrome/browser/ui/views/media_router/cast_browser_controller.h"
 #include "chrome/browser/ui/views/new_tab_footer/footer_controller.h"
+#include "chrome/browser/ui/views/omnibox/omnibox_latency_tracker.h"
 #include "chrome/browser/ui/views/omnibox/omnibox_popup_closer.h"
 #include "chrome/browser/ui/views/profiles/profile_customization_bubble_sync_controller.h"
 #include "chrome/browser/ui/views/profiles/profile_menu_coordinator.h"
 #include "chrome/browser/ui/views/sharing/sharing_window_controller.h"
+#include "chrome/browser/ui/views/side_panel/actor_task/actor_task_side_panel_coordinator.h"
 #include "chrome/browser/ui/views/side_panel/bookmarks/bookmarks_side_panel_coordinator.h"
 #include "chrome/browser/ui/views/side_panel/comments/comments_side_panel_coordinator.h"
 #include "chrome/browser/ui/views/side_panel/history/history_side_panel_coordinator.h"
@@ -210,8 +212,12 @@
 #include "components/sessions/core/session_id.h"
 #include "content/public/common/content_constants.h"
 #include "extensions/buildflags/buildflags.h"
-#include "extensions/common/extension_features.h"
 #include "ui/views/interaction/element_highlighter_views.h"
+
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+#include "chrome/browser/agents/agent_service_factory.h"
+#include "chrome/browser/agents/agent_window_controller.h"
+#endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 
 #if BUILDFLAG(ENABLE_EXTENSIONS)
 #include "chrome/browser/extensions/extension_browser_window_helper.h"
@@ -219,7 +225,6 @@
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
 #include "chrome/browser/ui/extensions/search_override_stack.h"
 #include "chrome/browser/ui/extensions/settings_overridden_params_providers.h"
-#include "chrome/browser/ui/search_engines/default_search_extension_controlled_controller.h"
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
 
 #endif  // BUILDFLAG(ENABLE_EXTENSIONS)
@@ -584,6 +589,14 @@ void BrowserWindowFeatures::Init(BrowserWindowInterface* browser) {
   // instantiated in this block (please keep this list ordered without taking
   // into consideration buildflags, repeating buildflags is ok):
   if (browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL) {
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+    if (agents::AgentServiceFactory::GetForProfile(profile)) {
+      agent_window_controller_ =
+          GetUserDataFactory().CreateInstance<agents::AgentWindowController>(
+              *browser, *browser);
+    }
+#endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+
     if (ttc::AiOverlayDialogController::IsEnabledForProfile(profile)) {
       ai_overlay_dialog_controller_ =
           GetUserDataFactory()
@@ -776,23 +789,13 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
   }
 
 #if BUILDFLAG(ENABLE_EXTENSIONS) && (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC))
-  if (browser_view) {
-    if (!browser_->GetProfile()->IsOffTheRecord()) {
-      base::UmaHistogramBoolean(
-          "Extensions.SettingsOverridden."
-          "UnacknowledgedMatchingDseExtensionPresent",
-          settings_overridden_params::HasUnacknowledgedMatchingDseExtension(
-              browser_->GetProfile()));
-      extensions::RecordDseExtensionStackStateOnce(*browser_->GetProfile());
-    }
-
-    if (base::FeatureList::IsEnabled(
-            extensions_features::kSearchEngineExplicitChoiceDialog)) {
-      default_search_extension_controlled_controller_ =
-          GetUserDataFactory()
-              .CreateInstance<DefaultSearchExtensionControlledController>(
-                  *browser_, *browser_, *browser_->GetProfile());
-    }
+  if (browser_view && !browser_->GetProfile()->IsOffTheRecord()) {
+    base::UmaHistogramBoolean(
+        "Extensions.SettingsOverridden."
+        "UnacknowledgedMatchingDseExtensionPresent",
+        settings_overridden_params::HasUnacknowledgedMatchingDseExtension(
+            browser_->GetProfile()));
+    extensions::RecordDseExtensionStackStateOnce(*browser_->GetProfile());
   }
 #endif
 
@@ -920,18 +923,15 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
         std::make_unique<ScrimViewController>(browser_view);
   }
 
-  // TODO(crbug.com/346148093): Move SidePanelCoordinator construction to Init.
   // TODO(crbug.com/346148554): Do not create a SidePanelCoordinator for most
   // browser.h types. Conceptually, SidePanelCoordinator handles the "model"
   // whereas BrowserView::side_panel_ handles the "ui". When we stop making
   // this for most browser.h types, we should also stop making the side_panel_.
   if (browser_view) {
-    side_panel_coordinator_ =
-        GetUserDataFactory().CreateInstance<SidePanelCoordinator>(*browser_,
-                                                                  browser);
+    side_panel_ui_ = GetUserDataFactory().CreateInstance<SidePanelCoordinator>(
+        *browser_, browser);
   } else if (webui_browser_window) {
-    webui_browser_side_panel_ui_ =
-        std::make_unique<WebUIBrowserSidePanelUI>(browser);
+    side_panel_ui_ = std::make_unique<WebUIBrowserSidePanelUI>(browser);
   }
 
   bookmarks_side_panel_coordinator_ =
@@ -1031,6 +1031,12 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
   // instantiated in this block (please keep this list ordered without taking
   // into consideration buildflags, repeating buildflags is ok):
   if (browser->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL) {
+    if (ActorTaskSidePanelCoordinator::IsSupported(profile)) {
+      actor_task_side_panel_coordinator_ =
+          GetUserDataFactory().CreateInstance<ActorTaskSidePanelCoordinator>(
+              *browser, browser);
+    }
+
     if (browser_view) {
       if (base::FeatureList::IsEnabled(features::kGlicActorUi)) {
         std::vector<std::pair<views::WebView*, ActorOverlayWebView*>>
@@ -1113,6 +1119,13 @@ void BrowserWindowFeatures::InitPostWindowConstruction(
       memory_saver_opt_in_iph_controller_ =
           GetUserDataFactory().CreateInstance<MemorySaverOptInIPHController>(
               *browser_, browser_);
+    }
+
+    // Only a `LocationBarView` can end the omnibox latency journeys.
+    if (browser_view && browser_view->GetLocationBarView()) {
+      omnibox_latency_tracker_ =
+          GetUserDataFactory().CreateInstance<OmniboxLatencyTracker>(*browser,
+                                                                     *browser);
     }
 
     if (browser->GetTabStripModel()->SupportsTabGroups() &&
@@ -1231,6 +1244,7 @@ void BrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
   if (shared_tab_group_feedback_controller_) {
     shared_tab_group_feedback_controller_->TearDown();
   }
+  omnibox_latency_tracker_.reset();
   memory_saver_opt_in_iph_controller_.reset();
   ios_promo_controller_.reset();
   if (chrome_labs_coordinator_) {
@@ -1244,6 +1258,7 @@ void BrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
   if (actor_ui_window_controller_) {
     actor_ui_window_controller_->TearDown();
   }
+  actor_task_side_panel_coordinator_.reset();
 
   // Owned-by-all members.
   // Must be before user_education_: cancel delayed avatar IPHs first.
@@ -1271,10 +1286,8 @@ void BrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
   history_clusters_side_panel_coordinator_.reset();
   comments_side_panel_coordinator_.reset();
   bookmarks_side_panel_coordinator_.reset();
-  // TODO(crbug.com/346148093): This logic should not be gated behind a
-  // conditional.
-  if (side_panel_coordinator_) {
-    side_panel_coordinator_->TearDownPreBrowserWindowDestruction();
+  if (side_panel_ui_) {
+    side_panel_ui_->TearDownPreBrowserWindowDestruction();
   }
   scrim_view_controller_.reset();
   profile_menu_coordinator_.reset();
@@ -1305,9 +1318,6 @@ void BrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
     devtools_ui_controller_->TearDown();
   }
   desktop_browser_window_capabilities_.reset();
-#if BUILDFLAG(ENABLE_EXTENSIONS) && (BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC))
-  default_search_extension_controlled_controller_.reset();
-#endif
   data_protection_ui_controller_.reset();
   contents_border_controller_.reset();
   color_provider_browser_helper_.reset();
@@ -1326,6 +1336,9 @@ void BrowserWindowFeatures::TearDownPreBrowserWindowDestruction() {
   glic_iph_controller_.reset();
   initial_web_ui_manager_.reset();
   ai_overlay_dialog_controller_.reset();
+#if BUILDFLAG(ENABLE_EXTENSIONS_CORE)
+  agent_window_controller_.reset();
+#endif  // BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 
   // Owned-by-all members.
   // contextual_tasks_* are reset first because the group is constructed last

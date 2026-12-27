@@ -35,7 +35,6 @@
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/i18n/language_tag.h"
-#include "base/i18n/legacy_language_tag_helpers.h"
 #include "base/lazy_instance.h"
 #include "base/linux_util.h"
 #include "base/logging.h"
@@ -264,6 +263,8 @@
 #include "chromeos/ash/experiences/arc/arc_platform_support_impl.h"
 #include "chromeos/ash/experiences/arc/arc_util.h"
 #include "chromeos/ash/experiences/policy/handlers/quirks/quirks_policy_controller.h"
+#include "chromeos/ash/experiences/policy/restriction_schedule/post_logout_notification_controller.h"
+#include "chromeos/ash/experiences/policy/restriction_schedule/upcoming_logout_notification_controller.h"
 #include "chromeos/ash/services/cros_healthd/private/cpp/data_collector.h"
 #include "chromeos/ash/services/cros_healthd/public/cpp/service_connection.h"
 #include "chromeos/components/sensors/ash/sensor_hal_dispatcher.h"
@@ -324,6 +325,7 @@
 #include "ui/base/ui_base_features.h"
 #include "ui/events/ash/pref_names.h"
 #include "ui/events/event_utils.h"
+#include "ui/message_center/message_center.h"
 
 #if BUILDFLAG(PLATFORM_CFM)
 #include "chrome/browser/ash/chromebox_for_meetings/cfm_chrome_services.h"
@@ -1053,7 +1055,20 @@ void ChromeBrowserMainPartsAsh::PreProfileInit() {
   // Enable per-user metrics support as soon as user_manager is created.
   g_browser_process->metrics_service()->InitPerUserMetrics();
 
-  user_adding_screen_ = std::make_unique<UserAddingScreen>();
+  g_browser_process->platform_part()
+      ->InitializeDeviceRestrictionScheduleController();
+
+  user_adding_screen_ = std::make_unique<UserAddingScreen>(
+      g_browser_process->local_state(), g_browser_process->metrics_service(),
+      g_browser_process->GetFeatures()->application_locale_storage(),
+      g_browser_process->shared_url_loader_factory(),
+      g_browser_process->platform_part()->browser_policy_connector_ash(),
+      g_browser_process->platform_part()->component_manager_ash(),
+      g_browser_process->platform_part()
+          ->device_restriction_schedule_controller(),
+      g_browser_process->platform_part()
+          ->multi_user_sign_in_policy_controller(),
+      g_browser_process->platform_part()->GetSystemClock());
 
   screen_locker_controller_ = std::make_unique<ScreenLockerController>(
       g_browser_process->local_state(),
@@ -1196,6 +1211,34 @@ void ChromeBrowserMainPartsAsh::PreProfileInit() {
   // `Shell`.
   ChromeBrowserMainPartsLinux::PreProfileInit();
 
+  // Must be created after `ChromeBrowserMainPartsLinux::PreProfileInit()`
+  // (which initializes `Shell` and `MessageCenter`) and before
+  // `if (immediate_login)` (so it is not skipped by the early return for a
+  // removed device-local account and is constructed before
+  // `SessionManager::CreateSession()` on crash-restart to observe
+  // `OnSessionCreated()`).
+  restriction_schedule_upcoming_logout_notification_controller_ =
+      std::make_unique<
+          policy::restriction_schedule::UpcomingLogoutNotificationController>(
+          session_manager::SessionManager::Get(),
+          message_center::MessageCenter::Get(),
+          g_browser_process->platform_part()
+              ->device_restriction_schedule_controller());
+
+  // Must be created after `ChromeBrowserMainPartsLinux::PreProfileInit()`
+  // (which initializes `Shell` and `MessageCenter`), before
+  // `if (immediate_login)` (same reason as above), and before
+  // `DeviceDisablingManager` registers its observer in
+  // `ChromeBrowserMainExtraPartsAsh::PostProfileInit()` (so that
+  // `kDeviceRestrictionScheduleShowPostLogoutNotification` is set before
+  // `RestartToLoginScreen()` commits local state before exiting).
+  restriction_schedule_post_logout_notification_controller_ = std::make_unique<
+      policy::restriction_schedule::PostLogoutNotificationController>(
+      g_browser_process->local_state(), session_manager::SessionManager::Get(),
+      message_center::MessageCenter::Get(),
+      g_browser_process->platform_part()
+          ->device_restriction_schedule_controller());
+
   arc_service_launcher_->Initialize();
 
   // Needs to be initialized after `Shell`.
@@ -1213,8 +1256,10 @@ void ChromeBrowserMainPartsAsh::PreProfileInit() {
   // be initialized after it.
   if (features::IsCoralFeatureEnabled()) {
     Shell::Get()->coral_controller()->Initialize(
-        base::i18n::GetLanguageSubtagUsingLanguageTag(
-            g_browser_process->GetApplicationLocale()));
+        g_browser_process->GetFeatures()
+            ->application_locale_storage()
+            ->GetTag()
+            .WithLanguageSubtagOnly());
   }
 
   metrics::structured::ChromeStructuredMetricsDelegate::Get()->Initialize();
@@ -1434,11 +1479,6 @@ void ChromeBrowserMainPartsAsh::PostProfileInit(Profile* profile,
         g_browser_process->local_state(), ash::SessionController::Get());
 
     misconfigured_user_cleaner_->ScheduleCleanup();
-
-    // `DeviceRestrictionScheduleController` has to outlive
-    // `DeviceDisablingManager` and `ChromeSessionManager`.
-    g_browser_process->platform_part()
-        ->InitializeDeviceRestrictionScheduleController();
 
     parent_access_service_ =
         std::make_unique<parent_access::ParentAccessService>(
@@ -1814,6 +1854,17 @@ void ChromeBrowserMainPartsAsh::PostMainMessageLoopRun() {
   // Let the DeviceDisablingManager unregister itself as an observer of the
   // CrosSettings singleton before it is destroyed.
   g_browser_process->platform_part()->ShutdownDeviceDisablingManager();
+
+  // `PostLogoutNotificationController` and
+  // `UpcomingLogoutNotificationController` must be destroyed before
+  // `ShutdownDeviceRestrictionScheduleController()`, before
+  // `ChromeBrowserMainPartsLinux::PostMainMessageLoopRun()` destroys `Shell`
+  // (`MessageCenter`), and before `ShutdownSessionManager()`.
+  // `ShutdownDeviceRestrictionScheduleController()` must run after
+  // `ShutdownDeviceDisablingManager()` and both notification controllers, which
+  // observe it.
+  restriction_schedule_post_logout_notification_controller_.reset();
+  restriction_schedule_upcoming_logout_notification_controller_.reset();
   g_browser_process->platform_part()
       ->ShutdownDeviceRestrictionScheduleController();
 

@@ -97,6 +97,46 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram
+    name="Session.CommandStorageBackend.TabRestore.{EncryptedStatus}.AppendCommands.TruncatedCommandId"
+    enum="TabRestoreCommandId" expires_after="2027-11-09">
+  <owner>dljames@chromium.org</owner>
+  <owner>musalmaan@chromium.org</owner>
+  <summary>
+    Records the SessionCommand::id_type (0-255) in
+    CommandStorageBackend::AppendCommandToFile() for TabRestore sessions
+    ({EncryptedStatus}) when a command whose payload size exceeds
+    SessionCommand::kMaxContentSize (65534 bytes) is truncated on save and
+    successfully written to disk. Whenever AppendCommands() rebuilds the file
+    (truncate=true), any retained oversized command is written again and
+    re-emits this histogram, so counts reflect write occurrences rather than
+    unique commands.
+  </summary>
+  <token key="EncryptedStatus" variants="EncryptedStatus"/>
+</histogram>
+
+<histogram
+    name="Session.CommandStorageBackend.{SessionType}.{EncryptedStatus}.AppendCommands.TruncatedCommandId"
+    enum="SessionServiceCommandId" expires_after="2027-11-09">
+  <owner>dljames@chromium.org</owner>
+  <owner>musalmaan@chromium.org</owner>
+  <summary>
+    Records the SessionCommand::id_type (0-255) in
+    CommandStorageBackend::AppendCommandToFile() for {SessionType} sessions
+    ({EncryptedStatus}) when a command whose payload size exceeds
+    SessionCommand::kMaxContentSize (65534 bytes) is truncated on save and
+    successfully written to disk. Whenever AppendCommands() rebuilds the file
+    (truncate=true), any retained oversized command is written again and
+    re-emits this histogram, so counts reflect write occurrences rather than
+    unique commands.
+  </summary>
+  <token key="SessionType">
+    <variant name="AppRestore"/>
+    <variant name="SessionRestore"/>
+  </token>
+  <token key="EncryptedStatus" variants="EncryptedStatus"/>
+</histogram>
+
+<histogram
     name="Session.CommandStorageBackend.{SessionType}.{EncryptedStatus}.AppendCommands.{Slice}.Duration"
     units="ms" expires_after="2027-05-09">
   <owner>arichiv@google.com</owner>
@@ -1314,7 +1354,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Session.WebStates.LoadingTimeOnMainThread" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-30">
   <owner>fedegermi@google.com</owner>
   <owner>sdefresne@chromium.org</owner>
   <summary>
@@ -1384,7 +1424,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Session.WebStates.SavingTimeOnMainThread" units="ms"
-    expires_after="2027-03-07">
+    expires_after="2027-05-30">
   <owner>fedegermi@google.com</owner>
   <owner>sdefresne@chromium.org</owner>
   <summary>
@@ -1530,6 +1570,28 @@ chromium-metrics-reviews@google.com.
     <variant name=".StoppedForMemoryPressure"
         summary="were dropped from the loading queue when moderate or higher
                  memory pressure triggered StopLoadingTabs()"/>
+  </token>
+</histogram>
+
+<histogram name="SessionRestore.CorruptedCommandId.{Type}"
+    enum="SessionServiceCommandId" expires_after="2027-11-09">
+  <owner>dljames@chromium.org</owner>
+  <owner>musalmaan@chromium.org</owner>
+  <summary>
+    Records the SessionCommand::id_type (0-255) of the command that caused
+    session replay of {Type} to abort early in CreateTabsAndWindows(), either
+    because the command payload failed to parse (e.g., due to truncation or
+    corruption) or because the command ID was unrecognized (e.g., due to version
+    skew after a downgrade).
+
+    Recorded in RecordSessionRestoreMetrics() only when
+    SessionRestore.ErrorReason.{Type} logs &quot;Corrupted or incomplete
+    command&quot;. Command IDs (kCommand*) are defined in
+    components/sessions/core/session_service_commands.cc.
+  </summary>
+  <token key="Type">
+    <variant name="App" summary="app windows"/>
+    <variant name="Normal" summary="normal windows"/>
   </token>
 </histogram>
 

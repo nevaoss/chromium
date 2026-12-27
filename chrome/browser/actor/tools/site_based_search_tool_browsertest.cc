@@ -3,11 +3,12 @@
 // found in the LICENSE file.
 
 #include <memory>
-#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
 
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/strings/strcat.h"
 #include "base/test/scoped_feature_list.h"
 #include "chrome/browser/actor/actor_task.h"
@@ -20,6 +21,7 @@
 #include "chrome/test/base/search_test_utils.h"
 #include "components/actor/core/actor_features.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
+#include "components/search_engines/default_search_manager.h"
 #include "components/search_engines/template_url.h"
 #include "components/search_engines/template_url_data.h"
 #include "components/search_engines/template_url_service.h"
@@ -28,7 +30,6 @@
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
 #include "url/gurl.h"
-#include "url/origin.h"
 
 namespace actor {
 
@@ -36,6 +37,8 @@ namespace {
 
 constexpr char kStartUrlPath[] = "/actor/blank.html?start";
 constexpr char kSearchUrlPath[] = "/actor/blank.html?q={searchTerms}";
+// Host of the default search engine used for fallback searches.
+constexpr char kDefaultSearchHost[] = "dse.example.com";
 
 class ActorSiteBasedSearchToolBrowserTest : public ActorToolsTest {
  public:
@@ -46,6 +49,7 @@ class ActorSiteBasedSearchToolBrowserTest : public ActorToolsTest {
     ActorToolsTest::SetUpOnMainThread();
     ASSERT_TRUE(embedded_https_test_server().Start());
     search_test_utils::WaitForTemplateURLServiceToLoad(template_url_service());
+    RegisterDefaultSearchEngine();
     // Fail open on navigation confirmations, simulating users without a GLIC
     // request handler.
     StubNavigationConfirmationRequest(/*permission_granted=*/true);
@@ -53,6 +57,29 @@ class ActorSiteBasedSearchToolBrowserTest : public ActorToolsTest {
 
   TemplateURLService* template_url_service() {
     return TemplateURLServiceFactory::GetForProfile(browser()->GetProfile());
+  }
+
+  // Makes a search engine on `kDefaultSearchHost` the default search engine,
+  // which fallback searches use.
+  void RegisterDefaultSearchEngine() {
+    TemplateURLData data;
+    data.SetURL(embedded_https_test_server()
+                    .GetURL(kDefaultSearchHost, kSearchUrlPath)
+                    .spec());
+    data.SetShortName(u"Default");
+    data.SetKeyword(u"default");
+    TemplateURL* turl =
+        template_url_service()->Add(std::make_unique<TemplateURL>(data));
+    ASSERT_TRUE(turl);
+    template_url_service()->SetUserSelectedDefaultSearchProvider(turl);
+  }
+
+  // Returns the URL the default search engine uses to search for `query`.
+  GURL GetDefaultSearchUrl(std::u16string_view query) {
+    return template_url_service()
+        ->GetDefaultSearchProvider()
+        ->GenerateSearchURL(template_url_service()->search_terms_data(),
+                            std::u16string(query));
   }
 
   // Registers a search template for `host` on the test server.
@@ -117,6 +144,29 @@ IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
                                    u"opensearch query"));
 }
 
+// An http:// site URL matches the site's https:// search template, even when
+// the template is on a different host of the same site (here, www.).
+IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
+                       HttpSiteUrlMatchesHttpsWwwTemplate) {
+  const GURL url_start =
+      embedded_https_test_server().GetURL("a.com", kStartUrlPath);
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), url_start));
+  ASSERT_TRUE(AddSiteSearch("www.example.com"));
+
+  const GURL http_site_url(base::StrCat(
+      {"http://example.com:",
+       embedded_https_test_server().GetURL("example.com", "/").GetPort()}));
+  std::unique_ptr<ToolRequest> action =
+      MakeSiteBasedSearchRequest(*active_tab(), http_site_url, "kittens");
+  ActResultFuture result;
+  actor_task().Act(ToRequestList(std::move(action)), result.GetCallback());
+  ExpectOkResult(result);
+
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(),
+            embedded_https_test_server().GetURL("www.example.com",
+                                                "/actor/blank.html?q=kittens"));
+}
+
 // The named site doesn't have to be the current site.
 IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
                        SearchesOtherSiteWithRegisteredTemplate) {
@@ -139,10 +189,36 @@ IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
                                                 "/actor/blank.html?q=kittens"));
 }
 
-// Without a registered template for the site, the search fails without
-// navigating.
+// Without a registered template for the site, the tool searches the default
+// search engine for the query restricted to the site.
 IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
-                       FailsWithoutNavigatingWhenSiteHasNoTemplate) {
+                       FallsBackToDefaultSearchWhenSiteHasNoTemplate) {
+  const GURL url_start =
+      embedded_https_test_server().GetURL("a.com", kStartUrlPath);
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), url_start));
+  const GURL expected_url = GetDefaultSearchUrl(u"kittens site:b.com");
+
+  std::unique_ptr<ToolRequest> action = MakeSiteBasedSearchRequest(
+      *active_tab(), embedded_https_test_server().GetURL("b.com", "/"),
+      "kittens");
+  ActResultFuture result;
+  actor_task().Act(ToRequestList(std::move(action)), result.GetCallback());
+  ExpectOkResult(result);
+
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), expected_url);
+}
+
+// Without a registered template for the site, the tool fails without
+// navigating if the default search engine fallback fails too.
+IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
+                       FailsWhenDefaultSearchFallbackFails) {
+  DefaultSearchManager::SetFallbackSearchEnginesDisabledForTesting(true);
+  base::ScopedClosureRunner reset_fallback(base::BindOnce([]() {
+    DefaultSearchManager::SetFallbackSearchEnginesDisabledForTesting(false);
+  }));
+  template_url_service()->SetUserSelectedDefaultSearchProvider(nullptr);
+  ASSERT_FALSE(template_url_service()->GetDefaultSearchProvider());
+
   const GURL url_start =
       embedded_https_test_server().GetURL("a.com", kStartUrlPath);
   ASSERT_TRUE(content::NavigateToURL(web_contents(), url_start));
@@ -153,18 +229,19 @@ IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
   ActResultFuture result;
   actor_task().Act(ToRequestList(std::move(action)), result.GetCallback());
   ExpectErrorResult(result,
-                    mojom::ActionResultCode::kSiteBasedSearchNotAvailable);
-
+                    mojom::ActionResultCode::kDefaultSearchProviderNotSet);
   EXPECT_EQ(web_contents()->GetLastCommittedURL(), url_start);
 }
 
-// A template whose search URL isn't HTTPS is ignored.
+// A template whose search URL isn't HTTPS is ignored, and the tool falls back
+// to the default search engine instead.
 IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
                        IgnoresInsecureTemplate) {
   ASSERT_TRUE(embedded_test_server()->Start());
   const GURL url_start =
       embedded_https_test_server().GetURL("example.com", kStartUrlPath);
   ASSERT_TRUE(content::NavigateToURL(web_contents(), url_start));
+  const GURL expected_url = GetDefaultSearchUrl(u"kittens site:b.com");
 
   const GURL site_url = embedded_https_test_server().GetURL("b.com", "/");
   TemplateURLData data;
@@ -177,17 +254,18 @@ IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
       MakeSiteBasedSearchRequest(*active_tab(), site_url, "kittens");
   ActResultFuture result;
   actor_task().Act(ToRequestList(std::move(action)), result.GetCallback());
-  ExpectErrorResult(result,
-                    mojom::ActionResultCode::kSiteBasedSearchNotAvailable);
-  EXPECT_EQ(web_contents()->GetLastCommittedURL(), url_start);
+  ExpectOkResult(result);
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), expected_url);
 }
 
-// A template whose search URL leaves the requested site is ignored.
+// A template whose search URL leaves the requested site is ignored, and the
+// tool falls back to the default search engine instead.
 IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
                        IgnoresTemplateThatLeavesSite) {
   const GURL url_start =
       embedded_https_test_server().GetURL("a.com", kStartUrlPath);
   ASSERT_TRUE(content::NavigateToURL(web_contents(), url_start));
+  const GURL expected_url = GetDefaultSearchUrl(u"kittens site:a.com");
 
   // A user-defined keyword for the site that points somewhere else.
   TemplateURLData data;
@@ -199,110 +277,31 @@ IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
 
   std::unique_ptr<ToolRequest> action =
       MakeSiteBasedSearchRequest(*active_tab(), url_start, "kittens");
-  EXPECT_EQ(action->AssociatedOriginGrant(), std::nullopt);
-  ActResultFuture result;
-  actor_task().Act(ToRequestList(std::move(action)), result.GetCallback());
-  ExpectErrorResult(result,
-                    mojom::ActionResultCode::kSiteBasedSearchNotAvailable);
-  EXPECT_EQ(web_contents()->GetLastCommittedURL(), url_start);
-}
-
-// AssociatedOriginGrant() resolves to the vetted search URL's origin (e.g.
-// https://www.example.com even if the model passed http://example.com), or
-// nullopt when no usable template exists or the query is blank.
-IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
-                       AssociatedOriginGrantMatchesResolvedSearchUrl) {
-  const GURL url_start =
-      embedded_https_test_server().GetURL("a.com", kStartUrlPath);
-  ASSERT_TRUE(content::NavigateToURL(web_contents(), url_start));
-
-  ASSERT_TRUE(AddSiteSearch("www.example.com"));
-  const GURL http_site_url(base::StrCat(
-      {"http://example.com:",
-       embedded_https_test_server().GetURL("example.com", "/").GetPort()}));
-
-  std::unique_ptr<ToolRequest> matched_action =
-      MakeSiteBasedSearchRequest(*active_tab(), http_site_url, "kittens");
-  EXPECT_EQ(matched_action->AssociatedOriginGrant(),
-            url::Origin::Create(
-                embedded_https_test_server().GetURL("www.example.com", "/")));
-
-  std::unique_ptr<ToolRequest> blank_query_action =
-      MakeSiteBasedSearchRequest(*active_tab(), http_site_url, "   ");
-  EXPECT_EQ(blank_query_action->AssociatedOriginGrant(), std::nullopt);
-
-  std::unique_ptr<ToolRequest> missing_template_action =
-      MakeSiteBasedSearchRequest(
-          *active_tab(),
-          embedded_https_test_server().GetURL("missing.com", "/"), "kittens");
-  EXPECT_EQ(missing_template_action->AssociatedOriginGrant(), std::nullopt);
-}
-
-class ActorSiteBasedSearchToolOriginGatingBrowserTest
-    : public ActorSiteBasedSearchToolBrowserTest {
- public:
-  ActorSiteBasedSearchToolOriginGatingBrowserTest() {
-    scoped_feature_list_.InitAndEnableFeatureWithParameters(
-        kGlicCrossOriginNavigationGating,
-        {{kGlicAllowImplicitToolOriginGrants.name, "true"},
-         {kGlicConfirmNavigationToNewOrigins.name, "true"}});
-  }
-
-  void SetUpOnMainThread() override {
-    ActorSiteBasedSearchToolBrowserTest::SetUpOnMainThread();
-    StubNavigationConfirmationRequest(/*permission_granted=*/false);
-  }
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
-};
-
-// With implicit tool origin grants enabled, cross-origin navigation to the
-// resolved search URL succeeds even though navigation confirmations are denied,
-// because AssociatedOriginGrant() grants the resolved search origin.
-IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolOriginGatingBrowserTest,
-                       SearchesCrossOriginSiteWithOriginGating) {
-  const GURL url_start =
-      embedded_https_test_server().GetURL("a.com", kStartUrlPath);
-  ASSERT_TRUE(content::NavigateToURL(web_contents(), url_start));
-  ASSERT_TRUE(AddSiteSearch("www.example.com"));
-
-  const GURL site_url = embedded_https_test_server().GetURL("example.com", "/");
-  std::unique_ptr<ToolRequest> action =
-      MakeSiteBasedSearchRequest(*active_tab(), site_url, "kittens");
   ActResultFuture result;
   actor_task().Act(ToRequestList(std::move(action)), result.GetCallback());
   ExpectOkResult(result);
-
-  EXPECT_EQ(web_contents()->GetLastCommittedURL(),
-            embedded_https_test_server().GetURL("www.example.com",
-                                                "/actor/blank.html?q=kittens"));
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), expected_url);
 }
 
-class ActorSiteBasedSearchToolExplicitGrantBrowserTest
-    : public ActorSiteBasedSearchToolBrowserTest {
- public:
-  ActorSiteBasedSearchToolExplicitGrantBrowserTest() {
-    scoped_feature_list_.InitAndEnableFeatureWithParameters(
-        kGlicCrossOriginNavigationGating,
-        {{kGlicAllowImplicitToolOriginGrants.name, "false"},
-         {kGlicConfirmNavigationToNewOrigins.name, "true"}});
-  }
+IN_PROC_BROWSER_TEST_F(ActorSiteBasedSearchToolBrowserTest,
+                       WhiteSpaceOnlyQueryFails) {
+  std::unique_ptr<ToolRequest> whitespace_action = MakeSiteBasedSearchRequest(
+      *active_tab(), embedded_https_test_server().GetURL("example.com", "/"),
+      "   ");
+  ActResultFuture whitespace_result;
+  actor_task().Act(ToRequestList(std::move(whitespace_action)),
+                   whitespace_result.GetCallback());
+  ExpectErrorResult(whitespace_result,
+                    mojom::ActionResultCode::kArgumentsInvalid);
+}
 
-  void SetUpOnMainThread() override {
-    ActorSiteBasedSearchToolBrowserTest::SetUpOnMainThread();
-    StubNavigationConfirmationRequest(/*permission_granted=*/false);
-  }
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
-};
-
-// When implicit tool origin grants are disabled, cross-origin SiteBasedSearch
-// navigations are blocked by origin gating.
+// When implicit tool origin grants are disabled and the user denies navigation
+// confirmations, cross-origin SiteBasedSearch navigations are blocked by origin
+// gating.
 IN_PROC_BROWSER_TEST_F(
-    ActorSiteBasedSearchToolExplicitGrantBrowserTest,
+    ActorSiteBasedSearchToolBrowserTest,
     SiteBasedSearchCrossOriginBlockedWhenImplicitGrantsDisabled) {
+  StubNavigationConfirmationRequest(/*permission_granted=*/false);
   const GURL url_start =
       embedded_https_test_server().GetURL("a.com", kStartUrlPath);
   ASSERT_TRUE(content::NavigateToURL(web_contents(), url_start));

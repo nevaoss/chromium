@@ -230,6 +230,9 @@ should be able to be added at any place in this file.
 
 <variants name="InProductHelp_Type">
   <variant name="" summary="aggregated"/>
+  <variant name="_AccountSettingsAvatarCustomization"
+      summary="Shows the user that tapping the avatar of the Account settings
+               opens the Google Account profile picture picker."/>
   <variant name="_AccountSettingsHistorySync"
       summary="For the history opt-in toggle in account settings on Android."/>
   <variant name="_AccountSwitchingPromo"
@@ -578,6 +581,8 @@ should be able to be added at any place in this file.
   <variant name="_iOSAddressPromoDesktop"
       summary="For iOSAddressPromoDesktop feature"/>
   <variant name="_iOSAIHubNewBadge" summary="For AI Hub New Badge feature."/>
+  <variant name="_iOSBackendPromoFeature"
+      summary="For iOSBackendPromoFeature feature."/>
   <variant name="_iOSBackgroundNewBadge"
       summary="For iOSBackgroundNewBadge feature"/>
   <variant name="_iOSBottomOmniboxFeature"
@@ -1062,6 +1067,7 @@ should be able to be added at any place in this file.
 
 <variants name="SidePanelEntry">
   <variant name="AboutThisSite" summary="about this site"/>
+  <variant name="ActorTask" summary="actor task"/>
   <variant name="Assistant" summary="assistant"/>
   <variant name="Bookmarks" summary="bookmarks"/>
   <variant name="Comments" summary="comments"/>
@@ -1080,6 +1086,7 @@ should be able to be added at any place in this file.
   <variant name="Performance" summary="performance"/>
   <variant name="ReadAnything" summary="read anything"/>
   <variant name="ReadingList" summary="reading list"/>
+  <variant name="RecordReplay" summary="record and replay"/>
   <variant name="ShoppingInsights" summary="shopping insights"/>
   <variant name="SidePanelDev" summary="side panel dev feature"/>
   <variant name="SideSearch" summary="side search"/>
@@ -1122,6 +1129,8 @@ should be able to be added at any place in this file.
   <variant name=".IndigoDeleteError"
       summary="Indigo delete uploaded photo error"/>
   <variant name=".IndigoInvokeError" summary="Indigo invocation error"/>
+  <variant name=".IndigoWebAndAppActivityOff"
+      summary="Indigo Web &amp; App Activity off"/>
   <variant name=".MultistepFilterSuggestion" summary="Filter suggested"/>
   <variant name=".SendTabToSelfFailure"
       summary="Send Tab To Self failed to send"/>
@@ -1152,6 +1161,7 @@ should be able to be added at any place in this file.
   <variant name=".TtcInactivityTimeout" summary="TTC inactivity timeout"/>
   <variant name=".TtcMicrophoneMuted" summary="TTC microphone muted"/>
   <variant name=".TtcNoMicrophoneError" summary="TTC no microphone error"/>
+  <variant name=".TtcPageRestricted" summary="TTC page restricted"/>
   <variant name=".TtcPermissionDenied" summary="TTC permission denied"/>
   <variant name=".TtcSafetyBlockedError" summary="TTC safety blocked error"/>
   <variant name=".TtcSpeakerMuted" summary="TTC speaker muted"/>
@@ -10651,6 +10661,34 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="ContextualTasks.SearchJourney.Restored.{JourneyType}">
+  <owner>juanmojica@google.com</owner>
+  <owner>chrome-contextual-tasks-eng@google.com</owner>
+  <description>
+    Recorded alongside ContextualTasks.SearchJourney.Restored when an ABA search
+    journey is restored in the Contextual Tasks side panel, for {JourneyType}.
+    These slice actions are not mutually exclusive: a single restore may emit
+    CopyMatch, ContextMenuSearch, and multiple query hint actions simultaneously
+    if more than one applies.
+  </description>
+  <token key="JourneyType">
+    <variant name="ContextMenuSearch"
+        summary="journeys whose query matched text selected for a
+                 context-menu search on the source tab"/>
+    <variant name="CopyMatch"
+        summary="journeys whose query matched text copied or selected for a
+                 context-menu search on the source tab"/>
+    <variant name="EduConceptual"
+        summary="journeys labeled EduConceptual by the search results page"/>
+    <variant name="EduHomework"
+        summary="journeys labeled EduHomework by the search results page"/>
+    <variant name="HowToWebApp"
+        summary="journeys labeled HowToWebApp by the search results page"/>
+    <variant name="NoQueryHint"
+        summary="journeys without a label from the search results page"/>
+  </token>
+</action>
+
 <action name="ContextualTasks.SearchJourney.ReturnedToSourceTab">
   <owner>juanmojica@google.com</owner>
   <owner>chrome-contextual-tasks-eng@google.com</owner>
@@ -13956,7 +13994,9 @@ should be able to be added at any place in this file.
   <owner>perrier@chromium.org</owner>
   <owner>sauski@google.com</owner>
   <description>
-    Logged when an onboarding opt-in dialog or flow is implicitly dismissed.
+    Logged when an onboarding opt-in dialog or flow is dismissed (for Glic FRE,
+    this includes both closing the panel and clicking No Thanks). As of M161,
+    Glic FRE dismissals are tracked per instance rather than per profile.
   </description>
 </action>
 
@@ -14012,7 +14052,8 @@ should be able to be added at any place in this file.
   <owner>erikchen@chromium.org</owner>
   <description>
     Logged if the Glic FRE is shown. Logged as soon as the widget is visible.
-    This occurs before the UI is fully loaded.
+    This occurs before the UI is fully loaded. As of M161, tracked per instance
+    rather than per profile.
   </description>
 </action>
 
@@ -14517,7 +14558,8 @@ should be able to be added at any place in this file.
   <owner>dewittj@google.com</owner>
   <owner>perrier@google.com</owner>
   <description>
-    Logged when the opt-in is accepted after being shown.
+    Logged when the opt-in is accepted after being shown. As of M161, Glic FRE
+    opt-ins are tracked per instance rather than per profile.
   </description>
 </action>
 
@@ -21354,6 +21396,23 @@ should be able to be added at any place in this file.
   </description>
 </action>
 
+<action name="MobileGeminiSuggestionsSettingsLearnMoreTapped">
+  <owner>kanouche@google.com</owner>
+  <owner>bling-alchemy-eng@google.com</owner>
+  <description>
+    Reported when the user taps the Learn more link in the Gemini Suggestions
+    Settings footer. iOS only.
+  </description>
+</action>
+
+<action name="MobileGeminiSuggestionsSettingsOpened">
+  <owner>kanouche@google.com</owner>
+  <owner>bling-alchemy-eng@google.com</owner>
+  <description>
+    Reported when the Gemini Suggestions Settings UI is opened. iOS only.
+  </description>
+</action>
+
 <action name="MobileGeminiSuggestionsSettingsSuggestionsToggledOff">
   <owner>kanouche@google.com</owner>
   <owner>bling-alchemy-eng@google.com</owner>
@@ -21369,6 +21428,15 @@ should be able to be added at any place in this file.
   <description>
     Reported when the user toggles the Gemini suggestions setting on from the
     Gemini Suggestions Settings UI. iOS only.
+  </description>
+</action>
+
+<action name="MobileGeminiSuggestionsSettingsSyncSettingsTapped">
+  <owner>kanouche@google.com</owner>
+  <owner>bling-alchemy-eng@google.com</owner>
+  <description>
+    Reported when the user taps the Sync/History settings row in the Gemini
+    Suggestions Settings UI. iOS only.
   </description>
 </action>
 
@@ -37928,6 +37996,71 @@ should be able to be added at any place in this file.
   <description>Please enter the description of this user action.</description>
 </action>
 
+<action name="SmartSelection.QuickAnswers.AskGeminiChipClicked">
+  <owner>wusirui@google.com</owner>
+  <owner>naai-xfn@google.com</owner>
+  <description>
+    Recorded when the user clicks the static Ask Gemini suggestion chip in the
+    Smart Selection overlay.
+  </description>
+</action>
+
+<action name="SmartSelection.QuickAnswers.AskGeminiChipShown"
+    not_user_triggered="true">
+  <owner>wusirui@google.com</owner>
+  <owner>naai-xfn@google.com</owner>
+  <description>
+    Recorded when the static Ask Gemini suggestion chip is presented in the
+    Smart Selection overlay.
+  </description>
+</action>
+
+<action name="SmartSelection.QuickAnswers.CardAskGeminiClicked">
+  <owner>wusirui@google.com</owner>
+  <owner>naai-xfn@google.com</owner>
+  <description>
+    Recorded when the user clicks the Ask Gemini button inside the inline Quick
+    Answers explanation card.
+  </description>
+</action>
+
+<action name="SmartSelection.QuickAnswers.ExplainChipClicked">
+  <owner>wusirui@google.com</owner>
+  <owner>naai-xfn@google.com</owner>
+  <description>
+    Recorded when the user clicks the Explain suggestion chip in the Smart
+    Selection overlay to open an inline Quick Answers explanation card.
+  </description>
+</action>
+
+<action name="SmartSelection.QuickAnswers.ExplainChipShown"
+    not_user_triggered="true">
+  <owner>wusirui@google.com</owner>
+  <owner>naai-xfn@google.com</owner>
+  <description>
+    Recorded when the Explain suggestion chip is presented in the Smart
+    Selection overlay.
+  </description>
+</action>
+
+<action name="SmartSelection.QuickAnswers.SearchLinkClicked">
+  <owner>wusirui@google.com</owner>
+  <owner>naai-xfn@google.com</owner>
+  <description>
+    Recorded when the user clicks a search link inside an inline Quick Answers
+    explanation card to open a search in a new tab.
+  </description>
+</action>
+
+<action name="SmartSelection.QuickAnswers.SettingsClicked">
+  <owner>wusirui@google.com</owner>
+  <owner>naai-xfn@google.com</owner>
+  <description>
+    Recorded when the user clicks the settings button in the Smart Selection
+    overlay while the inline cue suggestion flow is active.
+  </description>
+</action>
+
 <action name="SnapGroups_ActivateViaKeyboard">
   <owner>sophiewen@chromium.org</owner>
   <owner>xdai@chromium.org</owner>
@@ -43166,6 +43299,16 @@ should be able to be added at any place in this file.
   <description>
     Recorded when the user starts a Voice Typing session using the keyboard
     shortcut.
+  </description>
+</action>
+
+<action name="VoiceTyping.SelectionOverlayInvocation">
+  <owner>amyasinghal@google.com</owner>
+  <owner>src/chrome/browser/dictation/OWNERS</owner>
+  <owner>src/chrome/browser/glic/selection/OWNERS</owner>
+  <description>
+    Recorded when the user starts a Voice Typing session by clicking the mic
+    icon in the selection overlay prompt box.
   </description>
 </action>
 

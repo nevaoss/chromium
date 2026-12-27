@@ -20,6 +20,9 @@ extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<16> npu_device_id;
 #if !BUILDFLAG(IS_ANDROID)
 extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<16> gpu_count;
 extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<16> npu_count;
+#else
+extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<8>
+    gpu_uid_in_isolated_range;
 #endif  // !BUILDFLAG(IS_ANDROID)
 #if BUILDFLAG(IS_WIN)
 extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<16> gpu_sub_sys_id;
@@ -49,8 +52,6 @@ extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<32>
 // the GPU process, in KB.
 extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<32>
     persistent_cache_db_kb;
-extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<1024> current_shader_0;
-extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<1024> current_shader_1;
 extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<1024>
     gpu_gl_error_message;
 extern GPU_CONFIG_EXPORT crash_reporter::CrashKeyString<4>

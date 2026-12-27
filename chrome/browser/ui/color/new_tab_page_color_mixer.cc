@@ -472,6 +472,11 @@ void AddSearchboxColors(ui::ColorMixer& mixer,
   mixer[kColorSearchboxResultsUrl] = {gfx::kGoogleBlue700};
   mixer[kColorSearchboxResultsUrlSelected] = {gfx::kGoogleBlue700};
   mixer[kColorSearchboxSearchIconBackground] = {gfx::kGoogleGrey700};
+  mixer[kColorSearchboxLensVoiceIconBackground] = {gfx::kGoogleBlue600};
+  mixer[kColorSearchboxSelectionBackground] = {
+      kColorOmniboxSelectionBackground};
+  mixer[kColorSearchboxSelectionForeground] = {
+      kColorOmniboxSelectionForeground};
   mixer[kColorSearchboxResultsIcon] = {gfx::kGoogleGrey700};
   mixer[kColorSearchboxResultsIconFocusedOutline] = {gfx::kGoogleBlue600};
   mixer[kColorSearchboxShadow] =
@@ -651,6 +656,18 @@ void AddWebThemeNewTabPageColors(ui::ColorMixer& mixer, bool dark_mode) {
       {dark_mode ? gfx::kGoogleBlue900 : gfx::kGoogleBlue100}};
   mixer[kColorNewTabPageModuleCalendarDividerColor] = {
       {dark_mode ? gfx::kGoogleBlue900 : gfx::kGoogleBlue100}};
+  mixer[kColorNewTabPageModuleLaunchpadSuccessBackground] =
+      ui::SelectBasedOnDarkInput(
+          kColorNewTabPageModuleItemBackground,
+          ui::AlphaBlend(gfx::kGoogleGreen300,
+                         kColorNewTabPageModuleItemBackground,
+                         /* 16% opacity */ 0.16f * SK_AlphaOPAQUE),
+          gfx::kGoogleGreen050);
+  mixer[kColorNewTabPageModuleLaunchpadSuccessForeground] =
+      ui::PickGoogleColorTwoBackgrounds(
+          gfx::kGoogleGreen700, kColorNewTabPageModuleBackground,
+          kColorNewTabPageModuleLaunchpadSuccessBackground,
+          color_utils::kMinimumReadableContrastRatio);
   if (dark_mode) {
     mixer[kColorNewTabPageHistoryClustersModuleItemBackground] = {
         kColorNewTabPageBackground};

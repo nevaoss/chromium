@@ -26,6 +26,7 @@
 #include "chrome/browser/actor/actor_keyed_service.h"
 #include "chrome/browser/actor/actor_task.h"
 #include "chrome/browser/glic/common/future_browser_features.h"
+#include "chrome/browser/glic/common/glic_locked_fullscreen.h"
 #include "chrome/browser/glic/common/glic_tab_observer.h"
 #include "chrome/browser/glic/common/instance_independent_hotkey_manager.h"
 #include "chrome/browser/glic/glic_pref_names.h"
@@ -45,6 +46,7 @@
 #include "chrome/browser/glic/service/glic_instance_helper.h"
 #include "chrome/browser/glic/service/glic_instance_impl.h"
 #include "chrome/browser/glic/service/glic_invoke_preparation.h"
+#include "chrome/browser/glic/service/glic_web_host.h"
 #include "chrome/browser/glic/service/metrics/glic_instance_coordinator_metrics.h"
 #include "chrome/browser/glic/service/metrics/glic_instance_metrics.h"
 #include "chrome/browser/glic/service/metrics/glic_invoke_metrics.h"
@@ -143,6 +145,14 @@ GlicInstanceCoordinatorImpl::GlicInstanceCoordinatorImpl(
   OnUpdateMemoryLimit();
   if (identity_manager) {
     identity_manager_observation_.Observe(identity_manager);
+    had_primary_account_ =
+        identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin);
+    // Register before any instance or warmed contents manager is created so
+    // sign-out removes instances before they observe ProfileReadyStateChanged.
+    profile_ready_state_subscription_ =
+        enabling->RegisterProfileReadyStateChanged(base::BindRepeating(
+            &GlicInstanceCoordinatorImpl::OnProfileReadyStateChanged,
+            base::Unretained(this)));
   }
   tab_observer_ = GlicTabObserver::Create(
       profile_, base::BindRepeating(&GlicInstanceCoordinatorImpl::OnTabEvent,
@@ -183,6 +193,7 @@ GlicInstanceCoordinatorImpl::~GlicInstanceCoordinatorImpl() {
   // in various calls to dependencies.
   active_instance_ = nullptr;
   last_active_instance_ = nullptr;
+  last_active_floaty_instance_ = nullptr;
   auto instances = std::exchange(instances_, {});
   instances.clear();
 }
@@ -195,6 +206,9 @@ GlicInstanceCoordinatorImpl::GetWebContentsWarmingPoolForTesting() {
 void GlicInstanceCoordinatorImpl::OnInstanceActivationChanged(
     GlicInstanceImpl* instance,
     bool is_active) {
+  if (is_active && instance->IsDetached()) {
+    last_active_floaty_instance_ = instance;
+  }
   if (is_active && active_instance_ != instance) {
     active_instance_ = instance;
     last_active_instance_ = active_instance_;
@@ -217,6 +231,13 @@ void GlicInstanceCoordinatorImpl::OnInstanceActivationChanged(
 void GlicInstanceCoordinatorImpl::OnInstanceVisibilityChanged(
     GlicInstanceImpl* instance,
     bool is_showing) {
+  if (is_showing) {
+    if (instance->IsDetached()) {
+      last_active_floaty_instance_ = instance;
+    } else if (last_active_floaty_instance_ == instance) {
+      last_active_floaty_instance_ = nullptr;
+    }
+  }
   global_show_hide_callback_list_.Notify();
   if (instance == active_instance_) {
     ComputeContentAccessIndicator();
@@ -326,13 +347,48 @@ void GlicInstanceCoordinatorImpl::MaybeReportUserLeftPanel(
                                           *window);
 }
 
-void GlicInstanceCoordinatorImpl::OnPrimaryAccountChanged(
-    const signin::PrimaryAccountChangeEvent& event_details) {
-  if (event_details.GetEventTypeFor(signin::ConsentLevel::kSignin) ==
-      signin::PrimaryAccountChangeEvent::Type::kCleared) {
-    // Close all instances on sign-out.
+void GlicInstanceCoordinatorImpl::OnProfileReadyStateChanged() {
+  auto* identity_manager = identity_manager_observation_.GetSource();
+  if (!identity_manager) {
+    return;
+  }
+  const bool has_primary_account =
+      identity_manager->HasPrimaryAccount(signin::ConsentLevel::kSignin);
+  if (std::exchange(had_primary_account_, has_primary_account) &&
+      !has_primary_account) {
+    // Close all instances before any instance's
+    // GlicNoWebviewContentsManager::OnProfileReadyStateChanged() runs. Because
+    // this coordinator registers on GlicEnabling before any instance is
+    // created, removing instances here covers both sign-out paths:
+    // ClearPrimaryAccount() revoking tokens (firing
+    // GlicEnabling::OnRefreshTokenRemovedForAccount() before
+    // OnPrimaryAccountChanged()) and RemovePrimaryAccountButKeepTokens() (where
+    // GlicEnabling precedes this coordinator in IdentityManager's observer
+    // list).
     RemoveAllInstances(InstanceRemovalReason::kSignedOut);
   }
+}
+
+void GlicInstanceCoordinatorImpl::OnPrimaryAccountChanged(
+    const signin::PrimaryAccountChangeEvent& event_details) {
+  switch (event_details.GetEventTypeFor(signin::ConsentLevel::kSignin)) {
+    case signin::PrimaryAccountChangeEvent::Type::kCleared:
+      had_primary_account_ = false;
+      // Close all instances on sign-out (also covers providers where
+      // GlicEnabling does not observe IdentityManager).
+      RemoveAllInstances(InstanceRemovalReason::kSignedOut);
+      break;
+    case signin::PrimaryAccountChangeEvent::Type::kSet:
+      had_primary_account_ = true;
+      break;
+    case signin::PrimaryAccountChangeEvent::Type::kNone:
+      break;
+  }
+}
+
+void GlicInstanceCoordinatorImpl::OnIdentityManagerShutdown(
+    signin::IdentityManager* identity_manager) {
+  identity_manager_observation_.Reset();
 }
 
 void GlicInstanceCoordinatorImpl::NotifyActiveInstanceChanged() {
@@ -567,7 +623,7 @@ GlicInstance* GlicInstanceCoordinatorImpl::GetInstanceWithGlicWebContents(
 
 bool GlicInstanceCoordinatorImpl::MaybeInvoke(BrowserWindowInterface* bwi,
                                               mojom::InvocationSource source) {
-  if (!bwi && GlicEnabling::IsLiveAndFloatyEnabledByFlags()) {
+  if (!bwi && GlicEnabling::IsLiveAndFloatyEnabledForProfile(profile_)) {
     return false;
   }
   BrowserWindowInterface* target_bwi =
@@ -593,7 +649,9 @@ bool GlicInstanceCoordinatorImpl::MaybeInvoke(BrowserWindowInterface* bwi,
 
 void GlicInstanceCoordinatorImpl::Show(BrowserWindowInterface* browser,
                                        mojom::InvocationSource source) {
-  CHECK(GlicEnabling::ShouldShowGlicButton(profile_));
+  if (!GlicEnabling::ShouldShowGlicButton(profile_)) {
+    return;
+  }
 
   if (IsAnyBrowserLockedFullscreen()) {
     return;
@@ -608,7 +666,7 @@ void GlicInstanceCoordinatorImpl::Show(BrowserWindowInterface* browser,
   service()->enabling().MaybeRecordRecoveryOnInteraction();
 
   if (!browser) {
-    if (!GlicEnabling::IsLiveAndFloatyEnabledByFlags()) {
+    if (!GlicEnabling::IsLiveAndFloatyEnabledForProfile(profile_)) {
 #if !BUILDFLAG(IS_ANDROID)
       browser = chrome::OpenEmptyWindow(profile_);
 #endif
@@ -655,7 +713,7 @@ std::optional<GlicInstanceCoordinatorImpl::ToggleCloseTarget>
 GlicInstanceCoordinatorImpl::FindCloseTargetForToggle(
     BrowserWindowInterface* browser) const {
   if (!browser) {
-    if (!GlicEnabling::IsLiveAndFloatyEnabledByFlags()) {
+    if (!GlicEnabling::IsLiveAndFloatyEnabledForProfile(profile_)) {
       return std::nullopt;
     }
     GlicInstanceImpl* instance = GetInstanceWithFloaty();
@@ -704,7 +762,9 @@ bool GlicInstanceCoordinatorImpl::WouldToggleClose(
 void GlicInstanceCoordinatorImpl::Toggle(BrowserWindowInterface* browser,
                                          bool prevent_close,
                                          mojom::InvocationSource source) {
-  CHECK(GlicEnabling::ShouldShowGlicButton(profile_));
+  if (!GlicEnabling::ShouldShowGlicButton(profile_)) {
+    return;
+  }
 
   if (MaybeInvoke(browser, source)) {
     return;
@@ -725,6 +785,8 @@ bool GlicInstanceCoordinatorImpl::MaybeStartWarming(
 }
 
 void GlicInstanceCoordinatorImpl::Shutdown() {
+  profile_ready_state_subscription_ = {};
+  identity_manager_observation_.Reset();
   memory_consumer_registration_.reset();
   metrics_.OnShutdown();
 
@@ -964,7 +1026,8 @@ GlicInvocationHandle GlicInstanceCoordinatorImpl::InvokeInternal(
 
   // Leave the conversation in the floaty instead of pulling it into the
   // targeted tab's side panel.
-  if (*keep_in_floaty && tab) {
+  if (*keep_in_floaty && tab &&
+      GlicEnabling::IsLiveAndFloatyEnabledForProfile(profile_)) {
     // A `DefaultConversation` only resolves to a floating instance when the tab
     // is already bound to it. An explicitly targeted one may still need to
     // adopt the tab.
@@ -1229,6 +1292,20 @@ GlicInstanceCoordinatorImpl::GetOrCreateGlicInstanceImplForTab(
     return instance;
   }
 
+  // If the user explicitly opens Side Panel on a Gemini Web tab, reuse the
+  // tab's existing web-host instance rather than creating a duplicate. Keep
+  // this lookup out of `GetInstanceImplForTab()` since its callers (e.g.,
+  // `IsPanelShowingForBrowser()`, daisy-chaining, selection/cueing helpers)
+  // assume a non-null result means the tab has a bound Glic embedder.
+  if (tab) {
+    const tabs::TabHandle tab_handle = tab->GetHandle();
+    for (const auto& [id, instance] : instances_) {
+      if (std::ranges::contains(instance->GetWebTabHandles(), tab_handle)) {
+        return instance.get();
+      }
+    }
+  }
+
   if (last_active_instance_) {
     // Resolved per call: this coordinator is built during GlicKeyedService
     // construction, when GetGlicProviderSpec() still returns the Consumer
@@ -1242,6 +1319,195 @@ GlicInstanceCoordinatorImpl::GetOrCreateGlicInstanceImplForTab(
 
   // Create a new conversation and instance.
   return CreateGlicInstance();
+}
+
+namespace {
+
+bool MaybeUpdateConversationInfo(GlicInstanceImpl* instance,
+                                 const std::string& conversation_id,
+                                 const std::optional<std::string>& title,
+                                 const std::optional<std::string>& turn_id) {
+  mojom::ConversationInfoPtr current_info = instance->GetConversationInfo();
+  mojom::ConversationInfoPtr updated_info = current_info.Clone();
+  updated_info->conversation_id = conversation_id;
+
+  if (title.has_value() && !title->empty()) {
+    updated_info->conversation_title = *title;
+  }
+
+  if (turn_id.has_value()) {
+    updated_info->turn_id = *turn_id;
+  }
+
+  if (updated_info == current_info) {
+    return true;
+  }
+
+  bool succeeded = false;
+  instance->RegisterConversation(
+      std::move(updated_info),
+      base::BindOnce(
+          [](bool* out,
+             std::optional<mojom::RegisterConversationErrorReason> err) {
+            *out = !err.has_value();
+          },
+          &succeeded));
+  return succeeded;
+}
+
+}  // namespace
+
+void GlicInstanceCoordinatorImpl::RegisterWebHost(
+    GlicWebHost& web_host,
+    const std::optional<std::string>& conversation_id,
+    const std::optional<InstanceId>& preferred_instance_id) {
+  if (!web_host.CanAttach()) {
+    return;
+  }
+  GlicInstanceImpl* instance = nullptr;
+  bool created_instance = false;
+  if (conversation_id.has_value() && !conversation_id->empty()) {
+    instance = GetInstanceImplForConversationId(*conversation_id);
+    if (!instance) {
+      instance = GetOrCreateInstanceImplForConversationId(*conversation_id,
+                                                          std::nullopt);
+      created_instance = true;
+    }
+  } else {
+    if (preferred_instance_id.has_value()) {
+      GlicInstanceImpl* candidate = GetInstanceImplFor(*preferred_instance_id);
+      if (candidate && candidate->IsBlankAndUncommitted()) {
+        instance = candidate;
+      }
+    }
+    if (!instance) {
+      instance = CreateGlicInstance();
+      created_instance = true;
+    }
+  }
+  base::WeakPtr<GlicInstanceImpl> weak_instance = instance->GetWeakPtr();
+  web_host.SetInstance(instance);
+  if (created_instance && weak_instance && !web_host.IsAttached() &&
+      !weak_instance->HasEmbedders() && !weak_instance->HasAttachedWebTabs() &&
+      weak_instance->GetSharingManagerInternal().GetNumPinnedTabs() == 0) {
+    RemoveInstance(weak_instance->id(),
+                   InstanceRemovalReason::kBlankInstanceClosed);
+  }
+}
+
+void GlicInstanceCoordinatorImpl::ReleaseCachedBlankWebInstance(
+    const InstanceId& instance_id) {
+  if (GlicInstanceImpl* instance = GetInstanceImplFor(instance_id)) {
+    instance->CleanupDetachedBlankWebInstance();
+  }
+}
+
+bool GlicInstanceCoordinatorImpl::SwitchWebTabConversation(
+    GlicInstanceImpl& source_instance,
+    GlicWebHost& web_host,
+    std::optional<std::string> conversation_id,
+    std::optional<std::string> title,
+    std::optional<std::string> turn_id) {
+  if (!web_host.CanAttach()) {
+    return false;
+  }
+  base::WeakPtr<GlicInstanceImpl> weak_source = source_instance.GetWeakPtr();
+  const bool has_target_id =
+      conversation_id.has_value() && !conversation_id->empty();
+
+  GlicInstanceImpl* target_instance = nullptr;
+  bool created_target = false;
+  if (!has_target_id) {
+    target_instance = CreateGlicInstance();
+    created_target = true;
+  } else {
+    target_instance = GetInstanceImplForConversationId(*conversation_id);
+    if (!target_instance) {
+      if (source_instance.IsBlankAndUncommitted() &&
+          source_instance.IsHibernated() &&
+          source_instance.GetSharingManagerInternal().GetNumPinnedTabs() == 0 &&
+          source_instance.web_tabs_count() == 1 &&
+          !source_instance.HasEmbedders()) {
+        target_instance = &source_instance;
+      } else {
+        target_instance = CreateGlicInstance();
+        created_target = true;
+      }
+    }
+  }
+  CHECK(target_instance);
+  base::WeakPtr<GlicInstanceImpl> weak_target = target_instance->GetWeakPtr();
+
+  if (has_target_id) {
+    MaybeUpdateConversationInfo(target_instance, *conversation_id, title,
+                                turn_id);
+  }
+
+  if (weak_target && weak_target.get() != weak_source.get()) {
+    web_host.SetInstance(weak_target.get());
+    if (weak_target && !web_host.IsAttached()) {
+      if (created_target && !weak_target->HasEmbedders() &&
+          !weak_target->HasAttachedWebTabs() &&
+          weak_target->GetSharingManagerInternal().GetNumPinnedTabs() == 0) {
+        RemoveInstance(weak_target->id(),
+                       InstanceRemovalReason::kBlankInstanceClosed);
+      }
+      return false;
+    }
+  }
+  return static_cast<bool>(weak_target);
+}
+
+bool GlicInstanceCoordinatorImpl::RegisterWebTabConversation(
+    GlicInstanceImpl& source_instance,
+    GlicWebHost& web_host,
+    std::string conversation_id,
+    std::optional<std::string> title,
+    std::optional<std::string> turn_id) {
+  if (conversation_id.empty() || !web_host.CanAttach()) {
+    return false;
+  }
+
+  GlicInstanceImpl* existing_instance =
+      GetInstanceImplForConversationId(conversation_id);
+  if (existing_instance && existing_instance != &source_instance) {
+    if (source_instance.conversation_id().has_value()) {
+      return false;
+    }
+
+    base::WeakPtr<GlicInstanceImpl> weak_existing =
+        existing_instance->GetWeakPtr();
+    web_host.SetInstance(weak_existing.get());
+    if (!weak_existing || !web_host.IsAttached()) {
+      return false;
+    }
+
+    MaybeUpdateConversationInfo(weak_existing.get(), conversation_id, title,
+                                turn_id);
+    return static_cast<bool>(weak_existing);
+  }
+
+  // TODO(b/592692919): If Side Panel can still open on a zero-state Gemini Web
+  // tab (sharing `source_instance`), either rebind `web_host` onto
+  // `GetOrCreateInstanceImplForConversationId(conversation_id)` when
+  // `source_instance` already has embedders/an awake host/another conversation
+  // ID, or disallow opening Side Panel on Gemini Web tabs altogether.
+  if (source_instance.conversation_id().has_value() &&
+      *source_instance.conversation_id() != conversation_id) {
+    return false;
+  }
+
+  base::WeakPtr<GlicInstanceImpl> weak_source = source_instance.GetWeakPtr();
+  const bool succeeded = MaybeUpdateConversationInfo(
+      &source_instance, conversation_id, title, turn_id);
+  return succeeded && static_cast<bool>(weak_source);
+}
+
+bool GlicInstanceCoordinatorImpl::IsActiveSidePanelShowingForTab(
+    const tabs::TabInterface& tab) const {
+  GlicInstanceImpl* sp_instance = GetInstanceImplForTab(&tab);
+  return sp_instance && sp_instance->IsActiveEmbedder(SidePanelEmbedderKey(
+                            const_cast<tabs::TabInterface&>(tab)));
 }
 
 GlicInstanceImpl* GlicInstanceCoordinatorImpl::GetInstanceImplFor(
@@ -1357,9 +1623,9 @@ std::unique_ptr<GlicInstanceImpl>
 GlicInstanceCoordinatorImpl::CreateInstanceImpl(std::optional<InstanceId> id) {
   InstanceId instance_id =
       id ? *id : InstanceId::Create(coordinator_uid_, next_instance_index_++);
-  return std::make_unique<GlicInstanceImpl>(
-      profile_, instance_id, weak_ptr_factory_.GetWeakPtr(),
-      contextual_cueing_service_);
+  return std::make_unique<GlicInstanceImpl>(profile_, instance_id,
+                                            weak_ptr_factory_.GetWeakPtr(),
+                                            contextual_cueing_service_);
 }
 
 GlicInstanceImpl*
@@ -1373,12 +1639,13 @@ GlicInstanceCoordinatorImpl::GetOrCreateInstanceImplForFloaty() {
         base::Hours(24), 50);
   }
 
-  if (!floaty_instance && last_active_instance_ &&
-      last_active_instance_->GetTimeSinceLastActive() < kFloatyMaxRecency) {
-    floaty_instance = last_active_instance_;
+  if (!floaty_instance && last_active_floaty_instance_ &&
+      last_active_floaty_instance_->GetTimeSinceLastActive() <
+          kFloatyMaxRecency) {
+    floaty_instance = last_active_floaty_instance_;
   }
 
-  // If there's not an open floaty, or a last active instance, create a new
+  // If there's not an open floaty, or a recent floaty instance, create a new
   // instance.
   if (!floaty_instance) {
     floaty_instance = CreateGlicInstance();
@@ -1435,6 +1702,9 @@ void GlicInstanceCoordinatorImpl::RemoveInstance(InstanceId id,
   instance->CloseInstanceAndShutdown();
   if (instance == last_active_instance_) {
     last_active_instance_ = nullptr;
+  }
+  if (instance == last_active_floaty_instance_) {
+    last_active_floaty_instance_ = nullptr;
   }
   auto instance_value = std::exchange(instances_[id], {});
   instances_.erase(id);

@@ -114,7 +114,6 @@ import org.chromium.components.user_prefs.UserPrefs;
 import org.chromium.components.web_distiller.core.WebDistillerUrlUtils;
 import org.chromium.content_public.browser.LoadUrlParams;
 import org.chromium.content_public.browser.NavigationResult;
-import org.chromium.content_public.browser.SelectionPopupController;
 import org.chromium.content_public.browser.ViewEventSink;
 import org.chromium.content_public.browser.ViewFocusChangeSuppression;
 import org.chromium.content_public.browser.Visibility;
@@ -122,6 +121,7 @@ import org.chromium.content_public.browser.WebContents;
 import org.chromium.content_public.browser.WebContentsAccessibility;
 import org.chromium.content_public.browser.back_forward_transition.AnimationStage;
 import org.chromium.content_public.browser.navigation_controller.UserAgentOverrideOption;
+import org.chromium.content_public.browser.selection.SelectionPopupController;
 import org.chromium.ui.base.ImmutableWeakReference;
 import org.chromium.ui.base.PageTransition;
 import org.chromium.ui.base.ViewAndroidDelegate;
@@ -2916,7 +2916,7 @@ class TabImpl implements Tab {
         if (Objects.equals(mTabGroupId, tabGroupId) || isDestroyed()) return;
         mTabGroupId = tabGroupId;
         for (TabObserver observer : mObservers) {
-            observer.onTabGroupIdChanged(this, TabGroupId.toOptionalToken(tabGroupId));
+            observer.onTabGroupIdChanged(this, tabGroupId);
         }
         // This may be called before the native TabAndroid is initialized.
         if (mNativeTabAndroid != 0) {
@@ -2932,9 +2932,36 @@ class TabImpl implements Tab {
 
     private void setSplitTabId(@Nullable SplitTabId splitTabId) {
         if (Objects.equals(mSplitTabId, splitTabId) || isDestroyed()) return;
-        // TODO(crbug.com/585322669, crbug.com/585322789): Notify TabObservers and native
-        // SplitChangedCallbacks when mSplitTabId changes.
+
+        // Only update the cached mSplitTabId field here.
+        //
+        // Unlike isPinned and tabGroupId, a Split View contains multiple tabs that native
+        // TabStripCollection::CreateSplit() and Unsplit() move one at a time. Notifying
+        // observers while those tabs are still being moved would expose partially updated state
+        // (for example, only one tab having the new SplitTabId) and could let an observer modify
+        // or destroy the SplitTabCollection while native code is still iterating over it.
+        //
+        // Therefore, we shouldn't notify any observer here. Instead, TabCollectionTabModelImpl will
+        // notify TabObservers by calling onSplitTabIdChanged() after a Split View change completes.
         mSplitTabId = splitTabId;
+    }
+
+    @Override
+    public void onSplitTabIdChanged(@Nullable SplitTabId splitTabId) {
+        if (isDestroyed()) return;
+        assert Objects.equals(mSplitTabId, splitTabId)
+                : "mSplitTabId does not match splitTabId. onSplitTabIdChanged() must be called"
+                        + " after setSplitTabId(), and observers must not mutate Split Views"
+                        + " during notifications.";
+
+        for (TabObserver observer : mObservers) {
+            observer.onSplitTabIdChanged(this, splitTabId);
+        }
+
+        // A TabObserver above may have destroyed this tab and cleared mNativeTabAndroid.
+        if (mNativeTabAndroid != 0) {
+            TabImplJni.get().notifySplitTabChanged(mNativeTabAndroid, splitTabId);
+        }
     }
 
     @CalledByNative
@@ -3542,6 +3569,10 @@ class TabImpl implements Tab {
         void notifyTabGroupChanged(
                 long nativeTabAndroid,
                 @JniType("std::optional<tab_groups::TabGroupId>") @Nullable TabGroupId tabGroupId);
+
+        void notifySplitTabChanged(
+                long nativeTabAndroid,
+                @JniType("std::optional<split_tabs::SplitTabId>") @Nullable SplitTabId splitTabId);
 
         void onDraggingStateChanged(long nativeTabAndroid, boolean isDragging);
 

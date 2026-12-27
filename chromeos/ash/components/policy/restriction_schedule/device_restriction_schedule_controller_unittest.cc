@@ -9,14 +9,12 @@
 
 #include "base/json/json_reader.h"
 #include "base/json/values_util.h"
-#include "base/memory/raw_ptr.h"
 #include "base/scoped_environment_variable_override.h"
 #include "base/test/bind.h"
 #include "base/test/icu_test_util.h"
 #include "base/test/task_environment.h"
 #include "base/time/time.h"
 #include "base/values.h"
-#include "chromeos/ash/components/login/login_state/login_state.h"
 #include "chromeos/ash/components/policy/weekly_time/test_support.h"
 #include "chromeos/ash/components/policy/weekly_time/weekly_time_interval_checked.h"
 #include "chromeos/constants/pref_names.h"
@@ -65,11 +63,9 @@ using weekly_time::DayToString;
 using weekly_time::TimeFromString;
 using Day = WeeklyTimeChecked::Day;
 using testing::_;
-using testing::DoAll;
 using testing::InSequence;
 using ::testing::Mock;
 using ::testing::NiceMock;
-using testing::Return;
 
 // Used to verify time in EXPECT_CALLs. Macro in order to see correct line
 // numbers in errors.
@@ -95,14 +91,6 @@ using testing::Return;
 
 }  // namespace
 
-class MockDelegate : public DeviceRestrictionScheduleController::Delegate {
- public:
-  // DeviceRestrictionScheduleController::Delegate:
-  MOCK_CONST_METHOD0(IsUserLoggedIn, bool());
-  MOCK_METHOD1(ShowUpcomingLogoutNotification, void(base::Time));
-  MOCK_METHOD0(ShowPostLogoutNotification, void());
-};
-
 class MockObserver : public DeviceRestrictionScheduleController::Observer {
  public:
   // DeviceRestrictionScheduleController::Observer:
@@ -115,22 +103,17 @@ class DeviceRestrictionScheduleControllerTest : public testing::Test {
   DeviceRestrictionScheduleControllerTest() {
     DeviceRestrictionScheduleController::RegisterLocalStatePrefs(
         local_state_.registry());
-    delegate_owned_ = std::make_unique<NiceMock<MockDelegate>>();
-    delegate_ = delegate_owned_.get();
   }
 
   void SetUp() override {
-    ash::LoginState::Initialize();
-    controller_ = DeviceRestrictionScheduleController::CreateWithDelegate(
-        std::move(delegate_owned_), local_state_);
+    controller_ =
+        std::make_unique<DeviceRestrictionScheduleController>(&local_state_);
     controller_->AddObserver(&observer_);
   }
 
   void TearDown() override {
     controller_->RemoveObserver(&observer_);
-    delegate_ = nullptr;  // Points to delegate which is owned by controller.
     controller_.reset();
-    ash::LoginState::Shutdown();
   }
 
   void UpdatePolicyPref(const char* policy_json) {
@@ -164,8 +147,6 @@ class DeviceRestrictionScheduleControllerTest : public testing::Test {
   base::test::TaskEnvironment task_environment_{
       base::test::TaskEnvironment::TimeSource::MOCK_TIME};
   TestingPrefServiceSimple local_state_;
-  std::unique_ptr<NiceMock<MockDelegate>> delegate_owned_;
-  raw_ptr<NiceMock<MockDelegate>> delegate_;
   NiceMock<MockObserver> observer_;
   std::unique_ptr<DeviceRestrictionScheduleController> controller_;
 };
@@ -191,15 +172,15 @@ TEST_F(DeviceRestrictionScheduleControllerTest, NonEmptyRegularToEmptyPolicy) {
 
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(false)).Times(1);
   UpdatePolicyPref(kPolicyJson);
+  EXPECT_EQ(controller_->NextRestrictionScheduleStartTime(),
+            base::Time::Now() + base::Days(1) + base::Hours(12));
 
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(false)).Times(1);
   UpdatePolicyPref(kPolicyJsonEmpty);
+  EXPECT_EQ(controller_->NextRestrictionScheduleStartTime(), std::nullopt);
 
   // Advance for a full week. Nothing should be called anymore since the policy
   // isn't active.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(0);
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_)).Times(0);
-  EXPECT_CALL(*delegate_, ShowPostLogoutNotification()).Times(0);
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(_)).Times(0);
 
   AdvanceTime(base::Days(7));
@@ -213,18 +194,16 @@ TEST_F(DeviceRestrictionScheduleControllerTest,
   // Make sure all EXPECT_CALLs are in sequence.
   InSequence seq;
 
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(1).WillOnce(Return(false));
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(true)).Times(1);
   UpdatePolicyPref(kPolicyJson);
+  EXPECT_EQ(controller_->NextRestrictionScheduleStartTime(), std::nullopt);
 
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(false)).Times(1);
   UpdatePolicyPref(kPolicyJsonInvalid);
+  EXPECT_EQ(controller_->NextRestrictionScheduleStartTime(), std::nullopt);
 
   // Advance for a full week. Nothing should be called anymore since the policy
   // isn't active.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(0);
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_)).Times(0);
-  EXPECT_CALL(*delegate_, ShowPostLogoutNotification()).Times(0);
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(_)).Times(0);
 
   AdvanceTime(base::Days(7));
@@ -240,18 +219,7 @@ TEST_F(DeviceRestrictionScheduleControllerTest, SamplePolicyRegularStart) {
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(false)).Times(1);
   UpdatePolicyPref(kPolicyJson);
 
-  // Upcoming logout notification should be shown at Wed 11:30.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn())
-      .Times(1)
-      .WillOnce(DoAll(EXPECT_TIME(Day::kWednesday, 11, 30), Return(true)));
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_))
-      .Times(1)
-      .WillOnce(EXPECT_TIME(Day::kWednesday, 11, 30));
-
   // Next restricted period should start at Wed 12:00.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn())
-      .Times(1)
-      .WillOnce(DoAll(EXPECT_TIME(Day::kWednesday, 12, 0), Return(true)));
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(true))
       .Times(1)
       .WillOnce(EXPECT_TIME(Day::kWednesday, 12, 0));
@@ -261,17 +229,7 @@ TEST_F(DeviceRestrictionScheduleControllerTest, SamplePolicyRegularStart) {
       .Times(1)
       .WillOnce(EXPECT_TIME(Day::kWednesday, 21, 0));
 
-  // Upcoming logout notification would normally be shown at Fri 17:30, but it
-  // is not shown since a user session wasn't in progress.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn())
-      .Times(1)
-      .WillOnce(DoAll(EXPECT_TIME(Day::kFriday, 17, 30), Return(false)));
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_)).Times(0);
-
   // Next restricted period should start at Fri 18:00.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn())
-      .Times(1)
-      .WillOnce(DoAll(EXPECT_TIME(Day::kFriday, 18, 0), Return(true)));
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(true))
       .Times(1)
       .WillOnce(EXPECT_TIME(Day::kFriday, 18, 0));
@@ -292,7 +250,6 @@ TEST_F(DeviceRestrictionScheduleControllerTest, SamplePolicyRestrictedStart) {
   // Make sure all EXPECT_CALLs are in sequence.
   InSequence seq;
 
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(1);
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(true)).Times(1);
   UpdatePolicyPref(kPolicyJson);
 
@@ -301,18 +258,7 @@ TEST_F(DeviceRestrictionScheduleControllerTest, SamplePolicyRestrictedStart) {
       .Times(1)
       .WillOnce(EXPECT_TIME(Day::kMonday, 6, 0));
 
-  // Upcoming logout notification should be shown at Wed 11:30.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn())
-      .Times(1)
-      .WillOnce(DoAll(EXPECT_TIME(Day::kWednesday, 11, 30), Return(true)));
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_))
-      .Times(1)
-      .WillOnce(EXPECT_TIME(Day::kWednesday, 11, 30));
-
   // Next restricted period should start at Wed 12:00.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn())
-      .Times(1)
-      .WillOnce(DoAll(EXPECT_TIME(Day::kWednesday, 12, 0), Return(true)));
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(true))
       .Times(1)
       .WillOnce(EXPECT_TIME(Day::kWednesday, 12, 0));
@@ -322,181 +268,13 @@ TEST_F(DeviceRestrictionScheduleControllerTest, SamplePolicyRestrictedStart) {
       .Times(1)
       .WillOnce(EXPECT_TIME(Day::kWednesday, 21, 0));
 
-  // Upcoming logout notification should be shown at Fri 17:30.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn())
-      .Times(1)
-      .WillOnce(DoAll(EXPECT_TIME(Day::kFriday, 17, 30), Return(true)));
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_))
-      .Times(1)
-      .WillOnce(EXPECT_TIME(Day::kFriday, 17, 30));
-
   // Next restricted period should start at Fri 18:00.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn())
-      .Times(1)
-      .WillOnce(DoAll(EXPECT_TIME(Day::kFriday, 18, 0), Return(true)));
   EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(true))
       .Times(1)
       .WillOnce(EXPECT_TIME(Day::kFriday, 18, 0));
 
   // Advance for a full week. Will verify the whole schedule with EXPECT_CALLs.
   AdvanceTime(base::Days(7));
-}
-
-// Verify that entering restricted schedule inside a user session enables the
-// `chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification` pref.
-TEST_F(DeviceRestrictionScheduleControllerTest,
-       ShowPostLogoutNotification_PrefIsSet) {
-  // Set time inside restricted schedule.
-  SetTime(Day::kSunday, 0, 0);
-  // Make sure all EXPECT_CALLs are in sequence.
-  InSequence seq;
-
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(1).WillOnce(Return(true));
-  EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(true)).Times(1);
-  UpdatePolicyPref(kPolicyJson);
-
-  EXPECT_TRUE(local_state_.GetBoolean(
-      chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification));
-}
-
-// Verify that entering restricted schedule outside a user session does not set
-// the `chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification`
-// pref.
-TEST_F(DeviceRestrictionScheduleControllerTest,
-       ShowPostLogoutNotification_PrefIsNotSet) {
-  // Set time inside restricted schedule.
-  SetTime(Day::kSunday, 0, 0);
-  // Make sure all EXPECT_CALLs are in sequence.
-  InSequence seq;
-
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(1).WillOnce(Return(false));
-  EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(true)).Times(1);
-  UpdatePolicyPref(kPolicyJson);
-
-  EXPECT_FALSE(local_state_.HasPrefPath(
-      chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification));
-}
-
-// Verify that `ShowUpcomingLogoutNotification` is called immediately if there's
-// less than 30 minutes until restricted schedule begins and a user session is
-// active.
-TEST_F(DeviceRestrictionScheduleControllerTest,
-       ShowUpcomingLogoutNotification_CalledImmediately) {
-  // Set time 20 minutes before restricted schedule.
-  SetTime(Day::kWednesday, 11, 40);
-  // Make sure all EXPECT_CALLs are in sequence.
-  InSequence seq;
-
-  EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(false)).Times(1);
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(1).WillOnce(Return(true));
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_)).Times(1);
-  UpdatePolicyPref(kPolicyJson);
-
-  // Run any pending timers.
-  AdvanceTime(base::TimeDelta());
-}
-
-// Verify that `ShowUpcomingLogoutNotification` isn't called if a user session
-// isn't in progress.
-TEST_F(DeviceRestrictionScheduleControllerTest,
-       ShowUpcomingLogoutNotification_NotCalled) {
-  // Set time 20 minutes before restricted schedule.
-  SetTime(Day::kWednesday, 11, 40);
-  // Make sure all EXPECT_CALLs are in sequence.
-  InSequence seq;
-
-  EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(false)).Times(1);
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(1).WillOnce(Return(false));
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_)).Times(0);
-  UpdatePolicyPref(kPolicyJson);
-
-  // Run any pending timers.
-  AdvanceTime(base::TimeDelta());
-}
-
-// Verify that `ShowUpcomingLogoutNotification` is called after login if there's
-// less than 30 minutes until restricted schedule begins.
-TEST_F(DeviceRestrictionScheduleControllerTest,
-       ShowUpcomingLogoutNotification_CalledAfterLogin) {
-  // Set time 20 minutes before restricted schedule.
-  SetTime(Day::kWednesday, 11, 40);
-
-  // Not logged in, notification doesn't show.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(1).WillOnce(Return(false));
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_)).Times(0);
-  UpdatePolicyPref(kPolicyJson);
-
-  // Run any pending timers.
-  AdvanceTime(base::TimeDelta());
-  Mock::VerifyAndClearExpectations(&observer_);
-
-  // Logged in, notification shows.
-  EXPECT_CALL(*delegate_, IsUserLoggedIn()).Times(1).WillOnce(Return(true));
-  EXPECT_CALL(*delegate_, ShowUpcomingLogoutNotification(_)).Times(1);
-
-  // Perform login.
-  ash::LoginState::Get()->SetLoggedInState(
-      ash::LoginState::LOGGED_IN_ACTIVE,
-      ash::LoginState::LOGGED_IN_USER_REGULAR);
-
-  // Run any pending timers.
-  AdvanceTime(base::TimeDelta());
-  Mock::VerifyAndClearExpectations(&observer_);
-}
-
-class DeviceRestrictionScheduleControllerTestShowPostLogoutNotification
-    : public DeviceRestrictionScheduleControllerTest {
- public:
-  // Manually driven inside the tests to allow custom pre-setup.
-  void SetUp() override {}
-};
-
-// Verify that `ShowPostLogoutNotification` is called during startup if the
-// `chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification` pref
-// was set to true.
-TEST_F(DeviceRestrictionScheduleControllerTestShowPostLogoutNotification,
-       PrefTrue_Shown) {
-  local_state_.SetBoolean(
-      chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification,
-      true);
-
-  // Notification is shown.
-  EXPECT_CALL(*delegate_, ShowPostLogoutNotification()).Times(1);
-
-  // This call creates the controller which then does some startup time logic.
-  DeviceRestrictionScheduleControllerTest::SetUp();
-
-  // Pref was reset.
-  EXPECT_FALSE(local_state_.GetBoolean(
-      chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification));
-}
-
-// Verify that `ShowPostLogoutNotification` is not called during startup if the
-// `chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification` pref
-// was set to false.
-TEST_F(DeviceRestrictionScheduleControllerTestShowPostLogoutNotification,
-       PrefFalse_NotShown) {
-  local_state_.SetBoolean(
-      chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification,
-      false);
-
-  // Notification is not shown.
-  EXPECT_CALL(*delegate_, ShowPostLogoutNotification()).Times(0);
-
-  // This call creates the controller which then does some startup time logic.
-  DeviceRestrictionScheduleControllerTest::SetUp();
-}
-
-// Verify that `ShowPostLogoutNotification` is not called during startup if the
-// `chromeos::prefs::kDeviceRestrictionScheduleShowPostLogoutNotification` pref
-// was not set.
-TEST_F(DeviceRestrictionScheduleControllerTestShowPostLogoutNotification,
-       PrefUnset_NotShown) {
-  // Notification is not shown.
-  EXPECT_CALL(*delegate_, ShowPostLogoutNotification()).Times(0);
-
-  // This call creates the controller which then does some startup time logic.
-  DeviceRestrictionScheduleControllerTest::SetUp();
 }
 
 // Verify `RestrictionScheduleEndDay` & `RestrictionScheduleEndTime` functions.
@@ -637,19 +415,6 @@ TEST_F(DeviceRestrictionScheduleControllerTest, HandlingDST_SummerToWinter) {
       .WillOnce(EXPECT_TIME_STR("Mon 28 Oct 2024 6:00"));
 
   AdvanceTime(base::Days(2));
-  Mock::VerifyAndClearExpectations(&observer_);
-}
-
-// Test that Run() is not called when the policy is not set and a login event
-// happens.
-TEST_F(DeviceRestrictionScheduleControllerTest, LoginEventDoesntTriggerRun) {
-  EXPECT_CALL(observer_, OnRestrictionScheduleStateChanged(_)).Times(0);
-
-  // Perform login.
-  ash::LoginState::Get()->SetLoggedInState(
-      ash::LoginState::LOGGED_IN_ACTIVE,
-      ash::LoginState::LOGGED_IN_USER_REGULAR);
-
   Mock::VerifyAndClearExpectations(&observer_);
 }
 

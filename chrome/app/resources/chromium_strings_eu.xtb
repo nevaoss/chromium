@@ -54,6 +54,7 @@ Eginbide batzuk agian dira erabilgarri egongo eta hobespenei egindako aldaketak 
 <translation id="1572572333538561328">Ireki berriro Bilaketa zerbitzuaren AA modua</translation>
 <translation id="1574377791422810894">Chromium-en segurtasun-tresnak</translation>
 <translation id="1594928384848033697">Chromium-ek Pasahitz-kudeatzailea zerbitzuan dauzkazun datuak ezabatu behar ditu. Horretarako baimena emateko, idatzi Windows-eko pasahitza.</translation>
+<translation id="1599690375407103815">Desaktibatuta dagoenean, Chromium-ek gailuko AAko ereduak kentzen ditu, eta ez ditu berriro deskargatuko. Baliteke webgune eta Chromium-en eginbide batzuek ez funtzionatzea.</translation>
 <translation id="1607715478322902680">{COUNT,plural, =0{Chromium berriro exekutatzea behar du administratzaileak, eguneratzea aplikatzeko}=1{Chromium berriro exekutatzea behar du administratzaileak, eguneratzea aplikatzeko. Ezkutuko moduko leihoa ez da berriro irekiko.}other{Chromium berriro exekutatzea behar du administratzaileak, eguneratzea aplikatzeko. Ezkutuko moduko # leihoak ez dira berriro irekiko.}}</translation>
 <translation id="1625909126243026060">Berrikusi pribatutasuna eta segurtasuna kontrolatzeko aukera garrantzitsuenak Chromium-en</translation>
 <translation id="1640672724030957280">Deskargatzen…</translation>
@@ -64,16 +65,17 @@ Eginbide batzuk agian dira erabilgarri egongo eta hobespenei egindako aldaketak 
 <translation id="1722488837206509557">Erabilgarri dauden gailuen artean hautatu ahal izango duzu, eta haietan edukia bistaratu.</translation>
 <translation id="1733725117201708356">Chromium-ek arakatze-datuak ezabatuko ditu laster</translation>
 <translation id="1736443181683099871">Chromium nabigazioetan HTTPS protokoloa ezartzen saiatuko da</translation>
-<translation id="1736662517232558588">Garbitu dira Chromium datuak</translation>
 <translation id="1745121272106313518"><ph name="REMAINING_TIME" /> barru berrabiaraziko da Chromium</translation>
 <translation id="1749104137266986751">HTTPS erabilgarri ez dagoenean, Chromium-ek konexio ez-seguru bat erabiliko du abisatu gabe</translation>
 <translation id="1774152462503052664">Onartu Chromium atzeko planoan abiaraztea</translation>
+<translation id="1792680680989393197">Edonoiz ken ditzakezu. Baliteke Chromium-ek haiek berriro deskargatzea automatikoki webgune edo eginbide batek behar dituenean.</translation>
 <translation id="1793486931176048546">Chromium zereginen barran ainguratzeko eta bizkor atzitzeko, sakatu <ph name="BEGIN_BOLD" />Bai<ph name="END_BOLD" /> Windows-en jakinarazpenean.</translation>
 <translation id="1808667845054772817">Instalatu berriro Chromium</translation>
 <translation id="1814482312667514397">Lortu Chromium-en segurtasun-eginbide onenak edonoiz eta edonon, telefonoan Chromium aplikazioa erabiliz</translation>
 <translation id="1820835682567584003">Chromium-ek <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809"><ph name="EXISTING_USER" /> erabiltzaileak hasita dauka saioa jada. Arakatze-jarduerak bereizita edukitzeko, hasi saioa Chromium-en zeure profilarekin (<ph name="USER_EMAIL_ADDRESS" />). <ph name="DEVICE" /> gailuko luzapenak eta bestelako datuak ere eskuratuko dituzu.</translation>
 <translation id="183031085822326697"><ph name="DEVICE_TYPE" /> gailuan Chromium irekitzen duzun hurrengo aldian, Google-ren Pasahitz-kudeatzailea erabiltzeko eskatuko zaizu.</translation>
+<translation id="1833464938462854539">Laster-marketan gordeta dauzkazun webguneetara beti itzuli ahal izateko, eskaneatu QR kodea telefonoaren kamerarekin Chromium-en saioa hasteko.</translation>
 <translation id="1838374766361614909">Garbitu bilaketa</translation>
 <translation id="18552579716432081">Zure arakatze-datuak gailu honetatik soilik ezabatzeko, baina haiek Google-ko kontuan mantentzeko, <ph name="BEGIN_LINK" />amaitu saioa Chromium-en<ph name="END_LINK" />.</translation>
 <translation id="1857749206890802997">Deskargatu Chromium telefonoan, fitxa taldeak edonoiz eta edonon ireki edo sortu ahal izateko.</translation>
@@ -141,6 +143,7 @@ Eginbide batzuk agian dira erabilgarri egongo eta hobespenei egindako aldaketak 
 <translation id="2425157128016763890">Sakatu Laburbildu botoia dokumentu hau Chromium-eko Gemini-rekin partekatzeko. Horrela, laburpen bizkor bat lortu ahalko duzu, eta galdera gehigarriak egin.</translation>
 <translation id="2440750600860946460"><ph name="BEGIN_LINK" />Chromium-en tresnekin<ph name="END_LINK" />, segurtasunez araka dezakezu, eta dena kontrolpean eduki</translation>
 <translation id="2449487342837813167"><ph name="EXISTING_USER" /> erabiltzaileak hasita dauka saioa jada. Arakatze-jarduerak bereizita edukitzeko, hasi saioa Chromium-en zeure profilarekin (<ph name="USER_EMAIL_ADDRESS" />). Gainera, pasahitzak eta bestelako datuak gailu guztietan izango dituzu.</translation>
+<translation id="2450352156071813659">Gordetako pasahitzak gailu guztietan erabiltzeko, eskaneatu QR kodea telefonoaren kamerarekin Chromium-en saioa hasteko.</translation>
 <translation id="2451727308784734061">Erabili lasterbidea Pasahitz-kudeatzailea zerbitzura azkar joateko. Lasterbidea ordenagailuaren orri nagusira edo aplikazioak exekutatzeko tresnara eraman dezakezu.</translation>
 <translation id="2478295928299953161">Chromium itxi egingo da laster</translation>
 <translation id="2483889755041906834">Chromium-en</translation>
@@ -256,6 +259,7 @@ Eginbide batzuk agian dira erabilgarri egongo eta hobespenei egindako aldaketak 
 <translation id="3751920144677881410">Tresna-barran dagoen "Bilaketa zerbitzuaren alboko panela" botoiaren bidez, Bilaketa zerbitzuaren alboko panela berriro ireki dezakezu, arakatu bitartean galderak egiteko</translation>
 <translation id="3788675262216168505">Kudeatu Chromium-eko profilak</translation>
 <translation id="3790262771324122253">Ikusi zergatik blokeatzen dituen Chromium-ek deskarga batzuk</translation>
+<translation id="3793196697433239004">Gailuko biltegia erabiltzen du. Erabiltzen ez diren AAko ereduak 45 egunen buruan edo biltegiratzeko toki gutxi dagoenean kentzen ditu Chromium-ek.</translation>
 <translation id="379589255253486813">Chromium-ek jakinaraziko dizu ezerk zure berrikuspena behar badu</translation>
 <translation id="3802055581630249637">Ziurrenik bisitatuko dituzun orriak aurrez kargatzen ditu Chromium-ek, bisitatzen dituzunean bizkorrago karga daitezen</translation>
 <translation id="3810973564298564668">Kudeatu</translation>
@@ -338,6 +342,7 @@ Eginbide batzuk agian dira erabilgarri egongo eta hobespenei egindako aldaketak 
 <translation id="4621240073146040695">Ia amaitu dugu! Eguneratzen amaitzeko, exekutatu Chromium berriro.</translation>
 <translation id="4625064703209785397">Webguneen abiadura handitzen du Chromium-en V8 motorrarekin, baina erasoen aurrean Chromium apur bat ahultzen du</translation>
 <translation id="4626321472657185181">Ireki bilaketa Chromium-ekin</translation>
+<translation id="4639628733881319833">Partekatu Chromium-etik kanpoko edukiaren pantaila-argazki bat, hala nola beste aplikazio edo fitxategi batzuetako edukiarena</translation>
 <translation id="4654639495249754755">Chromium-eko profila</translation>
 <translation id="4665829708273112819">Abisua: Chromium-ek ezin die eragotzi luzapenei arakatze-historia erregistratzea. Ezkutuko moduan luzapen hau desgaitzeko, desautatu aukera.</translation>
 <translation id="4673151026126227699">Chromium-en erabilera-txostenak ere partekatzen badituzu, bisitatzen dituzun URLak agertuko dira txosten horietan</translation>
@@ -396,6 +401,7 @@ Eginbide batzuk agian dira erabilgarri egongo eta hobespenei egindako aldaketak 
 <translation id="5405650547142096840">Kendu Chromium-etik</translation>
 <translation id="5424544524441439284">Errendimendua gutxitzen du, baina Chromium erasoen aurrean indartzen du</translation>
 <translation id="5427571867875391349">Ezarri Chromium arakatzaile lehenetsi gisa</translation>
+<translation id="5435079900593041559">Erakutsi Chromium-ekin bilatzeko aukera Windows-en zereginen barran eta aktibatu lasterbidea</translation>
 <translation id="5438241569118040789"><ph name="PAGE_TITLE" /> - Chromium Beta</translation>
 <translation id="5460618461609401056">{NUM_TABS,plural, =1{Arakatzailea mantsotzen duen fitxa pausatzea gomendatzen du Chromium-ek}other{Arakatzailea mantsotzen duten fitxak pausatzea gomendatzen du Chromium-ek}}</translation>
 <translation id="5473971139929175403">Chromium-ek agian ez du behar bezala funtzionatuko ez delako jada bateragarria Linux banaketa honekin</translation>
@@ -425,6 +431,7 @@ Orri honek espero bezala funtzionatzen ez badu, eman optimizatzeko baimena.</tra
 <translation id="5690427481109656848">Google LLC</translation>
 <translation id="5698481217667032250">Bistaratu Chromium hizkuntza honetan</translation>
 <translation id="569897634095159764">Ezin da konektatu Internetera. Proxy-zerbitzariak autentifikazioa behar du.</translation>
+<translation id="5755377560105094542">Webguneek eta Chromium-ek gailuan zuzenean exekutatzen den AA erabil dezakete laburpenak, berrikuspenak, azpitituluak eta abar eskaintzeko. AA hori Chromium-eko Gemini-tik bereizita dago. <ph name="BEGIN_LINK" />Lortu gailuko AAri buruzko informazio gehiago<ph name="END_LINK" /></translation>
 <translation id="5762954990778294910">Tresna-barran dagoen "Bilaketa zerbitzuaren panela" botoiaren bidez, Bilaketa zerbitzuaren panela berriro ireki dezakezu, arakatu bitartean galderak egiteko</translation>
 <translation id="5768371961535086509">Chromium-ek tokia egiten du fitxa inaktiboei dagokienez. Horrela, fitxa aktiboek eta gainerako aplikazioek ordenagailuaren baliabide gehiago izango dituzte, eta bizkorrago ibiliko da Chromium. Fitxa inaktiboak haietara itzultzen zarenean aktibatuko dira berriro. <ph name="BEGIN_LINK" />Lortu memoria-aurreztaileari buruzko informazio gehiago<ph name="END_LINK" /></translation>
 <translation id="5775198138441669627">Pasaesaldia ahazten bazaizu edo ezarpena aldatu nahi baduzu, <ph name="SETTINGS_LINK" /> kontuko Chromium-eko datuak</translation>
@@ -480,6 +487,7 @@ Orri honek espero bezala funtzionatzen ez badu, eman optimizatzeko baimena.</tra
 <translation id="6245734527075554892">URLak Chromium-en gordetako webgune ez-seguruen zerrendan dauden ala ez egiaztatzen du.</translation>
 <translation id="6248213926982192922">Ezarri Chromium arakatzaile lehenetsi gisa</translation>
 <translation id="6248988683584659830">Bilatu ezarpenetan</translation>
+<translation id="6251986571402453005">Chromium-ek automatikoki deskargatzen eta eguneratzen ditu AAko eredu horiek.</translation>
 <translation id="6268381023930128611">Chromium-eko saioa amaitu?</translation>
 <translation id="6270547683008298381">Fitxa hauek baliabide gehigarriak erabiltzen dituzte. Errendimendua hobetzeko, eman fitxa horiek inaktibo ezartzeko baimena Chromium-i.</translation>
 <translation id="6281746429495226318">Pertsonalizatu Chromium-eko profila</translation>
@@ -776,6 +784,7 @@ Chromium-ek ezin ditu ezarpenak berreskuratu.</translation>
 <translation id="8981886272598860786">Chromium-ekin bilatzeko edo <ph name="BEGIN_LINK" />Ezarpenak<ph name="END_LINK" /> atalean pertsonalizatzeko</translation>
 <translation id="8988036198400390003">Kudeatu Chromium-eko profilak</translation>
 <translation id="8993855408334954620">Erabili teklatua Chromium-eko Gemini-ren eta irekita daukazun fitxaren artean nabigatzeko.</translation>
+<translation id="9002987346523307190">Chromium-ek AAko ereduak kenduko ditu gailu honetatik. Baliteke webgune eta Chromium-en eginbide batzuek ez funtzionatzea.</translation>
 <translation id="9018218886431812662">Instalatu da</translation>
 <translation id="9022552996538154597">Hasi saioa Chromium-en</translation>
 <translation id="9035791714111278917">Erakutsi Chromium-ekin bilatzeko aukera Mac-en menu-barran eta aktibatu lasterbidea</translation>

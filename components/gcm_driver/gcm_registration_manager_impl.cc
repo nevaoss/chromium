@@ -26,7 +26,9 @@
 #include "components/fcm/base/fcm_backoff_policy.h"
 #include "components/fcm/engine/checkin_info.h"
 #include "google_apis/gcm/base/gcm_features.h"
+#include "google_apis/gcm/engine/gcm_registration_request_handler.h"
 #include "google_apis/gcm/engine/gcm_store.h"
+#include "google_apis/gcm/engine/gcm_unregistration_request_handler.h"
 #include "google_apis/gcm/engine/gservices_settings.h"
 #include "google_apis/gcm/engine/instance_id_delete_token_request_handler.h"
 #include "google_apis/gcm/engine/instance_id_get_token_request_handler.h"
@@ -163,7 +165,13 @@ void GCMRegistrationManagerImpl::OnRegistrationDataLoaded(
     }
   }
 
+  is_store_loaded_ = true;
   RemoveDeprecatedData();
+}
+
+void GCMRegistrationManagerImpl::OnStoreClosed() {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  is_store_loaded_ = false;
 }
 
 bool GCMRegistrationManagerImpl::HasStandaloneRegisteredApp() const {
@@ -338,12 +346,81 @@ void GCMRegistrationManagerImpl::StartUnregistrationRequest(
                                            std::move(unregistration_request));
 }
 
+void GCMRegistrationManagerImpl::Register(
+    scoped_refptr<GCMRegistrationInfo> registration_info,
+    RegisterCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  // TODO(crbug.com/589587357): Upgrade readiness `DCHECK`s to `CHECK`s once
+  // `GCMDriverDesktop::OnStoreReset()` re-gates `delayed_task_controller_`.
+  DCHECK(is_store_loaded_);
+  DCHECK(device_checkin_info_.IsValid());
+  CHECK(registration_info);
+  CHECK(callback);
+
+  // Registrations should never pass as an `app_id` the special category used
+  // internally when registering with a subtype. See security note in
+  // `GCMClientImpl::HandleIncomingMessage()`.
+  CHECK_NE(registration_info->app_id,
+           chrome_build_info_.product_category_for_subtypes);
+
+  if (std::optional<std::string> cached_registration_id =
+          GetCachedRegistrationId(registration_info)) {
+    std::move(callback).Run(*cached_registration_id, GCMClient::SUCCESS);
+    return;
+  }
+
+  std::string senders;
+  for (const std::string& sender_id : registration_info->sender_ids) {
+    if (!senders.empty()) {
+      senders.append(",");
+    }
+    senders.append(sender_id);
+  }
+  auto request_handler =
+      std::make_unique<GCMRegistrationRequestHandler>(senders);
+
+  std::string app_id = registration_info->app_id;
+  StartRegistrationRequest(std::move(registration_info), /*category=*/app_id,
+                           /*subtype=*/std::string(),
+                           std::move(request_handler),
+                           /*source_to_record=*/senders, std::move(callback));
+}
+
+void GCMRegistrationManagerImpl::Unregister(
+    scoped_refptr<GCMRegistrationInfo> registration_info,
+    UnregisterCallback callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  // TODO(crbug.com/589587357): Upgrade readiness `DCHECK`s to `CHECK`s once
+  // `GCMDriverDesktop::OnStoreReset()` re-gates `delayed_task_controller_`.
+  DCHECK(is_store_loaded_);
+  DCHECK(device_checkin_info_.IsValid());
+  CHECK(registration_info);
+  CHECK(callback);
+
+  // Remove the registration from the cache and the store.
+  // TODO(crbug.com/589661362): Remove it only when the request is successful.
+  if (!RemoveCachedRegistration(registration_info)) {
+    std::move(callback).Run(GCMClient::INVALID_PARAMETER);
+    return;
+  }
+
+  std::string app_id = registration_info->app_id;
+  auto request_handler =
+      std::make_unique<GCMUnregistrationRequestHandler>(app_id);
+
+  StartUnregistrationRequest(
+      std::move(registration_info), /*category=*/app_id,
+      /*subtype=*/std::string(), std::move(request_handler),
+      /*source_to_record=*/std::string(), std::move(callback));
+}
+
 void GCMRegistrationManagerImpl::GetToken(
     scoped_refptr<InstanceIDTokenInfo> token_info,
     GetTokenCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   // TODO(crbug.com/589587357): Upgrade readiness `DCHECK`s to `CHECK`s once
   // `GCMDriverDesktop::OnStoreReset()` re-gates `delayed_task_controller_`.
+  DCHECK(is_store_loaded_);
   DCHECK(device_checkin_info_.IsValid());
   CHECK(token_info);
   CHECK(callback);
@@ -381,6 +458,7 @@ void GCMRegistrationManagerImpl::DeleteToken(
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   // TODO(crbug.com/589587357): Upgrade readiness `DCHECK`s to `CHECK`s once
   // `GCMDriverDesktop::OnStoreReset()` re-gates `delayed_task_controller_`.
+  DCHECK(is_store_loaded_);
   DCHECK(device_checkin_info_.IsValid());
   CHECK(token_info);
   CHECK(callback);
@@ -418,6 +496,7 @@ bool GCMRegistrationManagerImpl::ValidateRegistration(
     scoped_refptr<RegistrationInfo> registration_info,
     const std::string& registration_id) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  DCHECK(is_store_loaded_);
 
   // Must have a cached registration.
   RegistrationInfoMap::const_iterator registrations_iter =
@@ -465,6 +544,7 @@ void GCMRegistrationManagerImpl::AddInstanceIDData(
     const std::string& instance_id,
     const std::string& extra_data) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  DCHECK(is_store_loaded_);
   // `InstanceIDImpl` re-sends the Instance ID before every token operation;
   // skip unchanged entries to avoid a synchronous LevelDB write on startup.
   auto iter = instance_id_data_.find(app_id);
@@ -484,6 +564,7 @@ void GCMRegistrationManagerImpl::AddInstanceIDData(
 void GCMRegistrationManagerImpl::RemoveInstanceIDData(
     const std::string& app_id) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  DCHECK(is_store_loaded_);
   instance_id_data_.erase(app_id);
   // TODO(crbug.com/40691191): Implement proper error handling.
   gcm_store_->RemoveInstanceIDData(app_id, base::DoNothing());
@@ -492,6 +573,7 @@ void GCMRegistrationManagerImpl::RemoveInstanceIDData(
 std::pair<std::string, std::string>
 GCMRegistrationManagerImpl::GetInstanceIDData(const std::string& app_id) const {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  DCHECK(is_store_loaded_);
   auto iter = instance_id_data_.find(app_id);
   if (iter == instance_id_data_.end()) {
     return {};

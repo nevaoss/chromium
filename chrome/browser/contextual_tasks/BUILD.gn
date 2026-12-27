@@ -72,6 +72,7 @@ source_set("contextual_tasks") {
     "//components/keyed_service/core",
     "//components/lens",
     "//components/lens:lens_url_utils",
+    "//components/omnibox/common",
     "//components/page_content_annotations/content:page_embeddings",
     "//components/page_content_annotations/core",
     "//components/passage_embeddings/core:passage_embeddings_types",
@@ -192,6 +193,7 @@ source_set("impl") {
     "//chrome/browser/search",
     "//chrome/browser/search_engines",
     "//chrome/browser/signin",
+    "//chrome/browser/speech",
     "//chrome/browser/subscription_eligibility",
     "//chrome/browser/sync",
     "//chrome/browser/tab_list",
@@ -216,6 +218,7 @@ source_set("impl") {
     "//components/omnibox/common:features",
     "//components/optimization_guide/content/browser:page_context_eligibility",
     "//components/optimization_guide/core:model_execution",
+    "//components/optimization_guide/core/inference:tflite_tensor_conversions",
     "//components/optimization_guide/proto:optimization_guide_proto",
     "//components/page_content_annotations/core",
     "//components/search",
@@ -234,9 +237,11 @@ source_set("impl") {
 
   if (enable_extensions_core) {
     deps += [
+      "//chrome/browser:browser_process",
       "//chrome/browser/ui/webui/cr_components/searchbox:plural_string_provider",
       "//extensions/browser",
       "//extensions/common",
+      "//ui/base",
     ]
   }
 
@@ -598,12 +603,12 @@ source_set("ui_impl") {
       "//components/embedder_support:user_agent",
       "//components/feature_engagement/public",
       "//components/page_info",
-      "//components/subresource_filter/core/browser",
       "//services/network/public/cpp",
       "//services/network/public/mojom",
       "//third_party/blink/public/common:headers",
       "//third_party/lens_server_proto:lens_overlay_proto",
       "//third_party/protobuf:protobuf_lite",
+      "//ui/base",
       "//ui/content_accelerators",
       "//ui/views/controls/webview",
       "//url",
@@ -869,6 +874,7 @@ source_set("unit_tests") {
 
   if (enable_extensions_core) {
     sources += [
+      "contextual_tasks_extension_config_provider_unittest.cc",
       "contextual_tasks_extension_service_worker_handler_unittest.cc",
       "contextual_tasks_url_loader_throttle_unittest.cc",
     ]
@@ -943,6 +949,7 @@ source_set("unit_tests") {
     "//third_party/blink/public/common",
     "//third_party/lens_server_proto:lens_overlay_proto",
     "//ui/actions:actions_headers",
+    "//ui/base",
     "//ui/base/interaction:test_support",
     "//ui/base/unowned_user_data",
     "//ui/display:test_support",
@@ -963,6 +970,7 @@ source_set("unit_tests") {
       "//chrome/browser/ui/tabs:tab_list_bridge",
       "//chrome/browser/ui/tabs:test_support",
       "//chrome/browser/ui/views/contextual_tasks:onboarding_bubble",
+      "//chrome/browser/ui/views/infobars",
       "//chrome/browser/ui/webui/searchbox:searchbox_test_utils",
       "//chrome/test/user_education:impl",
       "//components/feature_engagement/public",
@@ -980,6 +988,7 @@ source_set("unit_tests") {
 
   if (enable_extensions_core) {
     deps += [
+      "//base/i18n:test_support",
       "//chrome/browser/extensions",
       "//extensions/common",
     ]
@@ -1165,6 +1174,7 @@ source_set("interactive_ui_tests") {
       "//components/sessions",
       "//components/strings:components_strings",
       "//extensions/common",
+      "//google_apis",
       "//services/network:test_support",
       "//third_party/lens_server_proto:lens_overlay_proto",
       "//ui/base/interaction:test_support",
@@ -1180,6 +1190,8 @@ source_set("interactive_ui_tests") {
       "//chrome/browser/ui/extensions",
       "//chrome/browser/ui/toolbar",
       "//chrome/browser/ui/views/extensions:extensions_menu_entry_view",
+      "//chrome/browser/ui/views/extensions:extensions_menu_main_page_view",
+      "//chrome/browser/ui/views/extensions:extensions_menu_view",
       "//chrome/browser/ui/views/page_info",
       "//extensions:test_support",
       "//extensions/browser",

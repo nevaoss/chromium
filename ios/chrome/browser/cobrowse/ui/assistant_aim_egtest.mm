@@ -11,6 +11,7 @@
 #import "base/test/ios/wait_util.h"
 #import "base/time/time.h"
 #import "components/omnibox/browser/aim_eligibility_service_features.h"
+#import "components/omnibox/browser/omnibox_pref_names.h"
 #import "components/omnibox/common/composebox_features.h"
 #import "ios/chrome/browser/assistant/ui/assistant_container_constants.h"
 #import "ios/chrome/browser/assistant/ui/assistant_container_detent.h"
@@ -136,20 +137,15 @@ void OpenCoBrowse(const GURL& url) {
   }
 
   // Tap on the plus button to open the menu.
-  id<GREYMatcher> plusButton = grey_allOf(
-      grey_accessibilityID(kComposeboxPlusButtonAccessibilityIdentifier),
-      grey_sufficientlyVisible(), nil);
-  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:plusButton];
-  [[EarlGrey selectElementWithMatcher:plusButton] performAction:grey_tap()];
+  [ChromeEarlGrey
+      waitForAndTapButton:grey_accessibilityID(
+                              kComposeboxPlusButtonAccessibilityIdentifier)];
 
   // Tap "Attach current tab" to trigger Co-browse.
-  id<GREYMatcher> attachCurrentTabMatcher =
-      grey_allOf(grey_accessibilityID(
-                     kComposeboxAttachCurrentTabActionAccessibilityIdentifier),
-                 grey_sufficientlyVisible(), nil);
-  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:attachCurrentTabMatcher];
-  [[EarlGrey selectElementWithMatcher:attachCurrentTabMatcher]
-      performAction:grey_tap()];
+  [ChromeEarlGrey
+      waitForAndTapButton:
+          grey_accessibilityID(
+              kComposeboxAttachCurrentTabActionAccessibilityIdentifier)];
 
   // Wait for the send button to be enabled. Attaching a tab extracts page
   // context and encodes a full-screen snapshot, which can exceed the default
@@ -187,11 +183,9 @@ id<GREYMatcher> CloseButton() {
 void VerifySharedTabs(NSArray<NSString*>* expectedTitles,
                       NSArray<NSString*>* absentTitles,
                       BOOL dismissAfterVerification) {
-  id<GREYMatcher> plusButton = grey_allOf(
-      grey_accessibilityID(kComposeboxPlusButtonAccessibilityIdentifier),
-      grey_sufficientlyVisible(), nil);
-  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:plusButton];
-  [[EarlGrey selectElementWithMatcher:plusButton] performAction:grey_tap()];
+  [ChromeEarlGrey
+      waitForAndTapButton:grey_accessibilityID(
+                              kComposeboxPlusButtonAccessibilityIdentifier)];
 
   id<GREYMatcher> sharedTabsMenuItem = grey_allOf(
       grey_text(l10n_util::GetNSString(IDS_IOS_COMPOSEBOX_MENU_SHARED_TABS)),
@@ -214,9 +208,7 @@ void VerifySharedTabs(NSArray<NSString*>* expectedTitles,
     return;
   }
 
-  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:sharedTabsMenuItem];
-  [[EarlGrey selectElementWithMatcher:sharedTabsMenuItem]
-      performAction:grey_tap()];
+  [ChromeEarlGrey waitForAndTapButton:sharedTabsMenuItem];
 
   auto cellMatcher = [](NSString* title) {
     return grey_allOf(
@@ -286,18 +278,13 @@ void VerifySharedTabs(NSArray<NSString*>* expectedTitles,
 // Removes a shared tab with `title` from the Shared Tabs sheet and dismisses
 // the sheet.
 void RemoveSharedTab(NSString* title) {
-  id<GREYMatcher> plusButton = grey_allOf(
-      grey_accessibilityID(kComposeboxPlusButtonAccessibilityIdentifier),
-      grey_sufficientlyVisible(), nil);
-  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:plusButton];
-  [[EarlGrey selectElementWithMatcher:plusButton] performAction:grey_tap()];
+  [ChromeEarlGrey
+      waitForAndTapButton:grey_accessibilityID(
+                              kComposeboxPlusButtonAccessibilityIdentifier)];
 
-  id<GREYMatcher> sharedTabsMenuItem = grey_allOf(
-      grey_text(l10n_util::GetNSString(IDS_IOS_COMPOSEBOX_MENU_SHARED_TABS)),
-      grey_sufficientlyVisible(), nil);
-  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:sharedTabsMenuItem];
-  [[EarlGrey selectElementWithMatcher:sharedTabsMenuItem]
-      performAction:grey_tap()];
+  [ChromeEarlGrey
+      waitForAndTapButton:grey_text(l10n_util::GetNSString(
+                              IDS_IOS_COMPOSEBOX_MENU_SHARED_TABS))];
 
   id<GREYMatcher> cellMatcher = grey_allOf(
       grey_text(title),
@@ -1841,7 +1828,11 @@ void RemoveSharedTab(NSString* title) {
   VerifySharedTabs(@[], @[ kPonyPageTitle ],
                    /*dismissAfterVerification=*/YES);
 
-  // 6. Explicitly re-add pony.html manually via the Tab Picker.
+  // 6. Explicitly re-add pony.html manually via the Tab Picker. Refocus the
+  // input plate first so the plus button is unhidden if dismissing the plus
+  // menu resigned first responder.
+  [[EarlGrey selectElementWithMatcher:cobrowseOmniboxLarge]
+      performAction:grey_tap()];
   OpenComposeboxTabPicker();
   SelectTabInTabPickerWithTitle(kPonyPageTitle);
   [[EarlGrey
@@ -2212,6 +2203,35 @@ void RemoveSharedTab(NSString* title) {
   // scrolling.
   VerifySharedTabs(expectedTitles, @[],
                    /*dismissAfterVerification=*/YES);
+}
+
+@end
+
+#pragma mark - Bottom Omnibox Tests
+
+// Test suite for Assistant AIM with bottom omnibox enabled. Inherits all tests
+// from `AssistantAIMTestCase`.
+@interface AssistantAIMBottomOmniboxTestCase : AssistantAIMTestCase
+@end
+
+@implementation AssistantAIMBottomOmniboxTestCase
+
++ (NSArray*)testInvocations {
+  if (![ChromeEarlGrey isBottomOmniboxAvailable]) {
+    return @[];
+  }
+  return [super testInvocations];
+}
+
+- (void)setUp {
+  [super setUp];
+  [ChromeEarlGrey setBoolValue:YES
+             forLocalStatePref:omnibox::kIsOmniboxInBottomPosition];
+  GREYWaitForAppToIdle(@"App failed to idle");
+  [self addTeardownBlock:^{
+    [ChromeEarlGrey
+        resetDataForLocalStatePref:omnibox::kIsOmniboxInBottomPosition];
+  }];
 }
 
 @end

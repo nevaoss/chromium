@@ -29,6 +29,7 @@ struct OptimizationGuideModelExecutionResult;
 namespace glic {
 
 enum class PageContextIneligibilityType;
+enum class RecentPagesSuggestionsResult;
 class RecentPagesCollector;
 class ZeroStateSuggestionsPageData;
 
@@ -36,7 +37,8 @@ class ZeroStateSuggestionsPageData;
 class ZeroStateSuggestionsRequest {
  public:
   // If `recent_pages_collector` is non-null, suggestions are based on the pages
-  // it collects instead of on `requested_tabs`, which must be empty.
+  // it collects instead of on `requested_tabs`, which must be empty, and
+  // `focused_tab` is the tab the user is on.
   ZeroStateSuggestionsRequest(
       OptimizationGuideKeyedService* optimization_guide_keyed_service,
       const optimization_guide::proto::ZeroStateSuggestionsRequest&
@@ -73,6 +75,8 @@ class ZeroStateSuggestionsRequest {
   void OnRecentPagesCollected(
       std::vector<optimization_guide::proto::Tab> recent_pages);
 
+  void RecordRecentPagesResult(RecentPagesSuggestionsResult result);
+
   // Sends `pending_base_request_` for model execution.
   void StartModelExecution();
 
@@ -101,6 +105,11 @@ class ZeroStateSuggestionsRequest {
 
   // The tabs requested to get suggestions for.
   std::vector<raw_ptr<content::WebContents>> requested_tabs_;
+
+  // Whether this request collects recently visited pages, and whether its
+  // outcome has been recorded.
+  const bool is_recent_pages_request_ = false;
+  bool recent_pages_result_recorded_ = false;
 
   // Not owned. Guaranteed to outlive `this`.
   raw_ptr<OptimizationGuideKeyedService> optimization_guide_keyed_service_;

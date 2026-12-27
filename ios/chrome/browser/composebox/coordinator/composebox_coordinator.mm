@@ -34,8 +34,8 @@
 #import "ios/chrome/browser/shared/public/commands/open_lens_input_selection_command.h"
 #import "ios/chrome/browser/shared/public/features/system_flags.h"
 #import "ios/chrome/browser/shared/ui/util/uikit_ui_util.h"
+#import "ios/chrome/browser/url_loading/model/java_script_url_target.h"
 #import "ios/chrome/browser/url_loading/model/url_loading_browser_agent.h"
-#import "ios/chrome/browser/url_loading/model/url_loading_util.h"
 #import "ios/chrome/common/ui/util/ui_util.h"
 #import "ios/web/public/web_state.h"
 
@@ -63,6 +63,11 @@
   ComposeboxDebuggerCoordinator* _debuggerCoordinator;
   // Parameters used to focus and initialize the composebox.
   ComposeboxFocusParams* _focusParams;
+  // The target page when the composebox was started. `javascript:` URLs only
+  // run if the active tab is still on this page, so that a navigation behind
+  // the composebox can't make them run on another page. Captured once in
+  // `-start`, so iPad size class re-presentations don't refresh it.
+  JavaScriptURLTarget _javaScriptURLTarget;
 }
 
 - (instancetype)initWithBaseViewController:(UIViewController*)viewController
@@ -80,6 +85,10 @@
 }
 
 - (void)start {
+  UrlLoadingBrowserAgent* urlLoadingBrowserAgent =
+      UrlLoadingBrowserAgent::FromBrowser(self.browser);
+  _javaScriptURLTarget = urlLoadingBrowserAgent->CaptureJavaScriptURLTarget();
+
   ComposeboxTheme* theme = [self createTheme];
   _viewController = [[ComposeboxViewController alloc] initWithTheme:theme];
   _viewController.modalPresentationStyle =
@@ -98,8 +107,6 @@
         static_cast<id<OmniboxPopupPresenterDelegate>>(self.baseViewController);
   }
 
-  UrlLoadingBrowserAgent* urlLoadingBrowserAgent =
-      UrlLoadingBrowserAgent::FromBrowser(self.browser);
   _navigationMediator = [[ComposeboxNavigationMediator alloc]
       initWithUrlLoadingBrowserAgent:urlLoadingBrowserAgent];
   _navigationMediator.delegate = self;
@@ -286,8 +293,8 @@
 
 - (void)navigationMediator:(ComposeboxNavigationMediator*)navigationMediator
     wantsToLoadJavaScriptURL:(const GURL&)URL {
-  LoadJavaScriptURL(URL, self.browser,
-                    self.browser->GetWebStateList()->GetActiveWebState());
+  UrlLoadingBrowserAgent::FromBrowser(self.browser)
+      ->LoadJavaScriptURL(URL, _javaScriptURLTarget);
 }
 
 #pragma mark - OmniboxStateProvider
@@ -362,19 +369,15 @@
     return;
   }
 
-  std::set<ClipboardContentType> desired_types = {ClipboardContentType::URL,
-                                                  ClipboardContentType::Text,
-                                                  ClipboardContentType::Image};
+  ClipboardContentTypeSet desired_types = ClipboardContentTypeSet::All();
   __weak __typeof(self) weakSelf = self;
   clipboardRecentContent->HasRecentContentFromClipboard(
-      desired_types,
-      base::BindOnce(^(std::set<ClipboardContentType> matched_types) {
+      desired_types, base::BindOnce(^(ClipboardContentTypeSet matched_types) {
         [weakSelf onClipboardMatchedTypesReceived:matched_types];
       }));
 }
 
-- (void)onClipboardMatchedTypesReceived:
-    (std::set<ClipboardContentType>)matchedTypes {
+- (void)onClipboardMatchedTypesReceived:(ClipboardContentTypeSet)matchedTypes {
   BOOL hasClipboardContent = !matchedTypes.empty();
   [_viewController setExpectsClipboardSuggestion:hasClipboardContent];
 }

@@ -84,10 +84,18 @@ using SettingsTest = SettingsBrowserTest;
 // Note: Keep tests below in alphabetical ordering.
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
+IN_PROC_BROWSER_TEST_F(SettingsTest, A11yCaptionsPage) {
+  RunTest("settings/a11y_captions_page_test.js", "mocha.run()");
+}
+
 IN_PROC_BROWSER_TEST_F(SettingsTest, A11yPage) {
   RunTest("settings/a11y_page_test.js", "mocha.run()");
 }
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
+
+IN_PROC_BROWSER_TEST_F(SettingsTest, A11yPageIndex) {
+  RunTest("settings/a11y_page_index_test.js", "mocha.run()");
+}
 
 IN_PROC_BROWSER_TEST_F(SettingsTest, AccountPage) {
   RunTest("settings/account_page_test.js", "mocha.run()");
@@ -120,7 +128,6 @@ IN_PROC_BROWSER_TEST_F(SettingsTest, ContactInfoAddressValidation) {
   RunTest("settings/contact_info_page_address_validation_test.js",
           "mocha.run()");
 }
-
 
 IN_PROC_BROWSER_TEST_F(SettingsTest, ContactInfoPage) {
   RunTest("settings/contact_info_page_test.js", "mocha.run()");
@@ -307,6 +314,10 @@ IN_PROC_BROWSER_TEST_F(SettingsTest, ListPropertyUpdateMixin) {
 }
 
 #if !BUILDFLAG(IS_CHROMEOS)
+IN_PROC_BROWSER_TEST_F(SettingsTest, HomePage) {
+  RunTest("settings/home_page_test.js", "mocha.run()");
+}
+
 IN_PROC_BROWSER_TEST_F(SettingsTest, ImportDataDialog) {
   RunTest("settings/import_data_dialog_test.js", "mocha.run()");
 }
@@ -353,6 +364,12 @@ IN_PROC_BROWSER_TEST_F(SettingsTest, MetricsConsentRestructureDisabled) {
           "runMochaSuite('MetricsConsentRestructureDisabled')");
 }
 #endif
+
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
+IN_PROC_BROWSER_TEST_F(SettingsTest, PageContentPage) {
+  RunTest("settings/page_content_page_test.js", "mocha.run()");
+}
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC)
 
 #if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC)
 IN_PROC_BROWSER_TEST_F(SettingsTest, PasskeysPage) {
@@ -1158,6 +1175,10 @@ IN_PROC_BROWSER_TEST_F(SettingsTest, RecentSitePermissions) {
   RunTest("settings/recent_site_permissions_test.js", "mocha.run()");
 }
 
+IN_PROC_BROWSER_TEST_F(SettingsTest, RelatedSettings) {
+  RunTest("settings/related_settings_test.js", "mocha.run()");
+}
+
 #if !BUILDFLAG(IS_CHROMEOS)
 IN_PROC_BROWSER_TEST_F(SettingsTest, RelaunchConfirmationDialog) {
   RunTest("settings/relaunch_confirmation_dialog_test.js", "mocha.run()");
@@ -1713,7 +1734,6 @@ IN_PROC_BROWSER_TEST_F(SettingsPrivacyPageTest, PrivacyPage) {
   RunTest("settings/privacy_page_test.js", "runMochaSuite('PrivacyPage')");
 }
 
-
 IN_PROC_BROWSER_TEST_F(SettingsPrivacyPageTest,
                        CookiesSubpageRedesignDisabled) {
   RunTest("settings/privacy_page_test.js",
@@ -1851,8 +1871,7 @@ IN_PROC_BROWSER_TEST_F(SettingsSecurityPageTest, SafeBrowsingDialog) {
           "runMochaSuite('SafeBrowsingDialog')");
 }
 
-IN_PROC_BROWSER_TEST_F(SettingsSecurityPageTest,
-                       SafeBrowsingLabelsAndToggles) {
+IN_PROC_BROWSER_TEST_F(SettingsSecurityPageTest, SafeBrowsingLabelsAndToggles) {
   RunTest("settings/security/security_page_test.js",
           "runMochaSuite('SafeBrowsingLabelsAndToggles')");
 }
@@ -2027,6 +2046,11 @@ IN_PROC_BROWSER_TEST_F(SettingsTranslatePageTest, AlwaysTranslateDialog) {
 IN_PROC_BROWSER_TEST_F(SettingsTranslatePageTest, NeverTranslateDialog) {
   RunTest("settings/translate_page_test.js",
           "runMochaSuite('TranslatePage NeverTranslateDialog')");
+}
+
+IN_PROC_BROWSER_TEST_F(SettingsTranslatePageTest, SettingsRefresh2026) {
+  RunTest("settings/translate_page_test.js",
+          "runMochaSuite('TranslatePage SettingsRefresh2026')");
 }
 
 IN_PROC_BROWSER_TEST_F(SettingsTranslatePageTest, MetricsBrowser) {

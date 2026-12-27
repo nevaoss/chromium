@@ -6,6 +6,8 @@ package org.chromium.chrome.browser.ttc;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
@@ -67,6 +69,16 @@ import java.util.concurrent.TimeUnit;
 @EnableFeatures(ChromeFeatureList.TTC)
 @DisableFeatures(ChromeFeatureList.TTC_FRE)
 public class TtcSessionMediatorTest {
+    /** An activity that can be made to look like it is being recreated. */
+    public static class TestActivity extends Activity {
+        boolean mChangingConfigurations;
+
+        @Override
+        public boolean isChangingConfigurations() {
+            return mChangingConfigurations;
+        }
+    }
+
     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
 
     @Mock private TtcKeyedService mService;
@@ -798,6 +810,63 @@ public class TtcSessionMediatorTest {
         verify(mService).endSession();
     }
 
+    /** Creates a mediator whose activity is being recreated, then stops and destroys it. */
+    private void createAndRecreateWindow() {
+        TestActivity activity = Robolectric.buildActivity(TestActivity.class).get();
+        activity.mChangingConfigurations = true;
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(activity));
+        TtcSessionMediator mediator = createMediator();
+        mediator.onStopWithNative();
+        mediator.destroy();
+    }
+
+    /** Shows the replacement activity, which recreation does in the same message. */
+    private void showReplacementActivity() {
+        TestActivity replacement = Robolectric.buildActivity(TestActivity.class).create().get();
+        ApplicationStatus.onStateChangeForTesting(
+                replacement, org.chromium.base.ActivityState.RESUMED);
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(replacement));
+        ShadowLooper.idleMainLooper();
+    }
+
+    @Test
+    public void testRecreatedWindowKeepsSessionAlive() {
+        when(mService.isSessionActive()).thenReturn(true);
+        createAndRecreateWindow();
+        showReplacementActivity();
+        verify(mService, never()).endSession();
+
+        TtcSessionMediator replacement = createOtherWindowMediator();
+        verify(mService, never()).endSession();
+
+        replacement.onStopWithNative();
+        verify(mService).endSession();
+    }
+
+    @Test
+    public void testRecreatedWindowEndsSessionWithoutReplacement() {
+        when(mService.isSessionActive()).thenReturn(true);
+        createAndRecreateWindow();
+        verify(mService, never()).endSession();
+
+        ShadowLooper.idleMainLooper();
+        verify(mService).endSession();
+    }
+
+    @Test
+    public void testRecreatedWindowEndsSessionIfReplacementIsIncognito() {
+        when(mService.isSessionActive()).thenReturn(true);
+        createAndRecreateWindow();
+        showReplacementActivity();
+        verify(mService, never()).endSession();
+
+        SettableMonotonicObservableSupplier<Profile> incognitoProfileSupplier =
+                ObservableSuppliers.createMonotonic();
+        incognitoProfileSupplier.set(mIncognitoProfile);
+        createOtherWindowMediator(incognitoProfileSupplier);
+        verify(mService).endSession();
+    }
+
     @Test
     public void testWindowOpenedAfterSessionLiveShowsListening() {
         when(mService.isSessionActive()).thenReturn(true);
@@ -1110,6 +1179,20 @@ public class TtcSessionMediatorTest {
 
         mediator.onServiceStateChanged(ServiceState.SESSION_INACTIVE);
         assertFalse(mModel.get(TtcSessionProperties.PAUSE_ENABLED));
+    }
+
+    @Test
+    public void testSaveTraceOnlyWhileTraceCanBeSaved() {
+        TtcSessionMediator mediator = createMediator();
+        mediator.onServiceStateChanged(ServiceState.SESSION_ACTIVE);
+        assertNull(mModel.get(TtcSessionProperties.ON_SAVE_TRACE_CLICK_LISTENER));
+
+        when(mService.canSaveDebugTrace()).thenReturn(true);
+        mediator.onServiceStateChanged(ServiceState.SESSION_ACTIVE);
+        assertNotNull(mModel.get(TtcSessionProperties.ON_SAVE_TRACE_CLICK_LISTENER));
+
+        mediator.onServiceStateChanged(ServiceState.SESSION_INACTIVE);
+        assertNull(mModel.get(TtcSessionProperties.ON_SAVE_TRACE_CLICK_LISTENER));
     }
 
     @Test

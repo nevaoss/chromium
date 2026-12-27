@@ -6,6 +6,8 @@
 
 #include <bitset>
 #include <cstddef>
+#include <cstdint>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <utility>
@@ -13,22 +15,36 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/run_loop.h"
 #include "base/synchronization/waitable_event.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
+#include "base/test/scoped_feature_list.h"
 #include "base/threading/thread_restrictions.h"
+#include "base/time/time.h"
+#include "base/unguessable_token.h"
+#include "mojo/public/cpp/bindings/pending_remote.h"
 #include "net/http/http_response_headers.h"
+#include "net/storage_access_api/status.h"
+#include "services/metrics/public/cpp/ukm_source_id.h"
 #include "services/network/public/cpp/permissions_policy/permissions_policy.h"
+#include "services/network/public/mojom/content_security_policy.mojom-blink.h"
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
+#include "services/network/public/mojom/referrer_policy.mojom-blink.h"
+#include "services/network/public/mojom/web_sandbox_flags.mojom-blink.h"
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/permissions_policy/document_policy.h"
+#include "third_party/blink/public/common/user_agent/user_agent_metadata.h"
+#include "third_party/blink/public/mojom/script/script_type.mojom-blink.h"
 #include "third_party/blink/public/mojom/security_context/insecure_request_policy.mojom-blink.h"
 #include "third_party/blink/public/mojom/v8_cache_options.mojom-blink.h"
 #include "third_party/blink/public/mojom/worker/dedicated_worker_host.mojom-blink.h"
 #include "third_party/blink/public/platform/task_type.h"
+#include "third_party/blink/public/platform/web_worker_fetch_context.h"
 #include "third_party/blink/renderer/bindings/core/v8/sanitize_script_errors.h"
 #include "third_party/blink/renderer/bindings/core/v8/serialization/post_message_helper.h"
 #include "third_party/blink/renderer/bindings/core/v8/serialization/serialized_script_value.h"
@@ -45,6 +61,7 @@
 #include "third_party/blink/renderer/core/event_type_names.h"
 #include "third_party/blink/renderer/core/events/error_event.h"
 #include "third_party/blink/renderer/core/events/message_event.h"
+#include "third_party/blink/renderer/core/execution_context/agent.h"
 #include "third_party/blink/renderer/core/execution_context/execution_context.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/frame/local_frame.h"
@@ -72,13 +89,17 @@
 #include "third_party/blink/renderer/core/workers/global_scope_creation_params.h"
 #include "third_party/blink/renderer/core/workers/parent_execution_context_task_runners.h"
 #include "third_party/blink/renderer/core/workers/worker_backing_thread_startup_data.h"
+#include "third_party/blink/renderer/core/workers/worker_clients.h"
 #include "third_party/blink/renderer/core/workers/worker_global_scope.h"
 #include "third_party/blink/renderer/core/workers/worker_or_worklet_global_scope.h"
+#include "third_party/blink/renderer/core/workers/worker_settings.h"
 #include "third_party/blink/renderer/core/workers/worker_thread.h"
 #include "third_party/blink/renderer/core/workers/worker_thread_test_helper.h"
 #include "third_party/blink/renderer/platform/bindings/exception_state.h"
 #include "third_party/blink/renderer/platform/bindings/script_state.h"
 #include "third_party/blink/renderer/platform/bindings/source_location.h"
+#include "third_party/blink/renderer/platform/graphics/begin_frame_provider_params.h"
+#include "third_party/blink/renderer/platform/heap/collection_support/heap_hash_map.h"
 #include "third_party/blink/renderer/platform/heap/collection_support/heap_vector.h"
 #include "third_party/blink/renderer/platform/heap/garbage_collected.h"
 #include "third_party/blink/renderer/platform/heap/member.h"
@@ -86,17 +107,21 @@
 #include "third_party/blink/renderer/platform/heap/thread_state.h"
 #include "third_party/blink/renderer/platform/heap/visitor.h"
 #include "third_party/blink/renderer/platform/loader/fetch/fetch_client_settings_object_snapshot.h"
+#include "third_party/blink/renderer/platform/loader/fetch/https_state.h"
 #include "third_party/blink/renderer/platform/loader/fetch/resource_request.h"
 #include "third_party/blink/renderer/platform/loader/testing/test_resource_fetcher_properties.h"
+#include "third_party/blink/renderer/platform/runtime_enabled_features.h"
 #include "third_party/blink/renderer/platform/scheduler/public/post_cross_thread_task.h"
 #include "third_party/blink/renderer/platform/scheduler/public/worker_scheduler.h"
 #include "third_party/blink/renderer/platform/supplementable.h"
 #include "third_party/blink/renderer/platform/testing/runtime_enabled_features_test_helpers.h"
 #include "third_party/blink/renderer/platform/testing/unit_test_helpers.h"
+#include "third_party/blink/renderer/platform/weborigin/kurl.h"
 #include "third_party/blink/renderer/platform/weborigin/security_origin.h"
 #include "third_party/blink/renderer/platform/weborigin/security_policy.h"
 #include "third_party/blink/renderer/platform/wtf/cross_thread_functional.h"
 #include "third_party/blink/renderer/platform/wtf/functional.h"
+#include "third_party/blink/renderer/platform/wtf/vector.h"
 #include "v8-value.h"
 
 namespace blink {
@@ -343,6 +368,10 @@ class DedicatedWorkerMessagingProxyForTest
 
   ~DedicatedWorkerMessagingProxyForTest() override = default;
 
+  // Clears `worker_object_` to simulate the parent Worker object having been
+  // garbage-collected before an error event is dispatched on the parent thread.
+  void ClearWorkerObjectForTesting() { worker_object_ = nullptr; }
+
   // Overrides the URL used to initialize the worker global scope. Use a local
   // scheme (e.g. blob:) to exercise the policy-container inheritance branch in
   // DedicatedWorkerGlobalScope::Initialize().
@@ -547,6 +576,32 @@ void DedicatedWorkerTest::RunOnWorkerThread(
           std::move(task), CrossThreadUnretained(GetWorkerThread())),
       CrossThreadOnceClosure(run_loop.QuitClosure()));
   run_loop.Run();
+}
+
+// static
+void DedicatedWorkerTest::SetLastPendingErrorEventId(
+    DedicatedWorkerGlobalScope* global_scope,
+    uint64_t id) {
+  global_scope->last_pending_error_event_id_ = id;
+}
+
+// static
+uint64_t DedicatedWorkerTest::GetLastPendingErrorEventId(
+    const DedicatedWorkerGlobalScope* global_scope) {
+  return global_scope->last_pending_error_event_id_;
+}
+
+// static
+bool DedicatedWorkerTest::HasPendingErrorEvent(
+    const DedicatedWorkerGlobalScope* global_scope,
+    uint64_t id) {
+  return global_scope->pending_error_events_.Contains(id);
+}
+
+// static
+wtf_size_t DedicatedWorkerTest::PendingErrorEventCount(
+    const DedicatedWorkerGlobalScope* global_scope) {
+  return global_scope->pending_error_events_.size();
 }
 
 void DedicatedWorkerTest::StartWorker(
@@ -1902,6 +1957,287 @@ TEST_F(DedicatedWorkerTest,
   ExpectSanitizedErrorEvent(events[1], script_state);
 }
 
+TEST_F(DedicatedWorkerTest,
+       PendingErrorEventIdAdvancesPast32BitAndWrapsSafely) {
+  StartWorker();
+  WaitUntilWorkerIsRunning();
+
+  auto flush_dom_manipulation_queue = [&]() {
+    base::RunLoop worker_flush;
+    PostCrossThreadTaskAndReply(
+        *GetWorkerThread()->GetTaskRunner(TaskType::kDOMManipulation),
+        FROM_HERE, CrossThreadBindOnce([]() {}),
+        CrossThreadOnceClosure(worker_flush.QuitClosure()));
+    worker_flush.Run();
+    test::RunPendingTasks();
+  };
+
+  auto get_pending_count = [&]() {
+    wtf_size_t count = 0;
+    RunOnWorkerThread(CrossThreadBindOnce(
+        [](wtf_size_t* out_count, ExecutionContext* execution_context) {
+          *out_count = DedicatedWorkerTest::PendingErrorEventCount(
+              To<DedicatedWorkerGlobalScope>(execution_context));
+        },
+        CrossThreadUnretained(&count)));
+    return count;
+  };
+
+  // Phase 1: Dispatch and finish a normal error so `pending_error_events_`
+  // contains a deleted bucket (tombstone) before testing boundary IDs.
+  {
+    base::RunLoop run_loop;
+    auto* window_collector =
+        MakeGarbageCollected<ErrorEventCollector>(1u, run_loop.QuitClosure());
+    GetFrame().DomWindow()->addEventListener(event_type_names::kError,
+                                             window_collector);
+    RunOnWorkerThread(
+        CrossThreadBindOnce(&DispatchErrorEventOnWorkerGlobalScope,
+                            SanitizeScriptErrors::kDoNotSanitize));
+    run_loop.Run();
+    flush_dom_manipulation_queue();
+    GetFrame().DomWindow()->removeEventListener(event_type_names::kError,
+                                                window_collector,
+                                                /*use_capture=*/false);
+    EXPECT_EQ(get_pending_count(), 0u);
+    ASSERT_EQ(GetPage().GetConsoleMessageStorage().size(), 1u);
+    EXPECT_EQ(GetPage().GetConsoleMessageStorage().at(0)->Message(),
+              kErrorEventMessage);
+  }
+
+  // Phase 2: Advance across the 32-bit unsigned boundary (0xFFFFFFFE ->
+  // 0xFFFFFFFF -> 0x100000000) and verify entries survive full Oilpan GC
+  // and complete round-trip delivery.
+  {
+    base::RunLoop run_loop;
+    auto* window_collector =
+        MakeGarbageCollected<ErrorEventCollector>(2u, run_loop.QuitClosure());
+    GetFrame().DomWindow()->addEventListener(event_type_names::kError,
+                                             window_collector);
+
+    uint64_t first_id = 0;
+    uint64_t second_id = 0;
+    bool first_survived_gc = false;
+    bool second_survived_gc = false;
+    bool first_in_map = false;
+    bool second_in_map = false;
+    RunOnWorkerThread(CrossThreadBindOnce(
+        [](uint64_t* out_first_id, uint64_t* out_second_id,
+           bool* out_first_survived, bool* out_second_survived,
+           bool* out_first_in_map, bool* out_second_in_map,
+           ExecutionContext* execution_context) {
+          auto* global_scope =
+              To<DedicatedWorkerGlobalScope>(execution_context);
+          constexpr uint64_t kSeed =
+              static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) - 1;
+          DedicatedWorkerTest::SetLastPendingErrorEventId(global_scope, kSeed);
+
+          WeakPersistent<ErrorEvent> weak1;
+          WeakPersistent<ErrorEvent> weak2;
+          {
+            ScriptState* script_state =
+                global_scope->ScriptController()->GetScriptState();
+            ScriptState::Scope scope(script_state);
+
+            ErrorEvent* event1 = CreateErrorEventWithLocation(script_state);
+            weak1 = event1;
+            global_scope->DispatchErrorEvent(
+                event1, SanitizeScriptErrors::kDoNotSanitize);
+            *out_first_id =
+                DedicatedWorkerTest::GetLastPendingErrorEventId(global_scope);
+
+            ErrorEvent* event2 = CreateErrorEventWithLocation(script_state);
+            weak2 = event2;
+            global_scope->DispatchErrorEvent(
+                event2, SanitizeScriptErrors::kDoNotSanitize);
+            *out_second_id =
+                DedicatedWorkerTest::GetLastPendingErrorEventId(global_scope);
+          }
+
+          ThreadState::Current()->CollectAllGarbageForTesting();
+          *out_first_survived = (weak1.Get() != nullptr);
+          *out_second_survived = (weak2.Get() != nullptr);
+          *out_first_in_map = DedicatedWorkerTest::HasPendingErrorEvent(
+              global_scope, *out_first_id);
+          *out_second_in_map = DedicatedWorkerTest::HasPendingErrorEvent(
+              global_scope, *out_second_id);
+        },
+        CrossThreadUnretained(&first_id), CrossThreadUnretained(&second_id),
+        CrossThreadUnretained(&first_survived_gc),
+        CrossThreadUnretained(&second_survived_gc),
+        CrossThreadUnretained(&first_in_map),
+        CrossThreadUnretained(&second_in_map)));
+
+    EXPECT_EQ(first_id,
+              static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()));
+    EXPECT_EQ(second_id,
+              static_cast<uint64_t>(std::numeric_limits<uint32_t>::max()) + 1);
+    EXPECT_TRUE(
+        (HeapHashMap<uint64_t, Member<ErrorEvent>>::IsValidKey(first_id)));
+    EXPECT_TRUE(
+        (HeapHashMap<uint64_t, Member<ErrorEvent>>::IsValidKey(second_id)));
+    EXPECT_TRUE(first_survived_gc);
+    EXPECT_TRUE(second_survived_gc);
+    EXPECT_TRUE(first_in_map);
+    EXPECT_TRUE(second_in_map);
+
+    run_loop.Run();
+    flush_dom_manipulation_queue();
+    GetFrame().DomWindow()->removeEventListener(event_type_names::kError,
+                                                window_collector,
+                                                /*use_capture=*/false);
+    EXPECT_EQ(get_pending_count(), 0u);
+    EXPECT_EQ(GetPage().GetConsoleMessageStorage().size(), 3u);
+  }
+
+  // Phase 3: Wrap across the 64-bit boundary (UINT64_MAX - 1 -> wrap to 1,
+  // skipping reserved keys UINT64_MAX and 0, and skipping active ID 1 to
+  // assign 2), verifying Oilpan GC survival and normal round-trip delivery.
+  {
+    base::RunLoop run_loop;
+    auto* window_collector =
+        MakeGarbageCollected<ErrorEventCollector>(2u, run_loop.QuitClosure());
+    GetFrame().DomWindow()->addEventListener(event_type_names::kError,
+                                             window_collector);
+
+    uint64_t active_id = 0;
+    uint64_t wrapped_id = 0;
+    bool active_survived_gc = false;
+    bool wrapped_survived_gc = false;
+    wtf_size_t pending_count_before_reply = 0;
+    RunOnWorkerThread(CrossThreadBindOnce(
+        [](uint64_t* out_active_id, uint64_t* out_wrapped_id,
+           bool* out_active_survived, bool* out_wrapped_survived,
+           wtf_size_t* out_pending_count, ExecutionContext* execution_context) {
+          auto* global_scope =
+              To<DedicatedWorkerGlobalScope>(execution_context);
+
+          WeakPersistent<ErrorEvent> weak1;
+          WeakPersistent<ErrorEvent> weak2;
+          {
+            ScriptState* script_state =
+                global_scope->ScriptController()->GetScriptState();
+            ScriptState::Scope scope(script_state);
+
+            // Insert an active entry with ID 1.
+            DedicatedWorkerTest::SetLastPendingErrorEventId(global_scope, 0);
+            ErrorEvent* event1 = CreateErrorEventWithLocation(script_state);
+            weak1 = event1;
+            global_scope->DispatchErrorEvent(
+                event1, SanitizeScriptErrors::kDoNotSanitize);
+            *out_active_id =
+                DedicatedWorkerTest::GetLastPendingErrorEventId(global_scope);
+
+            // Advance to UINT64_MAX - 1; the next ID must skip UINT64_MAX, 0,
+            // and the still-pending ID 1, landing on 2.
+            DedicatedWorkerTest::SetLastPendingErrorEventId(
+                global_scope, std::numeric_limits<uint64_t>::max() - 1);
+            ErrorEvent* event2 = CreateErrorEventWithLocation(script_state);
+            weak2 = event2;
+            global_scope->DispatchErrorEvent(
+                event2, SanitizeScriptErrors::kDoNotSanitize);
+            *out_wrapped_id =
+                DedicatedWorkerTest::GetLastPendingErrorEventId(global_scope);
+          }
+
+          ThreadState::Current()->CollectAllGarbageForTesting();
+          *out_active_survived = (weak1.Get() != nullptr);
+          *out_wrapped_survived = (weak2.Get() != nullptr);
+          *out_pending_count =
+              DedicatedWorkerTest::PendingErrorEventCount(global_scope);
+        },
+        CrossThreadUnretained(&active_id), CrossThreadUnretained(&wrapped_id),
+        CrossThreadUnretained(&active_survived_gc),
+        CrossThreadUnretained(&wrapped_survived_gc),
+        CrossThreadUnretained(&pending_count_before_reply)));
+
+    EXPECT_EQ(active_id, 1u);
+    EXPECT_EQ(wrapped_id, 2u);
+    EXPECT_TRUE(
+        (HeapHashMap<uint64_t, Member<ErrorEvent>>::IsValidKey(active_id)));
+    EXPECT_TRUE(
+        (HeapHashMap<uint64_t, Member<ErrorEvent>>::IsValidKey(wrapped_id)));
+    EXPECT_TRUE(active_survived_gc);
+    EXPECT_TRUE(wrapped_survived_gc);
+    EXPECT_EQ(pending_count_before_reply, 2u);
+
+    run_loop.Run();
+    flush_dom_manipulation_queue();
+    GetFrame().DomWindow()->removeEventListener(event_type_names::kError,
+                                                window_collector,
+                                                /*use_capture=*/false);
+    EXPECT_EQ(get_pending_count(), 0u);
+    EXPECT_EQ(GetPage().GetConsoleMessageStorage().size(), 5u);
+  }
+}
+
+TEST_F(DedicatedWorkerTest, CanceledErrorEventClearedFromPendingErrorEvents) {
+  StartWorker();
+  WaitUntilWorkerIsRunning();
+
+  base::RunLoop run_loop;
+  auto* collector = MakeGarbageCollected<ErrorEventCollector>(
+      1u, run_loop.QuitClosure(), /*prevent_default=*/true);
+  WorkerObject()->addEventListener(event_type_names::kError, collector);
+
+  RunOnWorkerThread(CrossThreadBindOnce(&DispatchErrorEventOnWorkerGlobalScope,
+                                        SanitizeScriptErrors::kDoNotSanitize));
+  run_loop.Run();
+
+  // Flush the worker's DOMManipulation queue so ProcessHandledException runs.
+  base::RunLoop worker_flush;
+  PostCrossThreadTaskAndReply(
+      *GetWorkerThread()->GetTaskRunner(TaskType::kDOMManipulation), FROM_HERE,
+      CrossThreadBindOnce([]() {}),
+      CrossThreadOnceClosure(worker_flush.QuitClosure()));
+  worker_flush.Run();
+  test::RunPendingTasks();
+
+  wtf_size_t pending_count = 1;
+  RunOnWorkerThread(CrossThreadBindOnce(
+      [](wtf_size_t* out_count, ExecutionContext* execution_context) {
+        *out_count = DedicatedWorkerTest::PendingErrorEventCount(
+            To<DedicatedWorkerGlobalScope>(execution_context));
+      },
+      CrossThreadUnretained(&pending_count)));
+
+  EXPECT_EQ(collector->Events().size(), 1u);
+  EXPECT_EQ(pending_count, 0u);
+  EXPECT_EQ(GetPage().GetConsoleMessageStorage().size(), 0u);
+}
+
+TEST_F(DedicatedWorkerTest, MissingWorkerObjectClearsPendingErrorEvents) {
+  StartWorker();
+  WaitUntilWorkerIsRunning();
+
+  WorkerMessagingProxy()->ClearWorkerObjectForTesting();
+
+  RunOnWorkerThread(CrossThreadBindOnce(&DispatchErrorEventOnWorkerGlobalScope,
+                                        SanitizeScriptErrors::kDoNotSanitize));
+  // Run DedicatedWorkerMessagingProxy::DispatchErrorEvent on the parent thread.
+  test::RunPendingTasks();
+
+  // Flush the worker's DOMManipulation queue so ProcessHandledException runs.
+  base::RunLoop worker_flush;
+  PostCrossThreadTaskAndReply(
+      *GetWorkerThread()->GetTaskRunner(TaskType::kDOMManipulation), FROM_HERE,
+      CrossThreadBindOnce([]() {}),
+      CrossThreadOnceClosure(worker_flush.QuitClosure()));
+  worker_flush.Run();
+  test::RunPendingTasks();
+
+  wtf_size_t pending_count = 1;
+  RunOnWorkerThread(CrossThreadBindOnce(
+      [](wtf_size_t* out_count, ExecutionContext* execution_context) {
+        *out_count = DedicatedWorkerTest::PendingErrorEventCount(
+            To<DedicatedWorkerGlobalScope>(execution_context));
+      },
+      CrossThreadUnretained(&pending_count)));
+
+  EXPECT_EQ(pending_count, 0u);
+  EXPECT_EQ(GetPage().GetConsoleMessageStorage().size(), 0u);
+}
+
 namespace {
 
 // Pauses the scheduler of `worker_thread` until its global scope is destroyed.
@@ -2621,5 +2957,145 @@ TEST_F(DedicatedWorkerTest, PermissionsPolicyInWorkerGlobalScope) {
                   "'unknown-feature'.");
       }));
 }
+
+class DedicatedWorkerOpaqueOriginIsolationTest : public DedicatedWorkerTest {
+ protected:
+  void SetUp() override {
+    Agent::ResetIsIsolatedContextForTest();
+    Agent::SetIsIsolatedContext(true);
+    DedicatedWorkerTest::SetUp();
+  }
+
+  void TearDown() override {
+    DedicatedWorkerTest::TearDown();
+    Agent::ResetIsIsolatedContextForTest();
+  }
+
+  void StartAndVerifyIsolationState(const KURL& script_url,
+                                    scoped_refptr<SecurityOrigin> origin_to_use,
+                                    bool csp_sandbox,
+                                    bool expected_opaque,
+                                    bool expected_isolated) {
+    scoped_refptr<const SecurityOrigin> starter_origin =
+        SecurityOrigin::Create(script_url);
+    auto worker_settings =
+        std::make_unique<WorkerSettings>(GetFrame().GetSettings());
+    Vector<network::mojom::blink::ContentSecurityPolicyPtr> outside_csp;
+    if (csp_sandbox) {
+      auto csp = network::mojom::blink::ContentSecurityPolicy::New();
+      csp->sandbox = network::mojom::blink::WebSandboxFlags::kAll;
+      csp->header = network::mojom::blink::ContentSecurityPolicyHeader::New(
+          "sandbox", network::mojom::ContentSecurityPolicyType::kEnforce,
+          network::mojom::ContentSecurityPolicySource::kHTTP);
+      outside_csp.push_back(std::move(csp));
+    }
+    auto params = std::make_unique<GlobalScopeCreationParams>(
+        script_url, mojom::blink::ScriptType::kClassic,
+        "fake global scope name", "fake user agent", UserAgentMetadata(),
+        base::MakeRefCounted<EmptyWebWorkerFetchContext>(),
+        std::move(outside_csp), mojo::NullRemote(),
+        network::mojom::ReferrerPolicy::kDefault, starter_origin.get(),
+        /*starter_secure_context=*/true, HttpsState::kModern,
+        MakeGarbageCollected<WorkerClients>(), nullptr, nullptr,
+        base::UnguessableToken::Create(), std::move(worker_settings),
+        mojom::blink::V8CacheOptions::kDefault, nullptr, mojo::NullRemote(),
+        mojo::NullRemote(), mojo::NullRemote(), BeginFrameProviderParams(),
+        nullptr, base::UnguessableToken::Create(), ukm::kInvalidSourceId,
+        GetFrame().DomWindow()->GetExecutionContextToken(),
+        /*cross_origin_isolated_capability=*/false,
+        /*parent_is_isolated_context=*/true, base::TimeTicks(),
+        /*direct_sockets_force_enabled_in_parent=*/true, nullptr, nullptr,
+        nullptr, net::StorageAccessApiStatus::kNone,
+        /*require_cross_site_request_for_cookies=*/false,
+        std::move(origin_to_use));
+
+    WorkerMessagingProxy()->SetScriptURLForTesting(script_url);
+    WorkerMessagingProxy()->StartWorker(/*source_code=*/"", std::move(params));
+    WaitUntilWorkerIsRunning();
+
+    RunOnWorkerThread(CrossThreadBindOnce(
+        [](bool expected_opaque, bool expected_isolated,
+           ExecutionContext* execution_context) {
+          auto* global_scope =
+              To<DedicatedWorkerGlobalScope>(execution_context);
+          EXPECT_EQ(global_scope->GetSecurityOrigin()->IsOpaque(),
+                    expected_opaque);
+          EXPECT_EQ(global_scope->IsIsolatedContext(), expected_isolated);
+          EXPECT_EQ(RuntimeEnabledFeatures::DirectSocketsEnabled(global_scope),
+                    expected_isolated);
+        },
+        expected_opaque, expected_isolated));
+  }
+};
+
+TEST_F(DedicatedWorkerOpaqueOriginIsolationTest,
+       DataUrlWorkerClearsIsolatedContextAndDirectSockets) {
+  StartAndVerifyIsolationState(KURL("data:text/javascript,"),
+                               SecurityOrigin::CreateUniqueOpaque(),
+                               /*csp_sandbox=*/false,
+                               /*expected_opaque=*/true,
+                               /*expected_isolated=*/false);
+}
+
+TEST_F(DedicatedWorkerOpaqueOriginIsolationTest,
+       DataUrlWorkerWithNonOpaqueOriginClearsIsolatedContextAndDirectSockets) {
+  const KURL data_url("data:text/javascript,");
+  StartAndVerifyIsolationState(
+      data_url, SecurityOrigin::Create(KURL("https://example.com/")),
+      /*csp_sandbox=*/false,
+      /*expected_opaque=*/false,
+      /*expected_isolated=*/false);
+}
+
+TEST_F(DedicatedWorkerOpaqueOriginIsolationTest,
+       NestedOpaqueOriginWorkerClearsIsolatedContextAndDirectSockets) {
+  StartAndVerifyIsolationState(
+      KURL("blob:null/de305d54-75b4-431b-adb2-eb6b9e546014"),
+      /*origin_to_use=*/nullptr,
+      /*csp_sandbox=*/false,
+      /*expected_opaque=*/true,
+      /*expected_isolated=*/false);
+}
+
+TEST_F(DedicatedWorkerOpaqueOriginIsolationTest,
+       NonOpaqueIsolatedWorkerKeepsIsolatedContextAndDirectSockets) {
+  StartAndVerifyIsolationState(KURL("https://example.com/worker.js"),
+                               /*origin_to_use=*/nullptr,
+                               /*csp_sandbox=*/false,
+                               /*expected_opaque=*/false,
+                               /*expected_isolated=*/true);
+}
+
+class DedicatedWorkerCspSandboxedOpaqueOriginTest
+    : public DedicatedWorkerOpaqueOriginIsolationTest,
+      public testing::WithParamInterface<bool> {
+ protected:
+  void SetUp() override {
+    feature_list_.InitWithFeatureState(
+        features::kCSPSandboxedWorkerOpaqueOrigin, GetParam());
+    DedicatedWorkerOpaqueOriginIsolationTest::SetUp();
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+TEST_P(DedicatedWorkerCspSandboxedOpaqueOriginTest,
+       CspSandboxedWorkerClearsIsolatedContextAndDirectSockets) {
+  const KURL blob_url(
+      "blob:https://example.com/de305d54-75b4-431b-adb2-eb6b9e546014");
+  StartAndVerifyIsolationState(blob_url,
+                               GetParam() ? SecurityOrigin::Create(blob_url)
+                                                ->DeriveNewOpaqueOrigin()
+                                                ->IsolatedCopy()
+                                          : nullptr,
+                               /*csp_sandbox=*/true,
+                               /*expected_opaque=*/true,
+                               /*expected_isolated=*/false);
+}
+
+INSTANTIATE_TEST_SUITE_P(All,
+                         DedicatedWorkerCspSandboxedOpaqueOriginTest,
+                         testing::Bool());
 
 }  // namespace blink

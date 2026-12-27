@@ -103,6 +103,7 @@ found in the LICENSE file.
          folio tab title y-offset = 2 + (38 - 32)/2 - 2 = 3dp -->
     <dimen name="tab_strip_button_y_offset">3dp</dimen>
     <dimen name="tab_strip_button_bg_size">32dp</dimen>
+    <dimen name="tab_search_button_bg_width_tablet">40dp</dimen>
     <item name="tab_strip_button_bg_hover_alpha" format="float" type="dimen">0.08</item>
     <item name="tab_strip_button_bg_peripheral_pressed_alpha" format="float" type="dimen">0.12</item>
     <item name="tab_strip_button_bg_pressed_alpha" format="float" type="dimen">0.2</item>
@@ -232,8 +233,11 @@ found in the LICENSE file.
     <dimen name="bookmark_folder_picker_button_container_bottom_padding">16dp</dimen>
     <dimen name="bookmark_folder_picker_button_horizontal_spacing">8dp</dimen>
     <dimen name="desktop_bookmark_dialog_container_margin">12dp</dimen>
+    <dimen name="desktop_bookmark_dialog_header_button_margin">-12dp</dimen>
     <dimen name="desktop_bookmark_dialog_padding">20dp</dimen>
     <dimen name="desktop_bookmark_dialog_text_input_margin_top">24dp</dimen>
+    <dimen name="desktop_bookmark_dialog_title_header_margin">4dp</dimen>
+    <dimen name="desktop_bookmark_dialog_title_min_height">28dp</dimen>
     <dimen name="improved_bookmark_row_horizontal_margin">10dp</dimen>
     <dimen name="improved_bookmark_row_horizontal_padding">6dp</dimen>
     <dimen name="improved_bookmark_row_padding_desktop">12dp</dimen>
@@ -471,7 +475,6 @@ found in the LICENSE file.
     <dimen name="autofill_bottom_sheet_button_spinner_size">24dp</dimen>
     <dimen name="autofill_bottom_sheet_chip_top_margin">22dp</dimen>
     <dimen name="autofill_bottom_sheet_confirm_button_top_margin">22dp</dimen>
-    <dimen name="autofill_bottom_sheet_drag_handlebar_spacing_top">8dp</dimen>
     <dimen name="autofill_bottom_sheet_padding_horizontal">24dp</dimen>
     <dimen name="autofill_bottom_sheet_spacing_extra_small">8dp</dimen>
     <dimen name="autofill_bottom_sheet_spacing_medium">16dp</dimen>

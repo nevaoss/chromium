@@ -150,8 +150,6 @@ class CustomizeChromePageHandler
                               bool visible,
                               bool personal_shortcuts_visible) override;
   void UpdateMostVisitedSettings() override;
-  void SetToolChipsVisible(bool visible) override;
-  void UpdateToolChipsSettings() override;
   void SetFooterVisible(bool visible) override;
   void UpdateFooterSettings() override;
   void SetModulesVisible(bool visible) override;
@@ -163,6 +161,7 @@ class CustomizeChromePageHandler
 
  private:
   void MaybeDisableExtensionOverridingNtp();
+  void NotifyCustomizationApplied();
   void LogEvent(NTPLoggingEventType event);
   void UpdatePrefAndLogEvent(const char* pref_name,
                              bool new_value,

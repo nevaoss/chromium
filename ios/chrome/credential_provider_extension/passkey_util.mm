@@ -7,6 +7,7 @@
 #import <vector>
 
 #import "base/apple/foundation_util.h"
+#import "base/containers/adapters.h"
 #import "base/containers/span.h"
 #import "base/strings/string_number_conversions.h"
 #import "base/strings/sys_string_conversions.h"
@@ -167,11 +168,17 @@ DecryptCredentialSecrets(
     return std::nullopt;
   }
 
-  // TODO(crbug.com/588274186): Store `key_version` on `id<Credential>` and
-  // match it against `TrustedVaultKeyAndVersion::version` when present before
-  // falling back to trial decryption.
+  if (credential.trustedVaultKeyVersion) {
+    credential_specifics.set_key_version(
+        credential.trustedVaultKeyVersion.intValue);
+  }
+
   for (const trusted_vault::TrustedVaultKeyAndVersion& trusted_vault_key :
-       trusted_vault_keys) {
+       base::Reversed(trusted_vault_keys)) {
+    if (credential_specifics.has_key_version() &&
+        trusted_vault_key.version != credential_specifics.key_version()) {
+      continue;
+    }
     sync_pb::WebauthnCredentialSpecifics_Encrypted credential_secrets;
     // TODO(crbug.com/405036154): Pass the device authorization key.
     if (webauthn::passkey_model_utils::DecryptWebauthnCredentialSpecificsData(
@@ -214,7 +221,7 @@ PasskeyCreationOutput PerformPasskeyCreation(
           rp_id_str,
           webauthn::PasskeyModel::UserEntity(user_id, user_name_str,
                                              user_name_str),
-          trusted_vault_keys.back().key, trusted_vault_keys.back().version,
+          trusted_vault_keys.back(),
           /*device_authorization_key=*/std::nullopt, extension_input_data,
           &extension_output_data);
 

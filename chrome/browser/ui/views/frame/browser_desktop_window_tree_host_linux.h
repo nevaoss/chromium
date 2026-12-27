@@ -6,8 +6,10 @@
 #define CHROME_BROWSER_UI_VIEWS_FRAME_BROWSER_DESKTOP_WINDOW_TREE_HOST_LINUX_H_
 
 #include <optional>
+#include <string>
 
 #include "base/memory/raw_ptr.h"
+#include "base/memory/weak_ptr.h"
 #include "build/build_config.h"
 #include "build/config/linux/dbus/buildflags.h"
 #include "chrome/browser/ui/views/frame/browser_desktop_window_tree_host.h"
@@ -52,8 +54,18 @@ class BrowserDesktopWindowTreeHostLinux
 
   ~BrowserDesktopWindowTreeHostLinux() override;
 
+  // Advertises the browser's org.gtk.Actions "quit" action on this window if
+  // it is a normal browser window that uses the browser's own desktop entry,
+  // and clears it otherwise. Called again when the profile's per-profile
+  // desktop entry is installed or removed.
+  void UpdateGtkApplicationDBusProperties();
+
   // Called when the tab drag status changes for this window.
   void TabDraggingKindChanged(TabDragKind tab_drag_kind);
+
+  // Called when the frame insets changed without a frame type or window state
+  // change, e.g. when entering or leaving unframed mode.
+  void FrameInsetsChanged();
 
   // Returns true if the system supports client-drawn shadows.  We may still
   // choose not to draw a shadow eg. when the "system titlebar and borders"
@@ -77,6 +89,8 @@ class BrowserDesktopWindowTreeHostLinux
   void AddAdditionalInitProperties(
       const views::Widget::InitParams& params,
       ui::PlatformWindowInitProperties* properties) override;
+  void SetWindowIcons(const gfx::ImageSkia& window_icon,
+                      const gfx::ImageSkia& app_icon) override;
 
   // BrowserDesktopWindowTreeHost:
   DesktopWindowTreeHost* AsDesktopWindowTreeHost() override;
@@ -106,6 +120,11 @@ class BrowserDesktopWindowTreeHostLinux
   // views::OnDeviceScaleFactorChanged:
   void OnDeviceScaleFactorChanged() override;
 
+#if BUILDFLAG(USE_DBUS)
+  bool ShouldAdvertiseDbusAppQuitAction() const;
+  void OnDbusAppQuitActionExported(const std::string& unique_bus_name);
+#endif
+
   // Returns the invisible frame insets for the normal window state, i.e. the
   // insets that are published as _GTK_FRAME_EXTENTS while the window is in
   // that state.
@@ -130,10 +149,15 @@ class BrowserDesktopWindowTreeHostLinux
   // level dbus protocol associates a xid to a menu bar; we can't map multiple
   // xids to the same menu bar.
   std::unique_ptr<DbusAppmenu> dbus_appmenu_;
+
+  // Whether the window advertises the org.gtk.Actions "quit" action.
+  bool gtk_application_dbus_properties_set_ = false;
 #endif
 
   base::ScopedObservation<ui::LinuxUi, ui::DeviceScaleFactorObserver>
       scale_observation_{this};
+
+  base::WeakPtrFactory<BrowserDesktopWindowTreeHostLinux> weak_factory_{this};
 };
 
 #endif  // CHROME_BROWSER_UI_VIEWS_FRAME_BROWSER_DESKTOP_WINDOW_TREE_HOST_LINUX_H_

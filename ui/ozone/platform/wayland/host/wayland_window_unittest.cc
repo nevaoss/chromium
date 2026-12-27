@@ -57,6 +57,7 @@
 #include "ui/ozone/common/bitmap_cursor.h"
 #include "ui/ozone/common/features.h"
 #include "ui/ozone/platform/wayland/common/wayland_overlay_config.h"
+#include "ui/ozone/platform/wayland/common/wayland_switches.h"
 #include "ui/ozone/platform/wayland/common/wayland_util.h"
 #include "ui/ozone/platform/wayland/host/wayland_async_cursor.h"
 #include "ui/ozone/platform/wayland/host/wayland_buffer_handle.h"
@@ -84,7 +85,6 @@
 #include "ui/ozone/platform/wayland/test/test_wayland_server_thread.h"
 #include "ui/ozone/platform/wayland/test/wayland_connection_test_api.h"
 #include "ui/ozone/platform/wayland/test/wayland_test.h"
-#include "ui/ozone/public/ozone_switches.h"
 #include "ui/platform_window/platform_window.h"
 #include "ui/platform_window/platform_window_delegate.h"
 #include "ui/platform_window/platform_window_init_properties.h"
@@ -795,7 +795,7 @@ TEST_P(WaylandWindowTest, GeometrySentOnTilingStateChange) {
 // otherwise only fill part of it.
 TEST_P(WaylandWindowTest, ClientResizeKeepsCompositorSize) {
   constexpr gfx::Size kTileSize{796, 896};
-  constexpr gfx::Rect kRequestedBounds{600, 500};
+  constexpr gfx::Rect kRequestedBounds{10, 20, 600, 500};
 
   EXPECT_CALL(delegate_, OnWindowTiledStateChanged(_))
       .Times(testing::AnyNumber());
@@ -842,7 +842,8 @@ TEST_P(WaylandWindowTest, ClientResizeKeepsCompositorSize) {
     });
     window_->SetBoundsInDIP(kRequestedBounds);
     AdvanceFrameToCurrent(window_.get(), delegate_);
-    EXPECT_EQ(test_case.expected_size, window_->GetBoundsInDIP().size());
+    EXPECT_EQ(gfx::Rect(kRequestedBounds.origin(), test_case.expected_size),
+              window_->GetBoundsInDIP());
     VerifyAndClearExpectations();
   }
 }

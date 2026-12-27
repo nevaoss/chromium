@@ -96,6 +96,7 @@
   E(kActionTabGroupOpenInBrowser) \
   E(kActionTabGroupOpenInNewWindow) \
   E(kActionToggleTabGroupFocus) \
+  E(kActionTabGroupCopyLinks) \
   E(kActionTabGroupPin) \
   E(kActionTabGroupDelete) \
   E(kActionFocusNextTabGroup, IDC_FOCUS_NEXT_TAB_GROUP) \
@@ -199,7 +200,6 @@
   E(kActionShowLensOverlayFromAppMenu, IDC_CONTENT_CONTEXT_LENS_OVERLAY) \
   E(kActionAskGoogleAboutThisPageFromAppMenu, IDC_ASK_GOOGLE_ABOUT_THIS_PAGE) \
   E(kActionShowAiModeOmniboxButton, IDC_SHOW_AI_MODE_OMNIBOX_BUTTON) \
-  E(kActionRecordReplay) \
   E(kActionShowSearchTools, IDC_SHOW_SEARCH_TOOLS) \
   E(kActionSafetyHubShowPasswordCheckup, \
     IDC_SAFETY_HUB_SHOW_PASSWORD_CHECKUP) \
@@ -333,6 +333,7 @@
 #define SIDE_PANEL_ACTION_IDS \
   /* Side Panel items */ \
   E(kActionSidePanelShowAboutThisSite) \
+  E(kActionSidePanelShowActorTask) \
   E(kActionSidePanelShowAssistant) \
   E(kActionSidePanelShowBookmarks, IDC_SHOW_BOOKMARK_SIDE_PANEL) \
   E(kActionSidePanelShowComments, IDC_SHOW_COMMENTS_SIDE_PANEL) \
@@ -352,6 +353,7 @@
   E(kActionShowReadingModeSidePanel, IDC_SHOW_READING_MODE) \
   E(kActionShowReadingModeKeyboard, IDC_SHOW_READING_MODE_KEYBOARD) \
   E(kActionSidePanelShowReadingList, IDC_READING_LIST_MENU_SHOW_UI) \
+  E(kActionSidePanelShowRecordReplay) \
   E(kActionSidePanelShowSearchCompanion) \
   E(kActionSidePanelShowShoppingInsights) \
   E(kActionSidePanelShowSideSearch) \

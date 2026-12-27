@@ -63,7 +63,6 @@
 <translation id="1722488837206509557">Umożliwi Ci to wybranie dostępnych urządzeń i wyświetlanie na nich treści.</translation>
 <translation id="1733725117201708356">Chromium usunie wkrótce dane przeglądania</translation>
 <translation id="1736443181683099871">Chromium spróbuje uaktualnić elementy nawigacyjne do HTTPS</translation>
-<translation id="1736662517232558588">Wyczyszczono dane Chromium</translation>
 <translation id="1745121272106313518">Chromium uruchomi się ponownie za <ph name="REMAINING_TIME" /></translation>
 <translation id="1749104137266986751">Gdy protokół HTTPS będzie niedostępny, Chromium bez ostrzeżenia użyje połączenia niezabezpieczonego</translation>
 <translation id="1774152462503052664">Zezwól Chromium na działanie w tle</translation>
@@ -74,6 +73,7 @@
 <translation id="1820835682567584003">Chromium próbuje <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809">Konto <ph name="EXISTING_USER" /> jest już zalogowane. Aby przeglądanie dalej odbywało się osobno, zaloguj się do swojego profilu w Chromium jako <ph name="USER_EMAIL_ADDRESS" />. Będziesz też mieć dostęp do rozszerzeń oraz innych danych z urządzenia <ph name="DEVICE" />.</translation>
 <translation id="183031085822326697">Gdy następnym razem otworzysz Chromium na urządzeniu <ph name="DEVICE_TYPE" />, zobaczysz prośbę o użycie Menedżera haseł Google.</translation>
+<translation id="1833464938462854539">Aby zawsze mieć dostęp do stron dodanych do zakładek, zeskanuj kod QR aparatem w telefonie i zaloguj się w Chromium.</translation>
 <translation id="1838374766361614909">Wyczyść wyszukiwanie</translation>
 <translation id="18552579716432081">Aby usunąć dane przeglądania tylko z tego urządzenia, zachowując je na swoim koncie Google, <ph name="BEGIN_LINK" />wyloguj się z Chromium<ph name="END_LINK" />.</translation>
 <translation id="1857749206890802997">Pobierz Chromium na telefon, aby otwierać lub tworzyć nowe grupy kart, gdziekolwiek jesteś.</translation>
@@ -141,6 +141,7 @@
 <translation id="2425157128016763890">Kliknij przycisk Podsumuj, aby udostępnić ten dokument Gemini w Chromium, uzyskać szybki przegląd i zadać dodatkowe pytania</translation>
 <translation id="2440750600860946460">Dzięki <ph name="BEGIN_LINK" />narzędziom Chromium<ph name="END_LINK" /> możesz bezpiecznie przeglądać internet i mieć nad wszystkim kontrolę</translation>
 <translation id="2449487342837813167">Zalogowano się już na konto <ph name="EXISTING_USER" />. Aby przeglądać osobno, zaloguj się w Chromium w swoim profilu jako <ph name="USER_EMAIL_ADDRESS" />. Będziesz też mieć dostęp do haseł oraz innych danych na wszystkich swoich urządzeniach.</translation>
+<translation id="2450352156071813659">Aby korzystać z zapisanych haseł na różnych urządzeniach, zeskanuj kod QR aparatem w telefonie i zaloguj się w Chromium.</translation>
 <translation id="2451727308784734061">Aby szybko otworzyć Menedżera haseł, użyj skrótu. Skrót na komputerze możesz przenieść na ekran główny lub do Menu z aplikacjami.</translation>
 <translation id="2478295928299953161">Przeglądarka Chromium zostanie wkrótce zamknięta</translation>
 <translation id="2483889755041906834">W Chromium</translation>
@@ -416,6 +417,7 @@ Jeśli ta strona nie działa zgodnie z oczekiwaniami, spróbuj zezwolić na opt
 <translation id="5595526984151073167">{NUM_TABS,plural, =1{Udostępnij kartę wyszukiwarce}few{Udostępnij # karty wyszukiwarce}many{Udostępnij # kart wyszukiwarce}other{Udostępnij # karty wyszukiwarce}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{Administrator wymaga ponownego uruchomienia Chromium, aby przeglądarka mogła zainstalować aktualizację. Okno przeglądania prywatnego nie otworzy się ponownie.}few{Administrator wymaga ponownego uruchomienia Chromium, aby przeglądarka mogła zainstalować aktualizację. # okna przeglądania prywatnego nie otworzą się ponownie.}many{Administrator wymaga ponownego uruchomienia Chromium, aby przeglądarka mogła zainstalować aktualizację. # okien przeglądania prywatnego nie otworzy się ponownie.}other{Administrator wymaga ponownego uruchomienia Chromium, aby przeglądarka mogła zainstalować aktualizację. # okna przeglądania prywatnego nie otworzy się ponownie.}}</translation>
 <translation id="5596627076506792578">Więcej opcji</translation>
+<translation id="5602727230429365683">Nie masz dostępu do nowych funkcji i poprawek zabezpieczeń. Aby zaktualizować Chromium, użyj systemu zarządzania pakietami.</translation>
 <translation id="5608863008645990586">Przełącz się na Gemini Enterprise zarządzany przez: <ph name="DOMAIN" /></translation>
 <translation id="5614149501995591823"><ph name="IMPORTANT_UPDATE" /> jest gotowy. Możesz uruchomić ponownie teraz lub ustawić Chromium tak, aby zaktualizował się, gdy przez <ph name="IDLE_DURATION" /> ekran będzie włączony, ale nieużywany.</translation>
 <translation id="5623402015214259806">{0,plural, =0{Dostępna jest aktualizacja Chromium}=1{Dostępna jest aktualizacja Chromium}few{Aktualizacja Chromium jest dostępna od # dni}many{Aktualizacja Chromium jest dostępna od # dni}other{Aktualizacja Chromium jest dostępna od # dnia}}</translation>

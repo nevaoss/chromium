@@ -19,6 +19,7 @@
 #include "chrome/browser/search/background/ntp_custom_background_service.h"
 #include "chrome/browser/search/background/ntp_custom_background_service_factory.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
+#include "chrome/browser/ui/webui/new_tab_page/action_chips/action_chips_eligibility.h"
 #include "chrome/browser/ui/webui/new_tab_page/action_chips/action_chips_metrics.h"
 #include "chrome/browser/ui/webui/new_tab_page/core/new_tab_page_mojo_handlers.h"
 #include "chrome/browser/ui/webui/new_tab_page/core/ntp_load_time_data.h"
@@ -76,7 +77,7 @@ content::WebUIDataSource* CreateAndAddNewTabPageUiHtmlSource(
   content::WebUIDataSource* source = content::WebUIDataSource::CreateAndAdd(
       profile, chrome::kChromeUINewTabPageHost);
 
-  if (!ntp::AreActionChipsEnabled(profile)) {
+  if (!action_chips::AreActionChipsEligible(profile)) {
     action_chips::RecordActionChipsAnyShown(false);
   }
   source->AddLocalizedStrings(
@@ -267,6 +268,12 @@ void NewTabPageUI::BindInterface(
 
 #if !BUILDFLAG(IS_ANDROID)
 void NewTabPageUI::BindInterface(
+    mojo::PendingReceiver<launchpad::mojom::PageHandlerFactory>
+        pending_receiver) {
+  handlers_->Bind(std::move(pending_receiver));
+}
+
+void NewTabPageUI::BindInterface(
     mojo::PendingReceiver<ntp::tab_groups::mojom::PageHandler>
         pending_page_handler) {
   handlers_->Bind(std::move(pending_page_handler));
@@ -293,6 +300,12 @@ void NewTabPageUI::BindInterface(
 
 void NewTabPageUI::BindInterface(
     mojo::PendingReceiver<action_chips::mojom::ActionChipsHandlerFactory>
+        pending_receiver) {
+  handlers_->Bind(std::move(pending_receiver));
+}
+
+void NewTabPageUI::BindInterface(
+    mojo::PendingReceiver<ntp::widget_platform::mojom::PageHandlerFactory>
         pending_receiver) {
   handlers_->Bind(std::move(pending_receiver));
 }

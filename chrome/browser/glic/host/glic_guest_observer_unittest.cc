@@ -15,7 +15,6 @@
 #include "base/test/scoped_feature_list.h"
 #include "chrome/browser/glic/host/glic_pwc_policy_delegate.h"
 #include "chrome/browser/glic/host/guest_util.h"
-#include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/test_support/fake_web_contents_manager.h"
 #include "chrome/browser/pwc/privileged_web_contents.h"
 #include "chrome/browser/pwc/pwc_component_policy.h"
@@ -169,8 +168,7 @@ TEST_F(GlicGuestObserverTest, DoesNotGrantAutoplayForSubframe) {
   EXPECT_TRUE(autoplay_client_.granted_calls().empty());
 }
 
-TEST_F(GlicGuestObserverTest, RecordsMetricsWhenNoWebviewEnabled) {
-  base::test::ScopedFeatureList feature_list(features::kGlicNoWebview);
+TEST_F(GlicGuestObserverTest, RecordsMetrics) {
   FakeWebContentsManager contents_manager;
   GlicGuestObserver::CreateForWebContents(*web_contents(), contents_manager);
 
@@ -187,22 +185,7 @@ TEST_F(GlicGuestObserverTest, RecordsMetricsWhenNoWebviewEnabled) {
   histogram_tester.ExpectTotalCount("Glic.Contents.LoadCompleteTime", 1);
 }
 
-TEST_F(GlicGuestObserverTest, DoesNotRecordMetricsWhenNoWebviewDisabled) {
-  base::test::ScopedFeatureList feature_list;
-  feature_list.InitAndDisableFeature(features::kGlicNoWebview);
-  FakeWebContentsManager contents_manager;
-  GlicGuestObserver::CreateForWebContents(*web_contents(), contents_manager);
-
-  base::HistogramTester histogram_tester;
-  content::NavigationSimulator::NavigateAndCommitFromBrowser(
-      web_contents(), GURL("https://gemini.google.com/app"));
-
-  histogram_tester.ExpectTotalCount("Glic.Contents.NavigationCommitTime", 0);
-  histogram_tester.ExpectTotalCount("Glic.Contents.LoadCompleteTime", 0);
-}
-
 TEST_F(GlicGuestObserverTest, DoesNotRecordMetricsForSubframeNavigation) {
-  base::test::ScopedFeatureList feature_list(features::kGlicNoWebview);
   content::NavigationSimulator::NavigateAndCommitFromBrowser(
       web_contents(), GURL("https://gemini.google.com/app"));
 
@@ -222,7 +205,6 @@ TEST_F(GlicGuestObserverTest, DoesNotRecordMetricsForSubframeNavigation) {
 }
 
 TEST_F(GlicGuestObserverTest, DoesNotRecordMetricsForSameDocument) {
-  base::test::ScopedFeatureList feature_list(features::kGlicNoWebview);
   FakeWebContentsManager contents_manager;
   GlicGuestObserver::CreateForWebContents(*web_contents(), contents_manager);
 
@@ -245,7 +227,6 @@ TEST_F(GlicGuestObserverTest, DoesNotRecordMetricsForSameDocument) {
 
 TEST_F(GlicGuestObserverTest,
        DoesNotRecordMetricsForErrorPageAndRecoversOnSuccessfulReload) {
-  base::test::ScopedFeatureList feature_list(features::kGlicNoWebview);
   FakeWebContentsManager contents_manager;
   GlicGuestObserver::CreateForWebContents(*web_contents(), contents_manager);
 
@@ -298,7 +279,6 @@ TEST_F(GlicGuestObserverTest,
 
 TEST_F(GlicGuestObserverTest,
        DoesNotTagUnnavigatedPrivilegedPlaceholderAndTagsSpeculativeMainFrame) {
-  base::test::ScopedFeatureList feature_list(features::kGlicNoWebview);
   auto pwc = pwc::PrivilegedWebContents::Create(
       pwc::PrivilegedComponent::kGlic, profile(),
       std::make_unique<GlicPwcPolicyDelegate>(profile()));
@@ -364,48 +344,26 @@ TEST_F(GlicGuestObserverTest,
 }
 
 TEST_F(GlicGuestObserverTest,
-       PrepareGlicGuestWebContentsTagsPrivilegedOrGuestProcessByMode) {
+       PrepareGlicGuestWebContentsTagsPrivilegedProcess) {
   FakeWebContentsManager contents_manager;
 
-  // In NoWebview mode, an already-navigated privileged guest process is tagged
-  // immediately by PrepareGlicGuestWebContents().
-  {
-    base::test::ScopedFeatureList feature_list(features::kGlicNoWebview);
-    auto pwc = pwc::PrivilegedWebContents::Create(
-        pwc::PrivilegedComponent::kGlic, profile(),
-        std::make_unique<GlicPwcPolicyDelegate>(profile()));
-    content::NavigationSimulator::NavigateAndCommitFromBrowser(
-        pwc->web_contents(), GURL("https://gemini.google.com/app"));
-    ASSERT_TRUE(pwc->web_contents()
-                    ->GetPrimaryMainFrame()
-                    ->GetProcess()
-                    ->IsPrivileged());
+  // A non-privileged WebContents process is not tagged.
+  PrepareGlicGuestWebContents(*web_contents(), contents_manager);
+  EXPECT_FALSE(IsProcessHostForGlic(main_rfh()->GetProcess()));
 
-    PrepareGlicGuestWebContents(*pwc->web_contents(), contents_manager);
-    EXPECT_TRUE(IsProcessHostForGlic(
-        pwc->web_contents()->GetPrimaryMainFrame()->GetProcess()));
-  }
-
-  // In <webview> mode, only IsForGuestsOnly() processes are tagged by
+  // An already-navigated privileged guest process is tagged immediately by
   // PrepareGlicGuestWebContents().
-  {
-    base::test::ScopedFeatureList feature_list;
-    feature_list.InitAndDisableFeature(features::kGlicNoWebview);
+  auto pwc = pwc::PrivilegedWebContents::Create(
+      pwc::PrivilegedComponent::kGlic, profile(),
+      std::make_unique<GlicPwcPolicyDelegate>(profile()));
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      pwc->web_contents(), GURL("https://gemini.google.com/app"));
+  ASSERT_TRUE(
+      pwc->web_contents()->GetPrimaryMainFrame()->GetProcess()->IsPrivileged());
 
-    PrepareGlicGuestWebContents(*web_contents(), contents_manager);
-    EXPECT_FALSE(IsProcessHostForGlic(main_rfh()->GetProcess()));
-
-    auto guest_site_instance = content::SiteInstance::CreateForGuest(
-        profile(), GetGlicStoragePartitionConfig(profile()));
-    auto guest_wc = content::WebContents::Create(
-        content::WebContents::CreateParams(profile(), guest_site_instance));
-    ASSERT_TRUE(
-        guest_wc->GetPrimaryMainFrame()->GetProcess()->IsForGuestsOnly());
-
-    PrepareGlicGuestWebContents(*guest_wc, contents_manager);
-    EXPECT_TRUE(
-        IsProcessHostForGlic(guest_wc->GetPrimaryMainFrame()->GetProcess()));
-  }
+  PrepareGlicGuestWebContents(*pwc->web_contents(), contents_manager);
+  EXPECT_TRUE(IsProcessHostForGlic(
+      pwc->web_contents()->GetPrimaryMainFrame()->GetProcess()));
 }
 
 }  // namespace

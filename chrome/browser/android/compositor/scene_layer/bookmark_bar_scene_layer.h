@@ -22,8 +22,7 @@ class BookmarkBarSceneLayer : public SceneLayer {
   BookmarkBarSceneLayer& operator=(const BookmarkBarSceneLayer&) = delete;
   ~BookmarkBarSceneLayer() override;
 
-  void SetContentTree(JNIEnv* env,
-                      const base::android::JavaRef<jobject>& jcontent_tree);
+  void SetContentTree(SceneLayer* content_tree);
 
   void UpdateBookmarkBarLayer(
       JNIEnv* env,
@@ -39,8 +38,8 @@ class BookmarkBarSceneLayer : public SceneLayer {
       int32_t hairline_background_color,
       const base::android::JavaRef<jobject>& joffset_tag);
 
-  void ShowBookmarkBar(JNIEnv* env);
-  void HideBookmarkBar(JNIEnv* env);
+  void ShowBookmarkBar();
+  void HideBookmarkBar();
 
   // SceneLayer implementation.
   bool ShouldShowBackground() override;

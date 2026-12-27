@@ -70,6 +70,7 @@ import org.chromium.chrome.browser.password_manager.ManagePasswordsReferrer;
 import org.chromium.chrome.browser.password_manager.PasswordManagerLauncher;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.profiles.ProfileProvider;
+import org.chromium.chrome.browser.profiles.ProfileTokenUtils;
 import org.chromium.chrome.browser.search_engines.TemplateUrlServiceFactory;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
 import org.chromium.chrome.browser.tabwindow.TabWindowInfo;
@@ -322,7 +323,12 @@ public class SearchActivity extends AsyncInitializationActivity
         setContentView(contentView);
         mStartupMetricsTracker.registerSearchActivityViewObserver(contentView);
         mSnackbarManager =
-                new SnackbarManager(this, contentView, null, null, getModalDialogManager());
+                new SnackbarManager(
+                        this,
+                        assertNonNull(contentView.findViewById(R.id.bottom_container)),
+                        null,
+                        null,
+                        getModalDialogManager());
 
         // Creates {@link LocationBarCoordinator}, {@link SearchBoxDataProvider}, and {@link
         // LocationBarEmbedderUiOverrides} in addition to handling other UI specific logic.
@@ -454,7 +460,8 @@ public class SearchActivity extends AsyncInitializationActivity
     protected OneshotSupplier<ProfileProvider> createProfileProvider() {
         boolean isIncognito = SearchActivityUtils.getIntentIncognitoStatus(getIntent());
         ActivityProfileProvider profileProvider =
-                new ActivityProfileProvider(getLifecycleDispatcher());
+                new ActivityProfileProvider(
+                        getLifecycleDispatcher(), ProfileTokenUtils.getProfileToken(getIntent()));
         profileProvider.runSyncOrOnAvailable(
                 (provider) -> {
                     mProfileSupplier.set(ProfileProvider.getOrCreateProfile(provider, isIncognito));
@@ -746,11 +753,7 @@ public class SearchActivity extends AsyncInitializationActivity
 
     @VisibleForTesting
     /* package */ ViewGroup createContentView() {
-        var contentView =
-                (ViewGroup) getLayoutInflater().inflate(R.layout.search_activity, null, false);
-        contentView.setOnClickListener(
-                v -> finish(TerminationReason.TAP_OUTSIDE, /* loadUrlParams= */ null));
-        return contentView;
+        return (ViewGroup) getLayoutInflater().inflate(R.layout.search_activity, null, false);
     }
 
     /**

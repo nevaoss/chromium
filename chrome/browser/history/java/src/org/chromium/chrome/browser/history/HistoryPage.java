@@ -55,6 +55,7 @@ public class HistoryPage extends BasicNativePage {
      * @param regularAsyncTabLauncher Launcher for opening regular tabs asynchronously.
      * @param incognitoAsyncTabLauncher Launcher for opening incognito tabs asynchronously.
      * @param urlOpener Opens history URLs and full Chrome history from a separate activity.
+     * @param criticalActionLinkoutLauncherFactory Creates the launcher of critical action linkouts.
      * @param signinAndHistorySyncActivityLauncher Launcher for sign-in and history sync.
      * @param deviceLockActivityLauncher Launcher for the device lock activity.
      */
@@ -73,6 +74,7 @@ public class HistoryPage extends BasicNativePage {
             AsyncTabLauncher regularAsyncTabLauncher,
             AsyncTabLauncher incognitoAsyncTabLauncher,
             HistoryUrlOpener urlOpener,
+            CriticalActionLinkoutLauncher.Factory criticalActionLinkoutLauncherFactory,
             SigninAndHistorySyncActivityLauncher signinAndHistorySyncActivityLauncher,
             DeviceLockActivityLauncher deviceLockActivityLauncher) {
         super(host);
@@ -91,7 +93,7 @@ public class HistoryPage extends BasicNativePage {
                         modalDialogManagerSupplier,
                         activityResultTracker,
                         tabSupplier,
-                        new BrowsingHistoryBridge(profile.getOriginalProfile()),
+                        () -> new BrowsingHistoryBridge(profile),
                         new HistoryUmaRecorder(),
                         null,
                         /* shouldShowClearData= */ true,
@@ -103,6 +105,7 @@ public class HistoryPage extends BasicNativePage {
                         regularAsyncTabLauncher,
                         incognitoAsyncTabLauncher,
                         urlOpener,
+                        criticalActionLinkoutLauncherFactory,
                         signinAndHistorySyncActivityLauncher,
                         deviceLockActivityLauncher);
         mTitle = host.getContext().getString(R.string.menu_history);

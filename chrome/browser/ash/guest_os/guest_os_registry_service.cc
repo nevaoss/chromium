@@ -4,6 +4,7 @@
 
 #include "chrome/browser/ash/guest_os/guest_os_registry_service.h"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -63,22 +64,9 @@ namespace guest_os {
 namespace {
 
 using ::base::i18n::LanguageTag;
-using ::base::i18n::LanguageTagConverter;
 
-std::vector<std::string> GetFallbackLocales(std::string_view app_locale) {
-  std::vector<std::string> locales;
-  std::optional<LanguageTag> base_tag =
-      LanguageTagConverter::GetInstance().FromString(app_locale);
-
-  if (base_tag) {
-    for (const LanguageTag& tag : base_tag->GetLineage()) {
-      locales.push_back(tag.ToLegacyICUFormat());
-    }
-  }
-
-  // We use an empty locale as fallback.
-  locales.push_back(std::string());
-  return locales;
+std::vector<LanguageTag> GetFallbackLocales(const LanguageTag& app_locale) {
+  return app_locale.GetLineage();
 }
 
 void Launch(vm_tools::apps::VmType vm_type,
@@ -147,8 +135,8 @@ std::set<std::string> ListToStringSet(const base::ListValue* list,
     return result;
   }
   for (const base::Value& value : *list) {
-    result.insert(to_lower_ascii ? base::ToLowerASCII(value.GetString())
-                                 : value.GetString());
+    result.insert(to_lower_ascii ? base::ToLowerASCII(value.GetStr())
+                                 : std::string(value.GetStr()));
   }
   return result;
 }
@@ -343,18 +331,15 @@ std::string GetStringKey(const base::Value& dict, std::string_view key) {
   if (!dict.is_dict()) {
     return std::string();
   }
-  const std::string* value = dict.GetDict().FindString(key);
-  if (!value) {
-    return std::string();
-  }
-  return *value;
+  return std::string(dict.GetDict().FindStr(key).value_or(""));
 }
 
 }  // namespace
 
-GuestOsRegistryService::Registration::Registration(std::string app_locale,
-                                                   std::string app_id,
-                                                   base::Value pref)
+GuestOsRegistryService::Registration::Registration(
+    base::i18n::LanguageTag app_locale,
+    std::string app_id,
+    base::Value pref)
     : app_locale_(std::move(app_locale)),
       app_id_(std::move(app_id)),
       pref_(std::move(pref)) {}
@@ -399,14 +384,21 @@ std::set<std::string> GuestOsRegistryService::Registration::Extensions() const {
       /*to_lower_ascii=*/true);
 }
 
-std::set<std::string> GuestOsRegistryService::Registration::MimeTypes() const {
+base::flat_set<std::string> GuestOsRegistryService::Registration::MimeTypes()
+    const {
   if (!pref_.is_dict()) {
     return {};
   }
+  const base::ListValue* mime_types =
+      pref_.GetDict().FindList(guest_os::prefs::kAppMimeTypesKey);
+  if (!mime_types) {
+    return {};
+  }
   // Convert to lowercase ASCII to allow case-insensitive match.
-  return ListToStringSet(
-      pref_.GetDict().FindList(guest_os::prefs::kAppMimeTypesKey),
-      /*to_lower_ascii=*/true);
+  return base::MakeFlatSet<std::string>(
+      *mime_types, {}, [](const base::Value& mime_type) {
+        return base::ToLowerASCII(mime_type.GetStr());
+      });
 }
 
 std::set<std::string> GuestOsRegistryService::Registration::Keywords() const {
@@ -467,7 +459,7 @@ base::Time GuestOsRegistryService::Registration::GetTime(
   if (!pref_.is_dict()) {
     return base::Time();
   }
-  const std::string* value = pref_.GetDict().FindString(key);
+  std::optional<std::string_view> value = pref_.GetDict().FindStr(key);
   int64_t time;
   if (!value || !base::StringToInt64(*value, &time)) {
     return base::Time();
@@ -488,12 +480,14 @@ std::string GuestOsRegistryService::Registration::GetLocalizedString(
     return std::string();
   }
 
-  for (const std::string& locale : GetFallbackLocales(app_locale_)) {
-    if (const std::string* value = dict->FindString(locale)) {
-      return *value;
+  for (const LanguageTag& locale : GetFallbackLocales(app_locale_)) {
+    if (std::optional<std::string_view> value =
+            dict->FindStr(locale.ToLegacyICUFormat())) {
+      return std::string(*value);
     }
   }
-  return std::string();
+  // We use an empty locale as fallback.
+  return std::string(dict->FindStr("").value_or(""));
 }
 
 std::set<std::string> GuestOsRegistryService::Registration::GetLocalizedList(
@@ -506,10 +500,15 @@ std::set<std::string> GuestOsRegistryService::Registration::GetLocalizedList(
     return {};
   }
 
-  for (const std::string& locale : GetFallbackLocales(app_locale_)) {
-    if (const base::ListValue* list = dict->FindList(locale)) {
+  for (const LanguageTag& locale : GetFallbackLocales(app_locale_)) {
+    if (const base::ListValue* list =
+            dict->FindList(locale.ToLegacyICUFormat())) {
       return ListToStringSet(list);
     }
+  }
+  // We use an empty locale as fallback.
+  if (const base::ListValue* list = dict->FindList("")) {
+    return ListToStringSet(list);
   }
   return {};
 }
@@ -537,11 +536,9 @@ GuestOsRegistryService::GetAllRegisteredApps() const {
       prefs_->GetDict(guest_os::prefs::kGuestOsRegistry);
   std::map<std::string, GuestOsRegistryService::Registration> result;
   for (const auto item : apps) {
-    result.emplace(
-        item.first,
-        Registration(
-            std::string(application_locale_storage_->GetTag().tag_string()),
-            item.first, item.second.Clone()));
+    result.emplace(item.first,
+                   Registration(application_locale_storage_->GetTag(),
+                                item.first, item.second.Clone()));
   }
   return result;
 }
@@ -606,7 +603,7 @@ GuestOsRegistryService::GetRegistration(const std::string& app_id) const {
     return std::nullopt;
   }
   return std::make_optional<Registration>(
-      std::string(application_locale_storage_->GetTag().tag_string()), app_id,
+      application_locale_storage_->GetTag(), app_id,
       base::Value(pref_registration->Clone()));
 }
 
@@ -810,9 +807,8 @@ void GuestOsRegistryService::ClearApplicationList(
     base::DictValue& apps = update.Get();
 
     for (const auto item : apps) {
-      Registration registration(
-          std::string(application_locale_storage_->GetTag().tag_string()),
-          item.first, item.second.Clone());
+      Registration registration(application_locale_storage_->GetTag(),
+                                item.first, item.second.Clone());
       if (vm_type != registration.VmType()) {
         continue;
       }

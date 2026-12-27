@@ -364,7 +364,11 @@ void SignChallengeWithAttestationKey(
 }
 
 // Returns the registrable origin label for `origin`, or `std::nullopt` if the
-// origin is opaque or has no registrable domain.
+// origin is opaque or has no registrable domain. The label is the first domain
+// label of the registrable domain, so sites that differ only in their public
+// suffix intentionally share one: "example.co.uk" and "www.example.de" both
+// give "example". See
+// https://w3c.github.io/webappsec-dbsc/#framework-registrable-origin-label.
 std::optional<std::string> GetOriginLabel(const url::Origin& origin) {
   const std::string domain =
       net::registry_controlled_domains::GetDomainAndRegistry(
@@ -657,6 +661,19 @@ class RegistrationFetcherImpl : public RegistrationFetcher {
     return weak_ptr_factory_.GetWeakPtr();
   }
 
+  void MaybeRaisePriority(
+      unexportable_keys::BackgroundTaskPriority priority) override {
+    if (priority <= priority_) {
+      return;
+    }
+    priority_ = priority;
+    if (url_fetcher_) {
+      url_fetcher_->MaybeShortenTimeout(GetTimeout());
+      // Do this last: changing a request's priority may re-enter.
+      url_fetcher_->MaybeRaisePriority(GetRequestPriority());
+    }
+  }
+
  private:
   void StartFetchWithOptionalKey(
       RegistrationRequestParam& request_params,
@@ -709,7 +726,8 @@ class RegistrationFetcherImpl : public RegistrationFetcher {
                                         /*overwrite=*/true);
     request.SetExtraRequestHeaderByName(
         kSecFetchSiteHeaderName,
-        SecFetchSiteForReferringOrigin(referring_origin_, request.url()),
+        SecFetchSiteForReferringOrigin(referring_origin_, request.url(),
+                                       /*url_chain=*/{}),
         /*overwrite=*/true);
   }
 
@@ -1378,7 +1396,7 @@ class RegistrationFetcherImpl : public RegistrationFetcher {
   net::SiteForCookies site_for_cookies_;
   std::optional<net::NetLogSource> net_log_source_;
   std::optional<url::Origin> original_request_initiator_;
-  const unexportable_keys::BackgroundTaskPriority priority_ =
+  unexportable_keys::BackgroundTaskPriority priority_ =
       unexportable_keys::BackgroundTaskPriority::kBestEffort;
   // This is called once the registration or refresh request completes, whether
   // or not it was successful.

@@ -79,6 +79,7 @@ import org.chromium.base.supplier.OneshotSupplierImpl;
 import org.chromium.base.supplier.SettableMonotonicObservableSupplier;
 import org.chromium.base.supplier.SettableNonNullObservableSupplier;
 import org.chromium.base.test.BaseRobolectricTestRunner;
+import org.chromium.base.test.RobolectricUtil;
 import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
 import org.chromium.base.test.util.HistogramWatcher;
@@ -2565,6 +2566,9 @@ public class MultiInstanceManagerApi31UnitTest {
 
     @Test
     public void testOpenNewWindow() {
+        when(mTabModelOrchestrator.getTabModelSelector()).thenReturn(mTabModelSelector);
+        when(mTabModelSelector.getCurrentModel()).thenReturn(mNormalTabModel);
+
         mMultiInstanceManager.openNewWindow(false);
 
         ShadowActivity.IntentForResult started =
@@ -2573,6 +2577,61 @@ public class MultiInstanceManagerApi31UnitTest {
         assertNull(started.options);
         Intent intent = started.intent;
         assertNotNull(intent.getComponent());
+        assertFalse(intent.getBooleanExtra(IntentHandler.EXTRA_OPEN_NEW_INCOGNITO_WINDOW, true));
+        assertEquals(
+                "New window source extra is incorrect.",
+                NewWindowAppSource.WINDOW_MANAGER,
+                intent.getIntExtra(
+                        IntentHandler.EXTRA_NEW_WINDOW_APP_SOURCE, NewWindowAppSource.UNKNOWN));
+        assertEquals(
+                "org.chromium.chrome.browser.ChromeTabbedActivity",
+                intent.getComponent().getClassName());
+    }
+
+    @Test
+    public void testOpenNewWindow_incognito() {
+        when(mTabModelOrchestrator.getTabModelSelector()).thenReturn(mTabModelSelector);
+        when(mTabModelSelector.getCurrentModel()).thenReturn(mNormalTabModel);
+        when(mProfile.getOrCreatePrimaryOtrProfile()).thenReturn(mIncognitoProfile);
+        when(mIncognitoProfile.isPrimaryOtrProfile()).thenReturn(true);
+
+        mMultiInstanceManager.openNewWindow(/* isIncognito= */ true);
+
+        verify(mProfile).getOrCreatePrimaryOtrProfile();
+        ShadowActivity.IntentForResult started =
+                Shadows.shadowOf(mCurrentActivity).getNextStartedActivityForResult();
+        assertNotNull(started);
+        assertNull(started.options);
+        Intent intent = started.intent;
+        assertNotNull(intent.getComponent());
+        assertTrue(intent.getBooleanExtra(IntentHandler.EXTRA_OPEN_NEW_INCOGNITO_WINDOW, false));
+        assertEquals(
+                "New window source extra is incorrect.",
+                NewWindowAppSource.WINDOW_MANAGER,
+                intent.getIntExtra(
+                        IntentHandler.EXTRA_NEW_WINDOW_APP_SOURCE, NewWindowAppSource.UNKNOWN));
+        assertEquals(
+                "org.chromium.chrome.browser.ChromeTabbedActivity",
+                intent.getComponent().getClassName());
+    }
+
+    @Test
+    public void testOpenNewWindow_regularFromIncognitoModel() {
+        when(mTabModelOrchestrator.getTabModelSelector()).thenReturn(mTabModelSelector);
+        when(mTabModelSelector.getCurrentModel()).thenReturn(mIncognitoTabModel);
+        when(mIncognitoTabModel.getProfile()).thenReturn(mIncognitoProfile);
+        when(mIncognitoProfile.getOriginalProfile()).thenReturn(mProfile);
+
+        mMultiInstanceManager.openNewWindow(/* isIncognito= */ false);
+
+        verify(mIncognitoProfile).getOriginalProfile();
+        ShadowActivity.IntentForResult started =
+                Shadows.shadowOf(mCurrentActivity).getNextStartedActivityForResult();
+        assertNotNull(started);
+        assertNull(started.options);
+        Intent intent = started.intent;
+        assertNotNull(intent.getComponent());
+        assertFalse(intent.getBooleanExtra(IntentHandler.EXTRA_OPEN_NEW_INCOGNITO_WINDOW, true));
         assertEquals(
                 "New window source extra is incorrect.",
                 NewWindowAppSource.WINDOW_MANAGER,
@@ -3287,6 +3346,16 @@ public class MultiInstanceManagerApi31UnitTest {
         assertFalse(
                 ChromeMultiInstancePersistentStore.readAllInstanceIds()
                         .contains(MultiInstanceManager.INVALID_WINDOW_ID));
+    }
+
+    @Test
+    public void testInstanceCountMetricsRecordedOnUiThread() {
+        assertEquals(0, ChromeMultiInstancePersistentStore.readMaxCountHistogramStartTime());
+
+        mMultiInstanceManager.onActivityStateChange(mCurrentActivity, ActivityState.RESUMED);
+        // The store asserts that it is written on the UI thread.
+        RobolectricUtil.runAllBackgroundAndUi();
+        assertNotEquals(0, ChromeMultiInstancePersistentStore.readMaxCountHistogramStartTime());
     }
 
     @Test

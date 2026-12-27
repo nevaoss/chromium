@@ -9,8 +9,10 @@
 #include <stdint.h>
 
 #include <memory>
+#include <optional>
 #include <vector>
 
+#include "base/byte_size.h"
 #include "base/files/file_path.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/ref_counted.h"
@@ -33,6 +35,7 @@ namespace storage {
 class BlobStorageContext;
 class FileSystemContext;
 class FileSystemURL;
+class ScopedFile;
 namespace mojom {
 class BlobStorageContext;
 }
@@ -80,6 +83,14 @@ class CONTENT_EXPORT ChromeBlobStorageContext
       base::span<const uint8_t> data,
       const std::string& content_type);
 
+  // Takes ownership of `file`, retaining it while the blob's file data is
+  // referenced. `file` must be non-null (have a non-empty name) and a non-zero
+  // size. Returns nullptr on failure.
+  std::unique_ptr<BlobHandle> CreateTempFileBackedBlob(
+      storage::ScopedFile file,
+      base::ByteSize size,
+      const std::string& content_type);
+
   // Creates a FileSystem File blob accessible by the renderer via the blob
   // remote corresponding to `blob_receiver`. The callback can grant or deny the
   // read access to the file. The callback `file_access` is used to grant or
@@ -92,7 +103,7 @@ class CONTENT_EXPORT ChromeBlobStorageContext
       const storage::FileSystemURL& url,
       const std::string& blob_uuid,
       const std::string& content_type,
-      const uint64_t file_size,
+      std::optional<base::ByteSize> file_size,
       const base::Time& file_modification_time,
       file_access::ScopedFileAccessDelegate::RequestFilesAccessIOCallback
           file_access);
@@ -105,7 +116,7 @@ class CONTENT_EXPORT ChromeBlobStorageContext
       const storage::FileSystemURL& url,
       const std::string& blob_uuid,
       const std::string& content_type,
-      const uint64_t file_size,
+      std::optional<base::ByteSize> file_size,
       const base::Time& file_modification_time);
 
   // Returns a SharedURLLoaderFactory capable of creating URLLoaders for exactly

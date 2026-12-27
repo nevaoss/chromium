@@ -4,6 +4,7 @@
 
 #include "third_party/blink/renderer/core/intersection_observer/intersection_observer_controller.h"
 
+#include "base/auto_reset.h"
 #include "third_party/blink/public/platform/task_type.h"
 #include "third_party/blink/renderer/core/dom/document.h"
 #include "third_party/blink/renderer/core/dom/element.h"
@@ -112,6 +113,7 @@ void IntersectionObserverController::DeliverNotifications(
     pending_intersection_observers_.clear();
     return;
   }
+  CHECK(!computing_intersections_);
   HeapVector<Member<IntersectionObserver>> intersection_observers_being_invoked;
   for (auto& observer : pending_intersection_observers_) {
     if (observer->GetDeliveryBehavior() == behavior)
@@ -128,7 +130,7 @@ void IntersectionObserverController::UpdateIntersectionObserverStatus() {
   if (!GetExecutionContext()) {
     return;
   }
-
+  CHECK(!computing_intersections_);
   auto update = [&](IntersectionObserver& observer, const auto& observations) {
     for (auto& observation : observations) {
       needs_occlusion_tracking_ |= observer.trackVisibility();
@@ -159,6 +161,9 @@ void IntersectionObserverController::ComputeIntersections(
   int64_t internal_observation_count = 0;
   int64_t javascript_observation_count = 0;
 
+  CHECK(!computing_intersections_);
+  base::AutoReset<bool> reentry_guard(&computing_intersections_, true);
+
   std::optional<LocalFrameMetricsAggregator::IterativeTimer> metrics_timer;
   LocalFrameMetricsAggregator* metrics_aggregator =
       frame_view.GetMetricsAggregator();
@@ -182,17 +187,20 @@ void IntersectionObserverController::ComputeIntersections(
     }
   };
 
+  // Disconnected same-document roots/targets are only pruned in the
+  // post-lifecycle pass (kUpdateTracking). Other passes compute only a subset
+  // of observers, so pruning there would drop entries that the post-lifecycle
+  // pass still needs to notify as "not intersecting".
   bool update_tracking = flags.Has(IntersectionObservation::kUpdateTracking);
-  if (update_tracking) {
-    // If the root has disappeared, then this observer is toast. If the
-    // root is in another document, that document will take over updates.
-    tracked_explicit_root_observers_.erase_if(
-        [&frame_view](const auto& observer) {
-          return !observer->HasObservations() || !observer->root() ||
-                 observer->root()->GetDocument().GetFrame() !=
-                     &frame_view.GetFrame();
-        });
-  }
+
+  // If the root has disappeared, then this observer is toast. If the
+  // root is in another document, that document will take over updates.
+  tracked_explicit_root_observers_.erase_if([&frame_view](
+                                                const auto& observer) {
+    return !observer->HasObservations() || !observer->root() ||
+           observer->root()->GetDocument().GetFrame() != &frame_view.GetFrame();
+  });
+
   for (auto& observer : tracked_explicit_root_observers_) {
     DCHECK(!observer->RootIsImplicit());
     compute_observer_intersections(*observer, observer->Observations());
@@ -208,15 +216,13 @@ void IntersectionObserverController::ComputeIntersections(
 
   for (auto& [observer, observations] : tracked_implicit_root_observations_) {
     DCHECK(observer->RootIsImplicit());
-    if (update_tracking) {
-      // If the target has disappeared, then this observation is toast. If the
-      // target is in another document, that document will take over updates.
-      observations.erase_if([&frame_view](const auto& observation) {
-        return !observation->Target() ||
-               observation->Target()->GetDocument().GetFrame() !=
-                   &frame_view.GetFrame();
-      });
-    }
+    // If the target has disappeared, then this observation is toast. If the
+    // target is in another document, that document will take over updates.
+    observations.erase_if([&frame_view](const auto& observation) {
+      return !observation->Target() ||
+             observation->Target()->GetDocument().GetFrame() !=
+                 &frame_view.GetFrame();
+    });
     compute_observer_intersections(*observer, observations);
     if (update_tracking) {
       // If the target is not connected, then we should have just generated a
@@ -227,10 +233,8 @@ void IntersectionObserverController::ComputeIntersections(
       });
     }
   }
-  if (update_tracking) {
-    tracked_implicit_root_observations_.erase_if(
-        [](const auto& entry) { return entry.value.empty(); });
-  }
+  tracked_implicit_root_observations_.erase_if(
+      [](const auto& entry) { return entry.value.empty(); });
 
   if (metrics_aggregator) {
     metrics_aggregator->RecordCountSample(
@@ -250,6 +254,7 @@ void IntersectionObserverController::ComputeIntersections(
 
 void IntersectionObserverController::AddTrackedObserver(
     IntersectionObserver& observer) {
+  CHECK(!computing_intersections_);
   // We only track explicit-root observers that have active observations.
   if (observer.RootIsImplicit() || !observer.HasObservations())
     return;
@@ -267,6 +272,7 @@ void IntersectionObserverController::AddTrackedObserver(
 
 void IntersectionObserverController::RemoveTrackedObserver(
     IntersectionObserver& observer) {
+  CHECK(!computing_intersections_);
   if (observer.RootIsImplicit()) {
     return;
   }
@@ -280,6 +286,7 @@ void IntersectionObserverController::RemoveTrackedObserver(
 
 void IntersectionObserverController::AddTrackedObservation(
     IntersectionObservation& observation) {
+  CHECK(!computing_intersections_);
   IntersectionObserver* observer = observation.Observer();
   DCHECK(observer);
   if (!observer->RootIsImplicit())
@@ -299,6 +306,7 @@ void IntersectionObserverController::AddTrackedObservation(
 
 void IntersectionObserverController::RemoveTrackedObservation(
     IntersectionObservation& observation) {
+  CHECK(!computing_intersections_);
   IntersectionObserver* observer = observation.Observer();
   DCHECK(observer);
   if (!observer->RootIsImplicit())

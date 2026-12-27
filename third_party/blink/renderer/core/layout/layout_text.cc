@@ -53,6 +53,7 @@
 #include "third_party/blink/renderer/core/layout/inline/inline_cursor.h"
 #include "third_party/blink/renderer/core/layout/inline/inline_item_span.h"
 #include "third_party/blink/renderer/core/layout/inline/inline_node.h"
+#include "third_party/blink/renderer/core/layout/inline/inline_node_data.h"
 #include "third_party/blink/renderer/core/layout/inline/offset_mapping.h"
 #include "third_party/blink/renderer/core/layout/layout_block.h"
 #include "third_party/blink/renderer/core/layout/layout_block_flow.h"
@@ -322,6 +323,20 @@ Vector<LayoutText::TextBoxInfo> LayoutText::GetTextBoxInfo() const {
 
   Vector<TextBoxInfo> results;
   if (const OffsetMapping* mapping = GetOffsetMapping()) {
+    const TextOffsetMap* first_line_offset_map = nullptr;
+    if (RuntimeEnabledFeatures::
+            LayoutTextGetTextBoxInfoFirstLineOffsetMapEnabled()) {
+      if (const LayoutBlockFlow* block_flow = FragmentItemsContainer()) {
+        if (const InlineNodeData* node_data = block_flow->GetInlineNodeData()) {
+          if (node_data->HasFirstLineItems()) {
+            const auto& maybe_map = node_data->ItemsData(true).OffsetMap();
+            if (maybe_map && !maybe_map->IsEmpty()) {
+              first_line_offset_map = &*maybe_map;
+            }
+          }
+        }
+      }
+    }
     bool is_hidden_due_to_layout = false;
     InlineCursor cursor;
     cursor.MoveTo(*this);
@@ -344,10 +359,26 @@ Vector<LayoutText::TextBoxInfo> LayoutText::GetTextBoxInfo() const {
       // produces one fragment but legacy produces multiple text boxes broken at
       // collapsed whitespaces. We break the fragment at collapsed whitespaces
       // to match the legacy output.
-      const TextOffsetRange offset = cursor.Current().TextOffset();
+      const TextOffsetRange fragment_offset = cursor.Current().TextOffset();
+      // `FragmentItem::TextOffset()` is in the `::first-line` text coordinate
+      // space, while `OffsetMapping` is in the base (non-first-line) space.
+      const TextOffsetMap* offset_map = cursor.Current().UsesFirstLineStyle()
+                                            ? first_line_offset_map
+                                            : nullptr;
+      const TextOffsetRange offset =
+          offset_map ? TextOffsetRange(
+                           offset_map->InverseMapOffset(fragment_offset.start),
+                           offset_map->InverseMapOffset(fragment_offset.end))
+                     : fragment_offset;
       for (const OffsetMappingUnit& unit :
            mapping->GetMappingUnitsForTextContentOffsetRange(offset.start,
                                                              offset.end)) {
+        if (offset_map && unit.GetLayoutObject() != this) {
+          // When `::first-line` shrinks text across adjacent LayoutObjects
+          // (e.g. `i` + U+0307 -> `I`), the inverse-mapped range can include
+          // the adjacent LayoutObject's unit.
+          continue;
+        }
         DCHECK_EQ(unit.GetLayoutObject(), this);
         if (unit.IsCollapsed()) {
           continue;
@@ -361,7 +392,15 @@ Vector<LayoutText::TextBoxInfo> LayoutText::GetTextBoxInfo() const {
         const unsigned box_length = clamped_end - clamped_start;
 
         // Compute rect of the legacy text box.
-        PhysicalRect rect = cursor.CurrentLocalRect(clamped_start, clamped_end);
+        const unsigned local_start =
+            offset_map ? std::clamp(offset_map->MapOffset(clamped_start),
+                                    fragment_offset.start, fragment_offset.end)
+                       : clamped_start;
+        const unsigned local_end =
+            offset_map ? std::clamp(offset_map->MapOffset(clamped_end),
+                                    fragment_offset.start, fragment_offset.end)
+                       : clamped_end;
+        PhysicalRect rect = cursor.CurrentLocalRect(local_start, local_end);
         rect.offset += cursor.Current().OffsetInContainerFragment();
 
         // Compute start of the legacy text box.
@@ -901,14 +940,19 @@ std::pair<String, TextOffsetMap> LayoutText::SecureText(const String& plain,
     return std::make_pair(plain, TextOffsetMap());
   }
 
-  if (Node* node = GetNode()) {
-    auto ancestors = FlatTreeTraversal::InclusiveAncestorsOf(*node);
-    auto it = std::ranges::find_if(ancestors, [](Node& n) {
-      return n.IsElementNode() && !n.IsInUserAgentShadowRoot();
-    });
-
-    if (it != ancestors.end()) {
-      To<Element>(*it).SetHasBeenHeuristicCustomPasswordCSS();
+  // Skip marking during layout-tree detach to avoid allocating rare data or
+  // invalidating paint/box-fragment state on ancestors mid-teardown.
+  if (Node* node = GetNode(); node && !GetDocument().Lifecycle().InDetach()) {
+    // Walk DOM / shadow-host ancestors rather than the flat tree so we never
+    // trigger synchronous slot assignment recalculation (which is forbidden
+    // during layout tree detach and DOM mutations).
+    for (Node* ancestor = node; ancestor;
+         ancestor = ancestor->ParentOrShadowHostNode()) {
+      if (auto* element = DynamicTo<Element>(ancestor);
+          element && !element->IsInUserAgentShadowRoot()) {
+        element->SetHasBeenHeuristicCustomPasswordCSS();
+        break;
+      }
     }
   }
 

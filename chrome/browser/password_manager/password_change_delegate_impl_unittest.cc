@@ -4,6 +4,7 @@
 
 #include "chrome/browser/password_manager/password_change_delegate_impl.h"
 
+#include "base/callback_list.h"
 #include "base/memory/weak_ptr.h"
 #include "base/test/gmock_expected_support.h"
 #include "base/test/metrics/histogram_tester.h"
@@ -245,9 +246,14 @@ class PasswordChangeDelegateImplTest : public base::test::WithFeatureOverride,
                                                          tab_interface_.get());
     ON_CALL(*tab_interface_, RegisterWillDetach)
         .WillByDefault([this](tabs::TabInterface::WillDetach callback) {
-          tab_will_detach_callback_ = std::move(callback);
-          return base::CallbackListSubscription();
+          return tab_will_detach_callbacks_.Add(std::move(callback));
         });
+    ON_CALL(*tab_interface_, RegisterWillDiscardContents)
+        .WillByDefault(
+            [this](tabs::TabInterface::WillDiscardContentsCallback callback) {
+              return tab_will_discard_contents_callbacks_.Add(
+                  std::move(callback));
+            });
   }
 
   void TearDown() override {
@@ -320,9 +326,12 @@ class PasswordChangeDelegateImplTest : public base::test::WithFeatureOverride,
   MockPasswordChangeActuator* actuator() { return actuator_.get(); }
 
   void SimulateTabWillDetach(tabs::TabInterface::DetachReason reason) {
-    if (tab_will_detach_callback_) {
-      tab_will_detach_callback_.Run(tab_interface_.get(), reason);
-    }
+    tab_will_detach_callbacks_.Notify(tab_interface_.get(), reason);
+  }
+
+  void SimulateTabWillDiscardContents(content::WebContents* new_contents) {
+    tab_will_discard_contents_callbacks_.Notify(tab_interface_.get(),
+                                                web_contents(), new_contents);
   }
 
   CustomTestContentAutofillClient* autofill_client() {
@@ -333,10 +342,15 @@ class PasswordChangeDelegateImplTest : public base::test::WithFeatureOverride,
   raw_ptr<MockOptimizationGuideKeyedService>
       mock_optimization_guide_keyed_service_;
   std::unique_ptr<tabs::MockTabInterface> tab_interface_;
+  base::RepeatingCallbackList<void(tabs::TabInterface*,
+                                   tabs::TabInterface::DetachReason)>
+      tab_will_detach_callbacks_;
+  base::RepeatingCallbackList<
+      void(tabs::TabInterface*, content::WebContents*, content::WebContents*)>
+      tab_will_discard_contents_callbacks_;
   NiceMock<base::MockCallback<base::OnceClosure>> completion_callback_;
   std::unique_ptr<PasswordChangeDelegateImpl> delegate_;
   base::WeakPtr<MockPasswordChangeActuator> actuator_;
-  tabs::TabInterface::WillDetach tab_will_detach_callback_;
   std::unique_ptr<views::LayoutProvider> layout_provider_;
 
   autofill::test::AutofillUnitTestEnvironment autofill_environment_;
@@ -728,6 +742,74 @@ TEST_P(PasswordChangeDelegateImplTest, OnTabWillDetach_OtherReason_Ignored) {
       tabs::TabInterface::DetachReason::kInsertIntoOtherWindow);
 }
 
+TEST_P(PasswordChangeDelegateImplTest,
+       OnTabWillDiscardContents_CancelsActuatorAndStopsFlow) {
+  SetPrivacyNoticeAcknowledged(true);
+  CreateDelegateAndStartFlow();
+
+  EXPECT_CALL(*actuator(), Cancel());
+  EXPECT_CALL(completion_callback(), Run());
+  base::HistogramTester histogram_tester;
+
+  std::unique_ptr<content::WebContents> new_contents = CreateTestWebContents();
+  SimulateTabWillDiscardContents(new_contents.get());
+  EXPECT_FALSE(delegate()->ui_controller());
+  EXPECT_FALSE(delegate()->actuator());
+  EXPECT_FALSE(delegate()->IsPasswordChangeOngoing(web_contents()));
+  // A subsequent detach before the delegate is destroyed should be a no-op.
+  SimulateTabWillDetach(tabs::TabInterface::DetachReason::kDelete);
+  DeleteContents();
+  ResetDelegate();
+
+  histogram_tester.ExpectTotalCount(
+      "PasswordManager.PasswordChange.UserClosedTab", 0);
+}
+
+TEST_P(PasswordChangeDelegateImplTest,
+       OnTabWillDiscardContents_DuringLoginCheck_ResetsStateAndStopsFlow) {
+  content::WebContentsTester::For(web_contents())->TestSetIsLoading(false);
+  if (IsPrivateInferenceLoginCheckEnabled()) {
+    CreateDelegate(/*inject_actuator=*/false);
+  } else {
+    SetPrivacyNoticeAcknowledged(true);
+    CreateDelegate();
+    delegate()->StartPasswordChangeFlow();
+  }
+  ASSERT_TRUE(delegate()->login_checker());
+
+  if (!IsPrivateInferenceLoginCheckEnabled()) {
+    EXPECT_CALL(*actuator(), Cancel());
+  }
+  EXPECT_CALL(completion_callback(), Run());
+  base::HistogramTester histogram_tester;
+
+  std::unique_ptr<content::WebContents> new_contents = CreateTestWebContents();
+  SimulateTabWillDiscardContents(new_contents.get());
+  EXPECT_FALSE(delegate()->login_checker());
+  EXPECT_FALSE(delegate()->ui_controller());
+  EXPECT_FALSE(delegate()->actuator());
+  EXPECT_FALSE(delegate()->IsPasswordChangeOngoing(web_contents()));
+  if (!IsPrivateInferenceLoginCheckEnabled()) {
+    optimization_guide::proto::PasswordChangeQuality quality =
+        delegate()
+            ->logs_uploader()
+            ->GetFinalLog()
+            .password_change_submission()
+            .quality();
+    EXPECT_EQ(
+        quality.logged_in_check().status(),
+        optimization_guide::proto::
+            PasswordChangeQuality_StepQuality_SubmissionStatus_FLOW_INTERRUPTED);
+  }
+
+  DeleteContents();
+  FastForwardBy(base::Seconds(1));
+  ResetDelegate();
+
+  histogram_tester.ExpectTotalCount(
+      "PasswordManager.PasswordChange.UserClosedTab", 0);
+}
+
 TEST_P(PasswordChangeDelegateImplTest, PrivateInferenceLoginCheck_Success) {
   if (!IsPrivateInferenceLoginCheckEnabled()) {
     GTEST_SKIP() << "Private Inference login check is disabled.";
@@ -872,12 +954,116 @@ TEST_P(PasswordChangeDelegateImplTest, IsPasswordChangeOngoing) {
   EXPECT_FALSE(delegate()->IsPasswordChangeOngoing(nullptr));
 }
 
+TEST_P(PasswordChangeDelegateImplTest, IsPasswordChangeOngoingAfterCancel) {
+  SetPrivacyNoticeAcknowledged(true);
+  CreateDelegateAndStartFlow();
+  testing::Mock::VerifyAndClearExpectations(actuator());
+
+  std::unique_ptr<content::WebContents> test_executor =
+      content::WebContentsTester::CreateTestWebContents(profile(),
+                                                        /*instance=*/nullptr);
+  ON_CALL(*actuator(), GetExecutorWebContents())
+      .WillByDefault(Return(test_executor.get()));
+  EXPECT_CALL(*actuator(), Cancel());
+
+  EXPECT_TRUE(delegate()->IsPasswordChangeOngoing(web_contents()));
+  EXPECT_TRUE(delegate()->IsPasswordChangeOngoing(test_executor.get()));
+
+  delegate()->CancelPasswordChangeFlow();
+
+  // Originator still displays the canceled toast, while actuation on the
+  // executor tab has stopped.
+  EXPECT_TRUE(delegate()->IsPasswordChangeOngoing(web_contents()));
+  EXPECT_FALSE(delegate()->IsPasswordChangeOngoing(test_executor.get()));
+}
+
 TEST_P(PasswordChangeDelegateImplTest, OpenPasswordChangeTab) {
   CreateDelegate();
 
   EXPECT_CALL(*actuator(), OpenPasswordChangeTab(web_contents()));
   EXPECT_CALL(completion_callback(), Run());
   delegate()->OpenPasswordChangeTab();
+}
+
+TEST_P(PasswordChangeDelegateImplTest, OpenPasswordChangeTabAfterCancel) {
+  SetPrivacyNoticeAcknowledged(true);
+  CreateDelegateAndStartFlow();
+  testing::Mock::VerifyAndClearExpectations(actuator());
+
+  {
+    testing::InSequence s;
+    EXPECT_CALL(*actuator(), RemoveObserver(delegate()));
+    EXPECT_CALL(*actuator(), Cancel());
+  }
+  delegate()->CancelPasswordChangeFlow();
+  EXPECT_EQ(delegate()->GetCurrentState(),
+            PasswordChangeUIDelegate::State::kCanceled);
+  EXPECT_TRUE(delegate()->actuator());
+  testing::Mock::VerifyAndClearExpectations(actuator());
+
+  EXPECT_CALL(*actuator(), OpenPasswordChangeTab(web_contents()));
+  EXPECT_CALL(completion_callback(), Run());
+  delegate()->OpenPasswordChangeTab();
+}
+
+TEST_P(PasswordChangeDelegateImplTest,
+       OnTabWillDetachAfterCancelDestroysActuatorWithoutRecanceling) {
+  SetPrivacyNoticeAcknowledged(true);
+  CreateDelegateAndStartFlow();
+  testing::Mock::VerifyAndClearExpectations(actuator());
+
+  EXPECT_CALL(*actuator(), Cancel());
+  delegate()->CancelPasswordChangeFlow();
+  ASSERT_TRUE(delegate()->actuator());
+  testing::Mock::VerifyAndClearExpectations(actuator());
+
+  EXPECT_CALL(*actuator(), Cancel()).Times(0);
+  EXPECT_CALL(*actuator(), RemoveObserver).Times(0);
+  EXPECT_CALL(completion_callback(), Run());
+  SimulateTabWillDetach(tabs::TabInterface::DetachReason::kDelete);
+  EXPECT_FALSE(delegate()->actuator());
+  EXPECT_FALSE(actuator());
+}
+
+TEST_P(PasswordChangeDelegateImplTest, OnUiDismissedAfterCancelStopsFlow) {
+  SetPrivacyNoticeAcknowledged(true);
+  CreateDelegateAndStartFlow();
+  testing::Mock::VerifyAndClearExpectations(actuator());
+
+  EXPECT_CALL(*actuator(), Cancel());
+  delegate()->CancelPasswordChangeFlow();
+  ASSERT_TRUE(delegate()->actuator());
+  testing::Mock::VerifyAndClearExpectations(actuator());
+
+  EXPECT_CALL(*actuator(), RemoveObserver).Times(0);
+  EXPECT_CALL(completion_callback(), Run());
+  delegate()->OnUiDismissed();
+
+  base::WeakPtr<MockPasswordChangeActuator> actuator_weak_ptr =
+      actuator()->GetWeakPtr();
+  ResetDelegate();
+  EXPECT_FALSE(actuator_weak_ptr);
+}
+
+TEST_P(PasswordChangeDelegateImplTest, CredentialsUnavailableAfterCancel) {
+  base::test::ScopedFeatureList feature_list(
+      password_change::features::kPasswordChangeWithGlic);
+  SetPrivacyNoticeAcknowledged(true);
+  CreateDelegateAndStartFlow();
+  testing::Mock::VerifyAndClearExpectations(actuator());
+
+  EXPECT_CALL(*actuator(), Cancel());
+  delegate()->CancelPasswordChangeFlow();
+  testing::Mock::VerifyAndClearExpectations(actuator());
+
+  EXPECT_THAT(delegate()->GetOldPassword(),
+              base::test::ErrorIs(
+                  PasswordChangeDelegateImpl::Error::kNoPasswordChangeFlow));
+  FormManagerForTesting form_manager;
+  EXPECT_CALL(*actuator(), GetOrGenerateNewPassword).Times(0);
+  EXPECT_THAT(delegate()->GetNewPassword(&form_manager.get()),
+              base::test::ErrorIs(
+                  PasswordChangeDelegateImpl::Error::kNoPasswordChangeFlow));
 }
 
 TEST_P(PasswordChangeDelegateImplTest, UIDelegateCredentialAccessors) {

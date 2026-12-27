@@ -1742,6 +1742,15 @@ public class StripLayoutHelperManager
                         if (tab.getId() == lastId) return;
                         getStripLayoutHelper(tab.isIncognitoBranded())
                                 .tabSelected(time(), tab.getId(), lastId);
+                        // Under kUndoableTabClosureRework, didAddTab fires before
+                        // applyUndoSelection sets a current tab, so updateTrailingButtons() in
+                        // didAddTab sees getCurrentTab() == null. Refresh trailing buttons once
+                        // selection transitions from no tab to a tab after tab state init.
+                        if (ChromeFeatureList.sUndoableTabClosureRework.isEnabled()
+                                && lastId == Tab.INVALID_TAB_ID
+                                && mTabModelSelector.isTabStateInitialized()) {
+                            mTrailingButtonsCoordinator.updateTrailingButtons();
+                        }
                     }
 
                     @Override
@@ -1751,9 +1760,14 @@ public class StripLayoutHelperManager
                             @TabCreationState int creationState,
                             boolean markedForSelection) {
                         boolean onStartup = type == TabLaunchType.FROM_RESTORE;
+                        boolean closureCancelled = type == TabLaunchType.FROM_UNDO_CLOSURE;
                         getStripLayoutHelper(tab.isIncognitoBranded())
                                 .tabCreated(
-                                        time(), tab.getId(), markedForSelection, false, onStartup);
+                                        time(),
+                                        tab.getId(),
+                                        markedForSelection,
+                                        closureCancelled,
+                                        onStartup);
                         // When all tabs are closed, trailing buttons like Glic are hidden because
                         // side UI cannot be shown without a current tab. When the first tab is
                         // added back, update trailing buttons to restore them. On startup, trailing

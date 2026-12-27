@@ -24,7 +24,6 @@
 #include "chrome/browser/dictation/test_util.h"
 #include "chrome/browser/feature_engagement/tracker_factory.h"
 #include "chrome/browser/glic/browser_ui/tab_underline_view.h"
-#include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/provider_features.h"
 #include "chrome/browser/glic/selection/selection_overlay_controller.h"
 #include "chrome/browser/glic/test_support/glic_browser_test.h"
@@ -152,7 +151,8 @@ IN_PROC_BROWSER_TEST_F(DictationKeyedServiceBrowserTest,
 
   EXPECT_TRUE(dictation_service().ShouldShowContextMenuItem());
 
-  dictation_service().session_controller()->EndSessionSynchronously();
+  dictation_service().session_controller()->EndSessionSynchronously(
+      DictationStreamEndTrigger::kTest);
 
   EXPECT_TRUE(dictation_service().ShouldShowContextMenuItem());
 }
@@ -395,7 +395,8 @@ IN_PROC_BROWSER_TEST_F(DictationPasswordLikeFieldBrowserTest,
   dictation_service().ToggleHotkeyHandler();
   ASSERT_NE(session_controller(), nullptr);
   EXPECT_NE(session_controller()->attached_stream_provider(), nullptr);
-  dictation_service().session_controller()->EndSessionSynchronously();
+  dictation_service().session_controller()->EndSessionSynchronously(
+      DictationStreamEndTrigger::kTest);
 }
 
 // Checks the Feature Engagement events that the dictation hotkey IPH is based
@@ -532,6 +533,20 @@ IN_PROC_BROWSER_TEST_F(DictationHotkeyIphEventsBrowserTest,
   dictation_service().ToggleHotkeyHandler();
   ASSERT_EQ(session_controller(), nullptr);
   EXPECT_EQ(GetHotkeyUsedCount(), 0);
+}
+
+IN_PROC_BROWSER_TEST_F(DictationHotkeyIphEventsBrowserTest,
+                       SelectionOverlayDoesNotRecordInvoked) {
+  tabs::TabInterface* tab = chrome_test_utils::GetActiveTab(this);
+  ASSERT_NE(tab, nullptr);
+  dictation_service().StartSessionForTesting(
+      *tab, DefaultInPageTarget(web_contents()),
+      DictationSessionEntryPoint::kSelectionOverlay);
+  ASSERT_NE(session_controller(), nullptr);
+  EXPECT_EQ(GetInvokedCount(), 0);
+  EXPECT_EQ(GetHotkeyUsedCount(), 0);
+  session_controller()->EndSessionSynchronously(
+      DictationStreamEndTrigger::kTest);
 }
 
 // TODO(crbug.com/502587072): Add tests which have the test extension simulate
@@ -943,14 +958,11 @@ IN_PROC_BROWSER_TEST_F(DictationKeyedServiceBrowserTest,
 
 // TODO(b/533465625): Ideally we could also make this a child of
 // DictationBrowserTestBase so we get all the helpers.
-class DictationGlicBrowserTest : public glic::GlicBrowserTest,
-                                 public testing::WithParamInterface<bool> {
+class DictationGlicBrowserTest : public glic::GlicBrowserTest {
  public:
   DictationGlicBrowserTest()
       : scoped_feature_list_(CreateEnablingFeatureList()) {
-    glic_feature_list_.InitWithFeatureStates(
-        {{::features::kGlicNoWebview, GetParam()},
-         {::features::kGlicCaptureRegion, true}});
+    glic_feature_list_.InitAndEnableFeature(::features::kGlicCaptureRegion);
   }
   ~DictationGlicBrowserTest() override = default;
 
@@ -1032,7 +1044,7 @@ class DictationGlicBrowserTest : public glic::GlicBrowserTest,
 
 // Ensure basic stream setup, state changes, and end work correctly for streams
 // started for a Glic guest.
-IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest, BasicStreamFunctions) {
+IN_PROC_BROWSER_TEST_F(DictationGlicBrowserTest, BasicStreamFunctions) {
   ASSERT_OK_AND_ASSIGN(auto* instance, OpenGlicForActiveTab());
   ASSERT_OK(WaitForGlicClient(instance));
 
@@ -1079,11 +1091,12 @@ IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest, BasicStreamFunctions) {
 
   if (SessionController* const active_controller =
           dictation_service().session_controller()) {
-    active_controller->EndSessionSynchronously();
+    active_controller->EndSessionSynchronously(
+        DictationStreamEndTrigger::kTest);
   }
 }
 
-IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest, TabUnderlineVisibility) {
+IN_PROC_BROWSER_TEST_F(DictationGlicBrowserTest, TabUnderlineVisibility) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
   ASSERT_TRUE(tab);
 
@@ -1103,12 +1116,13 @@ IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest, TabUnderlineVisibility) {
   EXPECT_TRUE(underline->IsShowing());
 
   // End session.
-  dictation_service().session_controller()->EndSessionSynchronously();
+  dictation_service().session_controller()->EndSessionSynchronously(
+      DictationStreamEndTrigger::kTest);
 
   EXPECT_FALSE(underline->IsShowing());
 }
 
-IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest,
+IN_PROC_BROWSER_TEST_F(DictationGlicBrowserTest,
                        TabUnderlineHiddenOnNavigation) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
   ASSERT_TRUE(tab);
@@ -1137,7 +1151,7 @@ IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest,
 
 // Ensure session URL category metric is recorded as Glic for sessions started
 // in Glic guest.
-IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest,
+IN_PROC_BROWSER_TEST_F(DictationGlicBrowserTest,
                        RecordsSessionUrlCategoryGlic) {
   base::HistogramTester histogram_tester;
 
@@ -1159,10 +1173,11 @@ IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest,
   histogram_tester.ExpectUniqueSample(kSessionUrlCategoryHistogramName,
                                       DictationUrlCategory::kGlic, 1);
 
-  dictation_service().session_controller()->EndSessionSynchronously();
+  dictation_service().session_controller()->EndSessionSynchronously(
+      DictationStreamEndTrigger::kTest);
 }
 
-IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest,
+IN_PROC_BROWSER_TEST_F(DictationGlicBrowserTest,
                        ToggleHotkeyTargetsFocusedGlicSidePanel) {
   tabs::TabInterface* tab = GetTabListInterface()->GetActiveTab();
   ASSERT_TRUE(tab);
@@ -1199,13 +1214,14 @@ IN_PROC_BROWSER_TEST_P(DictationGlicBrowserTest,
       dictation_service().session_controller()->attached_stream_provider(),
       nullptr);
 
-  dictation_service().session_controller()->EndSessionSynchronously();
+  dictation_service().session_controller()->EndSessionSynchronously(
+      DictationStreamEndTrigger::kTest);
 }
 
 class DictationGlicSelectionOverlayBrowserTest
     : public DictationGlicBrowserTest {};
 
-IN_PROC_BROWSER_TEST_P(DictationGlicSelectionOverlayBrowserTest,
+IN_PROC_BROWSER_TEST_F(DictationGlicSelectionOverlayBrowserTest,
                        SelectionOverlaySupport) {
   base::HistogramTester histogram_tester;
 
@@ -1240,7 +1256,8 @@ IN_PROC_BROWSER_TEST_P(DictationGlicSelectionOverlayBrowserTest,
   EXPECT_EQ(dictation_service().GetActiveDictationTab(), tab);
   histogram_tester.ExpectUniqueSample(kSessionUrlCategoryHistogramName,
                                       DictationUrlCategory::kWebUI, 1);
-  dictation_service().session_controller()->EndSessionSynchronously();
+  dictation_service().session_controller()->EndSessionSynchronously(
+      DictationStreamEndTrigger::kTest);
 
   // Focus an input inside the selection overlay and verify the hotkey targets
   // it.
@@ -1252,11 +1269,6 @@ IN_PROC_BROWSER_TEST_P(DictationGlicSelectionOverlayBrowserTest,
   EXPECT_TRUE(base::test::RunUntil(
       [&]() { return dictation_service().session_controller() == nullptr; }));
 }
-
-INSTANTIATE_TEST_SUITE_P(All, DictationGlicBrowserTest, testing::Bool());
-INSTANTIATE_TEST_SUITE_P(All,
-                         DictationGlicSelectionOverlayBrowserTest,
-                         testing::Bool());
 
 }  // namespace
 

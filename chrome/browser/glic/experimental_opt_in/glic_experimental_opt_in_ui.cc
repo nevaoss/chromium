@@ -5,17 +5,18 @@
 #include "chrome/browser/glic/experimental_opt_in/glic_experimental_opt_in_ui.h"
 
 #include "base/command_line.h"
-#include "base/feature_list.h"
+#include "base/numerics/safe_conversions.h"
+#include "base/time/time.h"
 #include "chrome/browser/glic/experimental_opt_in/glic_experimental_opt_in_metrics.h"
 #include "chrome/browser/glic/experimental_opt_in/glic_experimental_opt_in_page_handler.h"
 #include "chrome/browser/glic/experimental_opt_in/glic_experimental_opt_in_util.h"
-#include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_feature.h"
 #include "chrome/browser/glic/public/glic_keyed_service.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
 #include "chrome/browser/glic/public/glic_provider_spec.h"
 #include "chrome/browser/glic/resources/grit/glic_browser_resources.h"
+#include "chrome/browser/glic/service/metrics/metrics_types.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/chrome_switches.h"
 #include "chrome/common/webui_url_constants.h"
@@ -123,7 +124,7 @@ GlicExperimentalOptInUI::GlicExperimentalOptInUI(content::WebUI* web_ui)
   required_state_ = service->enabling().GetRequiredExperimentalOptIn();
   RecordExperimentalOptInShown(required_state_);
   if (required_state_ == RequiredExperimentalOptIn::kGlic) {
-    service->metrics()->OnOptInShown(OptInFlow::kExperimentalTriggering);
+    RecordOptInShown(OptInFlow::kExperimentalTriggering);
   }
 
   if (required_state_ == RequiredExperimentalOptIn::kNotNeeded) {
@@ -147,12 +148,18 @@ GlicExperimentalOptInUI::GlicExperimentalOptInUI(content::WebUI* web_ui)
   source->AddString(
       "glicExperimentalTriggeringOptInURL",
       GetExperimentalTriggeringOptInURL(profile, required_state_).spec());
+  const base::TimeDelta load_timeout =
+      GetGlicProviderSpec(profile)
+          .GetExperimentalTriggeringFeatureParams()
+          .load_timeout;
+  source->AddInteger(
+      "glicExperimentalOptInLoadTimeoutMs",
+      base::saturated_cast<int>(
+          (load_timeout.is_positive() ? load_timeout : base::Seconds(10))
+              .InMilliseconds()));
   source->AddBoolean(
       "glicDevEnabled",
       base::CommandLine::ForCurrentProcess()->HasSwitch(::switches::kGlicDev));
-  source->AddBoolean(
-      "glicOptInDialogA11yFixEnabled",
-      base::FeatureList::IsEnabled(features::kGlicOptInDialogA11yFix));
 
   static constexpr webui::LocalizedString kStrings[] = {
       {"offlineNoticeHeader", IDS_GLIC_OFFLINE_NOTICE_HEADER},
@@ -162,13 +169,9 @@ GlicExperimentalOptInUI::GlicExperimentalOptInUI(content::WebUI* web_ui)
       {"errorNoticeHeader", IDS_GLIC_ERROR_NOTICE_HEADER},
       {"experimentalOptInErrorNoticeMessage", IDS_GLIC_ERROR_NOTICE},
       {"tryAgainButtonLabel", IDS_GLIC_ERROR_NOTICE_ACTION_BUTTON},
+      {"glicWindowTitle", IDS_GLIC_EXPERIMENTAL_OPT_IN_TITLE},
   };
   source->AddLocalizedStrings(kStrings);
-  source->AddLocalizedString(
-      "glicWindowTitle",
-      base::FeatureList::IsEnabled(features::kGlicOptInDialogA11yFix)
-          ? IDS_GLIC_EXPERIMENTAL_OPT_IN_TITLE
-          : IDS_GLIC_WINDOW_TITLE);
 }
 
 GlicExperimentalOptInUI::~GlicExperimentalOptInUI() = default;

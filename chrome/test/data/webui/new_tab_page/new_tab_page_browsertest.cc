@@ -208,6 +208,23 @@ IN_PROC_BROWSER_TEST_F(NewTabPageTest, LhsBrandmark) {
   RunTest("new_tab_page/lhs_brandmark_test.js", "mocha.run()");
 }
 
+IN_PROC_BROWSER_TEST_F(NewTabPageTest, LhsErrorView) {
+  RunTest("new_tab_page/lhs_error_view_test.js", "mocha.run()");
+}
+
+IN_PROC_BROWSER_TEST_F(NewTabPageTest, LhsExpandedHeader) {
+  RunTest("new_tab_page/lhs_expanded_header_test.js", "mocha.run()");
+}
+
+IN_PROC_BROWSER_TEST_F(NewTabPageTest, PresetChip) {
+  RunTest("new_tab_page/preset_chip/preset_chip_test.js", "mocha.run()");
+}
+
+IN_PROC_BROWSER_TEST_F(NewTabPageTest, FocusModeToggle) {
+  RunTest("new_tab_page/focus_mode_toggle/focus_mode_toggle_test.js",
+          "mocha.run()");
+}
+
 using NewTabPageNtpPromoTest = NewTabPageBrowserTest;
 
 IN_PROC_BROWSER_TEST_F(NewTabPageNtpPromoTest, IndividualPromosTest) {
@@ -309,6 +326,11 @@ IN_PROC_BROWSER_TEST_F(NewTabPageModulesTest, TabGroupsModule) {
 
 IN_PROC_BROWSER_TEST_F(NewTabPageModulesTest, LaunchpadWidget) {
   RunTest("new_tab_page/modules/launchpad/launchpad_widget_test.js",
+          "mocha.run()");
+}
+
+IN_PROC_BROWSER_TEST_F(NewTabPageModulesTest, OnboardingBanner) {
+  RunTest("new_tab_page/modules/widget_platform/onboarding_banner_test.js",
           "mocha.run()");
 }
 
@@ -506,6 +528,11 @@ IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, EnergyEffectVariant) {
 IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, MAYBE_LeftHandSide) {
   RunTest("new_tab_page/app_test.js",
           "runMochaSuite('NewTabPageAppTest LeftHandSide')");
+}
+
+IN_PROC_BROWSER_TEST_F(NewTabPageAppTest, WidgetPlatform) {
+  RunTest("new_tab_page/app_test.js",
+          "runMochaSuite('NewTabPageAppTest WidgetPlatform')");
 }
 
 class NewTabPageModulesMostRelevantTabResumptionModuleTest

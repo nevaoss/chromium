@@ -5,80 +5,124 @@
 #include "chrome/updater/win/manifest_util.h"
 
 #include <string>
+#include <string_view>
+#include <vector>
 
+#include "base/base_paths.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/files/scoped_temp_dir.h"
 #include "base/path_service.h"
+#include "base/strings/strcat.h"
 #include "chrome/common/chrome_paths.h"
 #include "chrome/updater/win/protocol_parser_xml.h"
 #include "components/update_client/utils.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 namespace updater {
+namespace {
 
-TEST(ManifestUtil, ReadInstallCommandFromManifest) {
-  const std::string app_id("{CDABE316-39CD-43BA-8440-6D1E0547AEE6}");
-  const std::wstring manifest_filename(L"OfflineManifest.gup");
-  const std::wstring executable_name(L"my_installer.exe");
-  const std::wstring executable_name_v2(L"random_named_my_installer.exe");
-  const std::wstring offline_dir_guid(
-      L"{7B3A5597-DDEA-409B-B900-4C3D2A94A75C}");
+// The app that the tests install, the offline directory they install it from,
+// and the manifest file name.
+constexpr char kAppId[] = "{CDABE316-39CD-43BA-8440-6D1E0547AEE6}";
+constexpr wchar_t kOfflineDirGuid[] = L"{7B3A5597-DDEA-409B-B900-4C3D2A94A75C}";
+constexpr wchar_t kManifestFilename[] = L"OfflineManifest.gup";
 
-  base::FilePath exe_dir;
-  ASSERT_TRUE(base::PathService::Get(base::DIR_EXE, &exe_dir));
+// Expects every field of `install_info` to be empty.
+void ExpectEmptyInstallInfo(const OfflineInstallInfo& install_info) {
+  EXPECT_TRUE(install_info.requirements.platform.empty());
+  EXPECT_TRUE(install_info.requirements.arch.empty());
+  EXPECT_TRUE(install_info.requirements.min_os_version.empty());
+  EXPECT_TRUE(install_info.installer_version.empty());
+  EXPECT_TRUE(install_info.installer_path.empty());
+  EXPECT_TRUE(install_info.install_args.empty());
+  EXPECT_TRUE(install_info.install_data.empty());
+}
 
-  base::ScopedTempDir scoped_offline_base_dir;
-  ASSERT_TRUE(scoped_offline_base_dir.Set(exe_dir.Append(L"Offline")));
+// Returns an offline manifest for `kAppId` whose install action runs `run`.
+std::string ManifestWithRun(std::string_view run) {
+  return base::StrCat(
+      {"<response protocol=\"3.0\">"
+       " <app appid=\"",
+       kAppId,
+       "\" status=\"ok\">"
+       "  <updatecheck status=\"ok\">"
+       "   <manifest version=\"1.0\">"
+       "    <actions>"
+       "     <action event=\"install\" run=\"",
+       run,
+       "\"/>"
+       "    </actions>"
+       "   </manifest>"
+       "  </updatecheck>"
+       " </app>"
+       "</response>"});
+}
 
-  const base::FilePath offline_dir(
-      scoped_offline_base_dir.GetPath().Append(offline_dir_guid));
+// Creates the offline directory for `kOfflineDirGuid`, with an empty app
+// directory for `kAppId` in it, and deletes `DIR_EXE\Offline` when the test
+// ends.
+class ManifestUtilOfflineDirTest : public ::testing::Test {
+ protected:
+  void SetUp() override {
+    base::FilePath exe_dir;
+    ASSERT_TRUE(base::PathService::Get(base::DIR_EXE, &exe_dir));
+    ASSERT_TRUE(scoped_offline_base_dir_.Set(exe_dir.Append(L"Offline")));
+    offline_dir_ = scoped_offline_base_dir_.GetPath().Append(kOfflineDirGuid);
+    offline_app_dir_ = offline_dir_.AppendUTF8(kAppId);
+    // Removes files that an earlier run left behind if it didn't finish.
+    ASSERT_TRUE(base::DeletePathRecursively(offline_dir_));
+    ASSERT_TRUE(base::CreateDirectory(offline_app_dir_));
+  }
 
+  // Writes `contents` to the offline manifest.
+  void WriteManifest(std::string_view contents) {
+    ASSERT_TRUE(
+        base::WriteFile(offline_dir_.Append(kManifestFilename), contents));
+  }
+
+  base::ScopedTempDir scoped_offline_base_dir_;
+  base::FilePath offline_dir_;
+  base::FilePath offline_app_dir_;
+};
+
+}  // namespace
+
+TEST_F(ManifestUtilOfflineDirTest, ReadOfflineInstallInfo) {
   base::FilePath test_manifest;
   ASSERT_TRUE(base::PathService::Get(chrome::DIR_TEST_DATA, &test_manifest));
-  test_manifest = test_manifest.Append(L"updater").Append(manifest_filename);
+  test_manifest = test_manifest.Append(L"updater").Append(kManifestFilename);
   ASSERT_TRUE(base::PathExists(test_manifest));
-
-  const base::FilePath offline_app_dir(offline_dir.AppendUTF8(app_id));
-  ASSERT_TRUE(base::CreateDirectory(offline_app_dir));
   ASSERT_TRUE(
-      base::CopyFile(test_manifest, offline_dir.Append(manifest_filename)));
+      base::CopyFile(test_manifest, offline_dir_.Append(kManifestFilename)));
 
-  const std::string dummy_file_contents("Test Executable Contents");
-  const base::FilePath expected_installer_path(
-      offline_app_dir.Append(executable_name));
-  ASSERT_TRUE(base::WriteFile(expected_installer_path, dummy_file_contents));
+  const base::FilePath expected_installer_path =
+      offline_app_dir_.Append(L"my_installer.exe");
+  ASSERT_TRUE(
+      base::WriteFile(expected_installer_path, "Test Executable Contents"));
 
-  OfflineManifestSystemRequirements requirements;
-  std::string installer_version;
-  base::FilePath installer_path;
-  std::string install_args;
-  std::string install_data;
-
-  ReadInstallCommandFromManifest(offline_dir_guid, app_id, "verboselogging",
-                                 requirements, installer_version,
-                                 installer_path, install_args, install_data);
-  EXPECT_EQ(installer_version, "1.2.3.4");
-  EXPECT_EQ(installer_path, expected_installer_path);
-  EXPECT_EQ(install_args, "-baz");
-  EXPECT_EQ(install_data,
+  const OfflineInstallInfo install_info =
+      ReadOfflineInstallInfo(kOfflineDirGuid, kAppId, "verboselogging");
+  EXPECT_EQ(install_info.installer_version, "1.2.3.4");
+  EXPECT_EQ(install_info.installer_path, expected_installer_path);
+  EXPECT_EQ(install_info.install_args, "-baz");
+  EXPECT_EQ(install_info.install_data,
             "{\n"
             "        \"distribution\": {\n"
             "          \"verbose_logging\": true\n"
             "        }\n"
             "      }");
 
-  const base::FilePath expected_installer_path_v2(
-      offline_app_dir.Append(executable_name_v2));
+  const base::FilePath expected_installer_path_v2 =
+      offline_app_dir_.Append(L"random_named_my_installer.exe");
   ASSERT_TRUE(base::Move(expected_installer_path, expected_installer_path_v2));
 
-  ReadInstallCommandFromManifest(offline_dir_guid, app_id, "verboselogging",
-                                 requirements, installer_version,
-                                 installer_path, install_args, install_data);
-  EXPECT_EQ(installer_version, "1.2.3.4");
-  EXPECT_EQ(installer_path, expected_installer_path_v2);
-  EXPECT_EQ(install_args, "-baz");
-  EXPECT_EQ(install_data,
+  const OfflineInstallInfo install_info_v2 =
+      ReadOfflineInstallInfo(kOfflineDirGuid, kAppId, "verboselogging");
+  EXPECT_EQ(install_info_v2.installer_version, "1.2.3.4");
+  EXPECT_EQ(install_info_v2.installer_path, expected_installer_path_v2);
+  EXPECT_EQ(install_info_v2.install_args, "-baz");
+  EXPECT_EQ(install_info_v2.install_data,
             "{\n"
             "        \"distribution\": {\n"
             "          \"verbose_logging\": true\n"
@@ -86,24 +130,8 @@ TEST(ManifestUtil, ReadInstallCommandFromManifest) {
             "      }");
 }
 
-TEST(ManifestUtil, ReadInstallCommandFromManifestUnsafePath) {
-  const std::string app_id("{CDABE316-39CD-43BA-8440-6D1E0547AEE6}");
-  const std::wstring manifest_filename(L"OfflineManifest.gup");
-  const std::wstring offline_dir_guid(
-      L"{7B3A5597-DDEA-409B-B900-4C3D2A94A75C}");
-
-  base::FilePath exe_dir;
-  ASSERT_TRUE(base::PathService::Get(base::DIR_EXE, &exe_dir));
-
-  base::ScopedTempDir scoped_offline_base_dir;
-  ASSERT_TRUE(scoped_offline_base_dir.Set(exe_dir.Append(L"Offline")));
-
-  const base::FilePath offline_dir(
-      scoped_offline_base_dir.GetPath().Append(offline_dir_guid));
-  const base::FilePath offline_app_dir(offline_dir.AppendUTF8(app_id));
-  ASSERT_TRUE(base::CreateDirectory(offline_app_dir));
-
-  const std::string manifest_content =
+TEST_F(ManifestUtilOfflineDirTest, ReadOfflineInstallInfoUnsafePath) {
+  ASSERT_NO_FATAL_FAILURE(WriteManifest(
       "<response protocol=\"3.0\">"
       " <app appid=\"{CDABE316-39CD-43BA-8440-6D1E0547AEE6}\" status=\"ok\">"
       "  <updatecheck status=\"ok\">"
@@ -114,22 +142,149 @@ TEST(ManifestUtil, ReadInstallCommandFromManifestUnsafePath) {
       "   </manifest>"
       "  </updatecheck>"
       " </app>"
-      "</response>";
-  ASSERT_TRUE(
-      base::WriteFile(offline_dir.Append(manifest_filename), manifest_content));
+      "</response>"));
 
-  OfflineManifestSystemRequirements requirements;
-  std::string installer_version;
-  base::FilePath installer_path;
-  std::string install_args;
-  std::string install_data;
+  const OfflineInstallInfo install_info =
+      ReadOfflineInstallInfo(kOfflineDirGuid, kAppId, "verboselogging");
 
-  ReadInstallCommandFromManifest(offline_dir_guid, app_id, "verboselogging",
-                                 requirements, installer_version,
-                                 installer_path, install_args, install_data);
+  // Rejects the traversal path, so `installer_path` is empty.
+  EXPECT_TRUE(install_info.installer_path.empty());
+}
 
-  // Should reject traversal path and return empty base::FilePath
-  EXPECT_TRUE(installer_path.empty());
+TEST_F(ManifestUtilOfflineDirTest, ReadOfflineInstallInfoRunNotAFile) {
+  ASSERT_TRUE(base::CreateDirectory(offline_app_dir_.Append(L"subdir")));
+  const base::FilePath installer_path =
+      offline_app_dir_.Append(L"installer.exe");
+  ASSERT_TRUE(base::WriteFile(installer_path, "Test Executable Contents"));
+
+  {
+    SCOPED_TRACE("No install action, so `run` is empty.");
+    ASSERT_NO_FATAL_FAILURE(WriteManifest(
+        "<response protocol=\"3.0\">"
+        " <app appid=\"{CDABE316-39CD-43BA-8440-6D1E0547AEE6}\" status=\"ok\">"
+        "  <updatecheck status=\"ok\"/>"
+        " </app>"
+        "</response>"));
+    EXPECT_EQ(ReadOfflineInstallInfo(kOfflineDirGuid, kAppId,
+                                     /*install_data_index=*/{})
+                  .installer_path,
+              installer_path);
+  }
+  {
+    SCOPED_TRACE("`run` names a directory.");
+    ASSERT_NO_FATAL_FAILURE(WriteManifest(ManifestWithRun("subdir")));
+    EXPECT_EQ(ReadOfflineInstallInfo(kOfflineDirGuid, kAppId,
+                                     /*install_data_index=*/{})
+                  .installer_path,
+              installer_path);
+  }
+}
+
+TEST_F(ManifestUtilOfflineDirTest, ReadOfflineInstallInfoNoFilesInAppDir) {
+  const base::FilePath subdir = offline_app_dir_.Append(L"subdir");
+  ASSERT_TRUE(base::CreateDirectory(subdir));
+  const base::FilePath installer_path = subdir.Append(L"setup.exe");
+  ASSERT_TRUE(base::WriteFile(installer_path, "Test Executable Contents"));
+
+  {
+    SCOPED_TRACE("`run` names a file in a subdirectory.");
+    ASSERT_NO_FATAL_FAILURE(
+        WriteManifest(ManifestWithRun("subdir\\setup.exe")));
+    EXPECT_EQ(ReadOfflineInstallInfo(kOfflineDirGuid, kAppId,
+                                     /*install_data_index=*/{})
+                  .installer_path,
+              installer_path);
+  }
+  {
+    SCOPED_TRACE("`run` names a subdirectory, and no file is the fallback.");
+    ASSERT_NO_FATAL_FAILURE(WriteManifest(ManifestWithRun("subdir")));
+    EXPECT_TRUE(ReadOfflineInstallInfo(kOfflineDirGuid, kAppId,
+                                       /*install_data_index=*/{})
+                    .installer_path.empty());
+  }
+}
+
+TEST(ManifestUtil, ReadOfflineInstallInfoInvalidOfflineDir) {
+  {
+    SCOPED_TRACE("Empty offline directory.");
+    ExpectEmptyInstallInfo(
+        ReadOfflineInstallInfo(L"", kAppId, "verboselogging"));
+  }
+  {
+    SCOPED_TRACE("Offline directory is not a GUID.");
+    ExpectEmptyInstallInfo(
+        ReadOfflineInstallInfo(L"Offline", kAppId, "verboselogging"));
+  }
+}
+
+TEST_F(ManifestUtilOfflineDirTest, ReadOfflineInstallInfoNoManifest) {
+  ExpectEmptyInstallInfo(
+      ReadOfflineInstallInfo(kOfflineDirGuid, kAppId, "verboselogging"));
+}
+
+TEST_F(ManifestUtilOfflineDirTest, ReadOfflineInstallInfoValues) {
+  const base::FilePath installer_path =
+      offline_app_dir_.Append(L"installer.exe");
+  ASSERT_TRUE(base::WriteFile(installer_path, "Test Executable Contents"));
+  ASSERT_NO_FATAL_FAILURE(WriteManifest(
+      "<response protocol=\"3.0\">"
+      " <systemrequirements platform=\"win\" arch=\"x64\""
+      "  min_os_version=\"6.1\"/>"
+      " <app appid=\"{CDABE316-39CD-43BA-8440-6D1E0547AEE6}\" status=\"ok\">"
+      "  <updatecheck status=\"ok\">"
+      "   <manifest version=\"1.0\">"
+      "    <actions>"
+      "     <action event=\"install\" run=\"installer.exe\" "
+      "arguments=\"-foo\"/>"
+      "    </actions>"
+      "   </manifest>"
+      "  </updatecheck>"
+      "  <data index=\"verboselogging\" name=\"install\" "
+      "status=\"ok\">data</data>"
+      " </app>"
+      "</response>"));
+
+  {
+    SCOPED_TRACE("All values present.");
+    const OfflineInstallInfo install_info =
+        ReadOfflineInstallInfo(kOfflineDirGuid, kAppId, "verboselogging");
+    EXPECT_EQ(install_info.requirements.platform, "win");
+    EXPECT_EQ(install_info.requirements.arch, "x64");
+    EXPECT_EQ(install_info.requirements.min_os_version, "6.1");
+    EXPECT_EQ(install_info.installer_version, "1.0");
+    EXPECT_EQ(install_info.installer_path, installer_path);
+    EXPECT_EQ(install_info.install_args, "-foo");
+    EXPECT_EQ(install_info.install_data, "data");
+  }
+  {
+    SCOPED_TRACE("App not in the manifest.");
+    const OfflineInstallInfo install_info = ReadOfflineInstallInfo(
+        kOfflineDirGuid, "{00000000-0000-0000-0000-000000000000}",
+        "verboselogging");
+    EXPECT_EQ(install_info.requirements.platform, "win");
+    EXPECT_EQ(install_info.requirements.arch, "x64");
+    EXPECT_EQ(install_info.requirements.min_os_version, "6.1");
+    EXPECT_TRUE(install_info.installer_version.empty());
+    EXPECT_TRUE(install_info.installer_path.empty());
+    EXPECT_TRUE(install_info.install_args.empty());
+    EXPECT_TRUE(install_info.install_data.empty());
+  }
+  {
+    SCOPED_TRACE("Install data index not in the manifest.");
+    const OfflineInstallInfo install_info =
+        ReadOfflineInstallInfo(kOfflineDirGuid, kAppId, "unknown");
+    EXPECT_EQ(install_info.installer_version, "1.0");
+    EXPECT_EQ(install_info.installer_path, installer_path);
+    EXPECT_EQ(install_info.install_args, "-foo");
+    EXPECT_TRUE(install_info.install_data.empty());
+  }
+  {
+    SCOPED_TRACE("Empty install data index.");
+    const OfflineInstallInfo install_info =
+        ReadOfflineInstallInfo(kOfflineDirGuid, kAppId, {});
+    EXPECT_EQ(install_info.installer_path, installer_path);
+    EXPECT_TRUE(install_info.install_data.empty());
+  }
 }
 
 struct ManifestUtilIsArchitectureSupportedTestCase {
@@ -174,6 +329,7 @@ TEST_P(ManifestUtilIsArchitectureSupportedTest, TestCases) {
 TEST(ManifestUtil, IsPlatformCompatible) {
   EXPECT_TRUE(IsPlatformCompatible({}));
   EXPECT_TRUE(IsPlatformCompatible("win"));
+  EXPECT_TRUE(IsPlatformCompatible("WIN"));
   EXPECT_FALSE(IsPlatformCompatible("mac"));
 }
 
@@ -216,6 +372,21 @@ INSTANTIATE_TEST_SUITE_P(
         test_cases.push_back(
             {current_architecture, "x86,x64,-arm64",
              current_architecture != update_client::kArchArm64});
+        test_cases.push_back(
+            {current_architecture, " x86 , -arm64 ",
+             current_architecture != update_client::kArchArm64});
+        test_cases.push_back(
+            {current_architecture, " x86 , -x64 ",
+             current_architecture != update_client::kArchAmd64});
+        test_cases.push_back({current_architecture, ",,unknown,", false});
+        test_cases.push_back({current_architecture, " , ", true});
+        test_cases.push_back({current_architecture, "-", true});
+        test_cases.push_back({current_architecture, "-,unknown", false});
+        test_cases.push_back({current_architecture, "unknown,x86", true});
+        test_cases.push_back(
+            {current_architecture, "-x64,x86",
+             current_architecture != update_client::kArchAmd64});
+        test_cases.push_back({current_architecture, "--x64", true});
       }
       return test_cases;
     }()));

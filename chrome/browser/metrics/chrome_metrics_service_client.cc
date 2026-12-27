@@ -96,6 +96,7 @@
 #include "components/metrics/net/network_metrics_provider.h"
 #include "components/metrics/persistent_histograms.h"
 #include "components/metrics/persistent_synthetic_trial_observer.h"
+#include "components/metrics/persistent_system_profile.h"
 #include "components/metrics/sampling_metrics_provider.h"
 #include "components/metrics/stability_metrics_helper.h"
 #include "components/metrics/structured/structured_metrics_features.h"  // nogncheck
@@ -141,6 +142,11 @@
 #include "chrome/browser/skills/skills_metrics_provider.h"  // nogncheck
 #include "chrome/browser/ui/tabs/tab_metrics_provider.h"
 #include "components/skills/features.h"  // nogncheck
+#endif
+
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
+    BUILDFLAG(IS_ANDROID)
+#include "chrome/browser/enterprise/signin/signals_disclaimer_metrics_provider.h"
 #endif
 
 #if BUILDFLAG(IS_POSIX)
@@ -504,6 +510,12 @@ void UpdateMetricsServicesForPerUser(bool enabled) {
 }
 #endif
 
+std::vector<Profile*> GetLoadedProfiles() {
+  return (g_browser_process && g_browser_process->profile_manager())
+             ? g_browser_process->profile_manager()->GetLoadedProfiles()
+             : std::vector<Profile*>();
+}
+
 std::vector<policy::EnterpriseManagementMetricsProvider::ProfileState>
 GetEnterpriseManagementProfileStates() {
   std::vector<policy::EnterpriseManagementMetricsProvider::ProfileState> states;
@@ -831,7 +843,8 @@ void ChromeMetricsServiceClient::RegisterMetricsServiceProviders() {
           local_state, std::make_unique<ChromeMetricsExtensionsHelper>()));
 
   metrics_service_->RegisterMetricsProvider(
-      std::make_unique<metrics::GPUMetricsProvider>());
+      std::make_unique<metrics::GPUMetricsProvider>(
+          metrics::GlobalPersistentSystemProfile::GetInstance(), local_state));
 
   metrics_service_->RegisterMetricsProvider(
       std::make_unique<metrics::RenderingPerfMetricsProvider>());
@@ -1039,12 +1052,7 @@ void ChromeMetricsServiceClient::RegisterMetricsServiceProviders() {
   if (base::FeatureList::IsEnabled(features::kSkillsMetricsProviderEnabled)) {
     metrics_service_->RegisterMetricsProvider(
         std::make_unique<skills::SkillsMetricsProvider>(
-            base::BindRepeating([]() {
-              return g_browser_process->profile_manager()
-                         ? g_browser_process->profile_manager()
-                               ->GetLoadedProfiles()
-                         : std::vector<Profile*>();
-            })));
+            base::BindRepeating(&GetLoadedProfiles)));
   }
 #endif  // !BUILDFLAG(IS_ANDROID)
 
@@ -1075,6 +1083,14 @@ void ChromeMetricsServiceClient::RegisterMetricsServiceProviders() {
       std::make_unique<policy::EnterpriseManagementMetricsProvider>(
           policy::ManagementServiceFactory::GetForPlatform(),
           base::BindRepeating(&GetEnterpriseManagementProfileStates)));
+
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) || \
+    BUILDFLAG(IS_ANDROID)
+  metrics_service_->RegisterMetricsProvider(
+      std::make_unique<SignalsDisclaimerMetricsProvider>(
+          base::BindRepeating(&GetLoadedProfiles)));
+#endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX) ||
+        // BUILDFLAG(IS_ANDROID)
 
   if (base::FeatureList::IsEnabled(
           site_token_provider::features::kSiteTokenProviderEnabled)) {
@@ -1357,10 +1373,6 @@ void ChromeMetricsServiceClient::LoadingStateChanged(bool /*is_loading*/) {
 
 void ChromeMetricsServiceClient::OnURLOpenedFromOmnibox(OmniboxLog* log) {
   NotifyApplicationNotIdle();
-}
-
-bool ChromeMetricsServiceClient::IsOnCellularConnection() {
-  return metrics::ShouldUseCellularUploadInterval();
 }
 
 void ChromeMetricsServiceClient::OnHistoryDeleted() {

@@ -16,6 +16,7 @@ import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.R;
 import org.chromium.chrome.browser.history.BrowsingHistoryBridge;
+import org.chromium.chrome.browser.history.CriticalActionLinkoutLauncherImpl;
 import org.chromium.chrome.browser.history.HistoryContentManager;
 import org.chromium.chrome.browser.history.HistoryItem;
 import org.chromium.chrome.browser.history.HistoryProvider;
@@ -65,6 +66,7 @@ public class PageInfoHistoryController
             PageInfoRowView rowView,
             PageInfoControllerDelegate delegate,
             Supplier<@Nullable Tab> tabSupplier) {
+        assert !delegate.isIncognito();
         mMainController = mainController;
         mRowView = rowView;
         mDelegate = delegate;
@@ -87,7 +89,6 @@ public class PageInfoHistoryController
 
     @Override
     public View createViewForSubpage(ViewGroup parent) {
-        assert !mDelegate.isIncognito();
         Profile profile = (Profile) mDelegate.getBrowserContext();
         mContentManager =
                 HistoryContentManager.createForPageInfo(
@@ -103,7 +104,8 @@ public class PageInfoHistoryController
                         new ChromeAsyncTabLauncher(
                                 /* incognito= */ false, mMainController.getActivity()),
                         new ChromeAsyncTabLauncher(
-                                /* incognito= */ true, mMainController.getActivity()));
+                                /* incognito= */ true, mMainController.getActivity()),
+                        CriticalActionLinkoutLauncherImpl::new);
         mContentManager.startLoadingItems();
         return mContentManager.getRecyclerView();
     }
@@ -141,10 +143,7 @@ public class PageInfoHistoryController
     private void setupHistoryRow() {
         PageInfoRowView.ViewParams rowParams = new PageInfoRowView.ViewParams();
         rowParams.title = getRowTitle();
-        rowParams.visible =
-                rowParams.title != null
-                        && mDelegate.isSiteSettingsAvailable()
-                        && !mDelegate.isIncognito();
+        rowParams.visible = rowParams.title != null && mDelegate.isSiteSettingsAvailable();
         rowParams.iconResId = R.drawable.ic_history_24dp;
         rowParams.decreaseIconSize = true;
         rowParams.clickCallback = this::launchSubpage;

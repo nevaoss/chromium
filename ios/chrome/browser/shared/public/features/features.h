@@ -425,42 +425,9 @@ bool ShouldCancelTouchesInViewForIPH();
 // Returns true if the IPH gesture recognition improvements are enabled.
 bool IsIPHGestureRecognitionImprovementEnabled();
 
-// Feature flags for enhanced One Tap Minimap experiment
-// The main feature that controls of these restrictions. Different parameters
-// control the different available restrictions.
-BASE_DECLARE_FEATURE(kIOSOneTapMiniMapRestrictions);
-// A parameter that requires revalidating the address using NSDataDetector.
-extern const char kIOSOneTapMiniMapRestrictionCrossValidateParamName[];
-extern const base::FeatureParam<bool>
-    kIOSOneTapMiniMapRestrictionCrossValidateParam;
-// A parameter that requires a higher confidence.
-extern const char kIOSOneTapMiniMapRestrictionThreshholdParamName[];
-extern const base::FeatureParam<double>
-    kIOSOneTapMiniMapRestrictionThreshholdParam;
-// A parameter that requires a minimum length for the address.
-extern const char kIOSOneTapMiniMapRestrictionMinCharsParamName[];
-extern const base::FeatureParam<int> kIOSOneTapMiniMapRestrictionMinCharsParam;
-// A parameter that requires a maximum number of sections for the address.
-extern const char kIOSOneTapMiniMapRestrictionMaxSectionsParamName[];
-extern const base::FeatureParam<int>
-    kIOSOneTapMiniMapRestrictionMaxSectionsParam;
-// A parameter that the address contains a word (separated by spaces) of at
-// least that number of characters.
-extern const char kIOSOneTapMiniMapRestrictionLongestWordMinCharsParamName[];
-extern const base::FeatureParam<int>
-    kIOSOneTapMiniMapRestrictionLongestWordMinCharsParam;
-// A parameter that requires having a higher proportion of alphanumerical
-// characters.
-extern const char kIOSOneTapMiniMapRestrictionMinAlphanumProportionParamName[];
-extern const base::FeatureParam<double>
-    kIOSOneTapMiniMapRestrictionMinAlphanumProportionParam;
-
 // Returns true if Maps Universal links are enabled (i.e. the current country
 // is not in the excluded list).
 bool IsMiniMapUniversalLinkEnabled();
-
-// Feature flag to open linkified address in Maps native preview.
-BASE_DECLARE_FEATURE(kIOSMiniMapLinkifiedAddress);
 
 // Returns whether notification collision management is enabled.
 bool IsNotificationCollisionManagementEnabled();
@@ -772,12 +739,6 @@ BASE_DECLARE_FEATURE(kAskAboutThisPage);
 
 // Returns true if the AskAboutThisPage feature is enabled.
 bool IsAskAboutThisPageEnabled();
-
-// Enables the PageToolsFeatureUnavailability feature.
-BASE_DECLARE_FEATURE(kPageToolsFeatureUnavailability);
-
-// Returns true if the PageToolsFeatureUnavailability feature is enabled.
-bool IsPageToolsFeatureUnavailabilityEnabled();
 
 // Feature flag to guard against snapshot updates in the grid mediator during
 // batch operations.

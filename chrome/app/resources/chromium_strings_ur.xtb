@@ -65,7 +65,6 @@
 <translation id="1722488837206509557">یہ آپ کو دستیاب آلات میں سے انتخاب کرنے اور ان پر مواد ڈسپلے کرنے کی اجازت دے گا۔</translation>
 <translation id="1733725117201708356">‏Chromium جلد ہی براؤزنگ ڈیٹا کو حذف کر دے گا</translation>
 <translation id="1736443181683099871">‏Chromium نیویگیشنز کو HTTPS میں اپ گریڈ کرنے کی کوشش کرے گا</translation>
-<translation id="1736662517232558588">‏Chromium ڈیٹا کو صاف کر دیا گیا</translation>
 <translation id="1745121272106313518">‏Chromium <ph name="REMAINING_TIME" /> میں ری سٹارٹ ہو جائے گا</translation>
 <translation id="1749104137266986751">‏HTTPS دستیاب نہ ہونے پر، Chromium آپ کو وارننگ دیے بغیر ایک غیر محفوظ کنکشن استعمال کرے گا</translation>
 <translation id="1774152462503052664">‏Chromium کو پس منظر میں چلنے دیں</translation>
@@ -76,6 +75,7 @@
 <translation id="1820835682567584003">‏Chromium <ph name="AUTHENTICATION_PURPOSE" /> کی کوشش کر رہا ہے</translation>
 <translation id="1828328511398219809">‏‫<ph name="EXISTING_USER" /> پہلے سے ہی سائن ان ہے۔ اپنی براؤزنگ کو الگ رکھنے کے لیے، اپنی پروفائل میں Chromium میں بطور <ph name="USER_EMAIL_ADDRESS" /> سائن ان کریں۔ آپ کو <ph name="DEVICE" /> سے اپنی ایکسٹینشنز اور مزید چیزیں بھی مل جائیں گی۔</translation>
 <translation id="183031085822326697">‏اگلی بار جب آپ اپنے <ph name="DEVICE_TYPE" /> پر Chromium کھولیں گے تو آپ کو Google پاس ورڈ مینیجر استعمال کرنے کے لیے ایک پرامپٹ نظر آئے گا۔</translation>
+<translation id="1833464938462854539">‏اپنی بُک مارک کردہ سائٹس پر ہمیشہ واپس جانے کے لیے، Chromium میں سائن اِن کرنے کے لیے اپنے فون کے کیمرے سے QR کوڈ اسکین کریں۔</translation>
 <translation id="1838374766361614909">تلاش صاف کریں</translation>
 <translation id="18552579716432081">‏براؤزنگ ڈیٹا کو اپنے Google اکاؤنٹ میں برقرار رکھتے ہوئے، صرف اس آلہ سے اسے حذف کرنے کیلئے، <ph name="BEGIN_LINK" />Chromium سے سائن آؤٹ کریں<ph name="END_LINK" />۔</translation>
 <translation id="1857749206890802997">‏چلتے پھرتے نئے ٹیب گروپس کھولنے یا تخلیق کرنے کے لیے اپنے فون پر Chromium ڈاؤن لوڈ کریں۔</translation>
@@ -118,6 +118,7 @@
 <translation id="2174917724755363426">انسٹالیشن مکمل نہیں ہے۔ کیا آپ واقعی منسوخ کرنا چاہتے ہیں؟</translation>
 <translation id="2185166961232948079">‏Chromium - نیٹ ورک سائن ان - <ph name="PAGE_TITLE" /></translation>
 <translation id="2190166659037789668">اپ ڈیٹ چیک کرنے میں خرابی: <ph name="UPDATE_CHECK_ERROR" />۔</translation>
+<translation id="2197044454642338662">‏جب آپ اپنے تمام آلات پر Chromium میں ایک ہی اکاؤنٹ استعمال کرتے ہیں تو آپ اپنا مزید ڈیٹا حاصل کر سکتے ہیں اور وہیں سے شروع کر سکتے ہیں جہاں سے آپ نے چھوڑا تھا۔</translation>
 <translation id="2199210295479376551">‏‫Chromium سے اکاؤنٹ ہٹائیں</translation>
 <translation id="2199625713624030299">‏‫Chrome میں 'تلاش' بند کریں</translation>
 <translation id="2209877494277346829">‏‫Chromium کو دیگر ایپس سے الگ کریں</translation>
@@ -143,6 +144,7 @@
 <translation id="2425157128016763890">‏فوری جائزہ حاصل کرنے کے لیے اس دستاویز کا اشتراک Chromium میں Gemini کے ساتھ کرنے کے لیے خلاصہ کریں بٹن پر کلک کریں اور فالو اپ سوالات پوچھیں</translation>
 <translation id="2440750600860946460">‏<ph name="BEGIN_LINK" />Chromium کے ٹولز<ph name="END_LINK" /> کے ذریعے آپ محفوظ طریقے سے براؤز کر سکتے ہیں اور چیزوں پر کنٹرول رکھ سکتے ہیں</translation>
 <translation id="2449487342837813167">‏‫<ph name="EXISTING_USER" /> پہلے سے ہی سائن ان ہے۔ اپنی براؤزنگ کو الگ رکھنے کے لیے، اپنی پروفائل میں Chromium میں بطور <ph name="USER_EMAIL_ADDRESS" /> سائن ان کریں۔ آپ کو اپنے تمام آلات پر اپنے پاس ورڈز اور مزید چیزیں بھی مل جائیں گی۔</translation>
+<translation id="2450352156071813659">‏تمام آلات پر اپنے محفوظ کردہ پاس ورڈز استعمال کرنے کے لیے، Chromium میں سائن اِن کرنے کے لیے اپنے فون کے کیمرے سے QR کوڈ اسکین کریں۔</translation>
 <translation id="2451727308784734061">پاس ورڈ مینیجر تک فوری طور پر پہنچنے کیلئے اپنا شارٹ کٹ استعمال کریں۔ آپ اپنا شارٹ کٹ اپنے کمپیوٹر کی ہوم اسکرین یا ایپ لانچر پر منتقل کر سکتے ہیں۔</translation>
 <translation id="2478295928299953161">‏Chromium جلد ہی بند ہو جائے گا</translation>
 <translation id="2483889755041906834">‏Chromium میں</translation>
@@ -355,6 +357,7 @@
 <translation id="4746050847053251315">‏بہر حال Chromium بند کریں؟</translation>
 <translation id="4748217263233248895">‏Chromium کے لیے ایک خاص سیکیورٹی اپ ڈیٹ ابھی ابھی لاگو کیا گیا ہے۔ ابھی دوبارہ شروع کریں اور ہم آپ کے ٹیبز کو بحال کر دیں گے۔</translation>
 <translation id="4771701986670315895">‏آپ نے حال ہی میں ملاحظہ نہیں کیا ہے۔ ‫Chromium نے <ph name="PERMISSION_1" />، <ph name="PERMISSION_2" /> اور <ph name="COUNT" /> مزید کو ہٹا دیا۔</translation>
+<translation id="4780594963498128279">‏اپنی محفوظ کردہ Chromium معلومات سے مزید حاصل کریں</translation>
 <translation id="4786083865378785874">‏اگر Chromium میں Gemini کھلا ہے تو نئے ٹیبز بناتے وقت سائیڈ پینل کھلا رہتا ہے</translation>
 <translation id="479167709087336770">‏یہ وہی املا جانچ کنندہ استعمال کرتا ہے جسے Google تلاش میں استعمال کیا جاتا ہے۔ آپ براؤزر میں جو متن ٹائپ کرتے ہیں، اسے Google کو بھیجا جاتا ہے۔ آپ اس برتاؤ کو کسی بھی وقت ترتیبات میں تبدیل کر سکتے ہیں۔</translation>
 <translation id="4814736265800133385">‏اکاؤنٹ کے بغیر Chromium استعمال کریں</translation>
@@ -420,6 +423,7 @@
 <translation id="5595526984151073167">{NUM_TABS,plural, =1{تلاش کے ساتھ ٹیب کا اشتراک کریں}other{تلاش کے ساتھ # ٹیبز کا اشتراک کریں}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{‏آپ کے منتظم کا مطالبہ ہے کہ آپ اپ ڈیٹ کو لاگو کرنے کیلئے Chromium کو بند کر کے دوبارہ چلائیں۔ آپ کی پوشیدگی ونڈو دوبارہ نہیں کھلے گی۔}other{‏آپ کے منتظم کا مطالبہ ہے کہ آپ اپ ڈیٹ کو لاگو کرنے کیلئے Chromium کو بند کر کے دوبارہ چلائیں۔ آپ کی # الگ تھلگ ونڈوز دوبارہ نہیں کھلیں گی۔}}</translation>
 <translation id="5596627076506792578">مزید اختیارات</translation>
+<translation id="5602727230429365683">‏آپ نئی خصوصیات اور سیکیورٹی کی اصلاحات سے محروم ہو رہے ہیں۔ ‫Chromium کو اپ ڈیٹ کرنے کیلئے، اپنا پیکیج مینیجر استعمال کریں۔</translation>
 <translation id="5608863008645990586">‏‫<ph name="DOMAIN" /> کے زیر انتظام Gemini Enterprise پر سوئچ کریں</translation>
 <translation id="5614149501995591823">‏ایک <ph name="IMPORTANT_UPDATE" /> تیار ہے۔ آپ ابھی بند کر کے دوبارہ چلا سکتے ہیں یا Chromium کو اگلی بار اپ ڈیٹ کرنے کے لیے سیٹ کر سکتے ہیں جب آپ کی اسکرین آن رہے اور <ph name="IDLE_DURATION" /> کے لیے غیر استعمال شدہ رہے۔</translation>
 <translation id="5623402015214259806">{0,plural, =0{‏Chromium کا اپ ڈیٹ دستیاب ہے}=1{‏Chromium کا اپ ڈیٹ دستیاب ہے}other{‏Chromium کا اپ ڈیٹ # دن سے دستیاب ہے}}</translation>
@@ -452,6 +456,7 @@
 <translation id="5924017743176219022">انٹرنیٹ سے منسلک کیا جا رہا ہے…</translation>
 <translation id="5941711191222866238">چھوٹا کریں</translation>
 <translation id="5953657885167112863">‏‫Chromium کو اپنا بنائیں</translation>
+<translation id="5959107183803051449">‏آپ اس مینو سے Chromium میں ہمیشہ اپنے اکاؤنٹ کا نظم کر سکتے ہیں۔</translation>
 <translation id="5960071705175224773">آپ کی ترتیبات کو ایک نامعلوم ایپ نے تبدیل کر دیا</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{‏1 منٹ تک Chromium کا استعمال نہ ہونے پر آپ کی تنظیم خودکار طور پر اسے بند کر دیتی ہے۔}other{‏# منٹ تک Chromium کا استعمال نہ ہونے پر آپ کی تنظیم خودکار طور پر اسے بند کر دیتی ہے۔}}</translation>
 <translation id="5990360079535151574">ٹول بار پر "سیاق و سباق سے متعلق ٹاسکس" بٹن سے، آپ براؤز کرتے وقت سوالات پوچھنے کے لیے سیاق و سباق سے متعلق ٹاسکس کو دوبارہ کھول سکتے ہیں</translation>

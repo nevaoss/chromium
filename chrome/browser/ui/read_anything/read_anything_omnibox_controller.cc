@@ -4,6 +4,8 @@
 
 #include "chrome/browser/ui/read_anything/read_anything_omnibox_controller.h"
 
+#include "base/check.h"
+#include "base/check_is_test.h"
 #include "base/metrics/histogram_functions.h"
 #include "chrome/browser/ui/actions/chrome_action_id.h"
 #include "chrome/browser/ui/page_action/page_action_controller.h"
@@ -15,6 +17,13 @@
 #include "services/metrics/public/cpp/ukm_builders.h"
 #include "services/metrics/public/cpp/ukm_recorder.h"
 #include "ui/accessibility/accessibility_features.h"
+
+namespace {
+
+constinit base::TimeDelta g_debounce_delay =
+    ReadAnythingOmniboxController::kDebounceDelay;
+
+}  // namespace
 
 ReadAnythingOmniboxController::ReadAnythingOmniboxController(
     tabs::TabInterface* tab)
@@ -69,7 +78,12 @@ void ReadAnythingOmniboxController::TabWillDetach(
 }
 
 void ReadAnythingOmniboxController::OnTabForegrounded(tabs::TabInterface* tab) {
-  if (!was_page_checked_) {
+  if (pending_show_on_foreground_) {
+    pending_show_on_foreground_ = false;
+    UpdateVisibility(true);
+    return;
+  }
+  if (page_check_state_ == PageCheckState::kNotChecked) {
     DebounceCheckSuggestion();
   }
 }
@@ -84,8 +98,9 @@ void ReadAnythingOmniboxController::Activate(
     std::optional<base::TimeDelta> completed_session_duration) {
   if (active) {
     last_close_reason_.reset();
-    if (iph_response_timer_ && iph_response_timer_->IsRunning()) {
-      iph_response_timer_->Stop();
+    pending_show_on_foreground_ = false;
+    if (iph_response_timer_.IsRunning()) {
+      iph_response_timer_.Stop();
       RecordOpenedAfterPromo();
     }
 
@@ -144,8 +159,10 @@ void ReadAnythingOmniboxController::OnDiscardContents(
   read_anything::ReadAnythingEntryPointController::UpdatePageActionVisibility(
       /*should_show_page_action=*/false, tab_);
   StopTimers();
+  check_weak_factory_.InvalidateWeakPtrs();
   was_last_checked_page_distillable_ = false;
-  was_page_checked_ = false;
+  page_check_state_ = PageCheckState::kNotChecked;
+  pending_show_on_foreground_ = false;
   ResetDwellTime();
   last_close_reason_.reset();
 }
@@ -155,8 +172,10 @@ void ReadAnythingOmniboxController::PrimaryPageChanged(content::Page& page) {
   const bool was_triggered = was_triggered_;
   LogUkm();
   // Reset the distillable indicator when the page changes.
+  check_weak_factory_.InvalidateWeakPtrs();
   was_last_checked_page_distillable_ = false;
-  was_page_checked_ = false;
+  page_check_state_ = PageCheckState::kNotChecked;
+  pending_show_on_foreground_ = false;
   last_close_reason_.reset();
 
   // Hide the previous page's entry point before UpdateIgnored() can collapse
@@ -177,8 +196,8 @@ void ReadAnythingOmniboxController::PrimaryPageChanged(content::Page& page) {
 }
 
 void ReadAnythingOmniboxController::DidStopLoading() {
-  if (check_suggestion_debouncer_ && check_suggestion_debouncer_->IsRunning()) {
-    check_suggestion_debouncer_->Reset();
+  if (check_suggestion_debouncer_.IsRunning()) {
+    check_suggestion_debouncer_.Reset();
   }
 }
 
@@ -187,27 +206,25 @@ void ReadAnythingOmniboxController::DebounceCheckSuggestion() {
     return;
   }
 
-  if (!check_suggestion_debouncer_) {
-    check_suggestion_debouncer_ = std::make_unique<base::OneShotTimer>();
-  }
-  check_suggestion_debouncer_->Start(
-      FROM_HERE, base::Seconds(kDebounceDelaySecs),
+  check_suggestion_debouncer_.Start(
+      FROM_HERE, g_debounce_delay,
       base::BindOnce(
           &ReadAnythingOmniboxController::CheckIfShouldSuggestReadingMode,
           weak_factory_.GetWeakPtr()));
 }
 
 void ReadAnythingOmniboxController::CheckIfShouldSuggestReadingMode() {
-  if (IsIrrelevant()) {
+  if (IsIrrelevant() || page_check_state_ != PageCheckState::kNotChecked) {
     return;
   }
 
+  page_check_state_ = PageCheckState::kInFlight;
   read_anything::ReadAnythingEntryPointController::
       CheckIfShouldSuggestReadingMode(
           tab_->GetBrowserWindowInterface(),
           base::BindOnce(
               &ReadAnythingOmniboxController::OnShouldSuggestReadingModeResult,
-              weak_factory_.GetWeakPtr()));
+              check_weak_factory_.GetWeakPtr()));
 }
 
 void ReadAnythingOmniboxController::OnShouldSuggestReadingModeResult(
@@ -216,13 +233,16 @@ void ReadAnythingOmniboxController::OnShouldSuggestReadingModeResult(
   // entry point is hidden when the tab is closed, but a closed tab should
   // count as "ignored".
   was_last_checked_page_distillable_ = should_show;
-  was_page_checked_ = true;
+  page_check_state_ = PageCheckState::kChecked;
   if (tab_ && tab_->GetContents() &&
       tab_->GetContents()->GetPrimaryMainFrame()) {
     ukm_source_id_ =
         tab_->GetContents()->GetPrimaryMainFrame()->GetPageUkmSourceId();
   }
   if (IsIrrelevant()) {
+    if (should_show && !tab_->IsActivated()) {
+      pending_show_on_foreground_ = true;
+    }
     return;
   }
 
@@ -275,9 +295,8 @@ void ReadAnythingOmniboxController::UpdateIgnored(bool is_showing) {
 void ReadAnythingOmniboxController::OnShowPromoResult(
     user_education::FeaturePromoResult result) {
   if (result == user_education::FeaturePromoResult::Success()) {
-    iph_response_timer_ = std::make_unique<base::OneShotTimer>();
-    iph_response_timer_->Start(
-        FROM_HERE, base::Seconds(kIPHResponseTimeoutSecs),
+    iph_response_timer_.Start(
+        FROM_HERE, kIphResponseTimeout,
         base::BindOnce(&ReadAnythingOmniboxController::RecordOpenedAfterPromo,
                        base::Unretained(this)));
   }
@@ -291,14 +310,14 @@ void ReadAnythingOmniboxController::RecordOpenedAfterPromo() {
 }
 
 void ReadAnythingOmniboxController::StopTimers() {
-  if (iph_response_timer_ && iph_response_timer_->IsRunning()) {
-    iph_response_timer_->Stop();
+  if (iph_response_timer_.IsRunning()) {
+    iph_response_timer_.Stop();
     // If the IPH response timer is running and is stopped early, record whether
     // the user opened RM after seeing the IPH.
     RecordOpenedAfterPromo();
   }
-  if (check_suggestion_debouncer_ && check_suggestion_debouncer_->IsRunning()) {
-    check_suggestion_debouncer_->Stop();
+  if (check_suggestion_debouncer_.IsRunning()) {
+    check_suggestion_debouncer_.Stop();
   }
 }
 
@@ -321,7 +340,8 @@ bool ReadAnythingOmniboxController::IsIrrelevant() {
 }
 
 void ReadAnythingOmniboxController::LogUkm() {
-  if (ukm_source_id_ != ukm::kInvalidSourceId && was_page_checked_) {
+  if (ukm_source_id_ != ukm::kInvalidSourceId &&
+      page_check_state_ == PageCheckState::kChecked) {
     ukm::builders::Accessibility_ReadAnything_OmniboxEntryPoint(ukm_source_id_)
         .SetShown(was_shown_)
         .SetTriggered(was_triggered_)
@@ -330,4 +350,24 @@ void ReadAnythingOmniboxController::LogUkm() {
   ukm_source_id_ = ukm::kInvalidSourceId;
   was_triggered_ = false;
   was_shown_ = false;
+}
+
+base::AutoReset<base::TimeDelta>
+ReadAnythingOmniboxController::SetDebounceDelayForTesting(
+    base::TimeDelta delay) {
+  CHECK_IS_TEST();
+  CHECK(!delay.is_negative());
+  return base::AutoReset<base::TimeDelta>(&g_debounce_delay, delay);
+}
+
+base::OneShotTimer&
+ReadAnythingOmniboxController::GetDebounceTimerForTesting() {
+  CHECK_IS_TEST();
+  return check_suggestion_debouncer_;
+}
+
+base::OneShotTimer&
+ReadAnythingOmniboxController::GetIphResponseTimerForTesting() {
+  CHECK_IS_TEST();
+  return iph_response_timer_;
 }

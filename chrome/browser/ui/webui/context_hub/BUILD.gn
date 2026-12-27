@@ -8,7 +8,6 @@ mojom("mojo_bindings") {
   sources = [ "context_hub.mojom" ]
   webui_module_path = "/"
   public_deps = [
-    "//chrome/browser/launchpad/mojom:mojo_bindings",
     "//mojo/public/mojom/base",
     "//skia/public/mojom",
     "//url/mojom:url_mojom_gurl",
@@ -106,7 +105,6 @@ source_set("context_hub_page_handler") {
   public_deps = [
     ":mojo_bindings",
     "//base",
-    "//chrome/browser/launchpad",
     "//content/public/browser",
     "//mojo/public/cpp/bindings",
     "//ui/webui",
@@ -118,7 +116,6 @@ source_set("context_hub_page_handler") {
     "//chrome/browser/history",
     "//chrome/browser/page_image_service",
     "//chrome/browser/profiles:profile",
-    "//chrome/browser/ui/browser_window",
     "//chrome/common",
     "//chrome/common:channel_info",
     "//components/favicon/core",
@@ -140,14 +137,17 @@ source_set("context_hub_page_handler") {
     deps += [
       "//base:i18n",
       "//chrome/browser/context_hub:memory_banks_shortcut",
+      "//chrome/browser/context_hub/record_replay:side_panel_coordinator",
       "//chrome/browser/glic",
       "//chrome/browser/skills",
       "//chrome/browser/tab_group_sync:factories",
       "//chrome/browser/ui:browser_commands",
       "//chrome/browser/ui:browser_tabstrip",
       "//chrome/browser/ui:singleton_tabs",
+      "//chrome/browser/ui/browser_window",
       "//chrome/browser/ui/tabs:tab_strip",
       "//chrome/browser/ui/tabs/saved_tab_groups",
+      "//chrome/browser/ui/webui:webui_util",
       "//components/prefs",
       "//components/saved_tab_groups/public",
       "//components/tab_groups",
@@ -174,17 +174,19 @@ source_set("context_hub") {
 
   deps = [
     "//chrome/browser/context_hub:features",
-    "//chrome/browser/launchpad",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/resources/context_hub:resources",
     "//chrome/common",
   ]
 
   if (!is_android) {
+    public_deps += [ "//chrome/browser/launchpad/mojom:mojo_bindings" ]
     deps += [
       "//chrome/browser/glic",
       "//chrome/browser/glic/actor",
+      "//chrome/browser/launchpad",
       "//chrome/browser/ui/webui:favicon_source",
+      "//chrome/browser/ui/webui/launchpad",
       "//chrome/browser/ui/webui/sanitized_image:sanitized_image_source",
     ]
   }
@@ -200,7 +202,6 @@ source_set("unit_tests") {
     "//chrome/browser/context_hub",
     "//chrome/browser/favicon",
     "//chrome/browser/history",
-    "//chrome/browser/launchpad",
     "//chrome/browser/optimization_guide:test_support",
     "//chrome/browser/personal_context",
     "//chrome/browser/tab_group_sync:factories",
@@ -231,12 +232,22 @@ source_set("unit_tests") {
     deps += [
       "//chrome/browser/context_hub:memory_banks_shortcut",
       "//chrome/browser/context_hub/record_replay",
+      "//chrome/browser/context_hub/record_replay:side_panel_coordinator",
       "//chrome/browser/glic",
       "//chrome/browser/glic/test_support",
+      "//chrome/browser/launchpad",
+      "//chrome/browser/launchpad:types",
+      "//chrome/browser/launchpad/mojom:mojo_bindings",
       "//chrome/browser/speech",
       "//chrome/browser/ui:browser_manager_service",
       "//chrome/browser/ui:test_support",
+      "//chrome/browser/ui/browser_window/test:test_support",
+      "//chrome/browser/ui/side_panel",
+      "//chrome/browser/ui/side_panel:side_panel_views_dependent",
+      "//chrome/browser/ui/side_panel:test_support",
+      "//chrome/browser/ui/tabs:tab_strip",
       "//chrome/browser/ui/tabs:test_support",
+      "//chrome/browser/ui/webui:webui_util",
       "//components/prefs",
       "//components/skills:features",
       "//components/skills/public",

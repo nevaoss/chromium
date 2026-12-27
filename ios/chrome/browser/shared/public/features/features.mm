@@ -482,51 +482,6 @@ bool IsIPHGestureRecognitionImprovementEnabled() {
       kIPHGestureRecognitionAblation, kIPHGestureRecognitionImprovement, false);
 }
 
-BASE_FEATURE(kIOSOneTapMiniMapRestrictions, base::FEATURE_ENABLED_BY_DEFAULT);
-
-const char kIOSOneTapMiniMapRestrictionCrossValidateParamName[] =
-    "ios-one-tap-minimap-cross-validate";
-constexpr base::FeatureParam<bool>
-    kIOSOneTapMiniMapRestrictionCrossValidateParam{
-        &kIOSOneTapMiniMapRestrictions,
-        /*name=*/kIOSOneTapMiniMapRestrictionCrossValidateParamName,
-        /*default_value=*/false};
-const char kIOSOneTapMiniMapRestrictionThreshholdParamName[] =
-    "ios-one-tap-minimap-threshhold";
-constexpr base::FeatureParam<double>
-    kIOSOneTapMiniMapRestrictionThreshholdParam{
-        &kIOSOneTapMiniMapRestrictions,
-        /*name=*/kIOSOneTapMiniMapRestrictionThreshholdParamName,
-        /*default_value=*/0};
-const char kIOSOneTapMiniMapRestrictionMinCharsParamName[] =
-    "ios-one-tap-minimap-min-chars";
-BASE_FEATURE_PARAM(int,
-                   kIOSOneTapMiniMapRestrictionMinCharsParam,
-                   &kIOSOneTapMiniMapRestrictions,
-                   kIOSOneTapMiniMapRestrictionMinCharsParamName,
-                   14);
-const char kIOSOneTapMiniMapRestrictionMaxSectionsParamName[] =
-    "ios-one-tap-minimap-max-section";
-BASE_FEATURE_PARAM(int,
-                   kIOSOneTapMiniMapRestrictionMaxSectionsParam,
-                   &kIOSOneTapMiniMapRestrictions,
-                   kIOSOneTapMiniMapRestrictionMaxSectionsParamName,
-                   0);
-const char kIOSOneTapMiniMapRestrictionLongestWordMinCharsParamName[] =
-    "ios-one-tap-minimap-longest-word-min-chars";
-BASE_FEATURE_PARAM(int,
-                   kIOSOneTapMiniMapRestrictionLongestWordMinCharsParam,
-                   &kIOSOneTapMiniMapRestrictions,
-                   kIOSOneTapMiniMapRestrictionLongestWordMinCharsParamName,
-                   0);
-const char kIOSOneTapMiniMapRestrictionMinAlphanumProportionParamName[] =
-    "ios-one-tap-minimap-min-alphanum-proportion";
-constexpr base::FeatureParam<double>
-    kIOSOneTapMiniMapRestrictionMinAlphanumProportionParam{
-        &kIOSOneTapMiniMapRestrictions,
-        /*name=*/kIOSOneTapMiniMapRestrictionMinAlphanumProportionParamName,
-        /*default_value=*/0.8};
-
 namespace {
 
 // Country codes where Mini Map Universal Links are excluded.
@@ -554,8 +509,6 @@ bool IsInExcludedCountry() {
 bool IsMiniMapUniversalLinkEnabled() {
   return !IsInExcludedCountry();
 }
-
-BASE_FEATURE(kIOSMiniMapLinkifiedAddress, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsNotificationCollisionManagementEnabled() {
   return base::FeatureList::IsEnabled(kNotificationCollisionManagement);
@@ -834,7 +787,7 @@ bool IsComposeboxPlusButtonLargeCarousel() {
   return base::FeatureList::IsEnabled(kComposeboxPlusButtonLargeCarousel);
 }
 
-BASE_FEATURE(kChromeNextIa, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kChromeNextIa, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsChromeNextIaEnabled() {
   return base::FeatureList::IsEnabled(kChromeNextIa);
@@ -878,7 +831,7 @@ void ResetEnableNewStartupFlowEnabledForTesting() {
   startup_flow_status = NewStartupFlowStatus::kUnspecified;
 }
 
-BASE_FEATURE(kUseSceneViewController, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kUseSceneViewController, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsUseSceneViewControllerEnabled() {
   if (IsChromeNextIaEnabled() || IsAssistantSidePanelEnabled()) {
@@ -956,7 +909,7 @@ bool IsIncludeSystemLogInFeedbackEnabled() {
   return base::FeatureList::IsEnabled(kIncludeSystemLogInFeedback);
 }
 
-BASE_FEATURE(kFullscreenRefactoring, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kFullscreenRefactoring, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsFullscreenRefactoringEnabled() {
   return IsChromeNextIaEnabled() ||
@@ -968,12 +921,6 @@ BASE_FEATURE(kFullscreenEasedTransitions, base::FEATURE_DISABLED_BY_DEFAULT);
 bool IsFullscreenEasedTransitionsEnabled() {
   return IsFullscreenRefactoringEnabled() &&
          base::FeatureList::IsEnabled(kFullscreenEasedTransitions);
-}
-
-BASE_FEATURE(kPageToolsFeatureUnavailability, base::FEATURE_ENABLED_BY_DEFAULT);
-
-bool IsPageToolsFeatureUnavailabilityEnabled() {
-  return base::FeatureList::IsEnabled(kPageToolsFeatureUnavailability);
 }
 
 BASE_FEATURE(kAskAboutThisPage, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -1145,7 +1092,7 @@ bool IsGlassToolbarEnabled() {
   return false;
 }
 
-BASE_FEATURE(kNextOldDesign, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kNextOldDesign, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsNextOldDesignEnabled() {
   if (!IsChromeNextIaEnabled()) {
@@ -1183,7 +1130,7 @@ bool IsAimCobrowseWebSelectionSearchEnabled() {
          base::FeatureList::IsEnabled(kAimCobrowseWebSelectionSearch);
 }
 
-BASE_FEATURE(kAppBarAssistantCustomization, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kAppBarAssistantCustomization, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsAppBarAssistantCustomizationEnabled() {
   return base::FeatureList::IsEnabled(kAppBarAssistantCustomization);
@@ -1195,7 +1142,7 @@ bool IsGreyImageCIFilterEnabled() {
   return base::FeatureList::IsEnabled(kGreyImageCIFilter);
 }
 
-BASE_FEATURE(kLightAppBar, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kLightAppBar, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsLightAppBarEnabled() {
   return base::FeatureList::IsEnabled(kLightAppBar);
@@ -1213,7 +1160,7 @@ bool IsVoiceSearchEvolutionPhase1Enabled() {
   return base::FeatureList::IsEnabled(kVoiceSearchEvolutionPhase1);
 }
 
-BASE_FEATURE(kFiveButtonAppBarLayout, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kFiveButtonAppBarLayout, base::FEATURE_ENABLED_BY_DEFAULT);
 
 bool IsFiveButtonAppBarLayoutEnabled() {
   if (!IsNextOldDesignEnabled()) {

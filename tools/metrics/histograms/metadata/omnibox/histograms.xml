@@ -246,6 +246,7 @@ chromium-metrics-reviews@google.com.
   <variant name=".NTP" summary="New Tab Page"/>
   <variant name=".Other"
       summary="Web pages, and any surface not listed separately"/>
+  <variant name=".SearchWidget" summary="Search home screen widget"/>
   <variant name=".ShortcutsWidget" summary="Shortcuts home screen widget"/>
   <variant name=".SRP" summary="Search Results Page"/>
 </variants>
@@ -1029,7 +1030,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.AimEntrypoint.Shown.ByPageContext.{OmniboxPageContext}{AimEntrypointParty}"
-    enum="Boolean" expires_after="2027-03-28">
+    enum="Boolean" expires_after="2027-05-30">
   <owner>khalidpeer@chromium.org</owner>
   <owner>jdonnelly@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -1700,7 +1701,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.DocumentSuggest.HttpResponseCode"
-    enum="HttpResponseCode" expires_after="2027-03-28">
+    enum="HttpResponseCode" expires_after="2027-05-30">
   <owner>manukh@chromium.org</owner>
   <owner>jdonnelly@chromium.org</owner>
   <summary>
@@ -2149,7 +2150,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.FocusToOpenTimeAnyPopupState3.{OmniboxZeroPrefixState}"
-    units="ms" expires_after="2027-01-23">
+    units="ms" expires_after="2027-05-30">
   <owner>khalidpeer@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -2593,7 +2594,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.LocationIconView.Update.Time" units="microseconds"
-    expires_after="2027-03-28">
+    expires_after="2027-05-30">
   <owner>gjc@google.com</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -2779,17 +2780,6 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
-<histogram name="Omnibox.MobileFusebox.AttachmentButtonUsed"
-    enum="FuseboxAttachmentButtonType" expires_after="2027-10-01">
-  <owner>pnoland@google.com</owner>
-  <owner>ender@google.com</owner>
-  <owner>chrome-mobile-search@google.com</owner>
-  <summary>
-    Counts attachment button clicks, enumerated by the type of button. Recorded
-    once per button click.
-  </summary>
-</histogram>
-
 <histogram
     name="Omnibox.MobileFusebox.AttachmentButtonUsedInSession{FuseboxAttachmentButtonType}{Entrypoint}"
     enum="Boolean" expires_after="2027-10-01">
@@ -2806,8 +2796,24 @@ Keep consistent with active providers. Doesn't need to include every provider in
   <token key="Entrypoint" variants="ComposeboxEntrypoint"/>
 </histogram>
 
+<histogram name="Omnibox.MobileFusebox.AttachmentButtonUsed{Surface}"
+    enum="FuseboxAttachmentButtonType" expires_after="2027-10-01">
+  <owner>pnoland@google.com</owner>
+  <owner>ender@google.com</owner>
+  <owner>peterkang@google.com</owner>
+  <owner>chrome-mobile-search@google.com</owner>
+  <summary>
+    Counts attachment button clicks, enumerated by the type of button, sliced by
+    {Surface}. Recorded once per button click.
+
+    Emitted to both the aggregate histogram and the surface-specific slice.
+    Surface-specific slices are recorded on Android only.
+  </summary>
+  <token key="Surface" variants="MobileFuseboxSurface"/>
+</histogram>
+
 <histogram name="Omnibox.MobileFusebox.AttachmentCountAtSubmission.{Type}"
-    units="count" expires_after="2027-03-30">
+    units="count" expires_after="2027-05-30">
   <owner>mreichhoff@chromium.org</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -2930,7 +2936,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.MobileFusebox.AttachmentLoadOOM{FuseboxAttachmentFileType}"
-    enum="Boolean" expires_after="2027-03-30">
+    enum="Boolean" expires_after="2027-05-30">
   <owner>jkoblinsky@google.com</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -3022,15 +3028,37 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
-<histogram name="Omnibox.MobileFusebox.AttachmentsPopupButtonClickedInSession"
+<histogram
+    name="Omnibox.MobileFusebox.AttachmentsPopupButtonClickedInSession.AfterIph"
+    enum="Boolean" expires_after="2027-05-01">
+  <owner>jkoblinsky@google.com</owner>
+  <owner>chrome-mobile-search@google.com</owner>
+  <summary>
+    Records whether the Omnibox plus button was clicked during an Omnibox
+    session in which the Omnibox plus button IPH was shown (measuring Omnibox
+    plus button IPH CTR). Recorded once when the Omnibox session ends if the IPH
+    was shown (including if in guided tour mode). Not recorded if the IPH was
+    not shown (e.g., suppressed by Feature Engagement, landscape phone, or
+    desktop).
+  </summary>
+</histogram>
+
+<histogram
+    name="Omnibox.MobileFusebox.AttachmentsPopupButtonClickedInSession{Surface}"
     enum="Boolean" expires_after="2027-10-01">
   <owner>pnoland@google.com</owner>
   <owner>ender@google.com</owner>
+  <owner>peterkang@google.com</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
     Records whether the attachments popup button was clicked or not during an
-    omnibox session. Recorded when the omnibox session ends.
+    omnibox session, sliced by {Surface}. Recorded when the omnibox session
+    ends.
+
+    Emitted to both the aggregate histogram and the surface-specific slice.
+    Surface-specific slices are recorded on Android only.
   </summary>
+  <token key="Surface" variants="MobileFuseboxSurface"/>
 </histogram>
 
 <histogram name="Omnibox.MobileFusebox.AttachmentsPopupItemSelected{Source}"
@@ -3107,6 +3135,38 @@ Keep consistent with active providers. Doesn't need to include every provider in
   <token key="Surface" variants="MobileFuseboxSurface"/>
 </histogram>
 
+<histogram name="Omnibox.MobileFusebox.AttachmentUploadFailed{Surface}"
+    enum="FuseboxAttachmentButtonType" expires_after="2027-10-01">
+  <owner>peterkang@google.com</owner>
+  <owner>chrome-mobile-search@google.com</owner>
+  <summary>
+    Records the attachment button type whenever a user-initiated attachment
+    upload fails, sliced by {Surface}. Matches the emission point of
+    Omnibox.MobileFusebox.AttachmentFailed (excluding auto-attached suggested
+    tabs).
+
+    Emitted to both the aggregate histogram and the surface-specific slice.
+    Recorded on Android only.
+  </summary>
+  <token key="Surface" variants="MobileFuseboxSurface"/>
+</histogram>
+
+<histogram name="Omnibox.MobileFusebox.AttachmentUploadSucceeded{Surface}"
+    enum="FuseboxAttachmentButtonType" expires_after="2027-10-01">
+  <owner>peterkang@google.com</owner>
+  <owner>chrome-mobile-search@google.com</owner>
+  <summary>
+    Records the attachment button type whenever a user-initiated attachment
+    upload succeeds for the first time, sliced by {Surface}. Matches the
+    emission point of Omnibox.MobileFusebox.AttachmentSucceeded (excluding
+    auto-attached suggested tabs and retry successes after expiration).
+
+    Emitted to both the aggregate histogram and the surface-specific slice.
+    Recorded on Android only.
+  </summary>
+  <token key="Surface" variants="MobileFuseboxSurface"/>
+</histogram>
+
 <histogram
     name="Omnibox.MobileFusebox.AutocompleteRequestTypeAtAbandon{Surface}"
     enum="AutocompleteRequestType" expires_after="2027-10-01">
@@ -3148,6 +3208,17 @@ Keep consistent with active providers. Doesn't need to include every provider in
     recorded; surface-specific slices are recorded on Android only.
   </summary>
   <token key="Surface" variants="MobileFuseboxSurface"/>
+</histogram>
+
+<histogram name="Omnibox.MobileFusebox.ChipRemovedByUser"
+    enum="MobileFuseboxChipType" expires_after="2027-11-20">
+  <owner>jkoblinsky@google.com</owner>
+  <owner>chrome-mobile-search@google.com</owner>
+  <summary>
+    Recorded when the user presses an attachment or tool chip in the Omnibox to
+    remove it from their search. Emitted once per removal, and not emitted for
+    programmatic clears. Recorded on Android only.
+  </summary>
 </histogram>
 
 <histogram name="Omnibox.MobileFusebox.ContextUploadError"
@@ -3271,7 +3342,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.MobileFusebox.ImagesAttached" units="count"
-    expires_after="2027-03-30">
+    expires_after="2027-05-30">
   <owner>mreichhoff@chromium.org</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -3279,35 +3350,51 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
-<histogram name="Omnibox.MobileFusebox.ModelAtAbandon" enum="OmniboxModelMode"
-    expires_after="2027-05-23">
-  <owner>skym@chromium.org</owner>
-  <owner>chrome-mobile-search@google.com</owner>
-  <summary>
-    Records the active model when a AI Omnibox session is ended. The model id
-    comes from the server driven config.
-  </summary>
-</histogram>
-
-<histogram name="Omnibox.MobileFusebox.ModelAtNavigation"
+<histogram name="Omnibox.MobileFusebox.ModelAtAbandon{Surface}"
     enum="OmniboxModelMode" expires_after="2027-05-23">
   <owner>skym@chromium.org</owner>
+  <owner>peterkang@google.com</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
-    Records the active model when a AI Omnibox session turns into a navigation.
-    The model id comes from the server driven config.
+    Records the active model when a AI Omnibox session is ended, sliced by
+    {Surface}. The model id comes from the server driven config.
+
+    Emitted to both the aggregate histogram and the surface-specific slice.
+    Surface-specific slices are recorded on Android only.
   </summary>
+  <token key="Surface" variants="MobileFuseboxSurface"/>
 </histogram>
 
-<histogram name="Omnibox.MobileFusebox.ModelButtonSelected"
+<histogram name="Omnibox.MobileFusebox.ModelAtNavigation{Surface}"
     enum="OmniboxModelMode" expires_after="2027-05-23">
   <owner>skym@chromium.org</owner>
+  <owner>peterkang@google.com</owner>
+  <owner>chrome-mobile-search@google.com</owner>
+  <summary>
+    Records the active model when a AI Omnibox session turns into a navigation,
+    sliced by {Surface}. The model id comes from the server driven config.
+
+    Emitted to both the aggregate histogram and the surface-specific slice.
+    Surface-specific slices are recorded on Android only.
+  </summary>
+  <token key="Surface" variants="MobileFuseboxSurface"/>
+</histogram>
+
+<histogram name="Omnibox.MobileFusebox.ModelButtonSelected{Surface}"
+    enum="OmniboxModelMode" expires_after="2027-05-23">
+  <owner>skym@chromium.org</owner>
+  <owner>peterkang@google.com</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
     Records the model that is selected when the user interacts with a model
-    button on the popup. This may or may not be the model used to fulfill a
-    subsequent query. The model id comes from the server driven config.
+    button on the popup, sliced by {Surface}. This may or may not be the model
+    used to fulfill a subsequent query. The model id comes from the server
+    driven config.
+
+    Emitted to both the aggregate histogram and the surface-specific slice.
+    Surface-specific slices are recorded on Android only.
   </summary>
+  <token key="Surface" variants="MobileFuseboxSurface"/>
 </histogram>
 
 <histogram name="Omnibox.MobileFusebox.ModelButtonShown"
@@ -3403,7 +3490,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.MobileFusebox.TextEditedBeforeAiMode" enum="Boolean"
-    expires_after="2027-03-25">
+    expires_after="2027-05-30">
   <owner>stkhapugin@google.com</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
@@ -3412,15 +3499,20 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
-<histogram name="Omnibox.MobileFusebox.ToolButtonSelected"
+<histogram name="Omnibox.MobileFusebox.ToolButtonSelected{Surface}"
     enum="OmniboxToolMode" expires_after="2027-05-23">
   <owner>skym@chromium.org</owner>
+  <owner>peterkang@google.com</owner>
   <owner>chrome-mobile-search@google.com</owner>
   <summary>
     Records the tool mode whenever it is selected by the user in the AI Mode
-    popup. This may or may not be the tool used to fulfill a subsequent query.
-    The tool id comes from the server driven config.
+    popup, sliced by {Surface}. This may or may not be the tool used to fulfill
+    a subsequent query. The tool id comes from the server driven config.
+
+    Emitted to both the aggregate histogram and the surface-specific slice.
+    Surface-specific slices are recorded on Android only.
   </summary>
+  <token key="Surface" variants="MobileFuseboxSurface"/>
 </histogram>
 
 <histogram name="Omnibox.MobileFusebox.ToolButtonShown" enum="OmniboxToolMode"
@@ -3453,7 +3545,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.MostVisitedProvider.QueryMostVisitedURLs.Duration"
-    units="ms" expires_after="2027-01-14">
+    units="ms" expires_after="2027-05-29">
   <owner>niharm@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <improvement direction="LOWER_IS_BETTER"/>
@@ -3468,7 +3560,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.MostVisitedProvider.QueryMostVisitedURLs.NumReceived"
-    units="count" expires_after="2027-01-14">
+    units="count" expires_after="2027-05-29">
   <owner>niharm@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -3481,7 +3573,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.MostVisitedProvider.QueryMostVisitedURLs.NumRequested"
-    units="count" expires_after="2027-01-14">
+    units="count" expires_after="2027-05-29">
   <owner>niharm@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -3852,7 +3944,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
-<histogram name="Omnibox.Paste" units="count" expires_after="2027-03-28">
+<histogram name="Omnibox.Paste" units="count" expires_after="2027-05-30">
   <owner>jdonnelly@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -4022,6 +4114,19 @@ Keep consistent with active providers. Doesn't need to include every provider in
     The starting point is when the controller receives autocomplete results and
     begins updating the UI. The end point is when content is ready (compositor
     presentation for Views).
+  </summary>
+</histogram>
+
+<histogram name="Omnibox.Popup.Shared.IdlePopupsDroppedOnMemoryPressure"
+    units="popups" expires_after="2027-05-02">
+  <owner>achuith@chromium.org</owner>
+  <owner>avivkiss@google.com</owner>
+  <owner>chrome-desktop-search@google.com</owner>
+  <summary>
+    Records how many idle WebUI omnibox popups of a profile were destroyed to
+    free memory, with OmniboxWebUIPopupShareAcrossWindows. Recorded each time
+    memory pressure reaches the level that drops idle popups, including when
+    none was idle.
   </summary>
 </histogram>
 
@@ -4570,6 +4675,24 @@ Keep consistent with active providers. Doesn't need to include every provider in
   </summary>
 </histogram>
 
+<histogram name="Omnibox.SuggestDeletionUrl.ThirdPartyStatus"
+    enum="SuggestDeletionUrlThirdPartyStatus" expires_after="2027-05-30">
+  <owner>ender@google.com</owner>
+  <owner>chrome-desktop-search@google.com</owner>
+  <summary>
+    Records the validation status (same-origin HTTP(S), cross-origin HTTP(S), or
+    invalid/non-HTTP(S)) of a suggestion deletion URL supplied by a third-party
+    (non-Google) search engine when resolved against the suggesting
+    TemplateURL's search URL origin.
+
+    Emitted whenever a search suggestion or navigation match with a non-empty
+    deletion URL is built (or rebuilt from cached suggestions) for a non-Google
+    TemplateURL, regardless of whether `OmniboxValidateDeletionUrl` is enabled.
+    Not emitted when the deletion URL is empty, when the TemplateURL or
+    TemplateURLService is unavailable, or for Google search engines.
+  </summary>
+</histogram>
+
 <histogram name="Omnibox.SuggestionShown.ClientSummarizedResultType"
     enum="ClientSummarizedResultType" expires_after="2027-05-23">
   <owner>khalidpeer@chromium.org</owner>
@@ -4615,7 +4738,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.SuggestionShown.SuggestionResultType"
-    enum="SuggestionResultType" expires_after="2027-03-25">
+    enum="SuggestionResultType" expires_after="2027-05-30">
   <owner>mahmadi@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>Records which suggestion URL was selected.</summary>
@@ -4884,7 +5007,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.SuggestionUsed.URL.Experimental.NavigationToFirstMeaningfulPaint"
-    units="ms" expires_after="2027-03-07">
+    units="ms" expires_after="2027-05-30">
   <owner>jdonnelly@chromium.org</owner>
   <owner>mpearson@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
@@ -5298,7 +5421,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.TemplateUrl.DBRefresh.RegulatoryDuplicatesSameKeyword"
-    enum="Boolean" expires_after="2027-02-28">
+    enum="Boolean" expires_after="2027-05-30">
   <owner>dgn@google.com</owner>
   <owner>chrome-regionalcapabilities@google.com</owner>
   <summary>
@@ -5684,7 +5807,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.Views.RevertAll.Time" units="microseconds"
-    expires_after="2027-03-28">
+    expires_after="2027-05-30">
   <owner>gjc@google.com</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -5696,7 +5819,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.Views.SetTextAndSelectedRange.IdempotentCall"
-    enum="Boolean" expires_after="2027-03-28">
+    enum="Boolean" expires_after="2027-05-30">
   <owner>gjc@google.com</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -5709,7 +5832,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="Omnibox.Views.SetTextAndSelectedRange.Time"
-    units="microseconds" expires_after="2027-03-28">
+    units="microseconds" expires_after="2027-05-30">
   <owner>gjc@google.com</owner>
   <owner>chrome-loading@google.com</owner>
   <summary>
@@ -6154,7 +6277,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.{SearchPrefetch}.HasNoVarySearchHeader2.{PrefetchFallbackOrInitial}.{NavigationOrSuggestionPrefetch}"
-    enum="Boolean" expires_after="2027-04-11">
+    enum="Boolean" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-prerendering@google.com</owner>
   <summary>
@@ -6195,7 +6318,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 
 <histogram
     name="Omnibox.{SearchPrefetch}.NoVarySearchHeaderLength.{PrefetchFallbackOrInitial}.{NavigationOrSuggestionPrefetch}"
-    units="length" expires_after="2027-04-11">
+    units="length" expires_after="2028-01-20">
   <owner>chikamune@chromium.org</owner>
   <owner>chrome-prerendering@google.com</owner>
   <summary>
@@ -6404,7 +6527,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="ShortcutsProvider.OldEntryDeletions.OnHistoryDeletions"
-    units="units" expires_after="2027-01-14">
+    units="units" expires_after="2027-05-29">
   <owner>jdonnelly@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6418,7 +6541,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="ShortcutsProvider.OldEntryDeletions.OnInit" units="units"
-    expires_after="2027-01-14">
+    expires_after="2027-05-29">
   <owner>jdonnelly@chromium.org</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6434,7 +6557,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="VoiceSearch.Action" enum="VoiceSearchAction"
-    expires_after="2027-03-28">
+    expires_after="2027-05-30">
   <owner>wenhuc@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6450,7 +6573,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="VoiceSearch.Action.{OmniboxPageContext}"
-    enum="VoiceSearchAction" expires_after="2027-03-28">
+    enum="VoiceSearchAction" expires_after="2027-05-30">
   <owner>wenhuc@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6466,7 +6589,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="VoiceSearch.Errors" enum="VoiceSearchError"
-    expires_after="2027-03-28">
+    expires_after="2027-05-30">
   <owner>wenhuc@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6481,7 +6604,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="VoiceSearch.Errors.{OmniboxPageContext}"
-    enum="VoiceSearchError" expires_after="2027-03-28">
+    enum="VoiceSearchError" expires_after="2027-05-30">
   <owner>wenhuc@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>
@@ -6496,7 +6619,7 @@ Keep consistent with active providers. Doesn't need to include every provider in
 </histogram>
 
 <histogram name="VoiceSearch.QuerySubmission.Source"
-    enum="VoiceSearchQuerySource" expires_after="2027-01-14">
+    enum="VoiceSearchQuerySource" expires_after="2027-05-29">
   <owner>wenhuc@google.com</owner>
   <owner>chrome-desktop-search@google.com</owner>
   <summary>

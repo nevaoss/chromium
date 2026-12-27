@@ -7,6 +7,7 @@
 #include <memory>
 #include <utility>
 
+#include "base/byte_size.h"
 #include "base/feature_list.h"
 #include "base/files/file.h"
 #include "base/files/file_enumerator.h"
@@ -35,6 +36,7 @@
 #include "storage/browser/blob/blob_storage_context.h"
 #include "storage/browser/blob/blob_url_loader_factory.h"
 #include "storage/browser/blob/blob_url_registry.h"
+#include "storage/browser/blob/scoped_file.h"
 #include "storage/browser/file_system/file_system_context.h"
 
 using base::FilePath;
@@ -85,7 +87,8 @@ class BlobHandleImpl : public BlobHandle {
 
   blink::mojom::SerializedBlobPtr Serialize() override {
     return blink::mojom::SerializedBlob::New(
-        handle_->uuid(), handle_->content_type(), handle_->size(), PassBlob());
+        handle_->uuid(), handle_->content_type(), handle_->size().value(),
+        PassBlob());
   }
 
  private:
@@ -220,26 +223,51 @@ std::unique_ptr<BlobHandle> ChromeBlobStorageContext::CreateMemoryBackedBlob(
   return blob_handle;
 }
 
+std::unique_ptr<BlobHandle> ChromeBlobStorageContext::CreateTempFileBackedBlob(
+    storage::ScopedFile file,
+    base::ByteSize size,
+    const std::string& content_type) {
+  CHECK_CURRENTLY_ON(BrowserThread::IO);
+  CHECK(!file.path().empty());
+  CHECK(size.is_positive());
+
+  const std::string uuid = base::Uuid::GenerateRandomV4().AsLowercaseString();
+  std::unique_ptr<storage::BlobDataBuilder> builder =
+      std::make_unique<storage::BlobDataBuilder>(uuid);
+  builder->set_content_type(content_type);
+  const base::FilePath path = file.path();
+  builder->AppendFile(path, 0, size.InBytes(), base::Time(),
+                      base::NullCallback(), std::move(file));
+  std::unique_ptr<storage::BlobDataHandle> handle =
+      context_->AddFinishedBlob(std::move(builder));
+  if (!handle) {
+    return nullptr;
+  }
+  CHECK(!handle->IsBroken());
+  return std::make_unique<BlobHandleImpl>(std::move(handle));
+}
+
 void ChromeBlobStorageContext::CreateFileSystemBlobWithFileAccess(
     scoped_refptr<storage::FileSystemContext> file_system_context,
     mojo::PendingReceiver<blink::mojom::Blob> blob_receiver,
     const storage::FileSystemURL& url,
     const std::string& blob_uuid,
     const std::string& content_type,
-    const uint64_t file_size,
+    std::optional<base::ByteSize> file_size,
     const base::Time& file_modification_time,
     file_access::ScopedFileAccessDelegate::RequestFilesAccessIOCallback
         file_access) {
   CHECK_CURRENTLY_ON(BrowserThread::IO, base::NotFatalUntil::M159);
 
   auto blob_builder = std::make_unique<storage::BlobDataBuilder>(blob_uuid);
-  if (file_size > 0) {
+  if (!file_size || file_size->is_positive()) {
     // Use AppendFileSystemFile here, since we're streaming the file directly
     // from the file system backend, and the file thus might not actually be
     // backed by a file on disk.
     blob_builder->AppendFileSystemFile(
-        url, 0, file_size, file_modification_time,
-        std::move(file_system_context), std::move(file_access));
+        url, 0, file_size.transform(&base::ByteSize::InBytes),
+        file_modification_time, std::move(file_system_context),
+        std::move(file_access));
   }
   blob_builder->set_content_type(content_type);
 
@@ -259,7 +287,7 @@ void ChromeBlobStorageContext::CreateFileSystemBlob(
     const storage::FileSystemURL& url,
     const std::string& blob_uuid,
     const std::string& content_type,
-    const uint64_t file_size,
+    std::optional<base::ByteSize> file_size,
     const base::Time& file_modification_time) {
   CreateFileSystemBlobWithFileAccess(
       file_system_context, std::move(blob_receiver), url, blob_uuid,

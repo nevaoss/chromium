@@ -40,7 +40,10 @@ export function getHtml(this: AppElement) {
         .lineFocusEnabled="${this.lineFocusEnabled_}"
         .lineFocusMovement="${this.lineFocusMovement_}"
         .isLineFocusShowing="${this.computeIsLineFocusShowing_()}"
+        .hasContent="${this.computeHasContent()}"
+        .isAiPlaybackActive="${this.isAiPlaybackActive_}"
         @select-voice="${this.onSelectVoice_}"
+        @select-candidate-voice="${this.onSelectCandidateVoice_}"
         @voice-language-toggle="${this.onVoiceLanguageToggle_}"
         @voice-language-selected="${this.onVoiceLanguageSelected_}"
         @preview-voice="${this.onPreviewVoice_}"
@@ -70,7 +73,8 @@ export function getHtml(this: AppElement) {
         @line-focus-movement-change="${this.onLineFocusMovementChange_}"
         @close-all-menus="${this.onCloseAllMenus_}"
         @settings-opened="${this.onSettingsOpened_}"
-        @settings-closed="${this.onSettingsClosed_}" translate="no"
+        @settings-closed="${this.onSettingsClosed_}"
+        @ai-playback-toggle="${this.onAiPlaybackToggle_}" translate="no"
         class="notranslate" id="toolbar">
     </read-anything-toolbar>
   </div>
@@ -79,6 +83,12 @@ export function getHtml(this: AppElement) {
           this.isHidingContentForTranslation_ ? 'awaiting-translation' : ''}"
       ?hidden="${!this.computeIsContentDrawn_()}"
       ?inert="${this.isHidingContentForTranslation_}">
+    ${this.isAiPlaybackUiEnabled_ ? html`
+      <ai-playback-header id="aiPlaybackHeader" class="notranslate"
+          translate="no"
+          ?hidden="${!this.isAiPlaybackActive_ || !this.computeHasContent()}">
+      </ai-playback-header>
+    ` : ''}
     <div id="containerScroller" class="sp-scroller"
         @scroll="${this.onContainerScroll_}"
         @scrollend="${this.onContainerScrollend_}"

@@ -37,6 +37,7 @@
 #include "remoting/host/client_session_control.h"
 #include "remoting/host/host_window.h"
 #include "remoting/host/input_monitor/local_input_monitor.h"
+#include "remoting/protocol/errors.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/base/l10n/l10n_util_mac.h"
 
@@ -1126,7 +1127,8 @@ void PrivacyOverlayMac::Start(
 
   if (!BeginOverlay()) {
     EndOverlay();
-    DisconnectSession("Failed to initialize Privacy Overlay.");
+    DisconnectSession(protocol::ErrorCode::HOST_CONFIGURATION_ERROR,
+                      "Failed to initialize Privacy Overlay.");
     return;
   }
 
@@ -1537,6 +1539,8 @@ void PrivacyOverlayMac::DeactivateDisconnectButton() {
 
 void PrivacyOverlayMac::StopAutoHideBehavior() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  LOG(WARNING) << "Local input monitoring is unavailable; keeping the "
+                  "Privacy Overlay Disconnect button visible.";
   auto_hide_enabled_ = false;
   auto_hide_timer_.Stop();
   if (local_input_monitor_) {
@@ -1573,7 +1577,8 @@ void PrivacyOverlayMac::OnScreenParametersChanged() {
   ResetRepositionAttempts();
   if (!UpdateBackdrops()) {
     EndOverlay();
-    DisconnectSession("Failed to update Privacy Overlay backdrops.");
+    DisconnectSession(protocol::ErrorCode::HOST_CONFIGURATION_ERROR,
+                      "Failed to update Privacy Overlay backdrops.");
     return;
   }
   const std::vector<NSRect> screen_frames = GetScreenFrames();

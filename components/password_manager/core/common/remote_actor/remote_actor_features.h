@@ -16,6 +16,10 @@ namespace password_manager::features {
 #if !BUILDFLAG(IS_ANDROID)
 BASE_DECLARE_FEATURE(kRemoteActorCredentialSharing);
 BASE_DECLARE_FEATURE(kRemoteActorCredentialSharingSearch);
+BASE_DECLARE_FEATURE(kRemoteActorCredentialSharingAlreadyConsented);
+BASE_DECLARE_FEATURE(kRemoteActorCredentialSharingSaveNewCredential);
+BASE_DECLARE_FEATURE(kRemoteActorCredentialSharingUploadNewCredential);
+BASE_DECLARE_FEATURE(kRemoteActorCredentialSharingRequireUserActivation);
 
 BASE_DECLARE_FEATURE_PARAM(std::string, kRemoteActorGeminiConfigJson);
 BASE_DECLARE_FEATURE_PARAM(std::string, kRemoteActorSearchConfigJson);
@@ -37,6 +41,26 @@ bool RemoteActorCredentialSharingGeminiEnabled();
 // where the feature is not available.
 bool RemoteActorCredentialSharingSearchEnabled();
 
+// Returns whether pre-consented remote actor credential sharing is enabled
+// (`kRemoteActorCredentialSharingAlreadyConsented`). Always returns false on
+// platforms where the feature is not available.
+bool RemoteActorCredentialSharingAlreadyConsentedEnabled();
+
+// Returns whether the remote actor add-password flow is enabled
+// (`kRemoteActorCredentialSharingSaveNewCredential`). Always returns false on
+// platforms where the feature is not available.
+bool RemoteActorCredentialSharingSaveNewCredentialEnabled();
+
+// Returns whether uploading new credentials to Passbox in the remote actor
+// add-password flow is enabled
+// (`kRemoteActorCredentialSharingUploadNewCredential`). Always returns false on
+// platforms where the feature is not available.
+bool RemoteActorCredentialSharingUploadNewCredentialEnabled();
+
+// Returns whether transient/popup user activation is required for remote actor
+// credential sharing requests (`chrome.requestAgentAuthentication()`). Disabled
+// by default; returns true on platforms where the feature is not available.
+bool RemoteActorCredentialSharingRequireUserActivationEnabled();
 }  // namespace password_manager::features
 
 #endif  // COMPONENTS_PASSWORD_MANAGER_CORE_COMMON_REMOTE_ACTOR_REMOTE_ACTOR_FEATURES_H_

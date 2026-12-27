@@ -99,10 +99,28 @@ struct TagSpec {
 using MteTagSpec = TagSpec<kMteTagShift, kNumMteTagBits, kTopByteMask>;
 using NoTagSpec = TagSpec<0, 0, 0>;
 
+// Populates bits [59:56] of `SlotStart` and compressed pool offsets in x86-64
+// DCHECK builds to catch unstripped uses (see `tagging.h` for details).
+#if !PA_BUILDFLAG(HAS_MEMORY_TAGGING) && PA_BUILDFLAG(PA_ARCH_CPU_X86_64) && \
+    PA_BUILDFLAG(DCHECKS_ARE_ON) &&                                          \
+    !PA_BUILDFLAG(MEMORY_TOOL_REPLACES_ALLOCATOR)
+#define PA_X86_DCHECK_POISON_TOP_BYTE 1
+#else
+#define PA_X86_DCHECK_POISON_TOP_BYTE 0
+#endif
+
+inline constexpr uint8_t kX86DcheckPoisonTag = 0x0a;
+
 #if PA_BUILDFLAG(HAS_MEMORY_TAGGING)
 using ActiveTagSpec = MteTagSpec;
 #else
 using ActiveTagSpec = NoTagSpec;
+#endif
+
+#if PA_BUILDFLAG(HAS_MEMORY_TAGGING) || PA_X86_DCHECK_POISON_TOP_BYTE
+using SlotTagSpec = MteTagSpec;
+#else
+using SlotTagSpec = NoTagSpec;
 #endif
 
 // Address with pointer tag bits stripped. Standard-layout aggregate so MSVC x64
@@ -137,6 +155,10 @@ class BasicUntaggedAddr {
     return reinterpret_cast<T*>(
         static_cast<uintptr_t>(Spec::Attach(address_, tag)));
   }
+
+  // Defined inline in `tagging.h` (`LDG` on MTE hardware).
+  template <typename T = void>
+  [[nodiscard]] PA_ALWAYS_INLINE T* LoadTagFromMemory() const;
 
   [[nodiscard]] PA_ALWAYS_INLINE constexpr BasicUntaggedAddr operator+(
       uintptr_t delta) const {
@@ -176,6 +198,28 @@ static_assert(__is_trivially_destructible(UntaggedAddr));
 static_assert(__is_standard_layout(UntaggedAddr));
 static_assert(__is_aggregate(UntaggedAddr));
 
+template <typename Spec = ActiveTagSpec>
+struct BasicAddressAndTag {
+  BasicUntaggedAddr<Spec> address = {};
+  uint8_t tag = 0;
+
+  PA_ALWAYS_INLINE constexpr bool operator==(const BasicAddressAndTag&) const =
+      default;
+};
+
+using AddressAndTag = BasicAddressAndTag<ActiveTagSpec>;
+
+// Register-only tag extraction (no MTE tag RAM access).
+template <typename Spec = ActiveTagSpec>
+[[nodiscard]] PA_ALWAYS_INLINE constexpr uint8_t ExtractTag(uintptr_t address) {
+  return Spec::Extract(address);
+}
+
+template <typename Spec = ActiveTagSpec, typename T>
+[[nodiscard]] PA_ALWAYS_INLINE uint8_t ExtractTag(T* ptr) {
+  return Spec::Extract(reinterpret_cast<uintptr_t>(ptr));
+}
+
 // Total tag-stripping projection (accepts sentinels like `-1` without DCHECK).
 template <typename Spec = ActiveTagSpec>
 [[nodiscard]] PA_ALWAYS_INLINE constexpr BasicUntaggedAddr<Spec> StripTag(
@@ -193,31 +237,25 @@ template <typename Spec = ActiveTagSpec, typename T>
   return UntaggedAddr{};
 }
 
+template <typename Spec = ActiveTagSpec>
+[[nodiscard]] PA_ALWAYS_INLINE constexpr BasicAddressAndTag<Spec> SplitTag(
+    uintptr_t tagged_address) {
+  return BasicAddressAndTag<Spec>{
+      .address = StripTag<Spec>(tagged_address),
+      .tag = ExtractTag<Spec>(tagged_address),
+  };
+}
+
+template <typename Spec = ActiveTagSpec, typename T>
+[[nodiscard]] PA_ALWAYS_INLINE BasicAddressAndTag<Spec> SplitTag(T* ptr) {
+  return SplitTag<Spec>(reinterpret_cast<uintptr_t>(ptr));
+}
+
 }  // namespace tagging
 
 namespace internal {
 
 using tagging::UntaggedAddr;
-
-#if PA_BUILDFLAG(HAS_MEMORY_TAGGING)
-inline constexpr uint64_t kPtrTagMask = 0xff00000000000000uLL;
-inline constexpr size_t kPtrTagShift = 56;
-static_assert(kPtrTagMask == (0xffULL << kPtrTagShift),
-              "kPtrTagMask and kPtrTagShift must be consistent");
-#else
-inline constexpr uint64_t kPtrTagMask = 0;
-inline constexpr size_t kPtrTagShift = 0;
-#endif  // PA_BUILDFLAG(HAS_MEMORY_TAGGING)
-inline constexpr uint64_t kPtrUntagMask = ~kPtrTagMask;
-
-// Strips the tag bits off |address|.
-PA_ALWAYS_INLINE constexpr uintptr_t UntagAddr(uintptr_t address) {
-#if PA_BUILDFLAG(HAS_MEMORY_TAGGING)
-  return address & internal::kPtrUntagMask;
-#else
-  return address;
-#endif  // PA_BUILDFLAG(HAS_MEMORY_TAGGING)
-}
 
 }  // namespace internal
 

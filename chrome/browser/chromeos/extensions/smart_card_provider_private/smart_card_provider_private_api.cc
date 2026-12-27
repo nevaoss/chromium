@@ -388,10 +388,6 @@ SmartCardProviderPrivateAPI::SmartCardProviderPrivateAPI(
   transaction_receivers_.set_disconnect_handler(base::BindRepeating(
       &SmartCardProviderPrivateAPI::OnMojoTransactionDisconnected,
       weak_ptr_factory_.GetWeakPtr()));
-
-  connection_watchers_.set_disconnect_handler(
-      base::BindRepeating(&SmartCardProviderPrivateAPI::OnMojoWatcherPipeClosed,
-                          weak_ptr_factory_.GetWeakPtr()));
 }
 
 SmartCardProviderPrivateAPI::~SmartCardProviderPrivateAPI() = default;
@@ -438,7 +434,7 @@ void SmartCardProviderPrivateAPI::OnMojoContextDisconnected() {
   auto connection_receiver_ids =
       std::move(context_data.connection_receiver_ids);
   for (mojo::ReceiverId connection_receiver_id : connection_receiver_ids) {
-    RemoveConnection(connection_receiver_id);
+    connection_receivers_.Remove(connection_receiver_id);
   }
 
   RunOrQueueRequest(
@@ -454,8 +450,6 @@ void SmartCardProviderPrivateAPI::OnMojoConnectionDisconnected() {
         FROM_HERE, disconnect_observer_);
   }
 
-  RemoveConnection(connection_receivers_.current_receiver());
-
   auto callback =
       base::BindOnce(&SmartCardProviderPrivateAPI::OnScardHandleDisconnected,
                      weak_ptr_factory_.GetWeakPtr());
@@ -469,6 +463,8 @@ void SmartCardProviderPrivateAPI::OnMojoConnectionDisconnected() {
   }
 
   ContextData& context_data = GetContextData(context_id);
+  context_data.connection_receiver_ids.erase(
+      connection_receivers_.current_receiver());
 
   const auto handles_it = context_data.handles_map.find(handle);
 
@@ -485,6 +481,8 @@ void SmartCardProviderPrivateAPI::OnMojoConnectionDisconnected() {
         base::BindOnce(&SmartCardProviderPrivateAPI::OnEndTransactionDone,
                        weak_ptr_factory_.GetWeakPtr()));
   }
+
+  context_data.handles_map.erase(handle);
 
   RunOrQueueRequest(
       context_id,
@@ -888,9 +886,7 @@ device::mojom::SmartCardConnectResultPtr
 SmartCardProviderPrivateAPI::CreateSmartCardConnection(
     ContextId scard_context,
     Handle handle,
-    device::mojom::SmartCardProtocol active_protocol,
-    mojo::PendingRemote<device::mojom::SmartCardConnectionWatcher>
-        connection_watcher) {
+    device::mojom::SmartCardProtocol active_protocol) {
   if (handle.is_null()) {
     LOG(ERROR) << "Provider reported an invalid handle value: "
                << handle.GetUnsafeValue();
@@ -905,17 +901,6 @@ SmartCardProviderPrivateAPI::CreateSmartCardConnection(
 
   GetContextData(scard_context)
       .connection_receiver_ids.insert(connection_receiver_id);
-
-  if (mojo::Remote connection_watcher_remote(std::move(connection_watcher));
-      connection_watcher_remote.is_bound()) {
-    // Creating a connection is also considered the first use of said
-    // connection.
-    connection_watcher_remote->NotifyConnectionUsed();
-    mojo::RemoteSetElementId watcher_id =
-        connection_watchers_per_receiver_[connection_receiver_id] =
-            connection_watchers_.Add(std::move(connection_watcher_remote));
-    connection_receivers_per_watcher_[watcher_id] = connection_receiver_id;
-  }
 
   return SmartCardConnectResult::NewSuccess(
       device::mojom::SmartCardConnectSuccess::New(std::move(connection_remote),
@@ -944,8 +929,6 @@ void SmartCardProviderPrivateAPI::ReportConnectResult(
 
 void SmartCardProviderPrivateAPI::ProcessConnectResult(
     ContextId scard_context,
-    mojo::PendingRemote<device::mojom::SmartCardConnectionWatcher>
-        connection_watcher,
     ResultArgs result_args,
     device::mojom::SmartCardResultPtr result,
     SmartCardCallback callback) {
@@ -959,8 +942,7 @@ void SmartCardProviderPrivateAPI::ProcessConnectResult(
 
     connect_result = CreateSmartCardConnection(
         scard_context, handle,
-        std::get<device::mojom::SmartCardProtocol>(handle_and_protocol),
-        std::move(connection_watcher));
+        std::get<device::mojom::SmartCardProtocol>(handle_and_protocol));
 
     auto& context_data = GetContextData(scard_context);
     CHECK(!context_data.handles_map.contains(handle));
@@ -1029,15 +1011,18 @@ SmartCardProviderPrivateAPI::CreateSmartCardTransaction(
     ContextId scard_context,
     Handle handle,
     ContextData& context_data) {
+  auto handles_it = context_data.handles_map.find(handle);
+  if (handles_it == context_data.handles_map.end()) {
+    return SmartCardTransactionResult::NewError(
+        device::mojom::SmartCardError::kInvalidHandle);
+  }
+
   mojo::PendingAssociatedRemote<device::mojom::SmartCardTransaction>
       transaction_remote;
   mojo::ReceiverId receiver_id = transaction_receivers_.Add(
       this, transaction_remote.InitWithNewEndpointAndPassReceiver(),
       {scard_context, handle});
 
-  auto handles_it = context_data.handles_map.find(handle);
-  // Entry must have been created already by SmartCardConnection
-  CHECK(handles_it != context_data.handles_map.end());
   // Only register an active transaction once the BeginTransaction
   // PC/SC call is known to have succeeded.
   handles_it->second = receiver_id;
@@ -1078,6 +1063,11 @@ void SmartCardProviderPrivateAPI::SetResponseTimeLimitForTesting(
 void SmartCardProviderPrivateAPI::SetDisconnectObserverForTesting(
     DisconnectObserver observer) {
   disconnect_observer_ = observer;
+}
+
+size_t SmartCardProviderPrivateAPI::GetConnectionReceiverCountForTesting()
+    const {
+  return connection_receivers_.size();
 }
 
 // This might fail when one attempts to use this API immediately after system
@@ -1282,8 +1272,6 @@ void SmartCardProviderPrivateAPI::Connect(
     const std::string& reader,
     device::mojom::SmartCardShareMode share_mode,
     device::mojom::SmartCardProtocolsPtr preferred_protocols,
-    mojo::PendingRemote<device::mojom::SmartCardConnectionWatcher>
-        connection_watcher,
     ConnectCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
@@ -1295,7 +1283,7 @@ void SmartCardProviderPrivateAPI::Connect(
       base::BindOnce(&SmartCardProviderPrivateAPI::SendConnect,
                      weak_ptr_factory_.GetWeakPtr(), scard_context, reader,
                      share_mode, std::move(preferred_protocols),
-                     std::move(connection_watcher), std::move(callback)));
+                     std::move(callback)));
 }
 
 void SmartCardProviderPrivateAPI::SendConnect(
@@ -1303,8 +1291,6 @@ void SmartCardProviderPrivateAPI::SendConnect(
     const std::string& reader,
     device::mojom::SmartCardShareMode share_mode,
     device::mojom::SmartCardProtocolsPtr preferred_protocols,
-    mojo::PendingRemote<device::mojom::SmartCardConnectionWatcher>
-        connection_watcher,
     ConnectCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   CHECK(scard_context);
@@ -1317,8 +1303,7 @@ void SmartCardProviderPrivateAPI::SendConnect(
 
   auto process_result =
       base::BindOnce(&SmartCardProviderPrivateAPI::ProcessConnectResult,
-                     weak_ptr_factory_.GetWeakPtr(), scard_context,
-                     std::move(connection_watcher));
+                     weak_ptr_factory_.GetWeakPtr(), scard_context);
 
   DispatchEventWithTimeout(
       scard_context, scard_api::OnConnectRequested::kEventName,
@@ -1332,11 +1317,10 @@ void SmartCardProviderPrivateAPI::Disconnect(
     DisconnectCallback callback) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
+  const mojo::ReceiverId receiver_id = connection_receivers_.current_receiver();
   const auto& [context_id, handle] = connection_receivers_.current_context();
   CHECK(context_id);
   CHECK(handle);
-
-  NotifyConnectionUsed();
 
   // Consider the handle no longer valid irrespective of whether the Disconnect
   // PC/SC call actually succeeds in the end as any PC/SC failure of this call
@@ -1351,10 +1335,35 @@ void SmartCardProviderPrivateAPI::Disconnect(
   // transaction first, let it be so.
   GetContextData(context_id).handles_map.erase(handle);
 
-  RunOrQueueRequest(context_id,
-                    base::BindOnce(&SmartCardProviderPrivateAPI::SendDisconnect,
-                                   weak_ptr_factory_.GetWeakPtr(), context_id,
-                                   handle, disposition, std::move(callback)));
+  auto wrapped_callback =
+      base::BindOnce(&SmartCardProviderPrivateAPI::OnDisconnectResult,
+                     weak_ptr_factory_.GetWeakPtr(), context_id, receiver_id,
+                     std::move(callback));
+
+  RunOrQueueRequest(
+      context_id,
+      base::BindOnce(&SmartCardProviderPrivateAPI::SendDisconnect,
+                     weak_ptr_factory_.GetWeakPtr(), context_id, handle,
+                     disposition, std::move(wrapped_callback)));
+}
+
+void SmartCardProviderPrivateAPI::OnDisconnectResult(
+    ContextId scard_context,
+    mojo::ReceiverId receiver_id,
+    DisconnectCallback callback,
+    device::mojom::SmartCardResultPtr result) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  base::WeakPtr<SmartCardProviderPrivateAPI> weak_this =
+      weak_ptr_factory_.GetWeakPtr();
+  std::move(callback).Run(std::move(result));
+  if (!weak_this) {
+    return;
+  }
+  connection_receivers_.Remove(receiver_id);
+  if (auto it = context_data_map_.find(scard_context);
+      it != context_data_map_.end()) {
+    it->second.connection_receiver_ids.erase(receiver_id);
+  }
 }
 
 void SmartCardProviderPrivateAPI::Transmit(
@@ -1366,8 +1375,6 @@ void SmartCardProviderPrivateAPI::Transmit(
   const auto& [context_id, handle] = connection_receivers_.current_context();
   CHECK(context_id);
   CHECK(handle);
-
-  NotifyConnectionUsed();
 
   RunOrQueueRequest(
       context_id,
@@ -1385,8 +1392,6 @@ void SmartCardProviderPrivateAPI::Control(uint32_t control_code,
   CHECK(context_id);
   CHECK(handle);
 
-  NotifyConnectionUsed();
-
   RunOrQueueRequest(
       context_id,
       base::BindOnce(&SmartCardProviderPrivateAPI::SendControl,
@@ -1401,8 +1406,6 @@ void SmartCardProviderPrivateAPI::GetAttrib(uint32_t id,
   const auto& [context_id, handle] = connection_receivers_.current_context();
   CHECK(context_id);
   CHECK(handle);
-
-  NotifyConnectionUsed();
 
   RunOrQueueRequest(context_id,
                     base::BindOnce(&SmartCardProviderPrivateAPI::SendGetAttrib,
@@ -1426,8 +1429,6 @@ void SmartCardProviderPrivateAPI::SetAttrib(uint32_t id,
   CHECK(context_id);
   CHECK(handle);
 
-  NotifyConnectionUsed();
-
   RunOrQueueRequest(context_id,
                     base::BindOnce(&SmartCardProviderPrivateAPI::SendSetAttrib,
                                    weak_ptr_factory_.GetWeakPtr(), context_id,
@@ -1440,8 +1441,6 @@ void SmartCardProviderPrivateAPI::Status(StatusCallback callback) {
   const auto& [context_id, handle] = connection_receivers_.current_context();
   CHECK(context_id);
   CHECK(handle);
-
-  NotifyConnectionUsed();
 
   RunOrQueueRequest(context_id,
                     base::BindOnce(&SmartCardProviderPrivateAPI::SendStatus,
@@ -1456,8 +1455,6 @@ void SmartCardProviderPrivateAPI::BeginTransaction(
   const auto& [context_id, handle] = connection_receivers_.current_context();
   CHECK(context_id);
   CHECK(handle);
-
-  NotifyConnectionUsed();
 
   RunOrQueueRequest(
       context_id,
@@ -1683,34 +1680,4 @@ REPORT_RESULT_FUNCTION_IMPL(
 
 #undef REPORT_RESULT_FUNCTION_IMPL
 
-void SmartCardProviderPrivateAPI::OnMojoWatcherPipeClosed(
-    mojo::RemoteSetElementId watcher_id) {
-  auto it = connection_receivers_per_watcher_.find(watcher_id);
-  if (it == connection_receivers_per_watcher_.end()) {
-    return;
-  }
-  mojo::ReceiverId connection_receiver_id = it->second;
-  RemoveConnection(connection_receiver_id);
-}
-
-void SmartCardProviderPrivateAPI::RemoveConnection(
-    mojo::ReceiverId connection_receiver_id) {
-  auto it = connection_watchers_per_receiver_.find(connection_receiver_id);
-  if (it != connection_watchers_per_receiver_.end()) {
-    mojo::RemoteSetElementId watcher_id = it->second;
-    connection_watchers_per_receiver_.erase(it);
-    connection_receivers_per_watcher_.erase(watcher_id);
-    connection_watchers_.Remove(watcher_id);
-  }
-  connection_receivers_.Remove(connection_receiver_id);
-}
-
-void SmartCardProviderPrivateAPI::NotifyConnectionUsed() {
-  auto it = connection_watchers_per_receiver_.find(
-      connection_receivers_.current_receiver());
-  if (it == connection_watchers_per_receiver_.end()) {
-    return;
-  }
-  connection_watchers_.Get(it->second)->NotifyConnectionUsed();
-}
 }  // namespace extensions

@@ -6,7 +6,6 @@
 
 #import <optional>
 
-#import "base/apple/foundation_util.h"
 #import "base/containers/fixed_flat_set.h"
 #import "base/feature_list.h"
 #import "base/ios/block_types.h"
@@ -415,7 +414,7 @@ bool IsSuggestionRefreshAllowed() {
   }
 
   // Ensure the object is valid and still in a window.
-  UIView* responder = base::apple::ObjCCast<UIView>(GetFirstResponder());
+  UIView* responder = GetFirstResponderView();
   if (responder && responder.window) {
     [responder reloadInputViews];
   }
@@ -1135,11 +1134,7 @@ bool IsSuggestionRefreshAllowed() {
   if (const Suggestion::PasswordSuggestionDetails* details =
           std::get_if<Suggestion::PasswordSuggestionDetails>(&payload)) {
     form.username_value = details->username;
-    // TODO(crbug.com/513276101): Explicit construction of std::u16string
-    // R-Value to be removed once PasswordSuggestionDetails converted to use
-    // PasswordString
-    form.password_value =
-        password_manager::PasswordString(std::u16string(details->password));
+    form.password_value = details->password;
     form.signon_realm = details->signon_realm.value_or(
         password_manager::GetSignonRealm(page_url));
   } else {

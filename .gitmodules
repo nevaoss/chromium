@@ -90,9 +90,6 @@
 [submodule "third_party/tink/src"]
 	path = third_party/tink/src
 	url = https://chromium.googlesource.com/external/github.com/tink-crypto/tink-cc
-[submodule "third_party/readability/src"]
-	path = third_party/readability/src
-	url = https://chromium.googlesource.com/external/github.com/mozilla/readability
 [submodule "third_party/content_analysis_sdk/src"]
 	path = third_party/content_analysis_sdk/src
 	url = https://chromium.googlesource.com/external/github.com/chromium/content_analysis_sdk
@@ -111,10 +108,6 @@
 [submodule "third_party/highway/src"]
 	path = third_party/highway/src
 	url = https://chromium.googlesource.com/external/github.com/google/highway
-[submodule "third_party/apache-portable-runtime/src"]
-	path = third_party/apache-portable-runtime/src
-	url = https://chromium.googlesource.com/external/github.com/apache/apr
-	gclient-condition = checkout_android
 [submodule "third_party/google_benchmark/src"]
 	path = third_party/google_benchmark/src
 	url = https://chromium.googlesource.com/external/github.com/google/benchmark
@@ -133,9 +126,6 @@
 [submodule "third_party/catapult"]
 	path = third_party/catapult
 	url = https://chromium.googlesource.com/catapult
-[submodule "third_party/ced/src"]
-	path = third_party/ced/src
-	url = https://chromium.googlesource.com/external/github.com/google/compact_enc_det
 [submodule "third_party/chromevox/third_party/sre/src"]
 	path = third_party/chromevox/third_party/sre/src
 	url = https://chromium.googlesource.com/external/github.com/zorkow/speech-rule-engine
@@ -457,14 +447,6 @@
 [submodule "third_party/neon_2_sse/src"]
 	path = third_party/neon_2_sse/src
 	url = https://chromium.googlesource.com/external/github.com/intel/ARM_NEON_2_x86_SSE
-[submodule "third_party/netty-tcnative/src"]
-	path = third_party/netty-tcnative/src
-	url = https://chromium.googlesource.com/external/netty-tcnative
-	gclient-condition = checkout_android
-[submodule "third_party/netty4/src"]
-	path = third_party/netty4/src
-	url = https://chromium.googlesource.com/external/netty4
-	gclient-condition = checkout_android
 [submodule "third_party/openh264/src"]
 	path = third_party/openh264/src
 	url = https://chromium.googlesource.com/external/github.com/cisco/openh264

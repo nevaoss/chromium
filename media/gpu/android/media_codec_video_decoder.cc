@@ -4,6 +4,9 @@
 
 #include "media/gpu/android/media_codec_video_decoder.h"
 
+#include <android/hardware_buffer.h>
+
+#include <ios>
 #include <memory>
 #include <variant>
 
@@ -20,6 +23,7 @@
 #include "base/metrics/histogram_functions.h"
 #include "base/metrics/histogram_macros.h"
 #include "base/no_destructor.h"
+#include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/task/bind_post_task.h"
 #include "base/task/sequenced_task_runner.h"
@@ -66,12 +70,6 @@ std::vector<SupportedVideoDecoderConfig> GenerateSupportedConfigs(
     bool allow_media_codec_sw_decoder) {
   std::vector<SupportedVideoDecoderConfig> supported_configs;
   for (const auto& info : GetDecoderInfoCache()) {
-    // Drop duplicate low_latency codecs from this path since
-    // SupportedVideoDecoderConfig doesn't differentiate based on low latency.
-    if (base::EndsWith(info.name, ".low_latency",
-                       base::CompareCase::INSENSITIVE_ASCII)) {
-      continue;
-    }
     const auto codec = VideoCodecProfileToVideoCodec(info.profile);
     // Some DRM key system doesn't require a secure decoder to decrypt the
     // stream (e.g. Widevine L3). When this function is called, we have no idea
@@ -127,10 +125,10 @@ std::vector<SupportedVideoDecoderConfig> GenerateSupportedConfigs(
   return supported_configs;
 }
 
-// Return the name of the decoder that will be used to create MediaCodec.
-bool SelectMediaCodec(const VideoDecoderConfig& config,
+// Populates `out_codec_name` with the name of the decoder that will be used to
+// create MediaCodec, or leaves it empty if none is found.
+void SelectMediaCodec(const VideoDecoderConfig& config,
                       bool requires_secure_codec,
-                      bool requires_low_latency_codec,
                       std::string* out_codec_name) {
   *out_codec_name = "";
 
@@ -167,15 +165,6 @@ bool SelectMediaCodec(const VideoDecoderConfig& config,
       continue;
     }
 
-    if (!requires_low_latency_codec &&
-        info.low_latency_capability == LowLatencyCapability::kRequired) {
-      continue;
-    }
-    if (requires_low_latency_codec &&
-        info.low_latency_capability == LowLatencyCapability::kNone) {
-      continue;
-    }
-
     // Prioritize hardware decoder. Software decoder will be selected as a
     // fallback option.
     if (info.is_software_codec) {
@@ -186,7 +175,7 @@ bool SelectMediaCodec(const VideoDecoderConfig& config,
     }
 
     *out_codec_name = info.name;
-    return true;
+    return;
   }
 
   // Allow software decoder if either:
@@ -209,11 +198,10 @@ bool SelectMediaCodec(const VideoDecoderConfig& config,
         config.profile() == VP9PROFILE_PROFILE3)) {
     DVLOG(2) << "Can't find proper video decoder from decoder info cache, "
                 "fallback to the default decoder selection path.";
-    return false;
+    return;
   }
 
   *out_codec_name = software_decoder;
-  return true;
 }
 
 }  // namespace
@@ -407,7 +395,6 @@ void MediaCodecVideoDecoder::Initialize(const VideoDecoderConfig& config,
   }
   const auto old_size = decoder_config_.coded_size();
   decoder_config_ = config;
-  low_delay_ = low_delay;
 
   surface_chooser_helper_.SetVideoRotation(
       decoder_config_.video_transformation().rotation);
@@ -730,25 +717,7 @@ void MediaCodecVideoDecoder::CreateCodec() {
   }
   config->use_block_model = ShouldUseBlockModel();
   config->profile = decoder_config_.profile();
-
-  bool found_codec = false;
-  if (base::FeatureList::IsEnabled(kMediaCodecLowDelayMode) && low_delay_) {
-    // Try to select the low latency codec first if possible.
-    found_codec = SelectMediaCodec(decoder_config_, requires_secure_codec_,
-                                   low_delay_, &config->name);
-    if (found_codec) {
-      config->use_low_latency_mode = low_delay_;
-    } else {
-      // Set to false here so we can elide config changes below.
-      low_delay_ = false;
-    }
-  }
-  // If we're not in low latency mode, or we couldn't find a low latency codec
-  // go ahead and try to select a codec without low latency.
-  if (!found_codec) {
-    SelectMediaCodec(decoder_config_, requires_secure_codec_,
-                     /*requires_low_latency_codec=*/false, &config->name);
-  }
+  SelectMediaCodec(decoder_config_, requires_secure_codec_, &config->name);
 
   config->on_buffers_available_cb =
       base::BindPostTaskToCurrentDefault(base::BindRepeating(
@@ -827,8 +796,7 @@ void MediaCodecVideoDecoder::OnCodecConfigured(
   MEDIA_LOG(INFO, media_log_)
       << "Created MediaCodec " << codec_name_
       << ", is_software_codec=" << codec->IsSoftwareCodec()
-      << ", use_block_model_=" << ShouldUseBlockModel() << ", low_delay_="
-      << (base::FeatureList::IsEnabled(kMediaCodecLowDelayMode) && low_delay_);
+      << ", use_block_model_=" << ShouldUseBlockModel();
 
   UpdateOutputFrameEligibility(codec.get(), surface_bundle);
 
@@ -855,7 +823,7 @@ void MediaCodecVideoDecoder::OnCodecConfigured(
           &OutputBufferReleased,
           base::BindPostTaskToCurrentDefault(base::BindRepeating(
               &MediaCodecVideoDecoder::PumpCodec, weak_factory_.GetWeakPtr()))),
-      decoder_config_.coded_size(), coded_size_alignment);
+      decoder_config_.coded_size(), coded_size_alignment, GetOutputFrameMode());
 
   // If the target surface changed while codec creation was in progress,
   // transition to it immediately.
@@ -920,6 +888,48 @@ void MediaCodecVideoDecoder::UpdateOutputFrameEligibility(
         << "MediaCodec OutputFrame: off: "
         << OutputFrameEligibilityToString(output_frame_eligibility_);
   }
+}
+
+OutputFrameMode MediaCodecVideoDecoder::GetOutputFrameMode() const {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  return output_frame_eligibility_ == OutputFrameEligibility::kEligible
+             ? OutputFrameMode::kProbe
+             : OutputFrameMode::kOff;
+}
+
+void MediaCodecVideoDecoder::RecordOutputFrameProbe(
+    const CodecOutputBuffer& output_buffer) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  const std::optional<OutputFrameStatus> status =
+      output_buffer.output_frame_status();
+  if (!status) {
+    // Unprobed buffer (mode off, empty, or past the probe budget).
+    return;
+  }
+  base::UmaHistogramEnumeration(
+      base::StrCat({"Media.Android.MediaCodec.OutputFrame.Status.",
+                    GetCodecNameForUMA(decoder_config_.codec())}),
+      *status);
+
+  // Format and overlay properties stay constant within an output format; log
+  // them once per format. CodecWrapper sets this only when desc is present.
+  if (!output_buffer.is_first_output_frame_of_format()) {
+    return;
+  }
+  const AHardwareBuffer_Desc& desc = *output_buffer.output_frame_desc();
+  base::UmaHistogramBoolean(
+      "Media.Android.MediaCodec.OutputFrame.OverlayCapable",
+      (desc.usage & AHARDWAREBUFFER_USAGE_COMPOSER_OVERLAY) != 0);
+  base::UmaHistogramSparse("Media.Android.MediaCodec.OutputFrame.AhbFormat",
+                           static_cast<int>(desc.format));
+  MEDIA_LOG(INFO, media_log_)
+      << "OutputFrame format: ahb_size=" << desc.width << "x" << desc.height
+      << ", stride=" << desc.stride << ", format=0x" << std::hex << desc.format
+      << ", usage=0x" << desc.usage << std::dec << ", visible_rect="
+      << output_buffer.media_format_visible_rect().ToString()
+      << ", media_format_output_size="
+      << output_buffer.media_format_output_size().ToString()
+      << ", status=" << static_cast<int>(*status);
 }
 
 void MediaCodecVideoDecoder::Decode(scoped_refptr<DecoderBuffer> buffer,
@@ -1083,10 +1093,7 @@ bool MediaCodecVideoDecoder::QueueInput() {
     // the end of stream flush.
     const bool can_reuse_codec = [&]() {
       std::string codec_name;
-      SelectMediaCodec(
-          new_config, requires_secure_codec_,
-          base::FeatureList::IsEnabled(kMediaCodecLowDelayMode) && low_delay_,
-          &codec_name);
+      SelectMediaCodec(new_config, requires_secure_codec_, &codec_name);
       return !codec_name_.empty() && codec_name == codec_name_ &&
              !CodecNeedsReallocation(new_config.coded_size());
     }();
@@ -1202,6 +1209,10 @@ bool MediaCodecVideoDecoder::DequeueOutput() {
     // backing unrendered frames near EOS. It's flushed lazily in QueueInput().
     return false;
   }
+
+  // Record before discarding drained buffers so counts match CodecWrapper's
+  // probe calls and first-of-format metrics aren't dropped.
+  RecordOutputFrameProbe(*output_buffer);
 
   // If we're draining for reset or destroy we can discard |output_buffer|
   // without rendering it.  This is also true if we elided the drain itself,
@@ -1366,17 +1377,14 @@ void MediaCodecVideoDecoder::ForwardVideoFrame(
     }
   }
 
-  // Detect if the hardware decoder physically pre-rotated the video frame.
-  // If the frame's visible dimensions are perfectly swapped compared to the
-  // config's visible rect, and the rotation is 90 or 270, the decoder has
-  // already applied the rotation. We clear the transformation metadata to
-  // prevent double-rotation in the compositor (e.g., squashing portrait
-  // videos).
-  if (decoder_config_.video_transformation().IsOrthogonal()) {
-    if (frame->visible_rect().size() ==
-        gfx::TransposeSize(decoder_config_.visible_rect().size())) {
-      frame->metadata().transformation = kNoTransformation;
-    }
+  // If the decoder already rotated the frame, its visible size is the
+  // transpose of the config's, so drop the rotation to avoid rotating twice.
+  // Square frames look the same either way, so keep their rotation.
+  const gfx::Size config_size = decoder_config_.visible_rect().size();
+  if (decoder_config_.video_transformation().IsOrthogonal() &&
+      config_size.width() != config_size.height() &&
+      frame->visible_rect().size() == gfx::TransposeSize(config_size)) {
+    frame->metadata().transformation = kNoTransformation;
   }
 
   if (reset_generation == reset_generation_) {

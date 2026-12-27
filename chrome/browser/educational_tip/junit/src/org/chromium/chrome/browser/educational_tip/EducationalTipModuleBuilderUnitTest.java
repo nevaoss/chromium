@@ -29,7 +29,6 @@ import org.mockito.junit.MockitoRule;
 import org.robolectric.annotation.Config;
 
 import org.chromium.base.Callback;
-import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
@@ -81,9 +80,7 @@ public class EducationalTipModuleBuilderUnitTest {
         SetupListManager.setInstanceForTesting(mSetupListManager);
         when(mSetupListManager.isSetupListActive()).thenReturn(false);
         when(mSetupListManager.getManualRank(anyInt())).thenReturn(null);
-        when(mActionDelegate.getProfileSupplier())
-                .thenReturn(ObservableSuppliers.createNonNull(mProfile));
-        when(mProfile.getOriginalProfile()).thenReturn(mProfile);
+        when(mModuleDelegate.getProfile()).thenReturn(mProfile);
         DefaultBrowserPromoUtils.setInstanceForTesting(mMockDefaultBrowserPromoUtils);
         TrackerFactory.setTrackerForTests(mTracker);
         when(mTracker.wouldTriggerHelpUi(FeatureConstants.DEFAULT_BROWSER_PROMO_MAGIC_STACK))
@@ -148,7 +145,8 @@ public class EducationalTipModuleBuilderUnitTest {
         when(mSetupListManager.isModuleEligible(anyInt())).thenReturn(true);
         EducationalTipModuleBuilder moduleBuilderForDefaultBrowserPromo =
                 new EducationalTipModuleBuilder(ModuleType.DEFAULT_BROWSER_PROMO, mActionDelegate);
-        InputContext inputContextForTest = moduleBuilderForDefaultBrowserPromo.createInputContext();
+        InputContext inputContextForTest =
+                moduleBuilderForDefaultBrowserPromo.createInputContext(mProfile);
         assertNotNull(
                 inputContextForTest.getEntryValue(
                         "should_show_non_role_manager_default_browser_promo"));
@@ -161,7 +159,7 @@ public class EducationalTipModuleBuilderUnitTest {
 
         EducationalTipModuleBuilder moduleBuilderForTabGroupPromo =
                 new EducationalTipModuleBuilder(ModuleType.TAB_GROUP_PROMO, mActionDelegate);
-        inputContextForTest = moduleBuilderForTabGroupPromo.createInputContext();
+        inputContextForTest = moduleBuilderForTabGroupPromo.createInputContext(mProfile);
         assertNull(
                 inputContextForTest.getEntryValue(
                         "should_show_non_role_manager_default_browser_promo"));
@@ -184,29 +182,19 @@ public class EducationalTipModuleBuilderUnitTest {
 
         // Case 1: Manager says eligible.
         when(mSetupListManager.isModuleEligible(setupListModule)).thenReturn(true);
-        assertTrue(builder.isEligible());
+        assertTrue(builder.isEligible(mProfile));
 
         // Case 2: Manager says ineligible.
         when(mSetupListManager.isModuleEligible(setupListModule)).thenReturn(false);
-        assertFalse(builder.isEligible());
+        assertFalse(builder.isEligible(mProfile));
     }
 
     @Test
-    public void testIsEligible_RegularTip_RequiresProfile() {
-        // Mock regular Educational Tip module.
-        int regularTipModule = ModuleType.QUICK_DELETE_PROMO;
+    public void testIsEligible_RegularTip() {
         EducationalTipModuleBuilder builder =
-                new EducationalTipModuleBuilder(regularTipModule, mActionDelegate);
+                new EducationalTipModuleBuilder(ModuleType.QUICK_DELETE_PROMO, mActionDelegate);
 
-        // Case 1: Profile is null. Implementation currently returns true for non-setup modules.
-        when(mActionDelegate.getProfileSupplier())
-                .thenReturn(ObservableSuppliers.createNonNull(null));
-        assertTrue(builder.isEligible());
-
-        // Case 2: Profile is present.
-        when(mActionDelegate.getProfileSupplier())
-                .thenReturn(ObservableSuppliers.createNonNull(mProfile));
-        assertTrue(builder.isEligible());
+        assertTrue(builder.isEligible(mProfile));
     }
 
     @Test

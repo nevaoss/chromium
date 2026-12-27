@@ -9,6 +9,9 @@
 #include <variant>
 
 #include "base/check.h"
+#include "base/feature_list.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback.h"
 #include "base/memory/raw_ptr.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/strings/stringprintf.h"
@@ -36,10 +39,12 @@
 #include "components/optimization_guide/core/optimization_guide_logger.h"
 #include "components/optimization_guide/core/optimization_guide_util.h"
 #include "components/optimization_guide/proto/hints.pb.h"
+#include "components/page_content_annotations/core/page_content_extraction_types.h"
 #include "components/prefs/pref_service.h"
 #include "components/search_engines/template_url.h"
 #include "components/search_engines/template_url_service.h"
 #include "components/tabs/public/tab_interface.h"
+#include "content/public/browser/page.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/url_constants.h"
 #include "net/base/network_anonymization_key.h"
@@ -159,6 +164,10 @@ bool CanUseRecentPages(content::WebContents& web_contents,
   }
   const RecentPagesIneligibilityReason reason =
       GetRecentPagesEligibility(profile);
+  // Justification: ContextualCueing.* histogram; GlicMetricReporter only
+  // records Glic.* histograms.
+  base::UmaHistogramEnumeration(
+      "ContextualCueing.GlicSuggestions.RecentPages.Eligibility", reason);
   if (reason != RecentPagesIneligibilityReason::kNone) {
     OPTIMIZATION_GUIDE_LOG(
         optimization_guide_common::mojom::LogSource::MODEL_EXECUTION, logger,
@@ -206,16 +215,15 @@ ContextualCueingService::ContextualCueingService(
         {optimization_guide::proto::GLIC_ZERO_STATE_SUGGESTIONS});
   }
 
-  if (kEnablePageContentExtraction.Get() && page_content_extraction_service_) {
-    page_content_extraction_service_->AddObserver(this);
+  if (kEnablePageContentExtraction.Get() && page_content_extraction_service_ &&
+      !base::FeatureList::IsEnabled(kContextualCueingDemandDrivenPageContent)) {
+    page_content_extraction_observation_.Observe(
+        page_content_extraction_service_);
   }
 }
 
 ContextualCueingService::~ContextualCueingService() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
-  if (kEnablePageContentExtraction.Get() && page_content_extraction_service_) {
-    page_content_extraction_service_->RemoveObserver(this);
-  }
 }
 
 void ContextualCueingService::ReportPageLoad() {
@@ -457,7 +465,7 @@ void ContextualCueingService::GetZeroStateSuggestionsFromRecentPages(
   }
   pinned_tabs_zero_state_suggestions_request_ = MakeZeroStateSuggestionsRequest(
       /*web_contents_list=*/{}, is_fre, supported_tools,
-      /*focused_tab=*/nullptr, recent_pages_collector_.get());
+      /*focused_tab=*/&web_contents, recent_pages_collector_.get());
   pinned_tabs_zero_state_suggestions_request_->AddCallback(base::BindOnce(
       &ContextualCueingService::OnPinnedTabsSuggestionsReceived,
       weak_ptr_factory_.GetWeakPtr(), is_fre, base::TimeTicks::Now(),
@@ -637,6 +645,32 @@ void ContextualCueingService::OnPageContentExtracted(
     return;
   }
   cueing_page_data->OnPageContentExtracted(annotated_page_content_ptr->data);
+}
+
+void ContextualCueingService::RequestPageContentForPage(
+    content::Page& page,
+    base::OnceCallback<
+        void(scoped_refptr<
+             const page_content_annotations::RefCountedAnnotatedPageContent>)>
+        callback) {
+  DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  if (!kEnablePageContentExtraction.Get() ||
+      !page_content_extraction_service_) {
+    std::move(callback).Run(nullptr);
+    return;
+  }
+  page_content_extraction_service_
+      ->GetExtractedPageContentAndEligibilityForPageAsync(
+          page,
+          base::BindOnce(
+              [](std::optional<
+                  page_content_annotations::ExtractedPageContentResult> result)
+                  -> scoped_refptr<const page_content_annotations::
+                                       RefCountedAnnotatedPageContent> {
+                return result ? std::move(result->page_content) : nullptr;
+              })
+              .Then(std::move(callback)),
+          /*trigger_if_not_cached=*/true);
 }
 
 }  // namespace glic

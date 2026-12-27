@@ -14,6 +14,7 @@
 
 #include "base/check.h"
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/metrics/user_metrics.h"
 #include "base/metrics/user_metrics_action.h"
 #include "base/strings/utf_string_conversions.h"
@@ -158,9 +159,7 @@ TabGroupsOrganizerPageHandler::TabGroupsOrganizerPageHandler(
 
 TabGroupsOrganizerPageHandler::~TabGroupsOrganizerPageHandler() {
   TabStripModelObserver::StopObservingAll(this);
-  if (on_menu_closed_callback_) {
-    std::move(on_menu_closed_callback_).Run();
-  }
+  OnContextMenuClosed();
 }
 
 void TabGroupsOrganizerPageHandler::GetTabGroups(
@@ -201,16 +200,21 @@ void TabGroupsOrganizerPageHandler::GetTabGroups(
   std::move(callback).Run(std::move(tab_groups));
 }
 
-void TabGroupsOrganizerPageHandler::OpenTabGroup(const std::string& id) {
+void TabGroupsOrganizerPageHandler::OpenTabGroup(
+    const std::string& id,
+    OpenTabGroupCallback callback) {
+  base::ScopedClosureRunner callback_runner(std::move(callback));
+  BrowserWindowInterface* browser =
+      webui::GetBrowserWindowInterface(web_contents_);
+  if (!browser || browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
+    return;
+  }
+
   const base::Uuid uuid = base::Uuid::ParseLowercase(id);
   if (tab_group_sync_service_ && uuid.is_valid()) {
     const std::optional<tab_groups::SavedTabGroup> group =
         tab_group_sync_service_->GetGroup(uuid);
     if (group && !group->saved_tabs().empty()) {
-      BrowserWindowInterface* browser =
-          webui::GetBrowserWindowInterface(web_contents_);
-      CHECK(browser);
-
       if (auto* organizer_controller =
               OrganizerPanelController::From(browser)) {
         organizer_controller->SetCloseAction(
@@ -227,13 +231,9 @@ void TabGroupsOrganizerPageHandler::OpenTabGroup(const std::string& id) {
   std::optional<tab_groups::LocalTabGroupID> group_id =
       tab_groups::LocalTabGroupIDFromString(id);
   if (group_id && GetUnsavedTabGroup(*group_id)) {
-    if (BrowserWindowInterface* browser =
-            webui::GetBrowserWindowInterface(web_contents_)) {
-      if (auto* organizer_controller =
-              OrganizerPanelController::From(browser)) {
-        organizer_controller->SetCloseAction(
-            OrganizerPanelCloseAction::kOpenTabGroup);
-      }
+    if (auto* organizer_controller = OrganizerPanelController::From(browser)) {
+      organizer_controller->SetCloseAction(
+          OrganizerPanelCloseAction::kOpenTabGroup);
     }
     tab_groups::SavedTabGroupUtils::FocusFirstTabOrWindowInOpenGroup(*group_id);
   }
@@ -243,8 +243,12 @@ void TabGroupsOrganizerPageHandler::ShowContextMenu(
     const std::string& group_id,
     const gfx::Rect& anchor_rect,
     ShowContextMenuCallback callback) {
+  auto weak_this = weak_ptr_factory_.GetWeakPtr();
   // If the menu was already open, close it.
   OnContextMenuClosed();
+  if (!weak_this) {
+    return;
+  }
 
   on_menu_closed_callback_ = std::move(callback);
 
@@ -272,7 +276,16 @@ void TabGroupsOrganizerPageHandler::ShowContextMenu(
 
   BrowserWindowInterface* browser =
       webui::GetBrowserWindowInterface(web_contents_);
-  if (!browser) {
+  if (!browser || browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
+    OnContextMenuClosed();
+    return;
+  }
+
+  OrganizerPanelController* organizer_controller =
+      OrganizerPanelController::From(browser);
+  if (organizer_controller &&
+      web_contents_ == organizer_controller->web_contents() &&
+      !organizer_controller->IsOrganizerPanelVisible()) {
     OnContextMenuClosed();
     return;
   }
@@ -312,19 +325,27 @@ void TabGroupsOrganizerPageHandler::ShowContextMenu(
   tab_groups::saved_tab_groups::metrics::RecordTabGroupContextMenuAccessed(
       tab_groups::saved_tab_groups::metrics::SavedTabGroupOpenedSubmenuDesktop::
           kOrganizerPanel);
-  if (auto* organizer_controller = OrganizerPanelController::From(browser)) {
+  if (organizer_controller) {
     organizer_controller->SetCloseAction(
         OrganizerPanelCloseAction::kOpenTabGroupMenu);
+    organizer_panel_subscription_ =
+        organizer_controller->RegisterOnStateChanged(base::BindRepeating(
+            &TabGroupsOrganizerPageHandler::OnOrganizerPanelStateChanged,
+            base::Unretained(this)));
   }
   context_menu_runner_->RunMenuAt(widget, nullptr, screen_rect,
                                   views::MenuAnchorPosition::kTopLeft,
                                   ui::mojom::MenuSourceType::kNone);
+  if (weak_this && on_menu_closed_callback_ &&
+      (!context_menu_runner_ || !context_menu_runner_->IsRunning())) {
+    OnContextMenuClosed();
+  }
 }
 
 void TabGroupsOrganizerPageHandler::CreateNewTabGroup() {
   BrowserWindowInterface* browser =
       webui::GetBrowserWindowInterface(web_contents_);
-  if (!browser) {
+  if (!browser || browser->GetType() != BrowserWindowInterface::TYPE_NORMAL) {
     return;
   }
 
@@ -439,6 +460,15 @@ void TabGroupsOrganizerPageHandler::OnTabGroupChanged(
   }
 }
 
+void TabGroupsOrganizerPageHandler::OnOrganizerPanelStateChanged(
+    OrganizerPanelController* controller) {
+  CHECK(controller);
+  if (!controller->IsOrganizerPanelVisible() && context_menu_runner_ &&
+      context_menu_runner_->IsRunning()) {
+    OnContextMenuClosed();
+  }
+}
+
 void TabGroupsOrganizerPageHandler::OnContextMenuCommandExecuted(
     const tab_groups::TabGroupMenuAction& action) {
   if (action.type == tab_groups::TabGroupMenuAction::Type::DELETE_GROUP ||
@@ -454,14 +484,23 @@ void TabGroupsOrganizerPageHandler::OnContextMenuCommandExecuted(
 }
 
 void TabGroupsOrganizerPageHandler::OnContextMenuClosed() {
-  if (on_menu_closed_callback_) {
-    std::move(on_menu_closed_callback_).Run();
-  }
+  organizer_panel_subscription_ = {};
 
-  if (context_menu_runner_ && context_menu_runner_->IsRunning()) {
-    context_menu_runner_->Cancel();
+  // Move state to locals before cancelling `runner` so re-entrant
+  // `OnContextMenuClosed()` calls during `Cancel()` are no-ops, `runner` is
+  // destroyed before `menu_model` (which it holds a raw pointer to), and
+  // `callback` runs after the menu has finished closing with no member
+  // accesses left on `this`.
+  auto callback = std::move(on_menu_closed_callback_);
+  auto menu_model = std::move(menu_model_);
+  if (auto runner = std::move(context_menu_runner_)) {
+    if (runner->IsRunning()) {
+      runner->Cancel();
+    }
   }
-  context_menu_runner_.reset();
+  if (callback) {
+    std::move(callback).Run();
+  }
 }
 
 int TabGroupsOrganizerPageHandler::GetAndIncrementLatestCommandId() {

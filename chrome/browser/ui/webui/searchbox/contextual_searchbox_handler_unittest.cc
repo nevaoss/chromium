@@ -24,6 +24,7 @@
 #include "base/test/gmock_move_support.h"
 #include "base/test/metrics/user_action_tester.h"
 #include "base/test/mock_callback.h"
+#include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "base/time/time.h"
@@ -623,6 +624,10 @@ class ContextualSearchboxHandlerTest
     content::TestNavigationObserver navigation_observer(web_contents());
     handler().SubmitQuery(kQueryText, 1, false, false, false, false,
                           /*is_voice_search=*/false);
+    // The handler posts the navigation rather than starting it directly.
+    ASSERT_TRUE(base::test::RunUntil([&]() {
+      return web_contents()->GetController().GetPendingEntry() != nullptr;
+    }));
     auto navigation = content::NavigationSimulator::CreateFromPending(
         web_contents()->GetController());
     ASSERT_TRUE(navigation);
@@ -1783,6 +1788,10 @@ class SmartTabSharingTest : public ContextualSearchboxHandlerTestHarness {
     content::TestNavigationObserver navigation_observer(web_contents());
     handler().SubmitQuery(kQueryText, 1, false, false, false, false,
                           /*is_voice_search=*/false);
+    // The handler posts the navigation rather than starting it directly.
+    ASSERT_TRUE(base::test::RunUntil([&]() {
+      return web_contents()->GetController().GetPendingEntry() != nullptr;
+    }));
     auto navigation = content::NavigationSimulator::CreateFromPending(
         web_contents()->GetController());
     ASSERT_TRUE(navigation);
@@ -2508,39 +2517,70 @@ TEST_F(ContextualSearchboxHandlerTest, OnDriveUploadClicked) {
   handler().OnDriveUploadClicked(future.GetCallback());
   EXPECT_TRUE(handler().IsDrivePickerReceiverBound());
 
-  // Set max_total_inputs to 1.
-  omnibox::InputState state_1;
-  state_1.max_total_inputs = 1;
-  handler().input_state_model()->set_state_for_testing(state_1);
+  // Set max_total_inputs to 2.
+  omnibox::InputState state_2;
+  state_2.max_total_inputs = 2;
+  handler().input_state_model()->set_state_for_testing(state_2);
 
-  // Simulate user selecting a file.
-  EXPECT_CALL(query_controller(),
-              StartFileUploadFlow(testing::_, testing::_, testing::_))
-      .WillOnce([&](const base::UnguessableToken& token,
-                    std::unique_ptr<lens::ContextualInputData> input_data,
-                    std::optional<lens::ImageEncodingOptions> image_options) {
-        EXPECT_EQ(input_data->drive_id, "mock_id");
-        EXPECT_EQ(input_data->resource_key, "mock_resource_key");
-        EXPECT_EQ(input_data->mime_type_string, "text/plain");
-      });
+  const GURL photo_icon_url(
+      "https://drive-thirdparty.googleusercontent.com/16/type/image/jpeg");
+  const GURL video_icon_url(
+      "https://drive-thirdparty.googleusercontent.com/16/type/video/mp4");
+
+  // Simulate user selecting a photo and a video.
+  {
+    testing::InSequence seq;
+    EXPECT_CALL(query_controller(),
+                StartFileUploadFlow(testing::_, testing::_, testing::_))
+        .WillOnce([&](const base::UnguessableToken& token,
+                      std::unique_ptr<lens::ContextualInputData> input_data,
+                      std::optional<lens::ImageEncodingOptions> image_options) {
+          EXPECT_EQ(input_data->drive_id, "mock_photo_id");
+          EXPECT_EQ(input_data->resource_key, "mock_resource_key");
+          EXPECT_EQ(input_data->mime_type_string, "image/jpeg");
+        });
+    EXPECT_CALL(query_controller(),
+                StartFileUploadFlow(testing::_, testing::_, testing::_))
+        .WillOnce([&](const base::UnguessableToken& token,
+                      std::unique_ptr<lens::ContextualInputData> input_data,
+                      std::optional<lens::ImageEncodingOptions> image_options) {
+          EXPECT_EQ(input_data->drive_id, "mock_video_id");
+          EXPECT_EQ(input_data->mime_type_string, "video/mp4");
+        });
+  }
 
   std::vector<drive_picker_host::mojom::DriveFilePtr> files;
-  auto file = drive_picker_host::mojom::DriveFile::New();
-  file->id = "mock_id";
-  file->name = "mock_name";
-  file->mime_type = "text/plain";
-  file->type = "document";
-  file->size_bytes = 100;
-  file->resource_key = "mock_resource_key";
-  files.push_back(std::move(file));
+  auto photo = drive_picker_host::mojom::DriveFile::New();
+  photo->id = "mock_photo_id";
+  photo->name = "photo.jpg";
+  photo->mime_type = "image/jpeg";
+  photo->type = "photo";
+  photo->size_bytes = 100;
+  photo->resource_key = "mock_resource_key";
+  photo->icon_url = photo_icon_url;
+  files.push_back(std::move(photo));
+
+  auto video = drive_picker_host::mojom::DriveFile::New();
+  video->id = "mock_video_id";
+  video->name = "clip.mp4";
+  video->mime_type = "video/mp4";
+  video->type = "video";
+  video->size_bytes = 200;
+  video->icon_url = video_icon_url;
+  files.push_back(std::move(video));
 
   handler().OnSelection(std::move(files));
 
-  // The callback should be run with the selected file.
+  // The callback should be run with both selected files and their icon URLs.
   auto response = future.Take();
   ASSERT_TRUE(response);
-  ASSERT_EQ(response->files.size(), 1u);
-  EXPECT_EQ(response->files[0]->file_name, "mock_name");
+  ASSERT_EQ(response->files.size(), 2u);
+  EXPECT_EQ(response->files[0]->file_name, "photo.jpg");
+  EXPECT_EQ(response->files[0]->mime_type, "image/jpeg");
+  EXPECT_EQ(response->files[0]->icon_url, photo_icon_url);
+  EXPECT_EQ(response->files[1]->file_name, "clip.mp4");
+  EXPECT_EQ(response->files[1]->mime_type, "video/mp4");
+  EXPECT_EQ(response->files[1]->icon_url, video_icon_url);
   EXPECT_FALSE(response->error.has_value());
 
   EXPECT_FALSE(handler().IsDrivePickerReceiverBound());
@@ -2860,13 +2900,13 @@ TEST_F(ContextualSearchboxHandlerTest,
   }
 }
 
-// The opt-in applies to the current model and whenever the handler re-attaches.
-TEST_F(ContextualSearchboxHandlerTest, OptInToDynamicAimFulfillment) {
+// Enabling applies to the current model and whenever the handler re-attaches.
+TEST_F(ContextualSearchboxHandlerTest, EnableDynamicAimFulfillment) {
   ASSERT_TRUE(handler().input_state_model());
   EXPECT_FALSE(
       handler().input_state_model()->dynamic_aim_fulfillment_enabled());
 
-  handler().OptInToDynamicAimFulfillment();
+  handler().EnableDynamicAimFulfillment();
   EXPECT_TRUE(handler().input_state_model()->dynamic_aim_fulfillment_enabled());
 
   handler().InitializeInputStateModel();
@@ -2874,10 +2914,10 @@ TEST_F(ContextualSearchboxHandlerTest, OptInToDynamicAimFulfillment) {
   EXPECT_TRUE(handler().input_state_model()->dynamic_aim_fulfillment_enabled());
 }
 
-// Opted in, a query with nothing that needs AIM opens the Search results page
+// Enabled, a query with nothing that needs AIM opens the Search results page
 // without `udm`, and the session isn't handed to the tab.
 TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_QueryToSrp) {
-  handler().OptInToDynamicAimFulfillment();
+  handler().EnableDynamicAimFulfillment();
   SearchUrlType search_url_type = SearchUrlType::kAim;
   EXPECT_CALL(query_controller(), CreateSearchUrl)
       .WillOnce([&](auto&& request_info,
@@ -2898,9 +2938,9 @@ TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_QueryToSrp) {
       1);
 }
 
-// Opted in, a query in AI Mode (here, a picked model) still opens AIM.
+// Enabled, a query in AI Mode (here, a picked model) still opens AIM.
 TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_AimModeToAim) {
-  handler().OptInToDynamicAimFulfillment();
+  handler().EnableDynamicAimFulfillment();
   handler().input_state_model()->SetActiveModel(omnibox::MODEL_MODE_GEMINI_PRO);
   SearchUrlType search_url_type = SearchUrlType::kSrp;
   EXPECT_CALL(query_controller(), CreateSearchUrl)
@@ -2917,11 +2957,11 @@ TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_AimModeToAim) {
       1);
 }
 
-// Opted in, a submitted match follows its own params: the typed query's match
+// Enabled, a submitted match follows its own params: the typed query's match
 // (no `udm`) opens SRP with its params kept, and an AI Mode suggestion opens
 // AIM.
 TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_MatchParams) {
-  handler().OptInToDynamicAimFulfillment();
+  handler().EnableDynamicAimFulfillment();
   std::vector<std::pair<SearchUrlType, std::map<std::string, std::string>>>
       requests;
   EXPECT_CALL(query_controller(), CreateSearchUrl)
@@ -2958,9 +2998,9 @@ TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_MatchParams) {
       "ContextualSearch.DynamicAimFulfillment.Destination.NewTabPage", 2);
 }
 
-// A handler that didn't opt in keeps today's AIM URL, even if its model was
-// opted in by another handler.
-TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_NotOptedIn) {
+// A handler without dynamic AIM fulfillment enabled keeps today's AIM URL, even
+// if another handler enabled it on the shared model.
+TEST_F(ContextualSearchboxHandlerTest, DynamicAimFulfillment_NotEnabled) {
   handler().input_state_model()->EnableDynamicAimFulfillment();
   SearchUrlType search_url_type = SearchUrlType::kSrp;
   EXPECT_CALL(query_controller(), CreateSearchUrl)
@@ -2980,7 +3020,7 @@ TEST_F(ContextualSearchboxHandlerTest,
        DynamicAimFulfillment_DestinationRecordedForOmniboxSource) {
   GetMetricsRecorderPtr()->UpdateContextualSearchSource(
       contextual_search::ContextualSearchSource::kOmnibox);
-  handler().OptInToDynamicAimFulfillment();
+  handler().EnableDynamicAimFulfillment();
   EXPECT_CALL(query_controller(), CreateSearchUrl).Times(2);
 
   handler().SubmitQuery(kQueryText, 1, false, false, false, false,
@@ -3015,13 +3055,13 @@ TEST_F(ContextualSearchboxHandlerTest, PassesServerSrpInputModeToModel) {
   EXPECT_CALL(*aim_service, GetMostRecentResponse())
       .WillRepeatedly(testing::ReturnRef(response));
 
-  // Without opt-in, model does not receive the server mode.
+  // When not enabled, the model does not receive the server mode.
   ASSERT_TRUE(handler().input_state_model());
   EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
             std::nullopt);
 
-  // Opt-in passes the server mode from the response.
-  handler().OptInToDynamicAimFulfillment();
+  // Enabling passes the server mode from the response.
+  handler().EnableDynamicAimFulfillment();
   EXPECT_EQ(handler().input_state_model()->server_srp_input_mode(),
             contextual_search::SrpInputMode::kMultiImage);
 
@@ -3139,6 +3179,10 @@ TEST_F(ContextualSearchboxHandlerTest, SubmitQuery_NoContextualTasksService) {
   content::TestNavigationObserver navigation_observer(web_contents());
   handler_without_service->SubmitQuery(kQueryText, 1, false, false, false,
                                        false, /*is_voice_search=*/false);
+  // The handler posts the navigation rather than starting it directly.
+  ASSERT_TRUE(base::test::RunUntil([&]() {
+    return web_contents()->GetController().GetPendingEntry() != nullptr;
+  }));
   auto navigation = content::NavigationSimulator::CreateFromPending(
       web_contents()->GetController());
   ASSERT_TRUE(navigation);
@@ -3335,13 +3379,15 @@ class ContextualSearchboxHandlerTestTabsTest
   MockBrowserWindowInterface* browser_window_interface() {
     return &browser_window_interface_;
   }
-  std::unique_ptr<content::WebContents> CreateWebContents() {
-    return content::WebContentsTester::CreateTestWebContents(profile(),
-                                                             nullptr);
+  std::unique_ptr<content::WebContents> CreateWebContents(
+      Profile* tab_profile = nullptr) {
+    return content::WebContentsTester::CreateTestWebContents(
+        tab_profile ? tab_profile : profile(), nullptr);
   }
 
-  tabs::TabInterface* AddTab(GURL url) {
-    auto contents_unique_ptr = CreateWebContents();
+  tabs::TabInterface* AddTab(GURL url, Profile* tab_profile = nullptr) {
+    std::unique_ptr<content::WebContents> contents_unique_ptr =
+        CreateWebContents(tab_profile);
     content::WebContentsTester::For(contents_unique_ptr.get())
         ->NavigateAndCommit(url);
     content::WebContents* content_ptr = contents_unique_ptr.get();
@@ -3483,6 +3529,85 @@ TEST_F(ContextualSearchboxHandlerTestTabsTest,
   // must already be disabled before GetPageContext finishes.
   EXPECT_THAT(handler().input_state_model()->GetInputState().disabled_tools,
               testing::Contains(omnibox::ToolMode::TOOL_MODE_CANVAS));
+}
+
+// The session lookup in `OnGetTabPageContext()` can replace and destroy the
+// session that started the tab context fetch, e.g. when the WebUI's task no
+// longer matches its session.
+TEST_F(ContextualSearchboxHandlerTestTabsTest,
+       AddTabContext_SessionReplacedWhenPageContextArrives) {
+  tabs::TabInterface* tab = AddTab(GURL("https://www.google.com"));
+
+  auto create_session = [&]() {
+    auto session = service_->CreateSessionForTesting(
+        std::make_unique<testing::NiceMock<MockQueryController>>(
+            /*identity_manager=*/nullptr, url_loader_factory(),
+            version_info::Channel::UNKNOWN, "en-US", template_url_service(),
+            fake_variations_client(),
+            std::make_unique<
+                contextual_search::ContextualSearchContextController::
+                    ConfigParams>()),
+        std::make_unique<
+            testing::NiceMock<MockContextualSearchMetricsRecorder>>());
+    session->CheckSearchContentSharingSettings(profile()->GetPrefs());
+    return session;
+  };
+  std::unique_ptr<contextual_search::ContextualSearchSessionHandle>
+      active_session = create_session();
+  std::unique_ptr<contextual_search::ContextualSearchSessionHandle>
+      replacement_session = create_session();
+  bool replace_on_next_lookup = false;
+
+  testing::NiceMock<MockSearchboxPage> page;
+  auto handler = std::make_unique<FakeContextualSearchboxHandler>(
+      mojo::PendingReceiver<searchbox::mojom::PageHandler>(),
+      page.BindAndGetRemote(), profile(), web_contents(),
+      std::make_unique<TestOmniboxClient>(), base::BindLambdaForTesting([&]() {
+        if (replace_on_next_lookup) {
+          replace_on_next_lookup = false;
+          active_session = std::move(replacement_session);
+        }
+        return active_session.get();
+      }));
+  page.FlushForTesting();
+
+  lens::TabContextualizationController::GetPageContextCallback
+      pending_page_context_callback;
+  MockTabContextualizationController* tab_contextualization_controller =
+      static_cast<MockTabContextualizationController*>(
+          lens::TabContextualizationController::From(tab));
+  EXPECT_CALL(*tab_contextualization_controller, GetPageContext(testing::_))
+      .WillOnce([&pending_page_context_callback](
+                    lens::TabContextualizationController::GetPageContextCallback
+                        callback) {
+        pending_page_context_callback = std::move(callback);
+      });
+  base::test::TestFuture<base::expected<
+      base::UnguessableToken, contextual_search::ContextUploadErrorType>>
+      future;
+  handler->AddTabContext(tab->GetHandle().raw_value(), /*delay_upload=*/false,
+                         searchbox::mojom::TabAttachmentSource::kContextMenu,
+                         future.GetCallback());
+  page.FlushForTesting();
+  ASSERT_TRUE(future.Get().has_value());
+  const base::UnguessableToken context_token = future.Get().value();
+  ASSERT_TRUE(pending_page_context_callback);
+  base::WeakPtr<contextual_search::ContextualSearchSessionHandle>
+      original_session = active_session->AsWeakPtr();
+
+  EXPECT_CALL(
+      page,
+      OnContextualInputStatusChanged(
+          context_token, contextual_search::ContextUploadStatus::kUploadFailed,
+          testing::Optional(contextual_search::ContextUploadErrorType::
+                                kBrowserProcessingError)));
+  replace_on_next_lookup = true;
+  std::move(pending_page_context_callback)
+      .Run(std::make_unique<lens::ContextualInputData>());
+  page.FlushForTesting();
+
+  // The lookup freed the session that started the fetch.
+  EXPECT_FALSE(original_session);
 }
 
 TEST_F(ContextualSearchboxHandlerTestTabsTest, ClearFiles_KeepTabs) {
@@ -5084,6 +5209,67 @@ TEST_F(ContextualSearchboxHandlerTestTabsTest, GetTabPreview_Success) {
   std::optional<std::string> preview = future.Get();
   ASSERT_TRUE(preview.has_value());
   EXPECT_EQ(preview.value(), webui::GetBitmapDataUrl(bitmap));
+}
+
+TEST_F(ContextualSearchboxHandlerTestTabsTest,
+       GetTabPreview_CrossProfileRejected) {
+  Profile* incognito_profile =
+      profile()->GetPrimaryOTRProfile(/*create_if_needed=*/true);
+  tabs::TabInterface* incognito_tab =
+      AddTab(GURL("https://a1.com"), incognito_profile);
+
+  MockTabContextualizationController* controller =
+      static_cast<MockTabContextualizationController*>(
+          lens::TabContextualizationController::From(incognito_tab));
+  EXPECT_CALL(*controller, CaptureScreenshot(testing::_, testing::_)).Times(0);
+
+  base::test::TestFuture<const std::optional<std::string>&> future;
+  handler().GetTabPreview(incognito_tab->GetHandle().raw_value(),
+                          future.GetCallback());
+  EXPECT_FALSE(future.Get().has_value());
+}
+
+TEST_F(ContextualSearchboxHandlerTestTabsTest,
+       AddTabContext_CrossProfileRejected) {
+  Profile* incognito_profile =
+      profile()->GetPrimaryOTRProfile(/*create_if_needed=*/true);
+  tabs::TabInterface* incognito_tab =
+      AddTab(GURL("https://a1.com"), incognito_profile);
+
+  MockTabContextualizationController* controller =
+      static_cast<MockTabContextualizationController*>(
+          lens::TabContextualizationController::From(incognito_tab));
+  EXPECT_CALL(*controller, GetPageContext(testing::_)).Times(0);
+
+  base::test::TestFuture<base::expected<
+      base::UnguessableToken, contextual_search::ContextUploadErrorType>>
+      future;
+  handler().AddTabContext(incognito_tab->GetHandle().raw_value(),
+                          /*delay_upload=*/false,
+                          searchbox::mojom::TabAttachmentSource::kContextMenu,
+                          future.GetCallback());
+  const base::expected<base::UnguessableToken,
+                       contextual_search::ContextUploadErrorType>& result =
+      future.Get();
+  ASSERT_FALSE(result.has_value());
+  EXPECT_EQ(result.error(),
+            contextual_search::ContextUploadErrorType::kBrowserProcessingError);
+}
+
+TEST_F(ContextualSearchboxHandlerTestTabsTest,
+       WaitForTabFaviconLoad_CrossProfileRejected) {
+  Profile* incognito_profile =
+      profile()->GetPrimaryOTRProfile(/*create_if_needed=*/true);
+  tabs::TabInterface* incognito_tab =
+      AddTab(GURL("https://a1.com"), incognito_profile);
+
+  base::test::TestFuture<const std::optional<GURL>&> future;
+  handler().WaitForTabFaviconLoad(incognito_tab->GetHandle().raw_value(),
+                                  future.GetCallback());
+  // The tab has no favicon, so only a synchronous rejection completes the
+  // future here; otherwise the helper waits for a favicon until it times out.
+  ASSERT_TRUE(future.IsReady());
+  EXPECT_FALSE(future.Get().has_value());
 }
 
 TEST_F(ContextualSearchboxHandlerTest,

@@ -9,6 +9,7 @@
 #include "base/android/callback_android.h"
 #include "base/android/jni_android.h"
 #include "base/android/jni_string.h"
+#include "base/check.h"
 #include "base/functional/bind.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/cancelable_task_tracker.h"
@@ -33,6 +34,7 @@
 #include "components/sync_device_info/device_info_tracker.h"
 #include "components/url_formatter/url_formatter.h"
 #include "third_party/jni_zero/default_conversions.h"
+#include "third_party/jni_zero/jni_zero.h"
 #include "url/android/gurl_android.h"
 
 using history::BrowsingHistoryService;
@@ -124,6 +126,8 @@ const int kMaxQueryCount = 150;
 BrowsingHistoryBridge::BrowsingHistoryBridge(JNIEnv* env,
                                              const JavaRef<jobject>& obj,
                                              Profile* profile) {
+  CHECK(profile);
+  CHECK(!profile->IsOffTheRecord());
   profile_ = profile;
 
   history::HistoryService* local_history = HistoryServiceFactory::GetForProfile(
@@ -144,10 +148,6 @@ BrowsingHistoryBridge::BrowsingHistoryBridge(JNIEnv* env,
 }
 
 BrowsingHistoryBridge::~BrowsingHistoryBridge() = default;
-
-void BrowsingHistoryBridge::Destroy() {
-  delete this;
-}
 
 void BrowsingHistoryBridge::QueryHistory(
     JNIEnv* env,
@@ -190,6 +190,10 @@ void BrowsingHistoryBridge::QueryHistoryContinuation(
   }
   j_query_result_obj_.Reset(env, j_result_obj);
   std::move(query_history_continuation_).Run();
+}
+
+void BrowsingHistoryBridge::RetryPendingWebHistoryNow() {
+  browsing_history_service_->RetryPendingWebHistoryNow();
 }
 
 void BrowsingHistoryBridge::GetAllAppIds() {
@@ -393,11 +397,11 @@ void BrowsingHistoryBridge::GetPageTitleForUrl(
       tracker_ptr);
 }
 
-static int64_t JNI_BrowsingHistoryBridge_Init(JNIEnv* env,
-                                              const JavaRef<jobject>& obj,
-                                              Profile* profile) {
-  BrowsingHistoryBridge* bridge = new BrowsingHistoryBridge(env, obj, profile);
-  return reinterpret_cast<intptr_t>(bridge);
+static jni_zero::JniUniquePtr<BrowsingHistoryBridge>
+JNI_BrowsingHistoryBridge_Init(JNIEnv* env,
+                               const JavaRef<jobject>& obj,
+                               Profile* profile) {
+  return jni_zero::MakeUnique<BrowsingHistoryBridge>(env, obj, profile);
 }
 
 static void JNI_BrowsingHistoryBridge_GetPageTitleForUrl(

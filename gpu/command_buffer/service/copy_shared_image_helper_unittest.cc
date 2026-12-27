@@ -230,7 +230,7 @@ class CopySharedImageHelperTest
     }
 
     context_state_ = base::MakeRefCounted<SharedContextState>(
-        base::MakeRefCounted<gl::GLShareGroup>(), surface_, context_,
+        context_,
         /*use_virtualized_gl_contexts=*/false, base::DoNothing(),
         gr_context_type, /*vulkan_context_provider=*/nullptr,
         dawn_context_provider_.get());
@@ -241,7 +241,7 @@ class CopySharedImageHelperTest
 
     // Needed for the SCANOUT usage of the test images, see
     // GetDisplayReadUsage().
-    gl::InitializeDirectComposition(
+    gl::TryInitializeDirectComposition(
         d3d11_device, context_state_->GetD3D12CommandQueue(),
         gl::CreateDCSurfaceSolidColorPoolFactory(d3d11_device));
     if (context_state_->IsGraphiteDawnD3D12() &&

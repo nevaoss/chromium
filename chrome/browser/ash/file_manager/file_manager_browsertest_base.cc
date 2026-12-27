@@ -7,7 +7,6 @@
 #include <stddef.h>
 
 #include <algorithm>
-#include <compare>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -23,7 +22,6 @@
 #include "ash/constants/chrome_switches.h"
 #include "ash/public/cpp/test/shell_test_api.h"
 #include "ash/shell.h"
-#include "ash/style/dark_light_mode_controller_impl.h"
 #include "ash/webui/file_manager/url_constants.h"
 #include "base/base_paths.h"
 #include "base/check.h"
@@ -31,6 +29,7 @@
 #include "base/check_op.h"
 #include "base/command_line.h"
 #include "base/containers/circular_deque.h"
+#include "base/containers/map_util.h"
 #include "base/feature_list.h"
 #include "base/files/file.h"
 #include "base/files/file_path.h"
@@ -38,9 +37,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
-#include "base/functional/function_ref.h"
 #include "base/i18n/language_tag.h"
-#include "base/immediate_crash.h"
 #include "base/json/json_reader.h"
 #include "base/json/json_value_converter.h"
 #include "base/json/json_writer.h"
@@ -51,8 +48,6 @@
 #include "base/memory/weak_ptr.h"
 #include "base/no_destructor.h"
 #include "base/notreached.h"
-#include "base/numerics/clamped_math.h"
-#include "base/numerics/safe_conversions.h"
 #include "base/path_service.h"
 #include "base/process/process_handle.h"
 #include "base/run_loop.h"
@@ -65,9 +60,9 @@
 #include "base/strings/stringprintf.h"
 #include "base/strings/to_string.h"
 #include "base/synchronization/lock.h"
-#include "base/task/sequenced_task_runner.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
+#include "base/test/gmock_expected_support.h"
 #include "base/test/gtest_tags.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/thread_annotations.h"
@@ -90,8 +85,6 @@
 #include "chrome/browser/ash/drive/drive_integration_service_factory.h"
 #include "chrome/browser/ash/drive/drivefs_test_support.h"
 #include "chrome/browser/ash/drive/file_system_util.h"
-#include "chrome/browser/ash/extensions/file_manager/event_router.h"
-#include "chrome/browser/ash/extensions/file_manager/event_router_factory.h"
 #include "chrome/browser/ash/file_manager/copy_or_move_io_task_impl.h"
 #include "chrome/browser/ash/file_manager/file_manager_test_util.h"
 #include "chrome/browser/ash/file_manager/file_tasks_notifier.h"
@@ -121,7 +114,6 @@
 #include "chrome/browser/ash/smb_client/smbfs_share.h"
 #include "chrome/browser/ash/system_web_apps/system_web_app_manager.h"
 #include "chrome/browser/browser_process.h"
-#include "chrome/browser/download/download_dir_util.h"
 #include "chrome/browser/download/download_prefs.h"
 #include "chrome/browser/extensions/mixin_based_extension_apitest.h"
 #include "chrome/browser/global_features.h"
@@ -138,7 +130,6 @@
 #include "chrome/browser/ui/ash/system_web_apps/system_web_app_ui_utils.h"
 #include "chrome/browser/ui/browser_select_file_dialog_controller.h"
 #include "chrome/browser/ui/browser_window.h"
-#include "chrome/browser/ui/browser_window/public/browser_window_features.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface_iterator.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
@@ -164,7 +155,6 @@
 #include "chromeos/ash/components/smbfs/smbfs_mounter.h"
 #include "chromeos/ash/components/system_web_apps/system_web_app_type.h"
 #include "chromeos/ash/components/timezone/timezone_util.h"
-#include "chromeos/ash/experiences/arc/arc_features.h"
 #include "chromeos/ash/experiences/arc/arc_util.h"
 #include "chromeos/ash/experiences/arc/mojom/file_system.mojom.h"
 #include "chromeos/ash/experiences/arc/session/arc_bridge_service.h"
@@ -206,7 +196,6 @@
 #include "mojo/public/cpp/bindings/remote.h"
 #include "mojo/public/cpp/bindings/struct_ptr.h"
 #include "net/base/network_change_notifier.h"
-#include "net/test/embedded_test_server/embedded_test_server.h"
 #include "services/network/public/mojom/network_change_manager.mojom-shared.h"
 #include "storage/browser/file_system/copy_or_move_operation_delegate.h"
 #include "storage/browser/file_system/external_mount_points.h"
@@ -218,7 +207,6 @@
 #include "third_party/blink/public/common/input/web_mouse_event.h"
 #include "third_party/blink/public/common/storage_key/storage_key.h"
 #include "third_party/blink/public/mojom/input/input_event.mojom-shared.h"
-#include "third_party/cros_system_api/dbus/cros-disks/dbus-constants.h"
 #include "ui/aura/window.h"
 #include "ui/aura/window_tree_host.h"
 #include "ui/events/event.h"
@@ -236,7 +224,6 @@
 #include "ui/views/widget/widget.h"
 #include "url/gurl.h"
 #include "url/origin.h"
-#include "url/url_canon.h"
 #include "url/url_util.h"
 
 namespace ash {
@@ -486,17 +473,6 @@ struct AddEntriesMessage {
           can_add_children(true),
           can_share(true) {}
 
-    EntryCapabilities(bool can_copy,
-                      bool can_delete,
-                      bool can_rename,
-                      bool can_add_children,
-                      bool can_share)
-        : can_copy(can_copy),
-          can_delete(can_delete),
-          can_rename(can_rename),
-          can_add_children(can_add_children),
-          can_share(can_share) {}
-
     bool can_copy;    // Whether the user can copy this file or directory.
     bool can_delete;  // Whether the user can delete this file or directory.
     bool can_rename;  // Whether the user can rename this file or directory.
@@ -522,13 +498,6 @@ struct AddEntriesMessage {
         : is_machine_root(false),
           is_arbitrary_sync_folder(false),
           is_external_media(false) {}
-
-    EntryFolderFeature(bool is_machine_root,
-                       bool is_arbitrary_sync_folder,
-                       bool is_external_media)
-        : is_machine_root(is_machine_root),
-          is_arbitrary_sync_folder(is_arbitrary_sync_folder),
-          is_external_media(is_external_media) {}
 
     bool is_machine_root;           // Is a root entry in the Computers section.
     bool is_arbitrary_sync_folder;  // True if this is a sync folder for
@@ -583,65 +552,8 @@ struct AddEntriesMessage {
     std::string alternate_url;       // Entry's alternate URL on Drive.
     bool can_pin = true;             // Whether the file can be pinned.
 
-    TestEntryInfo& SetSharedOption(SharedOption option) {
-      shared_option = option;
-      return *this;
-    }
-
-    TestEntryInfo& SetThumbnailFileName(const std::string& file_name) {
-      thumbnail_file_name = file_name;
-      return *this;
-    }
-
     TestEntryInfo& SetMimeType(const std::string& type) {
       mime_type = type;
-      return *this;
-    }
-
-    TestEntryInfo& SetTeamDriveName(const std::string& name) {
-      team_drive_name = name;
-      return *this;
-    }
-
-    TestEntryInfo& SetComputerName(const std::string& name) {
-      computer_name = name;
-      return *this;
-    }
-
-    TestEntryInfo& SetLastModifiedTime(const base::Time& time) {
-      last_modified_time = time;
-      return *this;
-    }
-
-    TestEntryInfo& SetEntryCapabilities(
-        const EntryCapabilities& new_capabilities) {
-      capabilities = new_capabilities;
-      return *this;
-    }
-
-    TestEntryInfo& SetEntryFolderFeature(
-        const EntryFolderFeature& new_folder_feature) {
-      folder_feature = new_folder_feature;
-      return *this;
-    }
-
-    TestEntryInfo& SetPinned(bool is_pinned) {
-      pinned = is_pinned;
-      return *this;
-    }
-
-    TestEntryInfo& SetDirty(bool is_dirty) {
-      dirty = is_dirty;
-      return *this;
-    }
-
-    TestEntryInfo& SetAvailableOffline(bool is_available_offline) {
-      available_offline = is_available_offline;
-      return *this;
-    }
-
-    TestEntryInfo& SetAlternateUrl(const std::string& new_alternate_url) {
-      alternate_url = new_alternate_url;
       return *this;
     }
 
@@ -1245,11 +1157,6 @@ class DownloadsTestVolume : public LocalTestVolume {
     base::FilePath target_path = root_path().Append(entry.target_path);
     CreateEntryImpl(entry, target_path);
   }
-
-  void Unmount(Profile* profile) {
-    auto* volume = VolumeManager::Get(profile);
-    volume->RemoveDownloadsDirectoryForTesting();
-  }
 };
 
 class AndroidFilesTestVolume : public LocalTestVolume {
@@ -1266,8 +1173,6 @@ class AndroidFilesTestVolume : public LocalTestVolume {
            VolumeManager::Get(profile)->RegisterAndroidFilesDirectoryForTesting(
                root_path());
   }
-
-  const base::FilePath& mount_path() const { return root_path(); }
 
   void Unmount(Profile* profile) {
     VolumeManager::Get(profile)->RemoveAndroidFilesDirectoryForTesting(
@@ -1481,8 +1386,10 @@ class DriveFsTestVolume : public TestVolume {
       return false;
     }
 
+    // FakeCrosDisksClient::Unmount() recursively deletes the DriveFS mount
+    // directory, so recreate the Drive grand roots before remounting.
+    EnsureDriveRootDirectories();
     integration_service_->SetEnabled(true);
-    CreateDriveFsBootstrapListener();
     return true;
   }
 
@@ -1568,12 +1475,12 @@ class DriveFsTestVolume : public TestVolume {
                                           base::Unretained(this)));
   }
 
-  void SetFileSyncStatus(const std::string* path,
+  void SetFileSyncStatus(std::string_view path,
                          const drivefs::mojom::ItemEvent::State sync_status,
                          const drivefs::mojom::ItemEventReason reason,
                          int64_t bytes_transferred,
                          int64_t bytes_to_transfer) {
-    const base::FilePath file_path(*path);
+    const base::FilePath file_path(path);
     const auto& md =
         fake_drivefs_helper_->fake_drivefs().GetItemMetadata(file_path);
     CHECK(md.has_value()) << "No metadata found for " << file_path.value();
@@ -1582,7 +1489,7 @@ class DriveFsTestVolume : public TestVolume {
     drivefs::mojom::ItemEventPtr event = drivefs::mojom::ItemEvent::New();
     event->stable_id = md.value().stable_id;
     event->group_id = 1;
-    event->path = *path;
+    event->path = path;
     event->state = sync_status;
     event->bytes_transferred = bytes_transferred;
     event->bytes_to_transfer = bytes_to_transfer;
@@ -1597,15 +1504,15 @@ class DriveFsTestVolume : public TestVolume {
     drivefs_delegate.FlushForTesting();
   }
 
-  void SetFileProgress(const std::string* path, const int progress) {
-    const base::FilePath file_path(*path);
+  void SetFileProgress(std::string_view path, const int progress) {
+    const base::FilePath file_path(path);
     const auto& md =
         fake_drivefs_helper_->fake_drivefs().GetItemMetadata(file_path);
     CHECK(md.has_value()) << "No metadata found for " << file_path.value();
 
     auto progress_event = drivefs::mojom::ProgressEvent::New();
     base::FilePath full_path = mount_path();
-    CHECK(base::FilePath("/").AppendRelativePath(base::FilePath(*path),
+    CHECK(base::FilePath("/").AppendRelativePath(base::FilePath(path),
                                                  &full_path))
         << "Failed to convert to full path";
     progress_event->file_path = full_path;
@@ -1617,14 +1524,14 @@ class DriveFsTestVolume : public TestVolume {
     drivefs_delegate.FlushForTesting();
   }
 
-  void SetSyncError(const std::string* path) {
-    const base::FilePath file_path(*path);
+  void SetSyncError(std::string_view path) {
+    const base::FilePath file_path(path);
     const auto& md =
         fake_drivefs_helper_->fake_drivefs().GetItemMetadata(file_path);
     CHECK(md.has_value()) << "No metadata found for " << file_path.value();
 
     auto drive_error = drivefs::mojom::DriveError::New();
-    drive_error->path = base::FilePath(*path);
+    drive_error->path = base::FilePath(path);
     drive_error->stable_id = md.value().stable_id;
 
     auto& drivefs_delegate = fake_drivefs_helper_->fake_drivefs().delegate();
@@ -1632,7 +1539,7 @@ class DriveFsTestVolume : public TestVolume {
     drivefs_delegate.FlushForTesting();
   }
 
-  void SendCloudDeleteEvent(const std::string& path) {
+  void SendCloudDeleteEvent(std::string_view path) {
     const base::FilePath file_path(path);
     std::optional<drivefs::FakeDriveFs::FileMetadata> metadata =
         fake_drivefs_helper_->fake_drivefs().GetItemMetadata(file_path);
@@ -1679,11 +1586,15 @@ class DriveFsTestVolume : public TestVolume {
   }
 
  private:
-  base::RepeatingCallback<std::unique_ptr<drivefs::DriveFsBootstrapListener>()>
-  CreateDriveFsBootstrapListener() {
+  void EnsureDriveRootDirectories() {
     CHECK(base::CreateDirectory(GetMyDrivePath()));
     CHECK(base::CreateDirectory(GetTeamDriveGrandRoot()));
     CHECK(base::CreateDirectory(GetComputerGrandRoot()));
+  }
+
+  base::RepeatingCallback<std::unique_ptr<drivefs::DriveFsBootstrapListener>()>
+  CreateDriveFsBootstrapListener() {
+    EnsureDriveRootDirectories();
 
     if (!fake_drivefs_helper_) {
       fake_drivefs_helper_ = std::make_unique<drive::FakeDriveFsHelper>(
@@ -2173,8 +2084,8 @@ class SmbfsTestVolume : public LocalTestVolume {
 class MockGuestOsMountProvider : public guest_os::GuestOsMountProvider {
  public:
   MockGuestOsMountProvider(Profile* profile,
-                           std::string name,
-                           std::string vm_type)
+                           std::string_view name,
+                           std::string_view vm_type)
       : guest_os::GuestOsMountProvider(g_browser_process->local_state()),
         profile_(profile),
         name_(name) {
@@ -2225,12 +2136,10 @@ class MockGuestOsMountProvider : public guest_os::GuestOsMountProvider {
 // GuestOsTestVolume: local test volume for the "Guest OS" directories.
 class GuestOsTestVolume : public LocalTestVolume {
  public:
-  explicit GuestOsTestVolume(Profile* profile,
-                             MockGuestOsMountProvider* provider)
+  explicit GuestOsTestVolume(Profile* profile)
       : LocalTestVolume(
             util::GetGuestOsMountPointName(profile,
-                                           crostini::DefaultContainerId())),
-        provider_(provider) {}
+                                           crostini::DefaultContainerId())) {}
 
   GuestOsTestVolume(const GuestOsTestVolume&) = delete;
   GuestOsTestVolume& operator=(const GuestOsTestVolume&) = delete;
@@ -2240,8 +2149,6 @@ class GuestOsTestVolume : public LocalTestVolume {
   bool Mount(Profile* profile) override { return CreateRootDirectory(profile); }
 
   const base::FilePath& mount_path() const { return root_path(); }
-
-  raw_ptr<MockGuestOsMountProvider, DanglingUntriaged> provider_;
 };
 
 FileManagerBrowserTestBase::FileManagerBrowserTestBase() = default;
@@ -2274,25 +2181,20 @@ void FileManagerBrowserTestBase::DevToolsAgentHostCreated(
   }
 }
 
-void FileManagerBrowserTestBase::DevToolsAgentHostAttached(
-    content::DevToolsAgentHost* host) {}
-
 void FileManagerBrowserTestBase::DevToolsAgentHostNavigated(
     content::DevToolsAgentHost* host) {
-  if (devtools_agent_.find(host) == devtools_agent_.end()) {
+  auto it = devtools_agent_.find(host);
+  if (it == devtools_agent_.end()) {
     return;
   }
 
   if (ShouldInspect(host)) {
     LOG(INFO) << coverage::DevToolsListener::HostString(host, __FUNCTION__);
-    devtools_agent_.find(host)->second->Navigated(host);
+    it->second->Navigated(host);
   } else {
-    devtools_agent_.find(host)->second->Detach(host);
+    it->second->Detach(host);
   }
 }
-
-void FileManagerBrowserTestBase::DevToolsAgentHostDetached(
-    content::DevToolsAgentHost* host) {}
 
 void FileManagerBrowserTestBase::DevToolsAgentHostCrashed(
     content::DevToolsAgentHost* host,
@@ -2544,15 +2446,6 @@ void FileManagerBrowserTestBase::SetUpOnMainThread() {
   }
 
   if (options.guest_mode != IN_GUEST_MODE) {
-    // `LoggedInUserFilesAppBrowserTest` starts `embedded_test_server` via
-    // `LoggedInUserMixin`. Starting the server again can cause a CHECK
-    // failure.
-    if (!embedded_test_server()->Started()) {
-      // Start the embedded test server to serve the mocked CWS widget
-      // container.
-      CHECK(embedded_test_server()->Start());
-    }
-
     drive_volume_ = drive_volumes_[profile()->GetOriginalProfile()].get();
     if (options.mount_volumes) {
       test_util::WaitUntilDriveMountPointIsAdded(profile());
@@ -2785,15 +2678,15 @@ void FileManagerBrowserTestBase::RunTestMessageLoop() {
     }
 
     base::DictValue* dictionary = json->GetIfDict();
-    const std::string* command = nullptr;
-    if (!dictionary || !(command = dictionary->FindString("name"))) {
+    std::optional<std::string_view> command;
+    if (!dictionary || !(command = dictionary->FindStr("name"))) {
       message.function->Reply(std::string());
       continue;
     }
 
     // Process the command, reply with the result.
     std::string result;
-    OnCommand(*command, *dictionary, &result);
+    OnCommand(std::string(*command), *dictionary, &result);
     if (!HasFatalFailure()) {
       message.function->Reply(result);
       continue;
@@ -2817,14 +2710,14 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
 
   if (name == "updateModificationDate") {
     // Update a local file modification date.
-    const std::string* relative_path = value.FindString("localPath");
+    ASSERT_OK_AND_ASSIGN(std::string_view relative_path,
+                         value.FindStr("localPath"));
     const std::optional<double> modification_date =
         value.FindDouble("modificationDate");
-    ASSERT_TRUE(relative_path);
     ASSERT_TRUE(modification_date.has_value());
     base::FilePath full_path =
         file_manager::util::GetMyFilesFolderForProfile(profile());
-    full_path = full_path.AppendASCII(*relative_path);
+    full_path = full_path.AppendASCII(relative_path);
     if (!base::PathExists(full_path)) {
       *output = "false";
       return;
@@ -2849,11 +2742,11 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "showItemInFolder") {
-    const std::string* relative_path = value.FindString("localPath");
-    ASSERT_TRUE(relative_path);
+    ASSERT_OK_AND_ASSIGN(std::string_view relative_path,
+                         value.FindStr("localPath"));
     base::FilePath full_path =
         file_manager::util::GetMyFilesFolderForProfile(profile());
-    full_path = full_path.AppendASCII(*relative_path);
+    full_path = full_path.AppendASCII(relative_path);
 
     platform_util::ShowItemInFolder(profile(), full_path);
     return;
@@ -2874,13 +2767,13 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "launchFileManager") {
-    const std::string* launch_dir = value.FindString("launchDir");
+    std::optional<std::string_view> launch_dir = value.FindStr("launchDir");
     base::DictValue arg_value;
     if (launch_dir) {
       arg_value.Set("currentDirectoryURL", *launch_dir);
     }
 
-    const std::string* type = value.FindString("type");
+    std::optional<std::string_view> type = value.FindStr("type");
     if (type) {
       arg_value.Set("type", *type);
     }
@@ -2891,7 +2784,7 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
       arg_value.Set("volumeFilter", std::move(cloned_volume_filter));
     }
 
-    const std::string* query = value.FindString("searchQuery");
+    std::optional<std::string_view> query = value.FindStr("searchQuery");
     if (query) {
       arg_value.Set("searchQuery", *query);
     }
@@ -2948,7 +2841,8 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "expectWindowOrigin") {
-    const std::string* expected_origin = value.FindString("expectedOrigin");
+    std::optional<std::string_view> expected_origin =
+        value.FindStr("expectedOrigin");
     EXPECT_TRUE(expected_origin);
     for (auto* web_contents : GetAllWebContents()) {
       const std::string& origin =
@@ -2969,16 +2863,15 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
     // this, which would potentially create a security vulnerability, we
     // short-circuit sending messages by directly invoking dedicated function in
     // Files SWA.
-    const std::string* data = value.FindString("data");
-    ASSERT_TRUE(data);
-    const std::string* app_id = value.FindString("appId");
+    ASSERT_OK_AND_ASSIGN(std::string_view data, value.FindStr("data"));
 
     content::WebContents* web_contents;
-    if (app_id && !app_id->empty()) {
-      CHECK(swa_web_contents_.contains(*app_id))
-          << "Couldn't find the SWA WebContents for appId: " << *app_id
-          << " command data: " << *data;
-      web_contents = swa_web_contents_[*app_id];
+    if (std::optional<std::string_view> app_id = value.FindStr("appId");
+        app_id && !app_id->empty()) {
+      const std::string app_id_str(*app_id);
+      web_contents = base::FindPtrOrNull(swa_web_contents_, app_id_str);
+      CHECK(web_contents) << "Couldn't find the SWA WebContents for appId: "
+                          << app_id_str << " command data: " << data;
     } else {
       // Commands for the background page might send to a WebContents which is
       // in swa_web_contents_.
@@ -2988,11 +2881,11 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
         web_contents = std::prev(swa_web_contents_.end())->second;
       }
       CHECK(web_contents) << "Couldn't find the SWA WebContents without appId"
-                          << " command data: " << *data;
+                          << " command data: " << data;
     }
     *output = content::EvalJs(
                   web_contents,
-                  base::StrCat({"test.swaTestMessageListener(", *data, ")"}))
+                  base::StrCat({"test.swaTestMessageListener(", data, ")"}))
                   .ExtractString();
     return;
   }
@@ -3036,7 +2929,7 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
             const url::Origin origin = frame->GetLastCommittedOrigin();
             if (origin.GetURL() ==
                 ash::file_manager::kChromeUIFileManagerUntrustedURL) {
-              const std::string* script = value.FindString("data");
+              std::optional<std::string_view> script = value.FindStr("data");
               EXPECT_TRUE(script);
 
               content::DOMMessageQueue message_queue;
@@ -3050,7 +2943,7 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
                       .value();
 
               EXPECT_TRUE(result.is_string());
-              *output = result.GetString();
+              *output = result.GetStr();
               found = true;
               return content::RenderFrameHost::FrameIterationAction::kStop;
             }
@@ -3062,13 +2955,6 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
     }
     // Fail the test if the chrome-untrusted:// frame wasn't found.
     NOTREACHED();
-  }
-
-  if (name == "isDevtoolsCoverageActive") {
-    bool devtools_coverage_active = !devtools_code_coverage_dir_.empty();
-    LOG(INFO) << "isDevtoolsCoverageActive: " << devtools_coverage_active;
-    *output = base::ToString(devtools_coverage_active);
-    return;
   }
 
   if (name == "launchAppOnDrive") {
@@ -3117,23 +3003,6 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   if (name == "getTestName") {
     // Obtain the test case name.
     *output = GetTestCaseName();
-    return;
-  }
-
-  if (name == "getCwsWidgetContainerMockUrl") {
-    // Obtain the mock CWS widget container URL and URL.origin.
-    const GURL url = embedded_test_server()->GetURL(
-        "/chromeos/file_manager/cws_container_mock/index.html");
-    std::string origin = url.DeprecatedGetOriginAsURL().spec();
-    if (*origin.rbegin() == '/') {  // Strip origin trailing '/'.
-      origin.resize(origin.length() - 1);
-    }
-
-    base::DictValue dictionary;
-    dictionary.Set("url", url.spec());
-    dictionary.Set("origin", origin);
-
-    *output = base::WriteJson(dictionary).value_or("");
     return;
   }
 
@@ -3254,14 +3123,10 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
 
   if (name == "mountFakeUsb" || name == "mountFakeUsbEmpty" ||
       name == "mountFakeUsbDcim") {
-    std::string file_system = "ext4";
-    const std::string* file_system_param = value.FindString("filesystem");
-    if (file_system_param) {
-      file_system = *file_system_param;
-    }
     usb_volume_ = std::make_unique<RemovableTestVolume>(
         "fake-usb", VOLUME_TYPE_REMOVABLE_DISK_PARTITION, ash::DeviceType::kUSB,
-        base::FilePath(), "FAKEUSB", file_system);
+        base::FilePath(), "FAKEUSB",
+        std::string(value.FindStr("filesystem").value_or("ext4")));
 
     if (name == "mountFakeUsb") {
       ASSERT_TRUE(usb_volume_->PrepareTestEntries(profile()));
@@ -3367,11 +3232,6 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
     return;
   }
 
-  if (name == "unmountDownloads") {
-    local_volume_->Unmount(profile());
-    return;
-  }
-
   if (name == "mountMediaView") {
     CHECK(arc::IsArcAvailable())
         << "ARC required for mounting media view volumes";
@@ -3460,7 +3320,7 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "setSpacedFreeSpace") {
-    const std::string* space = value.FindString("freeSpace");
+    std::optional<std::string_view> space = value.FindStr("freeSpace");
     ASSERT_TRUE(space) << "No freeSpace supplied";
     int64_t free_space;
     ASSERT_TRUE(base::StringToInt64(*space, &free_space))
@@ -3581,7 +3441,7 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
     using drive::util::ConnectionStatus;
     using drive::util::SetDriveConnectionStatusForTesting;
 
-    const std::string* status = value.FindString("status");
+    std::optional<std::string_view> status = value.FindStr("status");
     ASSERT_TRUE(status) << "Require status to update drive connection state";
 
     if (*status == "no_service") {
@@ -3614,12 +3474,13 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "clickNotificationButton") {
-    const std::string* extension_id = value.FindString("extensionId");
-    ASSERT_TRUE(extension_id);
-    const std::string* notification_id = value.FindString("notificationId");
-    ASSERT_TRUE(notification_id);
+    ASSERT_OK_AND_ASSIGN(std::string_view extension_id,
+                         value.FindStr("extensionId"));
+    ASSERT_OK_AND_ASSIGN(std::string_view notification_id,
+                         value.FindStr("notificationId"));
 
-    const std::string delegate_id = *extension_id + "-" + *notification_id;
+    const std::string delegate_id =
+        base::StrCat({extension_id, "-", notification_id});
     std::optional<message_center::Notification> notification =
         display_service_->GetNotification(delegate_id);
     EXPECT_TRUE(notification);
@@ -3632,20 +3493,11 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "launchProviderExtension") {
-    const std::string* manifest = value.FindString("manifest");
-    ASSERT_TRUE(manifest);
+    ASSERT_OK_AND_ASSIGN(std::string_view manifest, value.FindStr("manifest"));
     LaunchExtension(base::DIR_SRC_TEST_DATA_ROOT,
                     base::FilePath(FILE_PATH_LITERAL(
                         "ui/file_manager/integration_tests/testing_provider")),
-                    (*manifest).c_str());
-    return;
-  }
-
-  if (name == "dispatchNativeMediaKey") {
-    ui::KeyEvent key_event(ui::EventType::kKeyPressed,
-                           ui::VKEY_MEDIA_PLAY_PAUSE, 0);
-    ASSERT_TRUE(PostKeyEvent(&key_event));
-    *output = "mediaKeyDispatched";
+                    std::string(manifest).c_str());
     return;
   }
 
@@ -3665,13 +3517,13 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
     std::optional<int> click_y = value.FindInt("clickY");
     ASSERT_TRUE(click_x);
     ASSERT_TRUE(click_y);
-    const std::string* app_id = value.FindString("appId");
-    ASSERT_TRUE(app_id);
+    ASSERT_OK_AND_ASSIGN(std::string_view app_id, value.FindStr("appId"));
+    const std::string app_id_str(app_id);
 
-    content::WebContents* web_contents;
-    CHECK(swa_web_contents_.contains(*app_id))
-        << "Couldn't find the SWA WebContents for appId: " << *app_id;
-    web_contents = swa_web_contents_[*app_id];
+    content::WebContents* web_contents =
+        base::FindPtrOrNull(swa_web_contents_, app_id_str);
+    CHECK(web_contents) << "Couldn't find the SWA WebContents for appId: "
+                        << app_id_str;
 
     std::optional<bool> leftClick = value.FindBool("leftClick");
     ASSERT_TRUE(leftClick.has_value());
@@ -3683,15 +3535,15 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "hasSwaStarted") {
-    const std::string* swa_app_id = value.FindString("swaAppId");
-    ASSERT_TRUE(swa_app_id);
+    ASSERT_OK_AND_ASSIGN(std::string_view swa_app_id,
+                         value.FindStr("swaAppId"));
 
     *output = "false";
 
     auto* proxy = apps::AppServiceProxyFactory::GetForProfile(profile());
     proxy->InstanceRegistry().ForEachInstance(
         [swa_app_id, &output](const apps::InstanceUpdate& update) {
-          if (update.AppId() == *swa_app_id &&
+          if (update.AppId() == swa_app_id &&
               update.State() & apps::InstanceState::kStarted) {
             *output = "true";
           }
@@ -3747,28 +3599,17 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
     return;
   }
 
-  if (name == "isConflictDialogEnabled") {
-    *output = base::ToString(options.enable_conflict_dialog);
-    return;
-  }
-
   if (name == "isSmbEnabled") {
     *output = base::ToString(options.native_smb);
     return;
   }
 
-  if (name == "isBannersFrameworkEnabled") {
-    *output = base::ToString(options.enable_banners_framework);
-    return;
-  }
-
   if (name == "switchLanguage") {
-    const std::string* language = value.FindString("language");
-    ASSERT_TRUE(language);
+    ASSERT_OK_AND_ASSIGN(std::string_view language, value.FindStr("language"));
     base::RunLoop run_loop;
     ash::locale_util::SwitchLanguage(
         g_browser_process->GetFeatures()->application_locale_storage(),
-        *language, true, false,
+        std::string(language), true, false,
         base::BindRepeating(
             [](base::RunLoop* run_loop,
                const ash::locale_util::LanguageSwitchResult&) {
@@ -3781,11 +3622,11 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "setTimezone") {
-    const std::string* timezone = value.FindString("timezone");
-    ASSERT_TRUE(timezone);
+    ASSERT_OK_AND_ASSIGN(std::string_view timezone, value.FindStr("timezone"));
     auto* user = user_manager::UserManager::Get()->GetActiveUser();
     ash::system::SetSystemTimezone(
-        CHECK_DEREF(g_browser_process->local_state()), user, *timezone);
+        CHECK_DEREF(g_browser_process->local_state()), user,
+        std::string(timezone));
     base::RunLoop().RunUntilIdle();
     return;
   }
@@ -3879,8 +3720,7 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "setDrivePinSyncingEvent") {
-    const std::string* path = value.FindString("path");
-    ASSERT_TRUE(path);
+    ASSERT_OK_AND_ASSIGN(std::string_view path, value.FindStr("path"));
     std::optional<int64_t> bytes_transferred =
         value.FindInt("bytesTransferred");
     std::optional<int64_t> bytes_to_transfer = value.FindInt("bytesToTransfer");
@@ -3900,17 +3740,15 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "setDriveSyncProgress") {
-    auto* path = value.FindString("path");
+    ASSERT_OK_AND_ASSIGN(std::string_view path, value.FindStr("path"));
     auto progress = value.FindInt("progress");
-    ASSERT_TRUE(path);
     ASSERT_TRUE(progress.has_value());
     drive_volume_->SetFileProgress(path, *progress);
     return;
   }
 
   if (name == "setDriveSyncError") {
-    auto* path = value.FindString("path");
-    ASSERT_TRUE(path);
+    ASSERT_OK_AND_ASSIGN(std::string_view path, value.FindStr("path"));
     drive_volume_->SetSyncError(path);
     return;
   }
@@ -3926,20 +3764,21 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "isItemPinned") {
-    const std::string* path = value.FindString("path");
+    std::optional<std::string_view> path = value.FindStr("path");
     ASSERT_TRUE(path) << "No supplied path to isItemPinned";
-    std::optional<bool> is_pinned = drive_volume_->IsItemPinned(*path);
+    std::optional<bool> is_pinned =
+        drive_volume_->IsItemPinned(std::string(*path));
     ASSERT_TRUE(is_pinned.has_value()) << "Supplied path is unknown: " << *path;
     *output = base::WriteJson(base::Value(is_pinned.value())).value_or("");
     return;
   }
 
   if (name == "setCanPin") {
-    const std::string* path = value.FindString("path");
+    std::optional<std::string_view> path = value.FindStr("path");
     ASSERT_TRUE(path) << "No supplied path to setCanPin";
     std::optional<bool> can_pin = value.FindBool("canPin");
     ASSERT_TRUE(can_pin.has_value()) << "Need to supply canPin";
-    drive_volume_->SetCanPin(*path, can_pin.value());
+    drive_volume_->SetCanPin(std::string(*path), can_pin.value());
     return;
   }
 
@@ -3961,7 +3800,7 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "sendDriveCloudDeleteEvent") {
-    const std::string* path = value.FindString("path");
+    std::optional<std::string_view> path = value.FindStr("path");
     ASSERT_TRUE(path) << "No supplied path to sendDriveFilesChangedEvent";
     drive_volume_->SendCloudDeleteEvent(*path);
     return;
@@ -3980,9 +3819,9 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "setupImageTerms") {
-    const std::string* path = value.FindString("path");
+    std::optional<std::string_view> path = value.FindStr("path");
     ASSERT_TRUE(path) << "Missing file path for setupImageTerms";
-    const std::string* terms = value.FindString("terms");
+    std::optional<std::string_view> terms = value.FindStr("terms");
     ASSERT_TRUE(terms) << "Missing terms for setupImageTerms";
 
     base::FilePath file_path = local_volume_->GetFilePath(*path);
@@ -4015,19 +3854,19 @@ void FileManagerBrowserTestBase::OnCommand(const std::string& name,
   }
 
   if (name == "focusWindow") {
-    const std::string* app_id = value.FindString("appId");
-    ASSERT_TRUE(app_id);
+    ASSERT_OK_AND_ASSIGN(std::string_view app_id, value.FindStr("appId"));
+    const std::string app_id_str(app_id);
 
-    content::WebContents* web_contents;
-    CHECK(swa_web_contents_.contains(*app_id))
-        << "Couldn't find the SWA WebContents for appId: " << *app_id;
-    web_contents = swa_web_contents_[*app_id];
+    content::WebContents* web_contents =
+        base::FindPtrOrNull(swa_web_contents_, app_id_str);
+    CHECK(web_contents) << "Couldn't find the SWA WebContents for appId: "
+                        << app_id_str;
     web_contents->Focus();
     return;
   }
 
   if (name == "mockDriveReadFailure") {
-    const std::string path = "v2/root/" + *value.FindString("path");
+    const std::string path = base::StrCat({"v2/root/", *value.FindStr("path")});
     base::FilePath user_data_directory;
     base::PathService::Get(chrome::DIR_USER_DATA, &user_data_directory);
     error_url_ = storage::FileSystemURL::CreateForTest(
@@ -4076,18 +3915,15 @@ bool FileManagerBrowserTestBase::HandleGuestOsCommands(
     const base::DictValue& value,
     std::string* output) {
   if (name == "registerMountableGuest") {
-    const std::string* displayName = value.FindString("displayName");
+    std::optional<std::string_view> displayName = value.FindStr("displayName");
     const base::Value* canMount = value.Find("canMount");
-    const std::string* vmType = value.FindString("vmType");
-    CHECK(displayName != nullptr);
-    // TODO(davidmunro): Merge with in-constructor derivation.
-    // auto id = guest_os::GuestId(guest_os::VmType::UNKNOWN, *displayName,
-    // *displayName);
+    std::optional<std::string_view> vmType = value.FindStr("vmType");
+    CHECK(displayName);
     auto* registry = guest_os::GuestOsServiceFactory::GetForProfile(profile())
                          ->MountProviderRegistry();
     auto id = registry->Register(std::make_unique<MockGuestOsMountProvider>(
         profile()->GetOriginalProfile(), *displayName,
-        vmType ? *vmType : "bruschetta"));
+        vmType.value_or("bruschetta")));
     MockGuestOsMountProvider* ptr =
         reinterpret_cast<MockGuestOsMountProvider*>(registry->Get(id));
     ptr->cid_ = id;
@@ -4096,7 +3932,7 @@ bool FileManagerBrowserTestBase::HandleGuestOsCommands(
       // mountable. If not then it's an unknown volume and the mount request
       // fails.
       guest_os_volumes_[base::StringPrintf("sftp://%d:1234", id)] =
-          std::make_unique<GuestOsTestVolume>(profile(), ptr);
+          std::make_unique<GuestOsTestVolume>(profile());
     }
 
     *output = base::WriteJson(base::Value(id)).value_or("");
@@ -4104,8 +3940,8 @@ bool FileManagerBrowserTestBase::HandleGuestOsCommands(
   }
   if (name == "unregisterMountableGuest") {
     int id;
-    const std::string* str = value.FindString("guestId");
-    CHECK(str != nullptr);
+    std::optional<std::string_view> str = value.FindStr("guestId");
+    CHECK(str);
     CHECK(base::StringToInt(*str, &id));
     auto* registry = guest_os::GuestOsServiceFactory::GetForProfile(profile())
                          ->MountProviderRegistry();
@@ -4114,8 +3950,8 @@ bool FileManagerBrowserTestBase::HandleGuestOsCommands(
   }
   if (name == "unmountGuest") {
     int id;
-    const std::string* str = value.FindString("guestId");
-    CHECK(str != nullptr);
+    std::optional<std::string_view> str = value.FindStr("guestId");
+    CHECK(str);
     CHECK(base::StringToInt(*str, &id));
     auto* registry = guest_os::GuestOsServiceFactory::GetForProfile(profile())
                          ->MountProviderRegistry();
@@ -4193,14 +4029,15 @@ base::FilePath FileManagerBrowserTestBase::MaybeMountGuestOs(
     const std::vector<std::string>& mount_options) {
   GURL source_url(source_path);
   DCHECK(source_url.is_valid());
-  if (source_url.GetScheme() != "sftp") {
+  if (source_url.scheme() != "sftp") {
     return {};
   }
-  if (!guest_os_volumes_.contains(source_path)) {
+  auto it = guest_os_volumes_.find(source_path);
+  if (it == guest_os_volumes_.end()) {
     return {};
   }
-  guest_os_volumes_[source_path]->Mount(profile());
-  return guest_os_volumes_[source_path]->mount_path();
+  it->second->Mount(profile());
+  return it->second->mount_path();
 }
 
 void FileManagerBrowserTestBase::EnableVirtualKeyboard() {

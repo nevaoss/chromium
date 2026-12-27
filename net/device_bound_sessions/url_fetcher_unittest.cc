@@ -31,6 +31,7 @@
 #include "net/ssl/ssl_private_key.h"
 #include "net/ssl/ssl_server_config.h"
 #include "net/test/cert_test_util.h"
+#include "net/test/embedded_test_server/default_handlers.h"
 #include "net/test/embedded_test_server/embedded_test_server.h"
 #include "net/test/embedded_test_server/http_request.h"
 #include "net/test/embedded_test_server/http_response.h"
@@ -336,6 +337,29 @@ TEST_F(URLFetcherTest, RedirectSecureSpecCompliantMetadataSynchronization) {
   EXPECT_EQ(captured_sec_fetch_site_header, "same-origin");
 }
 
+TEST_F(URLFetcherTest, RedirectBackToReferringOriginStaysCrossSite) {
+  // Per the Fetch Metadata spec, `Sec-Fetch-Site` reflects every URL in the
+  // redirect chain, so a.test -> b.test -> a.test stays cross-site.
+  EmbeddedTestServer server(EmbeddedTestServer::TYPE_HTTPS);
+  server.SetSSLConfig(EmbeddedTestServer::CERT_TEST_NAMES);
+  test_server::RegisterDefaultHandlers(&server);
+  ASSERT_TRUE(server.Start());
+
+  GURL final_url = server.GetURL("a.test", "/echoheader?Sec-Fetch-Site");
+  GURL bounce_url =
+      server.GetURL("b.test", "/server-redirect-307?" + final_url.spec());
+  GURL start_url =
+      server.GetURL("a.test", "/server-redirect-307?" + bounce_url.spec());
+
+  auto fetcher = CreateFetcher({.context = context(), .url = start_url});
+  base::test::TestFuture<void> future;
+  fetcher->Start(future.GetCallback());
+  ASSERT_TRUE(future.Wait());
+
+  EXPECT_EQ(fetcher->net_error(), OK);
+  EXPECT_EQ(fetcher->data_received(), "cross-site");
+}
+
 TEST_F(URLFetcherTest, RedirectInsecureProtocolDowngradeBlocked) {
   // Cryptographically asserts that URLFetcher::OnReceivedRedirect halts and
   // rejects the request state-machine utilizing net::ERR_UNSAFE_REDIRECT if an
@@ -474,6 +498,17 @@ class URLFetcherWatchdogTest : public TestWithTaskEnvironment {
         "https", kRedirectHostname,
         std::make_unique<RedirectInterceptor>(destination));
     return GURL(base::StrCat({"https://", kRedirectHostname, "/"}));
+  }
+
+  // Expects `fetcher` to time out `delay` from now, and not a second sooner.
+  void ExpectTimesOutAfter(base::TimeDelta delay,
+                           const base::test::TestFuture<void>& future,
+                           const URLFetcher& fetcher) {
+    FastForwardBy(delay - base::Seconds(1));
+    EXPECT_FALSE(future.IsReady());
+    FastForwardBy(base::Seconds(1));
+    EXPECT_TRUE(future.IsReady());
+    EXPECT_EQ(fetcher.net_error(), ERR_TIMED_OUT);
   }
 
   URLRequestContext* context() { return context_.get(); }
@@ -645,6 +680,110 @@ TEST_F(URLFetcherWatchdogTest, Start_ZeroTimeout_WatchdogDisabled) {
 
   FastForwardBy(base::Hours(1));
   EXPECT_FALSE(future.IsReady());
+}
+
+// Creates a fetcher for a request that stalls before response headers arrive,
+// so only the watchdog can complete it.
+std::unique_ptr<URLFetcher> CreateStalledFetcher(
+    const URLRequestContext* context,
+    RequestPriority priority,
+    base::TimeDelta timeout) {
+  return CreateFetcher({
+      .context = context,
+      .url = URLRequestFailedJob::GetMockHttpUrlWithFailurePhase(
+          URLRequestFailedJob::START, ERR_IO_PENDING),
+      .priority = priority,
+      .timeout = timeout,
+  });
+}
+
+TEST_F(URLFetcherWatchdogTest, MaybeRaisePriority_RaisesButNeverLowers) {
+  auto fetcher = CreateStalledFetcher(context(), IDLE, base::Seconds(30));
+  base::test::TestFuture<void> future;
+  fetcher->Start(future.GetCallback());
+
+  fetcher->MaybeRaisePriority(HIGHEST);
+  EXPECT_EQ(fetcher->priority(), HIGHEST);
+
+  fetcher->MaybeRaisePriority(IDLE);
+  EXPECT_EQ(fetcher->priority(), HIGHEST);
+}
+
+TEST_F(URLFetcherWatchdogTest, MaybeShortenTimeout_ShortensWatchdog) {
+  auto fetcher = CreateStalledFetcher(context(), IDLE, base::Seconds(30));
+  base::test::TestFuture<void> future;
+  fetcher->Start(future.GetCallback());
+
+  // Shortening the timeout to 20s, 5s into the 30s timeout, makes the watchdog
+  // fire 20s from now (25s total), earlier than the original 30s deadline.
+  FastForwardBy(base::Seconds(5));
+  fetcher->MaybeShortenTimeout(base::Seconds(20));
+  ExpectTimesOutAfter(base::Seconds(20), future, *fetcher);
+}
+
+TEST_F(URLFetcherWatchdogTest, MaybeShortenTimeout_DoesNotExtendDeadline) {
+  auto fetcher = CreateStalledFetcher(context(), IDLE, base::Seconds(30));
+  base::test::TestFuture<void> future;
+  fetcher->Start(future.GetCallback());
+
+  // Shortening the timeout to 20s, 25s into the 30s timeout, must neither
+  // abort the fetch immediately nor extend it past the original 30s deadline.
+  FastForwardBy(base::Seconds(25));
+  fetcher->MaybeShortenTimeout(base::Seconds(20));
+  ExpectTimesOutAfter(base::Seconds(5), future, *fetcher);
+}
+
+TEST_F(URLFetcherWatchdogTest, MaybeShortenTimeout_BeforeStart) {
+  auto fetcher = CreateStalledFetcher(context(), IDLE, base::Seconds(30));
+
+  // Before `Start()`, a shorter timeout replaces the current one, but a longer
+  // one does not.
+  fetcher->MaybeShortenTimeout(base::Seconds(20));
+  fetcher->MaybeShortenTimeout(base::Seconds(30));
+
+  base::test::TestFuture<void> future;
+  fetcher->Start(future.GetCallback());
+  ExpectTimesOutAfter(base::Seconds(20), future, *fetcher);
+}
+
+TEST_F(URLFetcherWatchdogTest, MaybeShortenTimeout_IgnoresNonPositiveTimeout) {
+  auto fetcher = CreateStalledFetcher(context(), IDLE, base::Seconds(30));
+  fetcher->MaybeShortenTimeout(base::TimeDelta());
+
+  base::test::TestFuture<void> future;
+  fetcher->Start(future.GetCallback());
+  fetcher->MaybeShortenTimeout(base::TimeDelta());
+  fetcher->MaybeShortenTimeout(base::Seconds(-1));
+  ExpectTimesOutAfter(base::Seconds(30), future, *fetcher);
+}
+
+TEST_F(URLFetcherWatchdogTest, MaybeShortenTimeout_WatchdogStaysDisabled) {
+  // A zero timeout disables the watchdog, and shortening the timeout does not
+  // enable it, either before or after `Start()`.
+  auto fetcher = CreateStalledFetcher(context(), IDLE, base::TimeDelta());
+  fetcher->MaybeShortenTimeout(base::Seconds(1));
+
+  base::test::TestFuture<void> future;
+  fetcher->Start(future.GetCallback());
+  fetcher->MaybeShortenTimeout(base::Seconds(1));
+
+  FastForwardBy(base::Hours(1));
+  EXPECT_FALSE(future.IsReady());
+}
+
+TEST_F(URLFetcherWatchdogTest,
+       MaybeRaisePriorityAndMaybeShortenTimeout_AfterCompletion) {
+  auto fetcher = CreateStalledFetcher(context(), IDLE, base::Seconds(5));
+  base::test::TestFuture<void> future;
+  fetcher->Start(future.GetCallback());
+  ExpectTimesOutAfter(base::Seconds(5), future, *fetcher);
+
+  // Raising the priority or shortening the timeout of a completed fetch is
+  // safe and does not change its result.
+  fetcher->MaybeRaisePriority(HIGHEST);
+  fetcher->MaybeShortenTimeout(base::Seconds(1));
+  FastForwardBy(base::Seconds(1));
+  EXPECT_EQ(fetcher->net_error(), ERR_TIMED_OUT);
 }
 
 // This test verifies that the watchdog timeout fires if client certificate

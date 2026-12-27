@@ -60,6 +60,7 @@
 #include "components/policy/policy_constants.h"
 #include "components/prefs/pref_service.h"
 #include "components/search_engines/template_url_service.h"
+#include "components/universal_optout/features.h"
 #include "components/universal_optout/prefs.h"
 #include "content/public/browser/global_routing_id.h"
 #include "content/public/browser/navigation_controller.h"
@@ -105,6 +106,7 @@
 #include "services/network/public/mojom/url_loader.mojom.h"
 #include "services/network/public/mojom/url_response_head.mojom.h"
 #include "services/network/test/test_url_loader_client.h"
+#include "third_party/blink/public/common/features.h"
 #include "third_party/blink/public/common/loader/loader_constants.h"
 #include "third_party/blink/public/common/loader/url_loader_throttle.h"
 #include "third_party/blink/public/common/navigation/preloading_headers.h"
@@ -940,7 +942,22 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceEnabledBrowserTest,
   }
 }
 
-IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceEnabledBrowserTest,
+class SearchPrefetchPrivacyHeadersEnabledBrowserTest
+    : public SearchPrefetchServiceEnabledBrowserTest {
+ public:
+  SearchPrefetchPrivacyHeadersEnabledBrowserTest() {
+    feature_list_.InitWithFeatures(
+        /*enabled_features=*/
+        {universal_optout::features::kUniversalOptOutSettings,
+         blink::features::kGlobalPrivacyControlApi},
+        /*disabled_features=*/{});
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(SearchPrefetchPrivacyHeadersEnabledBrowserTest,
                        PrefetchSendsSecGpcHeaderWhenEnabled) {
   auto* search_prefetch_service =
       SearchPrefetchServiceFactory::GetForProfile(browser()->GetProfile());
@@ -972,7 +989,11 @@ class SearchPrefetchPrivacyHeadersDisabledBrowserTest
     : public SearchPrefetchServiceEnabledBrowserTest {
  public:
   SearchPrefetchPrivacyHeadersDisabledBrowserTest() {
-    feature_list_.InitAndDisableFeature(features::kPrefetchPrivacyHeaders);
+    feature_list_.InitWithFeatures(
+        /*enabled_features=*/
+        {universal_optout::features::kUniversalOptOutSettings,
+         blink::features::kGlobalPrivacyControlApi},
+        /*disabled_features=*/{features::kPrefetchPrivacyHeaders});
   }
 
  private:
@@ -4124,7 +4145,9 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceNavigationPrefetchBrowserTest,
       CreateSearchSuggestionMatch(search_terms, search_terms, false);
   SearchPrefetchServiceFactory::GetForProfile(browser()->GetProfile())
       ->OnNavigationLikely(1, autocomplete_match,
-                           NavigationPredictor::kMouseDown, GetWebContents());
+                           NavigationPredictor::kMouseDown,
+                           /*initiator_web_contents=*/nullptr,
+                           /*target_web_contents=*/GetWebContents());
 
   WaitUntilStatusChangesTo(
       GetCanonicalSearchURL(autocomplete_match.destination_url),
@@ -4207,7 +4230,8 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceNavigationPrefetchBrowserTest,
   SearchPrefetchServiceFactory::GetForProfile(browser()->GetProfile())
       ->OnNavigationLikely(1, autocomplete_match,
                            NavigationPredictor::kUpOrDownArrowButton,
-                           GetWebContents());
+                           /*initiator_web_contents=*/nullptr,
+                           /*target_web_contents=*/GetWebContents());
 
   WaitUntilStatusChangesTo(
       GetCanonicalSearchURL(autocomplete_match.destination_url),
@@ -4290,7 +4314,8 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceNavigationPrefetchBrowserTest,
       "terms of service", "terms of service", false);
   EXPECT_TRUE(search_prefetch_service->OnNavigationLikely(
       0, autocomplete_match, NavigationPredictor::kEnterKeyDown,
-      GetWebContents()));
+      /*initiator_web_contents=*/nullptr,
+      /*target_web_contents=*/GetWebContents()));
   WaitUntilStatusChangesTo(
       GetCanonicalSearchURL(autocomplete_match.destination_url),
       SearchPrefetchStatus::kComplete);
@@ -4324,7 +4349,9 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceNavigationPrefetchBrowserTest,
       CreateSearchSuggestionMatch(search_terms, search_terms, false);
   SearchPrefetchServiceFactory::GetForProfile(browser()->GetProfile())
       ->OnNavigationLikely(1, autocomplete_match,
-                           NavigationPredictor::kTouchDown, GetWebContents());
+                           NavigationPredictor::kTouchDown,
+                           /*initiator_web_contents=*/nullptr,
+                           /*target_web_contents=*/GetWebContents());
 
   WaitUntilStatusChangesTo(
       GetCanonicalSearchURL(autocomplete_match.destination_url),
@@ -4562,7 +4589,9 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceNavigationPrefetchBrowserTest,
   AutocompleteResult autocomplete_result;
   autocomplete_result.AppendMatches({autocomplete_match});
   SearchPrefetchServiceFactory::GetForProfile(browser()->GetProfile())
-      ->OnResultChanged(GetWebContents(), autocomplete_result);
+      ->OnResultChanged(/*initiator_web_contents=*/nullptr,
+                        /*target_web_contents=*/GetWebContents(),
+                        autocomplete_result);
 
   WaitUntilStatusChangesTo(
       GetCanonicalSearchURL(autocomplete_match.destination_url),
@@ -4579,7 +4608,9 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceNavigationPrefetchBrowserTest,
   autocomplete_result.Reset();
   autocomplete_result.AppendMatches({autocomplete_match});
   SearchPrefetchServiceFactory::GetForProfile(browser()->GetProfile())
-      ->OnResultChanged(GetWebContents(), autocomplete_result);
+      ->OnResultChanged(/*initiator_web_contents=*/nullptr,
+                        /*target_web_contents=*/GetWebContents(),
+                        autocomplete_result);
 
   prefetch_status = search_prefetch_service->GetSearchPrefetchStatusForTesting(
       GetCanonicalSearchURL(autocomplete_match.destination_url));
@@ -4621,7 +4652,8 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceNavigationPrefetchBrowserTest,
       CreateSearchSuggestionMatch(search_terms, search_terms, false);
   EXPECT_TRUE(search_prefetch_service->OnNavigationLikely(
       1, autocomplete_match, NavigationPredictor::kTouchDown,
-      GetWebContents()));
+      /*initiator_web_contents=*/nullptr,
+      /*target_web_contents=*/GetWebContents()));
 
   GURL canonical_search_url =
       GetCanonicalSearchURL(autocomplete_match.destination_url);
@@ -4738,7 +4770,8 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchServiceNavigationPrefetchBrowserTest,
       CreateSearchSuggestionMatch(search_terms, search_terms, false);
   EXPECT_TRUE(search_prefetch_service->OnNavigationLikely(
       1, autocomplete_match, NavigationPredictor::kTouchDown,
-      GetWebContents()));
+      /*initiator_web_contents=*/nullptr,
+      /*target_web_contents=*/GetWebContents()));
 
   GURL canonical_search_url =
       GetCanonicalSearchURL(autocomplete_match.destination_url);
@@ -4857,7 +4890,8 @@ IN_PROC_BROWSER_TEST_F(SearchNavigationPrefetchHoldbackBrowserTest,
   SearchPrefetchServiceFactory::GetForProfile(browser()->GetProfile())
       ->OnNavigationLikely(1, autocomplete_match,
                            NavigationPredictor::kUpOrDownArrowButton,
-                           GetWebContents());
+                           /*initiator_web_contents=*/nullptr,
+                           /*target_web_contents=*/GetWebContents());
 
   auto [prefetch_url, search_url] =
       GetSearchPrefetchAndNonPrefetch(search_terms);
@@ -5032,7 +5066,9 @@ IN_PROC_BROWSER_TEST_F(SearchNavigationPrefetchIncognitoBrowserTest,
   AutocompleteMatch autocomplete_match =
       CreateSearchSuggestionMatch(search_terms, search_terms, false);
   search_prefetch_service->OnNavigationLikely(
-      1, autocomplete_match, NavigationPredictor::kMouseDown, GetWebContents());
+      1, autocomplete_match, NavigationPredictor::kMouseDown,
+      /*initiator_web_contents=*/nullptr,
+      /*target_web_contents=*/GetWebContents());
 
   WaitUntilStatusChangesTo(
       GetCanonicalSearchURL(autocomplete_match.destination_url),
@@ -5240,7 +5276,9 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchUnsupportedModeBrowserTest,
   AutocompleteResult result;
   result.AppendMatches({match});
 
-  search_prefetch_service->OnResultChanged(GetWebContents(), result);
+  search_prefetch_service->OnResultChanged(
+      /*initiator_web_contents=*/nullptr,
+      /*target_web_contents=*/GetWebContents(), result);
 
   GURL canonical_search_url;
   HasCanonicalPreloadingOmniboxSearchURL(match.destination_url,
@@ -5277,7 +5315,9 @@ IN_PROC_BROWSER_TEST_F(SearchPrefetchUnsupportedModeBrowserTest,
   result.AppendMatches({match});
 
   // This will trigger the prefetch check.
-  search_prefetch_service->OnResultChanged(GetWebContents(), result);
+  search_prefetch_service->OnResultChanged(
+      /*initiator_web_contents=*/nullptr,
+      /*target_web_contents=*/GetWebContents(), result);
 
   // Check that no prefetch was started.
   GURL canonical_search_url;

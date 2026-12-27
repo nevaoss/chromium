@@ -64,7 +64,6 @@
 <translation id="1722488837206509557">Tindakan ini akan memungkinkan Anda memilih dari perangkat yang tersedia dan menampilkan konten di perangkat tersebut.</translation>
 <translation id="1733725117201708356">Chromium akan segera menghapus data penjelajahan</translation>
 <translation id="1736443181683099871">Chromium akan mencoba mengupgrade navigasi ke HTTPS</translation>
-<translation id="1736662517232558588">Data Chromium dihapus</translation>
 <translation id="1745121272106313518">Chromium akan dimulai ulang dalam <ph name="REMAINING_TIME" /></translation>
 <translation id="1749104137266986751">Jika HTTPS tidak tersedia, Chromium akan menggunakan koneksi yang tidak aman tanpa memperingatkan Anda</translation>
 <translation id="1774152462503052664">Jalankan Chromium di latar belakang</translation>
@@ -75,6 +74,7 @@
 <translation id="1820835682567584003">Chromium sedang mencoba <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809"><ph name="EXISTING_USER" /> sudah login. Agar penjelajahan Anda tetap terpisah, login ke Chromium di profil Anda sendiri sebagai <ph name="USER_EMAIL_ADDRESS" />. Anda juga akan mendapatkan ekstensi dan data lainnya dari <ph name="DEVICE" />.</translation>
 <translation id="183031085822326697">Saat Anda membuka Chromium di <ph name="DEVICE_TYPE" />, Anda akan melihat perintah untuk menggunakan Pengelola Sandi Google.</translation>
+<translation id="1833464938462854539">Agar selalu dapat mengakses kembali situs yang telah Anda bookmark, pindai kode QR dengan kamera ponsel untuk login ke Chromium.</translation>
 <translation id="1838374766361614909">Hapus penelusuran</translation>
 <translation id="18552579716432081">Untuk menghapus data penjelajahan hanya dari perangkat ini dan tetap menyimpannya di Akun Google Anda, <ph name="BEGIN_LINK" />logout dari Chromium<ph name="END_LINK" />.</translation>
 <translation id="1857749206890802997">Download Chromium di ponsel untuk membuka atau membuat grup tab baru kapan saja di mana saja</translation>
@@ -117,6 +117,7 @@
 <translation id="2174917724755363426">Penginstalan tidak selesai. Yakin ingin membatalkan?</translation>
 <translation id="2185166961232948079">Chromium - Login Jaringan - <ph name="PAGE_TITLE" /></translation>
 <translation id="2190166659037789668">Error pemeriksaan update: <ph name="UPDATE_CHECK_ERROR" />.</translation>
+<translation id="2197044454642338662">Jika menggunakan akun yang sama di Chromium di semua perangkat, Anda dapat mengakses lebih banyak data dan melanjutkan aktivitas yang terakhir dikerjakan.</translation>
 <translation id="2199210295479376551">Hapus akun dari Chromium</translation>
 <translation id="2199625713624030299">Tutup Penelusuran di Chrome</translation>
 <translation id="2209877494277346829">Isolasi Chromium dari aplikasi lain</translation>
@@ -142,6 +143,7 @@
 <translation id="2425157128016763890">Klik tombol Ringkas untuk membagikan dokumen ini ke Gemini di Chromium guna mendapatkan ringkasan cepat dan mengajukan pertanyaan lanjutan</translation>
 <translation id="2440750600860946460">Dengan <ph name="BEGIN_LINK" />alat dari Chromium<ph name="END_LINK" />, Anda dapat menjelajah dengan aman dan tetap memegang kendali</translation>
 <translation id="2449487342837813167"><ph name="EXISTING_USER" /> sudah login. Agar penjelajahan Anda tetap terpisah, login ke Chromium di profil Anda sendiri sebagai <ph name="USER_EMAIL_ADDRESS" />. Anda juga akan mendapatkan sandi dan data lainnya semua perangkat Anda.</translation>
+<translation id="2450352156071813659">Untuk menggunakan sandi tersimpan Anda di berbagai perangkat, pindai kode QR dengan kamera ponsel untuk login ke Chromium.</translation>
 <translation id="2451727308784734061">Gunakan pintasan Anda untuk mengakses Pengelola Sandi dengan cepat. Anda dapat memindahkan pintasan ke layar utama atau peluncur aplikasi di komputer.</translation>
 <translation id="2478295928299953161">Chromium akan segera ditutup</translation>
 <translation id="2483889755041906834">Di Chromium</translation>
@@ -354,6 +356,7 @@
 <translation id="4746050847053251315">Tetap tutup Chromium?</translation>
 <translation id="4748217263233248895">Update keamanan khusus untuk Chromium baru saja diterapkan. Mulai ulang Chromium sekarang dan kami akan memulihkan tab Anda.</translation>
 <translation id="4771701986670315895">Anda tidak membuka situs ini baru-baru ini. Chromium menghapus izin <ph name="PERMISSION_1" />, <ph name="PERMISSION_2" />, dan <ph name="COUNT" /> lainnya.</translation>
+<translation id="4780594963498128279">Akses lebih banyak info Chromium yang Anda simpan</translation>
 <translation id="4786083865378785874">Jika Gemini di Chromium terbuka, panel samping akan tetap terbuka saat membuat tab baru</translation>
 <translation id="479167709087336770">Tindakan ini akan menggunakan pemeriksa ejaan yang sama dengan yang digunakan di penelusuran Google. Teks yang Anda ketikkan di browser dikirim ke Google. Anda dapat mengubah perilaku ini di setelan.</translation>
 <translation id="4814736265800133385">Gunakan Chromium tanpa akun</translation>
@@ -419,6 +422,7 @@ Jika halaman ini tidak berfungsi sebagaimana mestinya, coba izinkan pengoptimala
 <translation id="5595526984151073167">{NUM_TABS,plural, =1{Bagikan Tab ke Penelusuran}other{Bagikan # Tab ke Penelusuran}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{Administrator mengharuskan Anda meluncurkan kembali Chromium untuk menerapkan update. Jendela Terisolasi Anda tidak akan dibuka lagi.}other{Administrator mengharuskan Anda meluncurkan kembali Chromium untuk menerapkan update. # jendela Terisolasi Anda tidak akan dibuka lagi.}}</translation>
 <translation id="5596627076506792578">Opsi lainnya</translation>
+<translation id="5602727230429365683">Anda melewatkan fitur baru dan perbaikan keamanan. Untuk mengupdate Chromium, gunakan pengelola paket Anda.</translation>
 <translation id="5608863008645990586">Beralih ke Gemini Enterprise yang dikelola oleh <ph name="DOMAIN" /></translation>
 <translation id="5614149501995591823"><ph name="IMPORTANT_UPDATE" /> sudah siap. Anda dapat meluncurkan kembali sekarang, atau menyetel Chromium agar diupdate saat layar Anda tetap aktif dan tidak digunakan selama <ph name="IDLE_DURATION" />.</translation>
 <translation id="5623402015214259806">{0,plural, =0{Update Chromium tersedia}=1{Update Chromium tersedia}other{Update Chromium telah tersedia selama # hari}}</translation>
@@ -451,6 +455,7 @@ Jika halaman ini tidak berfungsi sebagaimana mestinya, coba izinkan pengoptimala
 <translation id="5924017743176219022">Menghubungkan ke internet...</translation>
 <translation id="5941711191222866238">Perkecil</translation>
 <translation id="5953657885167112863">Personalisasi Chromium Anda</translation>
+<translation id="5959107183803051449">Anda dapat mengelola akun di Chromium dari menu ini kapan saja.</translation>
 <translation id="5960071705175224773">Setelan Anda diubah oleh aplikasi yang tidak dikenal</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{Organisasi akan otomatis menutup Chromium jika tidak digunakan selama 1 menit.}other{Organisasi akan otomatis menutup Chromium jika tidak digunakan selama # menit.}}</translation>
 <translation id="5990360079535151574">Dari tombol "Tugas Kontekstual" di toolbar, Anda dapat membuka kembali Tugas Kontekstual untuk mengajukan pertanyaan saat menjelajah</translation>
@@ -604,7 +609,7 @@ Bookmark baru tidak dapat disimpan di akun hingga Anda menghapus beberapa bookma
 <translation id="7288567540154601580">Tab &amp; ekstensi</translation>
 <translation id="7295544978856094497">{NUM_EXTENSIONS,plural, =1{Chromium merekomendasikan agar Anda menghapusnya}other{Chromium merekomendasikan agar Anda menghapusnya}}</translation>
 <translation id="7296334833518879294">Untuk membagikan audio sistem, buka Setelan Sistem dan izinkan 'Hanya Perekaman Audio Sistem' untuk Chromium. Kemudian, Anda harus memulai ulang Chromium.</translation>
-<translation id="7299899569525778554">Melakukan penelusuran dari desktop</translation>
+<translation id="7299899569525778554">Telusuri dari desktop</translation>
 <translation id="731795002583552498">Memperbarui Chromium</translation>
 <translation id="7318036098707714271">File preferensi Anda rusak atau tidak valid.
 

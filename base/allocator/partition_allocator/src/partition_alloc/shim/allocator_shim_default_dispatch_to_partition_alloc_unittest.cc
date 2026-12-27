@@ -4,6 +4,7 @@
 
 #include "partition_alloc/shim/allocator_shim_default_dispatch_to_partition_alloc.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdlib>
 #include <cstring>
@@ -12,8 +13,10 @@
 #include "partition_alloc/build_config.h"
 #include "partition_alloc/buildflags.h"
 #include "partition_alloc/partition_alloc_base/compiler_specific.h"
+#include "partition_alloc/partition_alloc_base/cpu.h"
 #include "partition_alloc/partition_alloc_base/memory/page_size.h"
 #include "partition_alloc/partition_alloc_constants.h"
+#include "partition_alloc/tagging.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 #if PA_BUILDFLAG(IS_LINUX) || PA_BUILDFLAG(IS_CHROMEOS)
@@ -22,6 +25,9 @@
 
 #if PA_BUILDFLAG(IS_APPLE)
 #include <malloc/malloc.h>
+
+#include "partition_alloc/partition_root.h"
+#include "partition_alloc/shim/early_zone_registration_utils_apple.h"
 #endif
 
 #if !PA_BUILDFLAG(MEMORY_TOOL_REPLACES_ALLOCATOR) && \
@@ -143,6 +149,34 @@ TEST(PartitionAllocAsMalloc, Mallinfo) {
 #pragma clang diagnostic pop
 #endif
 }
+
+#if PA_BUILDFLAG(HAS_64_BIT_POINTERS)
+TEST(PartitionAllocAsMalloc, MallinfoSaturatesAbove2GiB) {
+#if defined(__GLIBC_PREREQ) && __GLIBC_PREREQ(2, 33)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+#endif
+  // Untouched direct maps: about 3 GiB mapped and allocated, little resident.
+  constexpr size_t kAllocSize = 256 * 1024 * 1024;
+  constexpr size_t kAllocCount = 12;
+  std::array<void*, kAllocCount> allocations;
+  for (void*& allocation : allocations) {
+    allocation = malloc(kAllocSize);
+    ASSERT_TRUE(allocation);
+  }
+
+  struct mallinfo info = mallinfo();
+  EXPECT_EQ(info.hblks, std::numeric_limits<decltype(info.hblks)>::max());
+  EXPECT_EQ(info.uordblks, std::numeric_limits<decltype(info.uordblks)>::max());
+
+  for (void* allocation : allocations) {
+    FreeForTest(allocation);
+  }
+#if defined(__GLIBC_PREREQ) && __GLIBC_PREREQ(2, 33)
+#pragma clang diagnostic pop
+#endif
+}
+#endif  // PA_BUILDFLAG(HAS_64_BIT_POINTERS)
 
 #endif  // PA_BUILDFLAG(IS_LINUX) || PA_BUILDFLAG(IS_CHROMEOS)
 
@@ -289,6 +323,81 @@ TEST(PartitionAllocAsMalloc, GoodSize) {
   }
   EXPECT_LT(iterations, 100);
 }
+
+#if PA_MALLOC_WITH_OPTIONS_IS_AVAILABLE
+// Tests that `malloc_zone_malloc_with_options` serves normal, aligned, and
+// zero-initialized allocations through PartitionAlloc.
+TEST(PartitionAllocAsMalloc, MallocWithOptions) {
+  if (__builtin_available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0,
+                          visionOS 26.0, *)) {
+    EXPECT_EQ(GetDefaultMallocZoneOrDie()->version, kZoneVersionWithOptions);
+
+    constexpr size_t kSize = 64;
+    void* ptr = malloc_zone_malloc_with_options(
+        nullptr, MALLOC_ZONE_MALLOC_DEFAULT_ALIGN, kSize,
+        MALLOC_ZONE_MALLOC_OPTION_NONE);
+    ASSERT_TRUE(ptr);
+    EXPECT_TRUE(partition_alloc::IsManagedByPartitionAlloc(
+        partition_alloc::UntagPtr(ptr)));
+    EXPECT_GE(malloc_size(ptr), kSize);
+    free(ptr);
+
+    constexpr size_t kAlignment = 64;
+    constexpr size_t kAlignedSize = 128;
+    auto* cleared = static_cast<std::array<uint8_t, kAlignedSize>*>(
+        malloc_zone_malloc_with_options(nullptr, kAlignment, kAlignedSize,
+                                        MALLOC_ZONE_MALLOC_OPTION_CLEAR));
+    ASSERT_TRUE(cleared);
+    EXPECT_TRUE(partition_alloc::IsManagedByPartitionAlloc(
+        partition_alloc::UntagPtr(cleared)));
+    EXPECT_EQ(partition_alloc::UntagPtr(cleared) % kAlignment, 0u);
+    for (uint8_t byte : *cleared) {
+      EXPECT_EQ(byte, 0u);
+    }
+    free(cleared);
+  }
+}
+
+// Tests that `MALLOC_ZONE_MALLOC_OPTION_CANONICAL_TAG` allocations are
+// forwarded to the underlying system zone and returned with a canonical (zero)
+// top-byte tag.
+TEST(PartitionAllocAsMalloc, MallocWithOptionsCanonicalTag) {
+  if (__builtin_available(macOS 26.0, iOS 26.0, tvOS 26.0, watchOS 26.0,
+                          visionOS 26.0, *)) {
+    constexpr size_t kSize = 64;
+    constexpr auto kOptions = static_cast<malloc_zone_malloc_options_t>(
+        MALLOC_ZONE_MALLOC_OPTION_CANONICAL_TAG |
+        MALLOC_ZONE_MALLOC_OPTION_CLEAR);
+    auto* ptr = static_cast<std::array<uint8_t, kSize>*>(
+        malloc_zone_malloc_with_options(
+            nullptr, MALLOC_ZONE_MALLOC_DEFAULT_ALIGN, kSize, kOptions));
+    ASSERT_TRUE(ptr);
+    EXPECT_EQ(reinterpret_cast<uintptr_t>(ptr) >> 56, 0u);
+    const bool expect_forwarded =
+        internal::PartitionAllocMalloc::AllocatorConfigurationFinalized()
+            ? internal::PartitionAllocMalloc::Allocator(kDefaultPartitionIndex)
+                  ->IsMemoryTaggingEnabled()
+            : partition_alloc::internal::base::CPU::GetInstanceNoAllocation()
+                  .has_mte();
+    EXPECT_EQ(partition_alloc::IsManagedByPartitionAlloc(
+                  partition_alloc::UntagPtr(ptr)),
+              !expect_forwarded);
+    EXPECT_GE(malloc_size(ptr), kSize);
+    for (uint8_t& byte : *ptr) {
+      EXPECT_EQ(byte, 0u);
+      byte = 0xab;
+    }
+
+    auto* resized =
+        static_cast<std::array<uint8_t, kSize>*>(realloc(ptr, kSize * 2));
+    ASSERT_TRUE(resized);
+    for (uint8_t byte : *resized) {
+      EXPECT_EQ(byte, 0xabu);
+    }
+    free(resized);
+  }
+}
+#endif  // PA_MALLOC_WITH_OPTIONS_IS_AVAILABLE
 #endif  // PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(USE_PARTITION_ALLOC_AS_MALLOC)
 
 #if PA_BUILDFLAG(IS_APPLE)
@@ -296,6 +405,49 @@ TEST(PartitionAllocAsMalloc, TryFreeDefaultFallbackToFindZoneAndFree_Nullptr) {
   TryFreeDefaultFallbackToFindZoneAndFree(nullptr);
 }
 #endif  // PA_BUILDFLAG(IS_APPLE)
+
+#if PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(HAS_MEMORY_TAGGING)
+// Tests that the malloc zone functions recognize pointers carrying a non-zero
+// tag in their top byte as belonging to PartitionAlloc.
+TEST(PartitionAllocAsMalloc, ZoneFunctionsAcceptTaggedPointers) {
+  constexpr size_t kSize = 64;
+  const auto apply_distinct_tag = [](void* ptr) {
+    const auto [addr, tag] = partition_alloc::tagging::SplitTag(ptr);
+    const uint8_t distinct_tag = static_cast<uint8_t>((tag % 15) + 1);
+    return addr.WithTag(distinct_tag);
+  };
+
+  void* data =
+      PartitionAllocFunctions::Malloc(kSize, kDefaultAllocToken, nullptr);
+  ASSERT_TRUE(data);
+
+  // Apply a distinct non-zero tag without dereferencing the pointer, so that
+  // this doesn't depend on MTE being enabled for the process.
+  void* tagged = apply_distinct_tag(data);
+  ASSERT_NE(data, tagged);
+
+  EXPECT_TRUE(PartitionAllocFunctions::ClaimedAddress(tagged, nullptr));
+  EXPECT_GE(PartitionAllocFunctions::GetSizeEstimate(tagged, nullptr), kSize);
+
+  if (!partition_alloc::internal::base::CPU::GetInstanceNoAllocation()
+           .has_mte()) {
+    // Without active MTE tag checks, arm64 TBI ignores the top byte on
+    // dereference, so `Realloc`, `Free`, and `TryFreeDefault` can also be
+    // exercised directly with synthesized tags.
+    void* resized = PartitionAllocFunctions::Realloc(
+        tagged, kSize * 2, kDefaultAllocToken, nullptr);
+    ASSERT_TRUE(resized);
+    PartitionAllocFunctions::Free(apply_distinct_tag(resized), nullptr);
+
+    void* other =
+        PartitionAllocFunctions::Malloc(kSize, kDefaultAllocToken, nullptr);
+    ASSERT_TRUE(other);
+    PartitionAllocFunctions::TryFreeDefault(apply_distinct_tag(other), nullptr);
+  } else {
+    PartitionAllocFunctions::Free(data, nullptr);
+  }
+}
+#endif  // PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(HAS_MEMORY_TAGGING)
 
 TEST(PartitionAllocAsMalloc, AllocTokenHasPointerValue) {
   EXPECT_FALSE(AllocTokenHasPointerValue(AllocToken(0)));

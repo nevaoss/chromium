@@ -10,6 +10,7 @@ import type {CrCheckboxElement} from 'chrome://resources/cr_elements/cr_checkbox
 import type {CrToggleElement} from 'chrome://resources/cr_elements/cr_toggle/cr_toggle.js';
 import {webUIListenerCallback} from 'chrome://resources/js/cr.js';
 import {CrLitElement} from 'chrome://resources/lit/v3_0/lit.rollup.js';
+import type {PropertyValues} from 'chrome://resources/lit/v3_0/lit.rollup.js';
 import {assertDeepEquals, assertEquals, assertFalse, assertGE, assertTrue} from 'chrome://webui-test/chai_assert.js';
 import {isChildVisible, isVisible, microtasksFinished} from 'chrome://webui-test/test_util.js';
 
@@ -25,7 +26,8 @@ class NavigationTestElement extends NavigationTestElementBase {
   changeCalled: boolean = false;
   route: string = '';
 
-  override firstUpdated() {
+  override firstUpdated(changedProperties: PropertyValues<this>) {
+    super.firstUpdated(changedProperties);
     this.reset();
   }
 
@@ -93,6 +95,7 @@ suite('ProfilePickerMainViewTest', function() {
       profilesReorderingEnabled: true,
       maxProfilesCountToShowOpenAllProfilesButton: 0,
       useRefreshedUI: false,
+      isOmniboxEverywhereVersion: false,
     });
   }
 
@@ -227,6 +230,36 @@ suite('ProfilePickerMainViewTest', function() {
     assertTrue(!!hoverUnderline && hoverUnderline?.hidden);
   });
 
+  test('OmniboxEverywhereDisablesEditAndMenu', async function() {
+    loadTimeData.overrideValues({isOmniboxEverywhereVersion: true});
+    resetTest();
+    await browserProxy.whenCalled('initializeMainView');
+    const profiles = [{
+      profilePath: 'profilePath',
+      localProfileName: 'Profile',
+      isSyncing: true,
+      needsSignin: false,
+      gaiaName: 'User',
+      userName: 'User@example.com',
+      avatarIcon: 'AvatarUrl',
+      avatarBadge: '',
+      profileCardButtonLabel: '',
+      hasEnterpriseLabel: false,
+      hasAvatarRing: false,
+    }];
+    await simulateProfilesListChanged(profiles);
+
+    const profileCard =
+        mainViewElement.shadowRoot.querySelector('profile-card')!;
+    assertTrue(profileCard.$.nameInput.disabled);
+    const hoverUnderline =
+        profileCard.shadowRoot.querySelector<HTMLElement>('#hoverUnderline');
+    assertTrue(!!hoverUnderline && hoverUnderline.hidden);
+    const profileCardMenu =
+        profileCard.shadowRoot.querySelector<HTMLElement>('profile-card-menu');
+    assertTrue(!!profileCardMenu && profileCardMenu.hidden);
+  });
+
   test('EditLocalProfileName', async function() {
     await browserProxy.whenCalled('initializeMainView');
     const profiles = generateProfilesList(1);
@@ -358,8 +391,7 @@ suite('ProfilePickerMainViewTest', function() {
     firstCardMenu.$.moreActionsButton.click();
     firstCardMenu.$.actionMenu
         .querySelector<HTMLButtonElement>('.dropdown-item')!.click();
-    const profilePath =
-        await browserProxy.whenCalled('openManageProfileSettingsSubPage');
+    const profilePath = await browserProxy.whenCalled('openEditProfile');
     assertEquals('profilePath0', profilePath);
     await microtasksFinished();
     assertPickerButtonsDisabled(profileCards, true);

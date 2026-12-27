@@ -42,6 +42,7 @@
 #include "pdf/pdfium/pdfium_engine.h"
 #include "pdf/pdfium/pdfium_ocr.h"
 #include "pdf/pdfium/pdfium_rotation.h"
+#include "pdf/pdfium/pdfium_transform.h"
 #include "pdf/pdfium/pdfium_unsupported_features.h"
 #include "pdf/ui/thumbnail.h"
 #include "printing/units.h"
@@ -172,56 +173,6 @@ gfx::PointF FloatPagePointToPixelPoint(FPDF_PAGE page,
                      ConvertUnitFloat(y, kPointsPerInch, kPixelsPerInch));
 }
 
-// Returns the transform from page coordinates to the pixel coordinates of
-// FloatPagePointToPixelPoint(), without rounding to whole points. Lets callers
-// convert many points without calling into PDFium for each one.
-std::optional<gfx::Transform> GetPageToPixelTransform(FPDF_PAGE page) {
-  const int width = FPDF_GetPageWidthF(page);
-  const int height = FPDF_GetPageHeightF(page);
-  if (width <= 0 || height <= 0) {
-    return std::nullopt;
-  }
-
-  // FPDF_PageToDevice() rounds to whole points, so map the device corners back
-  // to the page instead, and invert.
-  double origin_x;
-  double origin_y;
-  double right_x;
-  double right_y;
-  double bottom_x;
-  double bottom_y;
-  if (!FPDF_DeviceToPage(page, 0, 0, width, height, /*rotate=*/0, 0, 0,
-                         &origin_x, &origin_y) ||
-      !FPDF_DeviceToPage(page, 0, 0, width, height, /*rotate=*/0, width, 0,
-                         &right_x, &right_y) ||
-      !FPDF_DeviceToPage(page, 0, 0, width, height, /*rotate=*/0, 0, height,
-                         &bottom_x, &bottom_y)) {
-    return std::nullopt;
-  }
-  const gfx::Transform device_to_page = gfx::Transform::Affine(
-      (right_x - origin_x) / width, (right_y - origin_y) / width,
-      (bottom_x - origin_x) / height, (bottom_y - origin_y) / height, origin_x,
-      origin_y);
-  gfx::Transform page_to_pixel;
-  if (!device_to_page.GetInverse(&page_to_pixel)) {
-    return std::nullopt;
-  }
-  page_to_pixel.PostScale(kPointsToPixels);
-  return page_to_pixel;
-}
-
-gfx::RectF GetFloatCharRectInPixels(FPDF_PAGE page,
-                                    FPDF_TEXTPAGE text_page,
-                                    int index) {
-  std::optional<PdfRect> char_box = GetTextCharBox(text_page, index);
-  if (!char_box.has_value()) {
-    return gfx::RectF();
-  }
-
-  char_box.value().Normalize();
-  return FloatPageRectToPixelRect(page, char_box.value().AsGfxRectF());
-}
-
 uint32_t GetFirstNonUnicodeWhiteSpaceCharIndex(FPDF_TEXTPAGE text_page,
                                                uint32_t start_char_index,
                                                uint32_t chars_count) {
@@ -339,15 +290,7 @@ AccessibilityTextStyleInfo CalculateTextRunStyleInfo(FPDF_TEXTPAGE text_page,
   }
 
   FPDF_FONT font = FPDFTextObj_GetFont(text_object);
-  size_t buffer_size = FPDFFont_GetBaseFontName(font, nullptr, 0);
-  if (buffer_size > 0) {
-    PDFiumAPIStringBufferAdapter<std::string> api_string_adapter(
-        &style_info.font_name, buffer_size, true);
-    char* data = static_cast<char*>(api_string_adapter.GetData());
-    size_t bytes_written = FPDFFont_GetBaseFontName(font, data, buffer_size);
-    // Trim the null character.
-    api_string_adapter.Close(bytes_written);
-  }
+  style_info.font_name = GetBaseFontName(font);
 
   // As defined in ISO 32000-1:2008, table 123.
   constexpr int kFlagItalic = (1 << 6);
@@ -595,11 +538,14 @@ void CheckFormObjectContentsForGraphics(
 // Calls `append` for each visible top-level path object on `page` that is
 // painted with `paint` and has at least `min_segment_count` segments. To avoid
 // freezing on dense artwork, skips paths with too many segments and stops once
-// the page has too many segments in total.
-void ForEachPathObject(FPDF_PAGE page,
-                       PathPaint paint,
-                       int min_segment_count,
-                       base::FunctionRef<void(FPDF_PAGEOBJECT)> append) {
+// the page has too many segments in total. Records each limit exceeded in
+// `segment_limits_exceeded`, leaving the other fields unchanged.
+void ForEachPathObject(
+    FPDF_PAGE page,
+    PathPaint paint,
+    int min_segment_count,
+    base::FunctionRef<void(FPDF_PAGEOBJECT)> append,
+    AccessibilitySegmentLimitsExceeded& segment_limits_exceeded) {
   CHECK(::features::IsPdfAccessibilityHeuristicEnhancementsEnabled());
   const int page_object_count = FPDFPage_CountObjects(page);
   int total_segments = 0;
@@ -635,13 +581,17 @@ void ForEachPathObject(FPDF_PAGE page,
     }
 
     const int segment_count = FPDFPath_CountSegments(page_object);
-    if (segment_count < min_segment_count ||
-        segment_count > kMaxSegmentsPerPath) {
+    if (segment_count < min_segment_count) {
+      continue;
+    }
+    if (segment_count > kMaxSegmentsPerPath) {
+      segment_limits_exceeded.per_path = true;
       continue;
     }
 
     total_segments += segment_count;
     if (total_segments > kMaxSegmentsPerPage) {
+      segment_limits_exceeded.per_page = true;
       break;
     }
 
@@ -1170,9 +1120,13 @@ bool PDFiumPage::IsSynthesizedNewline(int char_index) {
 }
 
 gfx::RectF PDFiumPage::GetCharBounds(int char_index) {
-  FPDF_PAGE page = GetPage();
-  FPDF_TEXTPAGE text_page = GetTextPage();
-  return GetFloatCharRectInPixels(page, text_page, char_index);
+  std::optional<PdfRect> char_box = GetTextCharBox(GetTextPage(), char_index);
+  if (!char_box.has_value()) {
+    return gfx::RectF();
+  }
+
+  char_box->Normalize();
+  return PageRectToPixelRect(char_box->AsGfxRectF());
 }
 
 gfx::RectF PDFiumPage::GetCroppedRect() {
@@ -1186,7 +1140,7 @@ gfx::RectF PDFiumPage::GetCroppedRect() {
   cropped_bounds.Normalize();
   gfx::RectF rect(cropped_bounds.left(), cropped_bounds.bottom(),
                   cropped_bounds.width(), cropped_bounds.height());
-  return FloatPageRectToPixelRect(page, rect);
+  return PageRectToPixelRect(rect);
 }
 
 gfx::RectF PDFiumPage::GetBoundingBox() {
@@ -1455,7 +1409,7 @@ std::vector<AccessibilityLineSegment> PDFiumPage::GetLineSegmentInfo() {
       !available_) {
     return {};
   }
-  if (!line_segments_) {
+  if (!line_segments_.has_value()) {
     line_segments_ = CalculateLineSegments();
   }
   return *line_segments_;
@@ -1466,10 +1420,21 @@ std::vector<gfx::RectF> PDFiumPage::GetFilledRectInfo() {
       !available_) {
     return {};
   }
-  if (!filled_rects_) {
+  if (!filled_rects_.has_value()) {
     filled_rects_ = CalculateFilledRects();
   }
   return *filled_rects_;
+}
+
+AccessibilitySegmentLimitsExceeded PDFiumPage::GetSegmentLimitsExceeded()
+    const {
+  if (!::features::IsPdfAccessibilityHeuristicEnhancementsEnabled() ||
+      !available_) {
+    return {};
+  }
+  CHECK(line_segments_.has_value());
+  CHECK(filled_rects_.has_value());
+  return segment_limits_exceeded_;
 }
 
 PDFiumPage::Area PDFiumPage::GetLinkTargetAtIndex(int link_index,
@@ -1772,18 +1737,15 @@ AccessibilityTextRunInfo PDFiumPage::CalculateTextRunInfoAt(
     }
   }
 
-  FPDF_PAGE page = GetPage();
-  gfx::RectF text_run_bounds =
-      include_leading_whitespace
-          ? GetFloatCharRectInPixels(page, text_page, start_char_index)
-          : gfx::RectF();
+  gfx::RectF text_run_bounds = include_leading_whitespace
+                                   ? GetCharBounds(start_char_index)
+                                   : gfx::RectF();
 
   uint32_t char_index = actual_start_char_index;
 
   info.style = CalculateTextRunStyleInfo(text_page, char_index);
 
-  gfx::RectF start_char_rect =
-      GetFloatCharRectInPixels(page, text_page, char_index);
+  gfx::RectF start_char_rect = GetCharBounds(char_index);
   float text_run_font_size = info.style.font_size;
 
   // Heuristic: Initialize the average character size to one-third of the font
@@ -1843,8 +1805,7 @@ AccessibilityTextRunInfo PDFiumPage::CalculateTextRunInfoAt(
     }
 
     unsigned int character = FPDFText_GetUnicode(text_page, char_index);
-    gfx::RectF char_rect =
-        GetFloatCharRectInPixels(page, text_page, char_index);
+    gfx::RectF char_rect = GetCharBounds(char_index);
 
     if (!base::IsUnicodeWhitespace(character)) {
       // Heuristic: End the text run if the text style or language of the
@@ -2229,23 +2190,48 @@ void PDFiumPage::CalculateGraphics() {
   }
 }
 
+void PDFiumPage::CalculatePageToPixelTransform() {
+  if (page_to_pixel_transform_.has_value()) {
+    return;
+  }
+  FPDF_PAGE page = GetPage();
+  if (!page || FPDF_GetPageWidthF(page) <= 0 ||
+      FPDF_GetPageHeightF(page) <= 0 || !GetPageBoundingBox(page).has_value()) {
+    return;
+  }
+  gfx::Transform page_to_pixel;
+  if (GetCanonicalToPdfTransformForPage(page).GetInverse(&page_to_pixel)) {
+    page_to_pixel_transform_ = page_to_pixel;
+  }
+}
+
+gfx::RectF PDFiumPage::PageRectToPixelRect(const gfx::RectF& page_rect) {
+  if (base::FeatureList::IsEnabled(features::kPdfExactPageToPixelTransform)) {
+    CalculatePageToPixelTransform();
+    return page_to_pixel_transform_.has_value()
+               ? page_to_pixel_transform_->MapRect(page_rect)
+               : gfx::RectF();
+  }
+  return FloatPageRectToPixelRect(GetPage(), page_rect);
+}
+
 // Extracts straight line segments from the top-level stroked path objects on
 // the page.
 std::vector<AccessibilityLineSegment> PDFiumPage::CalculateLineSegments() {
   CHECK(::features::IsPdfAccessibilityHeuristicEnhancementsEnabled());
   std::vector<AccessibilityLineSegment> line_segments;
-  FPDF_PAGE page = GetPage();
-  const std::optional<gfx::Transform> page_to_pixel =
-      GetPageToPixelTransform(page);
-  if (!page_to_pixel) {
+  CalculatePageToPixelTransform();
+  if (!page_to_pixel_transform_.has_value()) {
     return line_segments;
   }
   // A line segment needs a start and an end point.
-  ForEachPathObject(page, PathPaint::kStroke, /*min_segment_count=*/2,
-                    [&](FPDF_PAGEOBJECT path) {
-                      AppendLineSegmentsFromPath(*page_to_pixel, path,
-                                                 line_segments);
-                    });
+  ForEachPathObject(
+      GetPage(), PathPaint::kStroke, /*min_segment_count=*/2,
+      [&](FPDF_PAGEOBJECT path) {
+        AppendLineSegmentsFromPath(*page_to_pixel_transform_, path,
+                                   line_segments);
+      },
+      segment_limits_exceeded_);
   return line_segments;
 }
 
@@ -2254,18 +2240,18 @@ std::vector<AccessibilityLineSegment> PDFiumPage::CalculateLineSegments() {
 std::vector<gfx::RectF> PDFiumPage::CalculateFilledRects() {
   CHECK(::features::IsPdfAccessibilityHeuristicEnhancementsEnabled());
   std::vector<gfx::RectF> filled_rects;
-  FPDF_PAGE page = GetPage();
-  const std::optional<gfx::Transform> page_to_pixel =
-      GetPageToPixelTransform(page);
-  if (!page_to_pixel) {
+  CalculatePageToPixelTransform();
+  if (!page_to_pixel_transform_.has_value()) {
     return filled_rects;
   }
   // A rectangle needs at least 4 corners.
-  ForEachPathObject(page, PathPaint::kFillOnly, /*min_segment_count=*/4,
-                    [&](FPDF_PAGEOBJECT path) {
-                      AppendFilledRectsFromPath(*page_to_pixel, path,
-                                                filled_rects);
-                    });
+  ForEachPathObject(
+      GetPage(), PathPaint::kFillOnly, /*min_segment_count=*/4,
+      [&](FPDF_PAGEOBJECT path) {
+        AppendFilledRectsFromPath(*page_to_pixel_transform_, path,
+                                  filled_rects);
+      },
+      segment_limits_exceeded_);
   return filled_rects;
 }
 

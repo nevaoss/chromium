@@ -1,0 +1,24 @@
+// Copyright 2026 The Chromium Authors
+// Use of this source code is governed by a BSD-style license that can be
+// found in the LICENSE file.
+
+import ActivityKit
+
+// Onboarding steps (`1..4`) for the First Run Experience (FRE) Live Activity.
+public enum FirstRunActivityStep: Int, Codable, Hashable, Sendable {
+  case signIn = 1
+  case historySync = 2
+  case defaultBrowserPromo = 3
+  case lensInteractivePromo = 4
+}
+
+// `ActivityAttributes` schema for the First Run Experience (FRE) Onboarding
+// Live Activity shared between the browser process and
+// `widget_kit_extension.appex`.
+public struct FirstRunActivityAttributes: ChromeActivityAttributes {
+  public struct ContentState: Codable, Hashable, Sendable {
+    public let currentStep: FirstRunActivityStep
+  }
+
+  public let profileName: String
+}

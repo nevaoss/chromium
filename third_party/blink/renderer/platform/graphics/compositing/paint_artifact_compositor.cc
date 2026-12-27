@@ -8,11 +8,13 @@
 #include <memory>
 #include <utility>
 
+#include "base/check_op.h"
 #include "base/compiler_specific.h"
 #include "base/containers/flat_map.h"
 #include "base/debug/crash_logging.h"
 #include "base/debug/dump_without_crashing.h"
 #include "base/logging.h"
+#include "base/no_destructor.h"
 #include "cc/base/features.h"
 #include "cc/paint/display_item_list.h"
 #include "cc/paint/paint_flags.h"
@@ -132,8 +134,12 @@ void PaintArtifactCompositor::Trace(Visitor* visitor) const {
 void PaintArtifactCompositor::SetTracksRasterInvalidations(bool should_track) {
   tracks_raster_invalidations_ = should_track || VLOG_IS_ON(3);
   for (auto& pending_layer : pending_layers_) {
-    if (auto* client = pending_layer.GetContentLayerClient())
-      client->GetRasterInvalidator().SetTracksRasterInvalidations(should_track);
+    if (pending_layer.CanvasDrawableId() == kInvalidDOMNodeId) {
+      if (auto* client = pending_layer.GetContentLayerClient()) {
+        client->GetRasterInvalidator().SetTracksRasterInvalidations(
+            should_track);
+      }
+    }
   }
 }
 
@@ -179,6 +185,7 @@ PaintArtifactCompositor::GetCanvasDrawablePaintState(
 
 void PaintArtifactCompositor::WillBeRemovedFromFrame() {
   root_layer_->RemoveAllChildren();
+  deferred_property_keys_.clear();
 }
 
 void PaintArtifactCompositor::SetLCDTextPreference(
@@ -608,8 +615,7 @@ bool NeedsFullUpdateAfterPaintingChunk(
 
   // Solid color status change requires full update to change the cc::Layer
   // type.
-  if (previous.background_color.is_solid_color !=
-      repainted.background_color.is_solid_color) {
+  if (previous.is_solid_color != repainted.is_solid_color) {
     return true;
   }
 
@@ -694,6 +700,32 @@ bool PaintArtifactCompositor::HasComposited(
       << "This should only be called after an update";
   return root_layer_->layer_tree_host()->property_trees()->HasElement(
       element_id);
+}
+
+const PaintedDeferredPropertyKeys&
+PaintArtifactCompositor::GetDeferredPropertyKeys() const {
+  if (!root_layer_ || !root_layer_->layer_tree_host()) {
+    static const base::NoDestructor<PaintedDeferredPropertyKeys> kEmpty;
+    return *kEmpty;
+  }
+  CHECK_EQ(needs_update_, UpdateType::kNone)
+      << "This should only be called after an update";
+  return deferred_property_keys_;
+}
+
+void PaintArtifactCompositor::MergeDeferredPropertyKeys(
+    const PendingLayer& layer) {
+  const auto* layer_keys = layer.GetDeferredPropertyKeys();
+  if (!layer_keys) {
+    return;
+  }
+  // A key needs main-thread repaint if any layer that paints it does, or if
+  // it is painted into an html-in-canvas drawable layer.
+  const bool is_canvas_drawable = layer.CanvasDrawableId() != kInvalidDOMNodeId;
+  for (const auto& [key, info] : *layer_keys) {
+    deferred_property_keys_[key].needs_main_thread_repaint |=
+        is_canvas_drawable || info.needs_main_thread_repaint;
+  }
 }
 
 class PaintArtifactCompositor::Layerizer {
@@ -1178,8 +1210,10 @@ void PaintArtifactCompositor::Update(
   // The tree will be null after detaching and this update can be ignored.
   // See: WebViewImpl::detachPaintArtifactCompositor().
   cc::LayerTreeHost* host = root_layer_->layer_tree_host();
-  if (!host)
+  if (!host) {
+    deferred_property_keys_.clear();
     return;
+  }
 
   for (auto& request : transition_requests)
     host->AddViewTransitionRequest(std::move(request));
@@ -1192,6 +1226,7 @@ void PaintArtifactCompositor::Update(
   wtf_size_t old_size = pending_layers_.size();
   OldPendingLayerMatcher old_pending_layer_matcher(std::move(pending_layers_));
   canvas_drawable_layer_map_.clear();
+  deferred_property_keys_.clear();
   CHECK(painted_scroll_translations_.empty());
   range_dependent_scrolls_.clear();
   should_always_update_on_scroll_ = false;
@@ -1233,6 +1268,7 @@ void PaintArtifactCompositor::Update(
   cc::LayerSelection layer_selection;
   HashSet<int> layers_having_text;
   HashSet<int> layers_having_video;
+  HashSet<int> layers_having_canvas;
   for (wtf_size_t i = 0; i < pending_layers_.size(); i++) {
     auto& pending_layer = pending_layers_[i];
     const auto& property_state = pending_layer.GetPropertyTreeState();
@@ -1243,6 +1279,7 @@ void PaintArtifactCompositor::Update(
         old_pending_layer_matcher.Find(pending_layer), property_state_for_paint,
         layer_selection, tracks_raster_invalidations_,
         root_layer_->layer_tree_host());
+    MergeDeferredPropertyKeys(pending_layer);
 
     cc::Layer& layer = pending_layer.CcLayer();
     const auto& clip = property_state.Clip();
@@ -1298,6 +1335,9 @@ void PaintArtifactCompositor::Update(
     if (pending_layer.HasVideo()) {
       layers_having_video.insert(layer.id());
     }
+    if (pending_layer.HasCanvas()) {
+      layers_having_canvas.insert(layer.id());
+    }
 
     layer.set_property_tree_sequence_number(
         root_layer_->property_tree_sequence_number());
@@ -1339,7 +1379,7 @@ void PaintArtifactCompositor::Update(
 
   auto layers = layer_list_builder.Finalize();
   property_tree_manager.UpdateConditionalRenderSurfaceReasons(
-      layers, layers_having_text, layers_having_video);
+      layers, layers_having_text, layers_having_video, layers_having_canvas);
   root_layer_->SetChildLayerList(std::move(layers));
 
   // In rare cases, we can have painted anchored elements with unpainted
@@ -1412,11 +1452,13 @@ bool PaintArtifactCompositor::TryFastPathUpdate(
     }
     case UpdateType::kRepaint: {
       cc::LayerSelection layer_selection;
+      deferred_property_keys_.clear();
       for (auto& pending_layer : pending_layers_) {
         PropertyTreeState property_state_for_paint =
             GetPropertyTreeStateForPaint(pending_layer.GetPropertyTreeState());
         pending_layer.UpdateCompositedLayerForRepaint(
             repainted_artifact, property_state_for_paint, layer_selection);
+        MergeDeferredPropertyKeys(pending_layer);
       }
       root_layer_->layer_tree_host()->RegisterSelection(layer_selection);
       UpdateDebugInfo();

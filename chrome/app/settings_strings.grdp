@@ -21,6 +21,9 @@
     <message name="IDS_SETTINGS_COLUMN_HEADING_WHEN_USED" desc="The header used above a bulleted section on a Settings page that describes the behavior of a particular feature.">
       When used
     </message>
+    <message name="IDS_SETTINGS_RELATED_SETTINGS_TITLE" desc="Header for the Related settings cross-link section at the bottom of a Settings page.">
+      Related settings
+    </message>
 
     <if expr="not is_chromeos">
       <message name="IDS_RELAUNCH_CONFIRMATION_DIALOG_BODY" desc="The body of the modal dialog that we show when users click on relaunch and they have open Incognito windows. The dialog serves to warn the users about losing their Incognito windows if they proceed with the relaunch.">
@@ -76,6 +79,9 @@
     </if>
 
     <!-- Accessibility Page -->
+    <message name="IDS_SETTINGS_ACCESSIBILITY_PAGE_CONTENT_TITLE" desc="Heading for the Page content section on the Accessibility settings page.">
+      Page content
+    </message>
     <message name="IDS_SETTINGS_MORE_FEATURES_LINK" desc="Link which opens page where users can install extensions which provide additional accessibility features.">
       Add accessibility features
     </message>
@@ -2837,12 +2843,6 @@
     <message name="IDS_SETTINGS_SITE_SETTINGS_ASK_BEFORE_SENDING" desc="The 'ask before sending' label in site settings.">
       Ask before sending
     </message>
-    <message name="IDS_SETTINGS_SITE_SETTINGS_HANDLERS_ASK_RECOMMENDED" desc="The allow label for protocol handlers in site settings (with the 'recommended' suffix).">
-      Allow sites to ask to become default handlers for protocols (recommended)
-    </message>
-    <message name="IDS_SETTINGS_SITE_SETTINGS_HANDLERS_BLOCKED" desc="The block label for protocol handlers in site settings.">
-      Do not allow any site to handle protocols
-    </message>
     <message name="IDS_SETTINGS_SITE_SETTINGS_WINDOW_MANAGEMENT_DESCRIPTION" desc="Description of the window management site setting.">
       Sites usually ask for information about your displays so they can open and place windows intelligently, like showing documents or full-screen content side by side
     </message>
@@ -3274,6 +3274,9 @@
     </message>
 
     <!-- Sync / People Page -->
+    <message name="IDS_SETTINGS_HOME" desc="Name of the Home settings page, which is the landing page of Chrome Settings.">
+      Home
+    </message>
     <message name="IDS_SETTINGS_PEOPLE" desc="Name of the settings page which manages the user's relationship to Google.">
       You and Google
     </message>

@@ -171,8 +171,6 @@
 #include "chrome/browser/web_applications/test/web_app_install_test_utils.h"
 #include "chrome/browser/web_applications/web_app_filter.h"
 #include "chrome/browser/web_applications/web_app_registrar.h"
-#include "chrome/browser/web_applications/web_app_registry_update.h"
-#include "chrome/browser/web_applications/web_app_sync_bridge.h"
 #include "components/services/app_service/public/cpp/file_handler.h"
 #include "components/services/app_service/public/cpp/protocol_handler_info.h"
 #include "third_party/blink/public/common/features.h"
@@ -3311,10 +3309,13 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserWebAppUrlLaunchAtStartupTest,
 
 IN_PROC_BROWSER_TEST_F(StartupBrowserWebAppUrlLaunchAtStartupTest,
                        InScopeUrlOpensWebAppWindow) {
-  // The app window may open after the test starts.
+  // The --app window may open after startup, once the web app registry has
+  // loaded. It may already exist by now even though browser() wasn't set.
   if (!browser()) {
-    ui_test_utils::BrowserCreatedObserver browser_created_observer;
-    SetBrowser(browser_created_observer.Wait());
+    std::vector<BrowserWindowInterface*> browsers =
+        GetAllBrowserWindowInterfaces();
+    SetBrowser(browsers.empty() ? ui_test_utils::WaitForBrowserToOpen()
+                                : browsers[0]);
   }
   WebAppProvider* const provider = WebAppProvider::GetForTest(profile());
   web_app::test::WaitUntilWebAppProviderAndSubsystemsReady(provider);
@@ -3733,8 +3734,10 @@ IN_PROC_BROWSER_TEST_F(StartupBrowserWebAppProtocolAndFileHandlingTest,
       InstallWebAppWithProtocolHandlers({protocol_handler}, {file_handler});
 
   // Skip the file handler dialog by simulating prior user approval of the API.
-  provider()->sync_bridge_unsafe().SetAppFileHandlerApprovalState(
-      app_id, web_app::ApiApprovalState::kAllowed);
+  base::test::TestFuture<void> approval;
+  provider()->scheduler().PersistFileHandlersUserChoice(
+      app_id, /*allowed=*/true, approval.GetCallback());
+  ASSERT_TRUE(approval.Wait());
 
   // Pass a file:// url on the command line.
   SetUpCommandlineAndStart("file:///C:/test.txt", app_id);
@@ -5048,10 +5051,11 @@ class StartupBrowserCreatorPickerInfobarTest
   // Simulates a click on a profile card. The profile picker must be already
   // opened.
   void OpenProfileFromPicker(const base::FilePath& profile_path,
-                             bool open_settings) {
+                             bool open_edit_profile) {
     base::ListValue args;
     args.Append(base::FilePathToValue(profile_path));
-    profile_picker_handler()->HandleLaunchSelectedProfile(open_settings, args);
+    profile_picker_handler()->HandleLaunchSelectedProfile(open_edit_profile,
+                                                          args);
   }
 
   // Returns the profile picker webUI handler. The profile picker must be opened

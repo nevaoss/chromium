@@ -105,6 +105,7 @@ BASE_DECLARE_FEATURE(kNtpShortcutsRedesign);
 BASE_DECLARE_FEATURE(kNtpSimplificationBookmarkBar);
 BASE_DECLARE_FEATURE(kBookmarkBarUpdatesForTesting);
 BASE_DECLARE_FEATURE(kNtpThreadsRail);
+BASE_DECLARE_FEATURE(kNtpThreadsRailBrandmarkOverlay);
 BASE_DECLARE_FEATURE(kNtpEnableInstantApiAndroid);
 BASE_DECLARE_FEATURE(kNtpShortcutsReorder);
 BASE_DECLARE_FEATURE(kNtpLazyLoadComposebox);
@@ -271,13 +272,6 @@ extern const base::FeatureParam<bool> kNtpNextShowStaticRecentTabChipParam;
 // Parameter determining if the Action Chips on the NTP should display the
 // dismissal UI.
 extern const base::FeatureParam<bool> kNtpNextShowDismissalUIParam;
-
-// Parameter determining if right-clicking an action chip should display the
-// disablement context menu.
-extern const base::FeatureParam<bool> kNtpNextDisablementContextMenuParam;
-
-// Parameter determining if the disablement is enabled for NTP Next.
-extern const base::FeatureParam<bool> kNtpNextDisablementParam;
 
 // Parameter determining if the tab upload should be delayed when tab context is
 // added from an action chip.

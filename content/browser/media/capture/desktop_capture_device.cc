@@ -20,6 +20,7 @@
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/message_loop/message_pump_type.h"
+#include "base/metrics/histogram_functions.h"
 #include "base/metrics/histogram_macros.h"
 #include "base/notreached.h"
 #include "base/numerics/checked_math.h"
@@ -47,10 +48,12 @@
 #include "gpu/command_buffer/common/shared_image_usage.h"
 #include "gpu/config/gpu_info.h"
 #include "gpu/ipc/client/gpu_channel_host.h"
+#include "media/base/color_plane_layout.h"
 #include "media/base/format_utils.h"
 #include "media/base/media_switches.h"
 #include "media/base/video_frame.h"
 #include "media/base/video_frame_converter.h"
+#include "media/base/video_frame_layout.h"
 #include "media/base/video_util.h"
 #include "media/capture/content/capture_resolution_chooser.h"
 #include "media/webrtc/webrtc_features.h"
@@ -230,6 +233,16 @@ webrtc::DesktopRect ComputeLetterboxRect(
 bool IsFrameUnpackedOrInverted(webrtc::DesktopFrame* frame) {
   return frame->stride() !=
          frame->size().width() * webrtc::DesktopFrame::kBytesPerPixel;
+}
+
+gfx::ColorSpace GetFrameRgbColorSpace(const webrtc::DesktopFrame& frame) {
+  if (!frame.icc_profile().empty()) {
+    if (auto color_profile =
+            skia::ColorProfile::Make(base::as_byte_span(frame.icc_profile()))) {
+      return gfx::ColorSpace(color_profile->GetDisplaySkColorSpace().get());
+    }
+  }
+  return gfx::ColorSpace::CreateSRGB();
 }
 
 // Creates a GpuMemoryBufferHandle from the platform-specific texture handle
@@ -727,11 +740,18 @@ void DesktopCaptureDevice::Core::OnCaptureResult(
     }
   }
 
+  // Time how long it takes to get the frame into a capture buffer, so the
+  // ZeroCopyDesktopCapture study can measure the copies it removes.
+  const base::TimeTicks processing_start = NowTicks();
   if (base::FeatureList::IsEnabled(media::kZeroCopyDesktopCapture)) {
     OnCaptureResultZeroCopy(frame_is_refresh, std::move(frame));
   } else {
     OnCaptureResultLegacy(frame_is_refresh, std::move(frame));
   }
+  base::UmaHistogramCustomMicrosecondsTimes(
+      "Media.VideoCapture.DesktopCaptureDevice.FrameProcessingTime",
+      NowTicks() - processing_start, base::Microseconds(1),
+      base::Milliseconds(100), 50);
 }
 
 void DesktopCaptureDevice::Core::OnCaptureResultZeroCopy(
@@ -758,9 +778,12 @@ void DesktopCaptureDevice::Core::OnCaptureResultZeroCopy(
       output_size, media::PIXEL_FORMAT_I420, 0, &buffer, nullptr, nullptr);
 
   if (reservation_result_code != Client::ReserveResult::kSucceeded) {
-    client_->OnError(media::VideoCaptureError::
-                         kDesktopCaptureDeviceWebrtcDesktopCapturerHasFailed,
-                     FROM_HERE, "Failed to reserve output buffer.");
+    // The buffer pool fills up when the consumer falls behind, for example a
+    // busy WebRTC encoder. Drop this frame and keep capturing, like
+    // OnIncomingCapturedData() does, instead of ending the capture session.
+    client_->OnFrameDropped(media::ConvertReservationFailureToFrameDropReason(
+        reservation_result_code));
+    ScheduleNextCaptureFrame();
     return;
   }
 
@@ -820,14 +843,11 @@ void DesktopCaptureDevice::Core::OnCaptureResultZeroCopy(
 
     const gfx::Size src_size(frame->size().width(), frame->size().height());
     // A negative stride means the frame is inverted (bottom-to-top). We handle
-    // unpacked or inverted frames by making a fallback copy. CopyPixelsFrom
-    // will properly invert the frame and remove padding.
+    // inverted frames by making a fallback copy. CopyPixelsFrom will properly
+    // invert the frame and remove padding.
     // Ideally WebRTC would return frames in a consistent pixel order.
     int32_t src_stride = frame->stride();
-    base::span<const uint8_t> src_data;
-
-    // TODO(bugs.webrtc.org/519632883): Add span accessors for
-    // webrtc::DesktopFrame and friends.
+    const uint8_t* src_pixels = frame->data();
     if (src_stride < 0) {
       if (!unpacked_frame_ || !unpacked_frame_->size().equals(frame->size())) {
         unpacked_frame_ = std::make_unique<webrtc::BasicDesktopFrame>(
@@ -837,32 +857,46 @@ void DesktopCaptureDevice::Core::OnCaptureResultZeroCopy(
           *frame, webrtc::DesktopVector(),
           webrtc::DesktopRect::MakeSize(frame->size()));
       src_stride = unpacked_frame_->stride();
-      // SAFETY: unpacked_frame_ is guaranteed to have a positive stride and
-      // hold stride * height bytes.
-      src_data = UNSAFE_BUFFERS(base::span<const uint8_t>(
-          unpacked_frame_->data(),
-          base::checked_cast<size_t>(src_stride * src_size.height())));
-    } else {
-      // SAFETY: frame has a positive stride and holds stride * height bytes.
-      src_data = UNSAFE_BUFFERS(base::span<const uint8_t>(
-          frame->data(),
-          base::checked_cast<size_t>(src_stride * src_size.height())));
+      src_pixels = unpacked_frame_->data();
     }
 
+    // Cropped frames, for example from CroppingWindowCapturer, point into a
+    // larger parent buffer and keep the parent's stride. When the crop reaches
+    // the bottom of the parent, fewer than `stride` bytes follow the start of
+    // the last row. Only claim the bytes the pixels actually use.
+    const size_t row_bytes = base::checked_cast<size_t>(src_size.width()) *
+                             webrtc::DesktopFrame::kBytesPerPixel;
+    size_t src_data_size = 0;
+    const bool src_data_size_valid =
+        (base::CheckMul(base::checked_cast<size_t>(src_stride),
+                        base::checked_cast<size_t>(src_size.height() - 1)) +
+         row_bytes)
+            .AssignIfValid(&src_data_size);
+
     scoped_refptr<media::VideoFrame> src_frame;
-    if (src_stride == src_size.width() * webrtc::DesktopFrame::kBytesPerPixel) {
-      src_frame = media::VideoFrame::WrapExternalData(
-          FourCCToVideoPixelFormat(frame->pixel_format()), src_size,
-          gfx::Rect(src_size), src_size, src_data, base::TimeDelta());
-    } else {
-      const std::optional<media::VideoFrameLayout> layout =
-          media::VideoFrameLayout::CreateWithStrides(
-              FourCCToVideoPixelFormat(frame->pixel_format()), src_size,
-              {base::checked_cast<size_t>(src_stride)});
-      if (layout) {
-        src_frame = media::VideoFrame::WrapExternalDataWithLayout(
-            *layout, gfx::Rect(src_size), src_size, src_data,
-            base::TimeDelta());
+    if (src_data_size_valid) {
+      // TODO(bugs.webrtc.org/519632883): Add span accessors for
+      // webrtc::DesktopFrame and friends.
+      // SAFETY: `src_pixels` points to `src_size.height()` rows that are
+      // `src_stride` bytes apart, and each row holds `row_bytes` bytes of
+      // pixels, so (height - 1) * stride + row_bytes bytes are readable.
+      const base::span<const uint8_t> src_data =
+          UNSAFE_BUFFERS(base::span<const uint8_t>(src_pixels, src_data_size));
+      if (base::checked_cast<size_t>(src_stride) == row_bytes) {
+        src_frame = media::VideoFrame::WrapExternalData(
+            FourCCToVideoPixelFormat(frame->pixel_format()), src_size,
+            gfx::Rect(src_size), src_size, src_data, base::TimeDelta());
+      } else {
+        const std::optional<media::VideoFrameLayout> layout =
+            media::VideoFrameLayout::CreateWithPlanes(
+                FourCCToVideoPixelFormat(frame->pixel_format()), src_size,
+                {media::ColorPlaneLayout(base::checked_cast<size_t>(src_stride),
+                                         /*offset=*/0, src_data_size)});
+        if (layout) {
+          src_frame = media::VideoFrame::WrapExternalDataWithLayout(
+              *layout, gfx::Rect(src_size), src_size, src_data,
+              base::TimeDelta());
+        }
       }
     }
 
@@ -878,15 +912,9 @@ void DesktopCaptureDevice::Core::OnCaptureResultZeroCopy(
   // Set color space correctly.
   gfx::ColorSpace frame_color_space;
   if (!frame->icc_profile().empty()) {
-    if (auto color_profile =
-            skia::ColorProfile::Make(base::as_byte_span(frame->icc_profile()))) {
-      frame_color_space =
-          gfx::ColorSpace(color_profile->GetSkColorSpace().get());
-    }
-    // Conversion ARGB->I420 will switch the color space.
-    frame_color_space = frame_color_space.GetWithMatrixAndRange(
-        gfx::ColorSpace::MatrixID::SMPTE170M,
-        gfx::ColorSpace::RangeID::LIMITED);
+    // ConvertAndScale() converts untagged RGB to BT.709 limited-range I420.
+    frame_color_space = GetFrameRgbColorSpace(*frame).GetWithMatrixAndRange(
+        gfx::ColorSpace::MatrixID::BT709, gfx::ColorSpace::RangeID::LIMITED);
   } else {
     frame_color_space = dest_frame->ColorSpace();
   }
@@ -1125,20 +1153,14 @@ void DesktopCaptureDevice::Core::OnCaptureResultLegacy(
       base::CheckMul(returned_frame->stride(), returned_frame->size().height())
           .ValueOrDie<size_t>()));
 
-  gfx::ColorSpace frame_color_space;
-  if (!frame->icc_profile().empty()) {
-    if (auto color_profile =
-            skia::ColorProfile::Make(base::as_byte_span(frame->icc_profile()))) {
-      frame_color_space =
-          gfx::ColorSpace(color_profile->GetSkColorSpace().get());
-    }
-    if (frame->pixel_format() != output_format &&
-        output_format == webrtc::FOURCC_I420) {
-      // Conversion ARGB->I420 will switch the color space.
-      frame_color_space = frame_color_space.GetWithMatrixAndRange(
-          gfx::ColorSpace::MatrixID::SMPTE170M,
-          gfx::ColorSpace::RangeID::LIMITED);
-    }
+  gfx::ColorSpace frame_color_space = GetFrameRgbColorSpace(*frame);
+  if (frame->pixel_format() != output_format &&
+      output_format == webrtc::FOURCC_I420) {
+    // Conversion ARGB->I420 via libyuv uses BT.601 limited-range coefficients
+    // while preserving the RGB primaries and transfer function.
+    frame_color_space = frame_color_space.GetWithMatrixAndRange(
+        gfx::ColorSpace::MatrixID::SMPTE170M,
+        gfx::ColorSpace::RangeID::LIMITED);
   }
 
   base::TimeTicks now = NowTicks();
@@ -1226,7 +1248,7 @@ DesktopCaptureDevice::Core::DeliverTextureToClient(
       gpu::SHARED_IMAGE_USAGE_RASTER_READ |
       gpu::SHARED_IMAGE_USAGE_VIDEO_ENCODE_ACCELERATOR;
   auto shared_image = sii_->CreateSharedImage(
-      {*si_format, texture_size, gfx::ColorSpace(),
+      {*si_format, texture_size, GetFrameRgbColorSpace(*frame),
        gpu::SharedImageUsageSet(kSharedImageUsage), "DesktopCaptureDevice"},
       std::move(*gmb_handle));
   if (!shared_image) {

@@ -1148,45 +1148,48 @@ public class BookmarkTest {
 
     @Test
     @MediumTest
-    @DisabledTest(message = "https://issues.chromium.org/331232180")
-    @Restriction(DeviceFormFactor.PHONE)
     public void testEndIconVisibilityInSearchMode() throws Exception {
         addFolder(TEST_FOLDER_TITLE);
-        addFolder(TEST_TITLE_A);
+        addFolder(TEST_FOLDER_TITLE2);
 
         openBookmarkManager();
-        BookmarkTestUtil.openMobileBookmarks(mItemsContainer, mDelegate, mBookmarkModel);
+        BookmarkId defaultFolder =
+                runOnUiThreadBlocking(() -> mBookmarkModel.getDefaultBookmarkFolder());
+        openFolder(defaultFolder);
 
-        ImprovedBookmarkRow test = getNthBookmarkRow(2);
-        View testMoreButton = test.findViewById(R.id.more);
+        enterSearchAndQuery(TEST_FOLDER_TITLE, 2);
 
-        ImprovedBookmarkRow a = getNthBookmarkRow(1);
-        View aMoreButton = a.findViewById(R.id.more);
+        RecyclerViewTestUtils.waitForView(mItemsContainer, getNthBookmarkIndex(1));
+        ImprovedBookmarkRow firstRow = getNthBookmarkRow(1);
+        View firstMoreButton = firstRow.findViewById(R.id.more);
 
-        enterSearch();
-        searchBookmarks(TEST_TITLE_A);
+        RecyclerViewTestUtils.waitForView(mItemsContainer, getNthBookmarkIndex(2));
+        ImprovedBookmarkRow secondRow = getNthBookmarkRow(2);
+        View secondMoreButton = secondRow.findViewById(R.id.more);
 
-        // When searching, the promo is removed. Index 1 is now `test`.
-        startSelectionThroughMoreMenu(test);
+        startSelectionThroughMoreMenu(firstRow);
         CriteriaHelper.pollUiThread(
-                test::isSelectedForTesting, "Expected item \"test\" to become selected");
+                () ->
+                        Criteria.checkThat(
+                                "Expected first search result to become selected",
+                                firstRow.isSelectedForTesting(),
+                                is(true)));
 
         assertEquals(
                 "Expected more button of selected item to be gone "
                         + "when selection mode is activated from search.",
                 View.GONE,
-                testMoreButton.getVisibility());
+                firstMoreButton.getVisibility());
 
         assertEquals(
                 "Expected more button of unselected item to be visible "
                         + "when selection mode is activated from search.",
                 View.VISIBLE,
-                aMoreButton.getVisibility());
+                secondMoreButton.getVisibility());
     }
 
     @Test
     @MediumTest
-    @DisabledTest(message = "https://crbug.com/344981899, this test needs to be fixed post-UNO")
     @Restriction(DeviceFormFactor.PHONE)
     public void testSmallDrag_Up_BookmarksOnly() throws Exception {
         List<BookmarkId> initial = new ArrayList<>();
@@ -1215,8 +1218,11 @@ public class BookmarkTest {
         expected.add(aId);
         expected.add(googleId);
 
+        // Hide the sign-in promo so all bookmark rows fit within the RecyclerView viewport for drag
+        // simulation.
+        SigninPromoCoordinator.disablePromoForTesting();
         openBookmarkManager();
-        BookmarkTestUtil.openMobileBookmarks(mItemsContainer, mDelegate, mBookmarkModel);
+        openMobileBookmarks();
 
         // Callback occurs upon changes inside of the bookmark model.
         CallbackHelper modelReorderHelper = new CallbackHelper();
@@ -1267,7 +1273,6 @@ public class BookmarkTest {
 
     @Test
     @MediumTest
-    @DisabledTest(message = "https://crbug.com/344981899, this test needs to be fixed post-UNO")
     @Restriction(DeviceFormFactor.PHONE)
     public void testSmallDrag_Down_FoldersOnly() throws Exception {
         List<BookmarkId> initial = new ArrayList<>();
@@ -1297,8 +1302,11 @@ public class BookmarkTest {
         expected.add(aId);
         expected.add(testId);
 
+        // Hide the sign-in promo so all folder rows fit within the RecyclerView viewport for drag
+        // simulation.
+        SigninPromoCoordinator.disablePromoForTesting();
         openBookmarkManager();
-        BookmarkTestUtil.openMobileBookmarks(mItemsContainer, mDelegate, mBookmarkModel);
+        openMobileBookmarks();
 
         // Callback occurs upon changes inside of the bookmark model.
         CallbackHelper modelReorderHelper = new CallbackHelper();
@@ -2249,6 +2257,20 @@ public class BookmarkTest {
                 "Expected to enter search mode");
     }
 
+    private void enterSearchAndQuery(String query, int expectedCount) throws Exception {
+        boolean isTablet =
+                DeviceFormFactor.isNonMultiDisplayContextOnTablet(mActivityTestRule.getActivity());
+        if (isTablet) {
+            BookmarkTestUtil.getSearchBoxViewInteraction().perform(replaceText(query));
+        } else {
+            runOnUiThreadBlocking(mDelegate::openSearchUi);
+            searchBookmarks(query);
+        }
+        pollForModeAndCount(
+                isTablet ? BookmarkUiMode.FOLDER : BookmarkUiMode.SEARCHING, expectedCount);
+        RecyclerViewTestUtils.waitForStableMvcRecyclerView(mItemsContainer);
+    }
+
     private void exitSearch() throws Exception {
         assertEquals(BookmarkUiMode.SEARCHING, mDelegate.getCurrentUiMode());
         pressBackButton();
@@ -2413,6 +2435,11 @@ public class BookmarkTest {
         if (mItemsContainer.getVisibility() == View.VISIBLE) {
             RecyclerViewTestUtils.waitForStableMvcRecyclerView(mItemsContainer);
         }
+    }
+
+    private void openMobileBookmarks() {
+        BookmarkTestUtil.openMobileBookmarks(mItemsContainer, mDelegate, mBookmarkModel);
+        RecyclerViewTestUtils.waitForStableMvcRecyclerView(mItemsContainer);
     }
 
     private void pressBackButton() throws Exception {

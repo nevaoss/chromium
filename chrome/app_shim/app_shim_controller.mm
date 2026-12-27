@@ -40,6 +40,7 @@
 #include "chrome/app/chrome_command_ids.h"
 #include "chrome/app_shim/app_shim_delegate.h"
 #include "chrome/app_shim/app_shim_render_widget_host_view_mac_delegate.h"
+#import "chrome/browser/mac/chrome_swizzle_text_input_dictation_indicator.h"
 #include "chrome/browser/ui/cocoa/browser_window_command_handler.h"
 #include "chrome/browser/ui/cocoa/chrome_command_dispatcher_delegate.h"
 #include "chrome/browser/ui/cocoa/main_menu_builder.h"
@@ -235,6 +236,7 @@ AppShimController::AppShimController(const Params& params)
   NSApp.delegate = delegate_;
 
   [ChromeSwizzleServicesMenuUpdater install];
+  [ChromeSwizzleTextInputDictationIndicator install];
 
   // Since this is early startup code, there is no guarantee that the state of
   // the features being tested for here matches the state from the eventualy
@@ -754,22 +756,6 @@ void AppShimController::OnShimConnectedResponse(
   DCHECK_EQ(init_state_, InitState::kHasSentOnShimConnected);
   init_state_ = InitState::kHasReceivedOnShimConnectedResponse;
 
-  // Finalize feature state and finish up initialization that was deferred for
-  // feature state to be fully setup.
-  FinalizeFeatureState(feature_state, params_.io_thread_runner);
-
-  // Reconfigure PartitionAlloc with the finalized feature list.
-  base::allocator::PartitionAllocSupport::Get()
-      ->ReconfigureAfterFeatureListInit(switches::kAppShim);
-
-  base::ThreadPoolInstance::Get()->StartWithDefaultParams();
-
-  // Reconfigure PartitionAlloc after task runner / ThreadPool initialization.
-  base::allocator::PartitionAllocSupport::Get()->ReconfigureAfterTaskRunnerInit(
-      switches::kAppShim);
-
-  SetUpMenu();
-
   if (result != chrome::mojom::AppShimLaunchResult::kSuccess) {
     switch (result) {
       case chrome::mojom::AppShimLaunchResult::kSuccess:
@@ -792,10 +778,27 @@ void AppShimController::OnShimConnectedResponse(
       case chrome::mojom::AppShimLaunchResult::kFailedValidation:
         LOG(ERROR) << "Validation failed.";
         break;
-    };
+    }
     [NSApp terminate:nil];
     return;
   }
+
+  // Finalize feature state and finish up initialization that was deferred for
+  // feature state to be fully setup.
+  FinalizeFeatureState(feature_state, params_.io_thread_runner);
+
+  // Reconfigure PartitionAlloc with the finalized feature list.
+  base::allocator::PartitionAllocSupport::Get()
+      ->ReconfigureAfterFeatureListInit(switches::kAppShim);
+
+  base::ThreadPoolInstance::Get()->StartWithDefaultParams();
+
+  // Reconfigure PartitionAlloc after task runner / ThreadPool initialization.
+  base::allocator::PartitionAllocSupport::Get()->ReconfigureAfterTaskRunnerInit(
+      switches::kAppShim);
+
+  SetUpMenu();
+
   // While the constructor should have created the `notification_service_`
   // instance already, it is possible that the base::FeatureList state at the
   // time did not match the current Chrome state, so make sure to create the

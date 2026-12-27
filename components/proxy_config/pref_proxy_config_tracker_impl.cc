@@ -14,14 +14,15 @@
 #include "base/location.h"
 #include "base/logging.h"
 #include "base/memory/ptr_util.h"
-#include "base/observer_list.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/values.h"
 #include "build/buildflag.h"
 #include "components/prefs/pref_registry_simple.h"
 #include "components/prefs/pref_service.h"
+#include "components/proxy_config/dynamic_routing_overlay_provider.h"
 #include "components/proxy_config/proxy_config_dictionary.h"
 #include "components/proxy_config/proxy_config_pref_names.h"
+#include "components/proxy_config/proxy_config_service_impl.h"
 #include "components/proxy_config/proxy_prefs_utils.h"
 
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || \
@@ -228,124 +229,6 @@ BASE_FEATURE(kEnableProxyOverrideRules, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kProxyOverrideRulesFixUnsetSystemProxy,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
-//============================= ProxyConfigServiceImpl =======================
-
-ProxyConfigServiceImpl::ProxyConfigServiceImpl(
-    std::unique_ptr<net::ProxyConfigService> base_service,
-    ProxyPrefs::ConfigState initial_config_state,
-    const net::ProxyConfigWithAnnotation& initial_config)
-    : base_service_(std::move(base_service)),
-      pref_config_state_(initial_config_state),
-      pref_config_(initial_config),
-      registered_observer_(false) {
-  // ProxyConfigServiceImpl is created on the UI thread, but used on the network
-  // thread.
-  thread_checker_.DetachFromThread();
-}
-
-ProxyConfigServiceImpl::~ProxyConfigServiceImpl() {
-  if (registered_observer_ && base_service_.get()) {
-    base_service_->RemoveObserver(this);
-  }
-}
-
-void ProxyConfigServiceImpl::AddObserver(
-    net::ProxyConfigService::Observer* observer) {
-  RegisterObserver();
-  observers_.AddObserver(observer);
-}
-
-void ProxyConfigServiceImpl::RemoveObserver(
-    net::ProxyConfigService::Observer* observer) {
-  observers_.RemoveObserver(observer);
-}
-
-net::ProxyConfigService::ConfigAvailability
-ProxyConfigServiceImpl::GetLatestProxyConfig(
-    net::ProxyConfigWithAnnotation* config) {
-  RegisterObserver();
-
-  // Ask the base service if available.
-  net::ProxyConfigWithAnnotation system_config;
-  ConfigAvailability system_availability =
-      net::ProxyConfigService::CONFIG_UNSET;
-  if (base_service_) {
-    system_availability = base_service_->GetLatestProxyConfig(&system_config);
-  }
-
-  ProxyPrefs::ConfigState config_state;
-  return PrefProxyConfigTrackerImpl::GetEffectiveProxyConfig(
-      pref_config_state_, pref_config_, system_availability, system_config,
-      false, &config_state, config);
-}
-
-void ProxyConfigServiceImpl::OnLazyPoll() {
-  if (base_service_) {
-    base_service_->OnLazyPoll();
-  }
-}
-
-bool ProxyConfigServiceImpl::UsesPolling() {
-  return base_service_ && base_service_->UsesPolling();
-}
-
-void ProxyConfigServiceImpl::UpdateProxyConfig(
-    ProxyPrefs::ConfigState config_state,
-    const net::ProxyConfigWithAnnotation& config) {
-  DCHECK(thread_checker_.CalledOnValidThread());
-  pref_config_state_ = config_state;
-  pref_config_ = config;
-
-  if (observers_.empty()) {
-    return;
-  }
-
-  // Evaluate the proxy configuration. If GetLatestProxyConfig returns
-  // CONFIG_PENDING, we are using the system proxy service, but it doesn't have
-  // a valid configuration yet. Once it is ready, OnProxyConfigChanged() will be
-  // called and broadcast the proxy configuration.
-  // Note: If a switch between a preference proxy configuration and the system
-  // proxy configuration occurs an unnecessary notification might get send if
-  // the two configurations agree. This case should be rare however, so we don't
-  // handle that case specially.
-  net::ProxyConfigWithAnnotation new_config;
-  ConfigAvailability availability = GetLatestProxyConfig(&new_config);
-  if (availability != CONFIG_PENDING) {
-    for (net::ProxyConfigService::Observer& observer : observers_) {
-      observer.OnProxyConfigChanged(new_config, availability);
-    }
-  }
-}
-
-void ProxyConfigServiceImpl::OnProxyConfigChanged(
-    const net::ProxyConfigWithAnnotation& config,
-    ConfigAvailability availability) {
-  DCHECK(thread_checker_.CalledOnValidThread());
-
-  // Check whether there is a proxy configuration defined by preferences. In
-  // this case that proxy configuration takes precedence and the change event
-  // from the delegate proxy config service can be disregarded.
-  if (!PrefProxyConfigTrackerImpl::PrefPrecedes(pref_config_state_)) {
-    net::ProxyConfigWithAnnotation actual_config;
-    availability = GetLatestProxyConfig(&actual_config);
-    for (net::ProxyConfigService::Observer& observer : observers_) {
-      observer.OnProxyConfigChanged(actual_config, availability);
-    }
-  }
-}
-
-void ProxyConfigServiceImpl::RegisterObserver() {
-  DCHECK(thread_checker_.CalledOnValidThread());
-  if (!registered_observer_ && base_service_.get()) {
-    base_service_->AddObserver(this);
-    registered_observer_ = true;
-  }
-}
-
-base::WeakPtr<ProxyConfigServiceImpl> ProxyConfigServiceImpl::AsWeakPtr() {
-  return weak_ptr_factory_.GetWeakPtr();
-}
-
 //========================= PrefProxyConfigTrackerImpl =========================
 
 PrefProxyConfigTrackerImpl::PrefProxyConfigTrackerImpl(
@@ -403,26 +286,27 @@ PrefProxyConfigTrackerImpl::PrefProxyConfigTrackerImpl(
   }
 }
 
-#if BUILDFLAG(ENTERPRISE_PROXY)
 PrefProxyConfigTrackerImpl::PrefProxyConfigTrackerImpl(
     PrefService* pref_service,
     scoped_refptr<base::SingleThreadTaskRunner>
         proxy_config_service_task_runner,
     policy::PolicyService* policy_service,
-    enterprise_net::EnterpriseProxyService* enterprise_proxy_service,
+    proxy_config::DynamicRoutingOverlayProvider*
+        dynamic_routing_overlay_provider,
     bool record_affiliation_metrics)
     : PrefProxyConfigTrackerImpl(pref_service,
                                  proxy_config_service_task_runner,
                                  policy_service,
                                  record_affiliation_metrics) {
-  if (enterprise_proxy_service) {
-    enterprise_proxy_observation_.Observe(enterprise_proxy_service);
+  if (dynamic_routing_overlay_provider) {
+    dynamic_routing_overlay_observation_.Observe(
+        dynamic_routing_overlay_provider);
     active_dynamic_routing_config_ =
-        enterprise_proxy_observation_.GetSource()->GetDynamicRoutingConfig();
+        dynamic_routing_overlay_observation_.GetSource()
+            ->GetDynamicRoutingConfig();
     OnProxyConfigChanged(pref_config_state_, pref_config_);
   }
 }
-#endif  // BUILDFLAG(ENTERPRISE_PROXY)
 
 PrefProxyConfigTrackerImpl::~PrefProxyConfigTrackerImpl() {
   DCHECK(pref_service_ == nullptr);
@@ -432,7 +316,7 @@ std::unique_ptr<net::ProxyConfigService>
 PrefProxyConfigTrackerImpl::CreateTrackingProxyConfigService(
     std::unique_ptr<net::ProxyConfigService> base_service) {
   DCHECK(!proxy_config_service_impl_);
-  auto* proxy_config_service_impl = new ProxyConfigServiceImpl(
+  auto* proxy_config_service_impl = new proxy_config::ProxyConfigServiceImpl(
       std::move(base_service), active_config_state_, active_config_);
   proxy_config_service_impl_ = proxy_config_service_impl->AsWeakPtr();
   VLOG(1) << this << ": set chrome proxy config service to "
@@ -458,9 +342,7 @@ void PrefProxyConfigTrackerImpl::DetachFromPrefService() {
 #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) ||
         // BUILDFLAG(IS_ANDROID)
   policy_service_ = nullptr;
-#if BUILDFLAG(ENTERPRISE_PROXY)
-  enterprise_proxy_observation_.Reset();
-#endif  // BUILDFLAG(ENTERPRISE_PROXY)
+  dynamic_routing_overlay_observation_.Reset();
 }
 
 // static
@@ -636,27 +518,27 @@ void PrefProxyConfigTrackerImpl::OnProxyConfigChanged(
   }
 
   proxy_config_service_task_runner_->PostTask(
-      FROM_HERE, base::BindOnce(&ProxyConfigServiceImpl::UpdateProxyConfig,
-                                proxy_config_service_impl_, config_state,
-                                config_with_dynamic_routes));
+      FROM_HERE,
+      base::BindOnce(&proxy_config::ProxyConfigServiceImpl::UpdateProxyConfig,
+                     proxy_config_service_impl_, config_state,
+                     config_with_dynamic_routes));
 }
 
-#if BUILDFLAG(ENTERPRISE_PROXY)
-void PrefProxyConfigTrackerImpl::OnDynamicProxyConfigsStatusChanged() {
-  if (!enterprise_proxy_observation_.GetSource()) {
+void PrefProxyConfigTrackerImpl::OnDynamicRoutingOverlayChanged() {
+  if (!dynamic_routing_overlay_observation_.GetSource()) {
     return;
   }
   active_dynamic_routing_config_ =
-      enterprise_proxy_observation_.GetSource()->GetDynamicRoutingConfig();
+      dynamic_routing_overlay_observation_.GetSource()
+          ->GetDynamicRoutingConfig();
   net::ProxyConfigWithAnnotation config;
   ProxyPrefs::ConfigState config_state = GetProxyConfig(&config);
   OnProxyConfigChanged(config_state, config);
 }
 
-void PrefProxyConfigTrackerImpl::OnEnterpriseProxyServiceDestroyed() {
-  enterprise_proxy_observation_.Reset();
+void PrefProxyConfigTrackerImpl::OnDynamicRoutingOverlayProviderDestroyed() {
+  dynamic_routing_overlay_observation_.Reset();
 }
-#endif  // BUILDFLAG(ENTERPRISE_PROXY)
 
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || \
     BUILDFLAG(IS_ANDROID)

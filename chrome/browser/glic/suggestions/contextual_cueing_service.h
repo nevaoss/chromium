@@ -12,8 +12,11 @@
 #include "base/callback_list.h"
 #include "base/containers/lru_cache.h"
 #include "base/containers/queue.h"
+#include "base/functional/callback_forward.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
+#include "base/scoped_observation.h"
 #include "base/sequence_checker.h"
 #include "base/time/time.h"
 #include "chrome/browser/glic/suggestions/contextual_cueing_enums.h"
@@ -29,6 +32,7 @@ class PrefService;
 class TemplateURLService;
 
 namespace content {
+class Page;
 class WebContents;
 }  // namespace content
 
@@ -119,6 +123,19 @@ class ContextualCueingService
   std::optional<std::vector<raw_ptr<content::WebContents>>>
   GetOutstandingPinnedTabsContents();
 
+  // Requests AnnotatedPageContent for `page` on demand when a cueing rule
+  // requires a page-content word count.
+  void RequestPageContentForPage(
+      content::Page& page,
+      base::OnceCallback<
+          void(scoped_refptr<
+               const page_content_annotations::RefCountedAnnotatedPageContent>)>
+          callback);
+
+  // Returns true if the given url is of a page type eligible for contextual
+  // suggestions.
+  bool IsPageTypeEligibleForContextualSuggestions(const GURL& url) const;
+
  private:
   friend class ContextualCueingServiceTest;
 
@@ -130,10 +147,6 @@ class ContextualCueingService
   // Returns true if nudge should not be shown due to the backoff rule.
   bool IsNudgeBlockedByBackoffRule() const;
 
-  // Returns true if the given url is of a page type eligible for contextual
-  // suggestions.
-  bool IsPageTypeEligibleForContextualSuggestions(const GURL& url) const;
-
   // Utility method to create the initial zero state suggestions request.
   std::unique_ptr<ZeroStateSuggestionsRequest> MakeZeroStateSuggestionsRequest(
       const std::vector<raw_ptr<content::WebContents>>& web_contents_list,
@@ -144,7 +157,7 @@ class ContextualCueingService
 
   // Requests zero state suggestions based only on recently visited pages,
   // replacing the outstanding pinned tabs request if there is one.
-  // `web_contents` is used only to get the profile.
+  // `web_contents` is the tab the user is on.
   void GetZeroStateSuggestionsFromRecentPages(
       content::WebContents& web_contents,
       bool is_fre,
@@ -198,6 +211,11 @@ class ContextualCueingService
 
   raw_ptr<page_content_annotations::PageContentExtractionService>
       page_content_extraction_service_ = nullptr;
+
+  base::ScopedObservation<
+      page_content_annotations::PageContentExtractionService,
+      page_content_annotations::PageContentExtractionService::Observer>
+      page_content_extraction_observation_{this};
 
   raw_ptr<OptimizationGuideKeyedService> optimization_guide_keyed_service_ =
       nullptr;

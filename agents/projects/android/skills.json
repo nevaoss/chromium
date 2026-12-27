@@ -4,10 +4,16 @@
       "path": "agents/skills/android-do-not-mock"
     },
     {
+      "path": "agents/skills/android-multiprofile"
+    },
+    {
       "path": "agents/skills/android-test-batching"
     },
     {
       "path": "agents/skills/android-unit-test"
+    },
+    {
+      "path": "agents/skills/gold-triage"
     },
     {
       "path": "agents/skills/java-memory-leaks"

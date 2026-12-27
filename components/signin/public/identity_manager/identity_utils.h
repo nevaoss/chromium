@@ -5,12 +5,9 @@
 #ifndef COMPONENTS_SIGNIN_PUBLIC_IDENTITY_MANAGER_IDENTITY_UTILS_H_
 #define COMPONENTS_SIGNIN_PUBLIC_IDENTITY_MANAGER_IDENTITY_UTILS_H_
 
-#include <string>
 #include <string_view>
-#include <vector>
 
 #include "base/containers/flat_set.h"
-#include "components/signin/public/identity_manager/account_info.h"
 
 class GaiaId;
 class PrefService;
@@ -19,6 +16,25 @@ namespace signin {
 
 class AccountsInCookieJarInfo;
 class IdentityManager;
+
+// High-level sign-in state of the primary account in `IdentityManager`.
+// Explicit integer values are serialized to WebUI (`sync_browser_proxy.ts`)
+// and must not be renumbered.
+enum class SignedInState {
+  kSignedOut = 0,
+  kSignedIn = 1,
+  kSyncing = 2,
+  kSignInPending = 3,
+  kWebOnlySignedIn = 4,
+  kSyncPaused = 5,
+};
+
+// Returns the current `SignedInState` for `identity_manager` (or
+// `SignedInState::kSignedOut` if `identity_manager` is null).
+SignedInState GetSignedInState(const IdentityManager* identity_manager);
+
+// Returns a human-readable string representation of `state`.
+std::string SignedInStateToString(SignedInState state);
 
 // Returns true if the username matches the pattern.
 // The pattern is a RE2 pattern. If the pattern is empty, all usernames are
@@ -52,19 +68,6 @@ bool IsUsernameAllowedByPatternFromPrefs(const PrefService* prefs,
 base::flat_set<GaiaId> GetAllGaiaIdsForKeyedPreferences(
     const IdentityManager* identity_manager,
     const AccountsInCookieJarInfo& accounts_in_cookie_jar_info);
-
-// Returns the candidate accounts in priority order for display in sign-in
-// promos or UI.
-// - If signed in to Chrome, the primary account is always returned first.
-// - On iOS: device accounts in system keychain order.
-// - On Android: accounts with refresh tokens in device order.
-// - On Desktop: accounts with refresh tokens in Gaia cookie jar order.
-//
-// If `local_state` is provided, accounts disallowed by enterprise pattern
-// policies (`prefs::kGoogleServicesUsernamePattern`) are filtered out.
-std::vector<AccountInfo> GetOrderedAccountsForDisplay(
-    const IdentityManager* identity_manager,
-    const PrefService* local_state = nullptr);
 
 }  // namespace signin
 

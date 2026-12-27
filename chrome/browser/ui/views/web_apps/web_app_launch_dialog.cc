@@ -9,7 +9,7 @@
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "chrome/browser/ui/views/frame/browser_view.h"
-#include "chrome/browser/ui/views/web_apps/web_app_install_dialog_delegate.h"
+#include "chrome/browser/ui/views/web_apps/web_app_modal_dialog_delegate.h"
 #include "chrome/browser/ui/web_applications/web_app_dialogs.h"
 #include "chrome/browser/web_applications/commands/launch_web_app_command.h"
 #include "chrome/browser/web_applications/web_app_command_manager.h"
@@ -35,7 +35,6 @@
 #include "ui/views/view_utils.h"
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_observer.h"
-#include "web_app_modal_dialog_delegate.h"
 
 namespace web_app {
 
@@ -101,6 +100,10 @@ class WebAppLaunchDialogDelegate : public WebAppModalDialogDelegate {
       return;
     }
     dialog_model()->host()->Close();
+  }
+
+  base::WeakPtr<WebAppModalDialogDelegate> GetWeakPtr() override {
+    return weak_ptr_factory_.GetWeakPtr();
   }
 
   base::WeakPtr<WebAppLaunchDialogDelegate> AsWeakPtr() {
@@ -173,12 +176,18 @@ void ShowWebInstallAppLaunchDialog(
   views::Widget* launch_dialog_widget =
       constrained_window::ShowWebModalDialogViews(dialog.release(),
                                                   web_contents);
+  if (!delegate_weak_ptr) {
+    return;
+  }
   if (IsWidgetCurrentSizeSmallerThanPreferredSize(launch_dialog_widget,
                                                   kLaunchMaxShrinkage)) {
     delegate_weak_ptr->CloseDialogAsIgnored();
     return;
   }
   delegate_weak_ptr->OnWidgetShownStartTracking(launch_dialog_widget);
+  if (!delegate_weak_ptr) {
+    return;
+  }
 
   InstallDialogTestResponse auto_response =
       GetPwaInstallationDialogAutoResponseForTesting();  // IN-TEST

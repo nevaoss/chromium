@@ -1397,6 +1397,7 @@ void BrowserProcessImpl::RegisterPrefs(PrefRegistrySimple* registry) {
 
 #if BUILDFLAG(IS_LINUX) && BUILDFLAG(USE_DBUS)
   os_crypt_async::SecretPortalKeyProvider::RegisterLocalPrefs(registry);
+  os_crypt_async::FreedesktopSecretKeyProvider::RegisterLocalPrefs(registry);
 #endif
 }
 
@@ -1552,8 +1553,9 @@ void BrowserProcessImpl::CreateNetworkQualityObserver() {
 void BrowserProcessImpl::OnKeepAliveRestartStateChanged(bool can_restart) {}
 
 void BrowserProcessImpl::CreateProfileManager() {
-  CHECK(!created_profile_manager_ && !profile_manager_,
-        base::NotFatalUntil::M162);
+  // TODO(crbug.com/592176425): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(!created_profile_manager_ && !profile_manager_);
   created_profile_manager_ = true;
 
   base::FilePath user_data_dir;
@@ -1684,7 +1686,8 @@ void BrowserProcessImpl::PreMainMessageLoopRun() {
   providers.emplace_back(
       /*precedence=*/10u,
       std::make_unique<os_crypt_async::FreedesktopSecretKeyProvider>(
-          password_store, l10n_util::GetStringUTF8(IDS_PRODUCT_NAME), nullptr));
+          password_store, l10n_util::GetStringUTF8(IDS_PRODUCT_NAME),
+          local_state(), nullptr));
 #endif  // BUILDFLAG(IS_LINUX)
 
 #if BUILDFLAG(IS_POSIX) && !BUILDFLAG(IS_MAC)

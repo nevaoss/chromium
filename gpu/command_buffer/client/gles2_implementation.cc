@@ -32,6 +32,7 @@
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/numerics/ostream_operators.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/numerics/safe_math.h"
 #include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
@@ -188,13 +189,18 @@ void UpdateProgramInfo(base::span<const uint8_t>& data,
   manager->UpdateProgramInfo(program, link_count, info, type);
 }
 
+bool IsSharedImageUsableByGLES2Interface(ClientSharedImage* shared_image) {
+  return shared_image->GetTextureTarget() != 0 &&
+         shared_image->usage().Has(SHARED_IMAGE_USAGE_GLES2_READ);
+}
+
 bool CanCopySharedImageToGLTextureViaTextureCopy(
     ClientSharedImage* shared_image) {
   const bool si_format_has_single_texture =
       shared_image->format().is_single_plane() ||
       shared_image->format().PrefersExternalSampler();
   const bool si_usable_by_gles2_interface =
-      shared_image->GetTextureTarget() != 0;
+      IsSharedImageUsableByGLES2Interface(shared_image);
 
   // Copying the shared image to the destination texture via a direct
   // texture-to-texture copy requires being able to obtain a client-side GL
@@ -204,7 +210,7 @@ bool CanCopySharedImageToGLTextureViaTextureCopy(
 }
 
 bool CanCopySharedImageToGLTextureViaSkia(bool is_opaque,
-                                          uint32_t shared_image_target,
+                                          bool si_usable_by_gles2_interface,
                                           uint32_t dst_target,
                                           uint32_t dst_internal_format,
                                           uint32_t dst_type,
@@ -218,7 +224,6 @@ bool CanCopySharedImageToGLTextureViaSkia(bool is_opaque,
 #if BUILDFLAG(IS_ANDROID)
   return false;
 #else
-  bool si_usable_by_gles2_interface = shared_image_target != 0;
   // Since skia always produces premultiply alpha outputs, trying direct
   // uploading path when the source is opaque or premultiply alpha been
   // requested.
@@ -453,8 +458,9 @@ bool GLES2Implementation::CanCopySharedImageDirectlyToGLTexture(
     SkAlphaType dst_alpha_type) {
   return CanCopySharedImageToGLTextureViaTextureCopy(shared_image) ||
          CanCopySharedImageToGLTextureViaSkia(
-             is_opaque, shared_image->GetTextureTarget(), dst_target,
-             dst_internal_format, dst_type, dst_level, dst_alpha_type);
+             is_opaque, IsSharedImageUsableByGLES2Interface(shared_image),
+             dst_target, dst_internal_format, dst_type, dst_level,
+             dst_alpha_type);
 }
 
 CopySharedImageSyncCallback
@@ -526,8 +532,8 @@ GLES2Implementation::CopySharedImageDirectlyToGLTexture(
     ShallowFlushCHROMIUM();
   } else {
     CHECK(CanCopySharedImageToGLTextureViaSkia(
-        is_opaque, source_shared_image->GetTextureTarget(), dst_target,
-        dst_internal_format, dst_type, dst_level, dst_alpha_type));
+        is_opaque, IsSharedImageUsableByGLES2Interface(source_shared_image),
+        dst_target, dst_internal_format, dst_type, dst_level, dst_alpha_type));
     // Do a service-side copy from the SharedImage to the destination texture
     // via Skia wrapping the destination texture in an SkSurface. Note that
     // this relies on the service-side GL implementation using a Ganesh/GL
@@ -2222,9 +2228,21 @@ void GLES2Implementation::BufferDataHelper(GLenum target,
     return;
   }
 
-  if (IsReadbackUsage(usage)) {
-    GLuint id = GetBoundBufferHelper(target);
-    readback_buffer_shadow_tracker_->GetOrCreateBuffer(id, size);
+  if (GLuint id = GetBoundBufferHelper(target)) {
+    // TODO(crbug.com/571218893): Both branches free the shadow copy, but the
+    // service still holds it if a GL_READBACK_SHADOW_COPIES_UPDATED_CHROMIUM
+    // query is pending, and fills it when the query completes, possibly after
+    // the memory has been reused. If the buffer shrank, the passthrough
+    // decoder's fill fails and loses the context; the validating decoder
+    // dereferences the allocation that BufferData cleared.
+    if (IsReadbackUsage(usage)) {
+      readback_buffer_shadow_tracker_->GetOrCreateBuffer(id, size);
+    } else {
+      // A buffer re-specified with a non-READ usage no longer gets shadow
+      // copies. Stop tracking it so that a shadow copy of its previous contents
+      // isn't served by a later glGetBufferSubDataCHROMIUM.
+      readback_buffer_shadow_tracker_->RemoveBuffer(id);
+    }
   }
 
   // If there is no data just send BufferData
@@ -5586,8 +5604,9 @@ void GLES2Implementation::UnmapBufferSubDataCHROMIUM(const void* mem) {
 GLuint GLES2Implementation::GetBoundBufferHelper(GLenum target) {
   GLenum binding = GLES2Util::MapBufferTargetToBindingEnum(target);
   GLint id = 0;
-  bool cached = GetHelper(binding, &id);
-  DCHECK(cached);
+  if (!binding || !GetHelper(binding, &id)) {
+    return 0;
+  }
   return static_cast<GLuint>(id);
 }
 
@@ -6859,6 +6878,59 @@ void GLES2Implementation::GetBufferSubDataCHROMIUM(GLenum target,
     return;
   }
 
+  // Zero-size reads must stay off both paths below: MapReadbackShm() would
+  // return an empty span that looks like a miss, and allocating zero bytes of
+  // mapped memory fails. Report the errors the service would generate.
+  if (size == 0) {
+    if (!GLES2Util::MapBufferTargetToBindingEnum(target)) {
+      SetGLError(GL_INVALID_ENUM, "glGetBufferSubDataCHROMIUM",
+                 "invalid target");
+    } else {
+      SetGLError(GL_INVALID_OPERATION, "glGetBufferSubDataCHROMIUM",
+                 "length is zero");
+    }
+    return;
+  }
+
+  // SAFETY: `data` comes from the GL API as a raw pointer, and the caller
+  // guarantees it points to at least `size` writable bytes. ValidateSize()
+  // above ensures `size` is non-negative.
+  base::span<uint8_t> dst = UNSAFE_BUFFERS(
+      base::span(static_cast<uint8_t*>(data), static_cast<size_t>(size)));
+
+  // Fast path: serve the read from the readback shadow copy (filled after a
+  // fence) to avoid a blocking round trip to the GPU process. Clients must call
+  // InvalidateReadbackBufferShadowDataCHROMIUM when the GPU writes the buffer.
+  // This path skips the service's validation (e.g. that the buffer is not in
+  // use by active transform feedback), so the client must validate first, as
+  // WebGL does; it is the only client using the shadow copies.
+  // Invalid or uncached targets fall through so the service reports the error.
+  if (GLuint bound_buffer = GetBoundBufferHelper(target)) {
+    if (auto* shadow_buffer =
+            readback_buffer_shadow_tracker_->GetBuffer(bound_buffer)) {
+      // ValidateSize() and ValidateOffset() above limit both to int32_t.
+      const uint32_t shadow_offset = base::checked_cast<uint32_t>(offset);
+      const uint32_t shadow_size = base::checked_cast<uint32_t>(size);
+      base::span<uint8_t> shadow_span =
+          shadow_buffer->MapReadbackShm(shadow_offset, shadow_size);
+      if (!shadow_span.empty()) {
+        dst.copy_from(shadow_span);
+        // Releases the shadow copy; later reads fall back to the slow path
+        // until the buffer is written and fenced again.
+        shadow_buffer->UnmapReadbackShm();
+        return;
+      }
+      // Out-of-range reads also miss, but the service rejects them without a
+      // stall, so they don't get the warning.
+      if (uint64_t{shadow_offset} + shadow_size <= shadow_buffer->size()) {
+        SendErrorMessage(
+            "performance warning: READ-usage buffer was read back without "
+            "waiting on a fence. This caused a graphics pipeline stall.",
+            0);
+      }
+    }
+  }
+
   int32_t shm_id = 0;
   unsigned int shm_offset = 0;
   base::span<uint8_t> span_buffer =
@@ -6878,7 +6950,7 @@ void GLES2Implementation::GetBufferSubDataCHROMIUM(GLenum target,
     return;
   }
 
-  UNSAFE_TODO(memcpy(data, span_buffer.data(), size));
+  dst.copy_from(span_buffer.first(dst.size()));
   mapped_memory_->Free(span_buffer.data());
 }
 

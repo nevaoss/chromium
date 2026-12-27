@@ -172,7 +172,8 @@ bool UrlData::MergeFrom(const scoped_refptr<UrlData>& other) {
   // does not report the same length, to prevent splicing responses from
   // resources of different sizes onto the same UrlData.
   if (!HasCompatibleLength(other->length_) ||
-      !other->HasCompatibleLength(length_)) {
+      !other->HasCompatibleLength(length_) ||
+      encoded_content_length_ != other->encoded_content_length_) {
     return false;
   }
   if (other->data_origin_.has_value()) {
@@ -217,6 +218,13 @@ void UrlData::set_length(int64_t length) {
   }
 }
 
+void UrlData::set_encoded_content_length(int64_t length) {
+  DCHECK_CALLED_ON_VALID_THREAD(thread_checker_);
+  if (length != kPositionNotSpecified) {
+    encoded_content_length_ = length;
+  }
+}
+
 bool UrlData::HasCompatibleLength(int64_t length) const {
   return length_ == kPositionNotSpecified || length_ == length;
 }
@@ -253,6 +261,11 @@ void UrlData::RedirectTo(const scoped_refptr<UrlData>& url_data) {
         url_data->HasCompatibleLength(length_));
   // Copy any cached data over to the new location.
   url_data->multibuffer()->MergeFrom(multibuffer());
+  if (encoded_content_length_ != kPositionNotSpecified &&
+      url_data->encoded_content_length_ == kPositionNotSpecified &&
+      url_data->length_ == kPositionNotSpecified) {
+    url_data->set_encoded_content_length(encoded_content_length_);
+  }
   url_data->set_length(length_);
   url_data->set_is_cors_cross_origin(is_cors_cross_origin());
   if (has_cross_origin_redirect()) {
@@ -310,6 +323,22 @@ bool UrlData::CanAcceptDataFrom(const KURL& origin,
                                 bool is_cors_cross_origin,
                                 bool has_cross_origin_redirect,
                                 bool was_fetched_via_service_worker) const {
+  // An invalid or empty `origin` (for example, a URL exceeding
+  // `url::kMaxURLChars` that Mojo replaced with an empty, non-null `KURL`) has
+  // no verifiable URL or origin identity and must not be accepted. Only a null
+  // `KURL()` representing a synthetic service worker `new Response()` (which
+  // has no URL list — either non-opaque or tainted solely by a cross-origin
+  // redirect) is permitted.
+  const bool cross_origin_invalid = is_cors_cross_origin && !origin.IsValid();
+  const bool invalid_non_sw =
+      cross_origin_invalid && !was_fetched_via_service_worker;
+  const bool invalid_direct =
+      cross_origin_invalid && !has_cross_origin_redirect;
+  const bool is_valid_or_null = origin.IsValid() || origin.IsNull();
+  if (!is_valid_or_null || invalid_non_sw || invalid_direct) {
+    return false;
+  }
+
   const bool incoming_opaque_service_worker_response =
       is_cors_cross_origin && was_fetched_via_service_worker;
   // Mixing non-opaque and opaque responses on a resource that has already
@@ -363,7 +392,8 @@ bool UrlData::CanAcceptDataFrom(const KURL& origin,
 
   if (cors_mode_ == UrlData::CORS_UNSPECIFIED && *data_origin_ != origin) {
     // Compare URLs directly first so identical URLs whose origins serialize as
-    // unique opaque nonces (e.g. `KURL()`, `data:` URLs, or `blob:null/...`
+    // unique opaque nonces (e.g. `KURL()`, `data:` URLs from extension
+    // `declarativeNetRequest` or Service Worker redirects, or `blob:null/...`
     // URLs after `URL.revokeObjectURL()`) always match themselves instead of
     // minting distinct nonces in `SecurityOrigin::AreSameOrigin`.
     if (data_origin_->IsNull() || origin.IsNull() ||

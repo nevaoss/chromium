@@ -173,17 +173,37 @@ InputHandler::ScrollStatus InputHandler::ScrollBegin(ScrollState* scroll_state,
   if (CurrentlyScrollingNode() && type == latched_scroll_type_ &&
       (GetAnimatingNodeForCurrentScrollingNode() || had_ongoing_animation ||
        CurrentlyScrollingNode()->snap_container_data.has_value())) {
-    // It's possible we haven't yet cleared the CurrentlyScrollingNode if we
-    // received a GSE but we're still animating the last scroll. If that's the
-    // case, we'll simply un-defer the GSE and continue latching to the same
-    // node.
-    DCHECK(
-        deferred_scroll_ends_.contains(CurrentlyScrollingNode()->element_id));
-    deferred_scroll_ends_.erase(CurrentlyScrollingNode()->element_id);
-    scroll_status.raster_inducing =
-        GetScrollTree().CanRealizeScrollsOnPendingTree(
-            *CurrentlyScrollingNode());
-    return scroll_status;
+    ScrollNode* relatch_node = CurrentlyScrollingNode();
+    if (scroll_state->target_element_id_is_starting_node()) {
+      ElementId target_element_id = scroll_state->target_element_id();
+      relatch_node =
+          GetScrollTree().MutableFindNodeFromElementId(target_element_id);
+      // A supplied starting node can chain to the latched scroller, so
+      // compare the resolved scroller rather than the starting element id.
+      relatch_node = FindNodeToLatch(scroll_state, relatch_node, type);
+    }
+
+    if (relatch_node == CurrentlyScrollingNode()) {
+      // It's possible we haven't yet cleared the CurrentlyScrollingNode if we
+      // received a GSE but we're still animating the last scroll. If that's the
+      // case, we'll simply un-defer the GSE and continue latching to the same
+      // node.
+      DCHECK(
+          deferred_scroll_ends_.contains(CurrentlyScrollingNode()->element_id));
+      deferred_scroll_ends_.erase(CurrentlyScrollingNode()->element_id);
+      scroll_status.raster_inducing =
+          GetScrollTree().CanRealizeScrollsOnPendingTree(
+              *CurrentlyScrollingNode());
+      return scroll_status;
+    }
+
+    // The explicit target resolves elsewhere. Finish the old gesture before
+    // changing the latch so its animation cannot finish against the new node.
+    if (ScrollNode* animating_node =
+            GetAnimatingNodeForCurrentScrollingNode()) {
+      compositor_delegate_->ScrollAnimationAbort(animating_node->element_id);
+    }
+    ScrollEnd(/*should_snap=*/false, /*compensated_scroll_delta=*/std::nullopt);
   }
 
   ScrollNode* scrolling_node = nullptr;
@@ -199,6 +219,7 @@ InputHandler::ScrollStatus InputHandler::ScrollBegin(ScrollState* scroll_state,
   ScrollTree& scroll_tree = GetScrollTree();
 
   if (target_element_id &&
+      !scroll_state->target_element_id_is_starting_node() &&
       (scroll_state->main_thread_hit_tested_reasons().empty() ||
        scroll_state->is_scrollbar_interaction())) {
     TRACE_EVENT_INSTANT("cc", "Latched scroll node provided");
@@ -212,10 +233,10 @@ InputHandler::ScrollStatus InputHandler::ScrollBegin(ScrollState* scroll_state,
       TRACE_EVENT_INSTANT("cc", "Unlatched scroll node provided");
       // We had an element id but we should still perform the walk up the
       // scroll tree from the targeted node to latch to a scroller that can
-      // scroll in the given direction. This mode is only used when scroll
-      // unification is enabled and the targeted scroller comes back from a
-      // main thread hit test.
-      DCHECK(!scroll_state->main_thread_hit_tested_reasons().empty());
+      // scroll in the given direction. The caller can supply a starting node
+      // directly or resolve it with a main-thread hit test.
+      DCHECK(scroll_state->target_element_id_is_starting_node() ||
+             !scroll_state->main_thread_hit_tested_reasons().empty());
       starting_node =
           scroll_tree.MutableFindNodeFromElementId(target_element_id);
 
@@ -638,8 +659,9 @@ InputHandlerScrollEndResult InputHandler::ScrollEnd(
   // If |scroll_node| exists, it, and not |CurrentlyScrollingNode()|, is the
   // ScrollNode for which ScrollEnd is being invoked.
   if (scroll_node && scroll_node != latched_node) {
-    // This call to ScrollEnd marks the end of a snap animation on a ScrollNode
-    // we are no longer latched to.
+    // This call to ScrollEnd marks the end of a scroll animation (e.g. a snap
+    // animation or concurrent smooth scroll) on a ScrollNode we are no longer
+    // latched to.
     DCHECK(!should_snap);
 
     InsertPendingScrollendContainer(scroll_node->element_id);
@@ -685,7 +707,8 @@ InputHandlerScrollEndResult InputHandler::ScrollEnd(
     // ScrollEnd event is deferred if a Snap is needed. This allows us to
     // guarantee that snapping has been fully handled when the actual ScrollEnd
     // event is delivered.
-    if (should_snap && SnapAtScrollEnd(SnapReason::kGestureScrollEnd)) {
+    if (should_snap &&
+        SnapAtScrollEnd(*latched_node, SnapReason::kGestureScrollEnd)) {
       deferred_scroll_ends_.insert(latched_node->element_id);
       return result;
     }
@@ -1514,21 +1537,16 @@ void InputHandler::ScrollOffsetAnimationFinished(ElementId element_id) {
   bool was_animating_for_snap = IsAnimatingForSnap(finished_node->element_id);
   ScrollNode* latched_node = CurrentlyScrollingNode();
 
-  // The node that was animating might not be the currently scrolling node.
-  // The only instance in which we expect that the animating node is not the
-  // currently latched node is if this was a snap animation (during which we
-  // de-latch from the animating node).
-  DCHECK(finished_node == latched_node || was_animating_for_snap);
-
   // ScrollOffsetAnimationFinished is called in two cases:
   //  1- smooth scrolling animation is over (IsAnimatingForSnap == false).
   //  2- snap scroll animation is over (IsAnimatingForSnap == true).
   //
-  //  Only for case (1) we should check and run snap scroll animation if needed.
-  // The end of a scroll offset animation means that the scrolling node is at
-  // the target offset.
+  // Only for case (1) we should check and run snap scroll animation if needed.
+  // Multiple impl-only scroll animations may run concurrently on different
+  // scrollers, so `finished_node` may differ from `latched_node`; snapping and
+  // scroll-end handling must target `finished_node`.
   if (was_animating_for_snap) {
-    if (finished_node && finished_node->snap_container_data.has_value()) {
+    if (finished_node->snap_container_data.has_value()) {
       TargetSnapAreaElementIds target_ids =
           GetAnimatingSnapTargetsForElement(finished_node->element_id);
       ActiveTree().SetTargetSnapAreaElementIds(finished_node->element_id,
@@ -1536,24 +1554,22 @@ void InputHandler::ScrollOffsetAnimationFinished(ElementId element_id) {
       updated_snapped_elements_[finished_node->element_id] = target_ids;
       SetNeedsCommit();
     }
-
-    ClearAnimatingSnapTargetsForElement(finished_node->element_id);
-    if (latched_node != finished_node) {
-      // Finish the scroll for a non-latched scroll node.
-      ScrollEnd(finished_node, false);
-      return;
-    }
-  } else if (SnapAtScrollEnd(SnapReason::kScrollOffsetAnimationFinished)) {
+  } else if (SnapAtScrollEnd(*finished_node,
+                             SnapReason::kScrollOffsetAnimationFinished)) {
     return;
   }
 
-  const ElementId target_element_id =
-      finished_node ? finished_node->element_id : element_id;
-  ClearAnimatingSnapTargetsForElement(target_element_id);
+  ClearAnimatingSnapTargetsForElement(finished_node->element_id);
+
+  if (finished_node != latched_node) {
+    // Finish the scroll for a non-latched scroll node.
+    ScrollEnd(finished_node, /*should_snap=*/false);
+    return;
+  }
 
   // Call scrollEnd with the deferred scroll end state when the scroll animation
   // completes after GSE arrival.
-  if (deferred_scroll_ends_.contains(target_element_id)) {
+  if (deferred_scroll_ends_.contains(finished_node->element_id)) {
     ScrollEnd(/*should_snap=*/false, std::nullopt);
     return;
   }
@@ -2505,61 +2521,73 @@ bool InputHandler::ShouldAnimateScroll(const ScrollState& scroll_state) const {
   return !has_precise_scroll_deltas;
 }
 
-bool InputHandler::SnapAtScrollEnd(SnapReason reason) {
-  ScrollNode* scroll_node = CurrentlyScrollingNode();
-  if (!scroll_node || !scroll_node->snap_container_data.has_value())
+bool InputHandler::SnapAtScrollEnd(ScrollNode& scroll_node, SnapReason reason) {
+  if (!scroll_node.snap_container_data.has_value()) {
     return false;
+  }
 
-  SnapContainerData& data = scroll_node->snap_container_data.value();
-  gfx::PointF current_position = GetVisualScrollOffset(*scroll_node);
+  const bool is_latched = &scroll_node == CurrentlyScrollingNode();
+  SnapContainerData& data = scroll_node.snap_container_data.value();
+  gfx::PointF current_position = GetVisualScrollOffset(scroll_node);
 
-  // You might think that if a scroll never received a scroll update we
-  // could just drop the snap. However, if the GSB+GSE arrived while we were
-  // mid-snap from a previous gesture, this would leave the scroller at a
-  // non-snap-point.
-  DCHECK(last_scroll_update_state_ || last_scroll_begin_state_);
-  ScrollState& last_scroll_state = last_scroll_update_state_
-                                       ? *last_scroll_update_state_
-                                       : *last_scroll_begin_state_;
+  std::unique_ptr<SnapSelectionStrategy> non_latched_snap_strategy;
+  const SnapSelectionStrategy* strategy = nullptr;
+  if (is_latched) {
+    // You might think that if a scroll never received a scroll update we
+    // could just drop the snap. However, if the GSB+GSE arrived while we were
+    // mid-snap from a previous gesture, this would leave the scroller at a
+    // non-snap-point.
+    DCHECK(last_scroll_update_state_ || last_scroll_begin_state_);
+    ScrollState& last_scroll_state = last_scroll_update_state_
+                                         ? *last_scroll_update_state_
+                                         : *last_scroll_begin_state_;
 
-  if (!snap_strategy_ || last_scroll_state.is_in_inertial_phase()) {
-    // If this was a fling, SnapFlingController would not have had the
-    // correct final scroll position with which to create the snap
-    // strategy.
-    snap_strategy_ =
-        CreateSnapStrategy(last_scroll_state, current_position, reason);
+    if (!snap_strategy_ || last_scroll_state.is_in_inertial_phase()) {
+      // If this was a fling, SnapFlingController would not have had the
+      // correct final scroll position with which to create the snap
+      // strategy.
+      snap_strategy_ =
+          CreateSnapStrategy(last_scroll_state, current_position, reason);
+    }
+    strategy = snap_strategy_.get();
+  } else {
+    // `snap_strategy_` and `last_scroll_*_state_` belong to the currently
+    // latched scroller, so snap a non-latched scroller from its resting offset.
+    non_latched_snap_strategy = SnapSelectionStrategy::CreateForEndPosition(
+        current_position, /*scrolled_x=*/true, /*scrolled_y=*/true);
+    strategy = non_latched_snap_strategy.get();
   }
 
   double snapport_height_adjustment =
-      scroll_node->scrolls_outer_viewport
+      scroll_node.scrolls_outer_viewport
           ? PredictViewportBoundsDelta(gfx::Vector2dF())
           : 0;
   SnapPositionData snap = data.FindSnapPositionWithViewportAdjustment(
-      *snap_strategy_, snapport_height_adjustment);
+      *strategy, snapport_height_adjustment);
   if (snap.type == SnapPositionData::Type::kNone) {
     // Ensure we retain the ids of any element we were previously snapped to and
     // are still snapped to in case of scrolls in an axis where no snapping
     // happens.
-    if (reason == SnapReason::kScrollOffsetAnimationFinished) {
-      EnsureSnapAnimationData(CurrentlyScrollingNode()->element_id);
-      SetAnimatingSnapTargetsForElement(CurrentlyScrollingNode()->element_id,
+    if (is_latched && reason == SnapReason::kScrollOffsetAnimationFinished) {
+      EnsureSnapAnimationData(scroll_node.element_id);
+      SetAnimatingSnapTargetsForElement(scroll_node.element_id,
                                         snap.target_element_ids);
     } else if (ActiveTree().SetTargetSnapAreaElementIds(
-                   scroll_node->element_id, snap.target_element_ids)) {
-      updated_snapped_elements_[scroll_node->element_id] =
+                   scroll_node.element_id, snap.target_element_ids)) {
+      updated_snapped_elements_[scroll_node.element_id] =
           snap.target_element_ids;
     }
     return false;
   }
 
   // TODO(bokan): Why only on the viewport?
-  if (GetViewport().ShouldScroll(*scroll_node)) {
-    compositor_delegate_->WillScrollContent(scroll_node->element_id);
+  if (GetViewport().ShouldScroll(scroll_node)) {
+    compositor_delegate_->WillScrollContent(scroll_node.element_id);
   }
 
   gfx::Vector2dF delta = snap.position - current_position;
   bool did_animate = false;
-  if (scroll_node->scrolls_outer_viewport) {
+  if (scroll_node.scrolls_outer_viewport) {
     gfx::Vector2dF scaled_delta(delta);
     scaled_delta.Scale(compositor_delegate_->PageScaleFactor());
     auto result = GetViewport().ScrollAnimated(scaled_delta, base::TimeDelta());
@@ -2568,9 +2596,9 @@ bool InputHandler::SnapAtScrollEnd(SnapReason reason) {
     SetViewportConsumedDelta(result);
   } else {
     did_animate = compositor_delegate_->ScrollAnimationCreate(
-        *scroll_node, delta, base::TimeDelta());
+        scroll_node, delta, base::TimeDelta());
   }
-  DCHECK(!IsAnimatingForSnap(CurrentlyScrollingNode()->element_id));
+  DCHECK(!IsAnimatingForSnap(scroll_node.element_id));
   if (did_animate) {
     // Forget the scroll container that is currently
     // latched so that any scroll gesture that occurs during the snap
@@ -2581,21 +2609,19 @@ bool InputHandler::SnapAtScrollEnd(SnapReason reason) {
     // ScrollUpdates (https://crbug.com/504284803). This happens when a smooth
     // scroll animation finishes before the gesture's scroll-end, e.g. a wheel
     // tick's smooth animation completes while the user keeps scrolling.
-    bool gesture_ended =
-        reason == SnapReason::kGestureScrollEnd ||
-        deferred_scroll_ends_.contains(scroll_node->element_id);
-    if (gesture_ended) {
+    bool gesture_ended = reason == SnapReason::kGestureScrollEnd ||
+                         deferred_scroll_ends_.contains(scroll_node.element_id);
+    if (is_latched && gesture_ended) {
       ClearCurrentlyScrollingNode();
     }
 
-    EnsureSnapAnimationData(scroll_node->element_id);
+    EnsureSnapAnimationData(scroll_node.element_id);
     // The updated snap target will be set when the animation is completed.
-    SetAnimatingSnapTargetsForElement(scroll_node->element_id,
+    SetAnimatingSnapTargetsForElement(scroll_node.element_id,
                                       snap.target_element_ids);
   } else if (ActiveTree().SetTargetSnapAreaElementIds(
-                 scroll_node->element_id, snap.target_element_ids)) {
-    updated_snapped_elements_[scroll_node->element_id] =
-        snap.target_element_ids;
+                 scroll_node.element_id, snap.target_element_ids)) {
+    updated_snapped_elements_[scroll_node.element_id] = snap.target_element_ids;
     SetNeedsCommit();
   }
   return did_animate;

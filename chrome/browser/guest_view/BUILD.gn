@@ -63,18 +63,25 @@ source_set("impl") {
     "//chrome/browser/accessibility:impl",
     "//chrome/browser/content_settings:content_settings_factory",
     "//chrome/browser/media/webrtc",
+    "//chrome/browser/permissions",
     "//chrome/browser/plugins",
+    "//chrome/browser/profiles:profile",
     "//chrome/browser/renderer_context_menu",
     "//chrome/browser/ssl",
     "//chrome/browser/ui/tab_contents",
     "//components/captive_portal/core:buildflags",
+    "//components/content_settings/core/common",
     "//components/guest_view/browser",
     "//components/pdf/common:constants",
     "//components/pdf/common:util",
+    "//components/permissions",
   ]
 
   if (enable_extensions) {
-    deps += [ "//chrome/browser/controlled_frame" ]
+    deps += [
+      "//chrome/browser/controlled_frame",
+      "//chrome/browser/controlled_frame:media_access_handler_impl",
+    ]
 
     if (is_chromeos) {
       deps += [
@@ -86,7 +93,6 @@ source_set("impl") {
 
   if (enable_extensions_core) {
     deps += [
-      "//chrome/browser/glic",
       "//chrome/browser/performance_manager",
       "//chrome/browser/task_manager",
     ]
@@ -109,11 +115,15 @@ if (!is_android && enable_extensions) {
     sources = [ "mime_handler_view/chrome_mime_handler_view_browsertest.cc" ]
 
     deps = [
+      "//base",
+      "//chrome/browser/content_settings:content_settings_factory",
       "//chrome/browser/extensions:test_support",
       "//chrome/browser/printing:test_support",
       "//chrome/browser/profiles:profile",
       "//chrome/browser/ui/webui/print_preview",
       "//chrome/test:test_support",
+      "//components/content_settings/core/browser",
+      "//components/content_settings/core/common",
       "//components/guest_view/browser",
       "//components/guest_view/browser:test_support",
       "//components/javascript_dialogs",
@@ -124,6 +134,7 @@ if (!is_android && enable_extensions) {
       "//extensions/browser",
       "//extensions/common",
       "//extensions/common:mojom",
+      "//net",
       "//net:test_support",
       "//testing/gtest",
     ]

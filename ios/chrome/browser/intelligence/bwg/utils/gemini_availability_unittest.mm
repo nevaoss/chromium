@@ -22,6 +22,7 @@
 #import "ios/chrome/browser/shared/model/prefs/pref_names.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_ios.h"
 #import "ios/chrome/browser/shared/model/profile/test/test_profile_manager_ios.h"
+#import "ios/chrome/browser/shared/public/features/features.h"
 #import "ios/chrome/browser/signin/model/authentication_service.h"
 #import "ios/chrome/browser/signin/model/authentication_service_factory.h"
 #import "ios/chrome/browser/signin/model/fake_system_identity.h"
@@ -257,6 +258,8 @@ TEST_F(GeminiAvailabilityTest, NullWebStateForTabSurface) {
 }
 
 TEST_F(GeminiAvailabilityTest, IneligibleWebStateURL) {
+  feature_list_.Reset();
+  feature_list_.InitWithFeatures({kPageActionMenu}, {kChromeNextIa});
   fake_gemini_service_->SetIsEligible(true);
   web_state_.SetCurrentURL(GURL("chrome://newtab"));
   GeminiAvailabilityResult result =
@@ -486,13 +489,12 @@ TEST_F(GeminiAvailabilityTest, TestBarWorkspacePolicyRestrictedOffline) {
   EXPECT_TRUE(app_bar_result.enabled);
 }
 
-// Tests that bar surfaces are disabled when enterprise policy disables GenAi
-// or Gemini.
+// Tests that bar surfaces are disabled when enterprise policy disables Gemini.
 TEST_F(GeminiAvailabilityTest, TestBarDisabledByPolicy) {
   fake_gemini_service_->SetIsEligible(true);
   profile_->GetPrefs()->SetInteger(
-      prefs::kGenAiEnabledByPolicy,
-      static_cast<int>(gemini::GenAiDefaultSettingsPolicy::kNotAllowed));
+      prefs::kGeminiEnabledByPolicy,
+      static_cast<int>(gemini::SettingsPolicy::kNotAllowed));
 
   GeminiAvailabilityResult toolbar_result =
       IsGeminiAvailable(EntryPoint::Toolbar, profile_, &web_state_);

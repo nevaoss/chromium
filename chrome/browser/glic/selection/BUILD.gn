@@ -56,6 +56,7 @@ source_set("selection") {
     "//chrome/browser/download",
     "//chrome/browser/glic:mojo_bindings",
     "//chrome/browser/glic:public_types",
+    "//chrome/browser/glic/common",
     "//chrome/browser/glic/public:features",
     "//chrome/browser/glic/resources:browser_resources",
     "//chrome/browser/glic/suggestions",
@@ -234,6 +235,12 @@ source_set("browser_tests") {
     "//ui/gfx/geometry",
     "//ui/views",
   ]
+  if (is_chromeos) {
+    deps += [
+      "//ash",
+      "//chrome/browser/ui:browser_command_controller",
+    ]
+  }
 }
 
 source_set("unit_tests") {

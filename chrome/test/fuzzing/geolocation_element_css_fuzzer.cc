@@ -10,6 +10,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/base64.h"
 #include "base/files/file_path.h"
 #include "base/files/file_util.h"
 #include "base/functional/callback_helpers.h"
@@ -34,6 +35,7 @@
 #include "testing/libfuzzer/research/domatolpm/domatolpm.h"
 #include "third_party/skia/include/core/SkBitmap.h"
 #include "third_party/skia/include/core/SkColor.h"
+#include "ui/gfx/codec/png_codec.h"
 #include "ui/gfx/geometry/rect.h"
 
 namespace {
@@ -245,6 +247,12 @@ int GeolocationElementCssFuzzer::Fuzz(const FuzzCase& fuzz_case) {
 
   gfx::Rect element_bounds(*x, *y, *width, *height);
 
+  // TODO(crbug.com/590064400): Remove once we understand why the island counts
+  // are intermittently wrong on ClusterFuzz.
+  if (!dict.FindBool("iconInDom").value_or(true)) {
+    LOG(ERROR) << "Element is valid but its icon is not in the DOM";
+  }
+
   const base::DictValue* style_dict = dict.FindDict("style");
   if (!style_dict) {
     NOTREACHED() << "Style dictionary is not present in response";
@@ -263,6 +271,10 @@ int GeolocationElementCssFuzzer::Fuzz(const FuzzCase& fuzz_case) {
     NOTREACHED() << "Failed to parse colors: " << text_color_str << ", "
                  << bg_color_str;
   }
+
+  // The element can report valid before the frame that shows it has reached
+  // the screen, so wait for the compositor to catch up before the screenshot.
+  content::WaitForCopyableViewInWebContents(web_contents);
 
   // Take screenshot of the element to run heuristic on.
   base::RunLoop run_loop;
@@ -300,6 +312,18 @@ void GeolocationElementCssFuzzer::OnScreenshotCaptured(
   // fixed.
   int text_islands = CountColorIslands(bitmap, text_color, kColorTolerance);
   int bg_islands = CountColorIslands(bitmap, bg_color, kColorTolerance);
+
+  // TODO(crbug.com/590064400): Remove once we understand why the island counts
+  // are intermittently wrong on ClusterFuzz.
+  if (text_islands != kExpectedTextIslands ||
+      bg_islands != kExpectedBgIslands) {
+    std::optional<std::vector<uint8_t>> png = gfx::PNGCodec::EncodeBGRASkBitmap(
+        bitmap, /*discard_transparency=*/false);
+    LOG(ERROR) << "Island count mismatch: text=" << text_islands
+               << ", background=" << bg_islands
+               << ", screenshot: data:image/png;base64,"
+               << (png ? base::Base64Encode(*png) : "");
+  }
 
   CHECK_EQ(text_islands, kExpectedTextIslands);
   CHECK_EQ(bg_islands, kExpectedBgIslands);

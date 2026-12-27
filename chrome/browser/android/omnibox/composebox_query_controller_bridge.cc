@@ -34,8 +34,10 @@
 #include "chrome/browser/ui/contextual_search/tab_contextualization_controller.h"
 #include "chrome/browser/ui/tabs/public/tab_features.h"
 #include "chrome/common/channel_info.h"
+#include "components/contextual_search/contextual_search_metrics_recorder.h"
 #include "components/contextual_search/contextual_search_service.h"
 #include "components/contextual_search/contextual_search_types.h"
+#include "components/contextual_search/input_state_model_routing.h"
 #include "components/contextual_search/internal/composebox_query_controller.h"
 #include "components/contextual_tasks/public/account_utils.h"
 #include "components/contextual_tasks/public/features.h"
@@ -47,6 +49,7 @@
 #include "components/omnibox/browser/aim_eligibility_service.h"
 #include "components/omnibox/browser/omnibox_field_trial.h"
 #include "components/omnibox/common/composebox_features.h"
+#include "components/omnibox/common/input_state.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/page_content_annotations/content/page_content_extraction_service.h"
 #include "components/page_content_annotations/core/page_content_annotations_features.h"
@@ -424,16 +427,47 @@ void ComposeboxQueryControllerBridge::GetAimUrlFromInputState(
     base::OnceCallback<void(GURL)> callback) {
   auto search_url_request_info =
       CreateSearchUrlRequestInfoFromUrl(std::move(url));
-
-  if (input_state_model_) {
-    for (const auto& [key, value] :
-         input_state_model_->GetAdditionalQueryParams()) {
-      search_url_request_info->additional_params[key] = value;
+  ApplyInputStateToRequest(input_state_model_.get(), *search_url_request_info);
+  if (input_state_model_ &&
+      input_state_model_->dynamic_aim_fulfillment_enabled()) {
+    if (auto* metrics_recorder = session_handle_->GetMetricsRecorder()) {
+      using Destination =
+          contextual_search::ContextualSearchDynamicAimFulfillmentDestination;
+      metrics_recorder->RecordDynamicAimFulfillmentDestination(
+          search_url_request_info->search_url_type ==
+                  ComposeboxQueryController::SearchUrlType::kAim
+              ? Destination::kAim
+              : Destination::kSrp);
     }
   }
-
   ContextualizeAndCreateSearchUrl(std::move(search_url_request_info),
                                   std::move(callback));
+}
+
+// static
+void ComposeboxQueryControllerBridge::ApplyInputStateToRequest(
+    contextual_search::InputStateModel* model,
+    ComposeboxQueryController::CreateSearchUrlRequestInfo& request_info) {
+  if (!model) {
+    return;
+  }
+  if (model->dynamic_aim_fulfillment_enabled()) {
+    // Typed queries go where the model decided (AIM or SRP). Suggestions carry
+    // their own params for routing.
+    contextual_search::FulfillmentDecision decision =
+        contextual_search::ResolveSubmitFulfillment(
+            model->GetFulfillmentDecision(),
+            std::move(request_info.additional_params));
+    request_info.additional_params = std::move(decision.url_params);
+    request_info.search_url_type =
+        decision.will_fulfill_in_aim
+            ? ComposeboxQueryController::SearchUrlType::kAim
+            : ComposeboxQueryController::SearchUrlType::kSrp;
+    return;
+  }
+  for (const auto& [key, value] : model->GetAdditionalQueryParams()) {
+    request_info.additional_params[key] = value;
+  }
 }
 
 void ComposeboxQueryControllerBridge::RemoveAttachment(
@@ -452,21 +486,15 @@ bool ComposeboxQueryControllerBridge::IsFuseboxEligible() {
   return IsFuseboxEligibleForProfileInternal(profile_);
 }
 
-bool ComposeboxQueryControllerBridge::IsPdfUploadEligible() {
-  AimEligibilityService* aim_service =
-      AimEligibilityServiceFactory::GetForProfile(profile_);
-  return aim_service && aim_service->IsPdfUploadEligible();
-}
-
 void ComposeboxQueryControllerBridge::SetActiveTool(
-    omnibox::ToolMode tool_mode) {
+    omnibox::ToolKey tool_mode) {
   if (input_state_model_) {
     input_state_model_->SetActiveTool(tool_mode);
   }
 }
 
 void ComposeboxQueryControllerBridge::SetActiveModel(
-    omnibox::ModelMode model_mode) {
+    omnibox::ModelKey model_mode) {
   if (input_state_model_) {
     input_state_model_->SetActiveModel(model_mode);
   }

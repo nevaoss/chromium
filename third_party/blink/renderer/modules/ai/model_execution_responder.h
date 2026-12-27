@@ -10,6 +10,7 @@
 #include "base/functional/callback_forward.h"
 #include "base/memory/scoped_refptr.h"
 #include "mojo/public/cpp/bindings/pending_remote.h"
+#include "third_party/blink/public/mojom/ai/ai_common.mojom-blink-forward.h"
 #include "third_party/blink/public/mojom/ai/model_streaming_responder.mojom-blink-forward.h"
 #include "third_party/blink/public/mojom/ai/model_streaming_responder.mojom-blink.h"
 #include "third_party/blink/renderer/bindings/core/v8/idl_types.h"
@@ -44,7 +45,8 @@ CreateModelExecutionStreamingResponder(
     AIMetrics::AISessionType session_type,
     base::OnceCallback<void(mojom::blink::ModelExecutionContextInfoPtr)>
         complete_callback,
-    base::RepeatingClosure overflow_callback);
+    base::RepeatingClosure overflow_callback,
+    bool is_ad_script_in_stack);
 
 // Creates a ModelStreamingResponder that handles the streaming output of the
 // model execution.
@@ -62,13 +64,24 @@ CreateModelExecutionResponder(
         tool_call_callback,
     base::RepeatingClosure overflow_callback,
     base::OnceCallback<void(DOMException*)> error_callback,
-    base::OnceCallback<void()> abort_callback);
+    base::OnceCallback<void()> abort_callback,
+    bool is_ad_script_in_stack);
 
 // Creates a closed ReadableStream without any chunk.
 MODULES_EXPORT
 ReadableStream* CreateEmptyReadableStream(
     ScriptState* script_state,
     AIMetrics::AISessionType session_type);
+
+// Creates an errored ReadableStream for the given error status. status must be
+// an error status (not kOngoing or kComplete), and quota_error_info must be
+// non-null when status is kErrorInputTooLarge.
+MODULES_EXPORT
+ReadableStream* CreateErrorReadableStream(
+    ScriptState* script_state,
+    AIMetrics::AISessionType session_type,
+    mojom::blink::ModelStreamingResponseStatus status,
+    mojom::blink::QuotaErrorInfoPtr quota_error_info);
 
 // Resolves API execution promise directly with the full response on model
 // execution completion.

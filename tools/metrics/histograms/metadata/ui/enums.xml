@@ -912,6 +912,7 @@ chromium-metrics-reviews@google.com.
   <int value="-1636191836"
       label="chrome://history-clusters-side-panel.top-chrome/"/>
   <int value="-1634933990" label="chrome://web-footer-experiment/"/>
+  <int value="-1633058004" label="chrome://actor-task-side-panel.top-chrome/"/>
   <int value="-1631133219" label="chrome://help-app/"/>
   <int value="-1620492168" label="chrome://local-files-migration/"/>
   <int value="-1618666743" label="chrome://office-fallback/"/>
@@ -1063,6 +1064,7 @@ chromium-metrics-reviews@google.com.
   <int value="-2353438" label="chrome://sim-unlock/"/>
   <int value="1377205" label="chrome://history-frame/"/>
   <int value="6575726" label="chrome://app-settings/"/>
+  <int value="8381245" label="chrome://ttc-internals/"/>
   <int value="9727114" label="chrome://favicon/"/>
   <int value="14651785" label="chrome://download-internals/"/>
   <int value="30059183" label="chrome://kerberos-in-browser/"/>
@@ -1158,7 +1160,7 @@ chromium-metrics-reviews@google.com.
   <int value="977219287" label="chrome://memory/"/>
   <int value="985294599" label="chrome://webrtc-logs/"/>
   <int value="1002389801" label="chrome://floating-workspace/"/>
-  <int value="1007720460" label="chrome://tab-group-home/"/>
+  <int value="1007720460" label="(Obsolete) chrome://tab-group-home/"/>
   <int value="1010453084" label="chrome-untrusted://data-sharing/"/>
   <int value="1015167335" label="chrome://lens/"/>
   <int value="1044107189" label="chrome://sample-system-web-app/"/>

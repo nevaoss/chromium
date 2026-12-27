@@ -282,6 +282,9 @@ void AISummarizer::ModelExecutionCallback(
     return;
   }
 
+  if (result.execution_duration.is_positive()) {
+    responder->OnExecutionDuration(result.execution_duration);
+  }
   if (!result.response.has_value()) {
     on_device_ai::SendStreamingStatus(
         responder, on_device_ai::ConvertOnDeviceError(result.response.error()));
@@ -290,7 +293,7 @@ void AISummarizer::ModelExecutionCallback(
 
   auto response = optimization_guide::ParsedAnyMetadata<
       optimization_guide::proto::StringValue>(result.response->response);
-  if (response->has_value()) {
+  if (response && !response->value().empty()) {
     responder->OnStreaming(response->value());
   }
   if (result.response->is_complete) {

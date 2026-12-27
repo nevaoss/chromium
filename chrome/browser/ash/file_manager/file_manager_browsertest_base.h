@@ -38,14 +38,9 @@
 
 class NotificationDisplayServiceTester;
 class SelectFileDialogExtensionTestFactory;
-class Profile;
 
 namespace base {
 class CommandLine;
-
-namespace test {
-class ScopedFeatureList;
-}  // namespace test
 }  // namespace base
 
 namespace arc {
@@ -142,9 +137,6 @@ class FileManagerBrowserTestBase
     // Whether Drive should act as if offline.
     bool offline = false;
 
-    // Whether test should enable the conflict dialog.
-    bool enable_conflict_dialog = false;
-
     // Whether test needs a native SMB file system provider.
     bool native_smb = true;
 
@@ -153,18 +145,6 @@ class FileManagerBrowserTestBase
 
     // Whether test should observe file tasks.
     bool observe_file_tasks = true;
-
-    // Whether test should enable sharesheet.
-    bool enable_sharesheet = true;
-
-    // Whether test should enable trash.
-    bool enable_trash = false;
-
-    // Whether test should run Files app UI as JS modules.
-    bool enable_js_modules = true;
-
-    // Whether test should run with the new Banners framework feature.
-    bool enable_banners_framework = false;
 
     // Whether test should enable DLP (Data Leak Prevention) files restrictions
     // feature.
@@ -203,9 +183,6 @@ class FileManagerBrowserTestBase
     // Whether tests should enable the Google Drive bulk pinning feature.
     bool enable_drive_bulk_pinning = false;
 
-    // Whether to enable Drive shortcuts showing a badge or not.
-    bool enable_drive_shortcuts = false;
-
     // Whether to enable jellybean UI elements.
     bool enable_cros_components = false;
 
@@ -227,9 +204,7 @@ class FileManagerBrowserTestBase
   // content::DevToolsAgentHostObserver:
   bool ShouldForceDevToolsAgentHostCreation() override;
   void DevToolsAgentHostCreated(content::DevToolsAgentHost* host) override;
-  void DevToolsAgentHostAttached(content::DevToolsAgentHost* host) override;
   void DevToolsAgentHostNavigated(content::DevToolsAgentHost* host) override;
-  void DevToolsAgentHostDetached(content::DevToolsAgentHost* host) override;
   void DevToolsAgentHostCrashed(content::DevToolsAgentHost* host,
                                 base::TerminationStatus status) override;
 

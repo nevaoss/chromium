@@ -25,7 +25,7 @@ source_set("provider_features") {
     "//chrome/browser/glic:browser_tests",
     "//chrome/browser/glic:provider_spec_impl",  # glic_provider_spec_impl.cc
     "//chrome/browser/glic/browser_ui:unit_tests",
-    "//chrome/browser/glic/gemini_enterprise:browser_tests",
+    "//chrome/browser/glic/e2e_test:e2e_test_support",
     "//chrome/browser/glic/navigation_capture:browser_tests",
     "//chrome/browser/glic/selection:browser_tests",
     "//chrome/browser/glic/selection:interactive_ui_tests",
@@ -74,6 +74,7 @@ source_set("provider") {
   ]
   public_deps = [
     "//base",
+    "//chrome/browser/glic:glic_provider_feature_mojom_shared",
     "//chrome/browser/glic/gemini_enterprise:guest_url",
     "//url",
   ]

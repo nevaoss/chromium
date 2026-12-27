@@ -14,9 +14,9 @@ import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.spy;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
@@ -39,6 +39,7 @@ import org.mockito.junit.MockitoRule;
 import org.chromium.base.Callback;
 import org.chromium.base.ContextUtils;
 import org.chromium.base.Token;
+import org.chromium.base.UserDataHost;
 import org.chromium.base.supplier.LazyOneshotSupplier;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.Features.DisableFeatures;
@@ -52,6 +53,8 @@ import org.chromium.chrome.browser.tab_group_sync.TabGroupSyncFeaturesJni;
 import org.chromium.chrome.browser.tab_group_sync.TabGroupSyncServiceFactory;
 import org.chromium.chrome.browser.tabmodel.TabClosingSource;
 import org.chromium.chrome.browser.tabmodel.TabModel;
+import org.chromium.chrome.browser.tabmodel.undo.UndoBarCallbackHost;
+import org.chromium.chrome.browser.tabmodel.undo.UndoClosureCallback;
 import org.chromium.chrome.browser.tabmodel.undo.UndoClosureSnapshot;
 import org.chromium.components.tab_group_sync.LocalTabGroupId;
 import org.chromium.components.tab_group_sync.SavedTabGroup;
@@ -79,11 +82,13 @@ public class HistoricalTabModelObserverUnitTest {
     @Mock private TabGroupSyncService mTabGroupSyncService;
     @Mock private TabGroupSyncFeatures.Natives mTabGroupSyncFeaturesJniMock;
     @Mock private Callback<UndoClosureSnapshot> mUndoClosureCallback;
+    @Mock private UndoClosureCallback mUndoCallback;
 
     @Captor private ArgumentCaptor<List<HistoricalEntry>> mEntriesCaptor;
     @Captor private ArgumentCaptor<UndoClosureSnapshot> mSnapshotCaptor;
 
     private Context mContext;
+    private UserDataHost mUserDataHost;
     private HistoricalTabModelObserver mObserver;
     private SavedTabGroup mSavedTabGroup;
 
@@ -92,6 +97,8 @@ public class HistoricalTabModelObserverUnitTest {
         TabGroupSyncServiceFactory.setForTesting(mTabGroupSyncService);
         TabGroupSyncFeaturesJni.setInstanceForTesting(mTabGroupSyncFeaturesJniMock);
 
+        mUserDataHost = new UserDataHost();
+        when(mTabModel.getUserDataHost()).thenReturn(mUserDataHost);
         when(mTabModel.isTabGroupHiding(any())).thenReturn(false);
         when(mTabModel.isTabInTabGroup(any())).thenReturn(false);
         when(mTabModel.getComprehensiveModel()).thenReturn(mTabModel);
@@ -101,7 +108,7 @@ public class HistoricalTabModelObserverUnitTest {
                 .thenReturn(HistoricalTabSaver.INVALID_TAB_RESTORE_ENTRY_ID);
 
         mObserver = new HistoricalTabModelObserver(mTabModel, mHistoricalTabSaver);
-        mObserver.setUndoClosureCallback(mUndoClosureCallback);
+        UndoBarCallbackHost.addCallback(mTabModel, mUndoClosureCallback);
         verify(mTabModel).addObserver(mObserver);
 
         mContext = spy(ContextUtils.getApplicationContext());
@@ -115,6 +122,7 @@ public class HistoricalTabModelObserverUnitTest {
     public void tearDown() {
         mObserver.destroy();
         verify(mTabModel).removeObserver(mObserver);
+        mUserDataHost.destroy();
     }
 
     @Test
@@ -559,24 +567,25 @@ public class HistoricalTabModelObserverUnitTest {
         when(mTabModel.index()).thenReturn(2);
         when(mTabModel.indexOf(mockTab)).thenReturn(2);
         when(mTabGroupSyncFeaturesJniMock.isTabGroupSyncEnabled(mProfile)).thenReturn(true);
-        Runnable undoRunnable = mock(Runnable.class);
 
         mObserver.onFinishingMultipleTabClosure(
                 List.of(mockTab),
                 /* canRestore= */ true,
                 TabClosingSource.TABLET_TAB_STRIP,
-                undoRunnable,
+                mUndoCallback,
                 /* isAllTabs= */ true,
                 /* isUndoable= */ true);
 
         verify(mHistoricalTabSaver).createHistoricalTab(mockTab);
+        verify(mUndoClosureCallback, never()).onResult(any());
+        UndoBarCallbackHost.dispatchPendingClosure(mTabModel);
         verify(mUndoClosureCallback).onResult(mSnapshotCaptor.capture());
         UndoClosureSnapshot snapshot = mSnapshotCaptor.getValue();
         assertEquals(42, snapshot.entryId);
         assertTrue(snapshot.isAllTabs);
         assertTrue(snapshot.isTabGroupSyncEnabled);
         assertEquals(TabClosingSource.TABLET_TAB_STRIP, snapshot.closingSource);
-        assertSame(undoRunnable, snapshot.undoRunnable);
+        assertSame(mUndoCallback, snapshot.undoCallback);
         assertEquals(1, snapshot.tabs.size());
         assertEquals(10, snapshot.tabs.get(0).id);
         assertEquals(2, snapshot.tabs.get(0).modelIndex);
@@ -608,11 +617,12 @@ public class HistoricalTabModelObserverUnitTest {
                 List.of(mockTab0, mockTab1),
                 /* canRestore= */ true,
                 TabClosingSource.UNKNOWN,
-                /* undoRunnable= */ null,
+                /* undoCallback= */ null,
                 /* isAllTabs= */ false,
                 /* isUndoable= */ true);
 
         verify(mHistoricalTabSaver).createHistoricalBulkClosure(any());
+        UndoBarCallbackHost.dispatchPendingClosure(mTabModel);
         verify(mUndoClosureCallback).onResult(mSnapshotCaptor.capture());
         UndoClosureSnapshot snapshot = mSnapshotCaptor.getValue();
         assertEquals(99, snapshot.entryId);
@@ -635,9 +645,10 @@ public class HistoricalTabModelObserverUnitTest {
                 List.of(mockTab),
                 /* canRestore= */ true,
                 TabClosingSource.UNKNOWN,
-                /* undoRunnable= */ null,
+                /* undoCallback= */ null,
                 /* isAllTabs= */ false,
                 /* isUndoable= */ false);
+        UndoBarCallbackHost.dispatchPendingClosure(mTabModel);
 
         // 2. Invalid entryId -> skips undo callback.
         when(mHistoricalTabSaver.createHistoricalTab(mockTab))
@@ -646,9 +657,10 @@ public class HistoricalTabModelObserverUnitTest {
                 List.of(mockTab),
                 /* canRestore= */ true,
                 TabClosingSource.UNKNOWN,
-                /* undoRunnable= */ null,
+                /* undoCallback= */ null,
                 /* isAllTabs= */ false,
                 /* isUndoable= */ true);
+        UndoBarCallbackHost.dispatchPendingClosure(mTabModel);
 
         // 3. Incognito-branded model -> skips undo callback.
         when(mHistoricalTabSaver.createHistoricalTab(mockTab)).thenReturn(42);
@@ -657,21 +669,25 @@ public class HistoricalTabModelObserverUnitTest {
                 List.of(mockTab),
                 /* canRestore= */ true,
                 TabClosingSource.UNKNOWN,
-                /* undoRunnable= */ null,
+                /* undoCallback= */ null,
                 /* isAllTabs= */ false,
                 /* isUndoable= */ true);
+        UndoBarCallbackHost.dispatchPendingClosure(mTabModel);
 
-        // 4. Null callback -> skips cleanly without error.
+        // 4. No registered callback -> skips cleanly without error.
         when(mTabModel.isIncognitoBranded()).thenReturn(false);
-        mObserver.setUndoClosureCallback(null);
+        UndoBarCallbackHost.removeCallback(mTabModel, mUndoClosureCallback);
         mObserver.onFinishingMultipleTabClosure(
                 List.of(mockTab),
                 /* canRestore= */ true,
                 TabClosingSource.UNKNOWN,
-                /* undoRunnable= */ null,
+                /* undoCallback= */ null,
                 /* isAllTabs= */ false,
                 /* isUndoable= */ true);
+        UndoBarCallbackHost.addCallback(mTabModel, mUndoClosureCallback);
+        UndoBarCallbackHost.dispatchPendingClosure(mTabModel);
 
+        verify(mHistoricalTabSaver, times(4)).createHistoricalTab(mockTab);
         verify(mUndoClosureCallback, never()).onResult(any());
     }
 
@@ -685,9 +701,10 @@ public class HistoricalTabModelObserverUnitTest {
                 List.of(mockTab),
                 /* canRestore= */ true,
                 TabClosingSource.UNKNOWN,
-                /* undoRunnable= */ null,
+                /* undoCallback= */ null,
                 /* isAllTabs= */ false,
                 /* isUndoable= */ true);
+        UndoBarCallbackHost.dispatchPendingClosure(mTabModel);
 
         verify(mHistoricalTabSaver).createHistoricalTab(mockTab);
         verify(mUndoClosureCallback, never()).onResult(any());
@@ -704,6 +721,7 @@ public class HistoricalTabModelObserverUnitTest {
                 /* isHiding= */ true);
 
         verify(mHistoricalTabSaver).createHistoricalBulkClosure(Collections.emptyList());
+        UndoBarCallbackHost.dispatchPendingClosure(mTabModel);
         verify(mUndoClosureCallback).onResult(mSnapshotCaptor.capture());
         UndoClosureSnapshot snapshot = mSnapshotCaptor.getValue();
         assertEquals(HistoricalTabSaver.INVALID_TAB_RESTORE_ENTRY_ID, snapshot.entryId);
@@ -725,6 +743,7 @@ public class HistoricalTabModelObserverUnitTest {
                 /* isHiding= */ false);
 
         verify(mHistoricalTabSaver).createHistoricalBulkClosure(Collections.emptyList());
+        UndoBarCallbackHost.dispatchPendingClosure(mTabModel);
         verify(mUndoClosureCallback, never()).onResult(any());
     }
 
@@ -747,7 +766,7 @@ public class HistoricalTabModelObserverUnitTest {
                 List.of(mockTab0),
                 /* canRestore= */ true,
                 TabClosingSource.UNKNOWN,
-                /* undoRunnable= */ null,
+                /* undoCallback= */ null,
                 /* isAllTabs= */ false,
                 /* isUndoable= */ true);
     }

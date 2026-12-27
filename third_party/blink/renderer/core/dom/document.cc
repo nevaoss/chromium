@@ -100,7 +100,6 @@
 #include "third_party/blink/renderer/bindings/core/v8/v8_import_node_options.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_observable_array_css_style_sheet.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_overscroll_event_init.h"
-#include "third_party/blink/renderer/bindings/core/v8/v8_throw_dom_exception.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_union_boolean_importnodeoptions.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_union_elementcreationoptions_string.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_union_htmlscriptelement_svgscriptelement.h"
@@ -1147,8 +1146,7 @@ Document::Document(const DocumentInit& initializer,
   // objects, else this new Document would have a new ExecutionContext which
   // suspended state would not match the one from the parent, and could start
   // loading resources ignoring the defersLoading flag.
-  DCHECK(!ParentDocument() ||
-         !ParentDocument()->domWindow()->IsContextPaused());
+  CHECK(!ParentDocument() || !ParentDocument()->domWindow()->IsContextPaused());
 
 #if DCHECK_IS_ON()
   LiveDocumentSet().insert(this);
@@ -2763,9 +2761,11 @@ void Document::UpdateStyleAndLayoutTreeForThisDocument() {
   ViewTransitionUtils::WillUpdateStyleAndLayoutTree(*this);
 
   bool needs_slot_assignment = IsSlotAssignmentDirty();
+  bool has_pending_animation_recalcs =
+      GetStyleEngine().HasPendingAnimationStyleRecalcs();
   bool needs_layout_tree_update = false;
 
-  if (!needs_slot_assignment) {
+  if (!needs_slot_assignment && !has_pending_animation_recalcs) {
     needs_layout_tree_update = NeedsLayoutTreeUpdateForThisDocument();
     if (!needs_layout_tree_update) {
       // Early out for no-op calls before the UMA/UKM measurement is set up to
@@ -2785,6 +2785,11 @@ void Document::UpdateStyleAndLayoutTreeForThisDocument() {
     // NeedsLayoutTreeUpdateForThisDocument().
     GetSlotAssignmentEngine().RecalcSlotAssignments();
     DCHECK(!needs_layout_tree_update) << "Should be postponed above";
+    needs_layout_tree_update = NeedsLayoutTreeUpdateForThisDocument();
+  }
+
+  if (has_pending_animation_recalcs) {
+    GetStyleEngine().ApplyPendingAnimationStyleRecalcs();
     needs_layout_tree_update = NeedsLayoutTreeUpdateForThisDocument();
   }
 
@@ -3003,7 +3008,8 @@ void Document::UpdateStyleAndLayoutTreeForElement(const Element* element,
   }
   DCHECK(!InStyleRecalc())
       << "UpdateStyleAndLayoutTreeForElement called from within style recalc";
-  if (!NeedsLayoutTreeUpdateForNodeIncludingDisplayLocked(*element)) {
+  if (!NeedsLayoutTreeUpdateForNodeIncludingDisplayLocked(*element) &&
+      !GetStyleEngine().HasPendingAnimationStyleRecalc(*element)) {
     return;
   }
 
@@ -3012,6 +3018,10 @@ void Document::UpdateStyleAndLayoutTreeForElement(const Element* element,
       /*include_self=*/false, /*only_cv_auto=*/only_cv_auto);
   ElementLayoutUpgrade upgrade(*element);
   UpdateStyleAndLayoutTree(upgrade);
+  if (element->InActiveDocument() &&
+      GetStyleEngine().HasPendingAnimationStyleRecalc(*element)) {
+    UpdateStyleAndLayoutTree(upgrade);
+  }
 }
 
 void Document::UpdateStyleAndLayoutTreeForSubtree(const Element* element,
@@ -3025,6 +3035,7 @@ void Document::UpdateStyleAndLayoutTreeForSubtree(const Element* element,
       << "UpdateStyleAndLayoutTreeForSubtree called from within style recalc";
 
   if (NeedsLayoutTreeUpdateForNodeIncludingDisplayLocked(*element) ||
+      GetStyleEngine().HasPendingAnimationStyleRecalcs() ||
       element->ChildNeedsStyleRecalc() ||
       element->ChildNeedsStyleInvalidation()) {
     DisplayLockUtilities::ScopedForcedUpdate scoped_update_forced(
@@ -4497,7 +4508,7 @@ bool Document::ShouldComplete() {
          !fetcher_->BlockingRequestCount() && !IsDelayingLoadEvent() &&
          !javascript_url_task_handle_.IsActive() &&
          load_event_progress_ != kLoadEventInProgress &&
-         AllDescendantsAreComplete(this) && !Fetcher()->IsInRequestResource();
+         AllDescendantsAreComplete(this) && !Fetcher()->IsInitiatingRequest();
 }
 
 void Document::Abort() {
@@ -7391,16 +7402,19 @@ ScriptPromise<IDLBoolean> Document::hasPrivateToken(
 
   data_->trust_token_query_answerer_->HasTrustTokens(
       issuer_origin,
-      BindOnce(
-          [](WeakPersistent<ScriptPromiseResolver<IDLBoolean>> resolver,
-             WeakPersistent<Document> document,
+      resolver->WrapCallbackInScriptScope(BindOnce(
+          [](WeakPersistent<Document> document,
+             ScriptPromiseResolver<IDLBoolean>* resolver,
              network::mojom::blink::HasTrustTokensResultPtr result) {
             // If there was a Mojo connection error, the promise was already
             // resolved and deleted.
-            if (!document->data_->pending_trust_token_query_resolvers_.Contains(
+            if (!document ||
+                !document->data_->pending_trust_token_query_resolvers_.Contains(
                     resolver)) {
               return;
             }
+            document->data_->pending_trust_token_query_resolvers_.erase(
+                resolver);
 
             switch (result->status) {
               case network::mojom::blink::TrustTokenOperationStatus::kOk: {
@@ -7409,37 +7423,28 @@ ScriptPromise<IDLBoolean> Document::hasPrivateToken(
               }
               case network::mojom::blink::TrustTokenOperationStatus::
                   kInvalidArgument: {
-                ScriptState* state = resolver->GetScriptState();
-                ScriptState::Scope scope(state);
-                resolver->Reject(V8ThrowDOMException::CreateOrEmpty(
-                    state->GetIsolate(), DOMExceptionCode::kOperationError,
+                resolver->RejectWithDOMException(
+                    DOMExceptionCode::kOperationError,
                     "Failed to retrieve hasPrivateToken response. Issuer "
-                    "configuration is missing or unsuitable."));
+                    "configuration is missing or unsuitable.");
                 break;
               }
               case network::mojom::blink::TrustTokenOperationStatus::
                   kResourceExhausted: {
-                ScriptState* state = resolver->GetScriptState();
-                ScriptState::Scope scope(state);
-                resolver->Reject(V8ThrowDOMException::CreateOrEmpty(
-                    state->GetIsolate(), DOMExceptionCode::kOperationError,
+                resolver->RejectWithDOMException(
+                    DOMExceptionCode::kOperationError,
                     "Failed to retrieve hasPrivateToken response. Exceeded the "
-                    "number-of-issuers limit."));
+                    "number-of-issuers limit.");
                 break;
               }
               default: {
-                ScriptState* state = resolver->GetScriptState();
-                ScriptState::Scope scope(state);
-                resolver->Reject(V8ThrowDOMException::CreateOrEmpty(
-                    state->GetIsolate(), DOMExceptionCode::kOperationError,
-                    "Failed to retrieve hasPrivateToken response."));
+                resolver->RejectWithDOMException(
+                    DOMExceptionCode::kOperationError,
+                    "Failed to retrieve hasPrivateToken response.");
               }
             }
-
-            document->data_->pending_trust_token_query_resolvers_.erase(
-                resolver);
           },
-          WrapWeakPersistent(resolver), WrapWeakPersistent(this)));
+          WrapWeakPersistent(this))));
 
   return resolver->Promise();
 }
@@ -7501,16 +7506,19 @@ ScriptPromise<IDLBoolean> Document::hasRedemptionRecord(
 
   data_->trust_token_query_answerer_->HasRedemptionRecord(
       issuer_origin,
-      BindOnce(
-          [](WeakPersistent<ScriptPromiseResolver<IDLBoolean>> resolver,
-             WeakPersistent<Document> document,
+      resolver->WrapCallbackInScriptScope(BindOnce(
+          [](WeakPersistent<Document> document,
+             ScriptPromiseResolver<IDLBoolean>* resolver,
              network::mojom::blink::HasRedemptionRecordResultPtr result) {
             // If there was a Mojo connection error, the promise was already
             // resolved and deleted.
-            if (!document->data_->pending_trust_token_query_resolvers_.Contains(
+            if (!document ||
+                !document->data_->pending_trust_token_query_resolvers_.Contains(
                     resolver)) {
               return;
             }
+            document->data_->pending_trust_token_query_resolvers_.erase(
+                resolver);
 
             switch (result->status) {
               case network::mojom::blink::TrustTokenOperationStatus::kOk: {
@@ -7519,41 +7527,37 @@ ScriptPromise<IDLBoolean> Document::hasRedemptionRecord(
               }
               case network::mojom::blink::TrustTokenOperationStatus::
                   kInvalidArgument: {
-                ScriptState* state = resolver->GetScriptState();
-                ScriptState::Scope scope(state);
-                resolver->Reject(V8ThrowDOMException::CreateOrEmpty(
-                    state->GetIsolate(), DOMExceptionCode::kOperationError,
+                resolver->RejectWithDOMException(
+                    DOMExceptionCode::kOperationError,
                     "Failed to retrieve hasRedemptionRecord response. Issuer "
-                    "configuration is missing or unsuitable."));
+                    "configuration is missing or unsuitable.");
                 break;
               }
               default: {
-                ScriptState* state = resolver->GetScriptState();
-                ScriptState::Scope scope(state);
-                resolver->Reject(V8ThrowDOMException::CreateOrEmpty(
-                    state->GetIsolate(), DOMExceptionCode::kOperationError,
-                    "Failed to retrieve hasRedemptionRecord response."));
+                resolver->RejectWithDOMException(
+                    DOMExceptionCode::kOperationError,
+                    "Failed to retrieve hasRedemptionRecord response.");
               }
             }
-
-            document->data_->pending_trust_token_query_resolvers_.erase(
-                resolver);
           },
-          WrapWeakPersistent(resolver), WrapWeakPersistent(this)));
+          WrapWeakPersistent(this))));
 
   return promise;
 }
 
 void Document::TrustTokenQueryAnswererConnectionError() {
   data_->trust_token_query_answerer_.reset();
-  for (const auto& resolver : data_->pending_trust_token_query_resolvers_) {
-    ScriptState* state = resolver->GetScriptState();
-    ScriptState::Scope scope(state);
-    resolver->Reject(V8ThrowDOMException::CreateOrEmpty(
-        state->GetIsolate(), DOMExceptionCode::kOperationError,
-        "Internal error retrieving trust token response."));
+  HeapHashSet<Member<ScriptPromiseResolverBase>> resolvers;
+  resolvers.swap(data_->pending_trust_token_query_resolvers_);
+  for (const auto& resolver : resolvers) {
+    if (!IsInParallelAlgorithmRunnable(resolver->GetExecutionContext(),
+                                       resolver->GetScriptState())) {
+      continue;
+    }
+    resolver->RejectWithDOMException(
+        DOMExceptionCode::kOperationError,
+        "Internal error retrieving trust token response.");
   }
-  data_->pending_trust_token_query_resolvers_.clear();
 }
 
 void Document::ariaNotify(const String& announcement,

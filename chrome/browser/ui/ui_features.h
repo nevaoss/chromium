@@ -8,6 +8,8 @@
 #ifndef CHROME_BROWSER_UI_UI_FEATURES_H_
 #define CHROME_BROWSER_UI_UI_FEATURES_H_
 
+#include <stddef.h>
+
 #include "base/feature_list.h"
 #include "base/metrics/field_trial_params.h"
 #include "build/build_config.h"
@@ -63,6 +65,7 @@ BASE_DECLARE_FEATURE(kLinuxPerProfileAppId);
 // All feature flags associated with Glow Up, apart from those in
 // ui_base_features.h
 BASE_DECLARE_FEATURE(kTabStripDeclutter);
+BASE_DECLARE_FEATURE(kTabStripDeclutterFollowUp);
 BASE_DECLARE_FEATURE_PARAM(bool, kTabStripDeclutterActiveTabCloseHideEnabled);
 BASE_DECLARE_FEATURE_PARAM(bool, kTabStripDeclutterInactiveTabCloseHideEnabled);
 BASE_DECLARE_FEATURE_PARAM(int, kTabStripDeclutterMaxTabWidthForCloseHide);
@@ -81,6 +84,9 @@ BASE_DECLARE_FEATURE(kSettingsRefresh2026);
 // and the search WebUI that consumes it. Only takes effect when
 // kSettingsRefresh2026 is also enabled.
 BASE_DECLARE_FEATURE(kSettingsSearch2026);
+// Enables the standalone Toolbar subpage (chrome://settings/appearance/toolbar)
+// in Settings.
+BASE_DECLARE_FEATURE(kSettingsToolbarSubpage);
 // Enables search in the app Chrome menu.
 BASE_DECLARE_FEATURE(kChroMenuSearch);
 // Enables the redesigned History page refresh features.
@@ -91,6 +97,8 @@ BASE_DECLARE_FEATURE_PARAM(double, kChroMenuSearchSynonymWeight);
 BASE_DECLARE_FEATURE_PARAM(double, kChroMenuSearchMinScore);
 
 bool IsTabStripDeclutterEnabled();
+bool IsTabStripDeclutterActiveTabCloseHideEnabled();
+bool IsTabStripDeclutterInactiveTabCloseHideEnabled();
 bool IsToolbarGlowUpEnabled();
 bool IsToolbarGlowUpReloadEnabled();
 bool IsToolbarGlowUpBackForwardEnabled();
@@ -227,21 +235,7 @@ BASE_DECLARE_FEATURE(kOmniboxEverywhereVirtualFocusNavigation);
 BASE_DECLARE_FEATURE(kOmniboxPopupDesktopWidget);
 BASE_DECLARE_FEATURE(kWebuiBrowserVirtualFocusNavigation);
 
-BASE_DECLARE_FEATURE_PARAM(base::TimeDelta, kShowDropTargetForTabDelay);
-
-// Overrides the `kSplitViewTabDraggingUpdates` feature flag if set.
-// The drop target is only shown if the mouse hasn't moved a certain distance
-// over a period of time. The timer and distance used scales linearly with the
-// size of the drop target.
-BASE_DECLARE_FEATURE(kSplitViewDragAndDropVelocity);
-BASE_DECLARE_FEATURE_PARAM(base::TimeDelta, kSplitViewDragAndDropMinDelay);
-BASE_DECLARE_FEATURE_PARAM(base::TimeDelta, kSplitViewDragAndDropMaxDelay);
-BASE_DECLARE_FEATURE_PARAM(int, kSplitViewDragAndDropMinDistanceThreshold);
-BASE_DECLARE_FEATURE_PARAM(int, kSplitViewDragAndDropMaxDistanceThreshold);
-
 BASE_DECLARE_FEATURE(kTabCopyLinks);
-
-BASE_DECLARE_FEATURE(kCollapseTabGroupDuringDrag);
 
 #if !BUILDFLAG(IS_ANDROID)
 BASE_DECLARE_FEATURE(kNewTabButtonContextMenu);
@@ -425,13 +419,8 @@ bool IsTabGroupsFocusFreezingEnabled();
 BASE_DECLARE_FEATURE(kNonGroupFocus);
 BASE_DECLARE_FEATURE_PARAM(int, kNonGroupFocusIphMinTabs);
 
-BASE_DECLARE_FEATURE(kOmniboxResizingPrioritization);
-
-BASE_DECLARE_FEATURE(kToolbarAppMenuLabelResizing);
-
-BASE_DECLARE_FEATURE(kToolbarProfileChipResizing);
-
-BASE_DECLARE_FEATURE(kToolbarGlicButtonResizing);
+BASE_DECLARE_FEATURE(kParallelUnloadDispatch);
+BASE_DECLARE_FEATURE_PARAM(size_t, kParallelUnloadMaxInFlight);
 
 // Whether or not OSCryptAsyncAvailabilityInfoBarDelegate is enabled.
 // Currently only used on MacOS as that's the only platform we can

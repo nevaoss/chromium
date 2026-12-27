@@ -1,5 +1,6 @@
 # Local Copilot configuration.
 /copilot-instructions.md
+/copilot/settings.local.json
 /lsp.json
 
 # Local Copilot instructions. Shared files must be explicitly allowed.
@@ -9,4 +10,5 @@
 # Local Copilot hooks. Shared files must be explicitly allowed.
 /hooks/*
 !/hooks/approve-worktree-creation.json
+!/hooks/approve-worktree-creation.ps1
 !/hooks/approve-worktree-creation.py

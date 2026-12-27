@@ -25,6 +25,7 @@
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
+#include "base/test/values_test_util.h"
 #include "base/threading/thread_restrictions.h"
 #include "base/values.h"
 #include "build/build_config.h"
@@ -53,6 +54,7 @@
 #include "chrome/browser/actor/tools/type_tool_request.h"
 #include "chrome/browser/actor/tools/window_management_tool_request.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
+#include "chrome/browser/lookalikes/lookalike_test_helper.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/search/search.h"
 #include "chrome/browser/search_engines/template_url_service_factory.h"
@@ -60,7 +62,7 @@
 #include "chrome/browser/translate/chrome_translate_client.h"
 #include "chrome/browser/translate/translate_test_utils.h"
 #include "chrome/browser/ttc/core/features.h"
-#include "chrome/browser/ttc/core/get_pointer_metrics.h"
+#include "chrome/browser/ttc/core/get_pointer_tool.h"
 #include "chrome/browser/ttc/core/pointer_tracker.h"
 #include "chrome/browser/ttc/core/session_controller.h"
 #include "chrome/browser/ttc/core/session_controller_impl.h"
@@ -318,6 +320,54 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, SiteBasedSearchOtherSite) {
   EXPECT_EQ(
       web_contents()->GetLastCommittedURL(),
       embedded_https_test_server().GetURL("b.com", "/title2.html?q=kittens"));
+}
+
+// When the site has no usable search engine, `site_based_search` falls back
+// to the default search engine, on a different origin than the site.
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
+                       SiteBasedSearchFallsBackToDefaultSearch) {
+  ASSERT_TRUE(content::NavigateToURL(
+      web_contents(),
+      embedded_https_test_server().GetURL("a.com", "/title1.html")));
+
+  TemplateURLService* template_url_service =
+      TemplateURLServiceFactory::GetForProfile(profile());
+  ASSERT_TRUE(template_url_service);
+  search_test_utils::WaitForTemplateURLServiceToLoad(template_url_service);
+
+  TemplateURLData data;
+  data.SetShortName(u"default");
+  data.SetKeyword(u"default");
+  data.SetURL(embedded_https_test_server()
+                  .GetURL("c.com", "/title2.html?q={searchTerms}")
+                  .spec());
+  TemplateURL* default_search =
+      template_url_service->Add(std::make_unique<TemplateURL>(data));
+  ASSERT_TRUE(default_search);
+  template_url_service->SetUserSelectedDefaultSearchProvider(default_search);
+
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  base::test::TestFuture<ToolResponse> future;
+  ToolRequest tool_request;
+  tool_request.name =
+      std::string(actor::SiteBasedSearchToolRequest::kModelFacingName);
+  tool_request.arguments.Set(
+      actor::SiteBasedSearchToolRequest::kUrlParam,
+      embedded_https_test_server().GetURL("b.com", "/").spec());
+  tool_request.arguments.Set(actor::SiteBasedSearchToolRequest::kQueryParam,
+                             "kittens");
+
+  ProcessToolCall(session_controller, std::move(tool_request),
+                  future.GetCallback());
+
+  EXPECT_TRUE(future.Take().Ok());
+  EXPECT_EQ(
+      web_contents()->GetLastCommittedURL(),
+      default_search->GenerateSearchURL(
+          template_url_service->search_terms_data(), u"kittens site:b.com"));
 }
 
 IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, SiteBasedSearchMissingUrl) {
@@ -800,6 +850,278 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, OpenUrlInvalidArguments) {
     EXPECT_TOOL_ERROR(response,
                       actor::mojom::ActionResultCode::kArgumentsInvalid);
   }
+}
+
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, OpenUrlRejectsBlockedUrls) {
+  const GURL start_url =
+      embedded_https_test_server().GetURL("example.com", "/title1.html");
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+  const int initial_tab_count = tab_list()->GetTabCount();
+
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  struct {
+    std::string_view url;
+    actor::mojom::ActionResultCode expected_code;
+  } constexpr kCases[] = {
+      {"file:///etc/passwd",
+       actor::mojom::ActionResultCode::kActionsBlockedForScheme},
+      {"javascript:alert(1)",
+       actor::mojom::ActionResultCode::kActionsBlockedForScheme},
+      {"chrome://settings",
+       actor::mojom::ActionResultCode::kActionsBlockedForScheme},
+      {"about:blank", actor::mojom::ActionResultCode::kActionsBlockedForScheme},
+      {"https://user:pass@example.com/",
+       actor::mojom::ActionResultCode::kArgumentsInvalid},
+      {"https://127.0.0.1/", actor::mojom::ActionResultCode::kArgumentsInvalid},
+      {"https://goog1e.com/",
+       actor::mojom::ActionResultCode::kActionsBlockedForSiteRisk},
+      {"https://xn--80ak6aa92e.com/",
+       actor::mojom::ActionResultCode::kActionsBlockedForSiteRisk},
+  };
+
+  for (const auto& test_case : kCases) {
+    for (bool new_tab : {false, true}) {
+      SCOPED_TRACE(test_case.url);
+      SCOPED_TRACE(new_tab);
+      base::test::TestFuture<ToolResponse> future;
+      ToolRequest tool_request;
+      tool_request.name =
+          std::string(actor::OpenUrlToolRequest::kModelFacingName);
+      tool_request.arguments.Set(actor::OpenUrlToolRequest::kUrlParam,
+                                 test_case.url);
+      tool_request.arguments.Set(actor::OpenUrlToolRequest::kNewTabParam,
+                                 new_tab);
+
+      ProcessToolCall(session_controller, std::move(tool_request),
+                      future.GetCallback());
+
+      ToolResponse response = future.Take();
+      EXPECT_TOOL_ERROR(response, test_case.expected_code);
+      EXPECT_EQ(tab_list()->GetTabCount(), initial_tab_count);
+      EXPECT_EQ(web_contents()->GetLastCommittedURL(), start_url);
+    }
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, OpenUrlAllowsNewTabPage) {
+  const GURL start_url =
+      embedded_https_test_server().GetURL("example.com", "/title1.html");
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  base::test::TestFuture<ToolResponse> future;
+  ToolRequest tool_request;
+  tool_request.name = std::string(actor::OpenUrlToolRequest::kModelFacingName);
+  tool_request.arguments.Set(actor::OpenUrlToolRequest::kUrlParam,
+                             chrome::kChromeUINewTabURL);
+  tool_request.arguments.Set(actor::OpenUrlToolRequest::kNewTabParam, false);
+
+  ProcessToolCall(session_controller, std::move(tool_request),
+                  future.GetCallback());
+
+  EXPECT_TRUE(future.Take().Ok());
+  ASSERT_TRUE(content::WaitForLoadStop(web_contents()));
+  const GURL committed_url = web_contents()->GetLastCommittedURL();
+  EXPECT_TRUE(committed_url == GURL(chrome::kChromeUINewTabURL) ||
+              search::IsNTPURL(committed_url))
+      << committed_url;
+}
+
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
+                       OpenUrlRejectsLookalikeServiceMatch) {
+  LookalikeTestHelper::SetUpLookalikeTestParams();
+  const GURL start_url =
+      embedded_https_test_server().GetURL("example.com", "/title1.html");
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+  const int initial_tab_count = tab_list()->GetTabCount();
+
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  // "goolge.com" passes EvaluateOpenUrlPolicy()'s skeleton check but triggers
+  // LookalikeUrlService's character-swap check against the top-500 test list.
+  // Include a query-bearing URL to verify lookalike rejection runs before
+  // search fallback.
+  constexpr std::string_view kLookalikeUrls[] = {
+      "https://goolge.com/",
+      "https://goolge.com/login?secret=1",
+  };
+
+  for (std::string_view url_str : kLookalikeUrls) {
+    SCOPED_TRACE(url_str);
+    base::test::TestFuture<ToolResponse> future;
+    ToolRequest tool_request;
+    tool_request.name =
+        std::string(actor::OpenUrlToolRequest::kModelFacingName);
+    tool_request.arguments.Set(actor::OpenUrlToolRequest::kUrlParam, url_str);
+    tool_request.arguments.Set(actor::OpenUrlToolRequest::kNewTabParam, true);
+
+    ProcessToolCall(session_controller, std::move(tool_request),
+                    future.GetCallback());
+
+    ToolResponse response = future.Take();
+    EXPECT_TOOL_ERROR(
+        response, actor::mojom::ActionResultCode::kActionsBlockedForSiteRisk);
+    EXPECT_EQ(tab_list()->GetTabCount(), initial_tab_count);
+    EXPECT_EQ(web_contents()->GetLastCommittedURL(), start_url);
+  }
+  LookalikeTestHelper::TearDownLookalikeTestParams();
+}
+
+class ToolControllerOpenUrlValidationDisabledBrowserTest
+    : public ToolControllerBrowserTest {
+ public:
+  ToolControllerOpenUrlValidationDisabledBrowserTest() {
+    scoped_feature_list_.InitAndDisableFeature(kTtcOpenUrlValidation);
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(ToolControllerOpenUrlValidationDisabledBrowserTest,
+                       OpenUrlAllowsBlockedUrlWhenKillSwitchDisabled) {
+  const GURL start_url =
+      embedded_https_test_server().GetURL("example.com", "/title1.html");
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  // Trailing-dot host is rejected by EvaluateOpenUrlPolicy(), so succeeding
+  // here proves kTtcOpenUrlValidation disables TTC-side URL validation.
+  const GURL target_url =
+      embedded_https_test_server().GetURL("example.com.", "/title2.html");
+  base::test::TestFuture<ToolResponse> future;
+  ToolRequest tool_request;
+  tool_request.name = std::string(actor::OpenUrlToolRequest::kModelFacingName);
+  tool_request.arguments.Set(actor::OpenUrlToolRequest::kUrlParam,
+                             target_url.spec());
+  tool_request.arguments.Set(actor::OpenUrlToolRequest::kNewTabParam, false);
+
+  ProcessToolCall(session_controller, std::move(tool_request),
+                  future.GetCallback());
+
+  EXPECT_TRUE(future.Take().Ok());
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), target_url);
+}
+
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
+                       OpenUrlFallsBackToSanitizedSearch) {
+  const GURL start_url =
+      embedded_https_test_server().GetURL("example.com", "/title1.html");
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+
+  TemplateURLService* template_url_service =
+      TemplateURLServiceFactory::GetForProfile(profile());
+  ASSERT_TRUE(template_url_service);
+  search_test_utils::WaitForTemplateURLServiceToLoad(template_url_service);
+
+  TemplateURLData data;
+  data.SetShortName(u"test");
+  data.SetKeyword(u"test");
+  data.SetURL(embedded_https_test_server()
+                  .GetURL("search.example.com", "/title1.html?q={searchTerms}")
+                  .spec());
+  TemplateURL* template_url =
+      template_url_service->Add(std::make_unique<TemplateURL>(data));
+  ASSERT_TRUE(template_url);
+  template_url_service->SetUserSelectedDefaultSearchProvider(template_url);
+
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  struct {
+    std::string_view input_url;
+    bool new_tab;
+    std::string_view expected_encoded_query;
+  } constexpr kCases[] = {
+      // Query params are stripped; host + clean first segment remain.
+      {"https://netflix.com/tv8?secret=token123", false, "netflix.com%2Ftv8"},
+      // New tab is preserved on search fallback.
+      {"https://example.com/shop/checkout/secret", true, "example.com%2Fshop"},
+      // Multi-label subdomain is stripped to eTLD+1 in fallback query.
+      {"https://secret.sub.example.com/page", false, "example.com%2Fpage"},
+  };
+
+  for (const auto& test_case : kCases) {
+    SCOPED_TRACE(test_case.input_url);
+    const int tab_count_before = tab_list()->GetTabCount();
+    base::test::TestFuture<ToolResponse> future;
+    ToolRequest tool_request;
+    tool_request.name =
+        std::string(actor::OpenUrlToolRequest::kModelFacingName);
+    tool_request.arguments.Set(actor::OpenUrlToolRequest::kUrlParam,
+                               test_case.input_url);
+    tool_request.arguments.Set(actor::OpenUrlToolRequest::kNewTabParam,
+                               test_case.new_tab);
+
+    ProcessToolCall(session_controller, std::move(tool_request),
+                    future.GetCallback());
+
+    EXPECT_TRUE(future.Take().Ok());
+    EXPECT_EQ(tab_list()->GetTabCount(),
+              tab_count_before + (test_case.new_tab ? 1 : 0));
+    EXPECT_EQ(web_contents()->GetLastCommittedURL(),
+              embedded_https_test_server().GetURL(
+                  "search.example.com",
+                  base::StrCat(
+                      {"/title1.html?q=", test_case.expected_encoded_query})));
+  }
+}
+
+IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest,
+                       OpenUrlFallbackFailsClosedWithoutSearchProvider) {
+  const GURL start_url =
+      embedded_https_test_server().GetURL("example.com", "/title1.html");
+  ASSERT_TRUE(content::NavigateToURL(web_contents(), start_url));
+  const int initial_tab_count = tab_list()->GetTabCount();
+
+  TemplateURLService* template_url_service =
+      TemplateURLServiceFactory::GetForProfile(profile());
+  ASSERT_TRUE(template_url_service);
+  search_test_utils::WaitForTemplateURLServiceToLoad(template_url_service);
+
+  // Set a default search provider whose URL omits `{searchTerms}` so
+  // `ResolveDefaultSearchUrl()` fails and `open_url` fails closed.
+  TemplateURLData data;
+  data.SetShortName(u"broken");
+  data.SetKeyword(u"broken");
+  data.SetURL(
+      embedded_https_test_server().GetURL("search.example.com", "/").spec());
+  TemplateURL* template_url =
+      template_url_service->Add(std::make_unique<TemplateURL>(data));
+  ASSERT_TRUE(template_url);
+  template_url_service->SetUserSelectedDefaultSearchProvider(template_url);
+
+  ttc_service().StartSession();
+  auto* session_controller = ttc_service().session_controller();
+  ASSERT_TRUE(session_controller);
+
+  base::test::TestFuture<ToolResponse> future;
+  ToolRequest tool_request;
+  tool_request.name = std::string(actor::OpenUrlToolRequest::kModelFacingName);
+  tool_request.arguments.Set(actor::OpenUrlToolRequest::kUrlParam,
+                             "https://netflix.com/tv8?secret=token123");
+  tool_request.arguments.Set(actor::OpenUrlToolRequest::kNewTabParam, true);
+
+  ProcessToolCall(session_controller, std::move(tool_request),
+                  future.GetCallback());
+
+  ToolResponse response = future.Take();
+  EXPECT_TOOL_ERROR(response,
+                    actor::mojom::ActionResultCode::kSearchUrlGenerationFailed);
+  EXPECT_EQ(tab_list()->GetTabCount(), initial_tab_count);
+  EXPECT_EQ(web_contents()->GetLastCommittedURL(), start_url);
 }
 
 IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, FindAndHighlight) {
@@ -1606,11 +1928,11 @@ IN_PROC_BROWSER_TEST_F(ToolControllerSkipObservationDelayBrowserTest,
 
   // The target page has an iframe whose navigation is held by
   // `subframe_manager` and never resumed, so the load event never fires.
-  const GURL target_url = embedded_https_test_server().GetURL(
-      "example.com", "/actor/simple_iframe.html");
+  const GURL target_url =
+      embedded_https_test_server().GetURL("example.com", "/iframe.html");
   content::TestNavigationManager subframe_manager(
       web_contents(),
-      embedded_https_test_server().GetURL("example.com", "/actor/blank.html"));
+      embedded_https_test_server().GetURL("example.com", "/title1.html"));
   base::test::TestFuture<ToolResponse> future;
   ToolRequest tool_request;
   tool_request.name = std::string(actor::OpenUrlToolRequest::kModelFacingName);
@@ -2775,8 +3097,8 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBatchBrowserTest,
       [&]() { return !ttc_service().is_session_active(); }));
 }
 
-// get_pointer is behind kTtcGetPointer, off by default: the model is not
-// offered it and cannot call it.
+// get_pointer is behind actor::kActorGetPointerTool, off by default: the model
+// is not offered it and cannot call it.
 IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, GetPointerDisabledByDefault) {
   ttc_service().StartSession();
   auto* session_controller = ttc_service().session_controller();
@@ -2797,7 +3119,7 @@ IN_PROC_BROWSER_TEST_F(ToolControllerBrowserTest, GetPointerDisabledByDefault) {
 class ToolControllerGetPointerBrowserTest : public ToolControllerBrowserTest {
  public:
   ToolControllerGetPointerBrowserTest() {
-    scoped_feature_list_.InitAndEnableFeature(kTtcGetPointer);
+    scoped_feature_list_.InitAndEnableFeature(actor::kActorGetPointerTool);
   }
 
  protected:
@@ -2928,7 +3250,10 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
   EXPECT_EQ(get_pointer->behavior, ToolDefinition::Behavior::kBlocking);
   EXPECT_EQ(get_pointer->verbalization,
             ToolDefinition::Verbalization::kStandard);
-  EXPECT_TRUE(get_pointer->parameters_json_schema.empty());
+  // The tool takes no arguments.
+  EXPECT_THAT(get_pointer->parameters_json_schema,
+              base::test::DictionaryHasValue("properties",
+                                             base::Value(base::DictValue())));
 
   base::HistogramTester histograms;
   actor::ActorJournalRecorder journal_recorder(
@@ -2961,7 +3286,17 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
   const base::DictValue* node = point.FindDict("node");
   ASSERT_TRUE(node);
   EXPECT_THAT(node->FindString("text"), testing::Pointee(std::string("Buy")));
-  EXPECT_FALSE(node->contains("dom_node_id"));
+  // The element comes with its identity, as the tools that act on elements
+  // take it.
+  content::RenderFrameHost* main_frame = web_contents()->GetPrimaryMainFrame();
+  const std::optional<int> button_id =
+      content::GetDOMNodeId(*main_frame, "button");
+  ASSERT_TRUE(button_id);
+  EXPECT_EQ(node->FindInt("dom_node_id"), button_id);
+  EXPECT_EQ(node->FindStr("document_id"),
+            optimization_guide::DocumentIdentifierUserData::
+                GetOrCreateForCurrentDocument(main_frame)
+                    ->serialized_token());
 
   // The session's observers are told the same point, for the UI to show.
   EXPECT_THAT(observer.points(), testing::ElementsAre(gfx::Point(30, 18)));
@@ -2973,10 +3308,11 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
 
   histograms.ExpectUniqueSample("Ttc.GetPointer.Outcome",
                                 GetPointerOutcome::kOk, 1);
-  histograms.ExpectTotalCount("Ttc.GetPointer.CaptureLatency", 1);
+  // The actor's tool, which answered, records how it went about it.
+  histograms.ExpectTotalCount("Actor.Tools.GetPointer.CaptureLatency", 1);
   histograms.ExpectTotalCount("Ttc.GetPointer.TotalLatency", 1);
   histograms.ExpectUniqueSample("Ttc.GetPointer.LocationCount", 1, 1);
-  histograms.ExpectUniqueSample("Ttc.GetPointer.ImageBytes",
+  histograms.ExpectUniqueSample("Actor.Tools.GetPointer.ImageBytes",
                                 response.visual_content()->image_data.size(),
                                 1);
   // The journal has what the call answered with.
@@ -2986,49 +3322,6 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest,
   EXPECT_THAT(entries[0].details,
               testing::Contains(testing::Pair(
                   "result", testing::HasSubstr("\"status\":\"ok\""))));
-}
-
-class ToolControllerGetPointerNodeIdentityBrowserTest
-    : public ToolControllerGetPointerBrowserTest {
- public:
-  ToolControllerGetPointerNodeIdentityBrowserTest() {
-    scoped_feature_list_.InitAndEnableFeatureWithParameters(
-        kTtcGetPointer, {{"include_node_identity", "true"}});
-  }
-
- private:
-  base::test::ScopedFeatureList scoped_feature_list_;
-};
-
-// With the param on, the element comes with its identity, and the tool's
-// description no longer says that it does not.
-IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerNodeIdentityBrowserTest,
-                       ReportsNodeIdentity) {
-  SessionControllerImpl* controller = StartSessionAt(PageWithText());
-  ASSERT_TRUE(controller);
-  std::vector<ToolDefinition> tools = controller->GetToolDefinitions();
-  auto get_pointer =
-      std::ranges::find(tools, "get_pointer", &ToolDefinition::name);
-  ASSERT_NE(get_pointer, tools.end());
-  EXPECT_THAT(get_pointer->description,
-              testing::Not(testing::HasSubstr("without a node id")));
-
-  ASSERT_TRUE(content::ExecJs(
-      web_contents(),
-      "document.body.innerHTML = \"<button style='position: fixed; left: 0; "
-      "top: 0; width: 100%; height: 100%'>Buy</button>\";"));
-  PressAt(gfx::Point(30, 18));
-  base::test::TestFuture<ToolResponse> future;
-  CallGetPointer(*controller, future);
-  ToolResponse response = future.Take();
-  ASSERT_TRUE(response.Ok());
-  const base::ListValue* points = response.GetResult().FindList("points");
-  ASSERT_TRUE(points);
-  ASSERT_EQ(points->size(), 1u);
-  const base::DictValue* node = points->front().GetDict().FindDict("node");
-  ASSERT_TRUE(node);
-  EXPECT_TRUE(node->FindInt("dom_node_id"));
-  EXPECT_TRUE(node->FindString("document_id"));
 }
 
 // A user whose pointer the session has not seen is not pointing.
@@ -3051,6 +3344,8 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest, NoActivePointer) {
   histograms.ExpectUniqueSample("Ttc.GetPointer.Outcome",
                                 GetPointerOutcome::kNoActivePointer, 1);
   histograms.ExpectTotalCount("Ttc.GetPointer.TotalLatency", 0);
+  // The page was not captured for it.
+  histograms.ExpectTotalCount("Actor.Tools.GetPointer.CaptureLatency", 0);
 }
 
 class ToolControllerGetPointerSelectionBrowserTest
@@ -3058,41 +3353,15 @@ class ToolControllerGetPointerSelectionBrowserTest
  public:
   ToolControllerGetPointerSelectionBrowserTest() {
     scoped_feature_list_.InitAndEnableFeatureWithParameters(
-        kTtcGetPointer, {{"use_selection", "true"}});
-  }
-
- protected:
-  // Replaces the page's content with a paragraph, an image in a block of its
-  // own and another paragraph, and waits for the image to load. The page
-  // cannot be a data: URL, since get_pointer only answers on http(s) pages.
-  // The image is drawn here rather than loaded from a file, so that the test
-  // needs no test data, which Android would have to be given.
-  [[nodiscard]] bool ShowImageBetweenParagraphs() {
-    static constexpr char kHtml[] = R"html(
-        <p id="before">Before</p>
-        <div><img id="image" alt="Green box" width="120" height="80"></div>
-        <p id="after">After</p>
-    )html";
-    static constexpr char kScript[] = R"js(
-        document.body.innerHTML = $1;
-        const canvas = document.createElement('canvas');
-        canvas.width = 120;
-        canvas.height = 80;
-        const context = canvas.getContext('2d');
-        context.fillStyle = 'green';
-        context.fillRect(0, 0, canvas.width, canvas.height);
-        const image = document.getElementById('image');
-        image.src = canvas.toDataURL();
-        image.decode();
-    )js";
-    return content::ExecJs(web_contents(), content::JsReplace(kScript, kHtml));
+        actor::kActorGetPointerTool, {{"use_selection", "true"}});
   }
 
  private:
   base::test::ScopedFeatureList scoped_feature_list_;
 };
 
-// A user who is not pointing but has selected text gets the selection.
+// A user who is not pointing but has selected text gets the selection. What
+// is reported of a selection is tested with `actor::GetPointerTool`.
 IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerSelectionBrowserTest,
                        ShowsSelectionWhenNotPointing) {
   SessionControllerImpl* controller = StartSessionAt(PageWithText());
@@ -3120,86 +3389,6 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerSelectionBrowserTest,
       gfx::JPEGCodec::Decode(response.visual_content()->image_data).isNull());
 }
 
-// A user who has dragged over an image, from the end of the text before it to
-// the start of the text after it, has selected the image and no text.
-IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerSelectionBrowserTest,
-                       ShowsSelectedImageWhenNotPointing) {
-  SessionControllerImpl* controller = StartSessionAt(PageWithText());
-  ASSERT_TRUE(controller);
-  ASSERT_TRUE(ShowImageBetweenParagraphs());
-  ASSERT_TRUE(content::ExecJs(web_contents(), R"js(
-      const before = document.getElementById('before').firstChild;
-      const after = document.getElementById('after').firstChild;
-      getSelection().setBaseAndExtent(before, before.length, after, 0);
-  )js"));
-  // The machine's own pointer may be over the window, and so have been seen.
-  controller->pointer_tracker()->Clear();
-  base::test::TestFuture<ToolResponse> future;
-  CallGetPointer(*controller, future);
-  ToolResponse response = future.Take();
-  ASSERT_TRUE(response.Ok());
-
-  const base::DictValue& result = response.GetResult();
-  EXPECT_THAT(result.FindString("status"), testing::Pointee(std::string("ok")));
-  EXPECT_FALSE(result.contains("points"));
-  EXPECT_FALSE(result.FindStringByDottedPath("selection.text"));
-  const base::ListValue* nodes = result.FindListByDottedPath("selection.nodes");
-  ASSERT_TRUE(nodes);
-  ASSERT_EQ(nodes->size(), 1u);
-  const base::DictValue& node = nodes->front().GetDict();
-  EXPECT_THAT(node.FindString("type"), testing::Pointee(std::string("image")));
-  EXPECT_THAT(node.FindString("text"),
-              testing::Pointee(std::string("Green box")));
-  EXPECT_TRUE(result.FindDictByDottedPath("selection.bounds"));
-  ASSERT_TRUE(response.visual_content());
-  EXPECT_FALSE(
-      gfx::JPEGCodec::Decode(response.visual_content()->image_data).isNull());
-}
-
-// A selection of text and an image is reported as its text only. The image is
-// within the selection's bounds, and so in the picture.
-IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerSelectionBrowserTest,
-                       ShowsSelectedTextAroundAnImage) {
-  SessionControllerImpl* controller = StartSessionAt(PageWithText());
-  ASSERT_TRUE(controller);
-  ASSERT_TRUE(ShowImageBetweenParagraphs());
-  ASSERT_TRUE(content::ExecJs(web_contents(), R"js(
-      const before = document.getElementById('before').firstChild;
-      const after = document.getElementById('after').firstChild;
-      getSelection().setBaseAndExtent(before, 0, after, after.length);
-  )js"));
-  // The machine's own pointer may be over the window, and so have been seen.
-  controller->pointer_tracker()->Clear();
-  base::test::TestFuture<ToolResponse> future;
-  CallGetPointer(*controller, future);
-  ToolResponse response = future.Take();
-  ASSERT_TRUE(response.Ok());
-
-  const base::DictValue& result = response.GetResult();
-  const std::string* text = result.FindStringByDottedPath("selection.text");
-  ASSERT_TRUE(text);
-  EXPECT_THAT(*text, testing::AllOf(testing::StartsWith("Before"),
-                                    testing::EndsWith("After")));
-  EXPECT_FALSE(result.FindListByDottedPath("selection.nodes"));
-  // From the first paragraph to the second, so taller than the image between
-  // them. How tall the image is in the viewport's DIPs depends on how the page
-  // is scaled: a phone scales this page down.
-  const double image_height =
-      content::EvalJs(
-          web_contents(),
-          content::JsReplace(
-              "document.getElementById('image').getBoundingClientRect().height"
-              " * window.devicePixelRatio * visualViewport.scale / $1",
-              web_contents()
-                  ->GetRenderWidgetHostView()
-                  ->GetDeviceScaleFactor()))
-          .ExtractDouble();
-  EXPECT_GT(image_height, 0);
-  EXPECT_GT(result.FindIntByDottedPath("selection.bounds.height").value_or(0),
-            image_height);
-  EXPECT_TRUE(response.visual_content());
-}
-
 IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerSelectionBrowserTest,
                        NoPointerAndNoSelection) {
   SessionControllerImpl* controller = StartSessionAt(PageWithText());
@@ -3213,8 +3402,8 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerSelectionBrowserTest,
             base::DictValue().Set("status", "no_active_pointer"));
 }
 
-// Like get_screenshot, get_pointer does not capture pages that TTC may not
-// read.
+// Like get_screenshot, get_pointer does not capture pages that the actor may
+// not act on.
 IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest, DisallowedUrl) {
   base::HistogramTester histograms;
   SessionControllerImpl* controller = StartSessionAt(GURL("chrome://version"));
@@ -3223,7 +3412,8 @@ IN_PROC_BROWSER_TEST_F(ToolControllerGetPointerBrowserTest, DisallowedUrl) {
   base::test::TestFuture<ToolResponse> future;
   CallGetPointer(*controller, future);
   ToolResponse response = future.Take();
-  EXPECT_TOOL_ERROR(response, actor::mojom::ActionResultCode::kUrlBlocked);
+  EXPECT_TOOL_ERROR(response,
+                    actor::mojom::ActionResultCode::kActionsBlockedForScheme);
   histograms.ExpectUniqueSample("Ttc.GetPointer.Outcome",
                                 GetPointerOutcome::kPageNotAllowed, 1);
 }

@@ -45,6 +45,7 @@
 #import "third_party/ocmock/OCMock/OCMock.h"
 #import "third_party/ocmock/gtest_support.h"
 #import "url/scheme_host_port.h"
+#import "url/url_constants.h"
 #import "url/url_util.h"
 
 using base::test::ios::kWaitForActionTimeout;
@@ -143,8 +144,8 @@ class NavigationManagerTest : public PlatformTest,
                               public testing::WithParamInterface<bool> {
  protected:
   NavigationManagerTest() {
-    scoped_feature_list_.InitWithFeatureStates(
-        {{kSkipAutomaticNavigationInBackForwardListKillSwitch, GetParam()}});
+    scoped_feature_list_.InitWithFeatureState(
+        features::kOptimizeWKBackForwardListAccess, GetParam());
 
     mock_web_view_ = OCMClassMock([WKWebView class]);
     mock_wk_list_ = [[CRWFakeBackForwardList alloc] init];
@@ -337,6 +338,50 @@ TEST_P(NavigationManagerTest, GetPendingItemWithIndexedPendingEntry) {
   ASSERT_TRUE(navigation_manager()->GetPendingItem());
   EXPECT_NE(item.get(), navigation_manager()->GetPendingItem());
   EXPECT_EQ(url, navigation_manager()->GetPendingItem()->GetURL());
+}
+
+// Tests that AddPendingItem rewrites `javascript:` URLs to `about:blank` and
+// only unwraps `view-source:` URLs whose inner URL is `http:` or `https:`.
+TEST_P(NavigationManagerTest,
+       AddPendingItemRewritesJavaScriptAndOnlyUnwrapsHttpOrHttpsViewSource) {
+  navigation_manager()->AddPendingItem(
+      GURL("javascript:alert(1)"), Referrer(), ui::PAGE_TRANSITION_TYPED,
+      web::NavigationInitiationType::BROWSER_INITIATED,
+      /*is_post_navigation=*/false, /*is_error_navigation=*/false,
+      web::HttpsUpgradeType::kNone);
+  ASSERT_TRUE(navigation_manager()->GetPendingItem());
+  EXPECT_EQ(GURL(url::kAboutBlankURL),
+            navigation_manager()->GetPendingItem()->GetURL());
+
+  const GURL view_source_js_url("view-source:javascript:alert(1)");
+  navigation_manager()->AddPendingItem(
+      view_source_js_url, Referrer(), ui::PAGE_TRANSITION_TYPED,
+      web::NavigationInitiationType::BROWSER_INITIATED,
+      /*is_post_navigation=*/false, /*is_error_navigation=*/false,
+      web::HttpsUpgradeType::kNone);
+  ASSERT_TRUE(navigation_manager()->GetPendingItem());
+  EXPECT_EQ(view_source_js_url,
+            navigation_manager()->GetPendingItem()->GetURL());
+
+  const GURL view_source_data_url("view-source:data:text/html,hi");
+  navigation_manager()->AddPendingItem(
+      view_source_data_url, Referrer(), ui::PAGE_TRANSITION_TYPED,
+      web::NavigationInitiationType::BROWSER_INITIATED,
+      /*is_post_navigation=*/false, /*is_error_navigation=*/false,
+      web::HttpsUpgradeType::kNone);
+  ASSERT_TRUE(navigation_manager()->GetPendingItem());
+  EXPECT_EQ(view_source_data_url,
+            navigation_manager()->GetPendingItem()->GetURL());
+
+  const GURL view_source_https_url("view-source:https://example.com/path");
+  navigation_manager()->AddPendingItem(
+      view_source_https_url, Referrer(), ui::PAGE_TRANSITION_TYPED,
+      web::NavigationInitiationType::BROWSER_INITIATED,
+      /*is_post_navigation=*/false, /*is_error_navigation=*/false,
+      web::HttpsUpgradeType::kNone);
+  ASSERT_TRUE(navigation_manager()->GetPendingItem());
+  EXPECT_EQ(GURL("https://example.com/path"),
+            navigation_manager()->GetPendingItem()->GetURL());
 }
 
 // Tests that going back or negative offset is not possible without a committed
@@ -2131,7 +2176,7 @@ TEST_P(NavigationManagerTest, GetCurrentItemImpl) {
 
 // Tests that the SSLStatus is updated when creating a new NavigationItem
 // lazily when getting it by index and the item is the current one.
-TEST_P(
+TEST_F(
     NavigationManagerTest,
     GetNavigationItemImplAtIndex_UpdateSSLStatusForLazilyCreatedItem_Enabled) {
   base::test::ScopedFeatureList feature_list;
@@ -2183,7 +2228,7 @@ TEST_P(NavigationManagerTest,
 
 // Tests that when the dedicated kill switch is activated, the SSLStatus is not
 // updated when creating a new NavigationItem lazily when getting it by index.
-TEST_P(
+TEST_F(
     NavigationManagerTest,
     GetNavigationItemImplAtIndex_UpdateSSLStatusForLazilyCreatedItem_Disabled) {
   base::test::ScopedFeatureList feature_list;
@@ -2581,17 +2626,12 @@ TEST_P(NavigationManagerTest, GoBack) {
 
   ASSERT_TRUE(manager_->CanGoBack());
 
-  const BackForwardNavigationType expected_navigation_type =
-      SkipAutomaticNavigationInBackForwardList()
-          ? BackForwardNavigationType::kToEntry
-          : BackForwardNavigationType::kBackward;
-
-  EXPECT_CALL(
-      delegate_,
-      GoToBackForwardListItem(
-          mock_wk_list_.backList[0], manager_->GetItemAtIndex(0),
-          expected_navigation_type, NavigationInitiationType::BROWSER_INITIATED,
-          /*has_user_gesture=*/true));
+  EXPECT_CALL(delegate_,
+              GoToBackForwardListItem(
+                  mock_wk_list_.backList[0], manager_->GetItemAtIndex(0),
+                  BackForwardNavigationType::kBackward,
+                  NavigationInitiationType::BROWSER_INITIATED,
+                  /*has_user_gesture=*/true));
   manager_->GoBack();
   [mock_web_view_ verify];
 }
@@ -2619,17 +2659,12 @@ TEST_P(NavigationManagerTest, GoForward) {
   [mock_wk_list_ moveCurrentToIndex:0];
   ASSERT_TRUE(manager_->CanGoForward());
 
-  const BackForwardNavigationType expected_navigation_type =
-      SkipAutomaticNavigationInBackForwardList()
-          ? BackForwardNavigationType::kToEntry
-          : BackForwardNavigationType::kForward;
-
-  EXPECT_CALL(
-      delegate_,
-      GoToBackForwardListItem(
-          mock_wk_list_.forwardList[0], manager_->GetItemAtIndex(1),
-          expected_navigation_type, NavigationInitiationType::BROWSER_INITIATED,
-          /*has_user_gesture=*/true));
+  EXPECT_CALL(delegate_,
+              GoToBackForwardListItem(
+                  mock_wk_list_.forwardList[0], manager_->GetItemAtIndex(1),
+                  BackForwardNavigationType::kForward,
+                  NavigationInitiationType::BROWSER_INITIATED,
+                  /*has_user_gesture=*/true));
   manager_->GoForward();
   [mock_web_view_ verify];
 }
@@ -2664,17 +2699,12 @@ TEST_P(NavigationManagerTest, GoForwardShouldDiscardsUncommittedItems) {
 
   EXPECT_NE(nullptr, manager_->GetPendingItem());
 
-  const BackForwardNavigationType expected_navigation_type =
-      SkipAutomaticNavigationInBackForwardList()
-          ? BackForwardNavigationType::kToEntry
-          : BackForwardNavigationType::kForward;
-
-  EXPECT_CALL(
-      delegate_,
-      GoToBackForwardListItem(
-          mock_wk_list_.forwardList[0], manager_->GetItemAtIndex(1),
-          expected_navigation_type, NavigationInitiationType::BROWSER_INITIATED,
-          /*has_user_gesture=*/true));
+  EXPECT_CALL(delegate_,
+              GoToBackForwardListItem(
+                  mock_wk_list_.forwardList[0], manager_->GetItemAtIndex(1),
+                  BackForwardNavigationType::kForward,
+                  NavigationInitiationType::BROWSER_INITIATED,
+                  /*has_user_gesture=*/true));
   manager_->GoForward();
   [mock_web_view_ verify];
 
@@ -2956,6 +2986,43 @@ TEST_P(NavigationManagerTest, TestGetVisibleWebViewOriginURLCache) {
   EXPECT_NE(gurl, cache.GetVisibleWebViewOriginURL());
   EXPECT_EQ(GURL("http://www.anotherexisting.com"),
             cache.GetVisibleWebViewOriginURL());
+}
+
+// Tests that `GetLastCommittedItem()` matches the index-based lookup.
+TEST_P(NavigationManagerTest, LastCommittedItemFastPathMatchesIndexPath) {
+  auto expect_matches_index = [&] {
+    NavigationItem* item = navigation_manager()->GetLastCommittedItem();
+    EXPECT_TRUE(item);
+    EXPECT_EQ(navigation_manager()->GetItemAtIndex(
+                  navigation_manager()->GetLastCommittedItemIndex()),
+              item);
+  };
+
+  [mock_wk_list_ setCurrentURL:@"http://www.url.com/1"
+                  backListURLs:@[ @"http://www.url.com/0" ]
+               forwardListURLs:nil];
+  navigation_manager()->AddPendingItem(
+      GURL("http://www.url.com/1"), Referrer(), ui::PAGE_TRANSITION_TYPED,
+      web::NavigationInitiationType::BROWSER_INITIATED,
+      /*is_post_navigation=*/false, /*is_error_navigation=*/false,
+      web::HttpsUpgradeType::kNone);
+  navigation_manager()->CommitPendingItem();
+  // Ensure entry 0 has a `NavigationItemImpl` attached, so reading it via
+  // `currentItem` won't return `nullptr` and silently fall back.
+  ASSERT_TRUE(navigation_manager()->GetItemAtIndex(0));
+  expect_matches_index();
+
+  // During a pending back navigation, `currentItem` is the pending item.
+  navigation_manager()->SetPendingItemIndex(0);
+  SimulateGoToIndex(0);
+  expect_matches_index();
+
+  // In detached mode, `currentItem` no longer reflects the cached session.
+  navigation_manager()->DiscardNonCommittedItems();
+  SimulateGoToIndex(1);
+  navigation_manager()->DetachFromWebView();
+  SimulateGoToIndex(0);
+  expect_matches_index();
 }
 
 // Test fixture for detach from web view mode for NavigationManagerImpl.

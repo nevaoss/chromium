@@ -150,6 +150,7 @@
 <translation id="1408847409015257906">Puudutage valikut „Privaatsus ja turvalisus“.</translation>
 <translation id="1411386976162024013">Lensi visuaalne otsing</translation>
 <translation id="1414315029670184034">Ära luba saitidel kasutada minu kaamerat</translation>
+<translation id="141484693809490782"><ph name="WEBSITE" /> soovib faili alla laadida ja avada selle teie rakenduses Wallet.</translation>
 <translation id="1426410128494586442">Jah</translation>
 <translation id="1430915738399379752">Printimine</translation>
 <translation id="1433478348197382180">Lugemisrežiim</translation>
@@ -973,7 +974,6 @@
 <translation id="4004204301268239848">Paroolid salvestatakse teie Google'i kontole, et saaksite neid kasutada mis tahes seadmes.</translation>
 <translation id="4007463141047732631">Grupi muutmine</translation>
 <translation id="4011489366247192265">Lähtekeel</translation>
-<translation id="4014099645251211155">Küsige Chrome’is Geminilt oma lehe kohta ükskõik mida</translation>
 <translation id="4017599800655151880">Pisipilt</translation>
 <translation id="4018440314314549819">Kasutage salvestatud paroolide puhul automaatset täitmist</translation>
 <translation id="4021447724486050609">Värskendage oma brauserit</translation>
@@ -1123,7 +1123,6 @@
 <translation id="4509345063551561634">Asukoht:</translation>
 <translation id="4517684186578051919">Seadme teave</translation>
 <translation id="4520798012560649652">Lisateave inkognito režiimi kohta</translation>
-<translation id="4524737913322680818">Ostke, plaanige ja tehke Chrome’is Gemini abil rohkem</translation>
 <translation id="452503091941773389">{count,plural, =1{{count} järjehoidja}other{{count} järjehoidjat}}</translation>
 <translation id="4525629404718770519">Kuva linkide eelvaated</translation>
 <translation id="452750746583162491">Vaadake oma sünkroonitud andmed üle</translation>
@@ -2596,6 +2595,7 @@ Saate igal ajal uuesti alustada.</translation>
 <translation id="8909459547399237818">Valige Paroolihaldur, seejärel puudutage nuppu Lisa vidin</translation>
 <translation id="891282356902782456">See parool on salvestatud ainult sellesse seadmesse. Selle kasutamiseks muudes seadmetes salvestage see oma Google’i kontole (<ph name="EMAIL" />).</translation>
 <translation id="8915916167043355778">Sule kõik</translation>
+<translation id="8917404568798356367"><ph name="WEBSITE" /> soovib faili alla laadida ja lisada selle teie kalendrisse.</translation>
 <translation id="892185197271200809">Kõik kaotavad kohe juurdepääsu vahelehegrupile „<ph name="GROUP_NAME" />“ ja see kustutatakse kõigist seadmetest</translation>
 <translation id="8923178205567790913">Paroolid</translation>
 <translation id="8926498511977337209">Inkognito režiimis sirvimine</translation>

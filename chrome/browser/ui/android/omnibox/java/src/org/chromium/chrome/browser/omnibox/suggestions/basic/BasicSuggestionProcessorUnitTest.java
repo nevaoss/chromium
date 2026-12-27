@@ -273,6 +273,19 @@ public class BasicSuggestionProcessorUnitTest {
         return coloredText;
     }
 
+    private void verifyStarterPackFallbackIcon(
+            @StarterPackId int starterPackId, @DrawableRes int expectedDrawableRes) {
+        mSuggestion =
+                createSuggestionBuilder(OmniboxSuggestionType.STARTER_PACK, "")
+                        .setIsSearch(false)
+                        .setStarterPackId(starterPackId)
+                        .build();
+        mModel = mProcessor.createModel();
+        mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
+        OmniboxDrawableState icon = mModel.get(BaseSuggestionViewProperties.ICON);
+        assertEquals(expectedDrawableRes, shadowOf(icon.drawable).getCreatedFromResId());
+    }
+
     /** Create URL suggestion with supplied text and target URL for test. */
     private void createUrlSuggestion(int type, String title, GURL url) {
         mSuggestion = createSuggestionBuilder(type, title).setIsSearch(false).setUrl(url).build();
@@ -512,11 +525,11 @@ public class BasicSuggestionProcessorUnitTest {
     }
 
     @Test
-    public void blueDot_replacesRefineButton() {
+    public void dot_replacesRefineButton() {
         mProcessor.onNativeInitialized();
         var template =
                 SuggestTemplateInfo.newBuilder()
-                        .setActionIcon(SuggestTemplateInfo.ActionIconType.BLUE_DOT)
+                        .setActionIcon(SuggestTemplateInfo.ActionIconType.DOT)
                         .build();
         mSuggestion =
                 createSuggestionBuilder(OmniboxSuggestionType.SEARCH_SUGGEST, "query")
@@ -535,11 +548,11 @@ public class BasicSuggestionProcessorUnitTest {
     }
 
     @Test
-    public void blueDot_shownForNonRefineableSuggestions() {
+    public void dot_shownForNonRefineableSuggestions() {
         mProcessor.onNativeInitialized();
         var template =
                 SuggestTemplateInfo.newBuilder()
-                        .setActionIcon(SuggestTemplateInfo.ActionIconType.BLUE_DOT)
+                        .setActionIcon(SuggestTemplateInfo.ActionIconType.DOT)
                         .build();
         mSuggestion =
                 createSuggestionBuilder(OmniboxSuggestionType.SEARCH_WHAT_YOU_TYPED, "query")
@@ -556,14 +569,14 @@ public class BasicSuggestionProcessorUnitTest {
     }
 
     @Test
-    public void blueDot_shownWithRemoveButton() {
+    public void dot_shownWithRemoveButton() {
         // Devices with a precision pointer show the remove button.
         OmniboxCapabilities.setIsDesktopPlatformForTesting(true);
         mProcessor = new BasicSuggestionProcessor(mUiContext);
         mProcessor.onNativeInitialized();
         var template =
                 SuggestTemplateInfo.newBuilder()
-                        .setActionIcon(SuggestTemplateInfo.ActionIconType.BLUE_DOT)
+                        .setActionIcon(SuggestTemplateInfo.ActionIconType.DOT)
                         .build();
         mSuggestion =
                 createSuggestionBuilder(OmniboxSuggestionType.SEARCH_HISTORY, "query")
@@ -1010,46 +1023,11 @@ public class BasicSuggestionProcessorUnitTest {
     @Test
     public void starterPackSuggestions_fallbackIcons() {
         mProcessor.onNativeInitialized();
-
-        mSuggestion =
-                createSuggestionBuilder(OmniboxSuggestionType.STARTER_PACK, "")
-                        .setIsSearch(false)
-                        .setStarterPackId(StarterPackId.BOOKMARKS)
-                        .build();
-        mModel = mProcessor.createModel();
-        mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
-        OmniboxDrawableState icon1 = mModel.get(BaseSuggestionViewProperties.ICON);
-        assertEquals(R.drawable.ic_star_24dp, shadowOf(icon1.drawable).getCreatedFromResId());
-
-        mSuggestion =
-                createSuggestionBuilder(OmniboxSuggestionType.STARTER_PACK, "")
-                        .setIsSearch(false)
-                        .setStarterPackId(StarterPackId.HISTORY)
-                        .build();
-        mModel = mProcessor.createModel();
-        mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
-        OmniboxDrawableState icon2 = mModel.get(BaseSuggestionViewProperties.ICON);
-        assertEquals(R.drawable.ic_history_24dp, shadowOf(icon2.drawable).getCreatedFromResId());
-
-        mSuggestion =
-                createSuggestionBuilder(OmniboxSuggestionType.STARTER_PACK, "")
-                        .setIsSearch(false)
-                        .setStarterPackId(StarterPackId.TABS)
-                        .build();
-        mModel = mProcessor.createModel();
-        mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
-        OmniboxDrawableState icon3 = mModel.get(BaseSuggestionViewProperties.ICON);
-        assertEquals(R.drawable.switch_to_tab, shadowOf(icon3.drawable).getCreatedFromResId());
-
-        mSuggestion =
-                createSuggestionBuilder(OmniboxSuggestionType.STARTER_PACK, "")
-                        .setIsSearch(false)
-                        .setStarterPackId(StarterPackId.GEMINI)
-                        .build();
-        mModel = mProcessor.createModel();
-        mProcessor.populateModel(mInput, mSuggestion, mModel, 0);
-        OmniboxDrawableState icon4 = mModel.get(BaseSuggestionViewProperties.ICON);
-        assertEquals(R.drawable.ic_spark_24dp, shadowOf(icon4.drawable).getCreatedFromResId());
+        verifyStarterPackFallbackIcon(StarterPackId.BOOKMARKS, R.drawable.ic_star_24dp);
+        verifyStarterPackFallbackIcon(StarterPackId.HISTORY, R.drawable.ic_history_24dp);
+        verifyStarterPackFallbackIcon(StarterPackId.TABS, R.drawable.switch_to_tab);
+        verifyStarterPackFallbackIcon(StarterPackId.GEMINI, R.drawable.ic_spark_24dp);
+        verifyStarterPackFallbackIcon(StarterPackId.AI_MODE, R.drawable.search_spark);
     }
 
     @Test

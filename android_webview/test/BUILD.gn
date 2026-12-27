@@ -487,6 +487,7 @@ base_webview_instrumentation_test_apk("webview_instrumentation_test_apk") {
     "../javatests/src/org/chromium/android_webview/test/AwWebContentTest.java",
     "../javatests/src/org/chromium/android_webview/test/AwWebContentsObserverTest.java",
     "../javatests/src/org/chromium/android_webview/test/AwWebSurfaceTest.java",
+    "../javatests/src/org/chromium/android_webview/test/AwWebUiTest.java",
     "../javatests/src/org/chromium/android_webview/test/AwZoomTest.java",
     "../javatests/src/org/chromium/android_webview/test/CleanupReferenceTest.java",
     "../javatests/src/org/chromium/android_webview/test/ClearHistoryTest.java",
@@ -610,8 +611,10 @@ base_webview_instrumentation_test_apk("webview_instrumentation_test_apk") {
   data_deps =
       [ "//testing/buildbot/filters:webview_instrumentation_test_apk_filters" ]
   if (enable_chrome_android_internal) {
-    data_deps +=
-        [ "//clank/build/bot/filters:webview_instrumentation_test_apk_filters" ]
+    data_deps += [
+      "//clank/build/bot/filters:webview_instrumentation_test_apk_filters",
+      "//internal/testing/filters:webview_instrumentation_test_apk_filters",
+    ]
   }
 }
 
@@ -837,7 +840,7 @@ test("android_webview_unittests") {
     "//components/safe_browsing/content/browser/web_ui",
     "//components/safe_browsing/core/browser",
     "//components/safe_browsing/core/common",
-    "//components/signin/core/browser",
+    "//components/signin/core/browser:signin_header_helper",
     "//components/tracing:background_tracing_utils",
     "//components/variations",
     "//components/visitedlink/browser",
@@ -846,6 +849,8 @@ test("android_webview_unittests") {
     "//content",
     "//content/test:test_support",
     "//gin:v8_snapshot_assets",
+    "//gpu/command_buffer/common",
+    "//gpu/command_buffer/service",
     "//ipc",
     "//mojo/core/embedder",
     "//mojo/public/cpp/system",
@@ -890,6 +895,7 @@ test("android_webview_unittests") {
     "../browser/file_system_access/aw_file_system_access_permission_context_unittest.cc",
     "../browser/gfx/begin_frame_source_webview_unittest.cc",
     "../browser/gfx/browser_view_renderer_unittest.cc",
+    "../browser/gfx/output_surface_provider_webview_unittest.cc",
     "../browser/gfx/test/fake_window.cc",
     "../browser/gfx/test/fake_window.h",
     "../browser/gfx/test/invalidate_test.cc",
@@ -906,9 +912,11 @@ test("android_webview_unittests") {
     "../browser/metrics/aw_metrics_service_client_sample_rate_unittest.cc",
     "../browser/metrics/aw_metrics_service_client_unittest.cc",
     "../browser/metrics/aw_server_side_allowlist_metrics_provider_unittest.cc",
+    "../browser/metrics/memory_metrics_logger_unittest.cc",
     "../browser/metrics/visibility_metrics_logger_unittest.cc",
     "../browser/network_service/aw_proxying_restricted_cookie_manager_unittest.cc",
     "../browser/network_service/aw_proxying_url_loader_factory_unittest.cc",
+    "../browser/network_service/aw_url_loader_throttle_unittest.cc",
     "../browser/permission/media_access_permission_request_unittest.cc",
     "../browser/permission/permission_request_handler_unittest.cc",
     "../browser/prefetch/aw_prefetch_manager_unittest.cc",

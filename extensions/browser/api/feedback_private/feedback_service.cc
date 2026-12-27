@@ -400,8 +400,7 @@ void FeedbackService::OnAllLogsFetched(
     const FeedbackParams& params,
     scoped_refptr<feedback::FeedbackData> feedback_data) {
   if (!params.send_tab_titles) {
-    feedback_data->RemoveLog(
-        feedback::FeedbackReport::kMemUsageWithTabTitlesKey);
+    feedback_data->RemoveLog(feedback::FeedbackReport::kMemUsageWithTabInfoKey);
   }
   feedback_data->CompressSystemInfo();
 
@@ -446,6 +445,7 @@ void FeedbackService::EncryptVariations(
             "not be fetched and variations will not be included in the "
             "feedback report."
           destination: GOOGLE_OWNED_SERVICE
+          static_content: true
           internal {
             contacts {
               email: "cros-feedback-app@google.com"

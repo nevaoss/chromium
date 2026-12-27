@@ -38,6 +38,10 @@
 #import "ios/chrome/browser/overlays/model/public/web_content_area/java_script_alert_dialog_overlay.h"
 #import "ios/chrome/browser/permissions/model/permissions_metrics.h"
 #import "ios/chrome/browser/permissions/model/permissions_tab_helper.h"
+#import "ios/chrome/browser/reader_mode/model/reader_mode_content_tab_helper.h"
+#import "ios/chrome/browser/shared/coordinator/scene/scene_state.h"
+#import "ios/chrome/browser/shared/coordinator/scene/state/incognito_lock_state.h"
+#import "ios/chrome/browser/shared/coordinator/scene/state/incognito_state.h"
 #import "ios/chrome/browser/shared/model/application_context/application_context.h"
 #import "ios/chrome/browser/shared/model/browser/browser.h"
 #import "ios/chrome/browser/shared/model/browser/test/test_browser.h"
@@ -49,6 +53,7 @@
 #import "ios/chrome/browser/snapshots/model/snapshot_source_tab_helper.h"
 #import "ios/chrome/browser/snapshots/model/snapshot_tab_helper.h"
 #import "ios/chrome/browser/tab_insertion/model/tab_insertion_browser_agent.h"
+#import "ios/chrome/browser/tabs/model/tabs_dependency_installer_manager.h"
 #import "ios/chrome/browser/web/model/blocked_popup_tab_helper.h"
 #import "ios/chrome/grit/ios_branded_strings.h"
 #import "ios/chrome/grit/ios_strings.h"
@@ -58,16 +63,21 @@
 #import "ios/web/public/permissions/permissions.h"
 #import "ios/web/public/test/fakes/fake_navigation_manager.h"
 #import "ios/web/public/test/fakes/fake_web_state.h"
+#import "ios/web/public/test/fakes/fake_web_state_delegate.h"
 #import "ios/web/public/test/web_state_test_util.h"
 #import "ios/web/public/test/web_task_environment.h"
+#import "ios/web/public/ui/crw_web_view_proxy.h"
 #import "ios/web/public/ui/java_script_dialog_presenter.h"
 #import "ios/web/public/web_state.h"
 #import "testing/gtest/include/gtest/gtest.h"
 #import "testing/gtest_mac.h"
 #import "testing/platform_test.h"
+#import "third_party/ocmock/OCMock/OCMock.h"
+#import "third_party/ocmock/gtest_support.h"
 #import "ui/base/l10n/l10n_util.h"
 #import "ui/base/models/image_model.h"
 #import "ui/base/mojom/window_open_disposition.mojom-shared.h"
+#import "url/origin.h"
 
 const char kURL1[] = "https://www.some.url.com";
 const char kURL2[] = "https://www.some.url2.com";
@@ -580,11 +590,75 @@ TEST_F(WebStateDelegateBrowserAgentTest,
   base::test::TestFuture<web::PermissionDecision> decision_future;
   delegate()->HandlePermissionsDecisionRequest(
       web_state, @[ @(web::PermissionCamera) ],
+      url::Origin::Create(web_state->GetLastCommittedURL()),
       base::CallbackToBlock(decision_future.GetCallback()));
   EXPECT_EQ(web::PermissionDecisionGrant, decision_future.Get());
   histogram_tester.ExpectUniqueSample(
       kPermissionRequestResolutionCameraHistogram,
       IOSPermissionRequestResolution::kAllowedBySavedSetting, 1);
+}
+
+// Tests that HandlePermissionsDecisionRequest denies a request from a
+// document that hasn't committed yet, e.g. a popup scripted by its opener while
+// its first navigation is pending, without showing a prompt.
+TEST_F(WebStateDelegateBrowserAgentTest,
+       HandlePermissionsDecisionRequestDeniedBeforeFirstCommit) {
+  base::HistogramTester histogram_tester;
+  web::FakeWebState* web_state = InsertFakeWebState(GURL());
+
+  base::test::TestFuture<web::PermissionDecision> decision_future;
+  delegate()->HandlePermissionsDecisionRequest(
+      web_state, @[ @(web::PermissionMicrophone) ],
+      url::Origin::Create(GURL(kURL1)),
+      base::CallbackToBlock(decision_future.GetCallback()));
+
+  EXPECT_EQ(web::PermissionDecisionDeny, decision_future.Get());
+  EXPECT_EQ(0U, OverlayRequestQueue::FromWebState(
+                    web_state, OverlayModality::kWebContentArea)
+                    ->size());
+  histogram_tester.ExpectUniqueSample(
+      kPermissionRequestResolutionMicrophoneHistogram,
+      IOSPermissionRequestResolution::kDeniedOriginMismatch, 1);
+}
+
+// Tests that HandlePermissionsDecisionRequest denies a request whose origin
+// no longer matches the committed document, e.g. because the requesting
+// document was replaced while the request was in flight.
+TEST_F(WebStateDelegateBrowserAgentTest,
+       HandlePermissionsDecisionRequestDeniedForOtherOrigin) {
+  base::HistogramTester histogram_tester;
+  web::FakeWebState* web_state = InsertFakeWebState(GURL(kURL1));
+
+  base::test::TestFuture<web::PermissionDecision> decision_future;
+  delegate()->HandlePermissionsDecisionRequest(
+      web_state, @[ @(web::PermissionCamera) ],
+      url::Origin::Create(GURL("https://requester.example.com")),
+      base::CallbackToBlock(decision_future.GetCallback()));
+
+  EXPECT_EQ(web::PermissionDecisionDeny, decision_future.Get());
+  EXPECT_EQ(0U, OverlayRequestQueue::FromWebState(
+                    web_state, OverlayModality::kWebContentArea)
+                    ->size());
+  histogram_tester.ExpectUniqueSample(
+      kPermissionRequestResolutionCameraHistogram,
+      IOSPermissionRequestResolution::kDeniedOriginMismatch, 1);
+}
+
+// Tests that HandlePermissionsDecisionRequest prompts for a request from the
+// committed document's origin.
+TEST_F(WebStateDelegateBrowserAgentTest,
+       HandlePermissionsDecisionRequestPromptsForCommittedOrigin) {
+  web::FakeWebState* web_state = InsertFakeWebState(GURL(kURL1));
+
+  delegate()->HandlePermissionsDecisionRequest(
+      web_state, @[ @(web::PermissionCamera) ],
+      url::Origin::Create(GURL(kURL1)),
+      ^(web::PermissionDecision decision){
+      });
+
+  EXPECT_EQ(1U, OverlayRequestQueue::FromWebState(
+                    web_state, OverlayModality::kWebContentArea)
+                    ->size());
 }
 
 // Tests that HandlePermissionsDecisionRequest immediately denies permission
@@ -607,6 +681,7 @@ TEST_F(WebStateDelegateBrowserAgentTest,
   base::test::TestFuture<web::PermissionDecision> decision_future;
   delegate()->HandlePermissionsDecisionRequest(
       web_state, @[ @(web::PermissionMicrophone) ],
+      url::Origin::Create(web_state->GetLastCommittedURL()),
       base::CallbackToBlock(decision_future.GetCallback()));
   EXPECT_EQ(web::PermissionDecisionDeny, decision_future.Get());
   histogram_tester.ExpectUniqueSample(
@@ -637,6 +712,7 @@ TEST_F(WebStateDelegateBrowserAgentTest,
   base::test::TestFuture<web::PermissionDecision> decision_future;
   delegate()->HandlePermissionsDecisionRequest(
       web_state, @[ @(web::PermissionCamera), @(web::PermissionMicrophone) ],
+      url::Origin::Create(web_state->GetLastCommittedURL()),
       base::CallbackToBlock(decision_future.GetCallback()));
   EXPECT_EQ(web::PermissionDecisionDeny, decision_future.Get());
   histogram_tester.ExpectUniqueSample(
@@ -664,8 +740,11 @@ TEST_F(WebStateDelegateBrowserAgentTest,
       GURL(kURL1), GURL(kURL1), ContentSettingsType::MEDIASTREAM_CAMERA,
       CONTENT_SETTING_ALLOW);
 
+  const url::Origin origin =
+      url::Origin::Create(web_state->GetLastCommittedURL());
   delegate()->HandlePermissionsDecisionRequest(
       web_state, @[ @(web::PermissionCamera), @(web::PermissionMicrophone) ],
+      origin,
       ^(web::PermissionDecision decision){
       });
 
@@ -693,8 +772,10 @@ TEST_F(WebStateDelegateBrowserAgentTest,
       GURL(kURL1), GURL(kURL1), ContentSettingsType::MEDIASTREAM_CAMERA,
       CONTENT_SETTING_ALLOW);
 
+  const url::Origin origin =
+      url::Origin::Create(web_state->GetLastCommittedURL());
   delegate()->HandlePermissionsDecisionRequest(
-      web_state, @[ @(web::PermissionCamera) ],
+      web_state, @[ @(web::PermissionCamera) ], origin,
       ^(web::PermissionDecision decision){
       });
 
@@ -727,6 +808,7 @@ TEST_F(WebStateDelegateBrowserAgentTest,
   base::test::TestFuture<web::PermissionDecision> decision_future;
   delegate()->HandlePermissionsDecisionRequest(
       web_state, @[ @(web::PermissionCamera) ],
+      url::Origin::Create(web_state->GetLastCommittedURL()),
       base::CallbackToBlock(decision_future.GetCallback()));
   EXPECT_EQ(web::PermissionDecisionDeny, decision_future.Get());
   histogram_tester.ExpectUniqueSample(
@@ -753,6 +835,7 @@ TEST_F(WebStateDelegateBrowserAgentTest,
   base::test::TestFuture<web::PermissionDecision> decision_future;
   delegate()->HandlePermissionsDecisionRequest(
       web_state, @[ @(web::PermissionCamera), @(web::PermissionMicrophone) ],
+      url::Origin::Create(web_state->GetLastCommittedURL()),
       base::CallbackToBlock(decision_future.GetCallback()));
   EXPECT_EQ(web::PermissionDecisionDeny, decision_future.Get());
   histogram_tester.ExpectUniqueSample(
@@ -973,6 +1056,7 @@ TEST_F(WebStateDelegateBrowserAgentTest,
   base::test::TestFuture<web::PermissionDecision> decision_future;
   delegate()->HandlePermissionsDecisionRequest(
       web_state, @[ @(web::PermissionCamera) ],
+      url::Origin::Create(web_state->GetLastCommittedURL()),
       base::CallbackToBlock(decision_future.GetCallback()));
   EXPECT_EQ(web::PermissionDecisionDeny, decision_future.Get());
   EXPECT_EQ(0, overlay_request_count);
@@ -995,6 +1079,7 @@ TEST_F(WebStateDelegateBrowserAgentTest,
   base::test::TestFuture<web::PermissionDecision> decision_future;
   delegate()->HandlePermissionsDecisionRequest(
       web_state, @[ @(web::PermissionMicrophone) ],
+      url::Origin::Create(web_state->GetLastCommittedURL()),
       base::CallbackToBlock(decision_future.GetCallback()));
   EXPECT_EQ(web::PermissionDecisionDeny, decision_future.Get());
   histogram_tester.ExpectUniqueSample(
@@ -1016,6 +1101,7 @@ TEST_F(WebStateDelegateBrowserAgentTest,
   base::test::TestFuture<web::PermissionDecision> decision_future;
   delegate()->HandlePermissionsDecisionRequest(
       web_state, @[ @(web::PermissionCamera), @(web::PermissionMicrophone) ],
+      url::Origin::Create(web_state->GetLastCommittedURL()),
       base::CallbackToBlock(decision_future.GetCallback()));
   EXPECT_EQ(web::PermissionDecisionDeny, decision_future.Get());
   histogram_tester.ExpectUniqueSample(
@@ -1039,8 +1125,10 @@ TEST_F(WebStateDelegateBrowserAgentTest,
       InstallCountingOverlayRequestInstaller(
           web_state, OverlayModality::kWebContentArea, &overlay_request_count);
 
+  const url::Origin origin =
+      url::Origin::Create(web_state->GetLastCommittedURL());
   delegate()->HandlePermissionsDecisionRequest(
-      web_state, @[ @(web::PermissionCamera) ],
+      web_state, @[ @(web::PermissionCamera) ], origin,
       ^(web::PermissionDecision decision){
       });
   EXPECT_EQ(1, overlay_request_count);
@@ -1066,8 +1154,10 @@ TEST_F(WebStateDelegateBrowserAgentTest,
       InstallCountingOverlayRequestInstaller(
           web_state, OverlayModality::kWebContentArea, &overlay_request_count);
 
+  const url::Origin origin =
+      url::Origin::Create(web_state->GetLastCommittedURL());
   delegate()->HandlePermissionsDecisionRequest(
-      web_state, @[ @(web::PermissionCamera) ],
+      web_state, @[ @(web::PermissionCamera) ], origin,
       ^(web::PermissionDecision decision){
       });
   EXPECT_EQ(1, overlay_request_count);
@@ -1095,8 +1185,10 @@ TEST_F(WebStateDelegateBrowserAgentTest,
       InstallCountingOverlayRequestInstaller(
           web_state, OverlayModality::kWebContentArea, &overlay_request_count);
 
+  const url::Origin origin =
+      url::Origin::Create(web_state->GetLastCommittedURL());
   delegate()->HandlePermissionsDecisionRequest(
-      web_state, @[ @(web::PermissionCamera) ],
+      web_state, @[ @(web::PermissionCamera) ], origin,
       ^(web::PermissionDecision decision){
       });
   EXPECT_EQ(1, overlay_request_count);
@@ -1220,4 +1312,86 @@ TEST_F(WebStateDelegateBrowserAgentTest,
       base::CallbackToBlock(decision_future.GetCallback()));
   EXPECT_EQ(web::PermissionDecisionShowDefaultPrompt, decision_future.Get());
   histogram_tester.ExpectTotalCount(kActorDialogSuppressedHistogram, 0);
+}
+
+// Tests that WebStateDelegateBrowserAgent does not overwrite or clear the
+// delegate of a Reader Mode content WebState when dependencies are installed
+// and uninstalled via TabsDependencyInstallerManager.
+TEST_F(WebStateDelegateBrowserAgentTest,
+       DoesNotOverwriteOrClearReaderModeWebStateDelegate) {
+  auto browser = std::make_unique<TestBrowser>(profile_.get());
+  TabsDependencyInstallerManager::CreateForBrowser(browser.get());
+  WebStateDelegateBrowserAgent::CreateForBrowser(browser.get());
+  TabsDependencyInstallerManager* manager =
+      TabsDependencyInstallerManager::FromBrowser(browser.get());
+
+  web::WebState::CreateParams create_params(profile_.get());
+  std::unique_ptr<web::WebState> reader_mode_web_state =
+      web::WebState::Create(create_params);
+  ReaderModeContentTabHelper::CreateForWebState(reader_mode_web_state.get());
+
+  web::FakeWebStateDelegate custom_delegate;
+  reader_mode_web_state->SetDelegate(&custom_delegate);
+  ASSERT_EQ(&custom_delegate, reader_mode_web_state->GetDelegate());
+
+  manager->InstallDependencies(reader_mode_web_state.get());
+  EXPECT_EQ(&custom_delegate, reader_mode_web_state->GetDelegate());
+
+  manager->UninstallDependencies(reader_mode_web_state.get());
+  EXPECT_EQ(&custom_delegate, reader_mode_web_state->GetDelegate());
+
+  reader_mode_web_state->SetDelegate(nullptr);
+}
+
+// Tests that `OnNewWebViewCreated()` does not make a locked Incognito WebView
+// first responder, while allowing unlocked Incognito and regular WebViews.
+TEST_F(WebStateDelegateBrowserAgentTest,
+       OnNewWebViewCreated_BlockedWhenIncognitoLocked) {
+  SceneState* scene_state = [[SceneState alloc] init];
+  TestBrowser otr_browser(profile_->GetOffTheRecordProfile(), scene_state);
+  TabInsertionBrowserAgent::CreateForBrowser(&otr_browser);
+  WebStateDelegateBrowserAgent::CreateForBrowser(&otr_browser);
+  web::WebStateDelegate* otr_delegate =
+      WebStateDelegateBrowserAgent::FromBrowser(&otr_browser);
+
+  web::FakeWebState otr_web_state;
+  otr_web_state.SetBrowserState(profile_->GetOffTheRecordProfile());
+  id mock_locked_otr_proxy = OCMProtocolMock(@protocol(CRWWebViewProxy));
+  otr_web_state.SetWebViewProxy(mock_locked_otr_proxy);
+
+  OCMReject([mock_locked_otr_proxy becomeFirstResponder]);
+  for (IncognitoLockState lock_state :
+       {IncognitoLockState::kReauth, IncognitoLockState::kSoftLock}) {
+    scene_state.incognitoState.lockState = lock_state;
+    otr_delegate->OnNewWebViewCreated(&otr_web_state);
+  }
+  EXPECT_OCMOCK_VERIFY(mock_locked_otr_proxy);
+  [mock_locked_otr_proxy stopMocking];
+
+  // Use a separate mock when unlocking because `OCMReject` persists across
+  // `EXPECT_OCMOCK_VERIFY`.
+  id mock_unlocked_otr_proxy = OCMProtocolMock(@protocol(CRWWebViewProxy));
+  otr_web_state.SetWebViewProxy(mock_unlocked_otr_proxy);
+  scene_state.incognitoState.lockState = IncognitoLockState::kNone;
+  OCMExpect([mock_unlocked_otr_proxy becomeFirstResponder]);
+  otr_delegate->OnNewWebViewCreated(&otr_web_state);
+  EXPECT_OCMOCK_VERIFY(mock_unlocked_otr_proxy);
+
+  // Regular browser remains unaffected even when Incognito is locked in the
+  // same scene.
+  TestBrowser regular_browser(profile_.get(), scene_state);
+  TabInsertionBrowserAgent::CreateForBrowser(&regular_browser);
+  WebStateDelegateBrowserAgent::CreateForBrowser(&regular_browser);
+  web::WebStateDelegate* regular_delegate =
+      WebStateDelegateBrowserAgent::FromBrowser(&regular_browser);
+
+  web::FakeWebState regular_web_state;
+  regular_web_state.SetBrowserState(profile_.get());
+  id mock_regular_proxy = OCMProtocolMock(@protocol(CRWWebViewProxy));
+  regular_web_state.SetWebViewProxy(mock_regular_proxy);
+
+  scene_state.incognitoState.lockState = IncognitoLockState::kReauth;
+  OCMExpect([mock_regular_proxy becomeFirstResponder]);
+  regular_delegate->OnNewWebViewCreated(&regular_web_state);
+  EXPECT_OCMOCK_VERIFY(mock_regular_proxy);
 }

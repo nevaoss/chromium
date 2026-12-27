@@ -1157,6 +1157,7 @@ class CORE_EXPORT WebFrameWidgetImpl
   // Helper function to process events while pointer locked.
   void PointerLockMouseEvent(const WebCoalescedInputEvent&);
   bool IsPointerLocked();
+  void UpdatePointerLockInputState();
 
   // The fullscreen granted status from the most recent VisualProperties update.
   bool IsFullscreenGranted();
@@ -1283,11 +1284,13 @@ class CORE_EXPORT WebFrameWidgetImpl
   // points to the root of that subtree.
   Member<WebLocalFrameImpl> local_root_;
 
-  mojom::blink::DisplayMode display_mode_;
+  mojom::blink::DisplayMode display_mode_ =
+      mojom::blink::DisplayMode::kUndefined;
   mojom::blink::ApplicationContext application_context_ =
       mojom::blink::ApplicationContext::kNone;
-  ui::mojom::blink::WindowShowState window_show_state_;
-  bool resizable_;
+  ui::mojom::blink::WindowShowState window_show_state_ =
+      ui::mojom::blink::WindowShowState::kDefault;
+  bool resizable_ = true;
 
   std::vector<gfx::Rect> viewport_segments_
       ALLOW_DISCOURAGED_TYPE("Will be passed to FrameVisualProperties");

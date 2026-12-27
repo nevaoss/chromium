@@ -65,7 +65,6 @@
 <translation id="1722488837206509557">यामुळे तुम्हाला उपलब्ध डिव्हाइसमधून निवडता येईल आणि आशय दाखवता येईल.</translation>
 <translation id="1733725117201708356">Chromium लवकरच ब्राउझिंग डेटा हटवेल</translation>
 <translation id="1736443181683099871">Chromium हे नेव्हिगेशन HTTPS वर अपग्रेड करण्याचा प्रयत्न करेल</translation>
-<translation id="1736662517232558588">Chromium डेटा साफ करण्यात आला</translation>
 <translation id="1745121272106313518"><ph name="REMAINING_TIME" /> मध्ये Chromium रीस्टार्ट होईल</translation>
 <translation id="1749104137266986751">HTTPS उपलब्ध नसल्यास, Chromium तुम्हाला चेतावणी न देता असुरक्षित कनेक्शन वापरेल</translation>
 <translation id="1774152462503052664">Chromium बॅकग्राउंडमध्ये सुरू द्या</translation>
@@ -119,6 +118,7 @@
 <translation id="2174917724755363426">इंस्टॉलेशन पूर्ण झाले नाही. तुम्हाला नक्की रद्द करायचे आहे का?</translation>
 <translation id="2185166961232948079">Chromium - नेटवर्क साइन इन - <ph name="PAGE_TITLE" /></translation>
 <translation id="2190166659037789668">अपडेट तपासणीदरम्यान एरर आली: <ph name="UPDATE_CHECK_ERROR" />.</translation>
+<translation id="2197044454642338662">तुम्ही तुमच्या सर्व डिव्हाइसवरील Chromium मध्ये एकच खाते वापरता, तेव्हा तुम्ही तुमचा आणखी डेटा मिळवू शकता आणि तुम्ही जिथे सोडले होते तिथून पुढे सुरू ठेवू शकता.</translation>
 <translation id="2199210295479376551">Chromium मधून खाते काढून टाका</translation>
 <translation id="2199625713624030299">Chrome मधील Search बंद करा</translation>
 <translation id="2209877494277346829">Chromium ला इतर अ‍ॅप्सपासून वेगळे करा</translation>
@@ -357,6 +357,7 @@
 <translation id="4746050847053251315">तरीही Chromium बंद करायचे?</translation>
 <translation id="4748217263233248895">Chromium साठी एक विशिष्ट सुरक्षितता अपडेट आत्ताच लागू केले. आता रीस्टार्ट करा आणि मग आम्ही तुमचे टॅब रिस्टोअर करू.</translation>
 <translation id="4771701986670315895">तुम्ही अलीकडे भेट दिलेली नाही. Chromium ने <ph name="PERMISSION_1" />, <ph name="PERMISSION_2" /> आणि आणखी <ph name="COUNT" /> परवानग्या काढून टाकल्या आहेत.</translation>
+<translation id="4780594963498128279">तुमची सेव्ह केलेली आणखी Chromium माहिती मिळवा</translation>
 <translation id="4786083865378785874">Chromium मध्ये Gemini उघडे असल्यास, नवीन टॅब तयार करताना साइड पॅनल उघडे राहते</translation>
 <translation id="479167709087336770">Google Search मध्ये वापरत असेलेले समान स्पेल चेकर हे वापरते. तुम्ही ब्राउझरमध्ये टाइप करत असलेला मजकूर Google कडे पाठवला जातो. तुम्ही हे वर्तन कधीही सेटिंग्ज मध्ये बदलू शकता.</translation>
 <translation id="4814736265800133385">खात्याशिवाय Chromium वापरा</translation>
@@ -422,6 +423,7 @@
 <translation id="5595526984151073167">{NUM_TABS,plural, =1{Search सह टॅब शेअर करा}other{Search सह # टॅब शेअर करा}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{अपडेट लागू करता यावे यासाठी तुम्ही Chromium पुन्हा लाँच करण्याची तुमच्या ॲडमिनिस्ट्रेटरला गरज आहे. तुमची अलिप्त विंडो पुन्हा उघडणार नाही.}other{अपडेट लागू करता यावे यासाठी तुम्ही Chromium पुन्हा लाँच करण्याची तुमच्या ॲडमिनिस्ट्रेटरला गरज आहे. तुमच्या # अलिप्त विंडो पुन्हा उघडणार नाहीत.}}</translation>
 <translation id="5596627076506792578">अधिक पर्याय</translation>
+<translation id="5602727230429365683">तुम्ही नवीन वैशिष्ट्ये आणि सुरक्षा निराकरणे चुकवत आहात. Chromium अपडेट करण्यासाठी, तुमचे पॅकेज मॅनेजर वापरा.</translation>
 <translation id="5608863008645990586"><ph name="DOMAIN" /> द्वारे व्यवस्थापित केलेल्या Gemini Enterprise वर स्विच करा</translation>
 <translation id="5614149501995591823"><ph name="IMPORTANT_UPDATE" /> तयार आहे. तुम्ही आता पुन्हा लाँच करू शकता किंवा तुमची स्क्रीन सुरू राहिल्यास आणि <ph name="IDLE_DURATION" /> साठी न वापरल्यास, पुढील वेळी अपडेट करण्यासाठी Chromium सेट करू शकता.</translation>
 <translation id="5623402015214259806">{0,plural, =0{Chromium अपडेट उपलब्ध आहे}=1{Chromium अपडेट उपलब्ध आहे}other{Chromium अपडेट # दिवसांसाठी उपलब्ध आहे}}</translation>
@@ -454,6 +456,7 @@
 <translation id="5924017743176219022">इंटरनेटशी कनेक्ट करत आहे...</translation>
 <translation id="5941711191222866238">कमी करा</translation>
 <translation id="5953657885167112863">Chromium तुम्हाला हवे तसे बनवा</translation>
+<translation id="5959107183803051449">तुम्ही या मेनूमधून Chromium मध्ये तुमचे खाते कधीही व्यवस्थापित करू शकता.</translation>
 <translation id="5960071705175224773">अज्ञात ॲपने तुमची सेटिंग्ज बदलली आहेत</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{Chromium १ मिनिटासाठी वापरले जात नाही, तेव्हा तुमची संस्था ते आपोआप बंद करते.}other{Chromium # मिनिटांसाठी वापरले जात नाही, तेव्हा तुमची संस्था ते आपोआप बंद करते.}}</translation>
 <translation id="5990360079535151574">ब्राउझ करताना प्रश्न विचारण्यासाठी, टूलबारवरील "संदर्भानुसार टास्क" बटणावरून तुम्ही संदर्भानुसार टास्क पुन्हा उघडू शकता.</translation>

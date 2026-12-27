@@ -835,6 +835,7 @@ class CONTENT_EXPORT RenderProcessHostImpl
   // Binds `receiver` to the `PushMessagingManager` instance owned by the
   // render process host, and is used by workers via `BrowserInterfaceBroker`.
   void BindPushMessaging(
+      const blink::StorageKey& storage_key,
       mojo::PendingReceiver<blink::mojom::PushMessaging> receiver);
 
 #if BUILDFLAG(IS_FUCHSIA)
@@ -1008,13 +1009,6 @@ class CONTENT_EXPORT RenderProcessHostImpl
     // Indicates that this RenderProcessHost is hosting a Top Chrome WebUI.
     // Only used on desktop.
     kForTopChromeWebUI = 1 << 5,
-
-    // Indicates that this RenderProcessHost is exclusively hosting privileged
-    // contents (a WebContents created with PrivilegedParams). This flag is set
-    // at process creation, before the process lock is applied, so that code
-    // running during process setup (e.g. delivery of extension content scripts)
-    // can already tell that the process is privileged.
-    kPrivileged = 1 << 6,
   };
 
 #if BUILDFLAG(IS_ANDROID)

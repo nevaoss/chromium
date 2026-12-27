@@ -4,13 +4,17 @@
 
 package org.chromium.chrome.browser;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static org.chromium.chrome.browser.url_constants.UrlConstantResolver.getOriginalNativeNtpUrl;
@@ -19,12 +23,14 @@ import android.app.Activity;
 import android.app.ActivityOptions;
 import android.app.KeyguardManager;
 import android.content.ComponentName;
+import android.content.ContentProvider;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.PowerManager;
 import android.provider.Browser;
+import android.util.Base64;
 import android.view.Display;
 
 import androidx.browser.customtabs.CustomTabsSessionToken;
@@ -43,6 +49,7 @@ import org.mockito.quality.Strictness;
 import org.robolectric.Robolectric;
 import org.robolectric.Shadows;
 import org.robolectric.android.controller.ActivityController;
+import org.robolectric.shadows.ShadowContentResolver;
 import org.robolectric.shadows.ShadowDisplayManager;
 import org.robolectric.shadows.ShadowKeyguardManager;
 import org.robolectric.shadows.ShadowPowerManager;
@@ -52,6 +59,7 @@ import org.chromium.base.IntentUtils;
 import org.chromium.base.Token;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.Feature;
+import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
 import org.chromium.base.test.util.HistogramWatcher;
 import org.chromium.chrome.browser.IntentHandler.ExternalAppId;
@@ -67,6 +75,9 @@ import org.chromium.chrome.browser.glic.GlicIntentConstants;
 import org.chromium.chrome.browser.notifications.NotificationConstants;
 import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.profiles.ProfileManager;
+import org.chromium.chrome.browser.profiles.ProfileResolver;
+import org.chromium.chrome.browser.profiles.ProfileResolverJni;
+import org.chromium.chrome.browser.profiles.ProfileTokenUtils;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tabmodel.AsyncTabCreationParams;
 import org.chromium.chrome.browser.tabmodel.MultiTabMetadata;
@@ -210,6 +221,7 @@ public class IntentHandlerRobolectricTest {
 
     @Mock IntentHandler.Natives mNativeMock;
     @Mock ExternalIntentUrlChecker.Natives mExternalIntentUrlCheckerNativeMock;
+    @Mock private ContentProvider mContentProvider;
 
     private ShadowPowerManager mShadowPowerManager;
     private ShadowKeyguardManager mShadowKeyguardManager;
@@ -469,6 +481,26 @@ public class IntentHandlerRobolectricTest {
 
     @Test
     @Feature({"Android-AppBase"})
+    public void testIsIntentForMhtmlFileOrContent_WithPreResolvedUrl() {
+        ShadowContentResolver.registerProviderInternal("com.example.mhtml", mContentProvider);
+
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setDataAndType(
+                Uri.parse("content://com.example.mhtml/archive"), "multipart/related");
+
+        assertTrue(
+                IntentHandler.isIntentForMhtmlFileOrContent(
+                        intent, "content://com.example.mhtml/archive"));
+        assertFalse(IntentHandler.isIntentForMhtmlFileOrContent(intent, null));
+        assertFalse(
+                IntentHandler.isIntentForMhtmlFileOrContent(
+                        intent,
+                        "chrome-native://pdf/link?url=content://com.example.mhtml/archive"));
+        verify(mContentProvider, never()).getType(any());
+    }
+
+    @Test
+    @Feature({"Android-AppBase"})
     public void testCreateTrustedOpenNewTabIntent() {
         Context context = ApplicationProvider.getApplicationContext();
         Intent intent = IntentHandler.createTrustedOpenNewTabIntent(context, true);
@@ -593,6 +625,36 @@ public class IntentHandlerRobolectricTest {
         expected.addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
         newIntent = IntentHandler.rewriteFromHistoryIntent(intent, null);
         assertEquals(expected.toUri(0), newIntent.toUri(0));
+    }
+
+    @Test
+    public void testRewriteFromHistoryIntent_KeepsProfileToken() {
+        Profile profile = mock(Profile.class);
+        ProfileResolver.Natives profileResolverNatives = mock(ProfileResolver.Natives.class);
+        // The token content doesn't matter here; the resolver is mocked.
+        when(profileResolverNatives.tokenizeProfileToBytes(profile))
+                .thenReturn(new byte[] {1, 2, 3});
+        ProfileResolverJni.setInstanceForTesting(profileResolverNatives);
+
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setData(Uri.parse("about:blank"));
+        intent.setComponent(
+                new ComponentName(
+                        ContextUtils.getApplicationContext(), IntentHandlerRobolectricTest.class));
+        intent.setPackage(ContextUtils.getApplicationContext().getPackageName());
+        ProfileTokenUtils.addProfileToIntent(profile, intent);
+        String profileToken = ProfileTokenUtils.getProfileToken(intent);
+        assertNotNull(profileToken);
+
+        Intent newIntent = IntentHandler.rewriteFromHistoryIntent(intent, new Bundle());
+        assertEquals(Intent.ACTION_MAIN, newIntent.getAction());
+        assertNull(newIntent.getData());
+        assertEquals(profileToken, ProfileTokenUtils.getProfileToken(newIntent));
+
+        intent.addFlags(Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY);
+        newIntent = IntentHandler.rewriteFromHistoryIntent(intent, null);
+        assertEquals(Intent.ACTION_MAIN, newIntent.getAction());
+        assertEquals(profileToken, ProfileTokenUtils.getProfileToken(newIntent));
     }
 
     @Test
@@ -839,6 +901,35 @@ public class IntentHandlerRobolectricTest {
         assertEquals(
                 ExternalAppId.SAMSUNG_LAUNCHER,
                 IntentHandler.determineExternalIntentSource(intent, activity));
+    }
+
+    @Test
+    @Feature({"Android-AppBase"})
+    @EnableFeatures(ChromeFeatureList.CLANK_STARTUP_TAB_OPTIMIZATIONS)
+    public void testDetermineExternalIntentSource_ContentUriDoesNotQueryContentResolver() {
+        ShadowContentResolver.registerProviderInternal("com.example.pdf", mContentProvider);
+
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setData(Uri.parse("content://com.example.pdf/document.pdf"));
+
+        assertEquals(
+                ExternalAppId.OTHER, IntentHandler.determineExternalIntentSource(intent, null));
+        verify(mContentProvider, never()).getType(any());
+    }
+
+    @Test
+    @Feature({"Android-AppBase"})
+    @DisableFeatures(ChromeFeatureList.CLANK_STARTUP_TAB_OPTIMIZATIONS)
+    public void
+            testDetermineExternalIntentSource_ContentUriQueriesContentResolverWhenFlagDisabled() {
+        ShadowContentResolver.registerProviderInternal("com.example.pdf", mContentProvider);
+
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.setData(Uri.parse("content://com.example.pdf/document.pdf"));
+
+        assertEquals(
+                ExternalAppId.OTHER, IntentHandler.determineExternalIntentSource(intent, null));
+        verify(mContentProvider).getType(any());
     }
 
     @Test
@@ -1158,5 +1249,82 @@ public class IntentHandlerRobolectricTest {
                 IntentHandler.getBringTabToFrontId(actorIntent));
 
         ActorKeyedServiceFactory.setForTesting(null);
+    }
+
+    @Test
+    public void testGetHandoffPageContext() {
+        assertNull(IntentHandler.getHandoffPageContext(null));
+
+        byte[] expectedBytes = new byte[] {10, 20, 30, 40};
+        String encoded = Base64.encodeToString(expectedBytes, Base64.NO_WRAP);
+
+        // Missing EXTRA_INVOKED_FROM_HANDOFF.
+        Intent intent = new Intent(Intent.ACTION_VIEW);
+        intent.putExtra(IntentHandler.EXTRA_HANDOFF_URL, "https://example.com");
+        intent.putExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT, encoded);
+        assertNull(IntentHandler.getHandoffPageContext(intent));
+
+        // Missing EXTRA_HANDOFF_URL.
+        Intent missingUrlIntent = new Intent(Intent.ACTION_VIEW);
+        missingUrlIntent.putExtra(IntentHandler.EXTRA_INVOKED_FROM_HANDOFF, true);
+        missingUrlIntent.putExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT, encoded);
+        assertNull(IntentHandler.getHandoffPageContext(missingUrlIntent));
+
+        // Non-null data URI is rejected by isIntentFromHandoff().
+        Intent withDataIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"));
+        withDataIntent.putExtra(IntentHandler.EXTRA_INVOKED_FROM_HANDOFF, true);
+        withDataIntent.putExtra(IntentHandler.EXTRA_HANDOFF_URL, "https://example.com");
+        withDataIntent.putExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT, encoded);
+        assertNull(IntentHandler.getHandoffPageContext(withDataIntent));
+
+        // CATEGORY_BROWSABLE is rejected by isIntentFromHandoff().
+        Intent browsableIntent = new Intent(Intent.ACTION_MAIN);
+        browsableIntent.addCategory(Intent.CATEGORY_BROWSABLE);
+        browsableIntent.putExtra(IntentHandler.EXTRA_INVOKED_FROM_HANDOFF, true);
+        browsableIntent.putExtra(IntentHandler.EXTRA_HANDOFF_URL, "https://example.com");
+        browsableIntent.putExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT, encoded);
+        assertNull(IntentHandler.getHandoffPageContext(browsableIntent));
+
+        // Non-HTTP(S) Handoff URLs are rejected by getUrlForHandoff().
+        for (String disallowedUrl :
+                new String[] {"file:///sdcard/test.html", "javascript:alert(1)"}) {
+            Intent disallowedUrlIntent = new Intent();
+            disallowedUrlIntent.putExtra(IntentHandler.EXTRA_INVOKED_FROM_HANDOFF, true);
+            disallowedUrlIntent.putExtra(IntentHandler.EXTRA_HANDOFF_URL, disallowedUrl);
+            disallowedUrlIntent.putExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT, encoded);
+            assertNull(
+                    "Disallowed Handoff URL should return null: " + disallowedUrl,
+                    IntentHandler.getHandoffPageContext(disallowedUrlIntent));
+        }
+
+        // Valid Handoff intent with PageContext.
+        intent.putExtra(IntentHandler.EXTRA_INVOKED_FROM_HANDOFF, true);
+        assertArrayEquals(expectedBytes, IntentHandler.getHandoffPageContext(intent));
+
+        // Malformed Base64 string.
+        intent.putExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT, "!!!not-base64!!!");
+        assertNull(IntentHandler.getHandoffPageContext(intent));
+
+        // Exact upper-bound payload (4096 bytes) succeeds.
+        byte[] maxBytes = new byte[4096];
+        maxBytes[0] = 42;
+        intent.putExtra(
+                IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT,
+                Base64.encodeToString(maxBytes, Base64.NO_WRAP));
+        assertArrayEquals(maxBytes, IntentHandler.getHandoffPageContext(intent));
+
+        // Oversized payload (4097 bytes, 5464 Base64 chars) rejected by post-decode byte check.
+        byte[] oversizedBytes = new byte[4097];
+        intent.putExtra(
+                IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT,
+                Base64.encodeToString(oversizedBytes, Base64.NO_WRAP));
+        assertNull(IntentHandler.getHandoffPageContext(intent));
+
+        // Oversized Base64 string (4099 bytes, 5468 Base64 chars > 5464) rejected pre-decode.
+        byte[] oversizedBase64Bytes = new byte[4099];
+        intent.putExtra(
+                IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT,
+                Base64.encodeToString(oversizedBase64Bytes, Base64.NO_WRAP));
+        assertNull(IntentHandler.getHandoffPageContext(intent));
     }
 }

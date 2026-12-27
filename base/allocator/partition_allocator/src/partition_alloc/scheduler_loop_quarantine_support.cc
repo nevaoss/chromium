@@ -6,65 +6,43 @@
 
 #include "partition_alloc/internal/partition_root_internal.h"
 
-namespace partition_alloc {
-ScopedSchedulerLoopQuarantineExclusion::
-    ScopedSchedulerLoopQuarantineExclusion() {
+namespace partition_alloc::internal {
+
+namespace {
+
+template <typename Branch>
+void ExcludeSchedulerLoopQuarantineBranch(
+    std::array<std::optional<typename Branch::ScopedQuarantineExclusion>,
+               Branch::kNumExclusions>& instances) {}
+
+template <>
+void ExcludeSchedulerLoopQuarantineBranch<
+    internal::ThreadBoundSchedulerLoopQuarantineBranch>(
+    std::array<
+        std::optional<internal::ThreadBoundSchedulerLoopQuarantineBranch::
+                          ScopedQuarantineExclusion>,
+        internal::ThreadBoundSchedulerLoopQuarantineBranch::kNumExclusions>&
+        instances) {
   for (size_t index = 0; index < kNumPartitions; ++index) {
     internal::ThreadCache* tcache = internal::ThreadCache::Get(index);
     if (internal::ThreadCache::IsValid(tcache)) {
-      instances_[index].emplace(tcache->GetSchedulerLoopQuarantineBranch());
+      instances[index].emplace(tcache->GetSchedulerLoopQuarantineBranch());
     }
   }
 }
-ScopedSchedulerLoopQuarantineExclusion::
-    ~ScopedSchedulerLoopQuarantineExclusion() {}
 
-SchedulerLoopQuarantineScanPolicyUpdater::
-    SchedulerLoopQuarantineScanPolicyUpdater() = default;
+}  // namespace
 
-SchedulerLoopQuarantineScanPolicyUpdater::
-    ~SchedulerLoopQuarantineScanPolicyUpdater() {
-  // Ensure all `DisallowScanlessPurge()` calls were followed by
-  // `AllowScanlessPurge()`.
-  PA_CHECK(disallow_scanless_purge_calls_ == 0);
+template <typename Branch>
+ScopedSchedulerLoopQuarantineExclusion<
+    Branch>::ScopedSchedulerLoopQuarantineExclusion() {
+  ExcludeSchedulerLoopQuarantineBranch<Branch>(instances_);
 }
 
-void SchedulerLoopQuarantineScanPolicyUpdater::DisallowScanlessPurge() {
-  disallow_scanless_purge_calls_++;
-  PA_CHECK(0 < disallow_scanless_purge_calls_);  // Overflow check.
+template <typename Branch>
+ScopedSchedulerLoopQuarantineExclusion<
+    Branch>::~ScopedSchedulerLoopQuarantineExclusion() = default;
 
-  auto* branch = GetQuarantineBranch();
-  PA_CHECK(branch);
-  branch->DisallowScanlessPurge();
-}
-
-void SchedulerLoopQuarantineScanPolicyUpdater::AllowScanlessPurge() {
-  PA_CHECK(0 < disallow_scanless_purge_calls_);
-  disallow_scanless_purge_calls_--;
-
-  auto* branch = GetQuarantineBranch();
-  PA_CHECK(branch);
-  branch->AllowScanlessPurge();
-}
-
-internal::ThreadBoundSchedulerLoopQuarantineBranch*
-SchedulerLoopQuarantineScanPolicyUpdater::GetQuarantineBranch() {
-  internal::ThreadCache* tcache =
-      internal::ThreadCache::EnsureAndGetForQuarantine();
-  if (!internal::ThreadCache::IsValid(tcache)) {
-    return nullptr;
-  }
-
-  uintptr_t current_tcache_addr = reinterpret_cast<uintptr_t>(tcache);
-  if (tcache_address_ == 0) {
-    tcache_address_ = current_tcache_addr;
-  } else {
-    PA_CHECK(tcache_address_ == current_tcache_addr);
-  }
-  return &tcache->GetSchedulerLoopQuarantineBranch();
-}
-
-namespace internal {
 ScopedSchedulerLoopQuarantineBranchAccessorForTesting::
     ScopedSchedulerLoopQuarantineBranchAccessorForTesting(
         PartitionRoot* allocator_root) {
@@ -114,5 +92,9 @@ int ScopedSchedulerLoopQuarantineBranchAccessorForTesting::PausedCount() {
     return std::get<1>(branch_)->PausedCountForTesting();
   }
 }
-}  // namespace internal
-}  // namespace partition_alloc
+
+template class PA_EXPORT_TEMPLATE_DEFINE(PA_COMPONENT_EXPORT(PARTITION_ALLOC))
+    ScopedSchedulerLoopQuarantineExclusion<
+        internal::ThreadBoundSchedulerLoopQuarantineBranch>;
+
+}  // namespace partition_alloc::internal

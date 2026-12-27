@@ -84,6 +84,7 @@
 #include "third_party/blink/renderer/core/html/forms/html_label_element.h"
 #include "third_party/blink/renderer/core/html/forms/html_opt_group_element.h"
 #include "third_party/blink/renderer/core/html/forms/html_option_element.h"
+#include "third_party/blink/renderer/core/html/forms/html_range_group_element.h"
 #include "third_party/blink/renderer/core/html/forms/html_select_element.h"
 #include "third_party/blink/renderer/core/html/forms/html_text_area_element.h"
 #include "third_party/blink/renderer/core/html/forms/text_control_element.h"
@@ -144,6 +145,7 @@
 #include "third_party/blink/renderer/modules/accessibility/ax_inline_text_box.h"
 #include "third_party/blink/renderer/modules/accessibility/ax_object-inl.h"
 #include "third_party/blink/renderer/modules/accessibility/ax_object_cache_impl.h"
+#include "third_party/blink/renderer/modules/accessibility/ax_post_layout_callback_queue.h"
 #include "third_party/blink/renderer/modules/accessibility/ax_range.h"
 #include "third_party/blink/renderer/modules/accessibility/ax_relation_cache.h"
 #include "third_party/blink/renderer/modules/accessibility/ax_selection.h"
@@ -166,6 +168,7 @@
 #include "ui/accessibility/ax_action_data.h"
 #include "ui/accessibility/ax_common.h"
 #include "ui/accessibility/ax_enums.mojom-blink-forward.h"
+#include "ui/accessibility/ax_event.h"
 #include "ui/accessibility/ax_node_data.h"
 #include "ui/accessibility/ax_role_properties.h"
 #include "ui/accessibility/ax_tree_id.h"
@@ -1755,7 +1758,6 @@ void AXObject::SerializeInlineTextBox(ui::AXNodeData* node_data) const {
   DCHECK_EQ(ax::mojom::blink::Role::kInlineTextBox, node_data->role);
 
   SerializeLineAttributes(node_data);
-  SerializeMarkerAttributes(node_data);
   SerializeBoundingBoxAttributes(*node_data);
   const auto text_direction = GetTextDirection();
   if (text_direction != ax::mojom::blink::WritingDirection::kNone) {
@@ -4451,7 +4453,12 @@ bool AXObject::ComputeIsDescendantOfDisabledNode() {
   }
 
   if (AXObject* parent = ParentObject()) {
-    return parent->IsDescendantOfDisabledNode() || parent->IsDisabled();
+    // Native rangegroup disabledness is resolved per control, including legend
+    // exceptions. Its aggregate state must not disable unrelated descendants.
+    // The inherited state still carries explicit and ancestor aria-disabled.
+    return parent->IsDescendantOfDisabledNode() ||
+           (!IsA<HTMLRangeGroupElement>(parent->GetNode()) &&
+            parent->IsDisabled());
   }
 
   return false;
@@ -5915,18 +5922,7 @@ void AXObject::GetWordBoundariesForText(Vector<int>& word_starts,
   }
 }
 
-int AXObject::TextLength() const {
-  if (IsAtomicTextField())
-    return GetValueForControl().length();
-  return 0;
-}
-
 int AXObject::TextOffsetInFormattingContext(int offset) const {
-  DCHECK_GE(offset, 0);
-  return offset;
-}
-
-int AXObject::TextOffsetInContainer(int offset) const {
   DCHECK_GE(offset, 0);
   return offset;
 }
@@ -8170,7 +8166,7 @@ void AXObject::UpdateStyleAndLayoutTreeForNode(Node& node) {
 
 bool AXObject::PerformAction(const ui::AXActionData& action_data) {
   Document* document = GetDocument();
-  if (!document) {
+  if (!document || !document->View()) {
     return false;
   }
   AXObjectCacheImpl& cache = AXObjectCache();
@@ -8182,8 +8178,13 @@ bool AXObject::PerformAction(const ui::AXActionData& action_data) {
     }
   }
 
-  UpdateStyleAndLayoutTreeForNode(*node);
-  cache.UpdateAXForAllDocuments();
+  if (!::features::IsAccessibilityAsyncActionsEnabled() ||
+      !AXPostLayoutCallbackQueue::IsFrameTreeLayoutClean(cache) ||
+      document->NeedsLayoutTreeUpdateForNodeIncludingDisplayLocked(*node) ||
+      cache.IsDirty()) {
+    UpdateStyleAndLayoutTreeForNode(*node);
+    cache.UpdateAXForAllDocuments();
+  }
 
   // Updating style and layout for the node can cause it to gain layout,
   // detaching the original AXNodeObject to make room for a new one with layout.
@@ -8209,6 +8210,21 @@ bool AXObject::PerformAction(const ui::AXActionData& action_data) {
       return RequestFocusAction();
     case ax::mojom::blink::Action::kIncrement:
       return RequestIncrementAction();
+    case ax::mojom::blink::Action::kLoadInlineTextBoxes: {
+      const AXID ax_id = AXObjectID();
+      LoadInlineTextBoxes();
+      if (cache.CanProcessPostLayoutCallbacks()) {
+        if (AXObject* obj = cache.ObjectFromAXID(ax_id);
+            obj && obj->IsIncludedInTree()) {
+          cache.AddEventToSerializationQueue(
+              ui::AXEvent(ax_id, ax::mojom::blink::Event::kTreeChanged,
+                          ax::mojom::blink::EventFrom::kAction,
+                          ax::mojom::blink::Action::kLoadInlineTextBoxes),
+              /*immediate_serialization=*/true);
+        }
+      }
+      return true;
+    }
     case ax::mojom::blink::Action::kReplaceRanges:
       return RequestReplaceRangesAction(action_data);
     case ax::mojom::blink::Action::kScrollToPoint:
@@ -8272,7 +8288,6 @@ bool AXObject::PerformAction(const ui::AXActionData& action_data) {
     case ax::mojom::blink::Action::kGetTextLocation:
     case ax::mojom::blink::Action::kHitTest:
     case ax::mojom::blink::Action::kInternalInvalidateTree:
-    case ax::mojom::blink::Action::kLoadInlineTextBoxes:
     case ax::mojom::blink::Action::kNone:
     case ax::mojom::blink::Action::kReplaceSelectedText:
     case ax::mojom::blink::Action::kSetSelection:

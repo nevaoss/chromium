@@ -3,6 +3,7 @@
 # found in the LICENSE file.
 
 import("//build/config/android/rules.gni")
+import("//components/safe_browsing/buildflags.gni")
 import("//components/spellcheck/spellcheck_build_features.gni")
 import("//printing/buildflags/buildflags.gni")
 
@@ -307,6 +308,7 @@ source_set("browser") {
     "//components/content_settings/core/browser",
     "//components/crash/content/browser",
     "//components/crash/core/app",
+    "//components/download/content/public",
     "//components/download/public/common:public",
     "//components/embedder_support",
     "//components/embedder_support:user_agent",
@@ -351,6 +353,7 @@ source_set("browser") {
     "//components/pref_registry",
     "//components/prefs",
     "//components/profile_metrics",
+    "//components/safe_browsing:buildflags",
     "//components/safe_browsing/android:remote_database_manager",
     "//components/safe_browsing/content/browser",
     "//components/safe_browsing/content/browser/triggers",
@@ -371,7 +374,7 @@ source_set("browser") {
     "//components/security_state/content",
     "//components/security_state/core",
     "//components/sensitive_content",
-    "//components/signin/core/browser",
+    "//components/signin/core/browser:signin_header_helper",
     "//components/spellcheck:buildflags",
     "//components/strings:components_strings_grit",
     "//components/tracing:background_tracing_utils",
@@ -438,6 +441,12 @@ source_set("browser") {
 
   if (enable_spellcheck) {
     deps += [ "//components/spellcheck/browser" ]
+  }
+
+  # Cast builds have no Safe Browsing (safe_browsing_mode == 0), so the file
+  # type policies target doesn't exist there.
+  if (safe_browsing_mode != 0) {
+    deps += [ "//components/safe_browsing/content/common/file_type_policies" ]
   }
 
   configs += [ "//v8:external_startup_data" ]

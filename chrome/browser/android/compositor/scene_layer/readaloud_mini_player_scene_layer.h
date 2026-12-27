@@ -25,15 +25,13 @@ class ReadAloudMiniPlayerSceneLayer : public SceneLayer {
   ~ReadAloudMiniPlayerSceneLayer() override;
 
   // Update the compositor version of the view.
-  void UpdateReadAloudMiniPlayerLayer(JNIEnv* env,
-                                      int32_t color_argb,
+  void UpdateReadAloudMiniPlayerLayer(int32_t color_argb,
                                       int32_t width,
                                       int32_t viewport_height,
                                       int32_t container_height,
                                       int32_t bottom_offset);
 
-  void SetContentTree(JNIEnv* env,
-                      const base::android::JavaRef<jobject>& jcontent_tree);
+  void SetContentTree(SceneLayer* content_tree);
 
   SkColor GetBackgroundColor() override;
 

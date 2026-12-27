@@ -123,6 +123,9 @@ bool IsUseUnifiedLockedStateControllerEnabled() {
 }
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
+// Enables agents in Chrome.
+BASE_FEATURE(kAgents, base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Enables stricter cryptography settings for CNSA2 compliance. This is not
 // needed for security, but may be required by some organizations.
 BASE_FEATURE(kCryptographyComplianceCnsa, base::FEATURE_DISABLED_BY_DEFAULT);
@@ -308,6 +311,10 @@ const base::FeatureParam<std::string>
 BASE_FEATURE(kGlicActorUi, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kGlicConfirmTabClose, base::FEATURE_ENABLED_BY_DEFAULT);
 
+// Enables the actor task UI: chrome://actor-task-side-panel.top-chrome, its
+// side panel entry, and the task model and caller registry behind them.
+BASE_FEATURE(kActorTaskUi, base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Controls theming updates for Actor UI, including the tab indicator spinner
 // and other elements.
 BASE_FEATURE(kActorUiThemed, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -337,10 +344,6 @@ BASE_FEATURE(kGlicHandoffButtonResetFocusAndHoverStatus,
 
 // If enabled, hide handoff button when omnibox popup is opened.
 BASE_FEATURE(kGlicHandoffButtonHideWhenOmniboxPopupOpened,
-             base::FEATURE_ENABLED_BY_DEFAULT);
-
-// If enabled, hide handoff button when tab modal UI is shown.
-BASE_FEATURE(kGlicHandoffButtonHideWhenModalUIShown,
              base::FEATURE_ENABLED_BY_DEFAULT);
 
 // If enabled, the magic cursor is shown during actuation for mouse movements
@@ -1283,7 +1286,7 @@ BASE_FEATURE(kIncomingCallNotifications,
 // Experimental image replacement feature. b/482792874
 BASE_FEATURE(kIndigo, base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kIndigoContextMenu, base::FEATURE_ENABLED_BY_DEFAULT);
-BASE_FEATURE(kIndigoContextualCueingV2, base::FEATURE_DISABLED_BY_DEFAULT);
+BASE_FEATURE(kIndigoContextualCueingV2, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kIndigoWatermark, base::FEATURE_ENABLED_BY_DEFAULT);
 
 const base::FeatureParam<bool> kIndigoRequireGlicEnabling{
@@ -1305,6 +1308,9 @@ const base::FeatureParam<std::string> kIndigoOnboardingUrl{
     &kIndigo, "indigo_onboarding_url", ""};
 const base::FeatureParam<std::string> kIndigoSavedUrl{
     &kIndigo, "indigo_saved_url", "about:blank"};
+const base::FeatureParam<std::string> kIndigoWebAndAppActivityUrl{
+    &kIndigo, "indigo_web_and_app_activity_url",
+    "https://myactivity.google.com/personalization/settings/waa"};
 const base::FeatureParam<std::string> kIndigoScopes{
     &kIndigo, "indigo_scopes",
     "https://www.googleapis.com/auth/userinfo.email"};
@@ -1797,10 +1803,6 @@ BASE_FEATURE(kProcessPerSiteForDSE,
 // kPortalProxyResolverWhenSandboxed).
 BASE_FEATURE(kSystemProxyResolver, base::FEATURE_DISABLED_BY_DEFAULT);
 #endif  // BUILDFLAG(IS_WIN) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_LINUX)
-
-// Disable downloads of unsafe file types over insecure transports if initiated
-// from a secure page. As of M89, mixed downloads are blocked on all platforms.
-BASE_FEATURE(kTreatUnsafeDownloadsAsActive, base::FEATURE_ENABLED_BY_DEFAULT);
 
 // TrustSafetySentimentSurvey
 #if !BUILDFLAG(IS_ANDROID)

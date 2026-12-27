@@ -138,12 +138,14 @@ void TabStripModelChange::WriteIntoTrace(perfetto::TracedValue context) const {
 TabStripSelectionChange::TabStripSelectionChange() = default;
 
 TabStripSelectionChange::TabStripSelectionChange(
-    tabs::TabInterface* tab,
+    const tabs::TabStripModelSelectionState& state,
     const ui::ListSelectionModel& selection_model)
-    : old_tab(tab),
-      new_tab(tab),
-      old_contents(tab ? tab->GetContents() : nullptr),
-      new_contents(tab ? tab->GetContents() : nullptr),
+    : old_state(state.AsDetached()),
+      new_state(old_state),
+      old_tab(old_state.active_tab()),
+      new_tab(old_tab),
+      old_contents(old_tab ? old_tab->GetContents() : nullptr),
+      new_contents(old_contents),
       old_model(selection_model),
       new_model(selection_model) {}
 
@@ -242,11 +244,11 @@ SplitTabChange::SplitTabChange(TabStripModel* model,
     : split_id(split_id), model(model), type(type), delta(std::move(deltap)) {}
 
 SplitTabChange::AddedChange::AddedChange(
-    const std::vector<std::pair<tabs::TabInterface*, int>>& tabs,
+    const std::vector<tabs::TabHandle>& tab_handles,
     SplitTabAddReason reason,
     const split_tabs::SplitTabVisualData& visual_data,
     std::optional<split_tabs::SplitTabCreatedSource> source)
-    : tabs_(tabs),
+    : tab_handles_(tab_handles),
       reason_(reason),
       visual_data_(visual_data),
       source_(source) {}
@@ -266,17 +268,17 @@ SplitTabChange::VisualsChange::VisualsChange(
 SplitTabChange::VisualsChange::~VisualsChange() = default;
 
 SplitTabChange::ContentsChange::ContentsChange(
-    const std::vector<std::pair<tabs::TabInterface*, int>>& prev_tabs,
-    const std::vector<std::pair<tabs::TabInterface*, int>>& new_tabs)
-    : prev_tabs_(prev_tabs), new_tabs_(new_tabs) {}
+    const std::vector<tabs::TabHandle>& prev_tab_handles,
+    const std::vector<tabs::TabHandle>& new_tab_handles)
+    : prev_tab_handles_(prev_tab_handles), new_tab_handles_(new_tab_handles) {}
 SplitTabChange::ContentsChange::~ContentsChange() = default;
 SplitTabChange::ContentsChange::ContentsChange(
     const SplitTabChange::ContentsChange&) = default;
 
 SplitTabChange::RemovedChange::RemovedChange(
-    const std::vector<std::pair<tabs::TabInterface*, int>>& tabs,
+    const std::vector<tabs::TabHandle>& tab_handles,
     SplitTabRemoveReason reason)
-    : tabs_(tabs), reason_(reason) {}
+    : tab_handles_(tab_handles), reason_(reason) {}
 SplitTabChange::RemovedChange::~RemovedChange() = default;
 SplitTabChange::RemovedChange::RemovedChange(
     const SplitTabChange::RemovedChange&) = default;
@@ -361,14 +363,7 @@ void TabStripModelObserver::OnTabWillBeRemoved(tabs::TabHandle tab) {}
 void TabStripModelObserver::OnTabCloseCancelled(tabs::TabHandle tab) {}
 
 void TabStripModelObserver::OnTabChanged(tabs::TabHandle tab,
-                                         TabChangeType change_type) {
-  if (tabs::TabInterface* tab_ptr = tab.Get()) {
-    OnTabChangedAt(tab_ptr, change_type);
-  }
-}
-
-void TabStripModelObserver::OnTabChangedAt(tabs::TabInterface* tab,
-                                           TabChangeType change_type) {}
+                                         TabChangeType change_type) {}
 
 void TabStripModelObserver::OnTabPinnedStateChanged(tabs::TabHandle tab) {}
 

@@ -4,6 +4,8 @@
 
 #include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
 
+#include "base/containers/flat_map.h"
+#include "base/functional/callback_helpers.h"
 #include "base/run_loop.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/metrics/user_action_tester.h"
@@ -384,6 +386,10 @@ TEST_F(ContextualTasksUiServiceTest,
 }
 
 TEST_F(ContextualTasksUiServiceTest, ShouldShowOauthErrorDialog) {
+#if BUILDFLAG(IS_ANDROID)
+  base::test::ScopedFeatureList scoped_feature_list(
+      kAllowSignedOutUserInDesktopAndroid);
+#endif
   auto web_contents = content::WebContentsTester::CreateTestWebContents(
       profile_.get(), content::SiteInstance::Create(profile_.get()));
 
@@ -422,6 +428,20 @@ TEST_F(ContextualTasksUiServiceTest, ShouldShowOauthErrorDialog) {
   EXPECT_FALSE(service_for_nav_->ShouldShowOauthErrorDialogForTesting(
       web_contents.get()));
 }
+
+#if BUILDFLAG(IS_ANDROID)
+TEST_F(ContextualTasksUiServiceTest,
+       ShouldShowOauthErrorDialog_SignedOutDisabledOnDesktopAndroid) {
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitAndDisableFeature(
+      kAllowSignedOutUserInDesktopAndroid);
+  auto web_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+
+  EXPECT_TRUE(
+      real_service_->ShouldShowOauthErrorDialogForTesting(web_contents.get()));
+}
+#endif
 
 TEST_F(ContextualTasksUiServiceTestWithMockTime, OAuthMetrics_AimNavigation) {
   base::HistogramTester histogram_tester;
@@ -1056,8 +1076,9 @@ TEST_F(
 
 // A navigation from within an existing Contextual Tasks session is no longer
 // on its own enough to admit a signed-out user on Desktop Android: that bypass
-// stays scoped to Lens side panel unification, which does not exist here.
+// stays scoped to Desktop, where Lens side panel unification is launched.
 // Signed-out access is granted solely via an attached tab (tab in context).
+#if BUILDFLAG(IS_ANDROID)
 TEST_F(
     ContextualTasksUiServiceTest,
     HandleNavigation_ExistingSession_SignedOut_DesktopAndroid_NotIntercepted) {
@@ -1083,11 +1104,13 @@ TEST_F(
       .Times(0);
 
   EXPECT_FALSE(service_for_nav_->HandleNavigation(
-      CreateOpenUrlParams(ai_url, false), web_contents.get(),
+      CreateOpenUrlParams(ai_url, /*is_renderer_initiated=*/true),
+      web_contents.get(),
       /*is_from_embedded_page=*/true, /*from_can_create_window=*/false,
       /*is_same_site_or_from_ui=*/true, false, std::nullopt, std::nullopt,
       blink::mojom::WindowFeatures()));
 }
+#endif  // BUILDFLAG(IS_ANDROID)
 
 #if BUILDFLAG(IS_ANDROID)
 TEST_F(
@@ -3235,6 +3258,69 @@ TEST_F(ContextualTasksUiServiceTest,
 }
 
 TEST_F(ContextualTasksUiServiceTest,
+       AddRequiredSidePanelUrlChanges_WithForcedParams) {
+  base::ScopedClosureRunner reset(base::BindOnce(
+      &contextual_tasks::SetForcedEmbeddedPageParamsOverride, std::nullopt));
+
+  auto web_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+  service_for_nav_->SetIsWebContentsInSidePanelForTesting(true);
+  ON_CALL(*aim_eligibility_service_, IsAimUrl(_, _))
+      .WillByDefault(Return(true));
+
+  base::flat_map<std::string, std::string> forced_params = {{"deb", "0"},
+                                                            {"flag", ""},
+                                                            {"gsc", "1"},
+                                                            {"my param", "1"},
+                                                            {"note", "a'b c"}};
+  contextual_tasks::SetForcedEmbeddedPageParamsOverride(
+      std::move(forced_params));
+
+  GURL url("https://www.google.com/search?udm=50&q=test&deb=1");
+  EXPECT_TRUE(service_for_nav_->ShouldAddRequiredSidePanelUrlChanges(
+      CreateOpenUrlParams(url, /*is_renderer_initiated=*/true),
+      web_contents.get()));
+
+  GURL new_url = ContextualTasksUiService::AddRequiredSidePanelUrlChanges(
+      url, web_contents.get());
+
+  std::string val;
+  EXPECT_TRUE(net::GetValueForKeyInQuery(new_url, "deb", &val));
+  EXPECT_EQ("0", val);
+  EXPECT_TRUE(net::GetValueForKeyInQuery(new_url, "flag", &val));
+  EXPECT_EQ("", val);
+  EXPECT_TRUE(net::GetValueForKeyInQuery(new_url, "gsc", &val));
+  EXPECT_EQ("1", val);
+  EXPECT_TRUE(net::GetValueForKeyInQuery(new_url, "my+param", &val));
+  EXPECT_EQ("1", val);
+  EXPECT_TRUE(net::GetValueForKeyInQuery(new_url, "note", &val));
+  EXPECT_EQ("a'b c", val);
+  EXPECT_TRUE(net::GetValueForKeyInQuery(new_url, "q", &val));
+  EXPECT_EQ("test", val);
+
+  // Already-rewritten URL requires no further changes even when overriding a
+  // common search param like `gsc`.
+  EXPECT_FALSE(service_for_nav_->ShouldAddRequiredSidePanelUrlChanges(
+      CreateOpenUrlParams(new_url, /*is_renderer_initiated=*/true),
+      web_contents.get()));
+  EXPECT_EQ(new_url, ContextualTasksUiService::AddRequiredSidePanelUrlChanges(
+                         new_url, web_contents.get()));
+
+  // Sign-in, CAPTCHA, and non-HTTP/HTTPS URLs are left unmodified.
+  const GURL signin_url("https://login.corp.google.com/signin");
+  EXPECT_EQ(signin_url,
+            ContextualTasksUiService::AddRequiredSidePanelUrlChanges(
+                signin_url, web_contents.get()));
+  const GURL captcha_url("https://www.google.com/sorry/index");
+  EXPECT_EQ(captcha_url,
+            ContextualTasksUiService::AddRequiredSidePanelUrlChanges(
+                captcha_url, web_contents.get()));
+  const GURL webui_url("chrome://contextual-tasks/?chrome_task_id=123");
+  EXPECT_EQ(webui_url, ContextualTasksUiService::AddRequiredSidePanelUrlChanges(
+                           webui_url, web_contents.get()));
+}
+
+TEST_F(ContextualTasksUiServiceTest,
        AddRequiredSidePanelUrlChanges_ForceCountryCodeUS) {
   base::test::ScopedFeatureList scoped_feature_list;
   scoped_feature_list.InitWithFeatures(
@@ -4901,6 +4987,7 @@ TEST_F(ContextualTasksUiServiceTest, HandleNavigation_WebUI_TokensNotLoaded) {
       true, false, std::nullopt, std::nullopt, blink::mojom::WindowFeatures()));
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 TEST_F(
     ContextualTasksUiServiceTest,
     HandleNavigation_WebUI_SignedOut_NoRedirect_WhenInSidePanelUnderUnification) {
@@ -5030,6 +5117,26 @@ TEST_F(
       /*is_same_site_or_from_ui=*/true, /*is_mobile_ua=*/false, std::nullopt,
       std::nullopt, blink::mojom::WindowFeatures()));
 }
+#else
+TEST_F(
+    ContextualTasksUiServiceTest,
+    ShouldRedirectIneligibleRequest_AimIneligible_InSidePanel_DesktopAndroid_Redirects) {
+  ScopedDesktopAndroidForTesting desktop_android(true);
+  base::test::ScopedFeatureList scoped_feature_list;
+  scoped_feature_list.InitWithFeatures(
+      {kContextualTasksSidePanel, kAllowSignedOutUserInDesktopAndroid}, {});
+  auto web_contents = content::WebContentsTester::CreateTestWebContents(
+      profile_.get(), content::SiteInstance::Create(profile_.get()));
+
+  auto* eligibility_manager = service_for_nav_->GetFakeEligibilityManager();
+  eligibility_manager->SetIsEligible(false);
+  eligibility_manager->SetIsEligibleWithoutIdentity(false);
+  service_for_nav_->SetIsWebContentsInSidePanelForTesting(true);
+
+  EXPECT_TRUE(service_for_nav_->ShouldRedirectIneligibleRequest(
+      GURL(chrome::kChromeUIContextualTasksURL), web_contents.get()));
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 TEST_F(
     ContextualTasksUiServiceTest,
@@ -5088,6 +5195,7 @@ TEST_F(ContextualTasksUiServiceTest,
   }));
 }
 
+#if !BUILDFLAG(IS_ANDROID)
 TEST_F(ContextualTasksUiServiceTest,
        HandleNavigation_WebUI_NotSignedIn_NoRedirect_WhenPinnedToolbarButton) {
   base::test::ScopedFeatureList scoped_feature_list;
@@ -5112,6 +5220,7 @@ TEST_F(ContextualTasksUiServiceTest,
       /*is_same_site_or_from_ui=*/true, /*is_mobile_ua=*/false, std::nullopt,
       std::nullopt, blink::mojom::WindowFeatures()));
 }
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 TEST_F(ContextualTasksUiServiceTest,
        HandleNavigation_WebUI_DefaultSearchNotGoogle_Redirects) {

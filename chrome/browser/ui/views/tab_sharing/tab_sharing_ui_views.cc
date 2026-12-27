@@ -70,9 +70,9 @@
 #include "ui/gfx/native_ui_types.h"
 
 #if BUILDFLAG(IS_CHROMEOS)
-#include "chrome/browser/chromeos/policy/dlp/dlp_content_manager.h"
-#include "chrome/browser/chromeos/policy/dlp/dlp_rules_manager.h"
-#include "chrome/browser/chromeos/policy/dlp/dlp_rules_manager_factory.h"
+#include "chrome/browser/ash/policy/dlp/dlp_content_manager.h"
+#include "chrome/browser/ash/policy/dlp/dlp_rules_manager.h"
+#include "chrome/browser/ash/policy/dlp/dlp_rules_manager_factory.h"
 #endif
 
 #if BUILDFLAG(ENTERPRISE_SCREENSHOT_PROTECTION)
@@ -406,9 +406,19 @@ void TabSharingUIViews::OnTabStripModelChanged(
   }
 
   if (selection.active_tab_changed()) {
-    UpdateTabCaptureData(selection.old_contents,
+    content::WebContents* const old_contents =
+        change.type() == TabStripModelChange::kReplaced
+            ? change.GetReplace()->old_contents.get()
+            : (selection.old_state.active_tab()
+                   ? selection.old_state.active_tab()->GetContents()
+                   : nullptr);
+    content::WebContents* const new_contents =
+        selection.new_state.active_tab()
+            ? selection.new_state.active_tab()->GetContents()
+            : nullptr;
+    UpdateTabCaptureData(old_contents,
                          TabCaptureUpdate::kCapturedVisibilityUpdated);
-    UpdateTabCaptureData(selection.new_contents,
+    UpdateTabCaptureData(new_contents,
                          TabCaptureUpdate::kCapturedVisibilityUpdated);
   }
 }

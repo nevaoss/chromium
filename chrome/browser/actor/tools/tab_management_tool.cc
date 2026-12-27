@@ -80,7 +80,7 @@ void TabManagementTool::Invoke(ToolResultCallback callback) {
   if (!tab_list) {
     PostResponseTask(
         std::move(callback_),
-        ToolResult::Error(ToolError(mojom::ActionResultCode::kWindowWentAway)));
+        ToolResult(ToolError(mojom::ActionResultCode::kWindowWentAway)));
     return;
   }
 
@@ -102,7 +102,7 @@ void TabManagementTool::Invoke(ToolResultCallback callback) {
       ActivateTab(tab_list);
       break;
     case kClose:
-      CloseTab();
+      CloseTab(tab_list);
       break;
   }
 }
@@ -128,9 +128,9 @@ void TabManagementTool::ActivateTab(TabListInterface* tab_list) {
   tab_list->ActivateTab(*target_tab_);
 }
 
-void TabManagementTool::CloseTab() {
+void TabManagementTool::CloseTab(TabListInterface* tab_list) {
   CHECK(target_tab_.has_value());
-  target_tab_->Get()->Close();
+  tab_list->CloseTab(*target_tab_);
 }
 
 std::string TabManagementTool::DebugString() const {
@@ -208,7 +208,7 @@ void TabManagementTool::OnTabAdded(TabListInterface& tab_list,
 
   target_tab_ = tab->GetHandle();
   PostResponseTask(std::move(callback_),
-                   ToolResult::Success(CreateTabToolResult(*target_tab_)));
+                   ToolResult(CreateTabToolResult(*target_tab_)));
 }
 
 void TabManagementTool::OnActiveTabChanged(TabListInterface& tab_list,
@@ -239,7 +239,7 @@ void TabManagementTool::OnTabRemoved(TabListInterface& tab_list,
   if (action_ == kActivate) {
     PostResponseTask(
         std::move(callback_),
-        ToolResult::Error(ToolError(mojom::ActionResultCode::kTabWentAway)));
+        ToolResult(ToolError(mojom::ActionResultCode::kTabWentAway)));
     return;
   }
 
@@ -249,7 +249,7 @@ void TabManagementTool::OnTabRemoved(TabListInterface& tab_list,
     if (!TabRemoveReasonUtils::WillDeleteTab(removed_reason)) {
       PostResponseTask(
           std::move(callback_),
-          ToolResult::Error(ToolError(mojom::ActionResultCode::kTabWentAway)));
+          ToolResult(ToolError(mojom::ActionResultCode::kTabWentAway)));
       return;
     }
 
@@ -269,7 +269,7 @@ void TabManagementTool::OnBrowserDidClose(BrowserWindowInterface* browser) {
   if (callback_) {
     PostResponseTask(
         std::move(callback_),
-        ToolResult::Error(ToolError(mojom::ActionResultCode::kWindowWentAway)));
+        ToolResult(ToolError(mojom::ActionResultCode::kWindowWentAway)));
   }
 }
 

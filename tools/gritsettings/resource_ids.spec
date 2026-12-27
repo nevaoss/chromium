@@ -181,9 +181,6 @@
     "includes": [2440],
     "structures": [2460],
   },
-  "chrome/browser/resources/office_web_app/resources.grd": {
-    "includes": [2480],
-  },
   "chrome/browser/resources/preinstalled_web_apps/resources.grd": {
     "includes": [2500],
   },
@@ -252,10 +249,6 @@
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/app_settings/resources.grd": {
     "META": {"sizes": {"includes": [45]}},
     "includes": [2800],
-  },
-  "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/ash/extended_updates/resources.grd": {
-    "META": {"sizes": {"includes": [20]}},
-    "includes": [2820],
   },
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/ash/inline_login/resources.grd": {
     "META": {"sizes": {"includes": [20]}},
@@ -328,10 +321,6 @@
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/chromeos/cryptohome/resources.grd": {
     "META": {"sizes": {"includes": [5]}},
     "includes": [3140],
-  },
-  "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/chromeos/desk_api/resources.grd": {
-    "META": {"sizes": {"includes": [10],}},
-    "includes": [3145],
   },
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/chromeos/drive_internals/resources.grd": {
     "META": {"sizes": {"includes": [5]}},
@@ -778,12 +767,16 @@
     "includes": [4730],
   },
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/settings/resources.grd": {
-    "META": {"sizes": {"includes": [800],}},
+    "META": {"sizes": {"includes": [900],}},
     "includes": [4740],
   },
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/settings_shared/resources.grd": {
     "META": {"sizes": {"includes": [50],}},
     "includes": [4760],
+  },
+  "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/side_panel/actor_task/resources.grd": {
+    "META": {"sizes": {"includes": [10]}},
+    "includes": [4765],
   },
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/side_panel/bookmarks/code_cache_resources.grd": {
     "META": {"sizes": {"includes": [45],}},
@@ -880,9 +873,6 @@
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/support_tool/resources.grd": {
     "META": {"sizes": {"includes": [30]}},
     "includes": [5020],
-  }, "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/tab_group_home/resources.grd": {
-    "META": {"sizes": {"includes": [20]}},
-    "includes": [5030],
   },
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/resources/tab_group_shared/resources.grd": {
     "META": {"sizes": {"includes": [20]}},
@@ -971,6 +961,10 @@
   "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/ttc/resources/resources.grd": {
     "META": {"sizes": {"includes": [50]}},
     "includes": [5370],
+  },
+  "<(SHARED_INTERMEDIATE_DIR)/chrome/browser/ttc/debug/resources/resources.grd": {
+    "META": {"sizes": {"includes": [10]}},
+    "includes": [5420],
   },
   # END chrome/ WebUI resources section
 
@@ -1077,6 +1071,10 @@
   "<(SHARED_INTERMEDIATE_DIR)/ash/webui/diagnostics_ui/resources/resources.grd": {
     "META": {"sizes": {"includes": [200],}},
     "includes": [5980],
+  },
+  "<(SHARED_INTERMEDIATE_DIR)/ash/webui/extended_updates/resources/resources.grd": {
+    "META": {"sizes": {"includes": [20],}},
+    "includes": [5990],
   },
   "<(SHARED_INTERMEDIATE_DIR)/ash/webui/file_manager/resources/file_manager_swa_resources.grd": {
     "META": {"sizes": {"includes": [200]}},

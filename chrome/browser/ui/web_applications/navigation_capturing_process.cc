@@ -54,11 +54,13 @@
 #include "components/services/app_service/public/cpp/app_launch_params.h"
 #include "components/services/app_service/public/cpp/app_launch_util.h"
 #include "components/webapps/browser/navigation_capturing_log.h"
+#include "content/public/browser/navigation_handle.h"
 #include "content/public/browser/navigation_throttle.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/site_isolation_policy.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/common/content_features.h"
+#include "services/network/public/mojom/web_sandbox_flags.mojom-shared.h"
 #include "third_party/blink/public/mojom/manifest/display_mode.mojom-shared.h"
 #include "ui/base/mojom/window_open_disposition.mojom-shared.h"
 #include "ui/base/page_transition_types.h"
@@ -66,7 +68,6 @@
 
 #if BUILDFLAG(IS_CHROMEOS)
 #include "chrome/browser/ui/ash/system_web_apps/system_web_app_ui_utils.h"
-#include "chrome/browser/web_applications/chromeos_web_app_experiments.h"
 #endif  // BUILDFLAG(IS_CHROMEOS)
 
 namespace web_app {
@@ -327,7 +328,41 @@ bool IsCrossIwaNavigation(
   return false;
 }
 
+content::RenderFrameHost* GetMainFrameToInsert(const NavigateParams& params) {
+  return params.contents_to_insert
+             ? params.contents_to_insert->GetPrimaryMainFrame()
+             : nullptr;
+}
+
 }  // namespace
+
+bool HasInheritedSandboxFlags(const NavigateParams& params) {
+  if (!base::FeatureList::IsEnabled(
+          apps::features::kPwaNavigationCapturingRespectSandboxFlags)) {
+    return false;
+  }
+  content::RenderFrameHost* main_frame = GetMainFrameToInsert(params);
+  if (content::RenderFrameHost* opener = GetOpener(params)) {
+    // With an opener, the new contents clone the opener's CSP, which can have
+    // `allow-popups-to-escape-sandbox`. Thus check only the propagating flag.
+    // A deferred popup keeps that flag on `main_frame` if the opener changed.
+    constexpr network::mojom::WebSandboxFlags kPropagates =
+        network::mojom::WebSandboxFlags::kPropagatesToAuxiliaryBrowsingContexts;
+    return opener->IsSandboxed(kPropagates) ||
+           (main_frame && main_frame->IsSandboxed(kPropagates));
+  }
+  // A noopener popup gets empty policies, so its flags come only from the
+  // sandbox that the opener frame propagates.
+  return main_frame &&
+         main_frame->IsSandboxed(network::mojom::WebSandboxFlags::kAll);
+}
+
+bool HasInheritedSandboxFlags(content::NavigationHandle& handle) {
+  return handle.SandboxFlagsInherited() !=
+             network::mojom::WebSandboxFlags::kNone &&
+         base::FeatureList::IsEnabled(
+             apps::features::kPwaNavigationCapturingRespectSandboxFlags);
+}
 
 NavigationCapturingOverride::~NavigationCapturingOverride() = default;
 
@@ -677,6 +712,13 @@ NavigationCapturingProcess::GetInitialNavigationParamsOverride(
     return CapturingDisabled();
   }
 
+  // Do not capture navigations whose target frame inherits sandbox flags, as
+  // replacing the target WebContents or opening an app container would drop
+  // those restrictions.
+  if (HasInheritedSandboxFlags(params)) {
+    return CapturingDisabled();
+  }
+
   // Ensure that we proceed for a `first_navigation_app_display_mode_` to be
   // navigation captured only for the use-cases that are supported.
   if (first_navigation_app_display_mode_) {
@@ -710,38 +752,27 @@ NavigationCapturingProcess::GetInitialNavigationParamsOverride(
     debug_data_.Set("is_auxiliary_browsing_context", true);
     const GURL opener_url = opener->GetLastCommittedURL();
     debug_data_.Set("opener_url", opener_url.possibly_invalid_spec());
-    if (!navigation_capturing_settings_
+    if (!source_browser_app_id_.has_value() ||
+        !navigation_capturing_settings_
              ->ShouldAuxiliaryContextsKeepSameContainer(
                  source_browser_app_id_, opener_url, params.url)) {
       return CapturingDisabled();
     }
-    if (source_browser_app_id_.has_value()) {
-      // Isolated Web Apps have Cross-Origin Opener Policy = Same Site and they
-      // should never have opener relationship with any window.
-      // This case won't trigger for same-origin, because navigations to
-      // isolated-app:// are handled above in HandleIsolatedWebAppNavigation.
-      if (registrar.AppMatches(*source_browser_app_id_,
-                               WebAppFilter::IsIsolatedApp() |
-                                   WebAppFilter::IsIsolatedSubApp())) {
-        return CapturingDisabled();
-      }
 
-      BrowserWindowInterface* app_window =
-          CreateWebAppWindowFromNavigationParams(*source_browser_app_id_,
-                                                 params);
-
-      return AuxiliaryContextInAppWindow(app_window);
+    // Isolated Web Apps have Cross-Origin Opener Policy = Same Site and they
+    // should never have opener relationship with any window.
+    // This case won't trigger for same-origin, because navigations to
+    // isolated-app:// are handled above in HandleIsolatedWebAppNavigation.
+    if (registrar.AppMatches(
+            *source_browser_app_id_,
+            WebAppFilter::IsIsolatedApp() | WebAppFilter::IsIsolatedSubApp())) {
+      return CapturingDisabled();
     }
 
-#if BUILDFLAG(IS_CHROMEOS)
-    // This case is only reachable on CrOS for apps that were specifically
-    // opted in to the original version of auxiliary context capturing. The
-    // generally available version only captures auxiliary contexts created by a
-    // web app, and in the score of that same web app.
-    return AuxiliaryContext();
-#else
-    NOTREACHED();
-#endif
+    BrowserWindowInterface* app_window =
+        CreateWebAppWindowFromNavigationParams(*source_browser_app_id_, params);
+
+    return AuxiliaryContextInAppWindow(app_window);
   }
   debug_data_.Set("is_auxiliary_browsing_context", false);
 
@@ -985,6 +1016,23 @@ NavigationCapturingProcess::HandleIsolatedWebAppNavigation(
     return CapturingDisabled();
   }
 
+  // Cancel the navigation if the new contents inherit sandbox flags:
+  // - These contents can never load the app. Isolated Web Apps always send
+  //   `Cross-Origin-Opener-Policy: same-origin`, and content blocks a
+  //   navigation to a COOP document in a frame with inherited sandbox flags
+  //   (`kCoopSandboxedIFrameCannotNavigateToCoopPage`). A new app window or
+  //   tab would only show an error page.
+  // - Focus-existing and navigate-existing drop the new contents and send
+  //   launch params with the URL to the existing, unsandboxed app window.
+  //   Launch params must not reach the app for a sandboxed initiator.
+  // Popups do not get here: `kNewPopup` disables capturing above and keeps the
+  // contents in an app popup. Scope-extended https URLs do not get here either:
+  // `GetInitialNavigationParamsOverride()` handles them.
+  if (HasInheritedSandboxFlags(params)) {
+    return CancelInitialNavigation(
+        NavigationCapturingInitialResult::kNavigationCanceled);
+  }
+
   if (ui::PageTransitionCoreTypeIs(params.transition,
                                    ui::PAGE_TRANSITION_LINK) &&
       GetOpener(params)) {
@@ -1197,8 +1245,6 @@ NavigationCapturingProcess::HandleRedirectImpl() {
   // navigation handling flow.
   if (initial_nav_handling_result_ ==
           NavigationCapturingInitialResult::kNotHandled ||
-      initial_nav_handling_result_ ==
-          NavigationCapturingInitialResult::kAuxiliaryContextAppBrowserTab ||
       initial_nav_handling_result_ ==
           NavigationCapturingInitialResult::kAuxiliaryContextAppWindow) {
     debug_data_.Set("!redirection_result", "auxiliary_context_or_not_handled");
@@ -1535,9 +1581,7 @@ void NavigationCapturingProcess::OnAttachedToNavigationHandle() {
       WebAppLaunchNavigationHandleUserData::GetOrCreateForNavigationHandle(
           *navigation_handle());
   if (initial_nav_handling_result_ !=
-          NavigationCapturingInitialResult::kAuxiliaryContextAppBrowserTab &&
-      initial_nav_handling_result_ !=
-          NavigationCapturingInitialResult::kAuxiliaryContextAppWindow) {
+      NavigationCapturingInitialResult::kAuxiliaryContextAppWindow) {
     // Omit launch params for auxiliary context - this isn't really a launch,
     // but an extension of an existing app.
     navigation_handle_user_data->SetLaunchParamsMetadata(
@@ -1556,40 +1600,22 @@ bool NavigationCapturingProcess::
           *first_navigation_app_display_mode_)) {
     return false;
   }
-  // Enabling the generic flag turns it on for all navigations.
-  if (base::FeatureList::IsEnabled(features::kPwaNavigationCapturing)) {
-    if (!features::kForcedOffCapturingAppsOnFirstNavigation.Get().empty() &&
-        first_navigation_app_id_.has_value()) {
-      std::vector<std::string> forced_capturing_off_app_ids = base::SplitString(
-          features::kForcedOffCapturingAppsOnFirstNavigation.Get(), ",",
-          base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
-      for (const std::string& forced_capturing_off_app_id :
-           forced_capturing_off_app_ids) {
-        if (first_navigation_app_id_ == forced_capturing_off_app_id) {
-          return false;
-        }
+  if (!base::FeatureList::IsEnabled(features::kPwaNavigationCapturing)) {
+    return false;
+  }
+  if (!features::kForcedOffCapturingAppsOnFirstNavigation.Get().empty() &&
+      first_navigation_app_id_.has_value()) {
+    std::vector<std::string> forced_capturing_off_app_ids = base::SplitString(
+        features::kForcedOffCapturingAppsOnFirstNavigation.Get(), ",",
+        base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
+    for (const std::string& forced_capturing_off_app_id :
+         forced_capturing_off_app_ids) {
+      if (first_navigation_app_id_ == forced_capturing_off_app_id) {
+        return false;
       }
     }
-    return true;
   }
-
-#if BUILDFLAG(IS_CHROMEOS)
-  // Check application-specific flags.
-  if (first_navigation_app_id_.has_value() &&
-      ::web_app::ChromeOsWebAppExperiments::
-          IsNavigationCapturingReimplEnabledForTargetApp(
-              *first_navigation_app_id_)) {
-    return true;
-  }
-  if (source_browser_app_id_.has_value() &&
-      ::web_app::ChromeOsWebAppExperiments::
-          IsNavigationCapturingReimplEnabledForSourceApp(
-              *source_browser_app_id_, navigation_params_url_)) {
-    return true;
-  }
-#endif
-
-  return false;
+  return true;
 }
 
 NavigationCapturingProcess::ClientModeAndBrowser
@@ -1825,22 +1851,6 @@ NavigationCapturingProcess::NoCapturingOverrideBrowser(
       NavigationCapturingInitialResult::kOverrideBrowser;
   return NavigationCapturingOverride::CreateForNavigateNew(
       base::PassKey<NavigationCapturingProcess>(), browser);
-}
-
-NavigationCapturingProcess::MaybeNavigationCapturingOverride
-NavigationCapturingProcess::AuxiliaryContext() {
-  initial_nav_handling_result_ =
-      NavigationCapturingInitialResult::kAuxiliaryContextAppBrowserTab;
-  // Don't record debug information for ALL navigations unless expensive DCHECKs
-  // are enabled.
-#if EXPENSIVE_DCHECKS_ARE_ON()
-  debug_data_.Set("!result", "auxiliary context");
-#else
-  debug_data_.clear();
-#endif
-  CHECK_EQ(state_, PipelineState::kCreated);
-  state_ = PipelineState::kInitialOverrideCalculated;
-  return std::nullopt;
 }
 
 NavigationCapturingProcess::MaybeNavigationCapturingOverride
@@ -2081,9 +2091,7 @@ void NavigationCapturingProcess::SetLaunchedAppIdAndUpdateLaunchParams(
       return std::nullopt;
     }
     if (initial_nav_handling_result_ ==
-            NavigationCapturingInitialResult::kAuxiliaryContextAppBrowserTab ||
-        initial_nav_handling_result_ ==
-            NavigationCapturingInitialResult::kAuxiliaryContextAppWindow) {
+        NavigationCapturingInitialResult::kAuxiliaryContextAppWindow) {
       // Auxiliary contexts don't set `user_data->GetLaunchParams()`.
       return std::nullopt;
     }
@@ -2130,7 +2138,6 @@ bool NavigationCapturingProcess::InitialResultWasCaptured() const {
     case NavigationCapturingInitialResult::kForcedContextAppBrowserTab:
     case NavigationCapturingInitialResult::kNotHandled:
     case NavigationCapturingInitialResult::kAuxiliaryContextAppWindow:
-    case NavigationCapturingInitialResult::kAuxiliaryContextAppBrowserTab:
     case NavigationCapturingInitialResult::kOverrideBrowser:
     case NavigationCapturingInitialResult::kNavigationCanceled:
       return false;
@@ -2141,6 +2148,9 @@ bool NavigationCapturingProcess::InitialResultWasCaptured() const {
     case NavigationCapturingInitialResult::kFocusExistingAppBrowserTab:
     case NavigationCapturingInitialResult::kFocusExistingAppWindow:
       return true;
+    case NavigationCapturingInitialResult::kAuxiliaryContextAppBrowserTab:
+      // Obsolete: nothing sets this value anymore.
+      NOTREACHED();
   }
 }
 
@@ -2150,7 +2160,6 @@ bool NavigationCapturingProcess::IsHandledByNavigationCapturing() const {
     case NavigationCapturingInitialResult::kForcedContextAppWindow:
     case NavigationCapturingInitialResult::kForcedContextAppBrowserTab:
     case NavigationCapturingInitialResult::kAuxiliaryContextAppWindow:
-    case NavigationCapturingInitialResult::kAuxiliaryContextAppBrowserTab:
     case NavigationCapturingInitialResult::kNewAppWindow:
     case NavigationCapturingInitialResult::kNewAppBrowserTab:
     case NavigationCapturingInitialResult::kNavigateExistingAppBrowserTab:
@@ -2162,6 +2171,9 @@ bool NavigationCapturingProcess::IsHandledByNavigationCapturing() const {
     case NavigationCapturingInitialResult::kNotHandled:
     case NavigationCapturingInitialResult::kOverrideBrowser:
       return false;
+    case NavigationCapturingInitialResult::kAuxiliaryContextAppBrowserTab:
+      // Obsolete: nothing sets this value anymore.
+      NOTREACHED();
   }
 }
 

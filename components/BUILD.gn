@@ -210,6 +210,7 @@ test("components_unittests") {
     "//components/commerce/core:shopping_service_unit_tests",
     "//components/component_updater:unit_tests",
     "//components/component_updater/installer_policies:unit_tests",
+    "//components/compression:unit_tests",
     "//components/consent_auditor:unit_tests",
     "//components/content_capture/common:unit_tests",
     "//components/content_settings/core/browser:unit_tests",
@@ -481,6 +482,7 @@ test("components_unittests") {
 
   if (use_blink) {
     deps += [
+      "//components/actor/renderer:unit_tests",
       "//components/autofill/content/browser:unit_tests",
       "//components/autofill/core/common/mojom:unit_tests",
       "//components/browsing_data/content:unit_tests",
@@ -556,6 +558,7 @@ test("components_unittests") {
       "//components/payments/content/utility:unit_tests",
       "//components/pdf/common:unit_tests",
       "//components/performance_manager:unit_tests",
+      "//components/performance_manager/memory_ballast:unit_tests",
       "//components/performance_manager/scenario_api:unit_tests",
       "//components/permissions:unit_tests",
       "//components/personal_context/first_run:unit_tests",
@@ -640,6 +643,7 @@ test("components_unittests") {
       "//components/signin/public/identity_manager/objc:unit_tests",
       "//components/translate/ios/browser:unit_tests",
       "//components/ukm/ios:unit_tests",
+      "//components/user_data_importer/ios:unit_tests",
       "//components/web_distiller/ios:unit_tests",
       "//components/webauthn/ios:unit_tests",
     ]
@@ -727,6 +731,7 @@ test("components_unittests") {
       "//components/gcm_driver/instance_id:test_support",
       "//components/gcm_driver/instance_id/android:instance_id_driver_java",
       "//components/gcm_driver/instance_id/android:instance_id_driver_test_support_java",
+      "//components/image_fetcher:unit_tests",
       "//components/media_router/browser/android:java",
       "//components/media_router/browser/android:test_support_java",
       "//components/messages/android:java",
@@ -780,7 +785,10 @@ test("components_unittests") {
     ]
 
     if (enable_chrome_android_internal) {
-      data_deps += [ "//clank/build/bot/filters:components_unittests_filters" ]
+      data_deps += [
+        "//clank/build/bot/filters:components_unittests_filters",
+        "//internal/testing/filters:components_unittests_filters",
+      ]
     }
   } else {  #!is_android
     deps += [
@@ -992,6 +1000,20 @@ test("components_unittests") {
       "//components/on_device_translation:unit_tests",
       "//components/on_device_translation/service:unit_tests",
     ]
+    if (is_android) {
+      loadable_modules = [
+        "$root_out_dir/libmock_failing_translate_kit_lib.so",
+        "$root_out_dir/libmock_invalid_function_pointer_lib.so",
+        "$root_out_dir/libmock_translate_kit_lib.so",
+        "$root_out_dir/libmock_translate_kit_without_split_sentences_lib.so",
+      ]
+      loadable_module_deps = [
+        "//components/on_device_translation/service:mock_failing_translate_kit_lib",
+        "//components/on_device_translation/service:mock_invalid_function_pointer_lib",
+        "//components/on_device_translation/service:mock_translate_kit_lib",
+        "//components/on_device_translation/service:mock_translate_kit_without_split_sentences_lib",
+      ]
+    }
   }
 
   # The following unit tests cause build failures due to the absence of
@@ -1031,6 +1053,7 @@ test("components_unittests") {
       "//components/signin/public/identity_manager/objc:unit_tests",
       "//components/translate/ios/browser:unit_tests",
       "//components/ukm/ios:unit_tests",
+      "//components/user_data_importer/ios:unit_tests",
       "//components/user_data_importer/utility:unit_tests",
       "//components/web_distiller/ios:unit_tests",
       "//components/webauthn/ios:unit_tests",
@@ -1057,6 +1080,9 @@ test("components_unittests") {
     "CBORReaderFuzzTest.ReadWithConfigDoesNotCrash",
     "CupFuzzTest.CupTestOneInputDoesNotCrash",
     "CurrencyFormatterFuzzTest.FormatDoesNotCrash",
+    "DeflateFuzzTest.DeflateAndInflateRoundTrip",
+    "DeflateFuzzTest.InflateRespectsMaxSize",
+    "DeflateFuzzTest.ZlibInteropRoundTrip",
     "LocalDomainsStorageMigrationFuzzTest.MigrationAndMutationsMatchLegacyAdapter",
     "PasswordCsvReaderFuzzTest.ParseDoesNotCrash",
     "PaymentCurrencyAmountFuzzTest.FromValueDictDoesNotCrash",
@@ -1542,6 +1568,7 @@ if (is_android) {
       "//components/policy/android:components_policy_junit_tests",
       "//components/prefs/android:junit",
       "//components/regional_capabilities/android:junit",
+      "//components/safe_browsing/android:junit",
       "//components/saved_tab_groups:junit",
       "//components/sensitive_content:junit",
       "//components/signin/public/android:junit",

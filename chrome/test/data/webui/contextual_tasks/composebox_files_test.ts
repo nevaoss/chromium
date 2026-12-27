@@ -75,7 +75,6 @@ suite('ContextualTasksComposeboxFilesTest', () => {
     mockTimer = new MockTimer();
 
     loadTimeData.overrideValues({
-      contextualMenuUsePecApi: true,
       composeboxSmartTabSharingVisible: false,
       contextManagementInComposeboxEnabled: false,
       enableComposeboxJumpFix: false,
@@ -421,7 +420,6 @@ suite('ContextualTasksComposeboxForkFilesTest', () => {
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
 
     loadTimeData.overrideValues({
-      contextualMenuUsePecApi: true,
       composeboxSmartTabSharingVisible: false,
       contextManagementInComposeboxEnabled: false,
       enableComposeboxJumpFix: false,
@@ -640,6 +638,39 @@ suite('ContextualTasksComposeboxForkFilesTest', () => {
           mockSearchboxPageHandler, 1);
       assertEquals('Ask about these', innerComposebox.inputPlaceholder);
     });
+
+    test(
+        'attachedContext changes fire on-context-files-changed and update ' +
+            'tooltip visibility',
+        async () => {
+          const {wrapper, innerComposebox} = parts;
+          let contextFilesChangedCount = 0;
+          let tooltipVisibilityCount = 0;
+          innerComposebox.addEventListener('on-context-files-changed', () => {
+            contextFilesChangedCount++;
+          });
+          wrapper.addEventListener('update-tooltip-visibility', () => {
+            tooltipVisibilityCount++;
+          });
+
+          const testFile = new File(['test'], 'test.jpg', {type: 'image/jpeg'});
+          await uploadFileAndVerify(
+              FAKE_TOKEN_STRING, testFile, innerComposebox,
+              mockSearchboxPageHandler);
+          assertEquals(1, contextFilesChangedCount);
+          assertTrue(tooltipVisibilityCount >= 1);
+
+          const tooltipCountBeforeDelete = tooltipVisibilityCount;
+          await deleteLastFile(innerComposebox);
+          await innerComposebox.updateComplete;
+          assertEquals(2, contextFilesChangedCount);
+          assertTrue(tooltipVisibilityCount > tooltipCountBeforeDelete);
+
+          // Unrelated updates must not fire on-context-files-changed.
+          innerComposebox.input = 'hello';
+          await innerComposebox.updateComplete;
+          assertEquals(2, contextFilesChangedCount);
+        });
   });
 
   suite('PlaceholderHints', () => {
@@ -852,7 +883,6 @@ suite('ContextualTasksComposeboxForkAutoTabTest', () => {
     document.body.innerHTML = window.trustedTypes!.emptyHTML;
 
     loadTimeData.overrideValues({
-      contextualMenuUsePecApi: true,
       composeboxSmartTabSharingVisible: false,
       contextManagementInComposeboxEnabled: false,
       enableComposeboxJumpFix: false,

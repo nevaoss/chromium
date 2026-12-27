@@ -27,13 +27,13 @@ ci.defaults.set(
 
 luci.bucket(
     name = "ci",
-    acls = [
-        acl.entry(
-            roles = acl.BUILDBUCKET_READER,
+    bindings = [
+        luci.binding(
+            roles = "role/buildbucket.reader",
             groups = "all",
         ),
-        acl.entry(
-            roles = acl.BUILDBUCKET_TRIGGERER,
+        luci.binding(
+            roles = "role/buildbucket.triggerer",
             groups = [
                 "project-chromium-ci-schedulers",
             ],
@@ -43,16 +43,14 @@ luci.bucket(
                 "chrome-official-brancher@chops-service-accounts.iam.gserviceaccount.com",
             ],
         ),
-        acl.entry(
-            roles = acl.BUILDBUCKET_OWNER,
+        luci.binding(
+            roles = "role/buildbucket.owner",
             groups = "project-chromium-admins",
         ),
-        acl.entry(
-            roles = acl.SCHEDULER_TRIGGERER,
+        luci.binding(
+            roles = "role/scheduler.triggerer",
             groups = "project-chromium-scheduler-triggerers",
         ),
-    ],
-    bindings = [
         luci.binding(
             roles = "role/buildbucket.limitedTriggerer",
             groups = [
@@ -126,6 +124,14 @@ luci.gitiles_poller(
     bucket = "ci",
     repo = "https://chromium.googlesource.com/chromium/src",
     refs = [settings.ref],
+)
+
+luci.gitiles_poller(
+    name = "chromium-gitiles-trigger-6h",
+    bucket = "ci",
+    repo = "https://chromium.googlesource.com/chromium/src",
+    refs = [settings.ref],
+    schedule = "with 6h interval",
 )
 
 [consoles.overview_console_view(

@@ -99,6 +99,30 @@ size_t HugeMemoryAmount() {
                   std::size_t{2} * ::partition_alloc::internal::ASLRMask());
 }
 
+#if PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+// Stores a non-zero random allocation tag for the 16-byte granule at |address|
+// and returns whether it reads back. Faults if the mapping has no tag storage.
+bool StoreAndLoadRandomTag(uintptr_t address) {
+  uintptr_t tagged = address;
+  const uint64_t exclude_zero = 1;
+  asm volatile(
+      ".arch_extension memtag\n"
+      "irg %0, %0, %1\n"
+      "stg %0, [%0]"
+      : "+r"(tagged)
+      : "r"(exclude_zero)
+      : "memory");
+  uintptr_t loaded = address;
+  asm volatile(
+      ".arch_extension memtag\n"
+      "ldg %0, [%0]"
+      : "+r"(loaded)
+      :
+      : "memory");
+  return ((tagged >> 56) & 0xf) == ((loaded >> 56) & 0xf);
+}
+#endif  // PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+
 }  // namespace
 
 TEST(PartitionAllocPageAllocatorTest, Rounding) {
@@ -374,6 +398,21 @@ TEST(PartitionAllocPageAllocatorTest,
       testing::KilledBySignal(SIGSEGV), "");
   EXPECT_EQ(GetMemoryTaggingModeForCurrentThread(), parent_tagging_mode);
   FreePages(buffer, PageAllocationGranularity());
+#elif PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+  // XNU terminates the process on tag check faults, rather than delivering a
+  // signal, so only check that the pages can hold tags.
+  uintptr_t buffer =
+      AllocPages(PageAllocationGranularity(), PageAllocationGranularity(),
+                 PageAccessibilityConfiguration(
+                     PageAccessibilityConfiguration::kReadWriteTagged),
+                 PageTag::kChromium);
+  ASSERT_TRUE(buffer);
+  EXPECT_TRUE(StoreAndLoadRandomTag(buffer));
+#if PA_BUILDFLAG(HAS_MEMORY_TAGGING)
+  EXPECT_EQ(GetMemoryTaggingModeForCurrentThread(),
+            TagViolationReportingMode::kSynchronous);
+#endif
+  FreePages(buffer, PageAllocationGranularity());
 #else
   PA_NOTREACHED();
 #endif
@@ -437,6 +476,8 @@ TEST(PartitionAllocPageAllocatorTest,
       testing::KilledBySignal(SIGSEGV), "");
   FreePages(buffer, PageAllocationGranularity());
   EXPECT_EQ(GetMemoryTaggingModeForCurrentThread(), parent_tagging_mode);
+#elif PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+  GTEST_SKIP() << "Tag checks are always synchronous on Apple platforms.";
 #else
   PA_NOTREACHED();
 #endif
@@ -671,6 +712,46 @@ TEST(PartitionAllocPageAllocatorTest, DecommitAndZero) {
     sum += PA_UNSAFE_TODO(recommitted_buffer[i]);
   }
   EXPECT_EQ(0u, sum) << "Data was not erased";
+
+  FreePages(buffer, size);
+}
+
+TEST(PartitionAllocPageAllocatorTest, AllocInaccessibleWillBeTaggedLater) {
+  // kInaccessibleWillBeTaggedLater pages can be committed and used like any
+  // other pages, and DecommitAndZeroSystemPages() zeroes them while keeping
+  // them taggable.
+  const size_t size = PageAllocationGranularity();
+  uintptr_t buffer = AllocPages(
+      size, PageAllocationGranularity(),
+      PageAccessibilityConfiguration(
+          PageAccessibilityConfiguration::kInaccessibleWillBeTaggedLater),
+      PageTag::kPartitionAlloc);
+  ASSERT_TRUE(buffer);
+
+  for (int i = 0; i < 2; ++i) {
+    SetSystemPagesAccess(buffer, size,
+                         PageAccessibilityConfiguration(
+                             PageAccessibilityConfiguration::kReadWriteTagged));
+    for (size_t offset = 0; offset < size; ++offset) {
+      uint8_t& byte = *reinterpret_cast<uint8_t*>(buffer + offset);
+      ASSERT_EQ(0u, byte) << "Pages were not zeroed";
+      byte = 42;
+    }
+
+#if PA_BUILDFLAG(IS_APPLE) && PA_BUILDFLAG(PA_ARCH_CPU_ARM64)
+    if (base::CPU::GetInstanceNoAllocation().has_mte()) {
+      // Tag the last granule, so that the untagged accesses above keep working
+      // on the next iteration only if DecommitAndZeroSystemPages() resets the
+      // tags as well.
+      EXPECT_TRUE(StoreAndLoadRandomTag(buffer + size - 16));
+    }
+#endif
+
+    EXPECT_TRUE(DecommitAndZeroSystemPages(
+        buffer, size, PageTag::kPartitionAlloc,
+        PageAccessibilityConfiguration(
+            PageAccessibilityConfiguration::kInaccessibleWillBeTaggedLater)));
+  }
 
   FreePages(buffer, size);
 }

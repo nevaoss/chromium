@@ -4,6 +4,7 @@
 
 import("//build/config/chrome_build.gni")
 import("//chrome/browser/buildflags.gni")
+import("//chrome/browser/ttc/core/buildflags.gni")
 import("//chrome/common/features.gni")
 import("//components/compose/features.gni")
 import("//components/enterprise/buildflags/buildflags.gni")
@@ -93,6 +94,7 @@ group("resources") {
       "search_engine_choice:resources",
       "settings:resources",
       "settings_shared:resources",
+      "side_panel/actor_task:resources",
       "side_panel/bookmarks:resources",
       "side_panel/comments:resources",
       "side_panel/commerce:resources",
@@ -103,7 +105,6 @@ group("resources") {
       "side_panel/tabs_from_other_devices:resources",
       "signin:resources",
       "support_tool:resources",
-      "tab_group_home:resources",
       "tab_group_shared:resources",
       "tab_search:resources",
       "web_app_internals:resources",
@@ -126,7 +127,6 @@ group("resources") {
 
   if (is_chromeos) {
     public_deps += [
-      "ash/extended_updates:resources",
       "ash/inline_login:resources",
       "ash/settings:resources",
       "chromeos:resources",
@@ -243,20 +243,29 @@ group("resources") {
 }
 
 if (enable_webui_generate_code_cache) {
-  group("code_cache_resources") {
-    public_deps = [
-      "side_panel/bookmarks:code_cache_resources",
-      "side_panel/customize_chrome:code_cache_resources",
-      "side_panel/reading_list:code_cache_resources",
-      "side_panel/shared:code_cache_resources",
-      "side_panel/tabs_from_other_devices:code_cache_resources",
-      "webui_toolbar:code_cache_resources",
+  _code_cache_targets = [
+    "side_panel/bookmarks:code_cache_resources",
+    "side_panel/customize_chrome:code_cache_resources",
+    "side_panel/reading_list:code_cache_resources",
+    "side_panel/shared:code_cache_resources",
+    "side_panel/tabs_from_other_devices:code_cache_resources",
+    "webui_toolbar:code_cache_resources",
+  ]
+  if (enable_webui_ntp) {
+    _code_cache_targets += [
+      "new_tab_page:code_cache_resources",
+      "new_tab_page:eager_code_cache_resources",
     ]
-    if (enable_webui_ntp) {
-      public_deps += [
-        "new_tab_page:code_cache_resources",
-        "new_tab_page:eager_code_cache_resources",
-      ]
+  }
+
+  group("code_cache_resources") {
+    public_deps = _code_cache_targets
+  }
+
+  group("code_cache_resources_pak") {
+    public_deps = []
+    foreach(_target, _code_cache_targets) {
+      public_deps += [ "${_target}_pak" ]
     }
   }
 }
@@ -381,24 +390,6 @@ if (!is_android) {
       "app_icon_resources_200_percent.pak",
     ]
     output_dir = "$root_gen_dir/chrome"
-  }
-
-  if (is_chromeos) {
-    grit("office_web_app_resources") {
-      source = "office_web_app/resources.grd"
-      inputs = [ "office_web_app/icons/office_192.png" ]
-      defines = chrome_grit_defines
-      outputs = [
-        "grit/office_web_app_resources.h",
-        "grit/office_web_app_resources_map.cc",
-        "grit/office_web_app_resources_map.h",
-        "office_web_app_resources.pak",
-      ]
-      output_dir = "$root_gen_dir/chrome"
-
-      # TODO(crbug.com/584115494): Remove once grit() adds this dependency.
-      public_deps = [ "//ui/base:webui_resource_path" ]
-    }
   }
 
   if (is_chrome_branded) {
@@ -625,5 +616,10 @@ repack("dev_ui_paks") {
     # Put this here instead of in :dev_ui_resources so that //chrome/browser
     # C++ compiles don't unnecessarily wait on building devtools_resources.
     deps += [ "//content/browser/devtools:devtools_resources" ]
+  }
+
+  if (enable_ttc_debug_tools) {
+    sources += [ "$root_gen_dir/chrome/ttc_debug_resources.pak" ]
+    deps += [ "//chrome/browser/ttc/debug/resources" ]
   }
 }

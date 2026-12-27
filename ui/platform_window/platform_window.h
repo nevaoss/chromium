@@ -202,6 +202,12 @@ class COMPONENT_EXPORT(PLATFORM_WINDOW) PlatformWindow
   // specifying the decoration insets.
   virtual bool CanSetDecorationInsets() const;
 
+  // Called when the client-side decoration insets returned by
+  // `PlatformWindowDelegate::CalculateInsetsInDIP()` changed without a window
+  // state or frame type change. Adjusts the window bounds so that the area
+  // inside the decorations keeps its size.
+  virtual void OnDecorationInsetsChanged();
+
   // Sets a hint for the compositor so it can avoid unnecessarily redrawing
   // occluded portions of windows.  If |region_px| is nullopt or empty, then any
   // existing region will be reset.
@@ -221,6 +227,14 @@ class COMPONENT_EXPORT(PLATFORM_WINDOW) PlatformWindow
   // Notifies the DE that the app is done loading, so that it can dismiss any
   // loading animations.
   virtual void NotifyStartupComplete(const std::string& startup_id);
+
+  // Advertises the D-Bus connection that exports the application's
+  // org.gtk.Actions interface at `application_object_path`, which GNOME Shell
+  // uses to find the application's actions (e.g. "quit"). Empty strings clear
+  // the properties. Overriding this method is optional.
+  virtual void SetGtkApplicationDBusProperties(
+      const std::string& unique_bus_name,
+      const std::string& application_object_path);
 };
 
 }  // namespace ui

@@ -11,6 +11,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.pm.PackageManager;
 import android.os.Handler;
+import android.view.View;
 
 import androidx.annotation.StringRes;
 
@@ -62,6 +63,8 @@ class TtcSessionMediator
     private final Callback<Profile> mProfileObserver = this::onProfileAvailable;
     private final Handler mHandler = ThreadUtils.getUiThreadHandler();
     private final Runnable mHideAfterErrorTask = this::hideAfterError;
+    // The voice plate's debug-only "Save trace" button.
+    private final View.OnClickListener mSaveTraceClickListener = this::onSaveTraceClicked;
 
     // The current profile, or null until one is available or after destroy().
     private @Nullable Profile mProfile;
@@ -265,8 +268,12 @@ class TtcSessionMediator
 
     @Override
     public void onStopWithNative() {
-        // Only ends the session if no other window is still showing it.
-        if (mService != null) mService.getWindowTracker().removeVisibleWindow(this);
+        // Only ends the session if no other window is still showing it. An activity that is being
+        // recreated stops before its replacement starts, so the tracker waits for the replacement.
+        if (mService == null) return;
+        Activity activity = mWindowAndroid.getActivity().get();
+        boolean recreating = activity != null && activity.isChangingConfigurations();
+        mService.getWindowTracker().removeVisibleWindow(this, recreating);
     }
 
     // TtcKeyedService.Observer:
@@ -288,9 +295,15 @@ class TtcSessionMediator
             mModel.set(
                     TtcSessionProperties.PAUSE_ENABLED,
                     mService != null && mService.getSessionLifecycle() == SessionLifecycle.LIVE);
+            mModel.set(
+                    TtcSessionProperties.ON_SAVE_TRACE_CLICK_LISTENER,
+                    mService != null && mService.canSaveDebugTrace()
+                            ? mSaveTraceClickListener
+                            : null);
         } else {
             mModel.set(TtcSessionProperties.MIC_MUTED, false);
             mModel.set(TtcSessionProperties.PAUSE_ENABLED, false);
+            mModel.set(TtcSessionProperties.ON_SAVE_TRACE_CLICK_LISTENER, null);
             // Leave the error on screen; hideAfterError() hides the pill.
             if (mShowingError) return;
         }
@@ -403,6 +416,10 @@ class TtcSessionMediator
         return state == ActivityState.STARTED_WITH_NATIVE
                 || state == ActivityState.RESUMED_WITH_NATIVE
                 || state == ActivityState.PAUSED_WITH_NATIVE;
+    }
+
+    private void onSaveTraceClicked(View view) {
+        if (mService != null) mService.saveDebugTrace();
     }
 
     private void hideAfterError() {

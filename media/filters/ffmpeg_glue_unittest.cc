@@ -19,6 +19,7 @@
 #include "media/ffmpeg/ffmpeg_common.h"
 #include "media/ffmpeg/ffmpeg_deleters.h"
 #include "media/filters/in_memory_url_protocol.h"
+#include "media/media_buildflags.h"
 #include "testing/gtest/include/gtest/gtest.h"
 
 using ::testing::_;
@@ -265,25 +266,31 @@ TEST_F(FFmpegGlueDestructionTest, WithOpenWithStreams) {
   ASSERT_TRUE(glue_->OpenContext());
 }
 
+#if BUILDFLAG(ENABLE_FFMPEG_AUDIO_DECODERS)
 // Ensure destruction release the appropriate resources when OpenContext() is
 // called and streams have been opened. This now requires user of FFmpegGlue to
 // ensure any allocated AVCodecContext is closed prior to ~FFmpegGlue().
 TEST_F(FFmpegGlueDestructionTest, WithOpenWithOpenStreams) {
-  Initialize("bear-320x240.webm");
+  // AAC is the only audio codec FFmpeg can decode, and FFmpeg video decoders
+  // may be disabled entirely.
+  Initialize("bear.mp4");
   ASSERT_TRUE(glue_->OpenContext());
   const auto streams = AVFormatContextToSpan(glue_->format_context());
-  ASSERT_GT(streams.size(), 0u);
+  const auto audio_stream =
+      std::ranges::find_if(streams, [](const AVStream* stream) {
+        return stream->codecpar->codec_type == AVMEDIA_TYPE_AUDIO;
+      });
+  ASSERT_NE(audio_stream, streams.end());
 
   // Use ScopedPtrAVFreeContext to ensure |context| is closed, and use scoping
   // and ordering to ensure |context| is destructed before |glue_|.
-  // Pick the audio stream (1) so this works when the ffmpeg video decoders are
-  // disabled.
   std::unique_ptr<AVCodecContext, ScopedPtrAVFreeContext> context(
-      AVStreamToAVCodecContext(streams[1]));
+      AVStreamToAVCodecContext(*audio_stream));
   ASSERT_NE(nullptr, context.get());
   ASSERT_EQ(0, avcodec_open2(context.get(),
                              avcodec_find_decoder(context->codec_id), nullptr));
 }
+#endif  // BUILDFLAG(ENABLE_FFMPEG_AUDIO_DECODERS)
 
 TEST_F(FFmpegGlueContainerTest, OGG) {
   InitializeAndOpen("sfx.ogg");

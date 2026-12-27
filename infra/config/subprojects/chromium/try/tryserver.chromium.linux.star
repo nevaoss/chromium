@@ -133,11 +133,11 @@ try_.builder(
 )
 
 try_.builder(
-    name = "linux-arm64-wayland-rel-fyi",
-    mirrors = ["ci/linux-arm64-wayland-rel-fyi"],
+    name = "linux-arm64-wayland-rel",
+    mirrors = ["ci/linux-arm64-wayland-rel"],
     gn_args = gn_args.config(
         configs = [
-            "ci/linux-arm64-wayland-rel-fyi",
+            "ci/linux-arm64-wayland-rel",
             "release_try_builder",
         ],
     ),
@@ -564,7 +564,7 @@ try_.builder(
         # safely.
         add_default_filters = False,
         location_filters = [
-            "build/conifg/siso/.+",
+            "build/config/siso/.+",
         ],
     ),
     siso_configs = ["builder", "default-remote"],

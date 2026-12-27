@@ -3,8 +3,15 @@
 # found in the LICENSE file.
 
 import("//chrome/browser/ttc/core/buildflags.gni")
+import("//mojo/public/tools/bindings/mojom.gni")
 
 assert(enable_ttc_debug_tools)
+
+# Data API between the browser and chrome://ttc-internals.
+mojom("mojo_bindings") {
+  sources = [ "ttc_debug.mojom" ]
+  webui_module_path = "/"
+}
 
 # Browser-side support for the TTC debug tools: the per-session debug record
 # (pipeline health, timeline, turns, tool calls, problems and audio). See
@@ -45,14 +52,41 @@ source_set("debug") {
   ]
 }
 
+# chrome://ttc-internals.
+source_set("webui") {
+  sources = [
+    "ttc_debug_page_handler.cc",
+    "ttc_debug_page_handler.h",
+    "ttc_internals_ui.cc",
+    "ttc_internals_ui.h",
+  ]
+  public_deps = [
+    ":debug",
+    ":mojo_bindings",
+    "//content/public/browser",
+    "//mojo/public/cpp/bindings",
+    "//ui/webui",
+  ]
+  deps = [
+    "//base",
+    "//chrome/browser/profiles:profile",
+    "//chrome/browser/ttc/debug/resources",
+  ]
+}
+
 if (!is_android) {
   source_set("browser_tests") {
     testonly = true
     defines = [ "HAS_OUT_OF_PROC_TEST_RUNNER" ]
-    sources = [ "ttc_debug_pipeline_browsertest.cc" ]
+    sources = [
+      "ttc_debug_pipeline_browsertest.cc",
+      "ttc_internals_browsertest.cc",
+    ]
     deps = [
       ":debug",
+      ":webui",
       "//base/test:test_support",
+      "//chrome/browser:browser_process",
       "//chrome/browser/profiles:profile",
       "//chrome/browser/tab_list",
       "//chrome/browser/ttc/app:browser_test_support",
@@ -65,8 +99,11 @@ if (!is_android) {
       "//chrome/test/base:chrome_test_utils",
       "//chrome/test/base:platform_browser_test",
       "//components/optimization_guide/proto:optimization_guide_proto",
+      "//components/prefs",
       "//components/tabs:public",
       "//components/ttc/app/public",
+      "//components/webui/chrome_urls",
+      "//content/public/common",
       "//content/test:test_support",
       "//media",
       "//net:test_support",
@@ -80,6 +117,7 @@ if (!is_android) {
 source_set("unit_tests") {
   testonly = true
   sources = [
+    "ttc_debug_page_handler_unittest.cc",
     "ttc_debug_session_unittest.cc",
     "ttc_debug_tools_service_unittest.cc",
     "ttc_session_audio_recorder_unittest.cc",
@@ -88,6 +126,8 @@ source_set("unit_tests") {
   ]
   deps = [
     ":debug",
+    ":mojo_bindings",
+    ":webui",
     "//base/test:test_support",
     "//chrome/browser/ttc/core:features",
     "//chrome/test:test_support",
@@ -100,6 +140,7 @@ source_set("unit_tests") {
     "//components/ttc/app/public",
     "//content/public/browser",
     "//content/test:test_support",
+    "//mojo/public/cpp/bindings",
     "//net",
     "//testing/gmock",
     "//testing/gtest",

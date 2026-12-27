@@ -21,11 +21,17 @@
 #include "net/base/schemeful_site.h"
 #include "ui/base/interaction/element_identifier.h"
 
+class AccountReconcilor;
 class BrowserWindowInterface;
 struct CoreAccountId;
 class GaiaId;
 class PrefService;
 class Profile;
+class SigninClient;
+
+namespace metrics {
+class ProfileMetricsService;
+}
 
 namespace signin {
 class IdentityManager;
@@ -48,24 +54,14 @@ enum class ProfileSeparationPolicyState {
   kMaxValue = kKeepsBrowsingData
 };
 
-// Enum used to share the sign in state with the WebUI.
-enum class SignedInState {
-  kSignedOut = 0,
-  kSignedIn = 1,
-  kSyncing = 2,
-  kSignInPending = 3,
-  kWebOnlySignedIn = 4,
-  kSyncPaused = 5,
-};
-
 // Enum used to indicate if the history sync optin screen
 // should be shown or skipped.
 enum class ShouldShowHistorySyncOptinResult : int {
   // The screen needs to be shown.
   kShow = 0,
   // The screen is skipped because there is no primary account in
-  // error-free state (this includes any SignedInState that is different
-  // from SignedInState::kSignedIn).
+  // error-free state (this includes any `signin::SignedInState` that is
+  // different from `signin::SignedInState::kSignedIn`).
   kSkipUserNotSignedIn = 1,
   // The screen is skipped because syncing is disabled: this
   // includes a null Sync service, a service disabled due to policies
@@ -160,12 +156,6 @@ PrimaryAccountError SetPrimaryAccountWithInvalidToken(
 // error state.
 bool IsSigninPending(signin::IdentityManager* identity_manager);
 
-// Returns the current state of the primary account that is used in Chrome.
-SignedInState GetSignedInState(const signin::IdentityManager* identity_manager);
-
-// Returns a string representation of `SignedInState`.
-std::string SignedInStateToString(SignedInState state);
-
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
 // True if the user has explicitly disabled syncing history, tabs or saved tab
 // groups through the settings. The primary account must be set (this crashes
@@ -211,14 +201,9 @@ std::vector<net::SchemefulSite> GetDeviceBoundSessionRestrictedSites();
 enum class SwitchPrimaryAccountWithinProfileResult {
   // Primary account was switched to the target account.
   kSuccess,
-  // `profile` is null or not a regular profile.
-  kInvalidProfile,
-  // Required sign-in services (`IdentityManager`, `PrimaryAccountMutator`, or
-  // `SigninClient`) are unavailable for `profile`.
-  kSigninServicesUnavailable,
   // Sign-in to Chrome is disabled (`prefs::kSigninAllowed` is false).
   kSigninNotAllowed,
-  // Sign-in cookies are disallowed for `profile`.
+  // Sign-in cookies are disallowed.
   kSigninCookiesDisallowed,
   // Clearing the current primary account is disallowed by `SigninClient` (e.g.
   // managed profile).
@@ -255,7 +240,7 @@ enum class SwitchPrimaryAccountWithinProfileResult {
   // post-signin enterprise disclaimer flow.
   kTargetAccountManagementStatusUnknown,
   // `target_account_id` is not exempted by
-  // `prefs::kProfileSeparationDomainExceptionList` on `profile`.
+  // `prefs::kProfileSeparationDomainExceptionList` in `profile_prefs`.
   kProfileSeparationRequired,
   // `target_account_id` is already signed in as the primary account of another
   // Chrome profile.
@@ -266,12 +251,16 @@ enum class SwitchPrimaryAccountWithinProfileResult {
   kSigninFailed,
 };
 
-// Switches `profile`'s primary account within the profile to
-// `target_account_id` at `ConsentLevel::kSignin`, leaving the previous primary
-// account signed in as a web account (preserving its refresh token, cookies,
-// and `SigninPrefs` entries). `local_state` is checked for
-// `prefs::kGoogleServicesUsernamePattern` and may be null (in which case
-// username pattern restrictions are skipped).
+// Switches the primary account within a profile to `target_account_id` at
+// `ConsentLevel::kSignin`, leaving the previous primary account signed in as a
+// web account (preserving its refresh token, cookies, and `SigninPrefs`
+// entries).
+//
+// `profile_prefs`, `signin_client`, `identity_manager` (and its
+// `PrimaryAccountMutator`), `account_reconcilor`, and `profile_metrics_service`
+// must all be non-null (as is guaranteed for a regular profile).
+// `local_state` is checked for `prefs::kGoogleServicesUsernamePattern` and may
+// be null (in which case username pattern restrictions are skipped).
 //
 // This helper is specific to in-profile switching: it validates the
 // preconditions needed to safely perform this swap and executes it, whereas
@@ -284,10 +273,15 @@ enum class SwitchPrimaryAccountWithinProfileResult {
 // account-scoped data). Callers must prompt beforehand if confirmation is
 // required.
 [[nodiscard]] SwitchPrimaryAccountWithinProfileResult
-SwitchPrimaryAccountWithinProfile(Profile* profile,
-                                  const PrefService* local_state,
-                                  const CoreAccountId& target_account_id,
-                                  signin_metrics::AccessPoint access_point);
+SwitchPrimaryAccountWithinProfile(
+    const PrefService* profile_prefs,
+    const PrefService* local_state,
+    SigninClient* signin_client,
+    signin::IdentityManager* identity_manager,
+    AccountReconcilor* account_reconcilor,
+    metrics::ProfileMetricsService* profile_metrics_service,
+    const CoreAccountId& target_account_id,
+    signin_metrics::AccessPoint access_point);
 #endif  // BUILDFLAG(ENABLE_DICE_SUPPORT)
 
 }  // namespace signin_util

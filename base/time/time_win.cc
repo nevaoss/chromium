@@ -43,6 +43,7 @@
 #include <ostream>
 
 #include "base/bit_cast.h"
+#include "base/check.h"
 #include "base/check_op.h"
 #include "base/cpu.h"
 #include "base/notreached.h"
@@ -50,6 +51,15 @@
 #include "base/threading/platform_thread.h"
 #include "base/time/time_override.h"
 #include "build/build_config.h"
+
+#if !defined(ARCH_CPU_ARM64)
+#include <optional>
+#include <utility>
+
+#include "base/memory/raw_ptr.h"
+#include "base/no_destructor.h"
+#include "base/thread_annotations.h"
+#endif
 
 namespace base {
 
@@ -167,10 +177,11 @@ int64_t QPCNowRaw() {
 // Returns the performance frequency.
 int64_t QPFRaw() {
   LARGE_INTEGER perf_counter_frequency = {};
-  // According to the MSDN documentation for QueryPerformanceFrequency(), this
-  // will never fail on systems that run XP or later.
+  // `QueryPerformanceFrequency` always succeeds and sets its out parameter to a
+  // nonzero value on Windows versions more recent than Windows XP:
   // https://learn.microsoft.com/en-us/windows/win32/api/profileapi/nf-profileapi-queryperformancefrequency
-  ::QueryPerformanceFrequency(&perf_counter_frequency);
+  CHECK(::QueryPerformanceFrequency(&perf_counter_frequency));
+  CHECK_GT(perf_counter_frequency.QuadPart, 0);
   return perf_counter_frequency.QuadPart;
 }
 #endif
@@ -770,6 +781,190 @@ ABI::Windows::Foundation::TimeSpan TimeDelta::ToWinrtTimeSpan() const {
 #if !defined(ARCH_CPU_ARM64)
 namespace time_internal {
 
+namespace {
+
+uint64_t ReadTSC(TSCCalibrationClock* clock) {
+  return clock ? clock->ReadTSC() : __rdtsc();
+}
+
+int64_t ReadQPC(TSCCalibrationClock* clock) {
+  return clock ? clock->ReadQPC() : QPCNowRaw();
+}
+
+int64_t ReadQPF(TSCCalibrationClock* clock) {
+  return clock ? clock->ReadQPF() : QPFRaw();
+}
+
+// Temporarily raises the current thread's priority to
+// `THREAD_PRIORITY_HIGHEST`, restoring the previous priority on destruction.
+class ScopedHighestThreadPriority {
+ public:
+  ScopedHighestThreadPriority() {
+    const int previous = ::GetThreadPriority(::GetCurrentThread());
+    // Leave priority untouched on failure (`THREAD_PRIORITY_ERROR_RETURN`).
+    if (previous == THREAD_PRIORITY_ERROR_RETURN) {
+      return;
+    }
+    // Only boost from standard priorities that can be restored via
+    // `::SetThreadPriority()`. Threads already at or above
+    // `THREAD_PRIORITY_HIGHEST` (e.g., realtime audio or display threads) do
+    // not need a boost, and threads in `THREAD_MODE_BACKGROUND_BEGIN` report
+    // negative values such as -3, -4, or -6 that `::SetThreadPriority()`
+    // rejects with `ERROR_INVALID_PARAMETER` on restore -- boosting them would
+    // leave them stuck at `THREAD_PRIORITY_HIGHEST`.
+    const bool is_restorable_lower_priority =
+        previous == THREAD_PRIORITY_IDLE ||
+        (previous >= THREAD_PRIORITY_LOWEST &&
+         previous < THREAD_PRIORITY_HIGHEST);
+    if (!is_restorable_lower_priority) {
+      return;
+    }
+    // If boosting fails, leave `previous_priority_` unset so the destructor
+    // skips the unnecessary restore call.
+    if (::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_HIGHEST)) {
+      previous_priority_ = previous;
+    }
+  }
+
+  ScopedHighestThreadPriority(const ScopedHighestThreadPriority&) = delete;
+  ScopedHighestThreadPriority& operator=(const ScopedHighestThreadPriority&) =
+      delete;
+
+  ~ScopedHighestThreadPriority() {
+    if (previous_priority_.has_value()) {
+      // Ignore restore errors -- there is no recovery path.
+      ::SetThreadPriority(::GetCurrentThread(), *previous_priority_);
+    }
+  }
+
+ private:
+  std::optional<int> previous_priority_;
+};
+
+// Holds calibration state for `TSCTicksPerSecond()`, allowing
+// `ScopedTSCCalibrationClockForTesting` to inject a deterministic clock and
+// save/restore state across test scopes.
+class TSCCalibrationState {
+ public:
+  static TSCCalibrationState& GetInstance() {
+    static NoDestructor<TSCCalibrationState> instance;
+    return *instance;
+  }
+
+  // Returns the calibrated TSC frequency in ticks per second, or 0.0 if fewer
+  // than 50 ms have elapsed since the initial reading.
+  double GetTicksPerSecond() {
+    // The value returned by QueryPerformanceFrequency() cannot be used as the
+    // TSC frequency, because there is no guarantee that the TSC frequency is
+    // equal to the performance counter frequency.
+    // The TSC frequency is cached in an atomic variable because it takes some
+    // time to compute it. Relaxed ordering suffices: `tsc_ticks_per_second_` is
+    // a standalone scalar that guards no other memory; observing a non-zero
+    // rate returns it directly, while observing 0.0 falls through to `lock_`.
+    if (const double cached =
+            tsc_ticks_per_second_.load(std::memory_order_relaxed);
+        cached != 0.0) {
+      return cached;
+    }
+
+    AutoLock lock(lock_);
+    // All writes to `tsc_ticks_per_second_` happen under `lock_`, so relaxed
+    // ordering suffices while holding `lock_`.
+    if (const double cached =
+            tsc_ticks_per_second_.load(std::memory_order_relaxed);
+        cached != 0.0) {
+      return cached;
+    }
+
+    uint64_t tsc_now = 0;
+    int64_t perf_counter_now = 0;
+    {
+      // Increase the thread priority to reduces the chances of having a context
+      // switch during a reading of the TSC and the performance counter.
+      ScopedHighestThreadPriority priority_boost;
+
+      if (perf_counter_frequency_ == 0) {
+        perf_counter_frequency_ = ReadQPF(test_clock_);
+        CHECK_GT(perf_counter_frequency_, 0);
+
+        // The first time that this function is called, make an initial reading
+        // of the TSC and the performance counter.
+        tsc_initial_ = ReadTSC(test_clock_);
+        perf_counter_initial_ = ReadQPC(test_clock_);
+      }
+
+      // Make another reading of the TSC and the performance counter every time
+      // that this function is called.
+      tsc_now = ReadTSC(test_clock_);
+      perf_counter_now = ReadQPC(test_clock_);
+    }
+
+    // Make sure that at least 50 ms elapsed between the 2 readings.
+    // Note: The longer the elapsed time between the 2 readings is, the more
+    //   accurate the computed TSC frequency will be. The 50 ms value was chosen
+    //   because local benchmarks show that it yields a stddev of less than 1
+    //   tick/us between multiple runs.
+    DCHECK_GE(perf_counter_now, perf_counter_initial_);
+    const int64_t perf_counter_ticks = perf_counter_now - perf_counter_initial_;
+    const double elapsed_time_seconds =
+        perf_counter_ticks / static_cast<double>(perf_counter_frequency_);
+
+    constexpr double kMinimumEvaluationPeriodSeconds = 0.05;
+    if (elapsed_time_seconds < kMinimumEvaluationPeriodSeconds) {
+      return 0.0;
+    }
+
+    // Compute the frequency of the TSC.
+    DCHECK_GE(tsc_now, tsc_initial_);
+    const uint64_t tsc_ticks = tsc_now - tsc_initial_;
+    const double rate = tsc_ticks / elapsed_time_seconds;
+    // Relaxed ordering suffices: serialized under `lock_` for locked readers,
+    // and lock-free readers return this standalone scalar without reading any
+    // other state.
+    tsc_ticks_per_second_.store(rate, std::memory_order_relaxed);
+    return rate;
+  }
+
+  void InstallTestClock(TSCCalibrationClock& clock,
+                        double& previous_rate,
+                        int64_t& previous_qpf) {
+    AutoLock lock(lock_);
+    CHECK(!test_clock_);
+    // Relaxed ordering suffices: all writers and locked readers synchronize via
+    // `lock_`, and lock-free readers only read this standalone scalar.
+    previous_rate =
+        tsc_ticks_per_second_.exchange(0.0, std::memory_order_relaxed);
+    previous_qpf = std::exchange(perf_counter_frequency_, 0);
+    test_clock_ = &clock;
+  }
+
+  void UninstallTestClock(double previous_rate, int64_t previous_qpf) {
+    AutoLock lock(lock_);
+    CHECK(test_clock_);
+    test_clock_ = nullptr;
+    perf_counter_frequency_ = previous_qpf;
+    // Relaxed ordering suffices: synchronized via `lock_` for locked readers,
+    // and lock-free readers only consume this standalone scalar.
+    tsc_ticks_per_second_.store(previous_rate, std::memory_order_relaxed);
+  }
+
+ private:
+  friend class NoDestructor<TSCCalibrationState>;
+  TSCCalibrationState() = default;
+
+  // Cached frequency in ticks/s (0.0 until calibrated). All writes happen under
+  // `lock_`; lock-free reads only consume this standalone value, so all
+  // accesses use `memory_order_relaxed`.
+  std::atomic<double> tsc_ticks_per_second_{0.0};
+  Lock lock_;
+  int64_t perf_counter_frequency_ GUARDED_BY(lock_) = 0;
+  uint64_t tsc_initial_ GUARDED_BY(lock_) = 0;
+  int64_t perf_counter_initial_ GUARDED_BY(lock_) = 0;
+  raw_ptr<TSCCalibrationClock> test_clock_ GUARDED_BY(lock_) = nullptr;
+};
+
+}  // namespace
+
 bool HasConstantRateTSC() {
   static bool is_supported = CPU().has_non_stop_time_stamp_counter();
   return is_supported;
@@ -777,61 +972,22 @@ bool HasConstantRateTSC() {
 
 double TSCTicksPerSecond() {
   DCHECK(HasConstantRateTSC());
-  // The value returned by QueryPerformanceFrequency() cannot be used as the TSC
-  // frequency, because there is no guarantee that the TSC frequency is equal to
-  // the performance counter frequency.
-  // The TSC frequency is cached in a static variable because it takes some time
-  // to compute it.
-  static double tsc_ticks_per_second = 0;
-  if (tsc_ticks_per_second != 0) {
-    return tsc_ticks_per_second;
-  }
+  return TSCCalibrationState::GetInstance().GetTicksPerSecond();
+}
 
-  // Increase the thread priority to reduces the chances of having a context
-  // switch during a reading of the TSC and the performance counter.
-  const int previous_priority = ::GetThreadPriority(::GetCurrentThread());
-  ::SetThreadPriority(::GetCurrentThread(), THREAD_PRIORITY_HIGHEST);
+ScopedTSCCalibrationClockForTesting::
+    ScopedTSCCalibrationClockForTesting(  // IN-TEST
+        TSCCalibrationClock& clock) {
+  TSCCalibrationState::GetInstance().InstallTestClock(clock, previous_rate_,
+                                                      previous_qpf_);
+}
 
-  // The first time that this function is called, make an initial reading of the
-  // TSC and the performance counter.
-
-  static const uint64_t tsc_initial = __rdtsc();
-  static const int64_t perf_counter_initial = QPCNowRaw();
-  static const int64_t perf_counter_frequency = QPFRaw();
-
-  // Make a another reading of the TSC and the performance counter every time
-  // that this function is called.
-  const uint64_t tsc_now = __rdtsc();
-  const int64_t perf_counter_now = QPCNowRaw();
-
-  // Reset the thread priority.
-  ::SetThreadPriority(::GetCurrentThread(), previous_priority);
-
-  // Make sure that at least 50 ms elapsed between the 2 readings. The first
-  // time that this function is called, we don't expect this to be the case.
-  // Note: The longer the elapsed time between the 2 readings is, the more
-  //   accurate the computed TSC frequency will be. The 50 ms value was
-  //   chosen because local benchmarks show that it allows us to get a
-  //   stddev of less than 1 tick/us between multiple runs.
-  DCHECK_GE(perf_counter_now, perf_counter_initial);
-  const int64_t perf_counter_ticks = perf_counter_now - perf_counter_initial;
-  const double elapsed_time_seconds =
-      perf_counter_ticks / static_cast<double>(perf_counter_frequency);
-
-  constexpr double kMinimumEvaluationPeriodSeconds = 0.05;
-  if (elapsed_time_seconds < kMinimumEvaluationPeriodSeconds) {
-    return 0;
-  }
-
-  // Compute the frequency of the TSC.
-  DCHECK_GE(tsc_now, tsc_initial);
-  const uint64_t tsc_ticks = tsc_now - tsc_initial;
-  tsc_ticks_per_second = tsc_ticks / elapsed_time_seconds;
-
-  return tsc_ticks_per_second;
+ScopedTSCCalibrationClockForTesting::~ScopedTSCCalibrationClockForTesting() {
+  TSCCalibrationState::GetInstance().UninstallTestClock(previous_rate_,
+                                                        previous_qpf_);
 }
 
 }  // namespace time_internal
-#endif  // defined(ARCH_CPU_ARM64)
+#endif  // !defined(ARCH_CPU_ARM64)
 
 }  // namespace base

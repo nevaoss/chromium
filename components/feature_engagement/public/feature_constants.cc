@@ -384,6 +384,9 @@ BASE_FEATURE(kIPHExtensionsPinnedByDefaultFeature,
 
 #if BUILDFLAG(IS_ANDROID)
 // BASE_FEATURE_ANDROID_START
+BASE_FEATURE(kIPHAccountSettingsAvatarCustomization,
+             "IPH_AccountSettingsAvatarCustomization",
+             base::FEATURE_DISABLED_BY_DEFAULT);
 BASE_FEATURE(kIPHAccountSettingsHistorySync,
              "IPH_AccountSettingsHistorySync",
              base::FEATURE_DISABLED_BY_DEFAULT);
@@ -1028,11 +1031,11 @@ BASE_FEATURE(kIPHiOSGeminiImageRemixFeature,
 
 BASE_FEATURE(kIPHiOSNewIAPromoFeature,
              "IPH_iOSNewIAPromoFeature",
-             base::FEATURE_ENABLED_BY_DEFAULT);
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kIPHiOSBottomOmniboxFeature,
              "IPH_iOSBottomOmniboxFeature",
-             base::FEATURE_ENABLED_BY_DEFAULT);
+             base::FEATURE_DISABLED_BY_DEFAULT);
 
 BASE_FEATURE(kIPHiOSGeminiExternalAppStoreEvent,
              "IPH_iOSGeminiExternalAppStoreEvent",

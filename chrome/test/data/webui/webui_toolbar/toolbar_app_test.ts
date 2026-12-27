@@ -123,12 +123,14 @@ function createMockToolbarState() {
       useCustomThemeFallback: false,
       nudgeLabel: null as string | null,
       isSplit: false,
+      isCollapsed: false,
     },
     glicActorTaskIconState: {
       shouldShow: false,
       nudgeLabel: null as string | null,
       tooltip: '',
       isPressed: false,
+      icon: {handleId: 0n},
     },
     overflowButtonControlState: {
       isContextMenuVisible: false,
@@ -189,8 +191,6 @@ suite('ToolbarAppTest', () => {
       enableBackForwardButtons: true,
       enablePinnedToolbarActions: true,
       enableAvatarButton: true,
-      toolbarAppMenuLabelResizingEnabled: true,
-      toolbarGlicButtonResizingEnabled: true,
       splitTabsIndicatorWidth: 10,
       splitTabsIndicatorHeight: 10,
       splitTabsIndicatorSpacing: 10,
@@ -1071,8 +1071,6 @@ suite('ToolbarAppTest', () => {
     loadTimeData.overrideValues({
       enableAppMenuButton: true,
       enableGlicButton: true,
-      toolbarAppMenuLabelResizingEnabled: true,
-      toolbarGlicButtonResizingEnabled: true,
       webUIToolbarFullyEnabled: true,
       glicButtonLabel: 'Gemini',
       glicButtonTooltip: 'Gemini',
@@ -1197,35 +1195,6 @@ suite('ToolbarAppTest', () => {
     assertFalse(ids.includes(undefined));
   });
 
-  test('GlicButtonResizingDisabledFlag', async () => {
-    loadTimeData.overrideValues({
-      enableAppMenuButton: true,
-      enableGlicButton: true,
-      toolbarAppMenuLabelResizingEnabled: false,
-      toolbarGlicButtonResizingEnabled: false,
-      glicButtonLabel: 'Gemini',
-      glicButtonTooltip: 'Gemini',
-      glicButtonTooltipClose: 'Close Gemini',
-      glicButtonAccName: 'Gemini',
-    });
-
-    app = document.createElement('toolbar-app');
-    document.body.appendChild(app);
-    const state = createMockToolbarState();
-    state.appMenuControlState.labelText = 'Update';
-    state.glicButtonState.shouldShow = true;
-    browserProxy.fireToolbarStateListener([], state);
-    await microtasksFinished();
-
-    const controlIds = app.getResponsiveControls().map(c => c.id);
-    assertFalse(
-        controlIds.includes('app-menu'),
-        'App menu button should be excluded from responsive controls when resizing flag is disabled');
-    assertFalse(
-        controlIds.includes('glic-button'),
-        'Glic button should be excluded from responsive controls when resizing flag is disabled');
-  });
-
   test('GlicSplitButtonAndActorTaskIconStatePropagation', async () => {
     loadTimeData.overrideValues({enableGlicButton: true});
 
@@ -1251,6 +1220,7 @@ suite('ToolbarAppTest', () => {
     const splitState = createMockToolbarState();
     splitState.glicButtonState.shouldShow = true;
     splitState.glicButtonState.isSplit = true;
+    splitState.glicButtonState.isCollapsed = true;
     splitState.glicActorTaskIconState.shouldShow = true;
     splitState.glicActorTaskIconState.nudgeLabel = 'Check task';
     browserProxy.fireToolbarStateListener([], splitState);
@@ -1293,20 +1263,18 @@ suite('ToolbarAppTest', () => {
     // An active actor task shows the icon next to the split Glic button.
     state.glicButtonState.shouldShow = true;
     state.glicButtonState.isSplit = true;
+    state.glicButtonState.isCollapsed = true;
     state.glicActorTaskIconState.shouldShow = true;
     browserProxy.fireToolbarStateListener([], state);
     await microtasksFinished();
 
-    const reloadIconButton =
-        app.shadowRoot.querySelector('reload-button')!.$.button;
+    const reloadChip = app.shadowRoot.querySelector('reload-button')!.$.button;
     const appMenuChip = app.shadowRoot.querySelector('app-menu-button')!
                             .shadowRoot.querySelector('toolbar-chip-button')!;
     const actorIcon = app.shadowRoot.querySelector('glic-actor-task-icon')!
                           .shadowRoot.querySelector<HTMLElement>('#icon')!;
     function getFillColor(): string {
-      return getComputedStyle(reloadIconButton)
-          .getPropertyValue('--cr-icon-button-fill-color')
-          .trim();
+      return getComputedStyle(reloadChip).color;
     }
     assertFalse(app.hasAttribute('controls-appear-inactive'));
     assertEquals('rgb(1, 2, 3)', getFillColor());
@@ -1333,6 +1301,65 @@ suite('ToolbarAppTest', () => {
     rootStyle.removeProperty('--color-toolbar-button-icon-inactive');
   });
 
+  // While the window is inactive on Mac, native toolbar buttons paint their
+  // disabled image, even when engaged. Its color is
+  // ToolbarButton::GetForegroundColor(STATE_DISABLED), which is the IPH color
+  // during an IPH.
+  test('ControlsAppearInactiveIconButton', async () => {
+    const ICON_COLOR = 'rgb(1, 2, 3)';
+    const INACTIVE_COLOR = 'rgb(4, 5, 6)';
+    const ENGAGED_COLOR = 'rgb(7, 8, 9)';
+    const PROMO_COLOR = 'rgb(10, 11, 12)';
+    const colors: Record<string, string> = {
+      '--color-toolbar-button-icon': ICON_COLOR,
+      '--color-toolbar-button-icon-inactive': INACTIVE_COLOR,
+      '--color-toolbar-action-item-engaged': ENGAGED_COLOR,
+      '--color-toolbar-feature-promo-highlight': PROMO_COLOR,
+    };
+    const rootStyle = document.documentElement.style;
+    for (const [name, value] of Object.entries(colors)) {
+      rootStyle.setProperty(name, value);
+    }
+
+    app = document.createElement('toolbar-app');
+    document.body.appendChild(app);
+    const state = createMockToolbarState();
+    browserProxy.fireToolbarStateListener([], state);
+    await microtasksFinished();
+
+    const splitTabsButton = app.shadowRoot.querySelector('split-tabs-button')!;
+    const chip =
+        splitTabsButton.shadowRoot.querySelector('toolbar-chip-button')!;
+    async function setState(
+        inactive: boolean, engaged: boolean, hasHelpBubble: boolean) {
+      state.controlsAppearInactive = inactive;
+      state.splitTabsControlState = {
+        ...state.splitTabsControlState,
+        isCurrentTabSplit: engaged,
+      };
+      browserProxy.fireToolbarStateListener([], {...state});
+      splitTabsButton.hasHelpBubble = hasHelpBubble;
+      await microtasksFinished();
+      return getComputedStyle(chip).color;
+    }
+
+    // Active window, for comparison.
+    assertEquals(ICON_COLOR, await setState(false, false, false));
+    assertEquals(ENGAGED_COLOR, await setState(false, true, false));
+    assertEquals(PROMO_COLOR, await setState(false, false, true));
+    assertEquals(ENGAGED_COLOR, await setState(false, true, true));
+
+    // Inactive window.
+    assertEquals(INACTIVE_COLOR, await setState(true, false, false));
+    assertEquals(INACTIVE_COLOR, await setState(true, true, false));
+    assertEquals(PROMO_COLOR, await setState(true, false, true));
+    assertEquals(PROMO_COLOR, await setState(true, true, true));
+
+    for (const name of Object.keys(colors)) {
+      rootStyle.removeProperty(name);
+    }
+  });
+
   test('ControlsAppearInactiveLabels', async () => {
     loadTimeData.overrideValues({
       enableAvatarButton: true,
@@ -1351,6 +1378,7 @@ suite('ToolbarAppTest', () => {
     state.appMenuControlState.labelText = 'Update';
     state.glicButtonState.shouldShow = true;
     state.glicButtonState.isSplit = true;
+    state.glicButtonState.isCollapsed = true;
     state.glicActorTaskIconState.shouldShow = true;
     state.glicActorTaskIconState.nudgeLabel = 'Needs review';
     state.locationBarState.selectedKeyword = {
@@ -1364,6 +1392,7 @@ suite('ToolbarAppTest', () => {
       tooltip: '',
       accessibilityString: '',
       shouldRunAnimation: false,
+      shouldKeepLabelExpanded: false,
       explanatoryString: 'Pop-up blocked',
       identifier: {nativeIdentifier: '', secondaryIdentifier: ''},
     }];

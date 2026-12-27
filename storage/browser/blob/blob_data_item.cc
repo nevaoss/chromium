@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "base/check.h"
 #include "base/strings/string_number_conversions.h"
 #include "base/strings/string_util.h"
 #include "base/time/time.h"
@@ -73,16 +74,17 @@ scoped_refptr<BlobDataItem> BlobDataItem::CreateBytesDescription(
 scoped_refptr<BlobDataItem> BlobDataItem::CreateFile(
     base::FilePath path,
     uint64_t offset,
-    uint64_t length,
+    std::optional<uint64_t> length,
     base::Time expected_modification_time,
-    scoped_refptr<ShareableFileReference> file_ref,
+    scoped_refptr<ScopedBackingFile> backing_file,
     file_access::ScopedFileAccessDelegate::RequestFilesAccessIOCallback
         file_access) {
+  CHECK(length || offset == 0);
   auto item =
       base::WrapRefCounted(new BlobDataItem(Type::kFile, offset, length));
   item->path_ = std::move(path);
   item->expected_modification_time_ = std::move(expected_modification_time);
-  item->file_ref_ = std::move(file_ref);
+  item->backing_file_ = std::move(backing_file);
   item->file_access_ = std::move(file_access);
   // TODO(mek): DCHECK(!item->IsFutureFileItem()) when BlobDataBuilder has some
   // other way of slicing a future file.
@@ -106,11 +108,12 @@ scoped_refptr<BlobDataItem> BlobDataItem::CreateFutureFile(uint64_t offset,
 scoped_refptr<BlobDataItem> BlobDataItem::CreateFileFilesystem(
     const FileSystemURL& url,
     uint64_t offset,
-    uint64_t length,
+    std::optional<uint64_t> length,
     base::Time expected_modification_time,
     scoped_refptr<FileSystemContext> file_system_context,
     file_access::ScopedFileAccessDelegate::RequestFilesAccessIOCallback
         file_access) {
+  CHECK(length || offset == 0);
   auto item = base::WrapRefCounted(
       new BlobDataItem(Type::kFileFilesystem, offset, length));
   item->filesystem_url_ = url;
@@ -162,20 +165,22 @@ uint64_t BlobDataItem::GetFutureFileID() const {
   return id;
 }
 
-BlobDataItem::BlobDataItem(Type type, uint64_t offset, uint64_t length)
+BlobDataItem::BlobDataItem(Type type,
+                           uint64_t offset,
+                           std::optional<uint64_t> length)
     : type_(type), offset_(offset), length_(length) {}
 
 BlobDataItem::~BlobDataItem() = default;
 
 void BlobDataItem::AllocateBytes() {
   DCHECK_EQ(type_, Type::kBytesDescription);
-  bytes_.resize(length_);
+  bytes_.resize(length_.value());
   type_ = Type::kBytes;
 }
 
 void BlobDataItem::PopulateBytes(base::span<const uint8_t> data) {
   DCHECK_EQ(type_, Type::kBytesDescription);
-  DCHECK_EQ(length_, data.size());
+  CHECK_EQ(length_.value(), data.size());
   type_ = Type::kBytes;
   bytes_.assign(data.begin(), data.end());
 }
@@ -183,30 +188,29 @@ void BlobDataItem::PopulateBytes(base::span<const uint8_t> data) {
 void BlobDataItem::ShrinkBytes(size_t new_length) {
   DCHECK_EQ(type_, Type::kBytes);
   length_ = new_length;
-  bytes_.resize(length_);
+  bytes_.resize(length_.value());
   bytes_.shrink_to_fit();
 }
 
-void BlobDataItem::PopulateFile(
-    base::FilePath path,
-    base::Time expected_modification_time,
-    scoped_refptr<ShareableFileReference> file_ref) {
+void BlobDataItem::PopulateFile(base::FilePath path,
+                                base::Time expected_modification_time,
+                                scoped_refptr<ScopedBackingFile> backing_file) {
   DCHECK_EQ(type_, Type::kFile);
   DCHECK(IsFutureFileItem());
   path_ = std::move(path);
   expected_modification_time_ = std::move(expected_modification_time);
-  file_ref_ = std::move(file_ref);
+  backing_file_ = std::move(backing_file);
 }
 
 void BlobDataItem::ShrinkFile(uint64_t new_length) {
   DCHECK_EQ(type_, Type::kFile);
-  DCHECK_LE(new_length, length_);
+  CHECK_LE(new_length, length_.value());
   length_ = new_length;
 }
 
 void BlobDataItem::GrowFile(uint64_t new_length) {
   DCHECK_EQ(type_, Type::kFile);
-  DCHECK_GE(new_length, length_);
+  CHECK_GE(new_length, length_.value());
   length_ = new_length;
 }
 
@@ -226,10 +230,10 @@ void PrintTo(const BlobDataItem& x, ::std::ostream* os) {
   *os << "<BlobDataItem>{type: ";
   switch (x.type()) {
     case BlobDataItem::Type::kBytes: {
-      uint64_t length = std::min(x.length(), kMaxDataPrintLength);
+      uint64_t length = std::min(x.length().value(), kMaxDataPrintLength);
       *os << "kBytes, data: ["
           << base::HexEncode(x.bytes().first(static_cast<size_t>(length)));
-      if (length < x.length()) {
+      if (length < *x.length()) {
         *os << "<...truncated due to length...>";
       }
       *os << "]";
@@ -249,7 +253,9 @@ void PrintTo(const BlobDataItem& x, ::std::ostream* os) {
       *os << "kReadableDataHandle";
       break;
   }
-  *os << ", length: " << x.length() << ", offset: " << x.offset()
+  *os << ", length: "
+      << (x.length() ? base::NumberToString(*x.length()) : "unknown")
+      << ", offset: " << x.offset()
       << ", has_data_handle: " << (x.data_handle_.get() ? "true" : "false");
 }
 

@@ -219,6 +219,12 @@ void FakeOnDeviceSession::Score(const std::string& text,
   std::move(callback).Run(0.5);
 }
 
+void FakeOnDeviceSession::ScoreTokens(const std::vector<std::string>& texts,
+                                      ScoreTokensCallback callback) {
+  TRACE_EVENT("optimization_guide", "FakeOnDeviceSession::ScoreTokens");
+  std::move(callback).Run(std::vector<float>(texts.size(), 0.5f));
+}
+
 void FakeOnDeviceSession::GetProbabilitiesBlocking(
     const std::string& text,
     GetProbabilitiesBlockingCallback callback) {
@@ -372,6 +378,7 @@ void FakeOnDeviceSession::GenerateImpl(
   }
 
   uint32_t output_token_count = 0;
+  base::TimeDelta remaining_execute_delay = settings_->execute_delay;
   if (settings_->model_execute_result.empty()) {
     for (const auto& context : context_) {
       std::string text = CtxToString(*context, params_->capabilities);
@@ -381,6 +388,8 @@ void FakeOnDeviceSession::GenerateImpl(
       output_token_count += text.size();
       auto chunk = mojom::ResponseChunk::New();
       chunk->text = text;
+      chunk->execution_duration =
+          std::exchange(remaining_execute_delay, base::TimeDelta());
       remote->OnResponse(std::move(chunk));
     }
     if (params_->top_k != ml::kMinTopK ||
@@ -388,6 +397,8 @@ void FakeOnDeviceSession::GenerateImpl(
       auto chunk = mojom::ResponseChunk::New();
       chunk->text += "TopK: " + base::NumberToString(params_->top_k) +
                      ", Temp: " + base::NumberToString(params_->temperature);
+      chunk->execution_duration =
+          std::exchange(remaining_execute_delay, base::TimeDelta());
       remote->OnResponse(std::move(chunk));
     }
   } else {
@@ -395,6 +406,8 @@ void FakeOnDeviceSession::GenerateImpl(
       output_token_count += text.size();
       auto chunk = mojom::ResponseChunk::New();
       chunk->text = text;
+      chunk->execution_duration =
+          std::exchange(remaining_execute_delay, base::TimeDelta());
       remote->OnResponse(std::move(chunk));
     }
   }
@@ -409,6 +422,7 @@ void FakeOnDeviceSession::GenerateImpl(
   }
 
   auto summary = mojom::ResponseSummary::New();
+  summary->execution_duration = remaining_execute_delay;
   constexpr int kEosTokenCount = 1;
   summary->output_token_count = output_token_count + kEosTokenCount;
   if (options->max_output_tokens &&
@@ -440,7 +454,7 @@ void FakeOnDeviceSession::AppendImpl(
   uint32_t tokens_processed = std::min(input_tokens, max_tokens);
   context_.emplace_back(std::move(options));
   if (client) {
-    client->OnComplete(tokens_processed);
+    client->OnComplete(tokens_processed, settings_->append_delay);
   }
 }
 

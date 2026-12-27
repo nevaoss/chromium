@@ -35,19 +35,23 @@
 #include "base/synchronization/lock.h"
 #include "base/system/sys_info.h"
 #include "base/task/sequenced_task_runner.h"
+#include "base/task/thread_pool/thread_pool_instance.h"
 #include "base/test/bind.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
 #include "base/test/values_test_util.h"
 #include "base/thread_annotations.h"
+#include "base/uuid.h"
 #include "base/values.h"
 #include "build/build_config.h"
 #include "components/download/public/common/download_file_factory.h"
 #include "components/download/public/common/download_file_impl.h"
 #include "components/download/public/common/download_task_runner.h"
 #include "content/browser/devtools/devtools_agent_host_impl.h"
+#include "content/browser/devtools/devtools_io_context.h"
 #include "content/browser/devtools/devtools_session.h"
+#include "content/browser/devtools/devtools_stream_file.h"
 #include "content/browser/devtools/protocol/browser_handler.h"
 #include "content/browser/devtools/protocol/devtools_download_manager_delegate.h"
 #include "content/browser/devtools/protocol/devtools_protocol_test_support.h"
@@ -69,6 +73,8 @@
 #include "content/common/features.h"
 #include "content/public/browser/browser_thread.h"
 #include "content/public/browser/devtools_agent_host_client.h"
+#include "content/public/browser/devtools_external_agent_proxy.h"
+#include "content/public/browser/devtools_external_agent_proxy_delegate.h"
 #include "content/public/browser/download_manager.h"
 #include "content/public/browser/javascript_dialog_manager.h"
 #include "content/public/browser/navigation_controller.h"
@@ -1071,13 +1077,13 @@ class CaptureScreenshotTest : public DevToolsProtocolTest {
         }
         const std::string* name = dict->FindString("name");
         const std::string* cat = dict->FindString("cat");
-        if (!name || *name != "Screenshot" || !cat) {
+        if (!name || !cat) {
           continue;
         }
-        if (video_events &&
+        if (video_events && *name == "VideoScreenshot" &&
             *cat == "disabled-by-default-devtools.video_screenshot") {
           video_events->push_back(dict->Clone());
-        } else if (bitmap_events &&
+        } else if (bitmap_events && *name == "Screenshot" &&
                    *cat == "disabled-by-default-devtools.screenshot") {
           bitmap_events->push_back(dict->Clone());
         }
@@ -8881,6 +8887,221 @@ IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
   revocable_client.WaitUntilClosed();
   EXPECT_TRUE(revocable_client.agent_host_closed());
   EXPECT_FALSE(sw_host->IsAttached());
+}
+
+namespace {
+
+// Stands in for a remote "tab" target discovered by chrome://inspect, which
+// is exposed locally as a ForwardingAgentHost.
+class FakeRemoteTabDelegate : public DevToolsExternalAgentProxyDelegate {
+ public:
+  explicit FakeRemoteTabDelegate(int* attach_count)
+      : attach_count_(attach_count) {}
+
+  void Attach(DevToolsExternalAgentProxy* proxy) override { ++*attach_count_; }
+  void Detach(DevToolsExternalAgentProxy* proxy) override {}
+  std::string GetType() override { return DevToolsAgentHost::kTypeTab; }
+  std::string GetTitle() override { return "remote"; }
+  std::string GetDescription() override { return std::string(); }
+  GURL GetURL() override { return GURL("data:text/html,remote"); }
+  GURL GetFaviconURL() override { return GURL(); }
+  std::string GetFrontendURL() override { return std::string(); }
+  bool Activate() override { return false; }
+  void Reload() override {}
+  bool Close() override { return false; }
+  base::TimeTicks GetLastActivityTime() override { return base::TimeTicks(); }
+  void SendMessageToBackend(DevToolsExternalAgentProxy* proxy,
+                            base::span<const uint8_t> message) override {}
+
+ private:
+  raw_ptr<int> attach_count_;
+};
+
+}  // namespace
+
+// Regression test for crbug.com/585244202: flattened auto-attach must not
+// attach forwarding (external proxy) hosts as child sessions.
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
+                       BrowserAutoAttachSkipsForwardingAgentHosts) {
+  int remote_attach_count = 0;
+  scoped_refptr<DevToolsAgentHost> remote_host = DevToolsAgentHost::Forward(
+      base::Uuid::GenerateRandomV4().AsLowercaseString(),
+      std::make_unique<FakeRemoteTabDelegate>(&remote_attach_count));
+  ASSERT_EQ(DevToolsAgentHost::kTypeTab, remote_host->GetType());
+  scoped_refptr<DevToolsAgentHost> local_tab_host =
+      DevToolsAgentHost::GetOrCreateForTab(shell()->web_contents());
+
+  AttachToBrowserTarget();
+  base::DictValue params;
+  params.Set("autoAttach", true);
+  params.Set("waitForDebuggerOnStart", false);
+  params.Set("flatten", true);
+  // Same filter as the issue report: everything but "page" (pages are reached
+  // through tabs).
+  params.Set("filter",
+             base::ListValue()
+                 .Append(base::DictValue()
+                             .Set("type", DevToolsAgentHost::kTypePage)
+                             .Set("exclude", true))
+                 .Append(base::DictValue()));
+  SendCommandSync("Target.setAutoAttach", std::move(params));
+  ASSERT_FALSE(error());
+
+  // The local tab is still auto-attached.
+  base::DictValue local_tab = WaitForMatchingNotification(
+      "Target.attachedToTarget",
+      base::BindRepeating([](const base::DictValue& notification_params) {
+        std::optional<std::string_view> type =
+            notification_params.FindStrByDottedPath("targetInfo.type");
+        return type == DevToolsAgentHost::kTypeTab;
+      }));
+  EXPECT_EQ(local_tab_host->GetId(),
+            local_tab.FindStrByDottedPath("targetInfo.targetId"));
+
+  // The forwarding host is not.
+  EXPECT_EQ(0, remote_attach_count);
+  EXPECT_FALSE(
+      HasExistingNotificationMatching([&](const base::DictValue& notification) {
+        std::optional<std::string_view> id =
+            notification.FindStrByDottedPath("params.targetInfo.targetId");
+        return id == remote_host->GetId();
+      }));
+}
+
+// Flattened sessions cannot be attached to forwarding hosts explicitly either,
+// while the legacy non-flattened attach keeps working.
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
+                       AttachToTargetRejectsFlattenedForwardingAgentHosts) {
+  int remote_attach_count = 0;
+  scoped_refptr<DevToolsAgentHost> remote_host = DevToolsAgentHost::Forward(
+      base::Uuid::GenerateRandomV4().AsLowercaseString(),
+      std::make_unique<FakeRemoteTabDelegate>(&remote_attach_count));
+
+  AttachToBrowserTarget();
+  SendCommandSync("Target.attachToTarget",
+                  base::DictValue()
+                      .Set("targetId", remote_host->GetId())
+                      .Set("flatten", true));
+  EXPECT_TRUE(error());
+  EXPECT_EQ(0, remote_attach_count);
+  EXPECT_FALSE(remote_host->IsAttached());
+
+  SendCommandSync("Target.attachToTarget",
+                  base::DictValue()
+                      .Set("targetId", remote_host->GetId())
+                      .Set("flatten", false));
+  EXPECT_FALSE(error());
+  EXPECT_EQ(1, remote_attach_count);
+}
+
+// Regression test for crbug.com/592399673: TracingHandler::
+// OnTraceToStreamComplete resets `session_` (which can drop the final
+// reference to `DevToolsStreamFile` after IO.close and post deletion to
+// ThreadPool) before reading `stream_handle` to emit Tracing.tracingComplete.
+IN_PROC_BROWSER_TEST_F(DevToolsProtocolTest,
+                       TracingCompleteAfterStreamCloseNoUseAfterFree) {
+  class StubFrontendChannel : public protocol::FrontendChannel {
+   public:
+    void SendProtocolResponse(
+        int call_id,
+        std::unique_ptr<protocol::Serializable> message) override {}
+    void SendProtocolNotification(
+        std::unique_ptr<protocol::Serializable> message) override {
+      std::vector<uint8_t> cbor = message->Serialize();
+      std::string json;
+      ASSERT_TRUE(
+          crdtp::json::ConvertCBORToJSON(crdtp::SpanFrom(cbor), &json).ok());
+      std::optional<base::DictValue> parsed = base::JSONReader::ReadDict(
+          json, base::JSON_PARSE_CHROMIUM_EXTENSIONS);
+      ASSERT_TRUE(parsed);
+      const std::string* method = parsed->FindString("method");
+      if (method && *method == "Tracing.tracingComplete") {
+        const std::string* stream =
+            parsed->FindStringByDottedPath("params.stream");
+        if (stream) {
+          completed_stream_handle_ = *stream;
+        }
+      }
+    }
+    void FlushProtocolNotifications() override {}
+
+    const std::string& completed_stream_handle() const {
+      return completed_stream_handle_;
+    }
+
+   private:
+    std::string completed_stream_handle_;
+  };
+
+  class FlushingStartCallback
+      : public protocol::Tracing::Backend::StartCallback {
+   public:
+    explicit FlushingStartCallback(bool* flushed) : flushed_(flushed) {}
+    ~FlushingStartCallback() override {
+      // PerfettoTracingSession declares `start_callback_` before `endpoint_`,
+      // so `~PerfettoTracingSession` drops `endpoint_` (posting
+      // `DevToolsStreamFile` deletion to ThreadPool) before destroying this
+      // callback. Flushing ThreadPool deterministically triggers the deletion
+      // before `OnTraceToStreamComplete` reads `stream_handle`.
+      base::ThreadPoolInstance::Get()->FlushForTesting();
+      *flushed_ = true;
+    }
+    void sendSuccess() override {}
+    void sendFailure(const protocol::DispatchResponse&) override {}
+    void fallThrough() override {}
+
+   private:
+    raw_ptr<bool> flushed_;
+  };
+
+  DevToolsIOContext io_context;
+  StubFrontendChannel channel;
+  protocol::UberDispatcher dispatcher(&channel);
+  protocol::TracingHandler handler(nullptr, &io_context, nullptr,
+                                   /*is_trusted=*/true);
+  protocol::DevToolsDomainHandler* domain_handler = &handler;
+  protocol::Tracing::Backend* tracing_backend = &handler;
+  domain_handler->Wire(&dispatcher);
+
+  // Determine the next handle allocated by DevToolsIOContext::Stream::Register.
+  auto probe = DevToolsStreamFile::Create(&io_context, /*binary=*/false);
+  unsigned probe_id = 0;
+  ASSERT_TRUE(base::StringToUint(probe->handle(), &probe_id));
+  ASSERT_TRUE(io_context.Close(probe->handle()));
+  probe.reset();
+  const std::string expected_handle = base::NumberToString(probe_id + 1);
+
+  bool flushed = false;
+  tracing_backend->Start(
+      /*categories=*/std::nullopt, /*options=*/std::nullopt,
+      /*buffer_usage_reporting_interval=*/std::nullopt,
+      protocol::Tracing::Start::TransferModeEnum::ReturnAsStream,
+      /*transfer_format=*/std::nullopt, /*transfer_compression=*/std::nullopt,
+      /*config=*/nullptr, /*perfetto_config=*/std::nullopt,
+      /*tracing_backend=*/std::nullopt, /*screenshot_max_size=*/std::nullopt,
+      /*screenshot_max_count=*/std::nullopt,
+      std::make_unique<FlushingStartCallback>(&flushed));
+  ASSERT_FALSE(flushed);
+
+  // Do not spin the UI message loop yet so `start_callback_` stays owned by
+  // `PerfettoTracingSession` when `OnTraceToStreamComplete` resets `session_`.
+  ASSERT_TRUE(tracing_backend->End().IsSuccess());
+
+  scoped_refptr<DevToolsIOContext::Stream> stream =
+      io_context.GetByHandle(expected_handle);
+  ASSERT_TRUE(stream);
+  const std::string& handle_ref =
+      static_cast<DevToolsStreamFile*>(stream.get())->handle();
+  stream.reset();
+
+  // Simulate `IO.close` removing `io_context`'s reference so `endpoint_` holds
+  // the sole remaining reference to `DevToolsStreamFile`.
+  ASSERT_TRUE(io_context.Close(expected_handle));
+
+  // Mirror `DevToolsStreamEndpoint::ReceivedTraceFinalContents()`.
+  handler.OnTraceToStreamComplete(handle_ref);
+  EXPECT_TRUE(flushed);
+  EXPECT_EQ(expected_handle, channel.completed_stream_handle());
 }
 
 }  // namespace content

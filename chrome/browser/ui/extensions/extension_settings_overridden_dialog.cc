@@ -7,6 +7,7 @@
 #include <set>
 #include <utility>
 
+#include "base/check.h"
 #include "base/feature_list.h"
 #include "base/metrics/histogram_functions.h"
 #include "base/notreached.h"
@@ -26,6 +27,7 @@
 #include "chrome/common/chrome_features.h"
 #include "components/image_fetcher/core/image_fetcher_service.h"
 #include "components/pref_registry/pref_registry_syncable.h"
+#include "components/prefs/pref_service.h"
 #include "components/version_info/channel.h"
 #include "components/version_info/version_info.h"
 #include "extensions/browser/disable_reason.h"
@@ -46,6 +48,14 @@ using extensions::ExtensionId;
 
 constexpr char kShownExtensionDataKey[] = "shown_for_extensions";
 
+// Ensures at most one explicit-choice dialog is open at a time across all
+// browser windows (including across regular and off-the-record windows).
+// If a user has a confirmation dialog open, this ensures they can
+// search in all other windows without encountering a second instance of the
+// same dialog.  Users should be able to search for information about the dialog
+// itself, for examplle.
+bool g_explicit_choice_dialog_showing = false;
+
 // A series of helpers to record which profiles the dialog has already shown
 // for (in this session only).
 struct ShownExtensionSet : public base::SupportsUserData::Data {
@@ -64,11 +74,53 @@ ShownExtensionSet* GetShownExtensionSet(Profile& profile,
   return shown_set;
 }
 
+bool HasShownFor(Profile& profile, const ExtensionId& id) {
+  const ShownExtensionSet* shown_set = GetShownExtensionSet(profile, false);
+  return shown_set && shown_set->shown_ids.count(id) > 0;
+}
+
 void MarkShownFor(Profile& profile, const ExtensionId& id) {
   ShownExtensionSet* shown_set = GetShownExtensionSet(profile, true);
   CHECK(shown_set, base::NotFatalUntil::M162);
   bool inserted = shown_set->shown_ids.insert(id).second;
   CHECK(inserted, base::NotFatalUntil::M162);
+}
+
+bool ShouldShowForSimpleOverrideExtension(
+    Profile& profile,
+    const extensions::Extension& extension) {
+  if (!base::FeatureList::IsEnabled(
+          extensions_features::kSearchEngineUnconditionalDialog)) {
+    // If the feature is disabled, clear the timestamp. This ensures that if the
+    // feature is re-enabled later, the grandfathering timestamp will be reset
+    // to the time of re-enabling. Any extensions installed while the feature
+    // was disabled will be grandfathered.
+    PrefService* prefs = profile.GetPrefs();
+    prefs->ClearPref(ExtensionSettingsOverriddenDialog::
+                         kSimpleOverrideBeginConfirmationTimestamp);
+    return false;
+  }
+
+  PrefService* prefs = profile.GetPrefs();
+  base::Time enforcement_time =
+      prefs->GetTime(ExtensionSettingsOverriddenDialog::
+                         kSimpleOverrideBeginConfirmationTimestamp);
+
+  // If the preference is not set, this is the first time the new logic is
+  // running. Set the timestamp to Now.
+  if (enforcement_time.is_null()) {
+    enforcement_time = base::Time::Now();
+    prefs->SetTime(ExtensionSettingsOverriddenDialog::
+                       kSimpleOverrideBeginConfirmationTimestamp,
+                   enforcement_time);
+  }
+
+  base::Time install_time = extensions::GetFirstInstallTime(
+      extensions::ExtensionPrefs::Get(&profile), extension.id());
+
+  // If the extension was installed after the enforcement logic began,
+  // show the dialog.
+  return install_time >= enforcement_time;
 }
 
 }  // namespace
@@ -107,47 +159,6 @@ void ExtensionSettingsOverriddenDialog::RegisterProfilePrefs(
 }
 
 // static
-bool ExtensionSettingsOverriddenDialog::HasShownFor(Profile& profile,
-                                                    const ExtensionId& id) {
-  const ShownExtensionSet* shown_set = GetShownExtensionSet(profile, false);
-  return shown_set && shown_set->shown_ids.count(id) > 0;
-}
-
-// static
-bool ExtensionSettingsOverriddenDialog::ShouldShowForSimpleOverrideExtension(
-    Profile& profile,
-    const extensions::Extension& extension) {
-  if (!base::FeatureList::IsEnabled(
-          extensions_features::kSearchEngineUnconditionalDialog)) {
-    // If the feature is disabled, clear the timestamp. This ensures that if the
-    // feature is re-enabled later, the grandfathering timestamp will be reset
-    // to the time of re-enabling. Any extensions installed while the feature
-    // was disabled will be grandfathered.
-    PrefService* prefs = profile.GetPrefs();
-    prefs->ClearPref(kSimpleOverrideBeginConfirmationTimestamp);
-    return false;
-  }
-
-  PrefService* prefs = profile.GetPrefs();
-  base::Time enforcement_time =
-      prefs->GetTime(kSimpleOverrideBeginConfirmationTimestamp);
-
-  // If the preference is not set, this is the first time the new logic is
-  // running. Set the timestamp to Now.
-  if (enforcement_time.is_null()) {
-    enforcement_time = base::Time::Now();
-    prefs->SetTime(kSimpleOverrideBeginConfirmationTimestamp, enforcement_time);
-  }
-
-  base::Time install_time = extensions::GetFirstInstallTime(
-      extensions::ExtensionPrefs::Get(&profile), extension.id());
-
-  // If the extension was installed after the enforcement logic began,
-  // show the dialog.
-  return install_time >= enforcement_time;
-}
-
-// static
 bool ExtensionSettingsOverriddenDialog::HasAcknowledgedExtension(
     Profile& profile,
     const ExtensionId& id,
@@ -160,6 +171,10 @@ bool ExtensionSettingsOverriddenDialog::HasAcknowledgedExtension(
 
 bool ExtensionSettingsOverriddenDialog::ShouldShow() {
   if (params_.controlling_extension_id.empty()) {
+    return false;
+  }
+
+  if (UsesExplicitChoiceUi() && g_explicit_choice_dialog_showing) {
     return false;
   }
 
@@ -225,6 +240,11 @@ void ExtensionSettingsOverriddenDialog::OnDialogWillBeShown() {
   CHECK(ShouldShow(), base::NotFatalUntil::M162);
   show_time_ = base::TimeTicks::Now();
 
+  if (UsesExplicitChoiceUi()) {
+    CHECK(!g_explicit_choice_dialog_showing);
+    active_dialog_reset_.emplace(&g_explicit_choice_dialog_showing, true);
+  }
+
   MarkShownFor(*profile_, params_.controlling_extension_id);
   // Extension state lives on the original profile; so does the dedupe.
   if (params_.search_override_stack) {
@@ -237,13 +257,13 @@ void ExtensionSettingsOverriddenDialog::OnDialogWillBeShown() {
 void ExtensionSettingsOverriddenDialog::HandleDialogResult(
     DialogResult result) {
   CHECK(!params_.controlling_extension_id.empty(), base::NotFatalUntil::M162);
-  // TODO(crbug.com/590057712): CHECK-exclusion: Convert to a CHECK once we are
-  // confident it won't be triggered.
-  DCHECK(!HasAcknowledgedExtension(
-      *profile_, params_.controlling_extension_id,
-      params_.extension_acknowledged_preference_name));
   CHECK(HasShownFor(*profile_, params_.controlling_extension_id),
         base::NotFatalUntil::M162);
+
+  // Release the active-dialog lock before any early return or result callback
+  // so rejecting one extension can immediately prompt for another overriding
+  // extension.
+  active_dialog_reset_.reset();
 
   // It's possible the extension was removed or disabled while the dialog was
   // being displayed. If this is the case, bail early.
@@ -339,6 +359,12 @@ void ExtensionSettingsOverriddenDialog::SetDialogResultCallback(
   CHECK(base::FeatureList::IsEnabled(
       extensions_features::kSearchEngineExplicitChoiceDialog));
   dialog_result_callback_ = std::move(callback);
+}
+
+bool ExtensionSettingsOverriddenDialog::UsesExplicitChoiceUi() const {
+  return base::FeatureList::IsEnabled(
+             extensions_features::kSearchEngineExplicitChoiceDialog) &&
+         params_.content.new_setting && params_.content.previous_setting;
 }
 
 void ExtensionSettingsOverriddenDialog::DisableControllingExtension() {

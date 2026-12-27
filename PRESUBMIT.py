@@ -2994,6 +2994,7 @@ _GENERIC_PYDEPS_FILES = [
     'build/fuchsia/test/component_storage_test.pydeps',
     'build/protoc_java.pydeps',
     'build/win/redirect_imports.pydeps',
+    'chrome/android/webapk/shell_apk/mustache_pass.pydeps',
     'chrome/browser/resources/glic/glic_api_impl/generate_impl/parse.pydeps',
     'chrome/test/chromedriver/log_replay/client_replay_unittest.pydeps',
     'chrome/test/chromedriver/test/run_py_tests.pydeps',
@@ -3119,6 +3120,10 @@ _KNOWN_ROBOTS = (
     | set(
         '%s@chromeos-bot.iam.gserviceaccount.com' % s
         for s in ('chromeos-ci-prod',)
+    )
+    | set(
+        '%s@chops-crowbar.iam.gserviceaccount.com' % s
+        for s in ('chromium-roller',)
     )
 )
 
@@ -6765,6 +6770,12 @@ def CheckNoDeprecatedCss(input_api, output_api):
             r'ui/webui/resources/cr_components/composebox/composebox_match.css$',
             r'ui/webui/resources/cr_components/searchbox/searchbox_match.css$',
             r'^chrome/browser/resources/new_tab_page/action_chips/action_chips\.css$',
+            # Related Settings buttons clamp labels to 3 lines with an
+            # ellipsis per UX spec, which requires -webkit-box.
+            (
+                r'^chrome/browser/resources/settings/settings_page/'
+                r'related_settings_button\.css$'
+            ),
         )
     )
     file_filter = lambda f: input_api.FilterSourceFile(  # noqa: E731

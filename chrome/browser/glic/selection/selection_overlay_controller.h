@@ -144,6 +144,10 @@ class SelectionOverlayController
   void InvokeFromSuggestion(std::string prompt,
                             ::selection::mojom::PromptEndpointId endpoint_id);
 
+  base::WeakPtr<SelectionOverlayController> GetWeakPtr() {
+    return weak_factory_.GetWeakPtr();
+  }
+
   // Starts loading the overlay WebUI while idle, so a following
   // `ShowWithSelection()` with the same options can show it without waiting
   // for the WebUI to boot.
@@ -352,6 +356,10 @@ class SelectionOverlayController
     std::vector<std::pair<base::UnguessableToken,
                           std::unique_ptr<::selection::Suggestion>>>
         suggestions;
+    // Prefix count of `suggestions` already reported via
+    // `OnSuggestionPresented()`, so batched arrivals and cached re-fetches
+    // notify each chip once when first shown.
+    size_t presented_suggestion_count = 0;
     bool suggestions_requested = false;
     bool suggestions_complete = false;
     // The generation of the region. Incremented each time the region is
@@ -407,6 +415,7 @@ class SelectionOverlayController
       bool complete,
       std::vector<std::unique_ptr<::selection::Suggestion>> suggestions,
       ::selection::FeedbackZipBuilder feedback_zip_builder);
+  static void NotifySuggestionsPresented(SelectedRegionData& region_data);
 
   // Everything that belongs to one overlay session. Staged by the entry points
   // before the session starts, and replaced with a fresh one by `Reset()` when

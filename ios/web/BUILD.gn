@@ -229,6 +229,7 @@ source_set("ios_web_general_unittests") {
     "//ios/web/public/session",
     "//ios/web/public/session/proto",
     "//ios/web/public/test",
+    "//ios/web/public/test:test_fixture",
     "//ios/web/public/test/fakes",
     "//ios/web/test:mojo_bindings",
     "//ios/web/test:test_constants",
@@ -240,10 +241,12 @@ source_set("ios_web_general_unittests") {
     "//testing/gtest",
     "//third_party/ocmock",
     "//ui/base:test_support",
+    "//url",
   ]
 
   sources = [
     "browser_state_unittest.mm",
+    "browser_url_rewriter_unittest.mm",
     "content_type_util_unittest.cc",
     "history_state_util_unittest.mm",
     "network_context_owner_unittest.cc",
@@ -420,6 +423,7 @@ source_set("ios_web_web_state_unittests") {
     "//third_party/ocmock",
     "//ui/base:test_support",
     "//ui/base/mojom",
+    "//ui/gfx:native_ui_types",
     "//ui/gfx:test_support",
   ]
 
@@ -455,6 +459,7 @@ source_set("ios_web_web_state_ui_unittests") {
     "//ios/web/extension",
     "//ios/web/js_features/context_menu",
     "//ios/web/js_messaging",
+    "//ios/web/js_messaging:java_script_feature_manager_header",
     "//ios/web/js_messaging:web_view_js_utils",
     "//ios/web/navigation",
     "//ios/web/navigation:block_universal_links_buildflags",
@@ -477,6 +482,7 @@ source_set("ios_web_web_state_ui_unittests") {
     "//ios/web/web_state:web_state_impl_header",
     "//ios/web/web_state:web_view_internal_creation_util",
     "//ios/web/web_state/ui",
+    "//ios/web/web_state/ui:buildflags",
     "//ios/web/web_state/ui:crw_context_menu_controller",
     "//ios/web/web_state/ui:wk_web_view_configuration_provider",
     "//net:test_support",
@@ -487,6 +493,7 @@ source_set("ios_web_web_state_ui_unittests") {
   ]
 
   sources = [
+    "web_state/ui/crw_context_menu_controller_unittest.mm",
     "web_state/ui/crw_html_element_fetch_request_unittest.mm",
     "web_state/ui/crw_permission_request_unittest.mm",
     "web_state/ui/crw_viewport_insets_animator_unittest.mm",

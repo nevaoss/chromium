@@ -260,13 +260,14 @@ void ReadYUV(ImageDecoder* decoder,
                             row_bytes[2] * v_size.height();
   auto planes_data = base::HeapArray<char>::WithSize(planes_data_size);
 
-  void* planes[3];
-  planes[0] = planes_data.data();
-  planes[1] = planes_data.subspan(row_bytes[0] * y_size.height()).data();
-  planes[2] = planes_data.last(row_bytes[2] * v_size.height()).data();
-
+  const ImagePlanes::PlaneBuffers buffers = {{
+      {planes_data.data(), row_bytes[0]},
+      {planes_data.subspan(row_bytes[0] * y_size.height()).data(),
+       row_bytes[1]},
+      {planes_data.last(row_bytes[2] * v_size.height()).data(), row_bytes[2]},
+  }};
   decoder->SetImagePlanes(
-      std::make_unique<ImagePlanes>(planes, row_bytes, kR8_unorm_SkColorType));
+      std::make_unique<ImagePlanes>(buffers, kR8_unorm_SkColorType));
 
   decoder->DecodeToYUV();
 
@@ -671,9 +672,20 @@ TEST(JPEGImageDecoderTest, RustLosslessRGBExactSamples) {
     auto original = ReadFileToSharedBuffer(path);
     ASSERT_TRUE(original);
     const Vector<char> bytes = original->CopyAs<Vector<char>>();
+    // Strip the APP0 JFIF segment before inserting Adobe APP14 transform=0 so
+    // the fixture represents Adobe RGB rather than JFIF YCbCr (matching
+    // libjpeg-turbo's default_decompress_parms() precedence).
+    ASSERT_GT(bytes.size(), 6u);
+    ASSERT_EQ(static_cast<uint8_t>(bytes[2]), 0xff);
+    ASSERT_EQ(static_cast<uint8_t>(bytes[3]), 0xe0);
+    const wtf_size_t jfif_len =
+        (static_cast<wtf_size_t>(static_cast<uint8_t>(bytes[4])) << 8) |
+        static_cast<uint8_t>(bytes[5]);
+    const wtf_size_t after_jfif = 4u + jfif_len;
+    ASSERT_LT(after_jfif, bytes.size());
     auto data = SharedBuffer::Create(base::span(bytes).first<2>());
     data->Append(base::as_chars(base::span(kAdobeRgb)));
-    data->Append(base::span(bytes).subspan<2>());
+    data->Append(base::span(bytes).subspan(after_jfif));
     for (bool use_factory : {false, true}) {
       SCOPED_TRACE(use_factory);
       auto decoder =
@@ -2016,7 +2028,7 @@ TEST_P(RustJPEGYuvTest, DecodesSegmentedInputWithoutSnapshot) {
       std::array<Vector<uint8_t>, cc::kNumYUVPlanes> storage;
       std::array<Vector<uint8_t>, cc::kNumYUVPlanes> expected;
       std::array<SkPixmap, cc::kNumYUVPlanes> reference_pixmaps;
-      std::array<void*, cc::kNumYUVPlanes> planes;
+      ImagePlanes::PlaneBuffers planes;
       std::array<wtf_size_t, cc::kNumYUVPlanes> strides;
       constexpr uint8_t kPadding = 0xa5;
       for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
@@ -2025,7 +2037,7 @@ TEST_P(RustJPEGYuvTest, DecodesSegmentedInputWithoutSnapshot) {
         strides[plane] = decoder->DecodedYUVWidthBytes(index) + 7;
         storage[plane] =
             Vector<uint8_t>(strides[plane] * size.height(), kPadding);
-        planes[plane] = storage[plane].data();
+        planes[plane] = {storage[plane].data(), strides[plane]};
         ASSERT_EQ(reference_info.planeInfo(plane).dimensions(),
                   SkISize::Make(size.width(), size.height()));
         expected[plane] = storage[plane];
@@ -2041,8 +2053,8 @@ TEST_P(RustJPEGYuvTest, DecodesSegmentedInputWithoutSnapshot) {
       if (!truncate) {
         ASSERT_TRUE(expected_success);
       }
-      decoder->SetImagePlanes(std::make_unique<ImagePlanes>(
-          planes, strides, kR8_unorm_SkColorType));
+      decoder->SetImagePlanes(
+          std::make_unique<ImagePlanes>(planes, kR8_unorm_SkColorType));
       for (int attempt = 0; attempt < 2; ++attempt) {
         decoder->DecodeToYUV();
         ASSERT_EQ(decoder->Failed(), !expected_success);
@@ -2092,7 +2104,7 @@ TEST_P(RustJPEGYuvTest, MatchesLegacyPlanesWithPadding) {
     EXPECT_EQ(decoder.GetYUVBitDepth(), 8u);
     EXPECT_EQ(decoder.GetYUVColorSpace(), kJPEG_Full_SkYUVColorSpace);
     subsampling[decoder_index] = decoder.GetYUVSubsampling();
-    std::array<void*, cc::kNumYUVPlanes> planes;
+    ImagePlanes::PlaneBuffers planes;
     for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
       const auto index = static_cast<cc::YUVIndex>(plane);
       const gfx::Size size = decoder.DecodedYUVSize(index);
@@ -2101,10 +2113,11 @@ TEST_P(RustJPEGYuvTest, MatchesLegacyPlanesWithPadding) {
           decoder.DecodedYUVWidthBytes(index) + kExtraRowBytes;
       storage[decoder_index][plane] = Vector<uint8_t>(
           strides[decoder_index][plane] * size.height(), kPadding);
-      planes[plane] = storage[decoder_index][plane].data();
+      planes[plane] = {storage[decoder_index][plane].data(),
+                       strides[decoder_index][plane]};
     }
-    decoder.SetImagePlanes(std::make_unique<ImagePlanes>(
-        planes, strides[decoder_index], kR8_unorm_SkColorType));
+    decoder.SetImagePlanes(
+        std::make_unique<ImagePlanes>(planes, kR8_unorm_SkColorType));
     decoder.DecodeToYUV();
     ASSERT_FALSE(decoder.Failed());
     ASSERT_TRUE(decoder.HasDisplayableYUVData());
@@ -2265,17 +2278,16 @@ TEST(JPEGImageDecoderTest, RustYuvRejectsInvalidStride) {
   decoder->SetData(data.get(), true);
   ASSERT_TRUE(decoder->CanDecodeToYUV());
   std::array<Vector<uint8_t>, cc::kNumYUVPlanes> storage;
-  std::array<void*, cc::kNumYUVPlanes> planes;
-  std::array<wtf_size_t, cc::kNumYUVPlanes> strides;
+  ImagePlanes::PlaneBuffers planes;
   for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
     const auto index = static_cast<cc::YUVIndex>(plane);
     const gfx::Size size = decoder->DecodedYUVSize(index);
-    strides[plane] = size.width() - 1;
-    storage[plane] = Vector<uint8_t>(strides[plane] * size.height(), 0);
-    planes[plane] = storage[plane].data();
+    const wtf_size_t stride = size.width() - 1;
+    storage[plane] = Vector<uint8_t>(stride * size.height(), 0);
+    planes[plane] = {storage[plane].data(), stride};
   }
   decoder->SetImagePlanes(
-      std::make_unique<ImagePlanes>(planes, strides, kR8_unorm_SkColorType));
+      std::make_unique<ImagePlanes>(planes, kR8_unorm_SkColorType));
   decoder->DecodeToYUV();
   EXPECT_TRUE(decoder->Failed());
   EXPECT_FALSE(decoder->CanDecodeToYUV());
@@ -2311,18 +2323,17 @@ TEST(JPEGImageDecoderTest, RustYuvDoesNotPublishUnseenColorComponents) {
   decoder->SetData(data.get(), true);
   ASSERT_TRUE(decoder->CanDecodeToYUV());
   std::array<Vector<uint8_t>, cc::kNumYUVPlanes> storage;
-  std::array<void*, cc::kNumYUVPlanes> planes;
-  std::array<wtf_size_t, cc::kNumYUVPlanes> strides;
+  ImagePlanes::PlaneBuffers planes;
   constexpr uint8_t kSentinel = 0xa5;
   for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
     const auto index = static_cast<cc::YUVIndex>(plane);
     const gfx::Size size = decoder->DecodedYUVSize(index);
-    strides[plane] = decoder->DecodedYUVWidthBytes(index);
-    storage[plane] = Vector<uint8_t>(strides[plane] * size.height(), kSentinel);
-    planes[plane] = storage[plane].data();
+    const wtf_size_t stride = decoder->DecodedYUVWidthBytes(index);
+    storage[plane] = Vector<uint8_t>(stride * size.height(), kSentinel);
+    planes[plane] = {storage[plane].data(), stride};
   }
   decoder->SetImagePlanes(
-      std::make_unique<ImagePlanes>(planes, strides, kR8_unorm_SkColorType));
+      std::make_unique<ImagePlanes>(planes, kR8_unorm_SkColorType));
   decoder->DecodeToYUV();
   EXPECT_TRUE(decoder->Failed());
   EXPECT_FALSE(decoder->HasDisplayableYUVData());
@@ -2332,14 +2343,13 @@ TEST(JPEGImageDecoderTest, RustYuvDoesNotPublishUnseenColorComponents) {
   }
 }
 
-// TODO(crbug.com/493315750): Re-enable after the Skia YUVA geometry fix rolls
-// into Chromium, updating the axis-swapping cases to require coded YUV.
-TEST(JPEGImageDecoderTest, DISABLED_RustYuvPreservesExifOrientation) {
+TEST(JPEGImageDecoderTest, RustYuvPreservesExifOrientation) {
   constexpr char kPath[] =
       "/external/wpt/webcodecs/four-colors-limited-range-420-8bpc.jpg";
   const gfx::Size coded_size(320, 240);
   const gfx::Size chroma_size(160, 120);
   std::array<Vector<uint8_t>, cc::kNumYUVPlanes> expected_planes;
+  uint32_t expected_rgb_hash = 0;
   for (int orientation = 1; orientation <= 8; ++orientation) {
     SCOPED_TRACE(orientation);
     Vector<char> data = ReadFile(kPath);
@@ -2352,41 +2362,39 @@ TEST(JPEGImageDecoderTest, DISABLED_RustYuvPreservesExifOrientation) {
     ASSERT_EQ(decoder->Size(), coded_size);
     EXPECT_EQ(decoder->Orientation(),
               static_cast<ImageOrientationEnum>(orientation));
-    if (orientation >= 5) {
-      // Axis-swapping EXIF orientations use RGB for this non-square image.
-      EXPECT_FALSE(decoder->CanDecodeToYUV());
-      const auto* frame = decoder->DecodeFrameBufferAtIndex(0);
-      ASSERT_TRUE(frame);
-      EXPECT_EQ(frame->GetStatus(), ImageFrame::kFrameComplete);
-      EXPECT_EQ(frame->Bitmap().width(), coded_size.width());
-      EXPECT_EQ(frame->Bitmap().height(), coded_size.height());
+    ASSERT_TRUE(decoder->CanDecodeToYUV());
+    std::array<Vector<uint8_t>, cc::kNumYUVPlanes> storage;
+    ImagePlanes::PlaneBuffers planes;
+    for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
+      const auto index = static_cast<cc::YUVIndex>(plane);
+      const gfx::Size size = decoder->DecodedYUVSize(index);
+      EXPECT_EQ(size, plane == 0 ? coded_size : chroma_size);
+      const wtf_size_t stride = decoder->DecodedYUVWidthBytes(index);
+      storage[plane] = Vector<uint8_t>(stride * size.height(), 0);
+      planes[plane] = {storage[plane].data(), stride};
+    }
+    decoder->SetImagePlanes(
+        std::make_unique<ImagePlanes>(planes, kR8_unorm_SkColorType));
+    decoder->DecodeToYUV();
+    ASSERT_FALSE(decoder->Failed());
+    ASSERT_TRUE(decoder->HasDisplayableYUVData());
+    for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
+      if (orientation == 1) {
+        expected_planes[plane] = storage[plane];
+      } else {
+        EXPECT_EQ(storage[plane], expected_planes[plane]) << "plane " << plane;
+      }
+    }
+    decoder->SetImagePlanes(nullptr);
+    const auto* frame = decoder->DecodeFrameBufferAtIndex(0);
+    ASSERT_TRUE(frame);
+    EXPECT_EQ(frame->GetStatus(), ImageFrame::kFrameComplete);
+    EXPECT_EQ(frame->Bitmap().width(), coded_size.width());
+    EXPECT_EQ(frame->Bitmap().height(), coded_size.height());
+    if (orientation == 1) {
+      expected_rgb_hash = HashBitmap(frame->Bitmap());
     } else {
-      ASSERT_TRUE(decoder->CanDecodeToYUV());
-      std::array<Vector<uint8_t>, cc::kNumYUVPlanes> storage;
-      std::array<void*, cc::kNumYUVPlanes> planes;
-      std::array<wtf_size_t, cc::kNumYUVPlanes> strides;
-      for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
-        const auto index = static_cast<cc::YUVIndex>(plane);
-        const gfx::Size size = decoder->DecodedYUVSize(index);
-        EXPECT_EQ(size, plane == 0 ? coded_size : chroma_size);
-        strides[plane] = decoder->DecodedYUVWidthBytes(index);
-        storage[plane] = Vector<uint8_t>(strides[plane] * size.height(), 0);
-        planes[plane] = storage[plane].data();
-      }
-      decoder->SetImagePlanes(std::make_unique<ImagePlanes>(
-          planes, strides, kR8_unorm_SkColorType));
-      decoder->DecodeToYUV();
-      ASSERT_FALSE(decoder->Failed());
-      ASSERT_TRUE(decoder->HasDisplayableYUVData());
-      for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
-        if (orientation == 1) {
-          expected_planes[plane] = storage[plane];
-        } else {
-          EXPECT_EQ(storage[plane], expected_planes[plane])
-              << "plane " << plane;
-        }
-      }
-      decoder->SetImagePlanes(nullptr);
+      EXPECT_EQ(expected_rgb_hash, HashBitmap(frame->Bitmap()));
     }
     EXPECT_FALSE(decoder->Failed());
     EXPECT_EQ(decoder->Orientation(),
@@ -2598,6 +2606,131 @@ TEST(JPEGImageDecoderTest, RustMetadataWithoutGainmap) {
   ASSERT_TRUE(jpeg_data);
   decoder->SetData(std::move(jpeg_data), true);
   EXPECT_FALSE(decoder->GetGainmapInfoAndData(gainmap_info, gainmap_data));
+}
+
+TEST(JPEGImageDecoderTest, RustYuvJfifOverridesAdobeApp14) {
+  Vector<char> source = ReadFile("/images/resources/ycbcr-420.jpg");
+  ASSERT_GT(source.size(), 4u);
+
+  // Build two variants with an Adobe APP14 transform=0 marker inserted before
+  // SOS: one retaining the APP0 JFIF marker (must remain YCbCr and YUV-eligible
+  // to match libjpeg-turbo) and one stripping APP0 JFIF (must be RGB and not
+  // YUV-eligible).
+  auto make_adobe0_variant = [&](bool keep_jfif) -> Vector<char> {
+    static constexpr uint8_t kAdobeTransform0[] = {
+        0xFF, 0xEE, 0x00, 0x0E, 'A',  'd',  'o',  'b',
+        'e',  0x00, 0x64, 0x00, 0x00, 0x00, 0x00, 0x00,
+    };
+    Vector<char> out;
+    out.ReserveInitialCapacity(source.size() + sizeof(kAdobeTransform0));
+    auto append_range = [&](wtf_size_t start, wtf_size_t end) {
+      for (wtf_size_t i = start; i < end; ++i) {
+        out.push_back(source[i]);
+      }
+    };
+    out.push_back(source[0]);
+    out.push_back(source[1]);
+    wtf_size_t pos = 2;
+    while (pos + 1 < source.size()) {
+      const uint8_t b0 = static_cast<uint8_t>(source[pos]);
+      if (b0 != 0xFF) {
+        append_range(pos, source.size());
+        break;
+      }
+      wtf_size_t marker_pos = pos;
+      while (marker_pos < source.size() &&
+             static_cast<uint8_t>(source[marker_pos]) == 0xFF) {
+        ++marker_pos;
+      }
+      if (marker_pos >= source.size()) {
+        break;
+      }
+      const uint8_t marker = static_cast<uint8_t>(source[marker_pos]);
+      if (marker == 0xDA) {
+        for (uint8_t byte : kAdobeTransform0) {
+          out.push_back(static_cast<char>(byte));
+        }
+        append_range(pos, source.size());
+        break;
+      }
+      if (marker_pos + 2 >= source.size()) {
+        break;
+      }
+      const wtf_size_t seg_len =
+          (static_cast<wtf_size_t>(static_cast<uint8_t>(source[marker_pos + 1]))
+           << 8) |
+          static_cast<uint8_t>(source[marker_pos + 2]);
+      const wtf_size_t seg_end = marker_pos + 1 + seg_len;
+      if (seg_len < 2 || seg_end > source.size()) {
+        break;
+      }
+      if (keep_jfif || marker != 0xE0) {
+        append_range(pos, seg_end);
+      }
+      pos = seg_end;
+    }
+    return out;
+  };
+
+  auto jfif_and_adobe0 = SharedBuffer::Create(make_adobe0_variant(true));
+  auto legacy = CreateCppJPEGDecoder();
+  auto rust = CreateRustJPEGDecoder();
+  legacy->SetData(jfif_and_adobe0.get(), true);
+  rust->SetData(jfif_and_adobe0.get(), true);
+  ASSERT_TRUE(legacy->IsSizeAvailable());
+  ASSERT_TRUE(rust->IsSizeAvailable());
+  ASSERT_TRUE(legacy->CanDecodeToYUV());
+  ASSERT_TRUE(rust->CanDecodeToYUV());
+  EXPECT_EQ(rust->GetYUVSubsampling(), legacy->GetYUVSubsampling());
+
+  std::array<Vector<uint8_t>, cc::kNumYUVPlanes> legacy_storage;
+  std::array<Vector<uint8_t>, cc::kNumYUVPlanes> rust_storage;
+  ImagePlanes::PlaneBuffers legacy_planes;
+  ImagePlanes::PlaneBuffers rust_planes;
+  std::array<wtf_size_t, cc::kNumYUVPlanes> strides;
+  for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
+    const auto index = static_cast<cc::YUVIndex>(plane);
+    const gfx::Size size = rust->DecodedYUVSize(index);
+    EXPECT_EQ(size, legacy->DecodedYUVSize(index));
+    strides[plane] = rust->DecodedYUVWidthBytes(index);
+    EXPECT_EQ(strides[plane], legacy->DecodedYUVWidthBytes(index));
+    legacy_storage[plane] = Vector<uint8_t>(strides[plane] * size.height(), 0);
+    rust_storage[plane] = Vector<uint8_t>(strides[plane] * size.height(), 0);
+    legacy_planes[plane] = {legacy_storage[plane].data(), strides[plane]};
+    rust_planes[plane] = {rust_storage[plane].data(), strides[plane]};
+  }
+  legacy->SetImagePlanes(
+      std::make_unique<ImagePlanes>(legacy_planes, kR8_unorm_SkColorType));
+  rust->SetImagePlanes(
+      std::make_unique<ImagePlanes>(rust_planes, kR8_unorm_SkColorType));
+  legacy->DecodeToYUV();
+  rust->DecodeToYUV();
+  ASSERT_FALSE(legacy->Failed());
+  ASSERT_FALSE(rust->Failed());
+  ASSERT_TRUE(legacy->HasDisplayableYUVData());
+  ASSERT_TRUE(rust->HasDisplayableYUVData());
+  for (int plane = 0; plane < cc::kNumYUVPlanes; ++plane) {
+    const gfx::Size size =
+        rust->DecodedYUVSize(static_cast<cc::YUVIndex>(plane));
+    for (int y = 0; y < size.height(); ++y) {
+      for (int x = 0; x < size.width(); ++x) {
+        const wtf_size_t offset = y * strides[plane] + x;
+        EXPECT_NEAR(rust_storage[plane][offset], legacy_storage[plane][offset],
+                    2)
+            << "plane " << plane << " at (" << x << ", " << y << ")";
+      }
+    }
+  }
+
+  auto adobe0_only = SharedBuffer::Create(make_adobe0_variant(false));
+  auto legacy_rgb = CreateCppJPEGDecoder();
+  auto rust_rgb = CreateRustJPEGDecoder();
+  legacy_rgb->SetData(adobe0_only.get(), true);
+  rust_rgb->SetData(adobe0_only.get(), true);
+  ASSERT_TRUE(legacy_rgb->IsSizeAvailable());
+  ASSERT_TRUE(rust_rgb->IsSizeAvailable());
+  EXPECT_FALSE(legacy_rgb->CanDecodeToYUV());
+  EXPECT_FALSE(rust_rgb->CanDecodeToYUV());
 }
 
 TEST(JPEGImageDecoderTest, BppHistogramSmall) {

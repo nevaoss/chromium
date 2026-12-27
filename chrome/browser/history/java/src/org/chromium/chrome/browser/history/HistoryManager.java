@@ -79,7 +79,8 @@ public class HistoryManager
     private final boolean mIsSeparateActivity;
     private final boolean mLaunchedForApp;
     private final HistoryUmaRecorder mUmaRecorder;
-    private final InfoHeaderPref mHeaderPref;
+    // Null for Incognito profiles, which show a placeholder instead of the History UI.
+    private final @Nullable InfoHeaderPref mHeaderPref;
     private final @Nullable String mAppId;
 
     private final ViewGroup mRootView;
@@ -99,7 +100,6 @@ public class HistoryManager
     private final SettableNonNullObservableSupplier<Boolean> mBackPressStateSupplier =
             ObservableSuppliers.createNonNull(false);
 
-    private final PrefService mPrefService;
     private final Profile mProfile;
     private final boolean mIsLargeFormFactorDevice;
     private final HistoryUrlOpener mUrlOpener;
@@ -121,7 +121,8 @@ public class HistoryManager
      * @param activityResultTracker Tracker of activity results.
      * @param tabSupplier Supplies the current tab, null if the history UI will be shown in a
      *     separate activity.
-     * @param historyProvider Provider of methods for querying and managing browsing history.
+     * @param historyProviderSupplier Invoked once for non-Incognito profiles to create the {@link
+     *     HistoryProvider} owned by this manager.
      * @param umaRecorder Records UMA user action/histograms.
      * @param clientPackageName Package name of the client the history UI is launched on top of.
      * @param shouldShowClearData Whether the 'Clear browsing data' button should be shown.
@@ -135,6 +136,7 @@ public class HistoryManager
      * @param regularAsyncTabLauncher Launcher for opening regular tabs asynchronously.
      * @param incognitoAsyncTabLauncher Launcher for opening incognito tabs asynchronously.
      * @param urlOpener Opens history URLs and full Chrome history from a separate activity.
+     * @param criticalActionLinkoutLauncherFactory Creates the launcher of critical action linkouts.
      * @param signinAndHistorySyncActivityLauncher Launcher for sign-in and history sync.
      * @param deviceLockActivityLauncher Launcher for the device lock activity.
      */
@@ -149,7 +151,7 @@ public class HistoryManager
             Supplier<ModalDialogManager> modalDialogManagerSupplier,
             ActivityResultTracker activityResultTracker,
             @Nullable Supplier<@Nullable Tab> tabSupplier,
-            HistoryProvider historyProvider,
+            Supplier<HistoryProvider> historyProviderSupplier,
             HistoryUmaRecorder umaRecorder,
             @Nullable String clientPackageName,
             boolean shouldShowClearData,
@@ -161,6 +163,7 @@ public class HistoryManager
             AsyncTabLauncher regularAsyncTabLauncher,
             AsyncTabLauncher incognitoAsyncTabLauncher,
             HistoryUrlOpener urlOpener,
+            CriticalActionLinkoutLauncher.Factory criticalActionLinkoutLauncherFactory,
             SigninAndHistorySyncActivityLauncher signinAndHistorySyncActivityLauncher,
             DeviceLockActivityLauncher deviceLockActivityLauncher) {
         mProfile = profile;
@@ -173,25 +176,24 @@ public class HistoryManager
         mAppId = clientPackageName;
         mUrlOpener = urlOpener;
 
-        mPrefService = UserPrefs.get(mProfile);
         mBackPressStateSupplier.set(false);
-
-        // When launched for apps, info header always starts in hidden state.
-        mHeaderPref =
-                launchedForApp
-                        ? new AppHistoryInfoHeaderPref()
-                        : new BrowserHistoryInfoHeaderPref();
 
         mUmaRecorder.recordOpenHistory();
         // If incognito placeholder is shown, we don't need to create History UI elements.
         if (mIsIncognito) {
+            mHeaderPref = null;
             mIsLargeFormFactorDevice = false;
             mSelectableListLayout = null;
             mRootView = getIncognitoHistoryPlaceholderView();
-            historyProvider.destroy();
             return;
         }
 
+        PrefService prefService = UserPrefs.get(mProfile);
+        // When launched for apps, info header always starts in hidden state.
+        mHeaderPref =
+                launchedForApp
+                        ? new AppHistoryInfoHeaderPref(prefService)
+                        : new BrowserHistoryInfoHeaderPref(prefService);
         mRootView = new FrameLayout(mActivity);
 
         final boolean isDesktopLayoutEnabled =
@@ -233,7 +235,7 @@ public class HistoryManager
                         tabSupplier,
                         () -> assumeNonNull(mToolbar).hideKeyboard(),
                         mUmaRecorder,
-                        historyProvider,
+                        historyProviderSupplier.get(),
                         clientPackageName,
                         launchedForApp,
                         showAppFilter,
@@ -242,6 +244,7 @@ public class HistoryManager
                         regularAsyncTabLauncher,
                         incognitoAsyncTabLauncher,
                         mUrlOpener,
+                        criticalActionLinkoutLauncherFactory,
                         signinAndHistorySyncActivityLauncher,
                         deviceLockActivityLauncher);
         mSelectableListLayout.initializeRecyclerView(
@@ -321,7 +324,7 @@ public class HistoryManager
 
                     @Override
                     public boolean supportsDeletingHistory() {
-                        return mPrefService.getBoolean(Pref.ALLOW_DELETING_BROWSER_HISTORY);
+                        return prefService.getBoolean(Pref.ALLOW_DELETING_BROWSER_HISTORY);
                     }
 
                     @Override
@@ -496,7 +499,7 @@ public class HistoryManager
         assumeNonNull(mContentManager);
         boolean shouldShowInfoHeader =
                 !mContentManager.getShouldShowPrivacyDisclaimersIfAvailable();
-        mHeaderPref.setVisible(shouldShowInfoHeader);
+        assumeNonNull(mHeaderPref).setVisible(shouldShowInfoHeader);
         mToolbar.updateInfoMenuItem(shouldShowInfoButton(), shouldShowInfoHeader);
         mContentManager.updatePrivacyDisclaimers(shouldShowInfoHeader);
         mShouldShowPrivacyDisclaimerSupplier.set(
@@ -563,6 +566,8 @@ public class HistoryManager
         }
         placeholderView.setFocusable(true);
         placeholderView.setFocusableInTouchMode(true);
+        // Prevent Android's default focus highlight scrim from tinting the placeholder container.
+        placeholderView.setDefaultFocusHighlightEnabled(false);
         return placeholderView;
     }
 
@@ -797,6 +802,6 @@ public class HistoryManager
     }
 
     InfoHeaderPref getInfoHeaderPrefForTests() {
-        return mHeaderPref;
+        return assumeNonNull(mHeaderPref);
     }
 }

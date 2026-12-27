@@ -53,6 +53,19 @@
 #include "chrome/browser/smart_card/smart_card_permission_context_factory.h"
 #endif
 
+#if BUILDFLAG(IS_MAC)
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
+#include "base/test/bind.h"
+#include "base/test/metrics/histogram_tester.h"
+#include "base/test/scoped_feature_list.h"
+#include "chrome/browser/apps/app_shim/app_shim_manager_mac.h"
+#include "chrome/browser/web_applications/os_integration/mac/app_shim_registry.h"
+#include "chrome/browser/web_applications/test/os_integration_test_override_impl.h"
+#include "chrome/browser/web_applications/test/web_app_install_test_utils.h"
+#include "chrome/common/chrome_features.h"
+#endif
+
 namespace {
 
 DEFINE_LOCAL_ELEMENT_IDENTIFIER_VALUE(kWebContentsElementId);
@@ -746,6 +759,192 @@ IN_PROC_BROWSER_TEST_F(PageInfoBubbleViewInteractiveUiTest,
           PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId,
           &views::StyledLabel::GetText,
           u"To use your clipboard, give Chrome access in system settings."));
+}
+
+class PageInfoBubbleViewWebAppNotificationInteractiveUiTest
+    : public PageInfoBubbleViewInteractiveUiTest {
+ public:
+  PageInfoBubbleViewWebAppNotificationInteractiveUiTest() {
+    // Disable auto-opening the omnibox recovery bubble so it does not steal
+    // focus from the Page Info bubble under test.
+    feature_list_.InitAndEnableFeatureWithParameters(
+        features::kAppShimNotificationAttribution,
+        {{features::kAppShimNotificationAttributionMaxAutoOpenBubbleCount.name,
+          "0"}});
+  }
+
+  void SetUpOnMainThread() override {
+    PageInfoBubbleViewInteractiveUiTest::SetUpOnMainThread();
+    override_registration_ =
+        web_app::OsIntegrationTestOverrideImpl::OverrideForTesting();
+    app_id_ = web_app::test::InstallDummyWebApp(browser()->GetProfile(),
+                                                "Web App", GetURL());
+    AppShimRegistry::Get()->OnAppInstalledForProfile(
+        app_id_, browser()->GetProfile()->GetPath());
+  }
+
+  void TearDownOnMainThread() override {
+    web_app::test::UninstallAllWebApps(browser()->GetProfile());
+    override_registration_.reset();
+    PageInfoBubbleViewInteractiveUiTest::TearDownOnMainThread();
+  }
+
+ protected:
+  const webapps::AppId& app_id() const { return app_id_; }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+  std::unique_ptr<web_app::OsIntegrationTestOverrideImpl::BlockingRegistration>
+      override_registration_;
+  webapps::AppId app_id_;
+};
+
+IN_PROC_BROWSER_TEST_F(PageInfoBubbleViewWebAppNotificationInteractiveUiTest,
+                       WebAppNotificationSystemSettingsAndToggleStates) {
+  base::HistogramTester histogram_tester;
+  int request_count = 0;
+  webapps::AppId requested_app_id;
+  apps::AppShimManager::RequestNotificationPermissionCallback pending_callback;
+  apps::AppShimManager::Get()
+      ->SetNotificationPermissionRequestHandlerForTesting(
+          base::BindLambdaForTesting(
+              [&](const webapps::AppId& app_id,
+                  apps::AppShimManager::RequestNotificationPermissionCallback
+                      callback) {
+                ++request_count;
+                requested_app_id = app_id;
+                pending_callback = std::move(callback);
+              }));
+  base::ScopedClosureRunner reset_handler(base::BindOnce([]() {
+    apps::AppShimManager::Get()
+        ->SetNotificationPermissionRequestHandlerForTesting(
+            base::NullCallback());
+  }));
+
+  SetPermission(ContentSettingsType::NOTIFICATIONS, CONTENT_SETTING_ALLOW);
+
+  RunTestSequence(
+      NavigateAndOpenPageInfo(),
+      WaitForShow(PageInfoMainView::kPermissionsElementId),
+      NameChildView(PageInfoMainView::kPermissionsElementId,
+                    kFirstPermissionRow, 0u),
+      CheckViewProperty(
+          kFirstPermissionRow, &PermissionToggleRowView::GetRowTitleForTesting,
+          l10n_util::GetStringUTF16(IDS_SITE_SETTINGS_TYPE_NOTIFICATIONS)),
+      // When Chrome permission is Allow and macOS permission is kNotDetermined
+      // (default), the toggle is on and enabled and the system settings
+      // subtitle is shown.
+      CheckViewProperty(
+          kFirstPermissionRow,
+          &PermissionToggleRowView::GetToggleButtonStateForTesting, true),
+      CheckViewProperty(
+          kFirstPermissionRow,
+          &PermissionToggleRowView::GetToggleButtonEnabledForTesting, true),
+      WaitForShow(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId),
+      // Clicking the system settings link while macOS permission is
+      // kNotDetermined triggers ShowNotificationPermissionRequest. When the
+      // request completes with kGranted, the subtitle hides while Page Info
+      // stays open.
+      WithView(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId,
+          [](views::StyledLabel* label) { label->ClickFirstLinkForTesting(); }),
+      CheckResult([&]() { return request_count; }, 1),
+      CheckResult([&]() { return requested_app_id; }, app_id()),
+      EnsurePresent(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId),
+      Do([&]() {
+        AppShimRegistry::Get()->SaveNotificationPermissionStatusForApp(
+            app_id(), AppShimRegistry::NotificationPermissionStatus::kGranted);
+        std::move(pending_callback)
+            .Run(mac_notifications::mojom::RequestPermissionResult::
+                     kPermissionGranted);
+      }),
+      WaitForHide(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId),
+      // Toggling off (Block) and back on (Allow) while macOS permission is
+      // kGranted does not trigger an OS prompt or show the subtitle.
+      TogglePermission(kFirstPermissionRow),
+      EnsureNotPresent(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId),
+      TogglePermission(kFirstPermissionRow),
+      CheckResult([&]() { return request_count; }, 1),
+      EnsureNotPresent(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId),
+      // Toggle off (Block), reset macOS status to kNotDetermined, and toggle
+      // back on (Allow). Flipping ON while kNotDetermined triggers
+      // ShowNotificationPermissionRequest and shows the subtitle.
+      TogglePermission(kFirstPermissionRow), Do([this]() {
+        AppShimRegistry::Get()->SaveNotificationPermissionStatusForApp(
+            app_id(),
+            AppShimRegistry::NotificationPermissionStatus::kNotDetermined);
+      }),
+      TogglePermission(kFirstPermissionRow),
+      CheckViewProperty(
+          kFirstPermissionRow,
+          &PermissionToggleRowView::GetToggleButtonStateForTesting, true),
+      CheckViewProperty(
+          kFirstPermissionRow,
+          &PermissionToggleRowView::GetToggleButtonEnabledForTesting, true),
+      CheckContentSettings(ContentSettingsType::NOTIFICATIONS,
+                           CONTENT_SETTING_ALLOW),
+      CheckResult([&]() { return request_count; }, 2),
+      WaitForShow(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId),
+      // Toggling off (Block) while macOS permission is still kNotDetermined
+      // hides the subtitle while keeping the toggle enabled.
+      TogglePermission(kFirstPermissionRow),
+      CheckViewProperty(
+          kFirstPermissionRow,
+          &PermissionToggleRowView::GetToggleButtonStateForTesting, false),
+      CheckViewProperty(
+          kFirstPermissionRow,
+          &PermissionToggleRowView::GetToggleButtonEnabledForTesting, true),
+      CheckContentSettings(ContentSettingsType::NOTIFICATIONS,
+                           CONTENT_SETTING_BLOCK),
+      WaitForHide(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId),
+      // When the pending OS prompt completes with kExplicitlyDenied, the
+      // subtitle is shown for both Block and Allow while keeping the toggle
+      // enabled, and toggling ON again does not re-request OS permission.
+      Do([&]() {
+        AppShimRegistry::Get()->SaveNotificationPermissionStatusForApp(
+            app_id(),
+            AppShimRegistry::NotificationPermissionStatus::kExplicitlyDenied);
+        std::move(pending_callback)
+            .Run(mac_notifications::mojom::RequestPermissionResult::
+                     kPermissionDenied);
+      }),
+      WaitForShow(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId),
+      CheckViewProperty(
+          kFirstPermissionRow,
+          &PermissionToggleRowView::GetToggleButtonEnabledForTesting, true),
+      TogglePermission(kFirstPermissionRow),
+      CheckViewProperty(
+          kFirstPermissionRow,
+          &PermissionToggleRowView::GetToggleButtonStateForTesting, true),
+      CheckViewProperty(
+          kFirstPermissionRow,
+          &PermissionToggleRowView::GetToggleButtonEnabledForTesting, true),
+      CheckContentSettings(ContentSettingsType::NOTIFICATIONS,
+                           CONTENT_SETTING_ALLOW),
+      CheckResult([&]() { return request_count; }, 2),
+      EnsurePresent(
+          PermissionToggleRowView::kPermissionDisabledAtSystemLevelElementId));
+
+  histogram_tester.ExpectBucketCount(
+      "Notifications.Permissions.AppShim.OSPermissionRequestResult."
+      "FromPageInfo",
+      mac_notifications::mojom::RequestPermissionResult::kPermissionGranted, 1);
+  histogram_tester.ExpectBucketCount(
+      "Notifications.Permissions.AppShim.OSPermissionRequestResult."
+      "FromPageInfo",
+      mac_notifications::mojom::RequestPermissionResult::kPermissionDenied, 1);
+  histogram_tester.ExpectTotalCount(
+      "Notifications.Permissions.AppShim.OSPermissionRequestResult."
+      "FromPageInfo",
+      2);
 }
 #endif  // BUILDFLAG(IS_MAC)
 

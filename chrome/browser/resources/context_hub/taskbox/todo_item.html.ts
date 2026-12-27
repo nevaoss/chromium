@@ -4,7 +4,7 @@
 
 import {html} from '//resources/lit/v3_0/lit.rollup.js';
 
-import {AutoTodoStatus} from '../context_hub.mojom-webui.js';
+import {TaskStatus} from '../launchpad_types.mojom-webui.js';
 
 import type {TodoItemElement} from './todo_item.js';
 
@@ -12,16 +12,15 @@ export function getHtml(this: TodoItemElement) {
   return html`
 <div class="todo-content">
   <div class="todo-main">
-    ${this.status !== AutoTodoStatus.kDismissed ? html`
+    ${this.status !== TaskStatus.kDismissed ? html`
       <cr-icon-button id="check-circle"
           class="no-overlap${
-              this.status === AutoTodoStatus.kCompleted ? ' completed' : ''}"
+              this.status === TaskStatus.kCompleted ? ' completed' : ''}"
           ?disabled="${this.disable_state_mgmt}"
           iron-icon="${this.getCheckCircleIcon_()}"
-          title="${this.status === AutoTodoStatus.kCompleted ?
-              'Mark active' :
-              'Mark completed'}"
-          aria-label="${this.status === AutoTodoStatus.kCompleted ?
+          title="${this.status === TaskStatus.kCompleted ? 'Mark active' :
+                                                           'Mark completed'}"
+          aria-label="${this.status === TaskStatus.kCompleted ?
               'Mark active' :
               'Mark completed'}"
           @click="${this.onCheckCircleClick_}">
@@ -55,19 +54,21 @@ export function getHtml(this: TodoItemElement) {
     </div>
   </div>
   <div class="todo-actions">
-    ${this.canActOnWeb_ ? html`
+    ${this.browserTaskAction_ ? html`
       <cr-button class="tonal-button run-task-button" id="runTaskButton"
-          title="Run task" aria-label="Run task"
-          ?disabled="${this.disable_state_mgmt || this.isRunningTask_ ||
-              !this.canRunTask_()}"
+          title="${this.browserTaskAction_.label}"
+          aria-label="${this.browserTaskAction_.label}"
+          ?disabled="${this.disableRunTask || this.isRunningTask_}"
           @click="${this.onRunTaskButtonClick_}">
         <cr-icon icon="context-hub:cursor-spark"></cr-icon>
       </cr-button>
     ` : ''}
-    <cr-button class="tonal-button action-pill-button" id="openTabButton"
-        ?disabled="${!this.canOpenTab_()}" @click="${this.onOpenTabClick_}">
-      Open tab
-    </cr-button>
+    ${this.openTabAction_ ? html`
+      <cr-button class="tonal-button action-pill-button" id="openTabButton"
+          title="${this.openTabAction_.label}" @click="${this.onOpenTabClick_}">
+        <span class="action-pill-label">${this.openTabAction_.label}</span>
+      </cr-button>
+    ` : ''}
     ${this.feedbackMode ? html`
       <div class="thumb-group">
         <cr-icon-button class="no-overlap" id="thumbsUp"
@@ -92,7 +93,7 @@ export function getHtml(this: TodoItemElement) {
   </div>
 </div>
 <cr-action-menu id="menu">
-  ${this.status === AutoTodoStatus.kDismissed ? html`
+  ${this.status === TaskStatus.kDismissed ? html`
     <button class="dropdown-item" id="menuMarkActiveButton"
         ?disabled="${this.disable_state_mgmt}"
         @click="${this.onMenuMarkActiveButtonClick_}">

@@ -16,12 +16,15 @@
 #include "base/message_loop/message_pump_type.h"
 #include "base/path_service.h"
 #include "base/run_loop.h"
+#include "base/strings/string_split.h"
 #include "base/strings/stringprintf.h"
 #include "base/synchronization/atomic_flag.h"
 #include "base/synchronization/lock.h"
+#include "base/task/bind_post_task.h"
 #include "base/task/single_thread_task_executor.h"
 #include "base/task/single_thread_task_runner.h"
 #include "base/test/bind.h"
+#include "base/test/run_until.h"
 #include "base/test/test_future.h"
 #include "base/thread_annotations.h"
 #include "base/threading/thread.h"
@@ -29,12 +32,17 @@
 #include "build/build_config.h"
 #include "net/base/elements_upload_data_stream.h"
 #include "net/base/host_port_pair.h"
+#include "net/base/io_buffer.h"
 #include "net/base/proxy_chain.h"
 #include "net/base/proxy_server.h"
 #include "net/base/test_completion_callback.h"
 #include "net/base/upload_bytes_element_reader.h"
+#include "net/http/bidirectional_stream.h"
+#include "net/http/bidirectional_stream_request_info.h"
+#include "net/http/http_network_session.h"
 #include "net/http/http_response_headers.h"
 #include "net/http/http_status_code.h"
+#include "net/http/http_transaction_factory.h"
 #include "net/log/net_log_source.h"
 #include "net/proxy_resolution/configured_proxy_resolution_service.h"
 #include "net/proxy_resolution/proxy_config.h"
@@ -48,6 +56,7 @@
 #include "net/test/embedded_test_server/request_handler_util.h"
 #include "net/test/gtest_util.h"
 #include "net/test/test_with_task_environment.h"
+#include "net/third_party/quiche/src/quiche/common/http/http_header_block.h"
 #include "net/traffic_annotation/network_traffic_annotation_test_helper.h"
 #include "net/url_request/url_request.h"
 #include "net/url_request/url_request_context.h"
@@ -832,6 +841,23 @@ std::unique_ptr<HttpResponse> HandleInfiniteRequest(
   return std::make_unique<InfiniteResponse>();
 }
 
+// Sends a body, then finishes the response in a later task, once the body has
+// been written.
+class FinishAfterContentsSentResponse : public HttpResponse {
+ public:
+  void SendResponse(base::WeakPtr<HttpResponseDelegate> delegate) override {
+    delegate->SendResponseHeaders(HTTP_OK, "OK", base::StringPairs());
+    delegate->SendContents(
+        "body", base::BindPostTaskToCurrentDefault(base::BindOnce(
+                    &HttpResponseDelegate::FinishResponse, delegate)));
+  }
+};
+
+std::unique_ptr<HttpResponse> HandleFinishAfterContentsSentRequest(
+    const HttpRequest& request) {
+  return std::make_unique<FinishAfterContentsSentResponse>();
+}
+
 }  // anonymous namespace
 
 // Tests the case the connection is closed while the server is sending a
@@ -851,6 +877,18 @@ TEST_P(EmbeddedTestServerTest, CloseDuringWrite) {
       TRAFFIC_ANNOTATION_FOR_TESTS, net::handles::kInvalidNetworkHandle);
   request->Start();
   cancel_delegate.WaitUntilDone();
+}
+
+TEST_P(EmbeddedTestServerTest, FinishResponseAfterContentsSent) {
+  server_->RegisterRequestHandler(base::BindRepeating(
+      &HandlePrefixedRequest, "/finish-after-contents-sent",
+      base::BindRepeating(&HandleFinishAfterContentsSentRequest)));
+  ASSERT_TRUE(StartServerAndSetUpContext());
+
+  std::unique_ptr<CompletedRequest> result =
+      RunRequest("/finish-after-contents-sent");
+  EXPECT_THAT(result->delegate.request_status(), IsOk());
+  EXPECT_EQ(result->delegate.data_received(), "body");
 }
 
 const struct CertificateValuesEntry {
@@ -965,6 +1003,288 @@ TEST_P(EmbeddedTestServerTest, AcceptCHFrameDifferentOrigins) {
     EXPECT_EQ(1u, delegate.transports().size());
     EXPECT_EQ("c", delegate.transports().back().accept_ch_frame);
   }
+}
+
+namespace {
+
+// Sends a body, then trailers.
+class TrailersHttpResponse : public HttpResponse {
+ public:
+  void SendResponse(base::WeakPtr<HttpResponseDelegate> delegate) override {
+    delegate->SendResponseHeaders(HTTP_OK, "OK", base::StringPairs());
+    // Posted, so that the stream has no pending DATA when the trailers come,
+    // as when a handler produces them later.
+    delegate->SendContents(
+        "body", base::BindPostTaskToCurrentDefault(base::BindOnce(
+                    &HttpResponseDelegate::SendTrailersAndFinish, delegate,
+                    base::StringPairs{{"trailer-name", "trailer-value"}})));
+  }
+};
+
+std::unique_ptr<HttpResponse> HandleTrailersRequest(
+    const HttpRequest& request) {
+  return std::make_unique<TrailersHttpResponse>();
+}
+
+// Sends a request on a BidirectionalStream, its body in pieces if needed, and
+// reads the response as it arrives. URLRequest exposes neither trailers nor a
+// request body sent in pieces.
+class TestStreamDelegate : public BidirectionalStream::Delegate {
+ public:
+  // A GET request ends with its headers. Other requests send their body with
+  // SendData().
+  void Start(std::string_view method,
+             const GURL& url,
+             HttpNetworkSession* session) {
+    auto request_info = std::make_unique<BidirectionalStreamRequestInfo>();
+    request_info->method = method;
+    request_info->url = url;
+    request_info->end_stream_on_headers = method == "GET";
+    stream_ = std::make_unique<BidirectionalStream>(
+        std::move(request_info), session,
+        /*send_request_headers_automatically=*/true, this);
+  }
+
+  void SendData(std::string_view data, bool end_of_stream) {
+    CHECK(ready_);
+    CHECK(!sending_);
+    auto buffer = base::MakeRefCounted<StringIOBuffer>(std::string(data));
+    const int length = buffer->size();
+    sending_ = true;
+    stream_->SendvData({std::move(buffer)}, {length}, end_of_stream);
+  }
+
+  bool ready() const { return ready_; }
+  bool sending() const { return sending_; }
+  bool done() const { return done_; }
+  const std::string& data_received() const { return data_received_; }
+  const base::StringPairs& trailers() const { return trailers_; }
+  int error() const { return error_; }
+
+  // BidirectionalStream::Delegate:
+  void OnStreamReady(bool request_headers_sent) override { ready_ = true; }
+  void OnHeadersReceived(const quiche::HttpHeaderBlock& response_headers,
+                         const ProxyInfo& used_proxy_info) override {
+    ReadData();
+  }
+  void OnDataRead(int bytes_read) override {
+    data_received_.append(read_buf_->data(), bytes_read);
+    ReadData();
+  }
+  void OnDataSent() override { sending_ = false; }
+  void OnTrailersReceived(const quiche::HttpHeaderBlock& trailers) override {
+    for (const auto& [name, value] : trailers) {
+      trailers_.emplace_back(name, value);
+    }
+  }
+  void OnFailed(int error) override {
+    error_ = error;
+    done_ = true;
+  }
+
+ private:
+  void ReadData() {
+    int rv = stream_->ReadData(read_buf_.get(), read_buf_->size());
+    while (rv > 0) {
+      data_received_.append(read_buf_->data(), rv);
+      rv = stream_->ReadData(read_buf_.get(), read_buf_->size());
+    }
+    if (rv == 0) {
+      done_ = true;
+    }
+  }
+
+  const scoped_refptr<IOBufferWithSize> read_buf_ =
+      base::MakeRefCounted<IOBufferWithSize>(4096);
+  bool ready_ = false;
+  bool sending_ = false;
+  bool done_ = false;
+  std::string data_received_;
+  base::StringPairs trailers_;
+  int error_ = OK;
+  // Declared last so that `stream_` is destroyed first, since
+  // `BidirectionalStream` keeps a raw pointer to this delegate.
+  std::unique_ptr<BidirectionalStream> stream_;
+};
+
+}  // namespace
+
+TEST_P(EmbeddedTestServerTest, Http2Trailers) {
+  if (GetParam().protocol != HttpConnection::Protocol::kHttp2) {
+    GTEST_SKIP() << "Only HTTP/2 connections implement SendTrailersAndFinish()";
+  }
+
+  server_->RegisterRequestHandler(
+      base::BindRepeating(&HandlePrefixedRequest, "/trailers",
+                          base::BindRepeating(&HandleTrailersRequest)));
+  ASSERT_TRUE(StartServerAndSetUpContext());
+
+  TestStreamDelegate delegate;
+  delegate.Start("GET", server_->GetURL("/trailers"),
+                 context_->http_transaction_factory()->GetSession());
+  ASSERT_TRUE(base::test::RunUntil([&] { return delegate.done(); }));
+
+  EXPECT_THAT(delegate.error(), IsOk());
+  EXPECT_EQ(delegate.data_received(), "body");
+  EXPECT_THAT(delegate.trailers(), testing::ElementsAre(testing::Pair(
+                                       "trailer-name", "trailer-value")));
+}
+
+namespace {
+
+// Echoes the request body as it arrives, and finishes once the request ends.
+class EchoStreamingResponse : public StreamingRequestHttpResponse {
+ public:
+  void SendResponse(base::WeakPtr<HttpResponseDelegate> delegate) override {
+    delegate_ = delegate;
+    delegate_->SendResponseHeaders(HTTP_OK, "OK", base::StringPairs());
+  }
+  void OnRequestBodyData(std::string_view data) override {
+    delegate_->SendContents(data);
+  }
+  void OnRequestBodyEnd() override { delegate_->FinishResponse(); }
+
+ private:
+  // The delegate owns this response and outlives these calls.
+  base::WeakPtr<HttpResponseDelegate> delegate_;
+};
+
+std::unique_ptr<StreamingRequestHttpResponse> HandleEchoStreamRequest(
+    const HttpRequest& request) {
+  if (!ShouldHandle(request, "/echo-stream")) {
+    return nullptr;
+  }
+  return std::make_unique<EchoStreamingResponse>();
+}
+
+}  // namespace
+
+TEST_P(EmbeddedTestServerTest,
+       StreamingRequestHandlerEchoesBodyBeforeRequestEnds) {
+  if (GetParam().protocol != HttpConnection::Protocol::kHttp2) {
+    GTEST_SKIP() << "Only HTTP/2 supports streaming request handlers";
+  }
+
+  GURL handled_url;
+  server_->RegisterStreamingRequestHandler(
+      base::BindLambdaForTesting([&](const HttpRequest& request) {
+        handled_url = request.GetURL();
+        return HandleEchoStreamRequest(request);
+      }));
+  ASSERT_TRUE(StartServerAndSetUpContext());
+
+  TestStreamDelegate delegate;
+  delegate.Start("POST", server_->GetURL("/echo-stream"),
+                 context_->http_transaction_factory()->GetSession());
+  ASSERT_TRUE(base::test::RunUntil([&] { return delegate.ready(); }));
+
+  delegate.SendData("first", /*end_of_stream=*/false);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&] { return delegate.data_received() == "first"; }));
+  // The echo of the first piece arrived while the request is still open.
+  EXPECT_FALSE(delegate.done());
+  EXPECT_EQ(handled_url, server_->GetURL("/echo-stream"));
+
+  ASSERT_TRUE(base::test::RunUntil([&] { return !delegate.sending(); }));
+  delegate.SendData("second", /*end_of_stream=*/true);
+  ASSERT_TRUE(base::test::RunUntil([&] { return delegate.done(); }));
+  EXPECT_THAT(delegate.error(), IsOk());
+  EXPECT_EQ(delegate.data_received(), "firstsecond");
+}
+
+TEST_P(EmbeddedTestServerTest, DeclinedStreamingRequestGoesToRequestHandlers) {
+  if (GetParam().protocol != HttpConnection::Protocol::kHttp2) {
+    GTEST_SKIP() << "Only HTTP/2 supports streaming request handlers";
+  }
+
+  server_->RegisterStreamingRequestHandler(
+      base::BindRepeating(&HandleEchoStreamRequest));
+  ASSERT_TRUE(StartServerAndSetUpContext());
+
+  // The default /echo handler answers with the whole request body.
+  TestStreamDelegate delegate;
+  delegate.Start("POST", server_->GetURL("/echo"),
+                 context_->http_transaction_factory()->GetSession());
+  ASSERT_TRUE(base::test::RunUntil([&] { return delegate.ready(); }));
+  delegate.SendData("body", /*end_of_stream=*/true);
+  ASSERT_TRUE(base::test::RunUntil([&] { return delegate.done(); }));
+
+  EXPECT_THAT(delegate.error(), IsOk());
+  EXPECT_EQ(delegate.data_received(), "body");
+}
+
+namespace {
+
+// Finishes the response as soon as it starts, before the request ends.
+class EarlyFinishStreamingResponse : public StreamingRequestHttpResponse {
+ public:
+  explicit EarlyFinishStreamingResponse(base::OnceClosure on_destroyed)
+      : on_destroyed_(std::move(on_destroyed)) {}
+  ~EarlyFinishStreamingResponse() override { std::move(on_destroyed_).Run(); }
+
+  void SendResponse(base::WeakPtr<HttpResponseDelegate> delegate) override {
+    delegate->SendResponseHeaders(HTTP_OK, "OK", base::StringPairs());
+    delegate->FinishResponse();
+  }
+  void OnRequestBodyData(std::string_view data) override {}
+  void OnRequestBodyEnd() override {}
+
+ private:
+  base::OnceClosure on_destroyed_;
+};
+
+}  // namespace
+
+TEST_P(EmbeddedTestServerTest,
+       StreamingResponseFinishedBeforeRequestEndsIsDestroyed) {
+  if (GetParam().protocol != HttpConnection::Protocol::kHttp2) {
+    GTEST_SKIP() << "Only HTTP/2 supports streaming request handlers";
+  }
+
+  base::test::TestFuture<void> destroyed;
+  base::OnceClosure on_destroyed = destroyed.GetSequenceBoundCallback();
+  server_->RegisterStreamingRequestHandler(base::BindLambdaForTesting(
+      [&](const HttpRequest& request)
+          -> std::unique_ptr<StreamingRequestHttpResponse> {
+        if (!ShouldHandle(request, "/early-finish")) {
+          return nullptr;
+        }
+        return std::make_unique<EarlyFinishStreamingResponse>(
+            std::move(on_destroyed));
+      }));
+  ASSERT_TRUE(StartServerAndSetUpContext());
+
+  // The request never ends, so only the server can close the stream.
+  TestStreamDelegate delegate;
+  delegate.Start("POST", server_->GetURL("/early-finish"),
+                 context_->http_transaction_factory()->GetSession());
+  EXPECT_TRUE(destroyed.Wait());
+}
+
+TEST_P(EmbeddedTestServerTest, Http2AllHeadersListsEveryHeaderField) {
+  if (GetParam().protocol != HttpConnection::Protocol::kHttp2) {
+    GTEST_SKIP()
+        << "HttpRequestTest.ParseRequest covers all_headers for HTTP/1";
+  }
+
+  std::string all_headers;
+  server_->RegisterRequestMonitor(base::BindLambdaForTesting(
+      [&](const HttpRequest& request) { all_headers = request.all_headers; }));
+  ASSERT_TRUE(StartServerAndSetUpContext());
+
+  TestDelegate delegate;
+  std::unique_ptr<URLRequest> request =
+      CreateRequest(server_->GetURL("/test"), &delegate);
+  // The HTTP/2 client sends each cookie as its own "cookie" field, so the
+  // request repeats a header name.
+  request->SetExtraRequestHeaderByName("Cookie", "a=1; b=2",
+                                       /*overwrite=*/true);
+  request->Start();
+  delegate.RunUntilComplete();
+
+  EXPECT_THAT(all_headers, testing::HasSubstr(":path: /test\r\n"));
+  EXPECT_THAT(all_headers, testing::HasSubstr("cookie: a=1\r\n"));
+  EXPECT_THAT(all_headers, testing::HasSubstr("cookie: b=2\r\n"));
 }
 
 TEST_P(EmbeddedTestServerTest, LargePost) {

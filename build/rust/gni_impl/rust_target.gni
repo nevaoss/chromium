@@ -239,6 +239,16 @@ template("rust_target") {
     if (_override_crate_type_as_dylib) {
       _configs += invoker.library_configs
       _configs += default_component_configs - default_compiler_configs
+
+      # Other crates link against the symbols of a `dylib`, so the `dylib` has
+      # to export them (they can't be hidden).
+      _hidden_visibility =
+          filter_include(_configs,
+                         [ "//build/config/gcc:symbol_visibility_hidden" ])
+      if (_hidden_visibility != []) {
+        _configs -= _hidden_visibility
+        _configs += [ "//build/config/gcc:symbol_visibility_default" ]
+      }
     } else {
       _configs += invoker.shared_library_configs
     }
@@ -454,6 +464,11 @@ template("rust_target") {
       assert(_cxx_bindings != [], "`cxx_deps` requires `cxx_bindings`")
       _cxx_deps += invoker.cxx_deps
     }
+    _cxx_public_deps = []
+    if (defined(invoker.cxx_public_deps)) {
+      assert(_cxx_bindings != [], "`cxx_public_deps` requires `cxx_bindings`")
+      _cxx_public_deps = invoker.cxx_public_deps
+    }
 
     # Include the `chromium` crate in all first-party code. Third-party code
     # (and the `chromium` crate itself) opts out by setting
@@ -569,7 +584,10 @@ template("rust_target") {
                              "*",
                              TESTONLY_AND_VISIBILITY + [
                                    "aliased_deps",
+                                   "allow_circular_includes_from",
                                    "configs",
+                                   "cxx_deps",
+                                   "cxx_public_deps",
                                    "deps",
                                    "features",
                                    "inputs",
@@ -659,6 +677,7 @@ template("rust_target") {
         }
         sources = _cxx_bindings
         deps = _cxx_deps + _public_deps
+        public_deps = _cxx_public_deps
         configs = _configs
 
         forward_variables_from(invoker, [ "allow_circular_includes_from" ])
@@ -668,7 +687,12 @@ template("rust_target") {
         export_symbols = is_component_build
       }
     } else {
-      not_needed([ "_cxx_deps" ])
+      assert(!defined(invoker.allow_circular_includes_from),
+             "`allow_circular_includes_from` requires `cxx_bindings`")
+      not_needed([
+                   "_cxx_deps",
+                   "_cxx_public_deps",
+                 ])
     }
 
     if (_enable_clippy_for_this_target ||

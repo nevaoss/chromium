@@ -124,6 +124,8 @@ public class TabBottomSheetCoordinatorUnitTest {
     @Mock private KeyboardVisibilityDelegate mKeyboardDelegate;
     @Mock private TabBottomSheetWebUi mMockWebUi;
     @Mock private CoBrowseComponentProvider mMockContentProvider;
+    @Mock private TabBottomSheetContent mMockTabBottomSheetContent;
+    @Mock private BottomSheetContent mMockOtherSheetContent;
 
     @Captor private ArgumentCaptor<TabBottomSheetContent> mBottomSheetContentArgumentCaptor;
     @Captor private ArgumentCaptor<BottomSheetObserver> mBottomSheetObserverArgumentCaptor;
@@ -265,7 +267,12 @@ public class TabBottomSheetCoordinatorUnitTest {
                 .thenReturn(false);
         mCoordinator.tryToShowBottomSheet(/* animate= */ true, /* startsExpanded= */ true);
         verify(mMockBottomSheetController)
-                .requestShowContent(any(BottomSheetContent.class), eq(true));
+                .requestShowContent(mBottomSheetContentArgumentCaptor.capture(), eq(true));
+        verify(mMockBottomSheetController)
+                .hideContent(
+                        eq(mBottomSheetContentArgumentCaptor.getValue()),
+                        eq(false),
+                        eq(StateChangeReason.NONE));
         verify(mMockBottomSheetController, never()).addObserver(any(BottomSheetObserver.class));
         assertFalse(mCoordinator.isSheetCurrentlyManagedForTesting());
     }
@@ -335,10 +342,55 @@ public class TabBottomSheetCoordinatorUnitTest {
         when(mMockBottomSheetController.requestShowContent(any(BottomSheetContent.class), eq(true)))
                 .thenReturn(false);
         mCoordinator.tryToShowBottomSheet(/* animate= */ true, /* startsExpanded= */ true);
+        clearInvocations(mMockBottomSheetController);
         mCoordinator.destroy();
 
         verify(mMockBottomSheetController, never()).hideContent(any(), anyBoolean(), anyInt());
         assertFalse(mCoordinator.isSheetCurrentlyManagedForTesting());
+    }
+
+    @Test
+    public void testShowBottomSheet_Fails_HidesQueuedContentBeforeDestroying() {
+        doReturn(mMockTabBottomSheetContent)
+                .when(mMockContentProvider)
+                .createContent(
+                        any(View.class),
+                        anyFloat(),
+                        anyFloat(),
+                        anyInt(),
+                        anyInt(),
+                        anyInt(),
+                        any(Runnable.class));
+        when(mMockBottomSheetController.requestShowContent(
+                        eq(mMockTabBottomSheetContent), eq(true)))
+                .thenReturn(false);
+
+        assertFalse(
+                mCoordinator.tryToShowBottomSheet(/* animate= */ true, /* startsExpanded= */ true));
+
+        InOrder inOrder = inOrder(mMockBottomSheetController, mMockTabBottomSheetContent);
+        inOrder.verify(mMockBottomSheetController)
+                .hideContent(eq(mMockTabBottomSheetContent), eq(false), eq(StateChangeReason.NONE));
+        inOrder.verify(mMockTabBottomSheetContent).destroy();
+    }
+
+    @Test
+    public void testDestroy_WhenSuppressed_HidesContent() {
+        BottomSheetObserver observer = simulateShowSuccessAndGetObserver();
+        TabBottomSheetContent content = mCoordinator.getSheetContentForTesting();
+        assertNotNull(content);
+
+        // Simulate suppression by another sheet so mIsShowingTabBottomSheet becomes false while
+        // mSheetContent remains queued.
+        observer.onSheetContentChanged(mMockOtherSheetContent);
+        assertFalse(mCoordinator.isSheetCurrentlyManagedForTesting());
+        clearInvocations(mMockBottomSheetController);
+
+        mCoordinator.destroy();
+
+        verify(mMockBottomSheetController)
+                .hideContent(eq(content), eq(false), eq(StateChangeReason.NONE));
+        assertNull(mCoordinator.getSheetContentForTesting());
     }
 
     @Test
@@ -1162,8 +1214,7 @@ public class TabBottomSheetCoordinatorUnitTest {
     @Test
     @EnableFeatures({
         ChromeFeatureList.TAB_BOTTOM_SHEET,
-        ChromeFeatureList.TAB_BOTTOM_SHEET_EDGE_TO_EDGE,
-        ChromeFeatureList.GLIC_NO_WEBVIEW
+        ChromeFeatureList.TAB_BOTTOM_SHEET_EDGE_TO_EDGE
     })
     public void testTopMarginRemovedWhenEdgeToEdgeEnabled() {
         simulateShowSuccessAndGetObserver();
@@ -1182,29 +1233,9 @@ public class TabBottomSheetCoordinatorUnitTest {
     }
 
     @Test
-    @EnableFeatures({ChromeFeatureList.TAB_BOTTOM_SHEET, ChromeFeatureList.GLIC_NO_WEBVIEW})
+    @EnableFeatures(ChromeFeatureList.TAB_BOTTOM_SHEET)
     @DisableFeatures(ChromeFeatureList.TAB_BOTTOM_SHEET_EDGE_TO_EDGE)
     public void testTopMarginPreservedWhenEdgeToEdgeDisabled() {
-        simulateShowSuccessAndGetObserver();
-        assertNotNull(mCoordinator.getSheetContentForTesting());
-        assertFalse(mCoordinator.getSheetContentForTesting().coversBottomControls());
-
-        int topMarginPx =
-                mContext.getResources()
-                        .getDimensionPixelSize(R.dimen.tab_bottom_sheet_web_ui_top_margin);
-        View webUiContainer = mView.findViewById(R.id.web_ui_container);
-        assertEquals(
-                topMarginPx,
-                ((ViewGroup.MarginLayoutParams) webUiContainer.getLayoutParams()).topMargin);
-    }
-
-    @Test
-    @EnableFeatures({
-        ChromeFeatureList.TAB_BOTTOM_SHEET,
-        ChromeFeatureList.TAB_BOTTOM_SHEET_EDGE_TO_EDGE
-    })
-    @DisableFeatures(ChromeFeatureList.GLIC_NO_WEBVIEW)
-    public void testTopMarginPreservedWhenGlicNoWebviewDisabled() {
         simulateShowSuccessAndGetObserver();
         assertNotNull(mCoordinator.getSheetContentForTesting());
         assertFalse(mCoordinator.getSheetContentForTesting().coversBottomControls());

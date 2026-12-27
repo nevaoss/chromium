@@ -8,18 +8,33 @@ source_set("colocation") {
   sources = [
     "colocation_proof_keychain_store_mac.h",
     "colocation_proof_keychain_store_mac.mm",
+    "colocation_proof_signer.cc",
+    "colocation_proof_signer.h",
   ]
 
   deps = [
     "//base",
     "//chrome/browser/browser_actuator/local_actuation:names",
-    "//chrome/common:version_header",
     "//crypto",
   ]
 
   frameworks = [
     "Foundation.framework",
     "Security.framework",
+  ]
+}
+
+source_set("test_support") {
+  testonly = true
+
+  sources = [
+    "test_support/fake_colocation_proof_signer.cc",
+    "test_support/fake_colocation_proof_signer.h",
+  ]
+
+  public_deps = [
+    ":colocation",
+    "//base",
   ]
 }
 
@@ -30,6 +45,7 @@ source_set("unit_tests") {
 
   deps = [
     ":colocation",
+    ":test_support",
     "//base",
     "//chrome/browser/browser_actuator/local_actuation:names",
     "//crypto:test_support",

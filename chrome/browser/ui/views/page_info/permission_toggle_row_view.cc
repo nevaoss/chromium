@@ -7,7 +7,11 @@
 #include <string>
 #include <string_view>
 
+#include "base/check.h"
+#include "base/check_op.h"
+#include "base/functional/bind.h"
 #include "base/observer_list.h"
+#include "build/build_config.h"
 #include "chrome/app/vector_icons/vector_icons.h"
 #include "chrome/browser/file_system_access/file_system_access_features.h"
 #include "chrome/browser/ui/color/chrome_color_id.h"
@@ -105,9 +109,8 @@ PermissionToggleRowView::PermissionToggleRowView(
   }
 
   int settings_text_id = 0, settings_link_id = 0;
-  if (delegate->ShouldShowSettingsLinkForPermission(
-          permission.type, &settings_text_id, &settings_link_id)) {
-    permission_blocked_on_system_level_ = true;
+  if (delegate->GetSettingsLinkForPermission(permission.type, &settings_text_id,
+                                             &settings_link_id)) {
     std::u16string settings_text_for_link =
         l10n_util::GetStringUTF16(settings_link_id);
     size_t offset;
@@ -116,7 +119,10 @@ PermissionToggleRowView::PermissionToggleRowView(
             settings_text_id, settings_text_for_link, &offset));
     base::RepeatingClosure clicked = base::BindRepeating(
         [](PermissionToggleRowView* row, ContentSettingsType type) {
-          row->delegate_->SettingsLinkClicked(type);
+          row->delegate_->SettingsLinkClicked(
+              type, base::BindOnce(
+                        &PermissionToggleRowView::UpdateUiOnPermissionChanged,
+                        row->weak_factory_.GetWeakPtr()));
         },
         base::Unretained(this), permission.type);
     blocked_on_system_level_label_->AddStyleRange(
@@ -129,12 +135,18 @@ PermissionToggleRowView::PermissionToggleRowView(
         views::kElementIdentifierKey,
         kPermissionDisabledAtSystemLevelElementId);
 
-    // When permission is blocked on the system level, all control elements are
-    // disabled. The permission row's title should match color with disabled
-    // control elements.
-    row_view_->SetTitleTextStyleAndColor(
-        views::style::STYLE_BODY_3_MEDIUM,
-        kColorPageInfoPermissionBlockedOnSystemLevelDisabled);
+    // For macOS web app notifications, keep the toggle enabled even when
+    // notifications are turned off in macOS System Settings so the user can
+    // still toggle Chrome's permission between Allow and Block.
+    if (permission.type != ContentSettingsType::NOTIFICATIONS) {
+      permission_blocked_on_system_level_ = true;
+      // When permission is blocked on the system level, all control elements
+      // are disabled. The permission row's title should match color with
+      // disabled control elements.
+      row_view_->SetTitleTextStyleAndColor(
+          views::style::STYLE_BODY_3_MEDIUM,
+          kColorPageInfoPermissionBlockedOnSystemLevelDisabled);
+    }
   }
 
   if (permission.source == SettingSource::kUser) {
@@ -179,13 +191,28 @@ void PermissionToggleRowView::PermissionChanged() {
 
 void PermissionToggleRowView::UpdatePermission(
     const PageInfo::PermissionInfo& permission) {
+  CHECK_EQ(permission_.type, permission.type);
+  CHECK(permission_.requesting_origin == permission.requesting_origin);
   permission_ = permission;
   UpdateUiOnPermissionChanged();
 }
 
 void PermissionToggleRowView::OnToggleButtonPressed() {
   PageInfoUI::ToggleBetweenAllowAndBlock(permission_);
+#if BUILDFLAG(IS_MAC)
+  base::WeakPtr<PermissionToggleRowView> weak_this = weak_factory_.GetWeakPtr();
+#endif
   PermissionChanged();
+#if BUILDFLAG(IS_MAC)
+  if (!weak_this) {
+    return;
+  }
+  if (permission_.type == ContentSettingsType::NOTIFICATIONS &&
+      PageInfoUI::IsToggleOn(permission_)) {
+    delegate_->MaybeShowSystemPermissionDialogForNotifications(base::BindOnce(
+        &PermissionToggleRowView::UpdateUiOnPermissionChanged, weak_this));
+  }
+#endif
 }
 
 void PermissionToggleRowView::AddToggleButton(
@@ -293,12 +320,11 @@ void PermissionToggleRowView::InitForManagedSource(
 
 void PermissionToggleRowView::UpdateUiOnPermissionChanged() {
   if (blocked_on_system_level_label_) {
-    if (!permission_.setting) {
-      permission_blocked_on_system_level_ = false;
-      blocked_on_system_level_label_->SetVisible(false);
-    } else {
-      permission_blocked_on_system_level_ = true;
-      blocked_on_system_level_label_->SetVisible(true);
+    const bool show_settings_link =
+        delegate_->ShouldShowSettingsLinkForPermission(permission_);
+    blocked_on_system_level_label_->SetVisible(show_settings_link);
+    if (permission_.type != ContentSettingsType::NOTIFICATIONS) {
+      permission_blocked_on_system_level_ = show_settings_link;
     }
   }
 
@@ -336,9 +362,21 @@ void PermissionToggleRowView::UpdateUiOnPermissionChanged() {
       }
     }
   }
+
+  PreferredSizeChanged();
+}
+
+bool PermissionToggleRowView::CanBeReset() const {
+  return permission_.source == SettingSource::kUser &&
+         (delegate_->ShouldShowAllow(permission_.type) ||
+          delegate_->ShouldShowAsk(permission_.type)) &&
+         permission_.setting.has_value();
 }
 
 void PermissionToggleRowView::ResetPermission() {
+  if (!CanBeReset()) {
+    return;
+  }
   permission_.setting.reset();
   permission_.is_one_time = false;
   permission_.is_in_use = false;
@@ -347,6 +385,10 @@ void PermissionToggleRowView::ResetPermission() {
 
 bool PermissionToggleRowView::GetToggleButtonStateForTesting() const {
   return toggle_button_->GetIsOn();
+}
+
+bool PermissionToggleRowView::GetToggleButtonEnabledForTesting() const {
+  return toggle_button_->GetEnabled();
 }
 
 BEGIN_METADATA(PermissionToggleRowView)

@@ -925,6 +925,10 @@ void FillMiscNavigationParams(
   navigation_params->is_browser_initiated = commit_params.is_browser_initiated;
   navigation_params->is_secure_context_root =
       commit_params.is_secure_context_root;
+  if (commit_params.generated_document_owner_origin.has_value()) {
+    navigation_params->generated_document_owner_origin =
+        commit_params.generated_document_owner_origin.value();
+  }
   navigation_params->can_use_device_bound_session_js_api =
       commit_params.can_use_device_bound_session_js_api;
 
@@ -3790,14 +3794,6 @@ void RenderFrameImpl::DidChangeName(const blink::WebString& name) {
     unique_name_helper_.UpdateName(name.Utf8());
   }
   GetFrameHost()->DidChangeName(name.Utf8(), unique_name_helper_.value());
-}
-
-void RenderFrameImpl::DidMatchCSS(
-    const std::vector<blink::WebString>& newly_matching_selectors,
-    const std::vector<blink::WebString>& stopped_matching_selectors) {
-  for (auto& observer : observers_) {
-    observer.DidMatchCSS(newly_matching_selectors, stopped_matching_selectors);
-  }
 }
 
 void RenderFrameImpl::DidCreateDocumentLoader(

@@ -2,6 +2,7 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import("//chrome/browser/ttc/core/buildflags.gni")
 import("//chrome/common/features.gni")
 import("//chrome/test/include_js_tests.gni")
 import("//chromeos/dbus/config/use_real_dbus_clients.gni")
@@ -53,6 +54,7 @@ source_set("configs") {
     "//chrome/browser/browser_actuator/internals",
     "//chrome/browser/contextual_tasks:ui",
     "//chrome/browser/glic",
+    "//chrome/browser/ttc/core:buildflags",
     "//chrome/browser/ui/webui/about",
     "//chrome/browser/ui/webui/accessibility",
     "//chrome/browser/ui/webui/actor_internals",
@@ -116,13 +118,16 @@ source_set("configs") {
     deps += [ "//chrome/browser/ui/webui/ai_overlay_dialog" ]
   }
 
+  if (enable_ttc_debug_tools) {
+    deps += [ "//chrome/browser/ttc/debug:webui" ]
+  }
+
   if (!is_android) {
     deps += [
       "//chrome/browser/actor/ui:actor_overlay_web_view",
       "//chrome/browser/contextual_cueing/internals",
       "//chrome/browser/glic/selection",
       "//chrome/browser/ui/lens",
-      "//chrome/browser/ui/tabs/tab_group_home",
       "//chrome/browser/ui/webui/access_code_cast",
       "//chrome/browser/ui/webui/app_service_internals",
       "//chrome/browser/ui/webui/autofill_ml_internals",
@@ -147,6 +152,7 @@ source_set("configs") {
       "//chrome/browser/ui/webui/password_manager:password_manager_ui",
       "//chrome/browser/ui/webui/profile_internals",
       "//chrome/browser/ui/webui/search_engine_choice",
+      "//chrome/browser/ui/webui/side_panel/actor_task",
       "//chrome/browser/ui/webui/side_panel/bookmarks",
       "//chrome/browser/ui/webui/side_panel/comments",
       "//chrome/browser/ui/webui/side_panel/history",
@@ -1072,6 +1078,7 @@ if (!is_android) {
       deps += [
         ":theme_source",
         "//chrome/browser/contextual_cueing",
+        "//chrome/browser/ttc/core:buildflags",
         "//chrome/browser/ui:ui_features",
         "//chrome/browser/ui/tabs/organizer",
         "//chrome/browser/ui/webui/iwa_dev",
@@ -1095,6 +1102,10 @@ if (!is_android) {
 
       if (enable_bidi_mapper) {
         deps += [ "//components/bidi_mapper/host:features" ]
+      }
+
+      if (enable_ttc_debug_tools) {
+        deps += [ "//chrome/browser/ttc/core:features" ]
       }
 
       if (is_chromeos) {
@@ -1156,6 +1167,8 @@ source_set("unit_tests") {
       "//chrome/browser/content_settings:unit_tests",
       "//chrome/browser/policy:test_support",
       "//chrome/browser/profiles:profile",
+      "//chrome/browser/signin",
+      "//chrome/browser/signin:identity_test_support",
       "//chrome/browser/ui:test_support",
       "//chrome/test:test_support",
       "//chrome/test/base:testing_browser_process",
@@ -1163,6 +1176,7 @@ source_set("unit_tests") {
       "//components/content_settings/core/common",
       "//components/policy/core/common:test_support",
       "//components/prefs",
+      "//components/supervised_user/core/browser:test_support",
       "//content/test:test_support",
       "//ui/web_dialogs:test_support",
       "//ui/webui",

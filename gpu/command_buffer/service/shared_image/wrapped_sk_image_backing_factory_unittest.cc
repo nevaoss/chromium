@@ -68,7 +68,7 @@ class WrappedSkImageBackingFactoryTest
   void SetUp() override {
     auto gr_context_type = GetGrContextType();
     if (gr_context_type == GrContextType::kGraphiteDawn &&
-        !IsGraphiteDawnSupported()) {
+        !IsGraphiteSupported()) {
       GTEST_SKIP() << "Graphite/Dawn not supported";
     }
     ASSERT_NO_FATAL_FAILURE(InitializeContext(gr_context_type));
@@ -430,7 +430,7 @@ TEST_P(WrappedSkImageBackingFactoryTest,
       base::MakeRefCounted<gl::GLContextStub>(other_share_group.get());
   CHECK(other_context->Initialize(other_surface.get(), {}));
   auto other_context_state = base::MakeRefCounted<SharedContextState>(
-      other_share_group, other_surface, other_context,
+      other_context,
       /*use_virtualized_gl_contexts=*/false, base::DoNothing(),
       GrContextType::kGL);
   other_context_state->MarkContextLost();

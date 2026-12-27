@@ -5,7 +5,9 @@
 #ifndef CHROMEOS_DBUS_POWER_POWER_MANAGER_CLIENT_H_
 #define CHROMEOS_DBUS_POWER_POWER_MANAGER_CLIENT_H_
 
-#include <map>
+#include <stdint.h>
+#include <time.h>
+
 #include <optional>
 #include <string>
 #include <utility>
@@ -13,21 +15,11 @@
 
 #include "base/component_export.h"
 #include "base/files/scoped_file.h"
-#include "base/functional/callback.h"
 #include "base/memory/weak_ptr.h"
 #include "base/observer_list_types.h"
-#include "base/power_monitor/power_observer.h"
 #include "base/time/time.h"
 #include "chromeos/dbus/common/dbus_callback.h"
-#include "chromeos/dbus/power_manager/backlight.pb.h"
-#include "chromeos/dbus/power_manager/battery_saver.pb.h"
-#include "chromeos/dbus/power_manager/charge_history_state.pb.h"
-#include "chromeos/dbus/power_manager/peripheral_battery_status.pb.h"
-#include "chromeos/dbus/power_manager/policy.pb.h"
-#include "chromeos/dbus/power_manager/power_supply_properties.pb.h"
-#include "chromeos/dbus/power_manager/suspend.pb.h"
 #include "third_party/cros_system_api/dbus/power_manager/dbus-constants.h"
-#include "third_party/cros_system_api/dbus/service_constants.h"
 
 namespace base {
 class UnguessableToken;
@@ -38,10 +30,20 @@ class Bus;
 }
 
 namespace power_manager {
+class AmbientLightSensorChange;
 class BacklightBrightnessChange;
+class BatterySaverModeState;
+class ChargeHistoryState;
+enum PeripheralBatteryStatus_ChargeStatus : int;
+class PowerManagementPolicy;
+class PowerManagementPolicy_Delays;
+class PowerSupplyProperties;
 class ScreenIdleState;
-class SetBacklightBrightnessRequest;
 class SetAmbientLightSensorEnabledRequest;
+class SetBacklightBrightnessRequest;
+class SetBatterySaverModeStateRequest;
+class SuspendDone;
+enum SuspendImminent_Reason : int;
 }  // namespace power_manager
 
 namespace chromeos {
@@ -109,7 +111,7 @@ class COMPONENT_EXPORT(DBUS_POWER) PowerManagerClient {
     // Some or all of these delays may be temporarily ignored due to e.g. wake
     // locks or audio activity.
     virtual void InactivityDelaysChanged(
-        const power_manager::PowerManagementPolicy::Delays& delays) {}
+        const power_manager::PowerManagementPolicy_Delays& delays) {}
 
     // Called when the state of Battery Saver Mode has changed, and on powerd
     // startup.
@@ -150,8 +152,8 @@ class COMPONENT_EXPORT(DBUS_POWER) PowerManagerClient {
     // PowerManagerClient::BlockSuspend() may be called from within
     // SuspendImminent().  UnblockSuspend() must be called once the observer is
     // ready for suspend.
-    virtual void SuspendImminent(
-        power_manager::SuspendImminent::Reason reason) {}
+    virtual void SuspendImminent(power_manager::SuspendImminent_Reason reason) {
+    }
 
     // Called when a suspend attempt (previously announced via
     // SuspendImminent()) has completed. The system may not have actually
@@ -166,12 +168,14 @@ class COMPONENT_EXPORT(DBUS_POWER) PowerManagerClient {
     // override SuspendDoneEx() will not also get a SuspendDone() callback.
     virtual void SuspendDoneEx(const power_manager::SuspendDone& proto);
 
-    // Called when the system is about to resuspend from a dark resume.  Like
-    // SuspendImminent(), the suspend will be deferred until all observers have
-    // finished running and those observers that wish to asynchronously delay
-    // the suspend should call PowerManagerClient::BlockSuspend()
-    // from within this method.  UnblockSuspend() must be called once the
-    // observer is ready for suspend.
+    // Called immediately when the system wakes into a dark resume, announcing
+    // both that dark resume has started and that powerd intends to resuspend as
+    // soon as possible (there is no separate "dark resume started" signal or
+    // later pre-resuspend signal). Like SuspendImminent(), resuspending is
+    // deferred until all observers have finished running; observers that need
+    // to perform asynchronous work during dark resume before the system
+    // resuspends should call PowerManagerClient::BlockSuspend() from within
+    // this method and UnblockSuspend() once ready for suspend.
     virtual void DarkSuspendImminent() {}
 
     // Called when the browser is about to request system restart. Restart is
@@ -383,7 +387,7 @@ class COMPONENT_EXPORT(DBUS_POWER) PowerManagerClient {
   // Gets the inactivity delays currently used by powerd. Some or all of these
   // delays may be temporarily ignored due to e.g. wake locks or audio activity.
   virtual void GetInactivityDelays(
-      DBusMethodCallback<power_manager::PowerManagementPolicy::Delays>
+      DBusMethodCallback<power_manager::PowerManagementPolicy_Delays>
           callback) = 0;
 
   // Used by client code to temporarily block an imminent suspend (for up to

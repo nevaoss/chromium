@@ -10,16 +10,18 @@ import static org.junit.Assert.assertNotEquals;
 import static org.junit.Assert.assertThrows;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import org.jni_zero.JniUniquePtr;
+import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
@@ -55,18 +57,26 @@ public class BrowsingHistoryBridgeTest {
     @Mock BrowsingHistoryBridge.Natives mNativeMocks;
 
     @Mock private Profile mProfile;
+    @Mock private Profile mOtrProfile;
     @Mock private Tab mTab;
     @Mock private Callback<Integer> mOpenConversationCallback;
 
     @Captor private ArgumentCaptor<Callback<Integer>> mNativeCallbackCaptor;
 
+    private JniUniquePtr<BrowsingHistoryBridge.NativeBrowsingHistoryBridge> mNativePtr;
     BrowsingHistoryBridge mBrowsingHistoryBridge;
 
     @Before
     public void setUp() {
         BrowsingHistoryBridgeJni.setInstanceForTesting(mNativeMocks);
-        when(mNativeMocks.init(any(), eq(mProfile))).thenReturn(NATIVE_PTR);
+        mNativePtr = JniUniquePtr.createForTesting(NATIVE_PTR);
+        when(mNativeMocks.init(any(), eq(mProfile))).thenReturn(mNativePtr);
         mBrowsingHistoryBridge = new BrowsingHistoryBridge(mProfile);
+    }
+
+    @After
+    public void tearDown() {
+        mBrowsingHistoryBridge.destroy();
     }
 
     @Test
@@ -97,7 +107,7 @@ public class BrowsingHistoryBridgeTest {
 
         verify(mNativeMocks)
                 .markItemForRemoval(
-                        anyLong(),
+                        any(),
                         eq(url1),
                         eq("appId"),
                         argThat(
@@ -325,7 +335,7 @@ public class BrowsingHistoryBridgeTest {
 
             verify(mNativeMocks)
                     .queryHistory(
-                            anyLong(),
+                            any(),
                             any(),
                             eq("search query"),
                             eq("org.chromium.app"),
@@ -353,7 +363,7 @@ public class BrowsingHistoryBridgeTest {
 
         verify(mNativeMocks)
                 .queryHistory(
-                        anyLong(),
+                        any(),
                         any(),
                         eq(""),
                         eq(null),
@@ -368,7 +378,7 @@ public class BrowsingHistoryBridgeTest {
     @Test
     public void testQueryClients() {
         mBrowsingHistoryBridge.queryClients();
-        verify(mNativeMocks).getAllClients(anyLong());
+        verify(mNativeMocks).getAllClients(any());
     }
 
     @Test
@@ -403,7 +413,7 @@ public class BrowsingHistoryBridgeTest {
 
         verify(mNativeMocks)
                 .openCriticalActionConversation(
-                        eq(NATIVE_PTR),
+                        eq(mNativePtr),
                         eq("action-123"),
                         eq(mTab),
                         mNativeCallbackCaptor.capture());
@@ -420,7 +430,7 @@ public class BrowsingHistoryBridgeTest {
                 "action-123", /* tab= */ null, mOpenConversationCallback);
 
         verify(mNativeMocks)
-                .openCriticalActionConversation(eq(NATIVE_PTR), eq("action-123"), isNull(), any());
+                .openCriticalActionConversation(eq(mNativePtr), eq("action-123"), isNull(), any());
     }
 
     @Test
@@ -431,8 +441,7 @@ public class BrowsingHistoryBridgeTest {
                 "action-123", mTab, mOpenConversationCallback);
 
         verify(mOpenConversationCallback).onResult(OpenConversationResult.ERROR_INTERNAL);
-        verify(mNativeMocks, never())
-                .openCriticalActionConversation(anyLong(), any(), any(), any());
+        verify(mNativeMocks, never()).openCriticalActionConversation(any(), any(), any(), any());
     }
 
     @Test
@@ -443,8 +452,7 @@ public class BrowsingHistoryBridgeTest {
                 "action-123", mTab, mOpenConversationCallback);
 
         verify(mOpenConversationCallback).onResult(OpenConversationResult.ERROR_INTERNAL);
-        verify(mNativeMocks, never())
-                .openCriticalActionConversation(anyLong(), any(), any(), any());
+        verify(mNativeMocks, never()).openCriticalActionConversation(any(), any(), any(), any());
     }
 
     @Test
@@ -455,8 +463,7 @@ public class BrowsingHistoryBridgeTest {
                 "action-456", mTab, mOpenConversationCallback);
 
         verify(mOpenConversationCallback).onResult(OpenConversationResult.ERROR_INTERNAL);
-        verify(mNativeMocks, never())
-                .openCriticalActionConversation(anyLong(), any(), any(), any());
+        verify(mNativeMocks, never()).openCriticalActionConversation(any(), any(), any(), any());
     }
 
     @Test
@@ -467,7 +474,7 @@ public class BrowsingHistoryBridgeTest {
                 "action-123", mTab, mOpenConversationCallback);
         verify(mNativeMocks)
                 .openCriticalActionConversation(
-                        eq(NATIVE_PTR),
+                        eq(mNativePtr),
                         eq("action-123"),
                         eq(mTab),
                         mNativeCallbackCaptor.capture());
@@ -479,10 +486,38 @@ public class BrowsingHistoryBridgeTest {
     }
 
     @Test
+    @SuppressWarnings("unchecked")
     public void testDestroy_calledTwice_destroysNativeOnce() {
-        mBrowsingHistoryBridge.destroy();
-        mBrowsingHistoryBridge.destroy();
+        JniUniquePtr<BrowsingHistoryBridge.NativeBrowsingHistoryBridge> nativePtr =
+                mock(JniUniquePtr.class);
+        when(mNativeMocks.init(any(), eq(mProfile))).thenReturn(nativePtr);
+        BrowsingHistoryBridge bridge = new BrowsingHistoryBridge(mProfile);
 
-        verify(mNativeMocks).destroy(NATIVE_PTR);
+        bridge.destroy();
+        bridge.destroy();
+
+        verify(nativePtr).destroy();
+    }
+
+    @Test
+    public void testConstructor_offTheRecordProfile_asserts() {
+        clearInvocations(mNativeMocks);
+        when(mOtrProfile.isOffTheRecord()).thenReturn(true);
+
+        assertThrows(AssertionError.class, () -> new BrowsingHistoryBridge(mOtrProfile));
+        verify(mNativeMocks, never()).init(any(), any());
+    }
+
+    @Test
+    public void testRetryPendingWebHistoryNow() {
+        mBrowsingHistoryBridge.retryPendingWebHistoryNow();
+        verify(mNativeMocks).retryPendingWebHistoryNow(mNativePtr);
+    }
+
+    @Test
+    public void testRetryPendingWebHistoryNow_afterDestroy_doesNothing() {
+        mBrowsingHistoryBridge.destroy();
+        mBrowsingHistoryBridge.retryPendingWebHistoryNow();
+        verify(mNativeMocks, never()).retryPendingWebHistoryNow(any());
     }
 }

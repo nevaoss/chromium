@@ -88,16 +88,28 @@ void OmniboxPopupViewFullWebUI::UpdatePopupAppearance() {
 }
 
 // static
+void OmniboxPopupViewFullWebUI::AcceptDraftForBlur(
+    OmniboxEditModel& edit_model) {
+  // Blurring closes the dropdown, so keep the selected match as the user's
+  // draft.
+  if (edit_model.user_input_in_progress() && edit_model.has_temporary_text()) {
+    edit_model.AcceptTemporaryTextAsUserText();
+  }
+  // Keep the inline autocompletion as part of the draft. The WebUI and
+  // the native view are re-synced from `user_text()` (e.g. when focus is
+  // restored on window reactivation, or the popup closes), which would
+  // otherwise drop it.
+  edit_model.AcceptInlineAutocompletionAsUserText();
+}
+
+// static
 void OmniboxPopupViewFullWebUI::BlurOmnibox(
     OmniboxController& controller,
+    bool is_window_active,
+    bool should_keep_popup_open,
     base::FunctionRef<void()> move_focus) {
   OmniboxEditModel* edit_model = controller.edit_model();
-  // Blurring closes the dropdown, so keep the selected match as the user's
-  // draft, as `OmniboxController::OnResultChanged()` does in Views.
-  if (edit_model->user_input_in_progress() &&
-      edit_model->has_temporary_text()) {
-    edit_model->AcceptTemporaryTextAsUserText();
-  }
+  AcceptDraftForBlur(*edit_model);
 
   // Blur the popup view before reverting, so that it saves the selection the
   // user had, like `OmniboxViewViews::OnBlur()`.
@@ -105,16 +117,22 @@ void OmniboxPopupViewFullWebUI::BlurOmnibox(
     popup_view->OnBlur();
   }
 
-  edit_model->RevertUneditedText();
+  // Only revert unedited text when focus moves within the window, so that
+  // switching to another window and back doesn't change the omnibox (e.g. a
+  // typed prefix of the page's URL that was inline autocompleted to it).
+  if (is_window_active) {
+    edit_model->RevertUneditedText();
+  }
 
   move_focus();
   edit_model->OnKillFocus();
 
-  // Close the popup unless the user has an uncommitted draft. Keyword mode
-  // counts as a draft even if the user text is empty.
+  // Close the popup unless the host keeps it open or the user has an
+  // uncommitted draft. Keyword mode counts as a draft even if the user text is
+  // empty.
   // NOTE: Query values directly from edit model, as they are not guaranteed to
   // remain consistent after calling `Revert()` or `OnKillFocus()`.
-  if (!edit_model->HasDraft()) {
+  if (!should_keep_popup_open && !edit_model->HasDraft()) {
     if (controller.popup_state_manager()->popup_state() ==
         OmniboxPopupState::kFull) {
       controller.popup_state_manager()->SetPopupState(OmniboxPopupState::kNone);
@@ -498,8 +516,9 @@ void OmniboxPopupViewFullWebUI::OnTabChanged(content::WebContents* contents) {
 }
 
 void OmniboxPopupViewFullWebUI::ReshowPopup() {
-  // Only a draft reopens the popup, as only a draft keeps it open when the
-  // omnibox is blurred (see `BlurOmnibox()`).
+  // Only a draft reopens the popup. Without one, a blurred omnibox needs no
+  // popup: `should_keep_popup_open` only avoids closing one that is open
+  // (see `BlurOmnibox()`).
   if (controller()->popup_state_manager()->popup_state() !=
           OmniboxPopupState::kNone ||
       !IsPopupHandlerReady() || !controller()->edit_model()->HasDraft()) {
@@ -688,17 +707,24 @@ void OmniboxPopupViewFullWebUI::DidFinishNavigation(
       !navigation_handle->IsInPrimaryMainFrame()) {
     return;
   }
+  // A same-document navigation that keeps the URL, e.g.
+  // `history.replaceState()` with the current URL, doesn't change the URL the
+  // omnibox shows, so leave the omnibox as is, like `OmniboxViewViews` does.
+  if (navigation_handle->IsSameDocument() &&
+      navigation_handle->GetURL() ==
+          navigation_handle->GetPreviousPrimaryMainFrameURL()) {
+    return;
+  }
   // A selection saved for the previous URL doesn't apply to the new one, even
   // after a same-document navigation, as `OmniboxViewViews::RevertAll()` drops
   // its saved selection whenever the URL changes.
   ClearSavedSelectionForFocusChange();
   // Clicking into the page with a draft in the omnibox leaves the popup open,
   // unfocused, to show the draft (see OmniboxPopupFullPresenter::OnEvent()).
-  // A later cross-document navigation of the page, e.g. clicking a link, ends
-  // that edit session.
-  if (navigation_handle->IsSameDocument()) {
-    return;
-  }
+  // A later navigation of the page to a new URL ends that edit session, e.g.
+  // clicking a link, including one handled in the page by
+  // `history.pushState()`, as in single-page apps.
+  //
   // An unfocused draft is shown in the open popup, or kept in the edit model
   // while the popup is closed because the location bar isn't drawn (see
   // `ReshowPopup()`). Leave the AI Mode popup alone.

@@ -14,6 +14,7 @@
 <translation id="1006873397406093306">Esta extensión pode ler e cambiar os teus datos nos sitios. Podes controlar os sitios aos que pode acceder a extensión.</translation>
 <translation id="1008186147501209563">Exportar marcadores</translation>
 <translation id="1008261151167010035">O <ph name="BRAND" /> lembrará a forma na que accedes e iniciará a túa sesión automaticamente cando sexa posible. Se esta opción está desactivada, pediráseche sempre unha confirmación.</translation>
+<translation id="1008557486741366299">Agora non</translation>
 <translation id="100881991356161927">Nome do sitio</translation>
 <translation id="1010833424573920260">{NUM_PAGES,plural, =1{Páxina que non responde}other{Páxinas que non responden}}</translation>
 <translation id="1011431628606634753">Cambia o PIN de recuperación do xestor de contrasinais de Google</translation>
@@ -217,7 +218,6 @@ Comproba os teus contrasinais cando queiras no <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1215411991991485844">Engadiuse unha nova aplicación en segundo plano</translation>
 <translation id="121586831132481915">Desactivar pestanas despregables automaticamente</translation>
 <translation id="1216628023580643945">Ponlle un nome á túa habilidade</translation>
-<translation id="1216649545251458081">Podes seguir usando Gemini en Chrome, pero xa non atopará nin fará referencia á información xestionada pola túa organización. É posible que non se transfira o teu historial de chats.</translation>
 <translation id="1216891999012841486">Máis información sobre a solución de erros de actualización</translation>
 <translation id="1217117837721346030">Descargar ficheiro sospeitoso</translation>
 <translation id="1217437913373100941">Nova pestana en <ph name="GROUP_NAME" /></translation>
@@ -540,6 +540,7 @@ Comproba os teus contrasinais cando queiras no <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1594703455918849716">Ir á páxina de revisión</translation>
 <translation id="1596286373007273895">Dispoñible</translation>
 <translation id="1596780725094407793">(inclúe subdominios)</translation>
+<translation id="1597359766734075461">Acceder aos marcadores no teléfono</translation>
 <translation id="1598163867407640634">Usa <ph name="SITE_ETLD_PLUS_ONE" /> con <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
 <translation id="1598233202702788831">O teu administrador desactivou as actualizacións.</translation>
 <translation id="1598293830962835699">Crea rapidamente unha vista dividida cando a necesites</translation>
@@ -793,7 +794,6 @@ Comproba os teus contrasinais cando queiras no <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1871131409931646355">Historial de descargas completo</translation>
 <translation id="1872846000961079826">Durante o cambio de contrasinal, o contido das páxinas de contrasinais e a información relacionada envíanse a Google e poden someterse a un proceso de revisión manual para mellorar a calidade desta función</translation>
 <translation id="1873513359268939357">Calendario de Outlook</translation>
-<translation id="1873841881061248761">A túa organización actualizou as políticas e require que reinicies Chrome para seguir usando Gemini Enterprise en Chrome</translation>
 <translation id="1873920700418191231">Volver conceder permisos a <ph name="WEBSITE" /></translation>
 <translation id="1874248162548993294">Permiso concedido para mostrar calquera anuncio</translation>
 <translation id="1874972853365565008">{NUM_TABS,plural, =1{Mover pestana a outra ventá}other{Mover pestanas a outra ventá}}</translation>
@@ -807,7 +807,6 @@ Comproba os teus contrasinais cando queiras no <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="1885066963699478692">Ficheiros XML que se están usando para definir as políticas.</translation>
 <translation id="1885089541024391265">Google Calendar</translation>
 <translation id="188537499764410817">Os sitios nos que Gemini pode iniciar sesión por ti mostraranse aquí</translation>
-<translation id="1886996562706621347">Permitir que os sitios soliciten converterse en controladores predeterminados de protocolos (recomendado)</translation>
 <translation id="1887210448491286312">Deixar de emitir a pestana no seguinte dispositivo: <ph name="DEVICE_NAME" /></translation>
 <translation id="1888096615505794228">Revisar a túa actividade</translation>
 <translation id="1888692623866312036">Gardouse a habilidade</translation>
@@ -1223,7 +1222,7 @@ Comproba os teus contrasinais cando queiras no <ph name="GOOGLE_PASSWORD_MANAGER
 <translation id="2348729153658512593"><ph name="WINDOW_TITLE" />: permiso solicitado; preme Control + tecla de avance para responder</translation>
 <translation id="2349610121459545414">Continuar permitindo que este sitio acceda á túa localización</translation>
 <translation id="2350133097354918058">Volveuse cargar a extensión</translation>
-<translation id="2351165193188463938">Agora estás navegando con Gemini Enterprise</translation>
+<translation id="2350411688004301551">Cambiar a Gemini Enterprise</translation>
 <translation id="2352662711729498748">&lt; 1 MB</translation>
 <translation id="2353297238722298836">Permítense a cámara e o micrófono</translation>
 <translation id="2353682139907904963">Fixar novas extensións na barra de ferramentas</translation>
@@ -1463,7 +1462,6 @@ Podes xestionar a configuración desde o menú da tarxeta ou ver máis opcións 
 <translation id="2620215283731032047">O ficheiro <ph name="FILE_NAME" /> non se pode descargar de forma segura.</translation>
 <translation id="2620436844016719705">Sistema</translation>
 <translation id="2622280935687585828">Quitar <ph name="SITE_NAME" /> dos sitios desactivados</translation>
-<translation id="26224892172169984">Non permitir que ningún sitio xestione protocolos</translation>
 <translation id="2624045385113367716">Permítese o control e a reprogramación dos dispositivos MIDI</translation>
 <translation id="2624142942574147739">Esta páxina está accedendo á túa cámara e ao micrófono.</translation>
 <translation id="2626746300781063303">Os sitios, como Google, usan a súa discrecionalidade á hora de responder a esta solicitude</translation>
@@ -1681,7 +1679,6 @@ Podes xestionar a configuración desde o menú da tarxeta ou ver máis opcións 
 <translation id="2849926636739429924">Máis opcións de <ph name="TAB_GROUP_NAME" /></translation>
 <translation id="285033512555869047">Pechado</translation>
 <translation id="2851291081585704741">Estás sen conexión</translation>
-<translation id="2851527955600412545">A túa organización actualizou as súas políticas para Gemini Enterprise en Chrome. É posible que non se transfira o teu historial de chats.</translation>
 <translation id="285237063405807022">(cargando)</translation>
 <translation id="2853121255651601031">Gardouse o contrasinal</translation>
 <translation id="2855243985454069333">Elimina o historial de todos os dispositivos sincronizados</translation>
@@ -2563,7 +2560,6 @@ Podes xestionar a configuración desde o menú da tarxeta ou ver máis opcións 
 <translation id="3756806135608816820">Os sitios poden pedirche permiso para buscar dispositivos Bluetooth</translation>
 <translation id="3756823472711156529">Restaurar grupo</translation>
 <translation id="3757567010566591880">Deixar de fixar na barra de ferramentas</translation>
-<translation id="3757645900890881944">Ferramentas de busca</translation>
 <translation id="3757733214359997190">Non se atoparon sitios</translation>
 <translation id="375841316537350618">Descargando script de proxy...</translation>
 <translation id="375962596908891207"><ph name="DROPDOWN_NAME" /> mes</translation>
@@ -3226,6 +3222,7 @@ Podes xestionar a configuración desde o menú da tarxeta ou ver máis opcións 
 <translation id="4490798467014431984">As extensións non están permitidas neste sitio</translation>
 <translation id="4492265221907525667">Para poder usar esta nova función experimental, debes iniciar sesión.</translation>
 <translation id="449232563137139956">Os sitios adoitan mostrar imaxes (por exemplo, fotos de tendas en liña ou de artigos de noticias)</translation>
+<translation id="4492544090316143330">Acceder aos contrasinais no teléfono</translation>
 <translation id="4493167769966437077">Quitar <ph name="LANGUAGE_NAME" /> dos idiomas para os que nunca se ofrecen traducións</translation>
 <translation id="4495002167047709180">Queres permitir que esta extensión se execute en <ph name="SITE" />?</translation>
 <translation id="4500055235123625757">Gemini pode responder preguntas sobre o vídeo ou audio que reproduciches <ph name="LINK_BEGIN" />nalgúns sitios web<ph name="LINK_END" />.</translation>
@@ -3564,7 +3561,6 @@ Podes xestionar a configuración desde o menú da tarxeta ou ver máis opcións 
 <translation id="485480310608090163">Máis opcións de configuración e permisos</translation>
 <translation id="4857304314344645169">Consulta unha explicación paso a paso de calquera problema</translation>
 <translation id="4858913220355269194">Balón de fútbol</translation>
-<translation id="4860012864737017059">Pestana recente</translation>
 <translation id="4864334716800138793">A túa organización desactivou a configuración do perfil de traballo</translation>
 <translation id="4865526064010209178"><ph name="TASK_TITLE" />: Traballando na túa tarefa da aplicación Gemini en Chrome. Comproba no navegador se hai máis actualizacións</translation>
 <translation id="486635084936119914">Abre determinados tipos de ficheiro automaticamente despois da descarga</translation>
@@ -3876,6 +3872,7 @@ Podes xestionar a configuración desde o menú da tarxeta ou ver máis opcións 
 <translation id="5206980963892466043">Aplícanse as nosas <ph name="BEGIN_LINK_TERMS" />Condicións<ph name="END_LINK_TERMS" />, as <ph name="BEGIN_LINK_LOCATION_TERMS" />Condicións de localización de Corea<ph name="END_LINK_LOCATION_TERMS" /> e o <ph name="BEGIN_LINK_PRIVACY" />Aviso de privacidade<ph name="END_LINK_PRIVACY" />.</translation>
 <translation id="5209320130288484488">Non se atopou ningún dispositivo</translation>
 <translation id="5209513429611499188">Dispositivos HID con usos da páxina de uso <ph name="USAGE_PAGE" /></translation>
+<translation id="5210365745912300556">Pechar pestana</translation>
 <translation id="5211174138048232917">Exportar ficheiros do historial</translation>
 <translation id="5213114823401215820">Volver abrir grupo pechado</translation>
 <translation id="5214639857958972833">Marcador creado: <ph name="BOOKMARK_TITLE" />.</translation>
@@ -5415,7 +5412,6 @@ Quédanche # máis. O xestor de contrasinais de Google recomenda que comprobes e
 <translation id="6934597021412437058">Xa podes utilizar a vista dividida para comparar contido, realizar outras tarefas e moito máis</translation>
 <translation id="6941514251635934269">Fai preguntas acerca deste documento</translation>
 <translation id="694168622559714949">O administrador estableceu un idioma predeterminado que non se pode modificar.</translation>
-<translation id="6941953303876950920">É necesario volver iniciar a aplicación para seguir navegando con Gemini</translation>
 <translation id="6943803108751887058">Preme Escape para pechar o panel</translation>
 <translation id="6944854424004126054">Restaurar ventá</translation>
 <translation id="6945221475159498467">Seleccionar</translation>
@@ -5494,7 +5490,6 @@ Quédanche # máis. O xestor de contrasinais de Google recomenda que comprobes e
 <translation id="7015135594296285641">Permitir extensións</translation>
 <translation id="7017219178341817193">Engadir unha nova páxina</translation>
 <translation id="7017354871202642555">Non se pode establecer o modo unha vez establecida a ventá.</translation>
-<translation id="7020606255631609371">Para facer o cambio, cómpre reiniciar Chrome.</translation>
 <translation id="7020810150082302220">Cambiouse o teu navegador predeterminado</translation>
 <translation id="7020961208013161090">Extensións e habilidades</translation>
 <translation id="7022562585984256452">Estableceuse a túa páxina de inicio.</translation>
@@ -5742,7 +5737,6 @@ Quédanche # máis. O xestor de contrasinais de Google recomenda que comprobes e
 <translation id="7293774463163321848">O historial de busca, o historial de Gemini e os contrasinais poden eliminarse na configuración de xestión correspondente</translation>
 <translation id="7296503797589217366">Seleccionar o cartafol <ph name="FOLDER_TITLE" /></translation>
 <translation id="7297228218361240128">Garda información en Google Wallet a partir das páxinas que consultes</translation>
-<translation id="7297535265731442945">Actualizouse Gemini Enterprise</translation>
 <translation id="7297726121602187087">Verde escuro</translation>
 <translation id="7298195798382681320">Recomendada</translation>
 <translation id="7299515639584427954">Queres cambiar a aplicación predeterminada para abrir as ligazóns compatibles?</translation>
@@ -6249,7 +6243,6 @@ Pode tratarse de información sobre o software instalado, os ficheiros, o navega
 <translation id="7876243839304621966">Eliminar todo</translation>
 <translation id="7877212753140190672">Pregunta algo acerca desta imaxe</translation>
 <translation id="7877451762676714207">Erro do servidor descoñecido. Téntao de novo ou ponte en contacto co administrador do servidor.</translation>
-<translation id="7878848322697986074">Gemini Enterprise non está dispoñible para Gemini en Chrome</translation>
 <translation id="7879631849810108578">Definiuse o atallo: <ph name="IDS_SHORT_SET_COMMAND" /></translation>
 <translation id="788453346724465748">Cargando información da conta...</translation>
 <translation id="7887174313503389866">Realiza un percorrido guiado polos controis clave de privacidade e seguranza. Para obter máis opcións, vai á configuración individual.</translation>
@@ -6665,7 +6658,6 @@ Mantén o ficheiro de clave nun lugar seguro, xa que o precisarás para crear no
 <translation id="8323317289166663449">Ler e cambiar todos os teus datos no teu ordenador e en todos os sitios web</translation>
 <translation id="8323518750352551353">Queres separar a navegación?</translation>
 <translation id="8323744572398547859">Para obter pestanas doutros dispositivos, inicia sesión e sincroniza o historial. Tamén poderás desfrutar dos teus contrasinais e moito máis en todos os teus dispositivos. Podes deter a sincronización cando queiras na configuración. Google pode personalizar a Busca e outros servizos en función do teu historial.</translation>
-<translation id="8324035203198677529">A túa organización desactivou Gemini Enterprise en Chrome. Podes seguir usando Gemini en Chrome, pero xa non atopará nin fará referencia á información xestionada pola túa organización. É posible que non se transfira o teu historial de chats.</translation>
 <translation id="8325413836429495820">Permiso denegado para consultar o portapapeis</translation>
 <translation id="8326478304147373412">PKCS n.º 7, cadea de certificados</translation>
 <translation id="8327386430364625757">Tipo de letra matemático</translation>
@@ -6738,7 +6730,6 @@ Mantén o ficheiro de clave nun lugar seguro, xa que o precisarás para crear no
 <translation id="8403807918453631441"><ph name="BRAND" /> poderá comprobar os teus contrasinais cando os gardes</translation>
 <translation id="8405118833120731611">{0,plural, =1{Pechar este perfil}other{Pechar este perfil (# ventás)}}</translation>
 <translation id="8407199357649073301">Nivel de rexistro:</translation>
-<translation id="8410079205308393430">Mostrar suxestións</translation>
 <translation id="8412136526970428322">Permitíronse os seguintes permisos: <ph name="PERMISSION" /> e <ph name="COUNT" /> máis</translation>
 <translation id="8413795581997394485">Protéxete contra os sitios, as descargas e as extensións que se consideren perigosos. Cando visitas un sitio, Chrome envíalle unha parte confusa do URL a Google mediante un servidor de privacidade que oculta o teu enderezo IP. Se un sitio ten un comportamento sospeitoso, tamén se enviarán os URL completos e fragmentos do contido das páxinas.</translation>
 <translation id="8414396119627470038">Inicia sesión en <ph name="SITE_ETLD_PLUS_ONE" /> con <ph name="IDENTITY_PROVIDER_ETLD_PLUS_ONE" /></translation>
@@ -6965,7 +6956,6 @@ Mantén o ficheiro de clave nun lugar seguro, xa que o precisarás para crear no
 <translation id="8651806635673244884">Podes volver colocar as pestanas na parte superior facendo clic co botón dereito en calquera pestana e seleccionando Mostrar pestanas en horizontal</translation>
 <translation id="8652400352452647993">Produciuse un erro na extensión do paquete</translation>
 <translation id="8654151524613148204">O ficheiro é demasiado grande para o ordenador o poida manexar.</translation>
-<translation id="8654872240409864765">A túa organización configurou Gemini Enterprise en Chrome. Pregúntalle a Gemini o que queiras mentres navegas e obtén respostas baseadas nos ficheiros e servizos da túa organización.</translation>
 <translation id="8657393004602556571">Queres descartar o comentario?</translation>
 <translation id="865857184419171576">Traducir subtítulos ao</translation>
 <translation id="865936634714975126">Engade un parámetro de consulta ao URL para seleccionar tipos na carga da páxina. Exemplo: chrome://device-log/?types=Bluetooth,USB</translation>
@@ -7169,7 +7159,6 @@ Pode tratarse de información sobre o software instalado, os ficheiros, o navega
 <translation id="8863753581171631212">Abrir ligazón na nova aplicación <ph name="APP" /></translation>
 <translation id="8864055848767439877">Compartindo <ph name="TAB_NAME" /> con <ph name="APP_NAME" /></translation>
 <translation id="8864104359314908853">Gardouse o teu contrasinal</translation>
-<translation id="8865924457197342642">Gemini Enterprise xa non está dispoñible</translation>
 <translation id="8866424952450451412">Xestiona os teus fluxos de traballo personalizados coa tecnoloxía de</translation>
 <translation id="8867102760244540173">Realizar buscas nas pestanas…</translation>
 <translation id="8867568208303837180">Enviando…</translation>

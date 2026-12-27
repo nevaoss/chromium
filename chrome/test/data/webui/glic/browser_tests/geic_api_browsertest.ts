@@ -246,48 +246,44 @@ class GlicGeicApiBrowserTest extends ApiTestFixtureBase {
         (await geic.selectRolloutStage({stageId: 'autopush'})).result,
         SelectRolloutStageResult.NOT_SUPPORTED);
   }
-}
 
-class GlicGeicRolloutStageApiBrowserTest extends GlicGeicApiBrowserTest {
-  async testGeicRolloutStages() {
-    const geic = this.geic;
-    assertDefined(geic.getRolloutStages);
-    assertDefined(geic.selectRolloutStage);
+  async testGeicActorApisDisabled() {
+    assertTrue(this.host.createTask === undefined);
+    assertTrue(this.host.performActions === undefined);
+    assertTrue(this.host.cancelActions === undefined);
+    assertTrue(this.host.stopActorTask === undefined);
+    assertTrue(this.host.pauseActorTask === undefined);
+    assertTrue(this.host.resumeActorTask === undefined);
+    assertTrue(this.host.interruptActorTask === undefined);
+    assertTrue(this.host.uninterruptActorTask === undefined);
+    assertTrue(this.host.updateActorTaskStepProgress === undefined);
+    assertTrue(this.host.getActorTaskState === undefined);
+    assertTrue(this.host.createActorTab === undefined);
+    assertTrue(this.host.getContextForActorFromTab === undefined);
+    assertTrue(this.host.getActOnWebCapability === undefined);
+    assertTrue(this.host.actorTaskListRowClicked === undefined);
+    assertTrue(this.host.getJournalHost === undefined);
+    assertTrue(
+        this.host.selectUserConfirmationDialogRequestHandler === undefined);
+    assertTrue(this.host.selectCredentialDialogRequestHandler === undefined);
+    assertTrue(
+        this.host.selectNavigationConfirmationRequestHandler === undefined);
+    assertTrue(
+        this.host.selectAutofillSuggestionsDialogRequestHandler === undefined);
+    assertTrue(this.host.selectGmailOtpOptInRequestHandler === undefined);
+    assertTrue(
+        this.host.selectGmailOtpConfirmationRequestHandler === undefined);
+    assertTrue(this.host.getActuationOnWebSetting === undefined);
+    assertTrue(this.host.setActuationOnWebSetting === undefined);
 
-    const initialInfo = await geic.getRolloutStages();
-    assertEquals(initialInfo.stages.length, 3);
-    assertEquals(initialInfo.stages[0]!.id, 'autopush');
-    assertEquals(initialInfo.stages[0]!.label, 'Autopush');
-    assertEquals(initialInfo.stages[1]!.id, 'staging');
-    assertEquals(initialInfo.stages[1]!.label, 'Staging');
-    assertEquals(initialInfo.stages[2]!.id, 'prod');
-    assertEquals(initialInfo.stages[2]!.label, 'Prod');
-    assertEquals(initialInfo.currentStageId, 'staging');
-
-    assertEquals(
-        (await geic.selectRolloutStage({stageId: 'unknown_stage'})).result,
-        SelectRolloutStageResult.UNKNOWN_STAGE);
-
-    await this.advanceToNextStep();
-
-    assertEquals(
-        (await geic.selectRolloutStage({stageId: 'staging'})).result,
-        SelectRolloutStageResult.SUCCESS);
-
-    await this.advanceToNextStep();
-
-    assertEquals(
-        (await geic.selectRolloutStage({stageId: 'autopush'})).result,
-        SelectRolloutStageResult.SUCCESS);
-
-    // Before the browser actually restarts, `currentStageId` continues to
-    // reflect the session's latched stage ('staging').
-    const afterSelectInfo = await geic.getRolloutStages();
-    assertEquals(afterSelectInfo.currentStageId, 'staging');
+    assertDefined(this.host.getHostCapabilities);
+    const capabilities = this.host.getHostCapabilities();
+    assertFalse(
+        capabilities.has(HostCapability.AUTO_LOGIN_SIGN_IN_WITH_GOOGLE));
+    assertFalse(capabilities.has(HostCapability.ATTEMPT_OTP_FILLING));
+    assertFalse(capabilities.has(HostCapability.EXECUTE_JS));
   }
-}
 
-class GlicGeicPinOnBindApiBrowserTest extends GlicGeicApiBrowserTest {
   async testGeicCreateTabPinOnBind() {
     assertDefined(this.host.createTab);
     assertDefined(this.host.getPinnedTabs);
@@ -343,8 +339,46 @@ class GlicGeicPinOnBindApiBrowserTest extends GlicGeicApiBrowserTest {
   }
 }
 
+class GlicGeicRolloutStageApiBrowserTest extends GlicGeicApiBrowserTest {
+  async testGeicRolloutStages() {
+    const geic = this.geic;
+    assertDefined(geic.getRolloutStages);
+    assertDefined(geic.selectRolloutStage);
+
+    const initialInfo = await geic.getRolloutStages();
+    assertEquals(initialInfo.stages.length, 3);
+    assertEquals(initialInfo.stages[0]!.id, 'autopush');
+    assertEquals(initialInfo.stages[0]!.label, 'Autopush');
+    assertEquals(initialInfo.stages[1]!.id, 'staging');
+    assertEquals(initialInfo.stages[1]!.label, 'Staging');
+    assertEquals(initialInfo.stages[2]!.id, 'prod');
+    assertEquals(initialInfo.stages[2]!.label, 'Prod');
+    assertEquals(initialInfo.currentStageId, 'staging');
+
+    assertEquals(
+        (await geic.selectRolloutStage({stageId: 'unknown_stage'})).result,
+        SelectRolloutStageResult.UNKNOWN_STAGE);
+
+    await this.advanceToNextStep();
+
+    assertEquals(
+        (await geic.selectRolloutStage({stageId: 'staging'})).result,
+        SelectRolloutStageResult.SUCCESS);
+
+    await this.advanceToNextStep();
+
+    assertEquals(
+        (await geic.selectRolloutStage({stageId: 'autopush'})).result,
+        SelectRolloutStageResult.SUCCESS);
+
+    // Before the browser actually restarts, `currentStageId` continues to
+    // reflect the session's latched stage ('staging').
+    const afterSelectInfo = await geic.getRolloutStages();
+    assertEquals(afterSelectInfo.currentStageId, 'staging');
+  }
+}
+
 testMain([
   GlicGeicApiBrowserTest,
   GlicGeicRolloutStageApiBrowserTest,
-  GlicGeicPinOnBindApiBrowserTest,
 ]);

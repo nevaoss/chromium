@@ -13,6 +13,7 @@
 #include "base/notreached.h"
 #include "base/strings/strcat.h"
 #include "base/strings/utf_string_conversions.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_avatar_icon_util.h"
 #include "chrome/browser/signin/account_consistency_mode_manager.h"
@@ -22,8 +23,6 @@
 #include "chrome/browser/signin/signin_hats_util.h"
 #include "chrome/browser/signin/signin_promo.h"
 #include "chrome/browser/signin/signin_promo_util.h"
-#include "chrome/browser/signin/signin_ui_util.h"
-#include "chrome/browser/signin/signin_util.h"
 #include "chrome/browser/ui/hats/survey_config.h"
 #include "chrome/browser/ui/signin/promos/bubble_signin_promo_delegate.h"
 #include "chrome/browser/ui/signin/promos/bubble_signin_promo_signin_button_view.h"
@@ -32,9 +31,11 @@
 #include "chrome/grit/branded_strings.h"
 #include "chrome/grit/generated_resources.h"
 #include "components/prefs/pref_service.h"
+#include "components/signin/core/browser/account_list_utils.h"
 #include "components/signin/public/base/signin_metrics.h"
 #include "components/signin/public/base/signin_prefs.h"
 #include "components/signin/public/base/signin_switches.h"
+#include "components/signin/public/identity_manager/identity_utils.h"
 #include "components/strings/grit/components_strings.h"
 #include "content/public/browser/web_contents.h"
 #include "extensions/buildflags/buildflags.h"
@@ -47,7 +48,7 @@
 #include "ui/views/layout/layout_provider.h"
 #include "ui/views/widget/widget.h"
 
-using signin_util::SignedInState;
+using signin::SignedInState;
 
 // TODO(crbug.com/391586330): Strings used in this file sometimes originate
 // from a different source which makes their name out of context. Look into
@@ -328,16 +329,16 @@ BubbleSignInPromoView::BubbleSignInPromoView(
       IdentityManagerFactory::GetForProfile(profile);
   signin::SignInPromoType promo_type =
       signin::GetSignInPromoTypeFromAccessPoint(access_point);
-  SignedInState signed_in_state =
-      signin_util::GetSignedInState(identity_manager);
+  SignedInState signed_in_state = signin::GetSignedInState(identity_manager);
   bool is_signin_promo = signin::IsSignInPromo(access_point);
 
   AccountInfo account;
   // Sync promos can be shown in incognito, they use an empty account list.
   if (!profile->IsOffTheRecord()) {
-    account = signin_ui_util::GetSingleAccountForPromos(
+    account = signin::GetSingleAccountForPromos(
         identity_manager,
-        AccountPreviewDataServiceFactory::GetForProfile(profile));
+        AccountPreviewDataServiceFactory::GetForProfile(profile),
+        g_browser_process->local_state());
   }
 
   // Set the layout.
@@ -437,7 +438,7 @@ BubbleSignInPromoView::BubbleSignInPromoView(
       signin_metrics::PromoAction::PROMO_ACTION_NO_SIGNIN_PROMO) {
     signin_metrics::LogSignInOffered(access_point, promo_action);
   }
-  if (signed_in_state == signin_util::SignedInState::kSignInPending) {
+  if (signed_in_state == signin::SignedInState::kSignInPending) {
     signin_metrics::LogSigninPendingOffered(access_point);
   }
 
@@ -513,9 +514,10 @@ void BubbleSignInPromoView::OnWidgetDestroying(views::Widget* widget) {
 
   Profile* profile = Profile::FromBrowserContext(
       delegate_->GetWebContents()->GetBrowserContext());
-  AccountInfo account = signin_ui_util::GetSingleAccountForPromos(
+  AccountInfo account = signin::GetSingleAccountForPromos(
       IdentityManagerFactory::GetForProfile(profile),
-      AccountPreviewDataServiceFactory::GetForProfile(profile));
+      AccountPreviewDataServiceFactory::GetForProfile(profile),
+      g_browser_process->local_state());
 
   // Count the number of times the promo was dismissed in order to not show it
   // anymore after 2 dismissals.

@@ -28,9 +28,11 @@
 #import "ios/chrome/browser/contextual_panel/sample/model/sample_panel_item_configuration.h"
 #import "ios/chrome/browser/contextual_panel/utils/contextual_panel_metrics.h"
 #import "ios/chrome/browser/feature_engagement/model/tracker_factory.h"
+#import "ios/chrome/browser/fullscreen/model/fullscreen_browser_agent.h"
 #import "ios/chrome/browser/fullscreen/ui_bundled/test/test_fullscreen_controller.h"
 #import "ios/chrome/browser/infobars/model/infobar_badge_tab_helper.h"
 #import "ios/chrome/browser/infobars/model/infobar_manager_impl.h"
+#import "ios/chrome/browser/intelligence/bwg/metrics/gemini_metrics.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_browser_agent.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_capabilities_manager_factory.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_service_factory.h"
@@ -196,8 +198,9 @@ class LocationBarBadgeMediatorTest : public PlatformTest {
         std::move(web_state),
         WebStateList::InsertionParams::Automatic().Activate());
 
-    // Seed a fake FullscreenController to satisfy the GeminiBrowserAgent's
-    // dependency without crashing.
+    // Seed fullscreen agents to satisfy the GeminiBrowserAgent's dependency
+    // without crashing.
+    FullscreenBrowserAgent::CreateForBrowser(browser_.get());
     TestFullscreenController::CreateForBrowser(browser_.get());
     GeminiBrowserAgent::CreateForBrowser(
         browser_.get(), IdentityManagerFactory::GetForProfile(profile_.get()),
@@ -212,6 +215,7 @@ class LocationBarBadgeMediatorTest : public PlatformTest {
                  prefService:profile_->GetPrefs()
                geminiService:GeminiServiceFactory::GetForProfile(profile_)
           geminiBrowserAgent:GeminiBrowserAgent::FromBrowser(browser_.get())];
+    mediator_.active = YES;
     SignInAndSetCapability(true);
 
     mock_consumer_ = OCMProtocolMock(@protocol(LocationBarBadgeConsumer));
@@ -493,9 +497,12 @@ TEST_F(LocationBarBadgeMediatorTest, TestGeminiChipNotShownIfFloatyInvoked) {
   EXPECT_OCMOCK_VERIFY(mock_consumer_);
 }
 
-// Tests that collapsing the Gemini contextual cue chip records cue dismissal.
+// Tests that collapsing the Gemini contextual cue chip ends the cue
+// presentation without recording a dismissal interaction, as the chip collapses
+// on its own.
 TEST_F(LocationBarBadgeMediatorTest,
        TestGeminiContextualCueChipCollapsedDismissed) {
+  const base::HistogramTester histogram_tester;
   auto* tab_helper = contextual_cueing::ContextualCueingTabHelper::FromWebState(
       web_state_list_->GetActiveWebState());
   ASSERT_TRUE(tab_helper);
@@ -515,6 +522,8 @@ TEST_F(LocationBarBadgeMediatorTest,
 
   [mediator_ handleBadgeContainerCollapse:LocationBarBadgeType::
                                               kGeminiContextualCueChip];
+
+  histogram_tester.ExpectTotalCount(kContextualCueInteractionHistogram, 0);
 }
 
 #pragma mark - Contextual Panel Tests

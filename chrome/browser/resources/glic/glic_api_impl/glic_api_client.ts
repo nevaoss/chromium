@@ -88,6 +88,7 @@ import type {                                  //
              ResizeWindowOptions,              //
              ScriptToolRejection,              //
              SendTabToSelfDevice,              //
+             SendTabToSelfRequest,             //
              SwitchAssistantOptions,           //
              SwitchAssistantResponse,          //
              TabContextOptions,                //
@@ -133,6 +134,7 @@ import {                                     //
   pinTabsOptionsToMojo,                      //
   replaceProperties,                         //
   sendTabToSelfDeviceToClient,               //
+  sendTabToSelfRequestFromClient,            //
   tabContextOptionsFromClient,               //
   tabContextToClient,                        //
   tabDataToClient,                           //
@@ -357,7 +359,12 @@ export class GlicBrowserHostImpl implements GlicBrowserHost,
         state.geminiEnterpriseSettings ?? undefined);
     this.zoomLevel.assignAndSignal(state.zoomFactor);
     this.panelState.assignAndSignal(panelStateToClient(state.panelState));
-    this.applyInitialActuationLocalityState(state.actuationLocality);
+    // Guard against a `NotifyActuationLocalityChanged` push on the `WebClient`
+    // pipe arriving before `WebClientCreated()` resolves on `WebClientHandler`.
+    if (this.actuationLocalityState.getCurrentValue() === undefined) {
+      this.actuationLocalityState.assignAndSignal(
+          actuationLocalityStateToClient(state.actuationLocality));
+    }
     this.focusedTabStateV2.assignAndSignal(
         focusedTabDataToClient(state.focusedTabData));
     this.permissionStateMicrophone.assignAndSignal(
@@ -474,6 +481,8 @@ export class GlicBrowserHostImpl implements GlicBrowserHost,
     if (!this.hostCapabilities.has(HostCapability.SEND_TAB_TO_SELF)) {
       // MOJO_RUNTIME_FEATURE_GATED GetSendTabToSelfDevices
       this.getSendTabToSelfDevices = undefined;
+      // MOJO_RUNTIME_FEATURE_GATED SendTabToSelf
+      this.sendTabToSelf = undefined;
     }
 
     if (!this.hostCapabilities.has(HostCapability.DRIVE_PICKER)) {
@@ -670,15 +679,6 @@ export class GlicBrowserHostImpl implements GlicBrowserHost,
     this.actorClient.actOnWebCapabilityValue.assignAndSignal(canActOnWeb);
   }
 
-  // Guards against a `NotifyActuationLocalityChanged` push on the `WebClient`
-  // pipe arriving before `WebClientCreated()` resolves on `WebClientHandler`.
-  applyInitialActuationLocalityState(state: ActuationLocalityStateMojo): void {
-    if (this.actuationLocalityState.getCurrentValue() === undefined) {
-      this.actuationLocalityState.assignAndSignal(
-          actuationLocalityStateToClient(state));
-    }
-  }
-
   notifyActuationLocalityChanged(state: ActuationLocalityStateMojo): void {
     this.actuationLocalityState.assignAndSignal(
         actuationLocalityStateToClient(state));
@@ -803,6 +803,14 @@ export class GlicBrowserHostImpl implements GlicBrowserHost,
   async getSendTabToSelfDevices?(): Promise<SendTabToSelfDevice[]> {
     const {devices} = await this.handler.getSendTabToSelfDevices();
     return devices.map(sendTabToSelfDeviceToClient);
+  }
+
+  async sendTabToSelf?(request: SendTabToSelfRequest): Promise<void> {
+    const {errorReason} = await this.handler.sendTabToSelf(
+        sendTabToSelfRequestFromClient(request));
+    if (errorReason !== null) {
+      throw new ErrorWithReasonImpl('sendTabToSelf', errorReason.valueOf());
+    }
   }
 
   async getModelQualityClientId?(): Promise<string> {

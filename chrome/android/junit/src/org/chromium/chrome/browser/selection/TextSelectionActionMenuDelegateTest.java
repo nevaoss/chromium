@@ -17,6 +17,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import static org.chromium.chrome.browser.selection.TextSelectionActionMenuDelegate.ASK_GEMINI;
+import static org.chromium.content_public.browser.test.util.SelectionTestUtils.createCapabilitiesDelegate;
 
 import android.content.Context;
 import android.content.pm.ActivityInfo;
@@ -61,11 +62,11 @@ import org.chromium.components.search_engines.TemplateUrl;
 import org.chromium.components.search_engines.TemplateUrlService;
 import org.chromium.components.web_distiller.core.WebDistillerUrlUtilsJni;
 import org.chromium.content.browser.selection.SelectActionMenuHelper;
-import org.chromium.content_public.browser.PendingSelectionMenu;
 import org.chromium.content_public.browser.RenderFrameHost;
-import org.chromium.content_public.browser.SelectionMenuItem;
-import org.chromium.content_public.browser.SelectionMenuItem.ItemGroupOffset;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.content_public.browser.selection.PendingSelectionMenu;
+import org.chromium.content_public.browser.selection.SelectionMenuItem;
+import org.chromium.content_public.browser.selection.SelectionMenuItem.ItemGroupOffset;
 import org.chromium.url.GURL;
 
 import java.util.List;
@@ -1168,45 +1169,5 @@ public class TextSelectionActionMenuDelegateTest {
                 true,
                 mDelegate);
         return menu;
-    }
-
-    private SelectActionMenuHelper.TextSelectionCapabilitiesDelegate createCapabilitiesDelegate(
-            Set<@DefaultItem Integer> capabilities) {
-        return new SelectActionMenuHelper.TextSelectionCapabilitiesDelegate() {
-            @Override
-            public boolean canCut() {
-                return capabilities.contains(DefaultItem.CUT);
-            }
-
-            @Override
-            public boolean canCopy() {
-                return capabilities.contains(DefaultItem.COPY);
-            }
-
-            @Override
-            public boolean canPaste() {
-                return capabilities.contains(DefaultItem.PASTE);
-            }
-
-            @Override
-            public boolean canShare(int menuType) {
-                return capabilities.contains(DefaultItem.SHARE);
-            }
-
-            @Override
-            public boolean canSelectAll(int menuType) {
-                return capabilities.contains(DefaultItem.SELECT_ALL);
-            }
-
-            @Override
-            public boolean canWebSearch(int menuType) {
-                return capabilities.contains(DefaultItem.WEB_SEARCH);
-            }
-
-            @Override
-            public boolean canPasteAsPlainText() {
-                return capabilities.contains(DefaultItem.PASTE_AS_PLAIN_TEXT);
-            }
-        };
     }
 }

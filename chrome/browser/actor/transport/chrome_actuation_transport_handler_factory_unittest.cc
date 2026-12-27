@@ -207,13 +207,9 @@ TEST_F(ChromeActuationTransportHandlerFactoryTest,
           stream_transport::MessageDirection::kDownstream,
           /*type_url=*/"", downstream.SerializeAsString());
   ASSERT_TRUE(decoded_down.has_value());
-  const std::string* request_id = decoded_down->FindString("request_id");
-  ASSERT_NE(request_id, nullptr);
-  EXPECT_EQ(*request_id, "req_1");
-  const std::string* task_title =
-      decoded_down->FindStringByDottedPath("start_task.task_title");
-  ASSERT_NE(task_title, nullptr);
-  EXPECT_EQ(*task_title, "Checkout");
+  EXPECT_EQ(decoded_down->FindStr("request_id"), "req_1");
+  EXPECT_EQ(decoded_down->FindStrByDottedPath("start_task.task_title"),
+            "Checkout");
 }
 
 TEST_F(ChromeActuationTransportHandlerFactoryTest,
@@ -245,21 +241,19 @@ TEST_F(ChromeActuationTransportHandlerFactoryTest,
   ASSERT_EQ(actions_list->size(), 3u);
   const base::DictValue* action0 = (*actions_list)[0].GetIfDict();
   ASSERT_NE(action0, nullptr);
-  const std::string* nav_url = action0->FindStringByDottedPath("navigate.url");
-  ASSERT_NE(nav_url, nullptr);
-  EXPECT_EQ(*nav_url, "https://example.com/");
+  EXPECT_EQ(action0->FindStrByDottedPath("navigate.url"),
+            "https://example.com/");
   const base::DictValue* action1 = (*actions_list)[1].GetIfDict();
   ASSERT_NE(action1, nullptr);
-  const std::string* card_token = action1->FindStringByDottedPath(
-      "attempt_form_filling.credit_card_opaque_token");
-  ASSERT_NE(card_token, nullptr);
-  EXPECT_EQ(*card_token, "<redacted>");
+  EXPECT_EQ(action1->FindStrByDottedPath(
+                "attempt_form_filling.credit_card_opaque_token"),
+            "<redacted>");
   const base::DictValue* action2 = (*actions_list)[2].GetIfDict();
   ASSERT_NE(action2, nullptr);
   EXPECT_EQ(action2->FindIntByDottedPath("attempt_form_filling.tab_id"), 7);
-  EXPECT_EQ(action2->FindStringByDottedPath(
+  EXPECT_EQ(action2->FindStrByDottedPath(
                 "attempt_form_filling.credit_card_opaque_token"),
-            nullptr);
+            std::nullopt);
 }
 
 TEST_F(ChromeActuationTransportHandlerFactoryTest,
@@ -278,13 +272,8 @@ TEST_F(ChromeActuationTransportHandlerFactoryTest,
           stream_transport::MessageDirection::kUpstream, upstream_type_url,
           upstream.SerializeAsString());
   ASSERT_TRUE(decoded_up.has_value());
-  const std::string* task_id = decoded_up->FindString("task_id");
-  ASSERT_NE(task_id, nullptr);
-  EXPECT_EQ(*task_id, "42");
-  const std::string* status =
-      decoded_up->FindStringByDottedPath("start_task.status");
-  ASSERT_NE(status, nullptr);
-  EXPECT_EQ(*status, "STATUS_OK");
+  EXPECT_EQ(decoded_up->FindStr("task_id"), "42");
+  EXPECT_EQ(decoded_up->FindStrByDottedPath("start_task.status"), "STATUS_OK");
 }
 
 TEST_F(ChromeActuationTransportHandlerFactoryTest,

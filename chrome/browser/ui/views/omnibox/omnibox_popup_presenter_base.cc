@@ -34,6 +34,7 @@
 #include "chrome/browser/ui/views/theme_copying_widget.h"
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_ui.h"
 #include "chrome/browser/ui/webui/omnibox_popup/omnibox_popup_web_contents_helper.h"
+#include "chrome/browser/ui/webui/top_chrome/top_chrome_webui_user_profile.h"
 #include "chrome/browser/ui/webui/top_chrome/webui_contents_wrapper.h"
 #include "components/omnibox/common/omnibox_features.h"
 #include "components/omnibox/common/omnibox_metrics_utils.h"
@@ -548,6 +549,10 @@ OmniboxPopupWebUIBaseContent* OmniboxPopupPresenterBase::AdoptWebUIContents(
     std::unique_ptr<WebUIContentsWrapperT<OmniboxPopupUI>> contents) {
   CHECK(contents);
   CHECK(!GetWebUIContent());
+  CHECK(location_bar_);
+  // Popups are shared within a profile.
+  CHECK_EQ(webui::GetUserProfile(contents->web_contents()),
+           location_bar_->GetProfile());
   TRACE_EVENT("omnibox", "OmniboxPopupPresenterBase::AdoptWebUIContents",
               "prefix", GetPopupMetricPrefix());
   std::unique_ptr<OmniboxPopupWebUIBaseContent> content =
@@ -899,20 +904,6 @@ RoundedOmniboxResultsFrame* OmniboxPopupPresenterBase::GetResultsFrame() const {
   }
   return views::AsViewClass<RoundedOmniboxResultsFrame>(
       widget_->GetContentsView());
-}
-
-// Avoid initialization order 'race conditions' by only interacting with WebUI
-// controller once it is connected (which is when the web contents updates/is
-// created).
-void OmniboxPopupPresenterBase::PrimaryPageChanged(content::Page& page) {
-  if (auto* content = GetWebUIContent()) {
-    auto* wrapper = content->contents_wrapper();
-    auto* webui_controller = wrapper ? wrapper->GetWebUIController() : nullptr;
-
-    if (webui_controller) {
-      webui_controller->SetSearchboxHandlerDelegate(this);
-    }
-  }
 }
 
 void OmniboxPopupPresenterBase::DidStopLoading() {

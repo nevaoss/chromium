@@ -29,14 +29,11 @@
 #include "base/strings/to_string.h"
 #include "base/types/expected.h"
 #include "base/types/pass_key.h"
-#include "build/build_config.h"
 #include "chrome/browser/web_applications/mojom/user_display_mode.mojom.h"
 #include "chrome/browser/web_applications/proto/web_app_install_state.pb.h"
 #include "chrome/browser/web_applications/user_display_mode.h"
 #include "chrome/browser/web_applications/web_app.h"
-#include "chrome/browser/web_applications/web_app_chromeos_data.h"
 #include "chrome/browser/web_applications/web_app_command_scheduler.h"
-#include "chrome/browser/web_applications/web_app_constants.h"
 #include "chrome/browser/web_applications/web_app_database.h"
 #include "chrome/browser/web_applications/web_app_filter.h"
 #include "chrome/browser/web_applications/web_app_helpers.h"
@@ -57,7 +54,6 @@
 #include "components/sync/model/metadata_change_list.h"
 #include "components/sync/model/model_error.h"
 #include "components/sync/model/mutable_data_batch.h"
-#include "components/sync/model/string_ordinal.h"
 #include "components/sync/protocol/entity_data.h"
 #include "components/sync/protocol/entity_specifics.pb.h"
 #include "components/sync/protocol/web_app_specifics.equal.h"
@@ -221,170 +217,6 @@ void WebAppSyncBridge::SetAppUserDisplayModeForTesting(
   }
 
   registrar_->NotifyWebAppUserDisplayModeChanged(app_id, user_display_mode);
-}
-
-void WebAppSyncBridge::SetAppWindowControlsOverlayEnabled(
-    const webapps::AppId& app_id,
-    bool enabled) {
-  ScopedRegistryUpdate update = BeginUpdate();
-  WebApp* web_app = update->UpdateApp(app_id);
-  if (web_app) {
-    web_app->SetWindowControlsOverlayEnabled(enabled);
-  }
-}
-
-void WebAppSyncBridge::SetAppIsDisabled(AppLock& lock,
-                                        const webapps::AppId& app_id,
-                                        bool is_disabled) {
-  if (!IsChromeOsDataMandatory()) {
-    return;
-  }
-
-  bool notify = false;
-  {
-    ScopedRegistryUpdate update = BeginUpdate();
-    WebApp* web_app = update->UpdateApp(app_id);
-    if (!web_app) {
-      return;
-    }
-
-    std::optional<WebAppChromeOsData> cros_data = web_app->chromeos_data();
-    CHECK(cros_data.has_value(), base::NotFatalUntil::M162);
-
-    if (cros_data->is_disabled != is_disabled) {
-      cros_data->is_disabled = is_disabled;
-      web_app->SetWebAppChromeOsData(std::move(cros_data));
-      notify = true;
-    }
-  }
-
-  if (notify) {
-    registrar_->NotifyWebAppDisabledStateChanged(app_id, is_disabled);
-  }
-}
-
-void WebAppSyncBridge::UpdateAppsDisableMode() {
-  if (!IsChromeOsDataMandatory()) {
-    return;
-  }
-
-  registrar_->NotifyWebAppsDisabledModeChanged();
-}
-
-void WebAppSyncBridge::SetAppLastBadgingTime(const webapps::AppId& app_id,
-                                             const base::Time& time) {
-  {
-    ScopedRegistryUpdate update = BeginUpdate();
-    WebApp* web_app = update->UpdateApp(app_id);
-    if (web_app) {
-      web_app->SetLastBadgingTime(time);
-    }
-  }
-  registrar_->NotifyWebAppLastBadgingTimeChanged(app_id, time);
-}
-
-void WebAppSyncBridge::SetAppLastLaunchTime(
-    const webapps::AppId& app_id,
-    const std::optional<base::Time>& time) {
-  std::optional<base::Time> actual_time =
-      time.has_value() && time->is_null() ? std::nullopt : time;
-  {
-    ScopedRegistryUpdate update = BeginUpdate();
-    WebApp* web_app = update->UpdateApp(app_id);
-    if (web_app) {
-      web_app->SetLastLaunchTime(actual_time);
-    }
-  }
-  registrar_->NotifyWebAppLastLaunchTimeChanged(app_id, actual_time);
-}
-
-void WebAppSyncBridge::SetAppFirstInstallTime(const webapps::AppId& app_id,
-                                              const base::Time& time) {
-  {
-    ScopedRegistryUpdate update = BeginUpdate();
-    WebApp* web_app = update->UpdateApp(app_id);
-    if (web_app) {
-      web_app->SetFirstInstallTime(time);
-    }
-  }
-  registrar_->NotifyWebAppFirstInstallTimeChanged(app_id, time);
-}
-
-void WebAppSyncBridge::SetAppManifestUpdateTime(const webapps::AppId& app_id,
-                                                const base::Time& time) {
-  {
-    ScopedRegistryUpdate update = BeginUpdate();
-    WebApp* web_app = update->UpdateApp(app_id);
-    if (web_app) {
-      web_app->SetManifestUpdateTime(time);
-    }
-  }
-}
-
-void WebAppSyncBridge::SetUserPageOrdinal(const webapps::AppId& app_id,
-                                          syncer::StringOrdinal page_ordinal) {
-  CHECK(page_ordinal.IsValid());
-  ScopedRegistryUpdate update = BeginUpdate();
-  WebApp* web_app = update->UpdateApp(app_id);
-  // Due to the extensions sync system setting ordinals on sync, this can get
-  // called before the app is installed in the web apps system. Until apps are
-  // no longer double-installed on both systems, ignore this case.
-  // https://crbug.com/40703751
-  // TODO(crbug.com/379136842): This is likely too 'permissive' of a check, and
-  // different more restrictive filter should likely be used instead.
-  if (!registrar_->AppMatches(app_id, WebAppFilter::IsAppSurfaceableToUser())) {
-    return;
-  }
-  if (web_app) {
-    web_app->SetUserPageOrdinal(page_ordinal);
-  }
-}
-
-void WebAppSyncBridge::SetUserLaunchOrdinal(
-    const webapps::AppId& app_id,
-    syncer::StringOrdinal launch_ordinal) {
-  CHECK(launch_ordinal.IsValid());
-  ScopedRegistryUpdate update = BeginUpdate();
-  // Due to the extensions sync system setting ordinals on sync, this can get
-  // called before the app is installed in the web apps system. Until apps are
-  // no longer double-installed on both systems, ignore this case.
-  // https://crbug.com/40703751
-  // TODO(crbug.com/379136842): This is likely too 'permissive' of a check, and
-  // different more restrictive filter should likely be used instead.
-  if (!registrar_->AppMatches(app_id, WebAppFilter::IsAppSurfaceableToUser())) {
-    return;
-  }
-  WebApp* web_app = update->UpdateApp(app_id);
-  if (web_app) {
-    web_app->SetUserLaunchOrdinal(launch_ordinal);
-  }
-}
-
-#if BUILDFLAG(IS_MAC)
-void WebAppSyncBridge::SetAlwaysShowToolbarInFullscreen(
-    const webapps::AppId& app_id,
-    bool show) {
-  // TODO(crbug.com/379136842): This is likely too 'permissive' of a check, and
-  // different more restrictive filter should likely be used instead.
-  if (!registrar_->AppMatches(app_id, WebAppFilter::IsAppSurfaceableToUser())) {
-    return;
-  }
-  {
-    ScopedRegistryUpdate update = BeginUpdate();
-    update->UpdateApp(app_id)->SetAlwaysShowToolbarInFullscreen(show);
-  }
-  registrar_->NotifyAlwaysShowToolbarInFullscreenChanged(app_id, show);
-}
-#endif
-
-void WebAppSyncBridge::SetAppFileHandlerApprovalState(
-    const webapps::AppId& app_id,
-    ApiApprovalState state) {
-  {
-    ScopedRegistryUpdate update = BeginUpdate();
-    update->UpdateApp(app_id)->SetFileHandlerApprovalState(state);
-  }
-  registrar_->NotifyWebAppFileHandlerApprovalStateChanged(app_id);
 }
 
 void WebAppSyncBridge::CommitUpdate(

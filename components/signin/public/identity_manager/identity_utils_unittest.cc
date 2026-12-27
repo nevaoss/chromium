@@ -302,87 +302,61 @@ TEST_F(IdentityUtilsTest,
               testing::IsEmpty());
 }
 
-TEST_F(IdentityUtilsTest, GetOrderedAccountsForDisplayNoAccounts) {
-  EXPECT_TRUE(GetOrderedAccountsForDisplay(identity_manager()).empty());
+
+// Verifies `GetSignedInState()` across null `IdentityManager`, signed-out,
+// web-only signed-in, signed-in, and sign-in-pending states.
+TEST_F(IdentityUtilsTest, GetSignedInStateSigninAndWebStates) {
+  EXPECT_EQ(GetSignedInState(/*identity_manager=*/nullptr),
+            SignedInState::kSignedOut);
+  EXPECT_EQ(GetSignedInState(identity_manager()), SignedInState::kSignedOut);
+
+  // Secondary account with refresh token (no primary account) maps to
+  // `kWebOnlySignedIn`.
+  AccountInfo account =
+      identity_test_env()->MakeAccountAvailable("test@example.com");
+  EXPECT_EQ(GetSignedInState(identity_manager()),
+            SignedInState::kWebOnlySignedIn);
+
+  // Promoting to `ConsentLevel::kSignin` maps to `kSignedIn`, and a persistent
+  // refresh-token error maps to `kSignInPending`.
+  identity_test_env()->SetPrimaryAccount(account.GetEmail(),
+                                         ConsentLevel::kSignin);
+  EXPECT_EQ(GetSignedInState(identity_manager()), SignedInState::kSignedIn);
+
+  identity_test_env()->SetInvalidRefreshTokenForPrimaryAccount();
+  EXPECT_EQ(GetSignedInState(identity_manager()),
+            SignedInState::kSignInPending);
+
+  identity_test_env()->SetRefreshTokenForPrimaryAccount();
+  EXPECT_EQ(GetSignedInState(identity_manager()), SignedInState::kSignedIn);
+
+#if !BUILDFLAG(IS_CHROMEOS)
+  identity_test_env()->ClearPrimaryAccount();
+  EXPECT_EQ(GetSignedInState(identity_manager()), SignedInState::kSignedOut);
+#endif  // !BUILDFLAG(IS_CHROMEOS)
 }
 
-TEST_F(IdentityUtilsTest, GetOrderedAccountsForDisplayPrimaryAccount) {
-  AccountInfo primary_account = MakePrimaryAccountAvailable();
-  std::vector<AccountInfo> accounts =
-      GetOrderedAccountsForDisplay(identity_manager());
-  ASSERT_EQ(accounts.size(), 1u);
-  EXPECT_EQ(accounts[0].GetAccountId(), primary_account.GetAccountId());
+// Verifies `GetSignedInState()` for `ConsentLevel::kSync` primary accounts
+// with valid and persistent-error refresh tokens.
+TEST_F(IdentityUtilsTest, GetSignedInStateSyncingAndPausedStates) {
+  identity_test_env()->MakePrimaryAccountAvailable("sync@example.com",
+                                                   ConsentLevel::kSync);
+  EXPECT_EQ(GetSignedInState(identity_manager()), SignedInState::kSyncing);
+
+  identity_test_env()->SetInvalidRefreshTokenForPrimaryAccount();
+  EXPECT_EQ(GetSignedInState(identity_manager()), SignedInState::kSyncPaused);
 }
 
-#if BUILDFLAG(IS_IOS)
-TEST_F(IdentityUtilsTest, GetOrderedAccountsForDisplayDeviceOrderOnIOS) {
-  AccountInfo account1 =
-      identity_test_env()->MakeAccountAvailable("alpha@example.com");
-  AccountInfo account2 =
-      identity_test_env()->MakeAccountAvailable("beta@example.com");
-
-  std::vector<AccountInfo> accounts =
-      GetOrderedAccountsForDisplay(identity_manager());
-  ASSERT_EQ(accounts.size(), 2u);
-  EXPECT_EQ(accounts[0].GetAccountId(), account1.GetAccountId());
-  EXPECT_EQ(accounts[1].GetAccountId(), account2.GetAccountId());
-
-  // Filter by pattern so only beta is allowed.
-  pref_service()->SetString(prefs::kGoogleServicesUsernamePattern, "beta@.*");
-  std::vector<AccountInfo> filtered_accounts =
-      GetOrderedAccountsForDisplay(identity_manager(), pref_service());
-  ASSERT_EQ(filtered_accounts.size(), 1u);
-  EXPECT_EQ(filtered_accounts[0].GetAccountId(), account2.GetAccountId());
+// Verifies `SignedInStateToString()` for every `SignedInState` enumerator.
+TEST_F(IdentityUtilsTest, SignedInStateToString) {
+  EXPECT_EQ(SignedInStateToString(SignedInState::kSignedOut), "Signed Out");
+  EXPECT_EQ(SignedInStateToString(SignedInState::kSignedIn), "Signed In");
+  EXPECT_EQ(SignedInStateToString(SignedInState::kSyncing), "Syncing");
+  EXPECT_EQ(SignedInStateToString(SignedInState::kSignInPending),
+            "Sign-in Pending");
+  EXPECT_EQ(SignedInStateToString(SignedInState::kWebOnlySignedIn),
+            "Web Only Signed In");
+  EXPECT_EQ(SignedInStateToString(SignedInState::kSyncPaused), "Sync Paused");
 }
-#endif
-
-#if BUILDFLAG(IS_ANDROID)
-TEST_F(IdentityUtilsTest, GetOrderedAccountsForDisplayDeviceOrderOnAndroid) {
-  AccountInfo account1 =
-      identity_test_env()->MakeAccountAvailable("alpha@example.com");
-  AccountInfo account2 =
-      identity_test_env()->MakeAccountAvailable("beta@example.com");
-
-  std::vector<AccountInfo> accounts =
-      GetOrderedAccountsForDisplay(identity_manager());
-  ASSERT_EQ(accounts.size(), 2u);
-  EXPECT_EQ(accounts[0].GetAccountId(), account1.GetAccountId());
-  EXPECT_EQ(accounts[1].GetAccountId(), account2.GetAccountId());
-
-  // Filter by pattern so only beta is allowed.
-  pref_service()->SetString(prefs::kGoogleServicesUsernamePattern, "beta@.*");
-  std::vector<AccountInfo> filtered_accounts =
-      GetOrderedAccountsForDisplay(identity_manager(), pref_service());
-  ASSERT_EQ(filtered_accounts.size(), 1u);
-  EXPECT_EQ(filtered_accounts[0].GetAccountId(), account2.GetAccountId());
-}
-#endif
-
-#if BUILDFLAG(ENABLE_DICE_SUPPORT)
-TEST_F(IdentityUtilsTest, GetOrderedAccountsForDisplayCookieOrderOnDesktop) {
-  AccountInfo account1 =
-      identity_test_env()->MakeAccountAvailable("alpha@example.com");
-  AccountInfo account2 =
-      identity_test_env()->MakeAccountAvailable("beta@example.com");
-
-  // Cookie jar specifies beta first, then alpha.
-  identity_test_env()->SetCookieAccounts(
-      {{std::string(account2.GetEmail()), account2.GetGaiaId()},
-       {std::string(account1.GetEmail()), account1.GetGaiaId()}});
-
-  std::vector<AccountInfo> accounts =
-      GetOrderedAccountsForDisplay(identity_manager());
-  ASSERT_EQ(accounts.size(), 2u);
-  EXPECT_EQ(accounts[0].GetAccountId(), account2.GetAccountId());
-  EXPECT_EQ(accounts[1].GetAccountId(), account1.GetAccountId());
-
-  // Filter by pattern so only alpha is allowed.
-  pref_service()->SetString(prefs::kGoogleServicesUsernamePattern, "alpha@.*");
-  std::vector<AccountInfo> filtered_accounts =
-      GetOrderedAccountsForDisplay(identity_manager(), pref_service());
-  ASSERT_EQ(filtered_accounts.size(), 1u);
-  EXPECT_EQ(filtered_accounts[0].GetAccountId(), account1.GetAccountId());
-}
-#endif
 
 }  // namespace signin

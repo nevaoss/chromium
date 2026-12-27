@@ -69,7 +69,9 @@ public class NtpThemeSyncHistoryCoordinator {
     private NtpBackgroundDataGroup @Nullable [] mNtpBackgroundDataGroups;
     private @Nullable NtpThemeSyncHistoryRecyclerViewAdaptor mRecyclerViewAdaptor;
     private @Nullable NtpBackgroundDataBase mInitiallySelectedNtpBackgroundData;
+    private boolean mHasRecordedInitialSelection;
     private @Nullable ImageFetcher mImageFetcher;
+    private @Nullable ImageFetcher mNetworkImageFetcher;
     private int mLastSelectedIndex;
     private boolean mIsDestroyed;
 
@@ -253,7 +255,6 @@ public class NtpThemeSyncHistoryCoordinator {
 
         // The default option is placed at the first.
         mDataShowingList.add(mDefaultOptions.get(0));
-        int lastSelectedIndex = RecyclerView.NO_POSITION;
         NtpBackgroundDataBase currentNtpBackgroundData =
                 NtpCustomizationConfigManager.getInstance().getNtpBackgroundData();
 
@@ -278,17 +279,8 @@ public class NtpThemeSyncHistoryCoordinator {
             mDataShowingList.addAll(localGroup.getList());
         }
 
-        if (currentNtpBackgroundData == null) {
-            // Sets the index to the default theme if there isn't any NTP theme set before.
-            lastSelectedIndex = 0;
-        } else if (!localGroup.isEmpty()) {
-            int index = localGroup.indexOf(currentNtpBackgroundData);
-            if (index != -1) {
-                // The index is set to the item from local selected history which matches the
-                // current theme.
-                lastSelectedIndex = index + defaultOptionSize;
-            }
-        }
+        int lastSelectedIndex =
+                findSelectedIndex(currentNtpBackgroundData, localGroup, defaultOptionSize);
 
         // Adds sync data from other platforms.
         for (int i = PlatformType.ANDROID + 1; i < PlatformType.MAX_COUNT; i++) {
@@ -333,6 +325,19 @@ public class NtpThemeSyncHistoryCoordinator {
         return lastSelectedIndex;
     }
 
+    private static int findSelectedIndex(
+            @Nullable NtpBackgroundDataBase currentNtpBackgroundData,
+            NtpBackgroundDataGroup localGroup,
+            int defaultOptionSize) {
+        if (currentNtpBackgroundData == null) {
+            // Sets the index to the default theme unless OS dynamic colors are skipped.
+            return NtpCustomizationUtils.shouldSkipOsThemeColor() ? RecyclerView.NO_POSITION : 0;
+        }
+
+        int index = localGroup.indexOf(currentNtpBackgroundData);
+        return index != -1 ? index + defaultOptionSize : RecyclerView.NO_POSITION;
+    }
+
     /** Adds themes data synced from other platforms. */
     private void addBackgroundDataFromOtherPlatforms(NtpBackgroundDataBase data) {
         if (!(data instanceof NtpBackgroundDataThemeCollection themeCollectionData)) {
@@ -345,14 +350,18 @@ public class NtpThemeSyncHistoryCoordinator {
             return;
         }
 
-        if (mImageFetcher == null) {
-            mImageFetcher = NtpCustomizationUtils.createImageFetcher(mProfile);
-        }
-
         NtpCustomizationUtils.fetchThemeCollectionImage(
-                mImageFetcher,
+                getNetworkImageFetcher(),
                 themeCollectionData.getCustomBackgroundInfo().backgroundUrl,
                 (bitmap) -> onBitmapOfOtherPlatformsFetched(themeCollectionData, bitmap));
+    }
+
+    /** Returns the network-only {@link ImageFetcher} used for full-size wallpapers. */
+    private ImageFetcher getNetworkImageFetcher() {
+        if (mNetworkImageFetcher == null) {
+            mNetworkImageFetcher = NtpCustomizationUtils.createNetworkImageFetcher(mProfile);
+        }
+        return mNetworkImageFetcher;
     }
 
     /** Called after the bitmap of the data from other platforms is fetched. */
@@ -404,9 +413,11 @@ public class NtpThemeSyncHistoryCoordinator {
      */
     public void prepareToShow() {
         mLastSelectedIndex = prepareData();
-        if (mInitiallySelectedNtpBackgroundData == null
-                && mLastSelectedIndex != RecyclerView.NO_POSITION) {
-            mInitiallySelectedNtpBackgroundData = mDataShowingList.get(mLastSelectedIndex);
+        if (!mHasRecordedInitialSelection) {
+            mHasRecordedInitialSelection = true;
+            if (mLastSelectedIndex != RecyclerView.NO_POSITION) {
+                mInitiallySelectedNtpBackgroundData = mDataShowingList.get(mLastSelectedIndex);
+            }
         }
 
         mRecyclerViewAdaptor =
@@ -436,11 +447,8 @@ public class NtpThemeSyncHistoryCoordinator {
         boolean updateOtherPlatformThemeData = false;
         if (backgroundData instanceof NtpBackgroundDataThemeCollection themeCollectionData) {
             if (themeCollectionData.getBitmap() == null) {
-                if (mImageFetcher == null) {
-                    mImageFetcher = NtpCustomizationUtils.createImageFetcher(mProfile);
-                }
                 NtpCustomizationUtils.fetchThemeCollectionImage(
-                        assumeNonNull(mImageFetcher),
+                        getNetworkImageFetcher(),
                         themeCollectionData.getCustomBackgroundInfo().backgroundUrl,
                         (bitmap) -> {
                             onUserClickedThemeCollectionImageBitmapFetched(
@@ -522,9 +530,20 @@ public class NtpThemeSyncHistoryCoordinator {
 
     /** Cleans up resources and references when the coordinator is destroyed. */
     public void destroy() {
+        if (mIsDestroyed) return;
+
         mIsDestroyed = true;
+        if (mImageFetcher != null) {
+            mImageFetcher.destroy();
+            mImageFetcher = null;
+        }
+        if (mNetworkImageFetcher != null) {
+            mNetworkImageFetcher.destroy();
+            mNetworkImageFetcher = null;
+        }
         mDataShowingList.clear();
         mInitiallySelectedNtpBackgroundData = null;
+        mHasRecordedInitialSelection = false;
         mPropertyModel.set(NtpThemeSyncHistoryProperties.MORE_OPTIONS_CLICK_LISTENER, null);
         mPropertyModel.set(NtpThemeSyncHistoryProperties.RECYCLER_VIEW_LAYOUT_MANAGER, null);
         mThemeCollectionManager.destroy();

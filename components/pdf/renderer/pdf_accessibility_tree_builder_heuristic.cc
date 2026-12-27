@@ -32,8 +32,11 @@
 #include "base/numerics/safe_conversions.h"
 #include "base/strings/strcat.h"
 #include "base/strings/string_number_conversions.h"
+#include "base/strings/string_split.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversion_utils.h"
+#include "base/timer/elapsed_timer.h"
+#include "base/types/expected.h"
 #include "base/types/optional_ref.h"
 #include "components/pdf/renderer/pdf_accessibility_metrics.h"
 #include "components/pdf/renderer/pdf_accessibility_table_detector.h"
@@ -41,6 +44,7 @@
 #include "components/pdf/renderer/pdf_accessibility_tree_builder.h"
 #include "pdf/accessibility_structs.h"
 #include "pdf/pdf_features.h"
+#include "printing/units.h"
 #include "third_party/abseil-cpp/absl/cleanup/cleanup.h"
 #include "third_party/icu/source/common/unicode/uchar.h"
 #include "third_party/icu/source/common/unicode/uscript.h"
@@ -191,6 +195,14 @@ constexpr size_t kMaxSuperOrSubScriptCharCount = 8;
 // vertical span.
 constexpr float kSuperOrSubScriptVerticalToleranceRatio = 0.10f;
 
+// Maximum horizontal gap (as a fraction of the host run's height) between a
+// superscript or subscript run and its host run.
+//
+// Leaves room for a word space between them. A host with no capitals or
+// descenders, such as "with", has a glyph box well under its font size, while a
+// space in a monospace font such as Courier is 0.6 em wide.
+constexpr float kMaxSuperOrSubScriptHorizontalGapRatio = 1.5f;
+
 // Tolerance used for comparisons, so that values that differ only by floating
 // point imprecision compare as equal.
 constexpr float kComparisonEpsilon = 0.01f;
@@ -234,7 +246,7 @@ constexpr float kMaxFirstLineIndentEm = 3.0f;
 
 // Tolerance in multiples of the item font size for determining whether a line
 // reached close to the column's right edge before wrapping.
-constexpr float kWrapRightEdgeToleranceEm = 2.0f;
+constexpr float kWrapRightEdgeToleranceEm = 1.5f;
 
 // Delimiters that may follow the number or letter in an ordered list marker.
 // TODO(crbug.com/525509231): Support CJK delimiters such as "．" (U+FF0E
@@ -344,14 +356,14 @@ enum class HeaderFooterRole {
   kFooter,
 };
 
-// How closely a text run resembles a page number. Note that this does not
-// handle Roman numerals.
+// How closely a text run resembles a page number.
 enum class PageNumberKind {
   // Does not look like a page number.
   kNone,
-  // Narrow text containing at least one digit, e.g. "Page 3 of 10".
-  kNarrowWithDigit,
-  // Digits only, e.g. "42".
+  // Narrow text containing a digit, or starting or ending with a Roman
+  // numeral, e.g. "Page 3 of 10" or "Page iv".
+  kNarrowWithNumber,
+  // Digits only or a Roman numeral, e.g. "42" or "iv".
   kPureNumber,
 };
 
@@ -390,6 +402,11 @@ struct OrderedListCheck {
   // otherwise.
   std::optional<size_t> lookahead_lines;
 };
+
+float PointsToPixels(float points) {
+  return printing::ConvertUnitFloat(points, printing::kPointsPerInch,
+                                    printing::kPixelsPerInch);
+}
 
 // Returns whether `heading_level` is in bounds, i.e. whether it corresponds to
 // one of <h1> through <h6>.
@@ -496,6 +513,35 @@ bool IsUnicodeDigit(std::string_view text, size_t* i) {
          u_isdigit(code_point);
 }
 
+// Returns whether `text` is a Roman numeral that can be a page number.
+// Excludes "I", since the pronoun often appears on its own or at the start or
+// end of a line of body text.
+bool IsRomanPageNumber(std::string_view text) {
+  return text != "I" && ParseRomanNumeral(text).has_value();
+}
+
+// Returns whether the first or last word of `text` is a Roman numeral, e.g.
+// "Page iv", "iv | Preface" or "- iv -". Words without letters or digits, such
+// as dashes, are skipped, and bracket, pipe, and dash wrappers are trimmed
+// without stripping list-marker punctuation such as "." or "()".
+bool StartsOrEndsWithRomanNumeral(std::string_view text) {
+  std::vector<std::string_view> words =
+      base::SplitStringPiece(text, base::kWhitespaceASCII,
+                             base::TRIM_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
+  std::erase_if(
+      words, [](std::string_view word) { return !ContainsAlphanumeric(word); });
+  if (words.empty()) {
+    return false;
+  }
+  for (std::string_view word : {words.front(), words.back()}) {
+    word = base::TrimString(word, "[]|-", base::TRIM_ALL);
+    if (IsRomanPageNumber(word)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 // Returns how `text` qualifies as a page number. Leading and trailing
 // whitespace is ignored.
 PageNumberKind ClassifyPageNumber(std::string_view text,
@@ -524,18 +570,22 @@ PageNumberKind ClassifyPageNumber(std::string_view text,
   }
 
   if (!has_digit) {
-    return PageNumberKind::kNone;
-  }
-  if (!has_non_digit) {
+    if (IsRomanPageNumber(trimmed)) {
+      return PageNumberKind::kPureNumber;
+    }
+    if (!StartsOrEndsWithRomanNumeral(trimmed)) {
+      return PageNumberKind::kNone;
+    }
+  } else if (!has_non_digit) {
     return PageNumberKind::kPureNumber;
   }
 
-  // Narrow text relative to the page width containing at least one digit.
+  // Narrow text relative to the page width containing a number.
   // Width is measured rather than character count because the rendered
   // footprint of a page number is roughly the same in any language, while the
   // number of characters needed to express it is not.
   bool is_narrow = run_width > 0.0f && run_width <= max_page_number_width;
-  return is_narrow ? PageNumberKind::kNarrowWithDigit : PageNumberKind::kNone;
+  return is_narrow ? PageNumberKind::kNarrowWithNumber : PageNumberKind::kNone;
 }
 
 // Returns whether a font name indicates a bold, semi-bold, black, or heavy
@@ -963,7 +1013,8 @@ ax::mojom::TextPosition ClassifySuperOrSubScriptRelativeToHost(
   const float horizontal_gap =
       std::max(candidate.bounds.x() - host.bounds.right(),
                host.bounds.x() - candidate.bounds.right());
-  if (horizontal_gap > host.bounds.height()) {
+  if (horizontal_gap >
+      host.bounds.height() * kMaxSuperOrSubScriptHorizontalGapRatio) {
     return ax::mojom::TextPosition::kNone;
   }
 
@@ -1210,9 +1261,9 @@ HeaderFooterRole GetHeaderFooterRole(
     return HeaderFooterRole::kNone;
   }
 
-  // A bare digit in a margin is a page number, unless it is a superscript or
-  // subscript marker relative to the text beside it on the same line, which
-  // belongs to the body content, so leave it unclassified.
+  // A bare number in a margin (e.g. "42" or "iv") is a page number, unless it
+  // is a superscript or subscript marker relative to the text beside it on the
+  // same line, which belongs to the body content, so leave it unclassified.
   if (page_number_kind == PageNumberKind::kPureNumber) {
     if (next_run &&
         ClassifySuperOrSubScriptRelativeToHost(current_run, *next_run) !=
@@ -1528,10 +1579,10 @@ std::optional<bool> BreakAtHeaderFooterBoundary(
   }
 
   // Only break into a footer on a paragraph-sized gap, or when the footer is a
-  // pure page number (digits only). Narrow text containing digits alongside
-  // words or punctuation (kNarrowWithDigit, such as a trailing date or citation
-  // at the end of a footnote) requires a paragraph-sized gap so it is not
-  // severed from its paragraph.
+  // pure page number (digits or a Roman numeral only). Narrow text containing
+  // a number alongside words or punctuation (kNarrowWithNumber, such as a
+  // trailing date or citation at the end of a footnote) requires a
+  // paragraph-sized gap so it is not severed from its paragraph.
   if (next_role == HeaderFooterRole::kFooter &&
       (is_large_line_spacing_break ||
        next_page_number_kind == PageNumberKind::kPureNumber)) {
@@ -1740,12 +1791,13 @@ base::optional_ref<const OrderedMarker> GetAlignedListMarker(
   return std::nullopt;
 }
 
-// Returns the largest indent that nests a list marker of `form`
-// (`kMaxListNestingIndentEm` of the item text's font size). A standalone
-// marker's font size can differ from its item text's because some authoring
-// tools size bullets separately. For example, PowerPoint sizes bullets as a
-// percentage of the text size, so a 20pt item with a 70% bullet has a 14pt
-// marker run. Standalone markers therefore use the following run.
+// Returns the largest indent, in pixels, that nests a list marker of `form`
+// (`kMaxListNestingIndentEm` of the item text's font size). Font sizes are in
+// points but bounds are in pixels, so the font size is converted first. A
+// standalone marker's font size can differ from its item text's because some
+// authoring tools size bullets separately. For example, PowerPoint sizes
+// bullets as a percentage of the text size, so a 20pt item with a 70% bullet
+// has a 14pt marker run. Standalone markers therefore use the following run.
 float GetMaxListNestingIndent(const TextRunContext& run_context,
                               ListMarkerForm form) {
   float font_size = run_context.run->style.font_size;
@@ -1753,7 +1805,7 @@ float GetMaxListNestingIndent(const TextRunContext& run_context,
     CHECK(run_context.next_run);
     font_size = run_context.next_run->style.font_size;
   }
-  return kMaxListNestingIndentEm * font_size;
+  return kMaxListNestingIndentEm * PointsToPixels(font_size);
 }
 
 // Classifies `text` as a marker used only for nested list levels, without
@@ -2376,14 +2428,14 @@ bool BreakAtListBoundary(
     return true;
   }
   const float next_x = next_run_context.run->bounds.x();
-  const float font_size = next_run_context.run->style.font_size;
   const chrome_pdf::AccessibilityTextRunInfo& prev_line_run =
       GetRunSkippingSmallRaisedRun(
           GetTextRunContext(layout, next_run_index - 1));
+  const float font_size_px = PointsToPixels(prev_line_run.style.font_size);
   const bool prev_line_ends_short =
       prev_line_run.bounds.right() <
       GetLineRightEdge(layout.text_runs, next_run_index) -
-          kWrapRightEdgeToleranceEm * font_size;
+          kWrapRightEdgeToleranceEm * font_size_px;
   if (next_x >= level.marker_x - kListIndentThreshold) {
     // A line indented past both wrap columns (the marker and the item text)
     // after a short line starts a first-line-indented paragraph.
@@ -2396,7 +2448,7 @@ bool BreakAtListBoundary(
   }
   // Ordered items may wrap back left of an indented number, up to a limit, but
   // only after a line that reached the column's right edge.
-  if (next_x < level.marker_x - kMaxFirstLineIndentEm * font_size) {
+  if (next_x < level.marker_x - kMaxFirstLineIndentEm * font_size_px) {
     return true;
   }
   return prev_line_ends_short;
@@ -2524,6 +2576,11 @@ void ConnectPreviousAndNextOnLine(ui::AXNodeData* previous_on_line_node,
                                      previous_on_line_node->id);
 }
 
+bool OverlapsHorizontally(const gfx::RectF& a, const gfx::RectF& b) {
+  return a.x() + kComparisonEpsilon < b.right() &&
+         b.x() + kComparisonEpsilon < a.right();
+}
+
 // Returns whether the candidate block at `candidate_index` was emitted before a
 // band block above it in the same column (overlapping it horizontally). Only
 // then must the band end above the candidate so sorting can move it. Otherwise
@@ -2537,12 +2594,60 @@ bool IsEmittedBeforeBlockAboveInColumn(
   const gfx::RectF& candidate_bounds =
       block_nodes[candidate_index]->relative_bounds.bounds;
   return std::ranges::any_of(band_indices_above, [&](size_t band_index) {
-    const gfx::RectF& band_bounds =
-        block_nodes[band_index]->relative_bounds.bounds;
     return band_index > candidate_index &&
-           band_bounds.x() + kComparisonEpsilon < candidate_bounds.right() &&
-           candidate_bounds.x() + kComparisonEpsilon < band_bounds.right();
+           OverlapsHorizontally(block_nodes[band_index]->relative_bounds.bounds,
+                                candidate_bounds);
   });
+}
+
+// Returns the position in `order` where the band starting at `band_start`
+// should end before `candidate_pos`. `band_start`, `candidate_pos`, and `gaps`
+// are positions in `order`, while elements of `order` are stream indices into
+// `block_nodes`.
+//
+// Usually this returns `candidate_pos`, but if an earlier vertical gap in
+// `gaps` separates a block emitted after the candidate from narrower blocks
+// above the candidate, cuts at that earlier gap so those blocks stay with the
+// candidate's section.
+//
+// For example, with stream indices 0 (LeftCol), 1 (Heading), 2 (WideBody), and
+// 3 (RightCol):
+//   [0: LeftCol]   [3: RightCol]   <- `above`
+//   --- gap ---
+//   [1: Heading]                   <- `between`
+//   --- candidate_pos ---
+//   [2: WideBody               ]   <- `candidate_index`
+size_t FindBandCutIndex(base::span<const ui::AXNodeData* const> block_nodes,
+                        base::span<const size_t> order,
+                        size_t band_start,
+                        size_t candidate_pos,
+                        base::span<const size_t> gaps) {
+  const size_t candidate_index = order[candidate_pos];
+  const gfx::RectF& candidate_bounds =
+      block_nodes[candidate_index]->relative_bounds.bounds;
+  for (size_t gap : gaps) {
+    base::span<const size_t> above =
+        order.subspan(band_start, gap - band_start);
+    base::span<const size_t> between = order.subspan(gap, candidate_pos - gap);
+    // `SortBlockNodesByVerticalBands()` only keeps gaps with
+    // `band_start < gap < candidate_pos`, so neither span is empty (required
+    // by `std::ranges::max()` and `std::ranges::min()` below).
+    CHECK(!above.empty());
+    CHECK(!between.empty());
+    // Cut at `gap` only when `between` sits in the candidate's column, was
+    // emitted before the candidate, and would otherwise be reordered ahead of a
+    // block above `gap`.
+    if (std::ranges::max(between) < candidate_index &&
+        std::ranges::max(above) > std::ranges::min(between) &&
+        std::ranges::all_of(between, [&](size_t block_index) {
+          return OverlapsHorizontally(
+              block_nodes[block_index]->relative_bounds.bounds,
+              candidate_bounds);
+        })) {
+      return gap;
+    }
+  }
+  return candidate_pos;
 }
 
 // Reorders `block_nodes` and the matching block entries in `page_child_ids`
@@ -2556,9 +2661,10 @@ bool IsEmittedBeforeBlockAboveInColumn(
 // To avoid disrupting columns, blocks are grouped into horizontal bands:
 //   1. Blocks whose vertical intervals [y, bottom] overlap share a band.
 //   2. A block below a vertical gap also joins the band unless it was emitted
-//      before a band block above it in the same column. Gaps between
-//      side-by-side columns can line up, and splitting there would interleave
-//      the columns by `y`.
+//      before a band block above it in the same column (see
+//      `IsEmittedBeforeBlockAboveInColumn()` and `FindBandCutIndex()`). Gaps
+//      between side-by-side columns can line up, and splitting there would
+//      interleave the columns by `y`.
 //   3. Bands are ordered top-to-bottom across the page.
 //   4. Blocks within the same band (such as side-by-side columns) keep their
 //      original stream order.
@@ -2588,25 +2694,40 @@ void SortBlockNodesByVerticalBands(std::vector<ui::AXNodeData*>& block_nodes,
 
   // Sweep the `y`-sorted blocks top-to-bottom to partition `order` into
   // vertical bands [band_start, i). `band_bottom` tracks the maximum `bottom()`
-  // of all blocks in the current band.
+  // of all blocks in the current band, and `gaps` records non-overlapping gap
+  // positions inside it.
   size_t band_start = 0;
   float band_bottom = block_nodes[order[0]]->relative_bounds.bounds.bottom();
+  std::vector<size_t> gaps;
+  gaps.reserve(num_blocks);
   for (size_t i = 1; i < num_blocks; ++i) {
     const gfx::RectF& bounds = block_nodes[order[i]]->relative_bounds.bounds;
     // Whether this block's top edge is above the band's bottom edge, so its
     // vertical interval overlaps the current band.
-    const bool overlaps_band = bounds.y() + kComparisonEpsilon < band_bottom;
-    if (overlaps_band ||
-        !IsEmittedBeforeBlockAboveInColumn(
+    if (bounds.y() + kComparisonEpsilon < band_bottom) {
+      band_bottom = std::max(band_bottom, bounds.bottom());
+      continue;
+    }
+
+    if (!IsEmittedBeforeBlockAboveInColumn(
             block_nodes, base::span(order).subspan(band_start, i - band_start),
             order[i])) {
-      // Merge this block into the band.
-      band_bottom = std::ranges::max(band_bottom, bounds.bottom());
-    } else {
-      // End the band [band_start, i) and restore its stream order.
-      std::sort(order.begin() + band_start, order.begin() + i);
-      band_start = i;
-      band_bottom = bounds.bottom();
+      gaps.push_back(i);
+      band_bottom = std::max(band_bottom, bounds.bottom());
+      continue;
+    }
+
+    // End the band [band_start, cut) and restore its stream order.
+    const size_t cut =
+        FindBandCutIndex(block_nodes, order, band_start, i, gaps);
+    std::sort(order.begin() + band_start, order.begin() + cut);
+    band_start = cut;
+    // Block `i` sits below a vertical gap after `[cut, i)`, so its bottom is
+    // the new band's bottom.
+    band_bottom = bounds.bottom();
+    std::erase_if(gaps, [&](size_t gap) { return gap <= band_start; });
+    if (band_start < i) {
+      gaps.push_back(i);
     }
   }
   // Restore original stream order for the final band.
@@ -2713,6 +2834,11 @@ void RecordTableShapeMetrics(
                                max_cell_length);
 }
 
+void RecordTableDetectionLimitExceeded(TableDetectionLimitExceeded limit) {
+  base::UmaHistogramEnumeration(
+      "Accessibility.PdfHeuristics.TableDetectionLimitExceeded", limit);
+}
+
 // Detects grid tables on the page and collects the text runs in them. Skips
 // tables with a run covered by a link, highlight, or graphic. Returns no
 // tables when heuristic enhancements are disabled or the page has no text.
@@ -2727,16 +2853,38 @@ PageTables ComputePageTables(
       builder.text_runs().empty()) {
     return result;
   }
-  // Leave runs covered by annotations in normal flow so their nodes stay
-  // intact.
-  //
-  // TODO(crbug.com/574033561): Support tables with links, highlights, and form
-  // graphics by building those nodes inside table cells.
-  const base::flat_set<size_t> annotated_run_indices =
-      GetAnnotatedRunIndices(builder.text_runs().size(), builder.links(),
-                             builder.highlights(), graphics);
-  result.tables = DetectGridTables(builder.text_runs(), builder.ruling_lines(),
-                                   annotated_run_indices);
+  base::expected<std::vector<HeuristicTable>, TableDetectionLimitExceeded>
+      tables;
+  {
+    // Only time table detection work in this block, not metric recording.
+    const base::ElapsedTimer timer;
+    // Leave runs covered by annotations in normal flow so their nodes stay
+    // intact.
+    //
+    // TODO(crbug.com/574033561): Support tables with links, highlights, and
+    // form graphics by building those nodes inside table cells.
+    const base::flat_set<size_t> annotated_run_indices =
+        GetAnnotatedRunIndices(builder.text_runs().size(), builder.links(),
+                               builder.highlights(), graphics);
+    tables = DetectGridTables(builder.text_runs(), builder.ruling_lines(),
+                              annotated_run_indices);
+    base::UmaHistogramMicrosecondsTimes(
+        "Accessibility.PdfHeuristics.TableDetectionTime",
+        builder.table_preprocessing_time() + timer.Elapsed());
+  }
+  if (builder.segment_limits_exceeded().per_path) {
+    RecordTableDetectionLimitExceeded(
+        TableDetectionLimitExceeded::kMaxSegmentsPerPath);
+  }
+  if (builder.segment_limits_exceeded().per_page) {
+    RecordTableDetectionLimitExceeded(
+        TableDetectionLimitExceeded::kMaxSegmentsPerPage);
+  }
+  if (tables.has_value()) {
+    result.tables = std::move(*tables);
+  } else {
+    RecordTableDetectionLimitExceeded(tables.error());
+  }
   base::UmaHistogramCounts100("Accessibility.PdfHeuristics.TableCountPerPage",
                               result.tables.size());
   if (result.tables.empty()) {
@@ -2839,6 +2987,7 @@ void RecordListEndMetrics(const ListLevel& level,
 // Adds the character count of `level`'s last item, which ends at
 // `end_char_index`, to `level.item_char_counts`.
 void AddLastItemCharCount(ListLevel& level, size_t end_char_index) {
+  CHECK_GE(end_char_index, level.last_item_start_char_index);
   level.item_char_counts.push_back(end_char_index -
                                    level.last_item_start_char_index);
 }
@@ -3045,6 +3194,14 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
 #endif
   // Index into `page_tables_.tables` of the next table to add.
   size_t next_table_index = 0;
+  // Build the tables before the blocks around them, so that a block can later
+  // be moved into a table. `ui::AXTree` requires parents to come before their
+  // children.
+  std::vector<ui::AXNodeData*> table_nodes;
+  table_nodes.reserve(page_tables_.tables.size());
+  for (const HeuristicTable& table : page_tables_.tables) {
+    table_nodes.push_back(BuildTableNode(table));
+  }
 
   for (size_t text_run_index = 0; text_run_index < builder_->text_runs().size();
        ++text_run_index) {
@@ -3066,8 +3223,7 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
       if (next_table_index < page_tables_.tables.size() &&
           page_tables_.tables[next_table_index].anchor_text_run_index ==
               text_run_index) {
-        ui::AXNodeData* table_node =
-            BuildTableNode(page_tables_.tables[next_table_index++]);
+        ui::AXNodeData* table_node = table_nodes[next_table_index++];
         builder_->page_node()->child_ids.push_back(table_node->id);
         block_nodes.push_back(table_node);
       }
@@ -3198,8 +3354,8 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
 
     bool add_text_run = true;
     if (features::IsPdfAccessibilityHeuristicEnhancementsEnabled()) {
-      // Add every link and image that starts at or before this run, without
-      // moving `text_run_index` backward.
+      // Add every link, image, and highlight that starts at or before this run,
+      // without moving `text_run_index` backward.
       size_t next_text_run_index = text_run_index;
       while (true) {
         if (IsObjectWithRangeInTextRun(builder_->links(), current_link_index_,
@@ -3216,6 +3372,17 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
           BuildStaticNode(&static_text_state);
           AddImageToParaNode(images[current_image_index_++], block_node,
                              &text_run_index);
+        } else if (IsObjectWithRangeInTextRun(builder_->highlights(),
+                                              current_highlight_index_,
+                                              text_run_index)) {
+          BuildStaticNode(&static_text_state);
+          if (AddHighlightToParaNodeWithEnhancements(
+                  builder_->highlights()[current_highlight_index_++],
+                  block_node, &previous_on_line_node, &line_helper,
+                  &next_text_run_index)) {
+            add_text_run = false;
+            text_run_index = next_text_run_index - 1;
+          }
         } else {
           break;
         }
@@ -3226,10 +3393,8 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
     // helper steps `text_run_index` back, so `continue` revisits this run.
     //
     // When `kPdfAccessibilityHeuristicEnhancements` is enabled, the loop above
-    // already added every link and image at or before this run, so only the
-    // highlight or last branch can run. If a link already added this run, the
-    // highlight waits for the next run, since `AddHighlightToParaNode()` steps
-    // `text_run_index` back and would add this run again.
+    // already added every object at or before this run, so only the last
+    // branch can run.
     //
     // If the `text_run_index` is less than or equal to the link's
     // `text_run_index`, then push the link node in the block.
@@ -3247,9 +3412,9 @@ void PdfAccessibilityTreeBuilderHeuristic::BuildPageTree() {
       AddImageToParaNode(images[current_image_index_++], block_node,
                          &text_run_index);
       continue;
-    } else if (add_text_run && IsObjectWithRangeInTextRun(
-                                   builder_->highlights(),
-                                   current_highlight_index_, text_run_index)) {
+    } else if (IsObjectWithRangeInTextRun(builder_->highlights(),
+                                          current_highlight_index_,
+                                          text_run_index)) {
       BuildStaticNode(&static_text_state);
       AddHighlightToParaNode(
           (builder_->highlights())[current_highlight_index_++], block_node,
@@ -3485,7 +3650,7 @@ PdfAccessibilityTreeBuilderHeuristic::CreateBlockLevelNode(
   ui::AXNodeData* block_node = CreateLineBreakingNode(
       ax::mojom::Role::kParagraph, run_context.run->language);
 
-  // A bare digit in a margin is normally a page number, so skip heading
+  // A bare number in a margin is normally a page number, so skip heading
   // classification to keep a bold or prominent page number from being promoted
   // to a heading.
   bool is_page_number_in_margin =
@@ -3911,6 +4076,27 @@ void PdfAccessibilityTreeBuilderHeuristic::AddHighlightToParaNode(
   }
 }
 
+bool PdfAccessibilityTreeBuilderHeuristic::
+    AddHighlightToParaNodeWithEnhancements(
+        const chrome_pdf::AccessibilityHighlightInfo& highlight,
+        ui::AXNodeData* para_node,
+        ui::AXNodeData** previous_on_line_node,
+        LineHelper* line_helper,
+        size_t* text_run_index) {
+  ui::AXNodeData* highlight_node = builder_->CreateHighlightNode(highlight);
+  para_node->child_ids.push_back(highlight_node->id);
+
+  const bool added_runs = AddTextToObjectNodeWithEnhancements(
+      highlight.text_range.index, highlight.text_range.count, highlight_node,
+      para_node, previous_on_line_node, line_helper, text_run_index);
+
+  if (!highlight.note_text.empty()) {
+    ui::AXNodeData* popup_note_node = builder_->CreatePopupNoteNode(highlight);
+    highlight_node->child_ids.push_back(popup_note_node->id);
+  }
+  return added_runs;
+}
+
 void PdfAccessibilityTreeBuilderHeuristic::AddRemainingAnnotations(
     base::span<const chrome_pdf::AccessibilityImageInfo> images,
     ui::AXNodeData* para_node
@@ -3956,14 +4142,9 @@ void PdfAccessibilityTreeBuilderHeuristic::AddRemainingAnnotations(
 
 ui::AXNodeData* PdfAccessibilityTreeBuilderHeuristic::BuildTableNode(
     const HeuristicTable& table) {
+  CHECK(!current_block_node_);
   ui::AXNodeData* table_node = CreateTableStructureNode(
       *builder_, ax::mojom::Role::kTable, "table", table.bounds);
-
-  // A table isn't a paragraph block. Clear the block tracking so
-  // `AddTextRunToNode()` doesn't update the language of the last paragraph
-  // block based on the table's text.
-  current_block_node_ = nullptr;
-  current_block_static_text_nodes_.clear();
 
   // Build and add rows from top to bottom.
   table_node->child_ids.reserve(table.rows.size());

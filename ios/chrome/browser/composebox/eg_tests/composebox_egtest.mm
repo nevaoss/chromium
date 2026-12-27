@@ -12,6 +12,7 @@
 #import "base/strings/sys_string_conversions.h"
 #import "base/strings/utf_string_conversions.h"
 #import "base/test/ios/wait_util.h"
+#import "base/values.h"
 #import "components/omnibox/browser/aim_eligibility_service_features.h"
 #import "components/omnibox/common/composebox_features.h"
 #import "ios/chrome/browser/assistant/ui/assistant_container_constants.h"
@@ -37,6 +38,8 @@
 #import "net/test/embedded_test_server/embedded_test_server.h"
 #import "third_party/omnibox_proto/tool_mode.pb.h"
 #import "ui/base/l10n/l10n_util.h"
+#import "url/gurl.h"
+#import "url/url_constants.h"
 
 namespace {
 
@@ -159,6 +162,33 @@ void RemoveAttachmentWithTitle(NSString* title) {
                  grey_ancestor(cellMatcher), nil);
   [[EarlGrey selectElementWithMatcher:closeButtonMatcher]
       performAction:grey_tap()];
+}
+
+// Text that `kJavaScriptURL` replaces the page content with.
+const char kJavaScriptURLExecutedText[] = "EXECUTED";
+
+// The `javascript:` URL typed in the Composebox.
+NSString* const kJavaScriptURL =
+    @"javascript:document.body.innerText='EXECUTED';";
+
+// Types `kJavaScriptURL` in the Composebox, accepts it and waits for the
+// Composebox to be dismissed.
+void TypeAndAcceptJavaScriptURL() {
+  [ChromeEarlGreyUI replaceTextInOmnibox:kJavaScriptURL];
+  // TODO(crbug.com/40916974): Use simulatePhysicalKeyboardEvent until
+  // replaceText can properly handle \n.
+  [ChromeEarlGrey simulatePhysicalKeyboardEvent:@"\n" flags:0];
+  [ChromeEarlGrey waitForUIElementToDisappearWithMatcher:ComposeboxMatcher()];
+}
+
+// Navigates the current tab to about:blank from a script of the current page.
+// The about:blank page is an empty document that still has a body, which
+// `kJavaScriptURL` can write to.
+void NavigateToAboutBlankFromPage() {
+  [ChromeEarlGrey
+      evaluateJavaScriptForSideEffect:@"window.location.href = 'about:blank';"];
+  [ChromeEarlGrey waitForWebStateVisibleURL:GURL(url::kAboutBlankURL)];
+  [ChromeEarlGrey waitForPageToFinishLoading];
 }
 
 }  // namespace
@@ -1125,6 +1155,112 @@ void RemoveAttachmentWithTitle(NSString* title) {
                          forHistogram:
                              @"Omnibox.MobileFusebox.PickerOutcome.Tabs"],
       @"Failed to record manual user exit metric for tab picker cancellation.");
+}
+
+// Tests that a `javascript:` URL accepted in the Composebox runs on the current
+// page when the page didn't change while the Composebox was open.
+- (void)testJavaScriptURLRunsOnUnchangedPage {
+  [ChromeEarlGrey
+      loadURL:self.testServer->GetURL(base::StringPrintf(kPageURL, 1))];
+  [ChromeEarlGrey
+      waitForWebStateContainingText:base::StringPrintf(kPageContent, 1)];
+
+  [ChromeEarlGreyUI focusOmnibox];
+  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:ComposeboxMatcher()];
+  TypeAndAcceptJavaScriptURL();
+
+  [ChromeEarlGrey waitForWebStateContainingText:kJavaScriptURLExecutedText];
+}
+
+// Tests that a `javascript:` URL accepted in the Composebox doesn't run if the
+// tab navigated to another page while the Composebox was covering it.
+- (void)testJavaScriptURLBlockedAfterBackgroundNavigation {
+  [ChromeEarlGrey
+      loadURL:self.testServer->GetURL(base::StringPrintf(kPageURL, 1))];
+  [ChromeEarlGreyUI focusOmnibox];
+  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:ComposeboxMatcher()];
+
+  // Navigate the tab from a page script while the Composebox covers it.
+  NSString* otherPagePath =
+      base::SysUTF8ToNSString(base::StringPrintf(kPageURL, 2));
+  [ChromeEarlGrey
+      evaluateJavaScriptForSideEffect:
+          [NSString
+              stringWithFormat:@"window.location.href = '%@';", otherPagePath]];
+  const std::string otherPageContent = base::StringPrintf(kPageContent, 2);
+  [ChromeEarlGrey waitForWebStateContainingText:otherPageContent];
+  [ChromeEarlGrey waitForPageToFinishLoading];
+  [[EarlGrey selectElementWithMatcher:ComposeboxMatcher()]
+      assertWithMatcher:grey_notNil()];
+
+  TypeAndAcceptJavaScriptURL();
+
+  // Waiting for `otherPageContent` would pass vacuously, as the page already
+  // shows it. Instead, read the page content once the Composebox is dismissed:
+  // the typed script, if not blocked, was sent to the page before the
+  // dismissal, and scripts run in order, so it would have run before this read.
+  base::Value result =
+      [ChromeEarlGrey evaluateJavaScript:@"document.body.innerText"];
+  GREYAssertTrue(result.is_string(), @"Unexpected result type.");
+  GREYAssertEqualObjects(base::SysUTF8ToNSString(otherPageContent),
+                         base::SysUTF8ToNSString(result.GetString()),
+                         @"The `javascript:` URL ran on the new page.");
+}
+
+// Tests that a `javascript:` URL accepted in the Composebox runs on an
+// about:blank page that didn't change while the Composebox was open.
+- (void)testJavaScriptURLRunsOnUnchangedAboutBlankPage {
+  [ChromeEarlGrey
+      loadURL:self.testServer->GetURL(base::StringPrintf(kPageURL, 1))];
+  NavigateToAboutBlankFromPage();
+
+  [ChromeEarlGreyUI focusOmnibox];
+  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:ComposeboxMatcher()];
+  TypeAndAcceptJavaScriptURL();
+
+  [ChromeEarlGrey waitForWebStateContainingText:kJavaScriptURLExecutedText];
+}
+
+// Tests that a `javascript:` URL accepted in the Composebox doesn't run on
+// another about:blank page than the one the tab was on when the Composebox was
+// opened. Both pages have the same URL, but about:blank pages can have
+// different origins.
+- (void)testJavaScriptURLBlockedOnReplacedAboutBlankPage {
+  [ChromeEarlGrey
+      loadURL:self.testServer->GetURL(base::StringPrintf(kPageURL, 1))];
+  NavigateToAboutBlankFromPage();
+  [ChromeEarlGrey
+      evaluateJavaScriptForSideEffect:@"window.isInitialPage = true;"];
+  [ChromeEarlGreyUI focusOmnibox];
+  [ChromeEarlGrey waitForUIElementToAppearWithMatcher:ComposeboxMatcher()];
+
+  // Replace the about:blank page while the Composebox covers it, by going to
+  // another page, which then goes to about:blank.
+  const GURL otherPageURL =
+      self.testServer->GetURL(base::StringPrintf(kPageURL, 2));
+  [ChromeEarlGrey
+      evaluateJavaScriptForSideEffect:
+          [NSString
+              stringWithFormat:@"window.location.href = '%@';",
+                               base::SysUTF8ToNSString(otherPageURL.spec())]];
+  [ChromeEarlGrey
+      waitForWebStateContainingText:base::StringPrintf(kPageContent, 2)];
+  NavigateToAboutBlankFromPage();
+  base::Value isInitialPage =
+      [ChromeEarlGrey evaluateJavaScript:@"window.isInitialPage === true"];
+  GREYAssertTrue(isInitialPage.is_bool() && !isInitialPage.GetBool(),
+                 @"The about:blank page wasn't replaced.");
+  [[EarlGrey selectElementWithMatcher:ComposeboxMatcher()]
+      assertWithMatcher:grey_notNil()];
+
+  TypeAndAcceptJavaScriptURL();
+
+  // As above, read the page content once the Composebox is dismissed.
+  base::Value result =
+      [ChromeEarlGrey evaluateJavaScript:@"document.body.innerText"];
+  GREYAssertTrue(result.is_string(), @"Unexpected result type.");
+  GREYAssertEqualObjects(@"", base::SysUTF8ToNSString(result.GetString()),
+                         @"The `javascript:` URL ran on the new page.");
 }
 
 @end

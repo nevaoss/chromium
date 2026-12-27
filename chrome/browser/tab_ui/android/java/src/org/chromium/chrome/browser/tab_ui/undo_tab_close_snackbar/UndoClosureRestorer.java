@@ -5,11 +5,13 @@
 package org.chromium.chrome.browser.tab_ui.undo_tab_close_snackbar;
 
 import android.content.Context;
+import android.util.SparseIntArray;
 
 import org.chromium.base.metrics.RecordUserAction;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.tab.Tab;
+import org.chromium.chrome.browser.tab.TabId;
 import org.chromium.chrome.browser.tab_ui.R;
 import org.chromium.chrome.browser.tabmodel.TabClosingSource;
 import org.chromium.chrome.browser.tabmodel.TabModel;
@@ -55,11 +57,9 @@ public final class UndoClosureRestorer {
         }
 
         if (anyRestored) {
-            if (snapshot.closingSource == TabClosingSource.TABLET_TAB_STRIP) {
-                RecordUserAction.record("TabletTabStrip.UndoCloseTab");
-            }
-            if (snapshot.undoRunnable != null) {
-                snapshot.undoRunnable.run();
+            recordUndoCloseMetrics(snapshot);
+            if (snapshot.undoCallback != null) {
+                snapshot.undoCallback.onUndo(buildOldToNewTabIds(snapshot, restoredTabIds));
             }
             return true;
         }
@@ -73,5 +73,59 @@ public final class UndoClosureRestorer {
                             Snackbar.UMA_TAB_CLOSE_UNDO));
         }
         return false;
+    }
+
+    private static void recordUndoCloseMetrics(UndoClosureSnapshot snapshot) {
+        switch (snapshot.closingSource) {
+            case TabClosingSource.TABLET_TAB_STRIP:
+                RecordUserAction.record("TabletTabStrip.UndoCloseTab");
+                return;
+            case TabClosingSource.BOTTOM_TAB_GROUP_STRIP:
+                if (!snapshot.isAllTabs && snapshot.tabs.size() == 1) {
+                    RecordUserAction.record("TabStrip.UndoCloseTab");
+                }
+                return;
+            case TabClosingSource.GRID_TAB_SWITCHER:
+                if (snapshot.isAllTabs) return;
+                if (isSingleWholeTabGroup(snapshot)) {
+                    RecordUserAction.record("GridTabSwitcher.UndoCloseTabGroup");
+                } else if (snapshot.tabs.size() == 1) {
+                    RecordUserAction.record("GridTabSwitch.UndoCloseTab");
+                }
+                return;
+            case TabClosingSource.VERTICAL_TAB_STRIP:
+                if (snapshot.isAllTabs) return;
+                if (isSingleWholeTabGroup(snapshot)) {
+                    RecordUserAction.record("Android.VerticalTabs.UndoCloseTabGroup");
+                } else if (snapshot.tabs.size() == 1) {
+                    RecordUserAction.record("Android.VerticalTabs.UndoCloseTab");
+                }
+                return;
+            default:
+                return;
+        }
+    }
+
+    private static boolean isSingleWholeTabGroup(UndoClosureSnapshot snapshot) {
+        if (snapshot.tabs.isEmpty() || snapshot.groups.size() != 1) return false;
+        UndoClosureSnapshot.GroupData groupData = snapshot.groups.values().iterator().next();
+        if (groupData.survivesInModel) return false;
+        for (UndoClosureSnapshot.ClosedTab tab : snapshot.tabs) {
+            if (tab.groupId == null) return false;
+        }
+        return true;
+    }
+
+    private static SparseIntArray buildOldToNewTabIds(
+            UndoClosureSnapshot snapshot, int[] restoredTabIds) {
+        int count = Math.min(snapshot.tabs.size(), restoredTabIds.length);
+        SparseIntArray oldToNewTabIds = new SparseIntArray(count);
+        for (int i = 0; i < count; i++) {
+            @TabId int newTabId = restoredTabIds[i];
+            if (newTabId != Tab.INVALID_TAB_ID) {
+                oldToNewTabIds.put(snapshot.tabs.get(i).id, newTabId);
+            }
+        }
+        return oldToNewTabIds;
     }
 }

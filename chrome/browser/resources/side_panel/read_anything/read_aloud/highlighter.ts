@@ -4,6 +4,8 @@
 
 import {assert} from '//resources/js/assert.js';
 
+import {HighlightGranularity} from '../read_anything_webui_enums.mojom-webui.js';
+
 import type {AudioBrowserProxy} from './audio_browser_proxy.js';
 import {AudioBrowserProxyImpl} from './audio_browser_proxy.js';
 import {MovementGranularity, PhraseHighlight, SentenceHighlight, WordHighlight} from './movement.js';
@@ -41,10 +43,13 @@ export class ReadAloudHighlighter {
   // highlighting is used, or null otherwise.
   highlightCurrentGranularity(
       sentenceSegments: Segment[], scrollIntoView: boolean,
-      shouldUpdateSentenceHighlight: boolean): Segment[]|null {
-    const highlightGranularity = this.getEffectiveHighlightingGranularity_();
+      shouldUpdateSentenceHighlight: boolean,
+      activeVoice: SpeechSynthesisVoice|
+      null = this.voiceLanguageController_.getCurrentVoice()): Segment[]|null {
+    const highlightGranularity =
+        this.getEffectiveHighlightingGranularity_(activeVoice);
     switch (highlightGranularity) {
-      case this.audioBrowserProxy_.getNoHighlighting():
+      case HighlightGranularity.kOff:
       // Even without highlighting, we may still need to calculate the sentence
       // highlight, so that it's visible as soon as the user turns on sentence
       // highlighting. The highlight will not be visible, since the highlight
@@ -52,27 +57,30 @@ export class ReadAloudHighlighter {
       // recalculate the sentence highlights sometimes, such as during word
       // boundary events when sentence highlighting is used, since these
       // highlights have already been calculated.
-      case this.audioBrowserProxy_.getSentenceHighlighting():
+      case HighlightGranularity.kSentence:
         if (shouldUpdateSentenceHighlight) {
           this.highlightCurrentSentence_(sentenceSegments, scrollIntoView);
         }
         return null;
-      case this.audioBrowserProxy_.getWordHighlighting():
+      case HighlightGranularity.kWord:
         return this.highlightCurrentWordOrPhrase_(/*highlightPhrases=*/ false);
-      case this.audioBrowserProxy_.getPhraseHighlighting():
+      case HighlightGranularity.kPhrase:
         this.highlightCurrentWordOrPhrase_(/*highlightPhrases=*/ true);
         return null;
-      case this.audioBrowserProxy_.getAutoHighlighting():
+      case HighlightGranularity.kOn:
       default:
         // This cannot happen, but ensures the switch statement is exhaustive.
         assert(false, 'invalid value for effective highlight');
     }
   }
 
-  onWillMoveToNextGranularity(segments: Segment[]) {
-    const highlightGranularity = this.getEffectiveHighlightingGranularity_();
-    if (highlightGranularity !==
-        this.audioBrowserProxy_.getSentenceHighlighting()) {
+  onWillMoveToNextGranularity(
+      segments: Segment[],
+      activeVoice: SpeechSynthesisVoice|
+      null = this.voiceLanguageController_.getCurrentVoice()) {
+    const highlightGranularity =
+        this.getEffectiveHighlightingGranularity_(activeVoice);
+    if (highlightGranularity !== HighlightGranularity.kSentence) {
       // When we're about to move to the next granularity, ensure the rest of
       // the sentence we are about to skip is still highlighted with previous
       // highlight formatting.
@@ -124,26 +132,29 @@ export class ReadAloudHighlighter {
   // Returns whether phrases will be highlighted, after accounting for the
   // selected granularity, whether phrase highlighting is enabled, and the
   // speech rate, voice, and language.
-  willHighlightPhrases(): boolean {
-    return this.getEffectiveHighlightingGranularity_() ===
-        this.audioBrowserProxy_.getPhraseHighlighting();
+  willHighlightPhrases(
+      activeVoice: SpeechSynthesisVoice|
+      null = this.voiceLanguageController_.getCurrentVoice()): boolean {
+    return this.getEffectiveHighlightingGranularity_(activeVoice) ===
+        HighlightGranularity.kPhrase;
   }
 
-  private getEffectiveHighlightingGranularity_(): number {
+  private getEffectiveHighlightingGranularity_(
+      activeVoice: SpeechSynthesisVoice|null): number {
     // Parse all of the conditions that control highlighting and return the
     // effective highlighting granularity.
     const highlight = this.audioBrowserProxy_.getHighlightGranularity();
-    if (highlight === this.audioBrowserProxy_.getNoHighlighting() ||
-        highlight === this.audioBrowserProxy_.getSentenceHighlighting()) {
+    if (highlight === HighlightGranularity.kOff ||
+        highlight === HighlightGranularity.kSentence) {
       return highlight;
     }
 
     if (this.wordBoundaries_.notSupported() ||
-        hasEspeakIdentifier(this.voiceLanguageController_.getCurrentVoice())) {
+        hasEspeakIdentifier(activeVoice)) {
       // Fall back where word highlighting is not possible. Since espeak
       // boundaries are different than Google TTS word boundaries, fall back
       // to sentence boundaries in that case too.
-      return this.audioBrowserProxy_.getSentenceHighlighting();
+      return HighlightGranularity.kSentence;
     }
 
     const currentSpeechRate: number = getCurrentSpeechRate();
@@ -151,23 +162,22 @@ export class ReadAloudHighlighter {
     if (!this.audioBrowserProxy_.isPhraseHighlightingEnabled() ||
         !this.isPhraseHighlightingSupportedForLanguage_()) {
       // Choose sentence highlighting for fast voices.
-      if (currentSpeechRate > 1.2 &&
-          highlight === this.audioBrowserProxy_.getAutoHighlighting()) {
-        return this.audioBrowserProxy_.getSentenceHighlighting();
+      if (currentSpeechRate > 1.2 && highlight === HighlightGranularity.kOn) {
+        return HighlightGranularity.kSentence;
       }
 
       // In other cases where phrase highlighting is off or unsupported for the
       // speech language, choose word highlighting.
-      return this.audioBrowserProxy_.getWordHighlighting();
+      return HighlightGranularity.kWord;
     }
 
-    if (highlight === this.audioBrowserProxy_.getAutoHighlighting()) {
+    if (highlight === HighlightGranularity.kOn) {
       if (currentSpeechRate <= 0.8) {
-        return this.audioBrowserProxy_.getWordHighlighting();
+        return HighlightGranularity.kWord;
       } else if (currentSpeechRate >= 2.0) {
-        return this.audioBrowserProxy_.getSentenceHighlighting();
+        return HighlightGranularity.kSentence;
       } else {
-        return this.audioBrowserProxy_.getPhraseHighlighting();
+        return HighlightGranularity.kPhrase;
       }
     }
 

@@ -5,9 +5,9 @@
 #include "chrome/browser/ash/login/screens/update_screen.h"
 
 #include <algorithm>
+#include <optional>
 #include <string_view>
 
-#include "ash/constants/ash_features.h"
 #include "ash/constants/ash_login_pref_names.h"
 #include "ash/constants/ash_pref_names.h"
 #include "ash/login/resources/grit/ash_login_strings.h"
@@ -30,6 +30,7 @@
 #include "chrome/browser/ash/system/timezone_util.h"
 #include "chrome/browser/ui/webui/ash/login/update_screen_handler.h"
 #include "chromeos/ash/components/network/network_state.h"
+#include "chromeos/dbus/power_manager/power_supply_properties.pb.h"
 #include "components/prefs/pref_service.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "ui/strings/grit/ui_strings.h"
@@ -112,13 +113,11 @@ void RecordUpdateCheckTimeout(bool timeout) {
 // Returns false if the device is outside the EU zone or the opt out is
 // explicitly skipped via the OOBE configuration (e.g. during automated flows).
 bool CheckIfOptOutIsEnabled(PrefService& local_state) {
-  if (ash::features::IsDeviceMoveConfigSaveEnabled()) {
-    const base::DictValue& configuration =
-        OobeConfiguration::Get()->configuration();
-    if (configuration.FindBool(configuration::kSkipUpdateOptOutScreen)
-            .value_or(false)) {
-      return false;
-    }
+  const base::DictValue& configuration =
+      OobeConfiguration::Get()->configuration();
+  if (configuration.FindBool(configuration::kSkipUpdateOptOutScreen)
+          .value_or(false)) {
+    return false;
   }
 
   auto country = system::GetCountryCodeFromTimezoneIfAvailable(
@@ -231,7 +230,7 @@ void UpdateScreen::HideImpl() {
 }
 
 void UpdateScreen::OnUserAction(const base::ListValue& args) {
-  const std::string& action_id = args[0].GetString();
+  std::string_view action_id = args[0].GetStr();
   bool is_chrome_branded_build = false;
 #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
   is_chrome_branded_build = true;

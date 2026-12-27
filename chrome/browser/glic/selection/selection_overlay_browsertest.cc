@@ -18,6 +18,7 @@
 #include "base/synchronization/lock.h"
 #include "base/test/bind.h"
 #include "base/test/metrics/histogram_tester.h"
+#include "base/test/metrics/user_action_tester.h"
 #include "base/test/run_until.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
@@ -135,6 +136,12 @@
 #include "ui/views/widget/widget.h"
 #include "ui/views/widget/widget_delegate.h"
 #include "ui/views/window/dialog_delegate.h"
+
+#if BUILDFLAG(IS_CHROMEOS)
+#include "ash/wm/window_pin_util.h"
+#include "chrome/browser/ui/browser_command_controller.h"
+#include "ui/gfx/native_ui_types.h"
+#endif
 
 namespace glic {
 
@@ -326,6 +333,73 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayBrowserTest, ClosesLensWhenOpened) {
       "Timeout waiting for SelectionOverlayController state to be kOverlay"));
 }
 
+#if BUILDFLAG(IS_CHROMEOS)
+namespace {
+
+class SelectionOverlayLockedFullscreenBrowserTest : public GlicBrowserTest {
+ public:
+  SelectionOverlayLockedFullscreenBrowserTest() {
+    scoped_feature_list_.InitAndEnableFeature(::features::kGlicCaptureRegion);
+  }
+
+ protected:
+  void SetLockedFullscreen(bool locked) {
+    gfx::NativeWindow window = GetBrowser()->GetWindow()->GetNativeWindow();
+    if (locked) {
+      ash::PinWindow(window, /*trusted=*/true);
+    } else {
+      ash::UnpinWindow(window);
+    }
+    chrome::BrowserCommandController::From(GetBrowser())
+        ->LockedFullscreenStateChanged();
+  }
+
+ private:
+  base::test::ScopedFeatureList scoped_feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(SelectionOverlayLockedFullscreenBrowserTest,
+                       DoesNotShowOverlay) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(tab->GetContents());
+  ASSERT_TRUE(controller);
+  EXPECT_TRUE(controller->CanStartSession());
+
+  SetLockedFullscreen(true);
+  EXPECT_FALSE(controller->CanStartSession());
+  controller->Show(/*options=*/nullptr,
+                   ::selection::EntryPoint::kKeyboardShortcut);
+  EXPECT_EQ(controller->state(), SelectionOverlayController::State::kOff);
+
+  SetLockedFullscreen(false);
+}
+
+IN_PROC_BROWSER_TEST_F(SelectionOverlayLockedFullscreenBrowserTest,
+                       ClosesOverlayOnLock) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(tab->GetContents());
+  ASSERT_TRUE(controller);
+  controller->Show(/*options=*/nullptr,
+                   ::selection::EntryPoint::kKeyboardShortcut);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOverlay,
+      "Timeout waiting for SelectionOverlayController state to be kOverlay"));
+
+  SetLockedFullscreen(true);
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return controller->state(); },
+      SelectionOverlayController::State::kOff,
+      "Timeout waiting for SelectionOverlayController state to be kOff"));
+
+  SetLockedFullscreen(false);
+}
+
+}  // namespace
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
 namespace {
 
 class TestSuggestedActionsListener {
@@ -496,10 +570,10 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayEligibilityBrowserTest,
   }));
 }
 
-// The helper stops observing a backgrounded tab, so a page that becomes
-// ineligible in the background is caught when the tab is activated again.
+// A backgrounded tab keeps observing eligibility, so an overlay closes
+// immediately if the page becomes ineligible while in the background.
 IN_PROC_BROWSER_TEST_F(SelectionOverlayEligibilityBrowserTest,
-                       ClosesWhenIneligibleOnReturnFromBackground) {
+                       ClosesWhenEligibilityLostInBackground) {
   tabs::TabInterface* tab = CreateTabWithEligibility(
       GetSimpleTestUrl(),
       optimization_guide::PageContextEligibilityStatus::kEligible);
@@ -517,13 +591,8 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayEligibilityBrowserTest,
   CreateAndActivateTab(GetSimpleTestUrl());
   ASSERT_EQ(controller->state(),
             SelectionOverlayController::State::kBackground);
-  ASSERT_TRUE(content::ExecJs(
-      tab->GetContents(),
-      "window[0].history.replaceState(null, '', '/ineligible');"));
-  ASSERT_EQ(controller->state(),
-            SelectionOverlayController::State::kBackground);
 
-  GetTabListInterface()->ActivateTab(tab->GetHandle());
+  MakePageIneligible(tab);
 
   EXPECT_TRUE(base::test::RunUntil([controller]() {
     return controller->state() == SelectionOverlayController::State::kOff;
@@ -751,6 +820,10 @@ class FakeSelectionSuggestionTool : public ::selection::SuggestionTool {
   ~FakeSelectionSuggestionTool() override = default;
 
   ToolId GetToolId() const override { return tool_id_; }
+  bool IsAllowedForEndpoint(
+      ::selection::mojom::PromptEndpointId) const override {
+    return true;
+  }
 
   std::unique_ptr<::selection::Suggestion> CreateSuggestion(
       const ::selection::PageContextWithSelection& context,
@@ -896,6 +969,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayStaticSuggestionsBrowserTest,
   ASSERT_TRUE(controller);
   gfx::Rect bounds = tab->GetContents()->GetViewBounds();
   bounds.Inset(20);
+  base::UserActionTester user_action_tester;
   controller->ShowWithSelection(
       tab->GetContents()->GetPrimaryMainFrame(), bounds,
       selection::InteractionOptions::New(/*hide_handles=*/true,
@@ -907,6 +981,16 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayStaticSuggestionsBrowserTest,
   listener.WaitForBatches(1);
   ASSERT_FALSE(listener.actions().empty());
   EXPECT_EQ(listener.actions()[0]->title, "Ask Gemini");
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.AskGeminiChipShown"),
+            1);
+
+  static_cast<selection::SelectionOverlayPageHandler*>(controller)
+      ->ExecuteSuggestedAction(listener.actions()[0]->id,
+                               mojo::GenericPendingAssociatedReceiver());
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.AskGeminiChipClicked"),
+            1);
 }
 
 class SelectionOverlayStaticSuggestionsWithPromptBoxBrowserTest
@@ -953,6 +1037,12 @@ IN_PROC_BROWSER_TEST_F(
   controller->GetSuggestedActionsForTesting(listener.GetCallback());
   listener.WaitForBatches(1);
   EXPECT_TRUE(listener.actions().empty());
+
+  base::UserActionTester user_action_tester;
+  handler->OpenSettings();
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.SettingsClicked"),
+            0);
 }
 
 class SelectionOverlayQuickAnswersSuggestionsBrowserTest
@@ -1005,6 +1095,7 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayQuickAnswersSuggestionsBrowserTest,
   gfx::Rect view_bounds = web_contents->GetViewBounds();
   gfx::Rect selection_bounds(view_bounds.x() + 10, view_bounds.y() + 10, 100,
                              50);
+  base::UserActionTester user_action_tester;
   controller->ShowWithSelection(web_contents->GetPrimaryMainFrame(),
                                 selection_bounds,
                                 selection::InteractionOptions::New(),
@@ -1029,6 +1120,21 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayQuickAnswersSuggestionsBrowserTest,
   ASSERT_TRUE(actions[1]->action->is_inline_fulfillment());
   EXPECT_EQ(actions[1]->action->get_inline_fulfillment()->resource_name,
             "explain_fulfillment.js");
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.AskGeminiChipShown"),
+            1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.ExplainChipShown"),
+            1);
+
+  mojo::AssociatedRemote<selection::ExplainFulfillment> fulfillment;
+  handler->ExecuteSuggestedAction(
+      actions[1]->id,
+      mojo::GenericPendingAssociatedReceiver(
+          fulfillment.BindNewEndpointAndPassDedicatedReceiver()));
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.ExplainChipClicked"),
+            1);
 
   // Adjusting the region without text selection should not present the Explain
   // suggestion.
@@ -1703,6 +1809,44 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
   controller->Close();
 }
 
+IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
+                       GoogleSearchSuggestionToolNotRegisteredByDefault) {
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* web_contents = tab->GetContents();
+
+  auto* suggestion_service = ::selection::SuggestionService::From(tab);
+  ASSERT_TRUE(suggestion_service);
+  // Register another tool so `SuggestionService` queries MES and processes the
+  // response rather than early-returning due to an empty tool list.
+  FakeSelectionSuggestionTool gemini_tool(tab);
+  ScopedToolRegistration registration(suggestion_service, &gemini_tool);
+  AddServerSuggestionsForTesting(
+      tab, {{optimization_guide::proto::SMART_SELECTION_TOOL_GOOGLE_SEARCH,
+             "Search this equation"},
+            {optimization_guide::proto::SMART_SELECTION_TOOL_GEMINI_IN_CHROME,
+             "Ask Gemini"}});
+
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+  gfx::Rect view_bounds = web_contents->GetViewBounds();
+  gfx::Rect selection_bounds(view_bounds.x() + 10, view_bounds.y() + 10, 100,
+                             50);
+  controller->ShowWithSelection(web_contents->GetPrimaryMainFrame(),
+                                selection_bounds,
+                                selection::InteractionOptions::New(),
+                                ::selection::EntryPoint::kContextMenuImage);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return controller->HasPageContextForTesting(); }));
+
+  TestSuggestedActionsListener listener;
+  controller->GetSuggestedActionsForTesting(listener.GetCallback());
+  listener.WaitForBatches(1);
+  ASSERT_EQ(listener.actions().size(), 1u);
+  EXPECT_EQ(listener.actions()[0]->title, "Ask Gemini");
+  controller->Close();
+}
+
 class SelectionOverlayGoogleSearchBrowserTest
     : public SelectionOverlayPromptBrowserTest {
  public:
@@ -1920,6 +2064,120 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayGoogleSearchBrowserTest,
   ASSERT_TRUE(panel_controller);
   EXPECT_TRUE(base::test::RunUntil(
       [&]() { return panel_controller->IsPanelOpenForContextualTask(); }));
+}
+
+IN_PROC_BROWSER_TEST_F(
+    SelectionOverlayGoogleSearchBrowserTest,
+    GoogleSearchSuggestionExecutesViaGoogleSearchPromptEndpoint) {
+  base::HistogramTester histogram_tester;
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* web_contents = tab->GetContents();
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+
+  AddServerSuggestionsForTesting(
+      tab, {{optimization_guide::proto::SMART_SELECTION_TOOL_GOOGLE_SEARCH,
+             "Search this equation"}});
+
+  gfx::Rect view_bounds = web_contents->GetViewBounds();
+  gfx::Rect selection_bounds(view_bounds.x() + 10, view_bounds.y() + 10, 100,
+                             50);
+  controller->ShowWithSelection(web_contents->GetPrimaryMainFrame(),
+                                selection_bounds,
+                                selection::InteractionOptions::New(),
+                                ::selection::EntryPoint::kContextMenuImage);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return controller->HasPageContextForTesting(); }));
+
+  auto* handler =
+      static_cast<selection::SelectionOverlayPageHandler*>(controller);
+  handler->SetActivePromptEndpoint(
+      ::selection::mojom::PromptEndpointId::kGoogleSearch);
+
+  TestSuggestedActionsListener listener;
+  controller->GetSuggestedActionsForTesting(listener.GetCallback());
+  listener.WaitForBatches(1);
+  const auto& actions = listener.actions();
+  ASSERT_EQ(actions.size(), 1u);
+  EXPECT_EQ(actions[0]->title, "Search this equation");
+  EXPECT_EQ(actions[0]->icon, selection::SuggestedActionIcon::kNone);
+  ASSERT_TRUE(actions[0]->action->is_handoff());
+
+  handler->ExecuteSuggestedAction(actions[0]->id,
+                                  mojo::GenericPendingAssociatedReceiver());
+
+  EXPECT_EQ(controller->state(), SelectionOverlayController::State::kOff);
+  auto* panel_controller =
+      contextual_tasks::ContextualTasksPanelController::From(
+          tab->GetBrowserWindowInterface());
+  ASSERT_TRUE(panel_controller);
+  EXPECT_TRUE(base::test::RunUntil(
+      [&]() { return panel_controller->IsPanelOpenForContextualTask(); }));
+
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Suggestions.GoogleSearchShownCount", 1, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Suggestions.AcceptedSuggestionType",
+      optimization_guide::proto::SMART_SELECTION_TOOL_GOOGLE_SEARCH, 1);
+}
+
+// Tests that GEMINI_IN_CHROME suggestions returned by MES execute via the
+// Google Search prompt endpoint when Google Search is selected in the overlay.
+IN_PROC_BROWSER_TEST_F(
+    SelectionOverlayGoogleSearchBrowserTest,
+    GeminiServerSuggestionExecutesViaGoogleSearchWhenEndpointSelected) {
+  base::HistogramTester histogram_tester;
+  tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
+  content::WebContents* web_contents = tab->GetContents();
+  auto* controller =
+      SelectionOverlayController::FromTabWebContents(web_contents);
+  ASSERT_TRUE(controller);
+
+  AddServerSuggestionsForTesting(
+      tab, {{optimization_guide::proto::SMART_SELECTION_TOOL_GEMINI_IN_CHROME,
+             "Explain this equation"}});
+
+  gfx::Rect view_bounds = web_contents->GetViewBounds();
+  gfx::Rect selection_bounds(view_bounds.x() + 10, view_bounds.y() + 10, 100,
+                             50);
+  controller->ShowWithSelection(web_contents->GetPrimaryMainFrame(),
+                                selection_bounds,
+                                selection::InteractionOptions::New(),
+                                ::selection::EntryPoint::kContextMenuImage);
+  ASSERT_TRUE(base::test::RunUntil(
+      [&]() { return controller->HasPageContextForTesting(); }));
+
+  auto* handler =
+      static_cast<selection::SelectionOverlayPageHandler*>(controller);
+  handler->SetActivePromptEndpoint(
+      ::selection::mojom::PromptEndpointId::kGoogleSearch);
+
+  TestSuggestedActionsListener listener;
+  controller->GetSuggestedActionsForTesting(listener.GetCallback());
+  listener.WaitForBatches(1);
+  const auto& actions = listener.actions();
+  ASSERT_EQ(actions.size(), 1u);
+  EXPECT_EQ(actions[0]->title, "Explain this equation");
+  EXPECT_EQ(actions[0]->icon, selection::SuggestedActionIcon::kNone);
+  ASSERT_TRUE(actions[0]->action->is_handoff());
+
+  handler->ExecuteSuggestedAction(actions[0]->id,
+                                  mojo::GenericPendingAssociatedReceiver());
+
+  EXPECT_EQ(controller->state(), SelectionOverlayController::State::kOff);
+  auto* panel_controller =
+      contextual_tasks::ContextualTasksPanelController::From(
+          tab->GetBrowserWindowInterface());
+  ASSERT_TRUE(panel_controller);
+  EXPECT_TRUE(base::test::RunUntil(
+      [&]() { return panel_controller->IsPanelOpenForContextualTask(); }));
+
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Suggestions.GoogleSearchShownCount", 1, 1);
+  histogram_tester.ExpectUniqueSample(
+      "SmartSelection.Suggestions.AcceptedSuggestionType",
+      optimization_guide::proto::SMART_SELECTION_TOOL_GOOGLE_SEARCH, 1);
 }
 
 IN_PROC_BROWSER_TEST_F(SelectionOverlayGoogleSearchBrowserTest,
@@ -2720,6 +2978,10 @@ class CountingSelectionSuggestionTool : public ::selection::SuggestionTool {
   ToolId GetToolId() const override {
     return optimization_guide::proto::SMART_SELECTION_TOOL_GEMINI_IN_CHROME;
   }
+  bool IsAllowedForEndpoint(
+      ::selection::mojom::PromptEndpointId) const override {
+    return true;
+  }
 
   std::unique_ptr<::selection::Suggestion> CreateSuggestion(
       const ::selection::PageContextWithSelection& context,
@@ -3020,6 +3282,7 @@ class FakeSuggestionService : public ::selection::SuggestionService {
 IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
                        SuggestionsShownMetricNotRecordedForInactiveRegion) {
   base::HistogramTester histogram_tester;
+  base::UserActionTester user_action_tester;
   FakeSuggestionService* fake_service = nullptr;
   ui::UserDataFactory::ScopedOverride override_subscription =
       tabs::TabFeatures::GetUserDataFactoryForTesting().AddOverrideForTesting(
@@ -3068,12 +3331,35 @@ IN_PROC_BROWSER_TEST_F(SelectionOverlayPromptBrowserTest,
   std::vector<std::unique_ptr<::selection::Suggestion>> suggestions;
   suggestions.push_back(
       std::make_unique<SelectionSuggestion>(*tab, u"Action 1", "Prompt"));
+  suggestions.push_back(std::make_unique<ExplainSuggestion>(
+      *tab, optimization_guide::proto::QuickAnswersRequest{}));
   fake_service->CompleteRequest(0, std::move(suggestions));
 
   histogram_tester.ExpectTotalCount(
       "SmartSelection.Suggestions.TotalShownCount", 0);
   histogram_tester.ExpectTotalCount(
       "SmartSelection.Suggestions.GeminiInChromeShownCount", 0);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.ExplainChipShown"),
+            0);
+
+  // Deleting Region 2 restores Region 1; serving its cached suggestions emits
+  // `OnSuggestionPresented()` once even across repeated fetches.
+  handler->DeleteRegion(region2_id, /*is_using_keyboard=*/false);
+  TestSuggestedActionsListener cached_listener;
+  controller->GetSuggestedActionsForTesting(cached_listener.GetCallback());
+  cached_listener.WaitForBatches(1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.ExplainChipShown"),
+            1);
+
+  TestSuggestedActionsListener second_cached_listener;
+  controller->GetSuggestedActionsForTesting(
+      second_cached_listener.GetCallback());
+  second_cached_listener.WaitForBatches(1);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.ExplainChipShown"),
+            1);
 }
 
 namespace {
@@ -3090,6 +3376,10 @@ class FakePromptSuggestionTool : public ::selection::SuggestionTool {
 
   ToolId GetToolId() const override {
     return optimization_guide::proto::SMART_SELECTION_TOOL_GEMINI_IN_CHROME;
+  }
+  bool IsAllowedForEndpoint(
+      ::selection::mojom::PromptEndpointId) const override {
+    return true;
   }
 
   std::unique_ptr<::selection::Suggestion> CreateSuggestion(
@@ -3153,6 +3443,10 @@ class FakeInlineSuggestionTool : public ::selection::SuggestionTool {
 
   ToolId GetToolId() const override {
     return optimization_guide::proto::SMART_SELECTION_TOOL_GEMINI_IN_CHROME;
+  }
+  bool IsAllowedForEndpoint(
+      ::selection::mojom::PromptEndpointId) const override {
+    return true;
   }
 
   std::unique_ptr<::selection::Suggestion> CreateSuggestion(
@@ -3395,6 +3689,7 @@ content::RenderFrameHost* ShowOverlay(tabs::TabInterface* tab) {
 
 IN_PROC_BROWSER_TEST_F(ExplainSuggestionBrowserTest,
                        OpenTabForSearchUsesDefaultSearchEngine) {
+  base::UserActionTester user_action_tester;
   tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
   SetTestDefaultSearchEngine(tab->GetProfile(),
                              GetTestUrl("page.html?q={searchTerms}"));
@@ -3416,10 +3711,14 @@ IN_PROC_BROWSER_TEST_F(ExplainSuggestionBrowserTest,
   EXPECT_EQ(tabs->GetTabCount(), tab_count + 1);
   EXPECT_EQ(tabs->GetActiveTab()->GetContents()->GetVisibleURL(),
             GetTestUrl("page.html?q=hello"));
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.SearchLinkClicked"),
+            1);
 }
 
 IN_PROC_BROWSER_TEST_F(ExplainSuggestionBrowserTest,
                        OpenTabForSearchNeedsUserActivation) {
+  base::UserActionTester user_action_tester;
   tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
   SetTestDefaultSearchEngine(tab->GetProfile(),
                              GetTestUrl("page.html?q={searchTerms}"));
@@ -3435,6 +3734,9 @@ IN_PROC_BROWSER_TEST_F(ExplainSuggestionBrowserTest,
   remote.FlushForTesting();
 
   EXPECT_EQ(tabs->GetTabCount(), tab_count);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.SearchLinkClicked"),
+            0);
 }
 
 IN_PROC_BROWSER_TEST_F(ExplainSuggestionBrowserTest,
@@ -3513,6 +3815,7 @@ IN_PROC_BROWSER_TEST_F(ExplainSuggestionBrowserTest, DecliningFreKeepsOverlay) {
 }
 
 IN_PROC_BROWSER_TEST_F(ExplainSuggestionBrowserTest, AskGeminiOpensGlic) {
+  base::UserActionTester user_action_tester;
   tabs::TabInterface* tab = CreateAndActivateTab(GetSimpleTestUrl());
   ASSERT_TRUE(ShowOverlay(tab));
   ExplainSuggestion suggestion(*tab, /*request=*/{});
@@ -3524,6 +3827,9 @@ IN_PROC_BROWSER_TEST_F(ExplainSuggestionBrowserTest, AskGeminiOpensGlic) {
   EXPECT_EQ(SelectionOverlayController::FromTabWebContents(tab->GetContents())
                 ->state(),
             SelectionOverlayController::State::kOff);
+  EXPECT_EQ(user_action_tester.GetActionCount(
+                "SmartSelection.QuickAnswers.CardAskGeminiClicked"),
+            1);
 }
 
 class SelectionOverlayDogfoodFeedbackBrowserTest

@@ -5,12 +5,10 @@
 #include <string>
 
 #include "base/test/gmock_expected_support.h"
-#include "base/test/scoped_feature_list.h"
 #include "chrome/browser/glic/glic_enums.h"
 #include "chrome/browser/glic/host/glic_no_webview_contents_manager.h"
 #include "chrome/browser/glic/host/glic_overlay.mojom.h"
 #include "chrome/browser/glic/host/host.h"
-#include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/service/glic_instance_impl.h"
 #include "chrome/browser/glic/test_support/glic_browser_test.h"
 #include "content/public/test/browser_test.h"
@@ -28,10 +26,7 @@ struct RelaunchPanelVariant {
 // for each pending provider change.
 class GlicRelaunchPanelBrowserTest
     : public GlicBrowserTest,
-      public testing::WithParamInterface<RelaunchPanelVariant> {
- private:
-  base::test::ScopedFeatureList scoped_feature_list_{features::kGlicNoWebview};
-};
+      public testing::WithParamInterface<RelaunchPanelVariant> {};
 
 IN_PROC_BROWSER_TEST_P(GlicRelaunchPanelBrowserTest, ShowsRelaunchPanel) {
   ASSERT_OK_AND_ASSIGN(GlicInstanceImpl * instance, OpenGlicForActiveTab());
@@ -54,6 +49,9 @@ INSTANTIATE_TEST_SUITE_P(
         RelaunchPanelVariant{
             mojom::ErrorPanelType::kPendingProviderChangeGeminiToGeic,
             "GeminiToGeic"},
+        RelaunchPanelVariant{
+            mojom::ErrorPanelType::kPendingProviderChangeGeminiToGeicPriorUser,
+            "GeminiToGeicPriorUser"},
         RelaunchPanelVariant{
             mojom::ErrorPanelType::kPendingProviderChangeGeicToGemini,
             "GeicToGemini"},

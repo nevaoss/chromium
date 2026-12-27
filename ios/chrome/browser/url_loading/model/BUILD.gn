@@ -6,6 +6,8 @@ source_set("model") {
   sources = [
     "image_search_param_generator.h",
     "image_search_param_generator.mm",
+    "java_script_url_target.h",
+    "java_script_url_target.mm",
     "scene_url_loading_service.h",
     "scene_url_loading_service.mm",
     "url_interceptor.h",
@@ -22,7 +24,11 @@ source_set("model") {
     "url_loading_util.h",
     "url_loading_util.mm",
   ]
-  public_deps = [ "//base" ]
+  public_deps = [
+    "//base",
+    "//ios/web/public",
+    "//url",
+  ]
   deps = [
     "//components/omnibox/browser",
     "//components/omnibox/browser:location_bar",
@@ -50,11 +56,12 @@ source_set("model") {
     "//ios/chrome/browser/shared/public/features",
     "//ios/chrome/browser/snapshots/model",
     "//ios/chrome/browser/tab_insertion/model",
+    "//ios/chrome/browser/voice/model:url_rewriter",
     "//ios/chrome/browser/web/model",
     "//ios/components/webui:url_constants",
-    "//ios/web/public",
+    "//ios/web/public/js_messaging",
+    "//ios/web/public/navigation",
     "//ui/base",
-    "//url",
   ]
 }
 
@@ -96,16 +103,23 @@ source_set("unit_tests") {
   testonly = true
   sources = [
     "image_search_param_generator_unittest.mm",
+    "java_script_url_target_unittest.mm",
     "url_loading_browser_agent_unittest.mm",
     "url_loading_observer_bridge_unittest.mm",
+    "url_loading_util_unittest.mm",
   ]
   deps = [
     ":model",
     ":test_support",
     "//base",
     "//base/test:test_support",
+    "//components/search_engines",
+    "//components/search_engines:test_support",
+    "//components/variations",
+    "//components/variations:test_support",
     "//ios/chrome/browser/ntp/model",
     "//ios/chrome/browser/search_engines/model",
+    "//ios/chrome/browser/search_engines/model:template_url_service_factory",
     "//ios/chrome/browser/shared/model/browser/test:test_support",
     "//ios/chrome/browser/shared/model/profile/test",
     "//ios/chrome/browser/shared/model/web_state_list",
@@ -116,8 +130,11 @@ source_set("unit_tests") {
     "//ios/chrome/test:test_support",
     "//ios/testing:ocmock_support",
     "//ios/web",
+    "//ios/web/public/js_messaging",
+    "//ios/web/public/navigation",
     "//ios/web/public/test",
     "//ios/web/public/test/fakes",
+    "//net",
     "//testing/gmock",
     "//testing/gtest",
     "//third_party/ocmock",

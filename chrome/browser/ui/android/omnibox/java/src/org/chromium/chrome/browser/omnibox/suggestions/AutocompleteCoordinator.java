@@ -443,18 +443,27 @@ public class AutocompleteCoordinator implements OmniboxSuggestionsVisualState {
     }
 
     /**
-     * Triggers a prefetch for the default (first) autocomplete suggestion, if available.
+     * Triggers a prefetch for the default (first) autocomplete suggestion, if available and not
+     * already forwarded by the IME action key-down signal.
      *
      * @param eventTime Uptime of the triggering input event in milliseconds.
      * @param navigationPredictor The user interaction that triggered this signal.
      */
     public void prefetchDefaultMatch(
             long eventTime, @NavigationPredictor.EnumType int navigationPredictor) {
-        AutocompleteMatch suggestion = mMediator.getDefaultMatch();
-        if (suggestion != null) {
-            mMediator.onNavigationLikely(
-                    suggestion, /* matchIndex= */ 0, eventTime, navigationPredictor);
-        }
+        mMediator.prefetchDefaultMatch(eventTime, navigationPredictor);
+    }
+
+    /**
+     * Handles the IME signal for a touch-down on its action key (e.g. Go/Search), sent before the
+     * key is released. Triggers a prefetch for the default (first) autocomplete suggestion, only if
+     * the suggestions were computed for the current Omnibox text.
+     *
+     * @param downTimeMs The validated touch-down time in the uptimeMillis time base, or {@code
+     *     null} if the IME did not provide a valid timestamp.
+     */
+    public void onImeActionKeyDown(@Nullable Long downTimeMs) {
+        mMediator.onImeActionKeyDown(downTimeMs);
     }
 
     /** Signals that native initialization has completed. */

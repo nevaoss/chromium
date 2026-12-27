@@ -522,10 +522,6 @@ NewTabPageHandler::NewTabPageHandler(
       prefs::kNtpHiddenModules,
       base::BindRepeating(&NewTabPageHandler::UpdateDisabledModules,
                           base::Unretained(this)));
-  pref_change_registrar_.Add(
-      prefs::kNtpToolChipsVisible,
-      base::BindRepeating(&NewTabPageHandler::UpdateActionChipsVisibility,
-                          base::Unretained(this)));
 
 #if !BUILDFLAG(IS_ANDROID)
   // `kSeedColorChangeCount` is registered by ThemeColorPickerHandler, which is
@@ -587,7 +583,6 @@ void NewTabPageHandler::RegisterProfilePrefs(PrefRegistrySimple* registry) {
   registry->RegisterListPref(prefs::kNtpHiddenModules);
   registry->RegisterListPref(prefs::kNtpModulesOrder);
   registry->RegisterBooleanPref(prefs::kNtpModulesVisible, true);
-  registry->RegisterBooleanPref(prefs::kNtpToolChipsVisible, true);
   registry->RegisterIntegerPref(prefs::kNtpCustomizeChromeButtonOpenCount, 0);
   registry->RegisterDictionaryPref(prefs::kNtpModulesInteractedCountDict);
   registry->RegisterDictionaryPref(prefs::kNtpModulesLoadedCountDict);
@@ -869,10 +864,6 @@ void NewTabPageHandler::UpdateModulesLoadable() {
   if (!microsoft_auth_service_ || SyncMicrosoftModulesWithAuth()) {
     page_->SetModulesLoadable();
   }
-}
-
-void NewTabPageHandler::UpdateActionChipsVisibility() {
-  page_->SetActionChipsVisibility(IsActionChipsVisible());
 }
 
 void NewTabPageHandler::UpdateFooterVisibility() {
@@ -1203,7 +1194,9 @@ void NewTabPageHandler::OnLogoAvailable(
     if (logo->metadata.on_click_url.is_valid()) {
       image_doodle->on_click_url = logo->metadata.on_click_url;
     }
-    image_doodle->share_url = logo->metadata.short_link;
+    if (logo->metadata.short_link.is_valid()) {
+      image_doodle->share_url = logo->metadata.short_link;
+    }
     doodle->image = std::move(image_doodle);
   } else {
     std::move(callback).Run(nullptr);
@@ -1358,10 +1351,6 @@ ntp_tiles::TileType NewTabPageHandler::GetTileType() const {
   return profile_->GetPrefs()->GetBoolean(ntp_prefs::kNtpCustomLinksVisible)
              ? ntp_tiles::TileType::kCustomLinks
              : ntp_tiles::TileType::kTopSites;
-}
-
-bool NewTabPageHandler::IsActionChipsVisible() const {
-  return profile_->GetPrefs()->GetBoolean(prefs::kNtpToolChipsVisible);
 }
 
 bool NewTabPageHandler::IsShortcutsVisible() const {

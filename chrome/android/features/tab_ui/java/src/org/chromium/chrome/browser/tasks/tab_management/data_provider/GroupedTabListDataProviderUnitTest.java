@@ -832,7 +832,7 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         // Moving mTab2 directly into TAB_GROUP_ID_2 fires didMoveTabOutOfGroup with non-null
         // tabGroupId before didMergeTabToGroup.
         mTab2.setTabGroupId(TabGroupId.fromRawToken(TAB_GROUP_ID_2));
-        mTabGroupObserver.didMoveTabOutOfGroup(mTab2, TAB_GROUP_ID);
+        mTabGroupObserver.didMoveTabOutOfGroup(mTab2, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         verify(mObserver)
                 .onItemUpdated(
@@ -850,7 +850,7 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         removingTabGroup(TAB_GROUP_ID);
         mTab1.setTabGroupId(TabGroupId.fromRawToken(TAB_GROUP_ID_2));
         moveTab(mTab1, /* newIndex= */ 1);
-        mTabGroupObserver.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        mTabGroupObserver.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
         mTabGroupObserver.didMergeTabToGroup(mTab1, /* isDestinationTab= */ false);
         removeTabGroup(TAB_GROUP_ID, DidRemoveTabGroupReason.MERGE);
 
@@ -870,7 +870,7 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         removingTabGroup(TAB_GROUP_ID);
         mTab1.setTabGroupId(TabGroupId.fromRawToken(TAB_GROUP_ID_2));
         moveTab(mTab1, /* newIndex= */ 1);
-        mTabGroupObserver.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        mTabGroupObserver.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
         mTabGroupObserver.didMergeTabToGroup(mTab1, /* isDestinationTab= */ false);
         removeTabGroup(TAB_GROUP_ID, DidRemoveTabGroupReason.MERGE);
 
@@ -894,7 +894,8 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         groupTabs(TAB_GROUP_ID, mTab1, mTab2);
         setUpProviderWithTabs(/* supportsGroupExpansion= */ false, mTab1, mTab2);
 
-        mTabGroupObserver.didChangeTabGroupTitle(TAB_GROUP_ID, "New Title");
+        mTabGroupObserver.didChangeTabGroupTitle(
+                TabGroupId.fromRawToken(TAB_GROUP_ID), "New Title");
 
         verify(mObserver)
                 .onItemUpdated(
@@ -908,7 +909,8 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
     public void testDidChangeTabGroupTitle_UnknownGroup_NoOps() {
         setUpProviderWithTabs(/* supportsGroupExpansion= */ false, mTab1);
 
-        mTabGroupObserver.didChangeTabGroupTitle(TAB_GROUP_ID, "New Title");
+        mTabGroupObserver.didChangeTabGroupTitle(
+                TabGroupId.fromRawToken(TAB_GROUP_ID), "New Title");
 
         verifyNoMoreInteractions(mObserver);
         assertItems(item(TAB1_ID));
@@ -1199,7 +1201,9 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         setUpProviderWithTabs(/* supportsGroupExpansion= */ false, mTab1, mTab2, mTab3);
 
         mTabGroupObserver.onTabGroupMoved(
-                TAB_GROUP_ID, /* tabModelOldIndex= */ 0, /* tabModelNewIndex= */ 0);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* tabModelOldIndex= */ 0,
+                /* tabModelNewIndex= */ 0);
 
         verify(mObserver, never()).onItemsMoved(any(), any());
         assertItems(
@@ -1456,7 +1460,7 @@ public class GroupedTabListDataProviderUnitTest extends TabListDataProviderTestB
         mTab1.setTabGroupId(null);
         mTab1.setIsPinned(true);
         moveTab(mTab1, /* newIndex= */ 0);
-        mTabGroupObserver.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        mTabGroupObserver.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
         removeTabGroup(TAB_GROUP_ID, DidRemoveTabGroupReason.PIN);
         mTabModelObserver.didChangePinState(mTab1);
 

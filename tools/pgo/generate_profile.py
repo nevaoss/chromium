@@ -184,6 +184,11 @@ class MergeError(RuntimeError):
     pass
 
 
+# Raised when builddir child processes remain after the post-benchmark wait.
+class LingeringProcessesError(RuntimeError):
+    pass
+
+
 # Use this custom Namespace to provide type checking and type hinting.
 class OptionsNamespace(argparse.Namespace):
     builddir: str
@@ -613,6 +618,70 @@ def get_crossbench_pgo_probe_args(args: OptionsNamespace):
     return [f'--probe=chromium_pgo:{{remote_pgo_root_path: "{root}"}}']
 
 
+def _find_builddir_processes(builddir: str) -> list[psutil.Process]:
+    builddir_abs = os.path.join(os.path.abspath(builddir).lower(), '')
+    running_processes = []
+    for proc in psutil.process_iter(['exe']):
+        exe_path = proc.info['exe']
+        # Ignore non-absolute paths: on Windows, psutil returns bare names
+        # like 'Registry' or 'MemCompression' for kernel-backed processes,
+        # which os.path.abspath() would resolve against cwd (args.builddir
+        # on Swarming) and falsely match.
+        if not exe_path or not os.path.isabs(exe_path):
+            continue
+        if os.path.abspath(exe_path).lower().startswith(builddir_abs):
+            running_processes.append(proc)
+    return running_processes
+
+
+def _wait_for_builddir_processes(builddir: str, max_wait_seconds: int) -> None:
+    _LOGGER.info(f'Waiting for all child processes in {builddir} to exit...')
+    running_processes: list[psutil.Process] = []
+    start_time = time.time()
+    while time.time() - start_time < max_wait_seconds:
+        running_processes = _find_builddir_processes(builddir)
+        if not running_processes:
+            return
+        _LOGGER.info(
+            'Still waiting for child PIDs to exit: '
+            f'{[p.pid for p in running_processes]}...'
+        )
+        time.sleep(1)
+    _LOGGER.warning(
+        'Timed out waiting for child processes to exit after '
+        f'{max_wait_seconds}s: {[p.pid for p in running_processes]}'
+    )
+
+
+def _try_kill_processes(
+    processes: list[psutil.Process], max_wait_seconds: int
+) -> None:
+    '''Kills processes and waits up to max_wait_seconds for them to exit.'''
+    if not processes:
+        return
+    _LOGGER.warning(
+        'Killing lingering child processes: %s', [p.pid for p in processes]
+    )
+    killed: list[psutil.Process] = []
+    for proc in processes:
+        try:
+            proc.kill()
+            killed.append(proc)
+        except psutil.NoSuchProcess:
+            pass
+    if not killed:
+        return
+    # TerminateProcess is asynchronous on Windows and tearing down many
+    # PGO-instrumented processes mid-flush can take several seconds.
+    _, alive = psutil.wait_procs(killed, timeout=max_wait_seconds)
+    if alive:
+        _LOGGER.warning(
+            'Child processes still alive %ds after kill: %s',
+            max_wait_seconds,
+            [p.pid for p in alive],
+        )
+
+
 def run_benchmark(benchmark: Benchmark, args: OptionsNamespace):
     '''Puts profdata in {profiledir}/{benchmark.name}.profdata'''
     global _android_browser_installed
@@ -810,51 +879,35 @@ def run_benchmark(benchmark: Benchmark, args: OptionsNamespace):
         )
 
     if not args.dry_run:
-        subprocess.run(
-            cmd,
-            check=True,
-            shell=sys.platform == 'win32',
-            env=env,
-            cwd=_ROOT_DIR,
-        )
-
-    # When using separate renderer binaries, child processes (e.g., renderers
-    # or helpers) need time to exit cleanly so that LLVM profile handlers
-    # write out all .profraw files before classification and merging begin.
-    if not args.dry_run:
-        builddir_abs = os.path.join(os.path.abspath(args.builddir).lower(), '')
-        _LOGGER.info(
-            f"Waiting for all child processes in {args.builddir} to exit..."
-        )
-        max_wait_seconds = 30
-        start_time = time.time()
-        while time.time() - start_time < max_wait_seconds:
-            running_processes = []
-            for proc in psutil.process_iter(['name', 'exe', 'pid']):
-                try:
-                    exe_path = proc.info['exe']
-                    if exe_path and os.path.abspath(
-                        exe_path
-                    ).lower().startswith(builddir_abs):
-                        running_processes.append(proc.info['pid'])
-                except (
-                    psutil.NoSuchProcess,
-                    psutil.AccessDenied,
-                    psutil.ZombieProcess,
-                ):
-                    pass
-                except Exception:
-                    pass
-            if not running_processes:
-                break
-            _LOGGER.info(
-                f"Still waiting for child PIDs to exit: {running_processes}..."
+        try:
+            subprocess.run(
+                cmd,
+                check=True,
+                shell=sys.platform == 'win32',
+                env=env,
+                cwd=_ROOT_DIR,
             )
-            time.sleep(1)
-        else:
-            _LOGGER.warning(
-                f"Timed out waiting for child processes to exit after "
-                f"{max_wait_seconds}s: {running_processes}"
+        except BaseException:
+            # Kill lingering processes right away without waiting: the failed
+            # attempt's profraw_path will be wiped on retry anyway, and leaving
+            # orphaned processes alive holds files open and fails
+            # shutil.rmtree(profraw_path) with [WinError 32] (sharing
+            # violation).
+            _try_kill_processes(
+                _find_builddir_processes(args.builddir), max_wait_seconds=30
+            )
+            raise
+        # When using separate renderer binaries, child processes (e.g.,
+        # renderers or helpers) need time to exit cleanly so that LLVM profile
+        # handlers write out all .profraw files before classification and
+        # merging begin.
+        _wait_for_builddir_processes(args.builddir, max_wait_seconds=30)
+        if remaining := _find_builddir_processes(args.builddir):
+            _try_kill_processes(remaining, max_wait_seconds=30)
+            raise LingeringProcessesError(
+                'Child processes did not exit cleanly after benchmark '
+                f'completion (PIDs: {[p.pid for p in remaining]}); '
+                'discarding profile.'
             )
 
     if args.skip_profdata or args.dry_run:
@@ -926,7 +979,11 @@ def run_benchmark_with_repeats(benchmark: Benchmark, args: OptionsNamespace):
             _LOGGER.info(f"Benchmark succeeded on attempt {idx + 1}")
 
             return idx
-        except (subprocess.CalledProcessError, MergeError) as e:
+        except (
+            subprocess.CalledProcessError,
+            MergeError,
+            LingeringProcessesError,
+        ) as e:
             if isinstance(e, subprocess.CalledProcessError):
                 if e.stdout:
                     _LOGGER.error(f"Stdout:\n{e.stdout}")

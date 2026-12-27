@@ -497,6 +497,15 @@ Wenn „PromptInTab“ festgelegt ist und die Authentifizierung des Nutzers abl�
 <translation id="1386369130542976774">Legt wöchentliche Intervalle fest, in denen ChromeOS‑Geräte nicht verwendet werden können</translation>
 <translation id="138847842893090358">Update-Status des Betriebssystems melden</translation>
 <translation id="1389138080311956934">Maximale Arbeitsspeichereinsparungen.</translation>
+<translation id="1389862042962362405">Verhindert das manuelle Löschen von <ph name="YOUTUBE_PRODUCT_NAME" />-Cookies.
+
+Diese Richtlinie soll verhindern, dass Nutzer nach dem manuellen Löschen ihrer <ph name="YOUTUBE_PRODUCT_NAME" />-Cookies über die Seite mit den Websiteeinstellungen ohne Autorisierung auf <ph name="YOUTUBE_PRODUCT_NAME" /> zugreifen.
+
+Wenn die Richtlinie aktiviert ist, können <ph name="YOUTUBE_PRODUCT_NAME" />-Cookies nicht manuell gelöscht werden.
+
+Wenn die Richtlinie deaktiviert oder nicht konfiguriert ist, können <ph name="YOUTUBE_PRODUCT_NAME" />-Cookies normal gelöscht werden.
+
+Hinweis: Diese Richtlinie verhindert nur das manuelle Löschen über die Benutzeroberfläche der Websiteeinstellungen. Sie verhindert nicht das automatische Löschen durch die Richtlinien „<ph name="CLEAR_BROWSING_DATA_ON_EXIT_LIST_POLICY_NAME" />“ oder „<ph name="BROWSING_DATA_LIFETIME_POLICY_NAME" />“. Nutzer können unabhängig von dieser Richtlinie weiterhin alle ihre Cookies über das Dialogfeld „Browserdaten löschen“ löschen.</translation>
 <translation id="1390529781843037070">Wenn die Richtlinie aktiviert oder nicht konfiguriert ist, können Nutzer im <ph name="PRODUCT_NAME" />-Druckdialogfeld über <ph name="CLOUD_PRINT_NAME" /> drucken. <ph name="PRODUCT_NAME" /> kann Dokumente zum Drucken an <ph name="CLOUD_PRINT_NAME" /> senden. Dies verhindert nicht, dass Nutzer Druckaufträge an Websites senden können.
 
       Ist die Richtlinie deaktiviert, können Nutzer im <ph name="PRODUCT_NAME" />-Druckdialogfeld nicht über <ph name="CLOUD_PRINT_NAME" /> drucken.
@@ -1408,11 +1417,6 @@ Das Feld <ph name="RUN_ON_OS_LOGIN_FIELD" /> gibt an, ob eine Web-App während O
 <translation id="1885782360784839335">Einblendung von Werbung auf dem gesamten Tab aktivieren</translation>
 <translation id="1888871729456797026">Das Registrierungstoken der Cloud-Richtlinie auf dem Desktop</translation>
 <translation id="1890850749633603276">Weniger restriktives <ph name="WEBVIEW_TAG_NAME" />-Verhalten für Chrome-Apps wiederherstellen</translation>
-<translation id="1893271062894546361">Wenn diese Richtlinie aktiviert ist, steht die Benutzeroberfläche mit Elementen zur Steuerung der Medienwiedergabe für <ph name="PRODUCT_NAME" />-Sitzungen, die von anderen Geräten im lokalen Netzwerk gestartet wurden, zur Verfügung.
-
-      Ist die Richtlinie für Unternehmensnutzer nicht konfiguriert oder deaktiviert, steht die Benutzeroberfläche zur Steuerung der Medienwiedergabe für <ph name="PRODUCT_NAME" />-Sitzungen, die von anderen Geräten im lokalen Netzwerk gestartet wurden, nicht zur Verfügung.
-
-      Wenn die Richtlinie <ph name="ENABLE_MEDIA_ROUTER_POLICY_NAME" /> deaktiviert ist, hat der Wert dieser Richtlinie keine Auswirkungen, da die gesamte <ph name="PRODUCT_NAME" />-Funktion deaktiviert ist.</translation>
 <translation id="1894790493260633497">Standardmäßig Druckmodus mit Hintergrundgrafiken aktivieren</translation>
 <translation id="1894798677636924604">Ist diese Richtlinie konfiguriert, müssen Nutzer nach der Anmeldung im Konto kein neues, separates Profil erstellen.
 
@@ -3707,6 +3711,13 @@ Für <ph name="GOOGLE_UPDATE_NAME" /> gilt eine separate Richtlinie mit demselbe
 
       Konfigurierte Websites werden automatisch in einem anderen Browser als <ph name="PRODUCT_NAME" /> geöffnet.</translation>
 <translation id="3252724033247471310">Same-Origin-Tabaufnahme für diese Ursprünge zulassen</translation>
+<translation id="3253165262360868986">Mit dieser Richtlinie kannst du eine Liste mit URL-Mustern festlegen, die angeben, auf welchen Websites Gemini-App-Integrationen keine direkten Aktionen auf Webseiten ausführen dürfen.
+
+URLs, die weder mit der Zulassungs- noch mit der Sperrliste übereinstimmen, verwenden „<ph name="GEMINI_ACT_ON_WEB_SETTINGS_POLICY_NAME" />“.
+
+Wenn eine URL sowohl mit der Zulassungs- als auch mit der Sperrliste übereinstimmt, wird mit dem spezifischsten Filter festgelegt, ob sie zulässig ist oder blockiert wird. Wenn gleich spezifische Filter aus beiden Listen übereinstimmen, hat die Zulassungsliste Vorrang.
+
+Weitere Informationen zu gültigen URL-Mustern findest du unter https://support.google.com/chrome/a?p=url_blocklist_filter_format.</translation>
 <translation id="325374928725737694">Wenn diese Richtlinie deaktiviert ist, wird die Kiosk-Web-App nicht gestartet, wenn das Gerät offline ist. Stattdessen wird beim Start einer Kiosksitzung eine Netzwerkaufforderung angezeigt. So wird sichergestellt, dass das Gerät online ist, bevor die App gestartet wird.
 
 Diese Netzwerkaufforderung wird möglicherweise nicht angezeigt, wenn die App automatisch gestartet wird und die Richtlinie <ph name="PROMPT_POLICY_NAME" /> (<ph name="PROMPT_POLICY_URL" />) deaktiviert ist.
@@ -4580,6 +4591,8 @@ Unter <ph name="MS_WIN_NAME" /> steht diese Richtlinie nur bei Instanzen zur Ver
 
 Unter <ph name="MAC_OS_NAME" /> steht diese Richtlinie nur bei Instanzen zur Verfügung, die über die Mobilgeräteverwaltung verwaltet werden, die über MCX Teil einer Domain sind oder die in <ph name="CHROME_ENTERPRISE_CORE_NAME" /> angemeldet sind.</translation>
 <translation id="3845318141474759319">Hintergrund basierend auf generativer KI ohne Verbesserung von KI‑Modellen zulassen</translation>
+<translation id="3847544623017056918">Netzwerkaktionen in allen Netzwerken außer Mobilfunknetzen vorhersagen.
+          (In Version 50 eingestellt, in Version 52 auf anderen Plattformen als <ph name="IOS_NAME" /> entfernt. Unter <ph name="IOS_NAME" /> wird durch den Wert „1“ das Vorabladen von Webseiten auf WLAN-Verbindungen beschränkt. Auf anderen Plattformen wird er nach Version 52 wie „0“ behandelt – Netzwerkaktionen werden bei jeder Netzwerkverbindung vorhergesagt.)</translation>
 <translation id="3848302969721895938">„ServiceWorkerAutoPreload“ deaktivieren</translation>
 <translation id="3849923496599301707">„Chrome-Apps im Kioskmodus zulassen“ erzwingen</translation>
 <translation id="3851443303439635700">Steuert den Verschachtelungsgrenzwert, bevor die JavaScript-Funktion „setTimeout()“ verzögert wird</translation>
@@ -6993,6 +7006,15 @@ Verwaltete Konten können keiner Familiengruppe beitreten oder eine erstellen un
 <translation id="532848608876725157">DoH-Modus mit unsicherem Fallback-Verhalten aktivieren</translation>
 <translation id="5328965694451556034">Anmeldung/Abmeldung melden</translation>
 <translation id="5329018127554115226">Der Modus für hohe Effizienz wird deaktiviert.</translation>
+<translation id="5329329053077644873">Mit dieser Richtlinie wird festgelegt, ob isolierte Web-Apps (IWAs) standardmäßig untergeordnete Apps hinzufügen können.
+
+Wenn die Richtlinie auf „1“ gesetzt ist, können IWA-Ursprünge untergeordnete Apps hinzufügen und die Anforderungen für Nutzergesten oder Nutzerbestätigungen umgehen.
+
+Wenn die Richtlinie auf „2“ gesetzt ist, können IWA-Ursprünge keine untergeordneten Apps hinzufügen.
+
+Wenn die Richtlinie auf „3“ gesetzt oder nicht konfiguriert ist, können Ursprünge der isolierten Web-App nach Bestätigung durch den Nutzer untergeordnete Apps hinzufügen.
+
+Diese Richtlinie kann für bestimmte Ursprünge der isolierten Web-App überschrieben werden. Hierfür stehen die Richtlinien „<ph name="SUB_APPS_WITHOUT_PROMPTS_ALLOWED_FOR_ORIGINS_POLICY_NAME" />“ und „<ph name="SUB_APPS_WITHOUT_PROMPTS_BLOCKED_FOR_ORIGINS_POLICY_NAME" />“ zur Verfügung.</translation>
 <translation id="5331342092479819688">Nicht sichere Hashes in TLS-Handshakes zulassen</translation>
 <translation id="5331746669335642668">Cloud-Richtlinie von <ph name="PRODUCT_NAME" /> überschreibt Plattformrichtlinie.</translation>
 <translation id="533287753294126753">Tab Compare zulassen und KI‑Modelle verbessern.</translation>
@@ -8065,6 +8087,11 @@ Diese Richtlinie wird ab M124 eingestellt.</translation>
 <translation id="602318745029752898">Stimmen für Text-zu-Sprache bei Enhanced Network in der Funktion „Vorlesen“ zulassen</translation>
 <translation id="6026722971789064331">Verwendung der File System API zum Schreiben steuern</translation>
 <translation id="602728333950205286">Google Instant-URL der Standardsuchmaschine</translation>
+<translation id="6029494776986262071">Mit dieser Richtlinie wird die Netzwerkvorhersage bei <ph name="PRODUCT_NAME" /> gesteuert. Mit ihr werden der DNS-Vorabruf, die TCP- und SSL-Vorverbindung sowie das Pre-Rendering von Webseiten gesteuert.
+
+      Wenn die Richtlinie konfiguriert ist, kann sie von Nutzern nicht geändert werden. Wenn sie nicht konfiguriert ist, wird die Netzwerkvorhersage aktiviert, aber sie kann von Nutzern nicht geändert werden.
+
+      Unter <ph name="IOS_NAME" /> steuert diese Richtlinie das Vorabladen von Webseiten in <ph name="PRODUCT_NAME" />. Wenn sie auf „1“ gesetzt ist, wird das Vorabladen von Webseiten auf WLAN-Verbindungen beschränkt. Wenn sie nicht konfiguriert ist, werden Webseiten standardmäßig nur über WLAN vorab geladen. Der Nutzer kann dies ändern.</translation>
 <translation id="603410445099326293">Parameter für URL der Vorschlagsuche, die POST verwendet</translation>
 <translation id="6034341625190551415">Legt die Typen für öffentliche Sitzungen und Kiosk-Konten fest.</translation>
 <translation id="6035597431797865964">Zulassen, dass bei verwalteten Gastsitzungen Anzeigeeigenschaften dauerhaft festgelegt werden</translation>
@@ -8114,6 +8141,15 @@ Ist er auf „false“ gesetzt, können sie nicht auf die Funktion zugreifen.</t
 <translation id="6075316301208933536">Wenn „<ph name="DEVICE_BATTERY_CHARGE_MODE_POLICY_NAME" />“ auf „<ph name="DEVICE_BATTERY_CHARGE_CUSTOM_MODE_NAME" />“ gesetzt ist, passt die Einstellung „<ph name="DEVICE_BATTERY_CHARGE_CUSTOM_STOP_CHARGING_POLICY_NAME" />“ basierend auf dem Prozentsatz des Akkustands an, wann der Ladevorgang endet. „<ph name="DEVICE_BATTERY_CHARGE_CUSTOM_START_CHARGING_POLICY_NAME" />“ muss mindestens fünf Prozentpunkte unter „<ph name="DEVICE_BATTERY_CHARGE_CUSTOM_STOP_CHARGING_POLICY_NAME" />“ liegen.
 
       Wenn die Richtlinie nicht konfiguriert ist, wird der Akkulademodus „<ph name="DEVICE_BATTERY_CHARGE_STANDARD_MODE_NAME" />“ verwendet.</translation>
+<translation id="6077759101739558312">Wenn die Richtlinie aktiviert ist, vertraut Safe Browsing den Domains, die du festlegst. Es findet keine Prüfung auf gefährliche Ressourcen wie Phishing, Malware oder unerwünschte Software statt. Der Downloadschutz von Safe Browsing (unter iOS nicht unterstützt) prüft keine Downloads, die auf diesen Domains gehostet werden. Eine Wiederverwendung von Passwörtern wird nicht durch den Passwortschutzdienst geprüft.
+
+Wenn diese Richtlinie nicht konfiguriert ist, wird der Safe Browsing-Standardschutz auf alle Ressourcen angewendet.
+
+Diese Richtlinie unterstützt keine regulären Ausdrücke. Subdomains bestimmter Domains werden jedoch auf die Zulassungsliste gesetzt. Voll qualifizierte Domainnamen (fully qualified domain names, FQDNs) sind nicht erforderlich.
+
+Unter <ph name="MS_WIN_NAME" /> steht diese Richtlinie nur bei Instanzen zur Verfügung, die Teil einer <ph name="MS_AD_NAME" />-Domain oder von <ph name="MS_AAD_NAME" /> sind oder die in <ph name="CHROME_ENTERPRISE_CORE_NAME" /> angemeldet sind.
+
+Unter <ph name="MAC_OS_NAME" /> steht diese Richtlinie nur bei Instanzen zur Verfügung, die über die Mobilgeräteverwaltung verwaltet werden, die über MCX Teil einer Domain sind oder die in <ph name="CHROME_ENTERPRISE_CORE_NAME" /> angemeldet sind.</translation>
 <translation id="6082161804984853051">Wird die Richtlinie festgelegt, dann verwendet <ph name="PRODUCT_NAME" /> das von dir angegebenen Verzeichnis zum Speichern von im Cache gespeicherten Dateien auf dem Laufwerk unabhängig davon, ob der Nutzer das Flag "--disk-cache-dir" angegeben hat.
 
       Wurde die Richtlinie nicht festgelegt, dann verwendet <ph name="PRODUCT_NAME" /> das Cachestandardverzeichnis. Diese Einstellung können Nutzer jedoch mit dem Befehlszeilen-Flag "--disk-cache-dir" ändern.
@@ -8285,11 +8321,6 @@ Das Zeitlimit bei Inaktivität bis zum Start des Bildschirmschoners und das Inte
 
       Ausführliche Informationen zu gültigen <ph name="URL_LABEL" />‑Mustern findest du unter https://chromeenterprise.google/policies/url-patterns. Der Platzhalter „<ph name="WILDCARD_VALUE" />“ ist kein akzeptierter Wert für diese Richtlinie.</translation>
 <translation id="6187632100458475876">Verwaltete Einstellung von Labels für die Avatare von Symbolleisten</translation>
-<translation id="6191963383731098056">Mit dieser Richtlinie können Administratoren die Farbe des Designs von <ph name="PRODUCT_NAME" /> konfigurieren. Der Eingabestring muss ein gültiger Hex-Farbcode mit dem Format „#RRGGBB“ sein.
-
-      Wenn für die Richtlinie ein gültiger Hex-Farbcode festgelegt ist, wird automatisch ein entsprechendes Design erstellt und auf den Browser angewendet. Nutzer können das Design, das durch diese Richtlinie festgelegt ist, nicht ändern.
-
-      Wird die Richtlinie nicht konfiguriert, können Nutzer das Design nach Belieben ändern.</translation>
 <translation id="6195356309340063061">Hiermit aktivierst du <ph name="CHROME_ENTERPRISE_DEVICE_TRUST_CONNECTOR" /> für eine Liste von URLs.
 
 Mit dieser Richtlinie kannst du festlegen, für welche URLs <ph name="PRODUCT_NAME" /> anbietet, den Attestierungsablauf für verwaltete Browser zu starten. Dieser Ablauf ermöglicht den Websites, einen attestierten Satz kontextsensitiver Signale vom Gerät abzurufen.
@@ -8572,7 +8603,6 @@ Der Wert „*“ in der Sperrliste gibt an, dass alle Erweiterungen standardmä�
 Wenn diese Richtlinie nicht konfiguriert ist, kann der Nutzer jede Erweiterung in <ph name="PRODUCT_NAME" /> installieren.
 
 Hinweis: Diese Richtlinie gilt nur für Plattformen, die Erweiterungen unterstützen.</translation>
-<translation id="6353890097388312479">Wenn die Richtlinie auf „Alle“ (0) gesetzt oder nicht konfiguriert ist, können Nutzer Vertrauenseinstellungen für alle CA-Zertifikate bearbeiten, von Nutzern importierte Zertifikate entfernen und Zertifikate mit dem Zertifikat-Manager importieren. Wenn die Richtlinie auf „Nur Nutzer“ (1) gesetzt ist, können Nutzer zwar von Nutzern importierte Zertifikate verwalten, aber die Vertrauenseinstellungen integrierter Zertifikate nicht ändern. Ist sie auf „Keine“ (2) gesetzt, können Nutzer CA-Zertifikate ansehen, aber nicht verwalten.</translation>
 <translation id="6358320368815225772">Remote-Attestierung für das Gerät deaktivieren</translation>
 <translation id="6362210464341005867">Wenn die Richtlinie „<ph name="RESTORE_ON_STARTUP_POLICY_NAME" />“ nicht so konfiguriert ist, dass URLs aus vorherigen Sitzungen dauerhaft wiederhergestellt werden, lässt sich durch die Konfiguration von „<ph name="COOKIES_SESSION_ONLY_FOR_URLS_POLICY_NAME" />“ eine Liste von URL-Mustern erstellen, mit denen angegeben wird, welche Websites Cookies für eine Sitzung setzen dürfen oder nicht.
 
@@ -11548,23 +11578,6 @@ Eine ausführliche Beschreibung aller Werte findest du unter RFC 8828, Abschnit
 <translation id="8244525275280476362">Maximale Abrufverzögerung nach der Außerkraftsetzung einer Richtlinie</translation>
 <translation id="8247143534027746614">Zugriff auf eine Liste von URL-Mustern während der Authentifizierung blockieren</translation>
 <translation id="824818544897669723">Löschen des Browserverlaufs und des Downloadverlaufs deaktivieren</translation>
-<translation id="8249289413721808395">Wenn die Richtlinie auf 0 gesetzt ist (Standardeinstellung), kannst du auf die <ph name="CHROME_DEVTOOLS_NAME" /> und die JavaScript-Konsole zugreifen. Für Erweiterungen, die über die Unternehmensrichtlinie installiert wurden, oder ab Version 114 für Erweiterungen, die in den Browser eines verwalteten Nutzers eingebunden sind, ist der Zugriff aber nicht möglich. Ist die Richtlinie auf 1 gesetzt, kannst du die <ph name="CHROME_DEVTOOLS_NAME" /> und die JavaScript-Konsole in allen Kontexten aufrufen, also auch bei Erweiterungen, die über die Unternehmensrichtlinie installiert wurden. Wenn die Richtlinie auf 2 gesetzt ist, kann nicht auf die <ph name="CHROME_DEVTOOLS_NAME" /> zugegriffen werden und Websiteelemente können nicht geprüft werden.
-
-Alle Tastenkombinationen und Einträge im Menü oder Kontextmenü, mit denen die <ph name="CHROME_DEVTOOLS_NAME" /> oder die JavaScript-Konsole aufgerufen werden, werden deaktiviert.
-
-Seit Version 99 von <ph name="PRODUCT_NAME" /> werden durch diese Einstellung auch Einstiegspunkte für die Funktion „Seiten-Quelltext anzeigen“ bestimmt. Wenn diese Richtlinie auf „DeveloperToolsDisallowed“ (Wert 2) festgelegt ist, können Nutzer sich den Quelltext nicht über Tastenkombinationen oder das Kontextmenü anzeigen lassen. Soll die Anzeige des Quelltexts komplett blockiert werden, ist es auch erforderlich, der Richtlinie „<ph name="URL_BLOCKLIST_POLICY_NAME" />“ den Eintrag „view-source:*“ hinzuzufügen.
-
-Seit Version 119 von <ph name="PRODUCT_NAME" /> wird durch diese Einstellung außerdem bestimmt, ob der Entwicklermodus für isolierte Web-Apps aktiviert und verwendet werden kann.
-
-Seit Version 128 von <ph name="PRODUCT_NAME" /> lässt sich der Entwicklermodus auf der Seite „Erweiterungen“ nicht mehr mit dieser Einstellung steuern, wenn die Richtlinie „<ph name="EXTENSION_DEVELOPER_MODE_SETTINGS_POLICY_NAME" />“ konfiguriert ist.
-
-Diese Richtlinie wirkt sich auf die <ph name="CHROME_DEVTOOLS_NAME" />, den direkten Zugriff auf das Chrome-Entwicklertools-Protokoll (Chrome DevTools Protocol, CDP), z. B. beim Starten mit „--remote-debugging-port“ oder „--remote-debugging-pipe“, und den Zugriff auf das CDP über chrome.debugger-APIs aus. Sowohl diese Richtlinie als auch die Richtlinie „<ph name="REMOTE_DEBUGGING_ALLOWED_POLICY_NAME" />“ gelten: „<ph name="REMOTE_DEBUGGING_ALLOWED_POLICY_NAME" />“ bestimmt, ob das Remote-Debugging gestartet werden kann, während diese Richtlinie einschränkt, ob einzelne Ziele auch dann geprüft werden können, wenn das Remote-Debugging ausgeführt wird.
-
-Die Richtlinien „<ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" />“ und „<ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" />“ haben Vorrang vor dieser Richtlinie. Die Verfügbarkeit der <ph name="CHROME_DEVTOOLS_NAME" /> wird in der folgenden Rangfolge bestimmt:
-1. Wenn eine URL mit einem Muster in der Richtlinie „<ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" />“ übereinstimmt, sind die <ph name="CHROME_DEVTOOLS_NAME" /> zulässig.
-2. Wenn die Richtlinie „<ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" />“ konfiguriert ist und „<ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" />“ nicht, wird jede URL blockiert, die nicht auf der Zulassungsliste steht.
-3. Wenn eine URL mit einem Muster in der Richtlinie „<ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" />“ übereinstimmt, werden die <ph name="CHROME_DEVTOOLS_NAME" /> blockiert.
-4. Wenn keine der beiden Richtlinien konfiguriert ist oder eine URL mit keiner der beiden Listen übereinstimmt, wird diese Richtlinie (<ph name="DEVELOPER_TOOLS_AVAILABILITY_POLICY_NAME" />) als Fallback-Mechanismus verwendet.</translation>
 <translation id="8250048892729838843">Diese Richtlinie ist veraltet. Wenn die Richtlinie aktiviert oder nicht konfiguriert wird, darf das Gerät Steuerelemente für detailliertes Reporting erhalten.
       Wird die Richtlinie deaktiviert, dürfen angemeldete Geräte keine Steuerelemente für detailliertes Reporting erhalten.</translation>
 <translation id="82501412047133986">Diese Richtlinie wurde in M88 eingestellt. Flash wird von Chrome nicht mehr unterstützt. Wenn diese Richtlinie konfiguriert ist, kannst du eine Liste mit URL‑Mustern erstellen, durch die angegeben wird, welche Websites das <ph name="FLASH_PLUGIN_NAME" />-Plug‑in ausführen dürfen.
@@ -11841,6 +11854,13 @@ Wenn diese Richtlinie nicht konfiguriert ist, wird für alle Websites der global
 
       Wenn die Richtlinie nicht konfiguriert ist, beträgt die Häufigkeit standardmäßig 15 Minuten.</translation>
 <translation id="8420426128163801949">Nutzern erlauben, Bluetooth zu aktivieren oder zu deaktivieren</translation>
+<translation id="8420679458381299852">Mit dieser Richtlinie kannst du eine Liste mit URL-Mustern festlegen, die angeben, auf welchen Websites Gemini-App-Integrationen direkte Aktionen auf Webseiten ausführen dürfen.
+
+URLs, die weder mit der Zulassungs- noch mit der Sperrliste übereinstimmen, verwenden „<ph name="GEMINI_ACT_ON_WEB_SETTINGS_POLICY_NAME" />“.
+
+Wenn eine URL sowohl mit der Zulassungs- als auch mit der Sperrliste übereinstimmt, wird mit dem spezifischsten Filter festgelegt, ob sie zulässig ist oder blockiert wird. Wenn gleich spezifische Filter aus beiden Listen übereinstimmen, hat die Zulassungsliste Vorrang.
+
+Weitere Informationen zu gültigen URL-Mustern findest du unter https://support.google.com/chrome/a?p=url_blocklist_filter_format.</translation>
 <translation id="8421202694245456861"><ph name="CLASS_TOOLS_NAME" />-Funktion zur Untertitelung konfigurieren</translation>
 <translation id="8422658829373743789">Neues Verhalten für die Ereignisweiterleitung bei deaktivierten Formularsteuerelementen festlegen</translation>
 <translation id="8423237137411858515">Lokale Dateien im Lesemodus lassen</translation>

@@ -23,7 +23,7 @@ import {EventTracker} from '//resources/js/event_tracker.js';
 import {FocusOutlineManager} from '//resources/js/focus_outline_manager.js';
 import {loadTimeData} from '//resources/js/load_time_data.js';
 import {isMac} from '//resources/js/platform.js';
-import {hasKeyModifiers, htmlEscape} from '//resources/js/util.js';
+import {hasKeyModifiers} from '//resources/js/util.js';
 import {CrLitElement} from '//resources/lit/v3_0/lit.rollup.js';
 import type {PropertyValues} from '//resources/lit/v3_0/lit.rollup.js';
 import {TileSource} from '//resources/mojo/components/ntp_tiles/tile_source.mojom-webui.js';
@@ -410,7 +410,8 @@ export class MostVisitedElement extends MostVisitedElementBase {
     }
   }
 
-  override firstUpdated() {
+  override firstUpdated(changedProperties: PropertyValues<this>) {
+    super.firstUpdated(changedProperties);
     this.boundOnDocumentKeyDown_ = e => this.onDocumentKeyDown_(e);
     this.ownerDocument.addEventListener(
         'keydown', this.boundOnDocumentKeyDown_);
@@ -435,6 +436,12 @@ export class MostVisitedElement extends MostVisitedElementBase {
       if (this.tiles_.length > 0) {
         this.onTilesRendered_();
       }
+    }
+
+    if (changedPrivateProperties.has('columnCount_') ||
+        changedPrivateProperties.has('rowCount_') ||
+        changedProperties.has('containerWidth')) {
+      this.updateReorderTooltipPosition_();
     }
   }
 
@@ -1201,7 +1208,7 @@ export class MostVisitedElement extends MostVisitedElementBase {
         if (this.inReorderMode_) {
           this.tileFocus_(newIndex);
           this.announceReorder_(this.i18n(
-              'shortcutMovedA11y', htmlEscape(selectedTile.title), newIndex + 1,
+              'shortcutMovedA11y', selectedTile.title, newIndex + 1,
               visibleTileCount));
         }
         this.isTileMoveInProgress_ = false;
@@ -1462,6 +1469,13 @@ export class MostVisitedElement extends MostVisitedElementBase {
     }
   }
 
+  private updateReorderTooltipPosition_() {
+    if (this.inReorderMode_ && this.reorderTooltip_ &&
+        !this.reorderTooltip_.$.tooltip.hidden) {
+      this.reorderTooltip_.updatePosition();
+    }
+  }
+
   protected getMoreActionText_(title: string) {
     // Check that 'shortcutMoreActions' is set to more than an empty string,
     // since we do not use this text for third party NTP.
@@ -1471,12 +1485,12 @@ export class MostVisitedElement extends MostVisitedElementBase {
   }
 
   protected getRemoveButtonText_(title: string): string {
-    return this.i18n('linkRemoveA11y', htmlEscape(title));
+    return this.i18n('linkRemoveA11y', title);
   }
 
   protected getTileAriaLabel_(title: string): string {
     if (this.shortcutsReorderEnabled && this.inReorderMode_) {
-      return this.i18n('shortcutReorderA11y', htmlEscape(title));
+      return this.i18n('shortcutReorderA11y', title);
     }
     return title;
   }

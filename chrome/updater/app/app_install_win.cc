@@ -18,15 +18,16 @@
 #include <memory>
 #include <optional>
 #include <string>
-#include <tuple>
 #include <utility>
 #include <vector>
 
 #include "base/check_op.h"
+#include "base/command_line.h"
 #include "base/files/file_path.h"
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/json/json_string_value_serializer.h"
+#include "base/location.h"
 #include "base/logging.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
@@ -57,18 +58,19 @@
 #include "chrome/updater/constants.h"
 #include "chrome/updater/external_constants.h"
 #include "chrome/updater/get_updater_scope.h"
+#include "chrome/updater/installer.h"
 #include "chrome/updater/registration_data.h"
 #include "chrome/updater/service_proxy_factory.h"
 #include "chrome/updater/update_service.h"
 #include "chrome/updater/update_service_internal.h"
 #include "chrome/updater/updater_branding.h"
+#include "chrome/updater/updater_scope.h"
 #include "chrome/updater/util/progress_sampler.h"
 #include "chrome/updater/util/util.h"
 #include "chrome/updater/util/win_util.h"
 #include "chrome/updater/win/installer/exit_code.h"
 #include "chrome/updater/win/installer_api.h"
 #include "chrome/updater/win/manifest_util.h"
-#include "chrome/updater/win/protocol_parser_xml.h"
 #include "chrome/updater/win/ui/l10n_util.h"
 #include "chrome/updater/win/ui/message_loop.h"
 #include "chrome/updater/win/ui/progress_wnd.h"
@@ -333,6 +335,37 @@ void SetUsageStats(UpdaterScope scope,
   }
 }
 
+// Returns true if `version` is valid and newer than `kNullVersion`.
+bool IsInstalledVersion(const base::Version& version) {
+  return version.IsValid() && version > base::Version(kNullVersion);
+}
+
+// Returns the installed version of `app_id` for `scope`, or an invalid version
+// if the app isn't installed.
+base::Version GetInstalledAppVersion(UpdaterScope scope,
+                                     const std::string& app_id) {
+  // An uninstaller deletes the `Clients` key, but may leave the `ClientState`
+  // key until the updater unregisters the app.
+  if (!AppClientsKeyExists(scope, app_id)) {
+    return {};
+  }
+  if (const base::Version clients_version =
+          LookupVersion(scope, app_id, /*version_path=*/{}, /*version_key=*/{},
+                        /*default_value=*/{});
+      clients_version.IsValid()) {
+    return IsInstalledVersion(clients_version) ? clients_version
+                                               : base::Version();
+  }
+  std::wstring pv;
+  if (base::win::RegKey(UpdaterScopeToHKeyRoot(scope),
+                        GetAppClientStateKey(app_id).c_str(), Wow6432(KEY_READ))
+          .ReadValue(kRegValuePV, &pv) != ERROR_SUCCESS) {
+    return {};
+  }
+  const base::Version version(base::WideToUTF8(pv));
+  return IsInstalledVersion(version) ? version : base::Version();
+}
+
 // Implements installing a single application by invoking the code in
 // |UpdateService|, listening to |UpdateService| and UI events, and
 // driving the UI code by calling the functions exposed by
@@ -443,12 +476,13 @@ class AppInstallControllerImpl : public AppInstallController,
   // Called after the native UI has replaced the WebView2 UI, with the handle
   // of the native progress window.
   void OnFallbackUIShown(HWND progress_hwnd);
-  void DoInstallAppOffline(
-      const OfflineManifestSystemRequirements& requirements,
-      const std::string& installer_version,
-      const base::FilePath& installer_path,
-      const std::string& install_args,
-      const std::string& install_data);
+
+  // Registers the app and installs it with the offline installer that
+  // `install_info` describes. If the OS doesn't meet
+  // `install_info.requirements`, fails the install with an "OS not supported"
+  // message instead. `install_info.install_data` is the install data from the
+  // app args, if any, else the manifest's.
+  void DoInstallAppOffline(OfflineInstallInfo install_info);
   void HandleOsNotSupported();
   void InstallComplete(UpdateService::Result result);
 
@@ -654,25 +688,18 @@ void AppInstallControllerImpl::InstallAppOffline(
       FROM_HERE, {base::MayBlock()},
       base::BindOnce(
           [](const std::string& app_id) {
-            // Parse the offline manifest to get the install
-            // command and install data.
-            OfflineManifestSystemRequirements requirements;
-            std::string installer_version;
-            base::FilePath installer_path;
-            std::string install_args;
-            std::string install_data;
-            ReadInstallCommandFromManifest(
+            OfflineInstallInfo install_info = ReadOfflineInstallInfo(
                 base::CommandLine::ForCurrentProcess()->GetSwitchValueNative(
                     kOfflineDirSwitch),
-                app_id, GetInstallDataIndexFromAppArgs(app_id), requirements,
-                installer_version, installer_path, install_args, install_data);
+                app_id, GetInstallDataIndexFromAppArgs(app_id));
 
-            const std::string client_install_data =
+            // Install data in the app args overrides the manifest's.
+            std::string client_install_data =
                 GetDecodedInstallDataFromAppArgs(app_id);
-            return std::make_tuple(
-                requirements, installer_version, installer_path, install_args,
-                client_install_data.empty() ? install_data
-                                            : client_install_data);
+            if (!client_install_data.empty()) {
+              install_info.install_data = std::move(client_install_data);
+            }
+            return install_info;
           },
           app_id_),
       base::BindOnce(&AppInstallControllerImpl::DoInstallAppOffline,
@@ -680,20 +707,16 @@ void AppInstallControllerImpl::InstallAppOffline(
 }
 
 void AppInstallControllerImpl::DoInstallAppOffline(
-    const OfflineManifestSystemRequirements& requirements,
-    const std::string& installer_version,
-    const base::FilePath& installer_path,
-    const std::string& install_args,
-    const std::string& install_data) {
+    OfflineInstallInfo install_info) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
 
-  if (!IsOsSupported(requirements)) {
+  if (!IsOsSupported(install_info.requirements)) {
     HandleOsNotSupported();
     return;
   }
 
   base::DictValue install_settings_dict;
-  install_settings_dict.Set(kInstallerVersion, installer_version);
+  install_settings_dict.Set(kInstallerVersion, install_info.installer_version);
 
   const base::CommandLine cmd_line(*base::CommandLine::ForCurrentProcess());
   install_settings_dict.Set(kEnterpriseSwitch,
@@ -735,8 +758,8 @@ void AppInstallControllerImpl::DoInstallAppOffline(
     }
   }
 
-  VLOG(1) << __func__ << ": " << installer_path << ": " << install_args << ": "
-          << install_data;
+  VLOG(1) << __func__ << ": " << install_info.installer_path << ": "
+          << install_info.install_args << ": " << install_info.install_data;
 
   base::ThreadPool::PostTaskAndReply(
       FROM_HERE,
@@ -764,8 +787,11 @@ void AppInstallControllerImpl::DoInstallAppOffline(
                     base::BindOnce(&AppInstallControllerImpl::InstallComplete,
                                    self));
               },
-              base::WrapRefCounted(this), installer_path, install_args,
-              install_data, install_settings, GetTagLanguage())));
+              base::WrapRefCounted(this),
+              std::move(install_info.installer_path),
+              std::move(install_info.install_args),
+              std::move(install_info.install_data), std::move(install_settings),
+              GetTagLanguage())));
 }
 
 void AppInstallControllerImpl::HandleOsNotSupported() {
@@ -798,7 +824,8 @@ void AppInstallControllerImpl::InstallComplete(UpdateService::Result result) {
       }
     }();
     observer_completion_info_ =
-        HandleInstallResult(update_state, base::UTF8ToWide(GetTagLanguage()));
+        HandleInstallResult(update_state, /*is_app_installed=*/false,
+                            base::UTF8ToWide(GetTagLanguage()));
   }
   update_service_ = nullptr;
   CHECK(observer_completion_info_.has_value());
@@ -820,7 +847,8 @@ void AppInstallControllerImpl::Exit(int exit_code) {
   update_state.state = UpdateService::UpdateState::State::kNotStarted;
   update_state.error_code = exit_code;
   install_progress_observer_ipc_->OnComplete(
-      HandleInstallResult(update_state, base::UTF8ToWide(GetTagLanguage())));
+      HandleInstallResult(update_state, /*is_app_installed=*/false,
+                          base::UTF8ToWide(GetTagLanguage())));
 }
 void AppInstallControllerImpl::StateChange(
     const UpdateService::UpdateState& update_state) {
@@ -880,10 +908,17 @@ void AppInstallControllerImpl::StateChange(
 
     case UpdateService::UpdateState::State::kUpdated:
     case UpdateService::UpdateState::State::kNoUpdate:
-    case UpdateService::UpdateState::State::kUpdateError:
-      observer_completion_info_ =
-          HandleInstallResult(update_state, base::UTF8ToWide(GetTagLanguage()));
+    case UpdateService::UpdateState::State::kUpdateError: {
+      // Only a no-update result depends on whether the app is installed. Check
+      // it when the install ends, since another client may have installed the
+      // app meanwhile.
+      const bool is_app_installed =
+          update_state.state == UpdateService::UpdateState::State::kNoUpdate &&
+          IsAppInstalled(GetUpdaterScope(), app_id_);
+      observer_completion_info_ = HandleInstallResult(
+          update_state, is_app_installed, base::UTF8ToWide(GetTagLanguage()));
       break;
+    }
 
     case UpdateService::UpdateState::State::kUnknown:
     case UpdateService::UpdateState::State::kNotStarted:
@@ -1260,8 +1295,7 @@ CompletionCodes GetAppCompletionCode(int error_code, bool has_launch_command) {
 
 // Returns the `ObserverCompletionInfo::apps_info` entry for `update_state`,
 // with `error_code` as its error code. The entry names the updater if the
-// install didn't start. If there was no update, the entry sets only
-// `is_noupdate`. `update_state.state` must be `kUpdated`, `kNoUpdate`,
+// install didn't start. `update_state.state` must be `kUpdated`, `kNoUpdate`,
 // `kUpdateError`, or `kNotStarted`.
 AppCompletionInfo MakeAppCompletionInfo(
     const UpdateService::UpdateState& update_state,
@@ -1272,7 +1306,13 @@ AppCompletionInfo MakeAppCompletionInfo(
               .completion_code = CompletionCodes::COMPLETION_CODE_ERROR,
               .error_code = error_code};
     case UpdateService::UpdateState::State::kNoUpdate:
-      return {.is_noupdate = true};
+      // `HandleInstallResult()` reports `kErrorOk` only for an installed app.
+      return {.app_id = update_state.app_id,
+              .completion_code = error_code == kErrorOk
+                                     ? CompletionCodes::COMPLETION_CODE_SUCCESS
+                                     : CompletionCodes::COMPLETION_CODE_ERROR,
+              .error_code = error_code,
+              .is_noupdate = true};
     case UpdateService::UpdateState::State::kUpdated:
     case UpdateService::UpdateState::State::kUpdateError: {
       AppCompletionInfo app_info = {
@@ -1415,8 +1455,13 @@ void AppInstallProgressForwarder::Forward(
   }
 }
 
+bool IsAppInstalled(UpdaterScope scope, const std::string& app_id) {
+  return GetInstalledAppVersion(scope, app_id).IsValid();
+}
+
 ObserverCompletionInfo HandleInstallResult(
     const UpdateService::UpdateState& update_state,
+    bool is_app_installed,
     const std::wstring& lang) {
   CompletionCodes completion_code = CompletionCodes::COMPLETION_CODE_ERROR;
   std::wstring completion_text;
@@ -1429,9 +1474,12 @@ ObserverCompletionInfo HandleInstallResult(
           GetLocalizedString(IDS_BUNDLE_INSTALLED_SUCCESSFULLY_BASE, lang);
       break;
     case UpdateService::UpdateState::State::kNoUpdate:
-      VLOG(1) << "No updates.";
       completion_code = CompletionCodes::COMPLETION_CODE_ERROR;
       completion_text = GetLocalizedString(IDS_NO_UPDATE_RESPONSE_BASE, lang);
+      if (!is_app_installed) {
+        error_code = GOOPDATE_E_NO_UPDATE_RESPONSE;
+      }
+      VLOG(1) << "No update, error: " << error_code << ".";
       break;
     case UpdateService::UpdateState::State::kUpdateError:
       completion_code = CompletionCodes::COMPLETION_CODE_ERROR;
@@ -1471,7 +1519,8 @@ ObserverCompletionInfo MakeOsNotSupportedCompletionInfo(
   update_state.state = UpdateService::UpdateState::State::kUpdateError;
   update_state.error_category = UpdateService::ErrorCategory::kInstall;
   update_state.error_code = GOOPDATE_E_OS_NOT_SUPPORTED;
-  ObserverCompletionInfo info = HandleInstallResult(update_state, lang);
+  ObserverCompletionInfo info =
+      HandleInstallResult(update_state, /*is_app_installed=*/false, lang);
   info.completion_text = base::WideToUTF16(
       GetLocalizedString(IDS_UPDATER_OS_NOT_SUPPORTED_BASE, lang));
   return info;
@@ -1498,11 +1547,9 @@ int GetInstallExitCode(base::optional_ref<const ObserverCompletionInfo> info) {
     return app_info.error_code;
   }
 
-  // A no-update result exits with `kErrorOk`, even though the UI shows it as
-  // an error. Other failed installs must not exit with `kErrorOk`, which
-  // reports success.
-  // TODO(crbug.com/587435433): Fail a no-update result for an app that isn't
-  // installed.
+  // Only a no-update result for an installed app has no error code, and that
+  // install succeeds because the app stays installed. Other failed installs
+  // must not exit with `kErrorOk`, which reports success.
   return app_info.is_noupdate ? kErrorOk : kErrorNoErrorCode;
 }
 

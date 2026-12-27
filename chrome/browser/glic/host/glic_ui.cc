@@ -60,10 +60,6 @@
 #include "ui/webui/webui_allowlist.h"
 #include "ui/webui/webui_util.h"
 
-#if !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-#include "chrome/grit/guest_view_shared_resources_map.h"  // nogncheck
-#endif  // !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-
 #if !BUILDFLAG(IS_ANDROID) || BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 #include "chrome/browser/ui/webui/theme_source.h"  // nogncheck
 #endif
@@ -227,12 +223,22 @@ GlicUI::GlicUI(content::WebUI* web_ui)
        IDS_GLIC_RELAUNCH_REQUIRED_GEMINI_TO_GEIC_HEADER},
       {"relaunchRequiredGeminiToGeicNotice",
        IDS_GLIC_RELAUNCH_REQUIRED_GEMINI_TO_GEIC_BODY},
+      {"relaunchRequiredGeminiToGeicPriorUserNotice",
+       IDS_GLIC_RELAUNCH_REQUIRED_PROVIDER_SWITCH_GEMINI_TO_GEIC_BODY_3},
       {"relaunchRequiredNoticeActionButton",
        IDS_GLIC_RELAUNCH_REQUIRED_ACTION_BUTTON},
+      {"providerSwitchNoticeGeminiToGeicHeader",
+       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEMINI_TO_GEIC_HEADER},
+      {"providerSwitchNoticeGeminiToGeic1",
+       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEMINI_TO_GEIC_BODY_1},
+      {"providerSwitchNoticeGeminiToGeic2",
+       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEMINI_TO_GEIC_BODY_2},
       {"providerSwitchNoticeGeicToGeminiHeader",
        IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEIC_TO_GEMINI_HEADER},
-      {"providerSwitchNoticeGeicToGemini",
-       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEIC_TO_GEMINI_BODY},
+      {"providerSwitchNoticeGeicToGemini1",
+       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEIC_TO_GEMINI_BODY_1},
+      {"providerSwitchNoticeGeicToGemini2",
+       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEIC_TO_GEMINI_BODY_2},
       {"providerSwitchNoticeActionButton",
        IDS_GLIC_PROVIDER_SWITCH_NOTICE_ACTION_BUTTON},
       {"getHelp", IDS_GLIC_GET_HELP},
@@ -283,13 +289,6 @@ GlicUI::GlicUI(content::WebUI* web_ui)
                     base::FeatureList::IsEnabled(features::kGlicHeader)
                         ? features::kGlicHeaderRequestTypes.Get()
                         : "");
-
-#if !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
-  auto bindings = web_ui->GetBindings();
-  bindings.Put(content::BindingsPolicyValue::kSlimWebView);
-  web_ui->SetBindings(bindings);
-  source->AddResourcePaths(kGuestViewSharedResources);
-#endif  // !BUILDFLAG(ENABLE_EXTENSIONS_CORE)
 
   // Setup chrome://glic/internals debug UI.
   source->AddResourcePath("internals/", IDR_GLIC_INTERNALS_GLIC_INTERNALS_HTML);

@@ -162,6 +162,7 @@
 #include "content/public/common/drop_data.h"
 #include "content/public/test/browser_test.h"
 #include "content/public/test/browser_test_utils.h"
+#include "content/public/test/test_navigation_observer.h"
 #include "content/public/test/test_utils.h"
 #include "content/public/test/text_input_test_utils.h"
 #include "extensions/common/extension.h"
@@ -430,6 +431,7 @@ class FullWebUIOmniboxInteractiveTestBase
     // `InProcessBrowserTest::QuitBrowsers()`, which runs after this. Clear it
     // first so the `raw_ptr` does not dangle.
     second_browser_ = nullptr;
+    non_browser_window_.reset();
     SearchboxInteractiveTestMixin<WebUiInteractiveTestMixin<
         InteractiveBrowserTest>>::TearDownOnMainThread();
   }
@@ -1333,6 +1335,27 @@ class FullWebUIOmniboxInteractiveTestBase
                      "WaitForSecondBrowserActive"));
   }
 
+  // Opens and activates a top-level window that isn't a browser window, e.g. as
+  // when switching to another app, so the browser and its popup lose
+  // activation. Unlike `OpenAndActivateSecondBrowserWindow()`, the popup isn't
+  // shared with it, and on ChromeOS showing it doesn't make the window manager
+  // move the browser window, which closes the popup.
+  auto OpenAndActivateNonBrowserWindow() {
+    return Steps(Do([this]() {
+                   non_browser_window_ = std::make_unique<views::Widget>();
+                   views::Widget::InitParams params(
+                       views::Widget::InitParams::CLIENT_OWNS_WIDGET,
+                       views::Widget::InitParams::TYPE_WINDOW);
+                   params.bounds = gfx::Rect(600, 400, 300, 200);
+                   non_browser_window_->Init(std::move(params));
+                   non_browser_window_->Show();
+                   ShowAndFocusWindow(non_browser_window_->GetNativeWindow());
+                   non_browser_window_->Activate();
+                 }),
+                 PollUntil([this]() { return non_browser_window_->IsActive(); },
+                           "WaitForNonBrowserWindowActive"));
+  }
+
   // Switches to the tab at `tab_index` and waits for the popup to be restored
   // and focused by the tab-restore path itself (no explicit refocus), so that
   // focus and selection assertions reflect real restoration behavior.
@@ -1354,6 +1377,38 @@ class FullWebUIOmniboxInteractiveTestBase
         PollUntil(
             [this]() -> bool { return IsBrowserOrPopupActive(browser()); },
             "WaitForBrowserActive"));
+  }
+
+  // Reactivates the original browser window, whose tab at index 1 has an
+  // omnibox draft, and waits for the WebUI input to be re-synced from the edit
+  // model and show `expected_text`. On macOS, reactivating restores omnibox
+  // focus, which re-syncs it, and the selection
+  // `[expected_start, expected_end)`. Elsewhere, switching to `other_tab` and
+  // back re-syncs it instead.
+  // TODO(crbug.com/567944511): Rely on reactivation on all platforms once it
+  // restores omnibox focus and selection outside of macOS.
+  auto ReactivateBrowserWindowAndWaitForDraft(ui::ElementIdentifier other_tab,
+                                              const std::string& expected_text,
+                                              int expected_start,
+                                              int expected_end) {
+#if BUILDFLAG(IS_MAC)
+    return Steps(
+        ReactivateBrowserWindow(), WaitForOmniboxFocus(true),
+        InAnyContext(WaitForWebUIInputValue(expected_text)),
+        InAnyContext(CheckWebUIInputSelection(expected_start, expected_end)));
+#else
+    return Steps(
+        ReactivateBrowserWindow(),
+        AddInstrumentedTab(other_tab, GURL("about:blank")),
+        WaitForWebContentsReady(other_tab),
+        UninstrumentWebContents(kPopupWebView),
+        SwitchTab(kTabStripElementId, 1),
+        WaitForPopupState(OmniboxPopupState::kFull),
+        InAnyContext(WaitForShow(OmniboxPopupPresenter::kRoundedResultsFrame)),
+        InAnyContext(
+            InstrumentNonTabWebView(kPopupWebView, GetActivePopupWebView())),
+        WaitForWebUIInputValue(expected_text));
+#endif
   }
 
   // Reactivates the original browser window via its popup widget.
@@ -1510,6 +1565,9 @@ class FullWebUIOmniboxInteractiveTestBase
   // The browser opened by `OpenAndActivateSecondBrowserWindow()`, if any. Owned
   // by the browser list.
   raw_ptr<BrowserWindowInterface> second_browser_ = nullptr;
+
+  // The window opened by `OpenAndActivateNonBrowserWindow()`, if any.
+  std::unique_ptr<views::Widget> non_browser_window_;
 };
 
 class FullWebUIOmniboxInteractiveTest
@@ -5430,6 +5488,98 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       CheckUserInputInProgress(true));
 }
 
+// Verifies that, in fullscreen, another browser window taking activation blurs
+// the omnibox but leaves the popup open, unfocused, even without a draft, and
+// that reactivating the window restores omnibox focus. Windowed, the popup
+// closes: see `ReactivatingWindowRestoresOmniboxFocus`. Closing it in
+// fullscreen makes AppKit make the fullscreen window key again, which takes
+// two displays to show, so this checks the popup's state instead.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       WindowBlurInFullscreenKeepsPopupOpen) {
+  RunTestSequence(
+      WaitForBrowserActive(),
+      AddInstrumentedTab(kTab1, GURL("chrome://version/")),
+      WaitForWebContentsReady(kTab1),
+      Do([this]() { ui_test_utils::ToggleFullscreenModeAndWait(browser()); }),
+      WaitForPopupTransitionLockout(),
+      SendKeyPress(kBrowserViewElementId, ui::VKEY_L,
+                   ui::EF_PLATFORM_ACCELERATOR),
+      WaitForPopupReady(), WaitForPopupActive(),
+      OpenAndActivateSecondBrowserWindow(), WaitForVisibleOmniboxUnfocused(),
+      CheckPopupState(OmniboxPopupState::kFull),
+      CheckUserInputInProgress(false), WaitForPopupTransitionLockout(),
+      CheckResult([this]() { return IsBrowserOrPopupActive(second_browser_); },
+                  true, "SecondBrowserStaysActive"),
+      ReactivateBrowserWindow(), WaitForPopupActive(),
+      WaitForOmniboxFocus(true));
+}
+
+// Verifies that, in fullscreen, a bubble anchored to the browser window taking
+// activation still dismisses the popup, as when windowed (see
+// `BubbleActivationDismissesPopup`). Only activation leaving the browser
+// window keeps the popup open.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       BubbleActivationInFullscreenDismissesPopup) {
+  // The bubble delegate must outlive the bubble widget, so declare it first.
+  std::unique_ptr<views::BubbleDialogDelegate> bubble_delegate;
+  std::unique_ptr<views::Widget> bubble_widget;
+
+  RunTestSequence(
+      WaitForBrowserActive(),
+      AddInstrumentedTab(kTab1, GURL("chrome://version/")),
+      WaitForWebContentsReady(kTab1),
+      Do([this]() { ui_test_utils::ToggleFullscreenModeAndWait(browser()); }),
+      WaitForPopupTransitionLockout(),
+      SendKeyPress(kBrowserViewElementId, ui::VKEY_L,
+                   ui::EF_PLATFORM_ACCELERATOR),
+      WaitForPopupReady(), WaitForPopupActive(),
+      Do([&]() { ShowTestBubble(bubble_delegate, bubble_widget); }),
+      PollUntil([&]() { return bubble_widget && bubble_widget->IsActive(); },
+                "WaitForBubbleActive"),
+      WaitForPopupDismissed(), CheckPopupState(OmniboxPopupState::kNone),
+      CheckResult([&]() { return bubble_widget->IsActive(); }, true,
+                  "BubbleStillActive"));
+}
+
+// Verifies that, with "Always Show Toolbar in Full Screen" turned off, a popup
+// left open when another browser window took activation stays open while the
+// toolbar is hidden, and when it hides again. In the active window, the
+// toolbar hiding closes the popup: see
+// `BlurAfterFullscreenToolbarHidesClosesDraftPopup` and
+// `DraftPopupClosesWhenFullscreenToolbarHides`.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       WindowBlurInFullscreenKeepsPopupOpenWhenToolbarHides) {
+  // The test profile is discarded afterwards, so the pref isn't restored.
+  browser()->GetProfile()->GetPrefs()->SetBoolean(prefs::kShowFullscreenToolbar,
+                                                  false);
+  auto* immersive_controller = static_cast<ImmersiveModeControllerMac*>(
+      ImmersiveModeController::From(browser()));
+  RunTestSequence(
+      WaitForBrowserActive(),
+      AddInstrumentedTab(kTab1, GURL("chrome://version/")),
+      WaitForWebContentsReady(kTab1),
+      Do([this]() { ui_test_utils::ToggleFullscreenModeAndWait(browser()); }),
+      WaitForPopupTransitionLockout(),
+      SendKeyPress(kBrowserViewElementId, ui::VKEY_L,
+                   ui::EF_PLATFORM_ACCELERATOR),
+      WaitForPopupReady(), WaitForPopupActive(),
+      // The toolbar finishes hiding before the blur reaches the omnibox.
+      Do([immersive_controller]() {
+        immersive_controller->OnImmersiveModeToolbarRevealChanged(false);
+      }),
+      CheckPopupState(OmniboxPopupState::kFull),
+      OpenAndActivateSecondBrowserWindow(), WaitForVisibleOmniboxUnfocused(),
+      CheckPopupState(OmniboxPopupState::kFull),
+      // The toolbar is revealed, e.g. by the pointer, and hides again.
+      Do([immersive_controller]() {
+        immersive_controller->OnImmersiveModeToolbarRevealChanged(true);
+        immersive_controller->OnImmersiveModeToolbarRevealChanged(false);
+        EXPECT_TRUE(immersive_controller->IsEnabled());
+        EXPECT_FALSE(immersive_controller->IsRevealed());
+      }),
+      CheckPopupState(OmniboxPopupState::kFull));
+}
+
 // Verifies that leaving fullscreen closes a popup kept open for a draft typed
 // in fullscreen, keeping the draft, and reopens it unfocused once the
 // transition completes.
@@ -6956,6 +7106,112 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       WaitForOmniboxText(u"wexample.com"));
 }
 
+// Verifies that deactivating the browser window keeps the inline
+// autocompletion as part of the draft, like the Views omnibox, whose textfield
+// keeps showing it, and that reactivating the window restores it rather than
+// just the typed text.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       WindowDeactivationKeepsInlineAutocompletion) {
+  AddTypedUrlToHistory(GURL("http://example.com/"));
+  RunTestSequence(
+      OpenNtpAndWaitForPopupReady(kTab1),
+      // Typing "exa" inline autocompletes "example.com".
+      TypeWebUITextWithKeyPresses("exa"),
+      InAnyContext(WaitForWebUIInputValue("example.com")),
+      InAnyContext(CheckWebUIInputSelection(3, 11)),
+      OpenAndActivateNonBrowserWindow(), WaitForVisibleOmniboxUnfocused(),
+      // The native view and the WebUI keep showing the inline autocompletion.
+      WaitForOmniboxText(u"example.com"),
+      InAnyContext(WaitForWebUIInputValue("example.com")),
+      // After reactivating the window, the WebUI is re-synced from the
+      // browser, which must still have the inline autocompletion.
+      ReactivateBrowserWindowAndWaitForDraft(kTab2, "example.com", 3, 11));
+}
+
+// Verifies that moving the browser window, which closes the dropdown by
+// stopping autocomplete, keeps the inline autocompletion, like the Views
+// omnibox, whose text clearing the results doesn't change.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       WindowMoveKeepsInlineAutocompletion) {
+  AddTypedUrlToHistory(GURL("http://example.com/"));
+  RunTestSequence(
+      OpenNtpAndWaitForPopupReady(kTab1),
+      // Typing "exa" inline autocompletes "example.com".
+      TypeWebUITextWithKeyPresses("exa"),
+      InAnyContext(WaitForWebUIInputValue("example.com")),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && el.dropdownIsVisible"),
+      Do([this]() {
+        views::Widget* widget =
+            BrowserView::GetBrowserViewForBrowser(browser())->GetWidget();
+        gfx::Rect bounds = widget->GetWindowBoundsInScreen();
+        bounds.Offset(20, 20);
+        widget->SetBounds(bounds);
+      }),
+      // Moving the window stops autocomplete, which clears the results.
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && !el.dropdownIsVisible"),
+      InAnyContext(WaitForWebUIInputValue("example.com")),
+      InAnyContext(CheckWebUIInputSelection(3, 11)));
+}
+
+// Verifies that tabbing out of the omnibox after moving the window, which
+// closes the dropdown, keeps the inline autocompletion that's still shown as
+// the draft, so that switching tabs and back, which restores the omnibox from
+// the draft, still shows it.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       TabAfterWindowMoveKeepsInlineAutocompletion) {
+  AddTypedUrlToHistory(GURL("http://example.com/"));
+  RunTestSequence(
+      OpenNtpAndWaitForPopupReady(kTab1),
+      // Typing "exa" inline autocompletes "example.com".
+      TypeWebUITextWithKeyPresses("exa"),
+      InAnyContext(WaitForWebUIInputValue("example.com")),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && el.dropdownIsVisible"),
+      Do([this]() {
+        views::Widget* widget =
+            BrowserView::GetBrowserViewForBrowser(browser())->GetWidget();
+        gfx::Rect bounds = widget->GetWindowBoundsInScreen();
+        bounds.Offset(20, 20);
+        widget->SetBounds(bounds);
+      }),
+      WaitForJsConditionAt(kPopupWebView, kPopupSearchbox,
+                           "(el) => el && !el.dropdownIsVisible"),
+      InAnyContext(WaitForWebUIInputValue("example.com")),
+      // With the dropdown closed, Tab moves focus out of the omnibox.
+      InAnyContext(SendKeyPress(kPopupWebView, ui::VKEY_TAB, ui::EF_NONE)),
+      WaitForOmniboxFocus(false), CheckUserInputInProgress(true),
+      // Switch to another tab and back, which shows the popup for the draft
+      // again.
+      AddInstrumentedTab(kTab2, GURL("about:blank")),
+      WaitForWebContentsReady(kTab2), UninstrumentWebContents(kPopupWebView),
+      SwitchTab(kTabStripElementId, 1),
+      WaitForPopupState(OmniboxPopupState::kFull),
+      InAnyContext(WaitForShow(OmniboxPopupPresenter::kRoundedResultsFrame)),
+      InAnyContext(
+          InstrumentNonTabWebView(kPopupWebView, GetActivePopupWebView())),
+      WaitForWebUIInputValue("example.com"));
+}
+
+// Verifies that deactivating the window doesn't revert a draft whose inline
+// autocompletion matches the current page's URL, like the Views omnibox, which
+// only reverts unedited text on a blur within the window.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       WindowDeactivationKeepsDraftMatchingPageUrl) {
+  AddTypedUrlToHistory(GURL("http://example.com/"));
+  RunTestSequence(
+      // The page doesn't need to load: the omnibox still shows its URL.
+      OpenInitialTabAndFocusOmnibox(kTab1, GURL("http://example.com/")),
+      ClearWebUIText(),
+      // Typing "exa" inline autocompletes the page's URL.
+      TypeWebUITextWithKeyPresses("exa"),
+      InAnyContext(WaitForWebUIInputValue("example.com")),
+      OpenAndActivateNonBrowserWindow(), WaitForVisibleOmniboxUnfocused(),
+      CheckUserInputInProgress(true), CheckPopupState(OmniboxPopupState::kFull),
+      InAnyContext(WaitForWebUIInputValue("example.com")));
+}
+
 // Verifies the real Ctrl/Cmd+A (select all), Ctrl/Cmd+C (copy), Ctrl/Cmd+X
 // (cut), Ctrl/Cmd+V (paste), Ctrl/Cmd+Z (undo), and Ctrl/Cmd+Shift+Z (redo)
 // key presses in the WebUI input.
@@ -8353,10 +8609,11 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       CheckOmniboxFocus(true));
 }
 
-// Verifies that a same-document navigation (e.g. history.pushState) after
-// clicking into the page does NOT dismiss the popup or discard the draft.
+// Verifies that a same-document navigation to a new URL (e.g. clicking a link
+// in a single-page app, which calls history.pushState) after clicking into the
+// page dismisses the popup, discards the draft, and shows the new URL.
 IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
-                       SameDocumentNavigationWithDraftDoesNotDismissPopup) {
+                       SameDocumentNavigationWithDraftDismissesPopup) {
   ASSERT_TRUE(embedded_test_server()->Start());
   const GURL url_a = embedded_test_server()->GetURL("/title1.html");
 
@@ -8367,9 +8624,10 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       InputWebUIText("foo"),
       // Verify popup is open and user input is in progress.
       WaitForPopupState(OmniboxPopupState::kFull),
+      CheckUserInputInProgress(true),
       // Click into the page body to unfocus the Omnibox.
       ClickWebPageBody(kTab1), WaitForVisibleOmniboxUnfocused(),
-      // Trigger a same-document navigation (history.pushState).
+      // Trigger a same-document navigation to a new URL (history.pushState).
       InAnyContext(ExecuteJs(
           kTab1, "() => { window.history.pushState({}, '', '#fragment'); }")),
       // Wait for the browser to commit the navigation, so the checks below
@@ -8382,6 +8640,52 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
                        ->GetLastCommittedURL() == url_a.Resolve("#fragment");
           },
           "WaitForSameDocumentNavigationCommitted"),
+      // Verify the popup is dismissed, the draft is discarded, and the omnibox
+      // shows the new URL.
+      WaitForPopupDismissed(), WaitForPopupState(OmniboxPopupState::kNone),
+      CheckUserInputInProgress(false),
+      CheckResult(
+          [this]() {
+            auto* location_bar =
+                BrowserWindow::FromBrowser(browser())->GetLocationBar();
+            return location_bar->GetOmniboxView()->GetText().find(
+                       u"#fragment") != std::u16string::npos;
+          },
+          true, "OmniboxShowsNewUrl"));
+}
+
+// Verifies that a same-document navigation that keeps the URL (e.g.
+// history.replaceState with the current URL) after clicking into the page does
+// NOT dismiss the popup or discard the draft.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       SameUrlSameDocumentNavigationWithDraftKeepsPopup) {
+  ASSERT_TRUE(embedded_test_server()->Start());
+  const GURL url_a = embedded_test_server()->GetURL("/title1.html");
+  std::unique_ptr<content::TestNavigationObserver> navigation_observer;
+
+  RunTestSequence(
+      // Open Tab 1 at page A and focus Omnibox to open WebUI popup.
+      OpenInitialTabAndFocusOmnibox(kTab1, url_a),
+      // Type a draft into the WebUI input.
+      InputWebUIText("foo"),
+      // Verify popup is open and user input is in progress.
+      WaitForPopupState(OmniboxPopupState::kFull),
+      // Click into the page body to unfocus the Omnibox.
+      ClickWebPageBody(kTab1), WaitForVisibleOmniboxUnfocused(),
+      Do([this, &navigation_observer]() {
+        navigation_observer = std::make_unique<content::TestNavigationObserver>(
+            browser()->tab_strip_model()->GetActiveWebContents());
+      }),
+      // Trigger a same-document navigation that keeps the URL.
+      InAnyContext(ExecuteJs(
+          kTab1,
+          "() => { window.history.replaceState({}, '', location.href); }")),
+      // Wait for the browser to commit the navigation, so the checks below
+      // run after it has been processed.
+      Do([&navigation_observer]() {
+        navigation_observer->Wait();
+        EXPECT_TRUE(navigation_observer->last_navigation_succeeded());
+      }),
       // Verify popup state remains kFull and user input remains in progress.
       CheckPopupState(OmniboxPopupState::kFull), CheckUserInputInProgress(true),
       CheckVisibleOmniboxUnfocused());
@@ -8413,6 +8717,33 @@ IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
       InAnyContext(
           InstrumentNonTabWebView(kPopupWebView, GetActivePopupWebView())),
       WaitForWebUIInputValue("test draft"), WaitForVisibleOmniboxUnfocused());
+}
+
+// Verifies that entering fullscreen keeps the inline autocompletion as part of
+// the draft, so that leaving fullscreen reopens the popup with it.
+IN_PROC_BROWSER_TEST_P(FullWebUIOmniboxInteractiveTest,
+                       FullscreenKeepsInlineAutocompletionInDraft) {
+  if (IsWebUIToolbarEnabled()) {
+    GTEST_SKIP()
+        << "TODO(crbug.com/577150359): With the WebUI toolbar, the popup "
+           "isn't closed in fullscreen or reopened after.";
+  }
+  AddTypedUrlToHistory(GURL("http://example.com/"));
+  RunTestSequence(
+      OpenInitialTabAndFocusOmnibox(kTab1, GURL("chrome://version/")),
+      ClearWebUIText(),
+      // Typing "exa" inline autocompletes "example.com".
+      TypeWebUITextWithKeyPresses("exa"),
+      InAnyContext(WaitForWebUIInputValue("example.com")),
+      Do([this]() { ui_test_utils::ToggleFullscreenModeAndWait(browser()); }),
+      WaitForPopupState(OmniboxPopupState::kNone),
+      CheckUserInputInProgress(true), WaitForOmniboxFocus(false),
+      UninstrumentWebContents(kPopupWebView),
+      Do([this]() { ui_test_utils::ToggleFullscreenModeAndWait(browser()); }),
+      WaitForPopupState(OmniboxPopupState::kFull),
+      InAnyContext(
+          InstrumentNonTabWebView(kPopupWebView, GetActivePopupWebView())),
+      WaitForWebUIInputValue("example.com"));
 }
 
 // Verifies that switching to a tab with a draft in fullscreen doesn't show the

@@ -457,6 +457,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.actor") {
     "src/org/chromium/chrome/browser/actor/ActorOverlayDesktopPTTest.java",
     "src/org/chromium/chrome/browser/actor/ActorOverlayPTTest.java",
     "src/org/chromium/chrome/browser/actor/ActorOverlayZOrderTestUtil.java",
+    "src/org/chromium/chrome/browser/actor/ActorPendingTaskIntegrationTest.java",
   ]
 
   deps = [
@@ -476,6 +477,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser") {
   resources_package = "org.chromium.chrome"
 
   sources = [
+    "src/org/chromium/chrome/browser/AbusiveExperienceInterventionEnforcePolicyTest.java",
     "src/org/chromium/chrome/browser/ActivityResultTrackerIntegrationTest.java",
     "src/org/chromium/chrome/browser/ActivityTabProviderTest.java",
     "src/org/chromium/chrome/browser/AutofillOptionsLauncherTest.java",
@@ -645,7 +647,10 @@ android_library(
 
   sources = [ "src/org/chromium/chrome/browser/browser_controls/BrowserControlsPTTest.java" ]
 
-  deps = [ ":chrome_test_java_helper" ]
+  deps = [
+    ":chrome_test_java_helper",
+    "//third_party/android_swipe_refresh:android_swipe_refresh_java",
+  ]
 }
 
 android_library(
@@ -714,6 +719,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.compositor") {
     "src/org/chromium/chrome/browser/compositor/overlays/strip/TabStripRenderTest.java",
     "src/org/chromium/chrome/browser/compositor/overlays/strip/TabStripTest.java",
     "src/org/chromium/chrome/browser/compositor/overlays/strip/TabStripTestUtils.java",
+    "src/org/chromium/chrome/browser/compositor/overlays/strip/TabStripToContentDragDropTest.java",
   ]
 
   deps = [
@@ -1643,6 +1649,7 @@ android_library("chrome_test_java_org.chromium.chrome.browser.tabmodel") {
     "src/org/chromium/chrome/browser/tabmodel/TabPersistentStoreTest.java",
     "src/org/chromium/chrome/browser/tabmodel/TabbedModeTabPersistencePolicyTest.java",
     "src/org/chromium/chrome/browser/tabmodel/TabsDeterministicSimulationTest.java",
+    "src/org/chromium/chrome/browser/tabmodel/TestForegroundTabObserver.java",
     "src/org/chromium/chrome/browser/tabmodel/UndoTabModelTest.java",
   ]
 
@@ -1919,12 +1926,6 @@ android_library("chrome_test_java_various") {
     "src/org/chromium/chrome/test/transit/AutoResetCtaTransitTestRuleTest.java",
   ]
 
-  if (enable_printing) {
-    sources += [
-      "src/org/chromium/chrome/browser/printing/PrintingControllerTest.java",
-    ]
-  }
-
   data = [ "//chrome/test/data/click.html" ]
 
   deps = [
@@ -1970,6 +1971,13 @@ android_library("chrome_test_java_various") {
     "//ui/android:ui_java",
     "//ui/android:ui_java_test_support",
   ]
+
+  if (enable_printing) {
+    sources += [
+      "src/org/chromium/chrome/browser/printing/PrintingControllerTest.java",
+    ]
+    deps += [ "//chrome/browser/printing/android:impl_java" ]
+  }
 }
 
 java_group("common_unit_test_deps_java") {

@@ -7,6 +7,7 @@
 #import "base/test/ios/wait_util.h"
 #import "base/test/scoped_feature_list.h"
 #import "components/search_engines/template_url_service.h"
+#import "ios/chrome/browser/browser_content/model/browser_edit_menu_constants.h"
 #import "ios/chrome/browser/browser_content/ui_bundled/browser_content_view_controller.h"
 #import "ios/chrome/browser/enterprise/data_controls/model/data_controls_edit_menu_builder.h"
 #import "ios/chrome/browser/enterprise/data_controls/model/data_controls_tab_helper.h"
@@ -249,7 +250,10 @@ void AddChromeMenu(NSMutableArray* menu) {
 
 // Modify the expected menu for Link to text
 void AddLinkToText(NSMutableArray* menu) {
-  [menu addObjectsFromArray:@[ @"0:m:chromecommand.menu.linktotext", @"1:d" ]];
+  [menu addObjectsFromArray:@[
+    [NSString stringWithFormat:@"0:m:%@", kBrowserEditMenuLinkToTextMenuId],
+    @"1:d"
+  ]];
 }
 
 // Modify the expected menu to remove Share items.
@@ -457,19 +461,24 @@ TEST_F(BrowserEditMenuHandlerTest, CheckCustomizedMenuDescription) {
   [search_with_mediator shutdown];
 }
 
-// Tests that the share option is removed when sharing is blocked by Data
-// Controls.
+// Tests that the share and link to text options are removed when sharing is
+// blocked by Data Controls.
 TEST_F(BrowserEditMenuHandlerTest, CheckShareRemoved) {
   // Set a policy to block sharing/copying from `kDataControlsBlockedUrl`.
   SetCopyBlockRule(profile_->GetPrefs());
 
+  // The link to text menu is not expected: it is inserted by
+  // `LinkToTextMediator` and must then be removed by
+  // `DataControlsEditMenuBuilder`.
   NSMutableArray* expectedMenuDescription = GetExpectedMenu();
   AddOpenInNewCanvas(expectedMenuDescription);
   RemoveShareMenu(expectedMenuDescription);
 
   BrowserEditMenuHandler* handler = [[BrowserEditMenuHandler alloc] init];
+  LinkToTextMediator* link_to_text_mediator = [[LinkToTextMediator alloc] init];
   DataControlsEditMenuBuilder* menu_builder =
       [[DataControlsEditMenuBuilder alloc] init];
+  handler.linkToTextDelegate = link_to_text_mediator;
   handler.dataControlsDelegate = menu_builder;
   [base_view_controller_ setHandler:handler];
   [base_view_controller_.view addSubview:web_state_->GetView()];
@@ -479,15 +488,18 @@ TEST_F(BrowserEditMenuHandlerTest, CheckShareRemoved) {
   EXPECT_NSEQ(expectedMenuDescription, GetMenuDescription());
 }
 
-// Tests that the share option is not removed when sharing is allowed by Data
-// Controls.
+// Tests that the share and link to text options are not removed when sharing
+// is allowed by Data Controls.
 TEST_F(BrowserEditMenuHandlerTest, CheckShareNotRemovedByPolicy) {
   NSMutableArray* expectedMenuDescription = GetExpectedMenu();
   AddOpenInNewCanvas(expectedMenuDescription);
+  AddLinkToText(expectedMenuDescription);
 
   BrowserEditMenuHandler* handler = [[BrowserEditMenuHandler alloc] init];
+  LinkToTextMediator* link_to_text_mediator = [[LinkToTextMediator alloc] init];
   DataControlsEditMenuBuilder* menu_builder =
       [[DataControlsEditMenuBuilder alloc] init];
+  handler.linkToTextDelegate = link_to_text_mediator;
   handler.dataControlsDelegate = menu_builder;
 
   [base_view_controller_ setHandler:handler];

@@ -3528,6 +3528,20 @@ TEST_F(ReadAnythingAppControllerTest, TurnedHighlightOff_SavesHighlightState) {
   EXPECT_FALSE(controller().IsHighlightOn());
 }
 
+TEST_F(ReadAnythingAppControllerTest,
+       OnHighlightGranularityChanged_InvalidValue_Ignored) {
+  EXPECT_CALL(page_handler_, OnHighlightGranularityChanged).Times(0);
+
+  controller().OnHighlightGranularityChanged(-1);
+  const int out_of_range =
+      std::to_underlying(
+          read_anything::mojom::HighlightGranularity::kMaxValue) +
+      1;
+  controller().OnHighlightGranularityChanged(out_of_range);
+
+  EXPECT_TRUE(controller().IsHighlightOn());
+}
+
 TEST_F(ReadAnythingAppControllerTest, OnLineFocusChanged_SetsLineFocus) {
   auto line_focus = read_anything::mojom::LineFocus::kLineCursor;
   EXPECT_CALL(page_handler_, OnLineFocusChanged(line_focus, line_focus))
@@ -3551,6 +3565,20 @@ TEST_F(ReadAnythingAppControllerTest,
 
   ASSERT_EQ(line_focus, model().last_non_disabled_line_focus());
   ASSERT_FALSE(controller().IsLineFocusOn());
+}
+
+TEST_F(ReadAnythingAppControllerTest, OnLineFocusChanged_InvalidValue_Ignored) {
+  EXPECT_CALL(page_handler_, OnLineFocusChanged).Times(0);
+
+  // Removed gap values (1..3) and out-of-range values should be rejected.
+  const int valid =
+      std::to_underlying(read_anything::mojom::LineFocus::kLineCursor);
+  controller().OnLineFocusChanged(1, valid);
+  controller().OnLineFocusChanged(valid, 2);
+  controller().OnLineFocusChanged(
+      -1, std::to_underlying(read_anything::mojom::LineFocus::kMaxValue) + 1);
+
+  EXPECT_FALSE(controller().IsLineFocusOn());
 }
 
 TEST_F(ReadAnythingAppControllerTest, SetLanguageCode_UpdatesModelLanguage) {

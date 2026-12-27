@@ -6,6 +6,9 @@
 
 #import <optional>
 
+#import "base/functional/bind.h"
+#import "base/location.h"
+#import "base/task/sequenced_task_runner.h"
 #import "ios/public/provider/chrome/browser/bwg/bwg_gateway_protocol.h"
 #import "ios/public/provider/chrome/browser/bwg/gemini_api.h"
 
@@ -50,6 +53,36 @@ id<BWGGatewayProtocol> CreateGeminiGateway() {
 void CheckGeminiEligibility(AuthenticationService* auth_service,
                             GeminiEligibilityCallback completion) {}
 
+static void (^g_navigation_confirmation_callback)(
+    AuthenticationService* auth_service,
+    NSString* conversation_id,
+    const url::Origin& destination_origin,
+    GeminiNavigationConfirmationCallback completion) = nil;
+
+void SetNavigationConfirmationCallback(
+    void (^callback)(AuthenticationService* auth_service,
+                     NSString* conversation_id,
+                     const url::Origin& destination_origin,
+                     GeminiNavigationConfirmationCallback completion)) {
+  g_navigation_confirmation_callback = [callback copy];
+}
+
+void ConfirmNavigationToOrigin(
+    AuthenticationService* auth_service,
+    NSString* conversation_id,
+    const url::Origin& destination_origin,
+    GeminiNavigationConfirmationCallback completion) {
+  if (g_navigation_confirmation_callback) {
+    g_navigation_confirmation_callback(auth_service, conversation_id,
+                                       destination_origin, completion);
+    return;
+  }
+  if (completion) {
+    base::SequencedTaskRunner::GetCurrentDefault()->PostTask(
+        FROM_HERE, base::BindOnce(completion, NO));
+  }
+}
+
 static GeminiViewState g_current_view_state = GeminiViewState::kUnknown;
 static GeminiViewMode g_current_mode = GeminiViewMode::kUnknown;
 static GeminiPageContextAttachmentState g_current_attachment_state =
@@ -66,6 +99,7 @@ static bool g_force_refresh_quota_info_called = false;
 static int g_update_active_page_context_call_count = 0;
 static UIImage* g_last_attached_image = nil;
 static std::optional<bool> g_last_should_show_suggestion_chips;
+static std::optional<bool> g_last_should_show_input_plate;
 static std::optional<bool> g_last_block_query_submission_while_loading;
 static std::optional<bool>
     g_last_show_page_loading_snackbar_on_opening_invocation;
@@ -86,12 +120,14 @@ void ResetGemini() {
   g_update_active_page_context_call_count = 0;
   g_last_attached_image = nil;
   g_last_should_show_suggestion_chips.reset();
+  g_last_should_show_input_plate.reset();
   g_last_block_query_submission_while_loading.reset();
   g_last_show_page_loading_snackbar_on_opening_invocation.reset();
   g_show_account_snackbar_called = false;
   g_mock_live_voice_captions_view = nil;
   g_last_start_gemini_overlay_configuration = nil;
   g_last_floaty_view_controller_configuration = nil;
+  g_navigation_confirmation_callback = nil;
 }
 
 void UpdatePageAttachmentState(
@@ -228,7 +264,13 @@ std::optional<bool> GetLastShouldShowSuggestionChips() {
   return g_last_should_show_suggestion_chips;
 }
 
-void SetShouldShowInputPlate(bool should_show) {}
+void SetShouldShowInputPlate(bool should_show) {
+  g_last_should_show_input_plate = should_show;
+}
+
+std::optional<bool> GetLastShouldShowInputPlate() {
+  return g_last_should_show_input_plate;
+}
 
 void SetBlockQuerySubmissionWhileLoading(bool block_submission) {
   g_last_block_query_submission_while_loading = block_submission;

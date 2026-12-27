@@ -29,6 +29,7 @@ import static org.chromium.chrome.browser.preferences.ChromePreferenceKeys.NTP_C
 import static org.chromium.chrome.browser.preferences.ChromePreferenceKeys.NTP_CUSTOMIZATION_PRIMARY_COLOR;
 import static org.chromium.chrome.browser.preferences.ChromePreferenceKeys.NTP_CUSTOMIZATION_PRIMARY_COLOR_DARK;
 import static org.chromium.chrome.browser.preferences.ChromePreferenceKeys.NTP_CUSTOMIZATION_PRIMARY_COLOR_FOR_DAILY_REFRESH;
+import static org.chromium.chrome.browser.preferences.ChromePreferenceKeys.NTP_CUSTOMIZATION_SKIP_OS_THEME_COLOR;
 import static org.chromium.chrome.browser.preferences.ChromePreferenceKeys.NTP_CUSTOMIZATION_THEME_IS_SNACKBAR_SHOWN;
 import static org.chromium.chrome.browser.preferences.ChromePreferenceKeys.NTP_CUSTOMIZATION_THEME_TIP_BOTTOM_SHEET_SHOWN_TIMESTAMP_MS;
 import static org.chromium.chrome.browser.url_constants.UrlOverrideUtils.isWebUiNtpOverrideEnabled;
@@ -205,14 +206,14 @@ public class NtpCustomizationUtils {
          * @param bitmap The loaded bitmap, or null if loading failed.
          * @param fileIdHash The hash of the image file metadata.
          */
-        void onImageLoaded(@Nullable Bitmap bitmap, String fileIdHash);
+        void onImageLoaded(@Nullable Bitmap bitmap, @Nullable String fileIdHash);
     }
 
     private static class ImageLoadResult {
         public final byte @Nullable [] data;
-        public final String fileIdHash;
+        public final @Nullable String fileIdHash;
 
-        ImageLoadResult(byte @Nullable [] data, String fileIdHash) {
+        ImageLoadResult(byte @Nullable [] data, @Nullable String fileIdHash) {
             this.data = data;
             this.fileIdHash = fileIdHash;
         }
@@ -235,11 +236,16 @@ public class NtpCustomizationUtils {
     static final String NTP_BACKGROUND_IMAGE_FILE_FOR_DAILY_REFRESH =
             "ntp_background_image_for_daily_refresh";
 
+    // Theme collection wallpapers are photos without transparency. JPEG at quality 90 cuts file
+    // size from ~8-10 MB (PNG) to ~0.5-1.5 MB without noticeable quality loss. User-uploaded images
+    // still use PNG to preserve transparency.
+    private static final int THEME_COLLECTION_IMAGE_JPEG_QUALITY = 90;
     private static final int IMAGE_SIZE_FOR_EXTRACTING_COLOR = 100;
     private static final String TAG = "NtpCustomization";
     private static final String DELIMITER = "|";
     private static final int LEGACY_CUSTOM_BACKGROUND_INFO_NUM_FIELDS = 4;
     private static @Nullable ImageFetcher sImageFetcherForTesting;
+    private static @Nullable ImageFetcher sNetworkImageFetcherForTesting;
 
     /**
      * Every list in NTP customization bottom sheets should use this function to get the background
@@ -371,26 +377,47 @@ public class NtpCustomizationUtils {
     }
 
     /**
-     * Returns whether custom Ntp's background theme is enabled.
+     * Returns whether the user is allowed to edit the NTP background theme (custom background
+     * policy enabled, WebUI NTP override not active, and no enterprise BrowserThemeColor policy
+     * set).
+     */
+    public static boolean isNtpThemeEditableByUser() {
+        return isNtpThemeCustomizationEnabledByPolicy()
+                && !isWebUiNtpOverrideEnabled()
+                && NtpCustomizationPolicyManager.getInstance().getPolicyThemeColor() == null;
+    }
+
+    /**
+     * Returns whether the given window and form factor support NTP theme customization (either a
+     * tablet/LFF device or a phone on Android R+ with edge-to-edge enabled), independent of WebUI
+     * NTP override or enterprise policy.
+     */
+    public static boolean isNtpThemeSupportedForDevice(WindowAndroid windowAndroid, boolean isLff) {
+        if (isLff) return true;
+
+        return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                && EdgeToEdgeStateProvider.isEdgeToEdgeEnabledForWindow(windowAndroid);
+    }
+
+    /**
+     * Returns whether the user can edit the NTP background theme on the given window/form factor.
      *
      * @param windowAndroid The instance of {@link WindowAndroid}
      * @param isLff Whether the current device is a large form factor (LFF) device.
      */
-    public static boolean isNtpThemeCustomizationEnabled(
-            WindowAndroid windowAndroid, boolean isLff) {
-        if (!isNtpThemeCustomizationEnabledByPolicy()) {
-            return false;
-        }
+    public static boolean isNtpThemeEditableByUser(WindowAndroid windowAndroid, boolean isLff) {
+        return isNtpThemeEditableByUser() && isNtpThemeSupportedForDevice(windowAndroid, isLff);
+    }
 
+    /**
+     * Returns the managed BrowserThemeColor if it applies to the Java NTP (i.e. not overridden by
+     * WebUI NTP), or null otherwise.
+     */
+    public static @Nullable @ColorInt Integer getEffectivePolicyThemeColor() {
         if (isWebUiNtpOverrideEnabled()) {
-            return false;
+            return null;
         }
-
-        if (isLff) return true;
-
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) return false;
-
-        return EdgeToEdgeStateProvider.isEdgeToEdgeEnabledForWindow(windowAndroid);
+        return NtpCustomizationPolicyManager.getInstance().getPolicyThemeColor();
     }
 
     /**
@@ -404,6 +431,13 @@ public class NtpCustomizationUtils {
         @NtpBackgroundType int imageType = getNtpBackgroundType();
         if (imageType == NtpBackgroundType.DEFAULT) {
             return null;
+        }
+
+        @Nullable
+        @ColorInt
+        Integer policyColor = getEffectivePolicyThemeColor();
+        if (policyColor != null) {
+            return NtpCustomizationPolicyManager.getPolicyPrimaryColor(context, policyColor);
         }
 
         NtpThemeDailyRefreshManager ntpThemeDailyRefreshManager =
@@ -509,14 +543,49 @@ public class NtpCustomizationUtils {
 
     /**
      * Gets the current NTP's background type from the SharedPreference. Returns
-     * NtpBackgroundType.DEFAULT if NTP theme customization is disabled by policy.
+     * NtpBackgroundType.DEFAULT if NTP theme customization is disabled by policy, or
+     * NtpBackgroundType.COLOR_FROM_HEX if BrowserThemeColor policy is active and not overridden by
+     * WebUI NTP.
      */
     public static @NtpBackgroundType int getNtpBackgroundType() {
         if (!isNtpThemeCustomizationEnabledByPolicy()) {
             return NtpBackgroundType.DEFAULT;
         }
 
+        if (getEffectivePolicyThemeColor() != null) {
+            return NtpBackgroundType.COLOR_FROM_HEX;
+        }
+
         return getNtpBackgroundTypeFromSharedPreference();
+    }
+
+    /**
+     * Sets whether the browser UI should skip OS dynamic theme colors when the NTP background type
+     * is {@link NtpBackgroundType#DEFAULT}.
+     *
+     * @param skip Whether to skip applying OS dynamic theme colors.
+     */
+    public static void setShouldSkipOsThemeColor(boolean skip) {
+        SharedPreferencesManager prefsManager = ChromeSharedPreferences.getInstance();
+        if (skip) {
+            prefsManager.writeBoolean(NTP_CUSTOMIZATION_SKIP_OS_THEME_COLOR, true);
+        } else {
+            prefsManager.removeKey(NTP_CUSTOMIZATION_SKIP_OS_THEME_COLOR);
+        }
+    }
+
+    /**
+     * Returns whether the browser UI should skip OS dynamic theme colors when no custom NTP theme
+     * is active. Defaults to false, and returns false if NTP theme customization is disabled by
+     * policy.
+     */
+    public static boolean shouldSkipOsThemeColor() {
+        if (!isNtpThemeCustomizationEnabledByPolicy()) {
+            return false;
+        }
+
+        return ChromeSharedPreferences.getInstance()
+                .readBoolean(NTP_CUSTOMIZATION_SKIP_OS_THEME_COLOR, false);
     }
 
     /**
@@ -529,18 +598,21 @@ public class NtpCustomizationUtils {
             NtpBackgroundDataImageBase imageData, @Nullable Bitmap backgroundImageBitmap) {
         String filePath = imageData.getLastUploadImageFilePath();
         File file = getBackgroundImageFileFromPath(filePath);
-        saveBitmapImageToFile(backgroundImageBitmap, file);
+        boolean useJpeg = imageData.getBackgroundType() == NtpBackgroundType.THEME_COLLECTION;
+        saveBitmapImageToFile(backgroundImageBitmap, file, useJpeg);
         imageData.setIsBitmapSaved(backgroundImageBitmap != null);
     }
 
     /**
-     * Saves the background image if it isn't null, otherwise removes the file.
+     * Saves the background image to disk, or deletes the file if the bitmap is null.
      *
-     * @param backgroundImageBitmap The bitmap of the background image.
+     * @param backgroundImageBitmap The bitmap to save.
      * @param file The file to save the image to.
+     * @param useJpeg Whether to compress as JPEG instead of PNG.
      */
     @VisibleForTesting
-    public static void saveBitmapImageToFile(@Nullable Bitmap backgroundImageBitmap, File file) {
+    public static void saveBitmapImageToFile(
+            @Nullable Bitmap backgroundImageBitmap, File file, boolean useJpeg) {
         if (backgroundImageBitmap == null) {
             deleteBackgroundImageFile(file);
             return;
@@ -549,7 +621,7 @@ public class NtpCustomizationUtils {
         new BackgroundOnlyAsyncTask<Void>() {
             @Override
             protected Void doInBackground() {
-                saveBitmapImageToFileImpl(backgroundImageBitmap, file);
+                saveBitmapImageToFileImpl(backgroundImageBitmap, file, useJpeg);
                 return null;
             }
         }.executeOnExecutor(AsyncTask.THREAD_POOL_EXECUTOR);
@@ -629,11 +701,16 @@ public class NtpCustomizationUtils {
      *
      * @param backgroundImageBitmap The bitmap to save.
      * @param file The file to save the image to.
+     * @param useJpeg Whether to compress as JPEG instead of lossless PNG.
      * @return Whether the image is saved.
      */
-    private static boolean saveBitmapImageToFileImpl(Bitmap backgroundImageBitmap, File file) {
+    private static boolean saveBitmapImageToFileImpl(
+            Bitmap backgroundImageBitmap, File file, boolean useJpeg) {
+        Bitmap.CompressFormat format =
+                useJpeg ? Bitmap.CompressFormat.JPEG : Bitmap.CompressFormat.PNG;
+        int quality = useJpeg ? THEME_COLLECTION_IMAGE_JPEG_QUALITY : 100;
         try (FileOutputStream fileOutputStream = new FileOutputStream(file)) {
-            return backgroundImageBitmap.compress(Bitmap.CompressFormat.PNG, 100, fileOutputStream);
+            return backgroundImageBitmap.compress(format, quality, fileOutputStream);
         } catch (IOException e) {
             Log.i(TAG, "Failed to save background image to: " + file.getAbsolutePath());
             return false;
@@ -1151,6 +1228,7 @@ public class NtpCustomizationUtils {
         prefsManager.removeKey(ChromePreferenceKeys.NTP_CUSTOMIZATION_THEME_COLOR_ID);
         prefsManager.removeKey(
                 ChromePreferenceKeys.NTP_CUSTOMIZATION_CHROME_COLOR_DAILY_REFRESH_ENABLED);
+        prefsManager.removeKey(NTP_CUSTOMIZATION_SKIP_OS_THEME_COLOR);
         prefsManager.removeKey(NTP_CUSTOMIZATION_BACKGROUND_IMAGE_FILE_PATH);
         prefsManager.removeKey(NTP_CUSTOMIZATION_PRIMARY_COLOR);
         prefsManager.removeKey(NTP_CUSTOMIZATION_PRIMARY_COLOR_DARK);
@@ -1171,6 +1249,7 @@ public class NtpCustomizationUtils {
     public static void resetNtpCustomBackgroundDataForPolicy() {
         SharedPreferencesManager prefsManager = ChromeSharedPreferences.getInstance();
         if (!prefsManager.contains(NTP_CUSTOMIZATION_BACKGROUND_TYPE)
+                && !prefsManager.contains(NTP_CUSTOMIZATION_SKIP_OS_THEME_COLOR)
                 && prefsManager
                         .readStringsWithPrefix(
                                 ChromePreferenceKeys.NTP_CUSTOMIZATION_SYNC_HISTORY_DATA)
@@ -1192,9 +1271,8 @@ public class NtpCustomizationUtils {
     public static boolean supportsEnableEdgeToEdgeOnTop(
             WindowAndroid windowAndroid, boolean isLff) {
         return !isLff
-                && Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                 && isNtpThemeCustomizationEnabledByPolicy()
-                && EdgeToEdgeStateProvider.isEdgeToEdgeEnabledForWindow(windowAndroid);
+                && isNtpThemeSupportedForDevice(windowAndroid, isLff);
     }
 
     /**
@@ -1316,7 +1394,7 @@ public class NtpCustomizationUtils {
     }
 
     /**
-     * Creates an {@link ImageFetcher} for fetching theme collection images.
+     * Creates an {@link ImageFetcher} with in-memory and disk caches, for preview thumbnails.
      *
      * @param profile The profile to create the image fetcher for.
      */
@@ -1329,6 +1407,21 @@ public class NtpCustomizationUtils {
                 ImageFetcherConfig.IN_MEMORY_WITH_DISK_CACHE,
                 profile.getProfileKey(),
                 GlobalDiscardableReferencePool.getReferencePool());
+    }
+
+    /**
+     * Creates a network-only {@link ImageFetcher} without in-memory or disk caches, for full-size
+     * theme collection images. NTP saves those images to its own files on disk.
+     *
+     * @param profile The profile to create the image fetcher for.
+     */
+    public static ImageFetcher createNetworkImageFetcher(Profile profile) {
+        if (sNetworkImageFetcherForTesting != null) {
+            return sNetworkImageFetcherForTesting;
+        }
+
+        return ImageFetcherFactory.createImageFetcher(
+                ImageFetcherConfig.NETWORK_ONLY, profile.getProfileKey());
     }
 
     /**
@@ -1606,7 +1699,10 @@ public class NtpCustomizationUtils {
             @Override
             protected @Nullable Integer doInBackground() {
                 mIsImageSaved =
-                        saveBitmapImageToFileImpl(bitmap, createDailyRefreshBackgroundImageFile());
+                        saveBitmapImageToFileImpl(
+                                bitmap,
+                                createDailyRefreshBackgroundImageFile(),
+                                /* useJpeg= */ true);
                 return mIsImageSaved ? getContentBasedSeedColor(bitmap) : null;
             }
 
@@ -1995,11 +2091,18 @@ public class NtpCustomizationUtils {
         prefsManager.removeKey(NTP_CUSTOMIZATION_THEME_IS_SNACKBAR_SHOWN);
         prefsManager.removeKey(NTP_CUSTOMIZATION_LAST_APPLY_THEME_TIMESTAMP_MS);
         NtpBackgroundDataManager.resetSharedPreference();
+        NtpCustomizationPolicyManager.resetSharedPreferenceForTesting();
     }
 
     public static void setImageFetcherForTesting(ImageFetcher imageFetcher) {
         sImageFetcherForTesting = imageFetcher;
         ResettersForTesting.register(() -> sImageFetcherForTesting = null);
+    }
+
+    /** Sets the {@link ImageFetcher} returned by {@link #createNetworkImageFetcher} in tests. */
+    public static void setNetworkImageFetcherForTesting(ImageFetcher imageFetcher) {
+        sNetworkImageFetcherForTesting = imageFetcher;
+        ResettersForTesting.register(() -> sNetworkImageFetcherForTesting = null);
     }
 
     /**
@@ -2015,7 +2118,8 @@ public class NtpCustomizationUtils {
         new AsyncTask<ImageLoadResult>() {
             @Override
             protected ImageLoadResult doInBackground() {
-                String fileIdHash = NtpBackgroundDataUtils.getMetadataFingerprint(context, uri);
+                @Nullable String fileIdHash =
+                        NtpBackgroundDataUtils.getMetadataFingerprint(context, uri);
                 try (AssetFileDescriptor afd =
                         context.getContentResolver().openAssetFileDescriptor(uri, "r")) {
                     if (afd != null) {
@@ -2094,8 +2198,7 @@ public class NtpCustomizationUtils {
      */
     public static boolean isNTPCustomizationSyncEnabled(
             WindowAndroid windowAndroid, boolean isLff) {
-        return isNTPCustomizationSyncEnabled()
-                && isNtpThemeCustomizationEnabled(windowAndroid, isLff);
+        return isNTPCustomizationSyncEnabled() && isNtpThemeEditableByUser(windowAndroid, isLff);
     }
 
     /**

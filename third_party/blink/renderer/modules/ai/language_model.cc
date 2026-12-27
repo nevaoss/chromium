@@ -309,12 +309,14 @@ class AppendClient : public GarbageCollected<AppendClient>,
       AbortSignal* signal,
       base::OnceCallback<void(mojom::blink::ModelExecutionContextInfoPtr)>
           complete_callback,
-      base::RepeatingClosure overflow_callback)
+      base::RepeatingClosure overflow_callback,
+      bool is_ad_script_in_stack)
       : AIContextObserver(script_state, language_model, resolver, signal),
         language_model_(language_model),
         complete_callback_(std::move(complete_callback)),
         overflow_callback_(overflow_callback),
-        receiver_(this, language_model->GetExecutionContext()) {
+        receiver_(this, language_model->GetExecutionContext()),
+        is_ad_script_in_stack_(is_ad_script_in_stack) {
     mojo::PendingRemote<mojom::blink::ModelStreamingResponder> client_remote;
     receiver_.Bind(client_remote.InitWithNewPipeAndPassReceiver(),
                    language_model->GetTaskRunner());
@@ -337,12 +339,13 @@ class AppendClient : public GarbageCollected<AppendClient>,
       base::OnceCallback<void(mojom::blink::ModelExecutionContextInfoPtr)>
           complete_callback,
       base::RepeatingClosure overflow_callback,
+      bool is_ad_script_in_stack,
       Vector<mojom::blink::AILanguageModelPromptPtr> input) {
     LogPromptMessageMetrics(ExecutionContext::From(script_state), input);
     MakeGarbageCollected<AppendClient>(
         std::move(script_state), std::move(language_model), std::move(resolver),
         std::move(input), std::move(signal), std::move(complete_callback),
-        std::move(overflow_callback));
+        std::move(overflow_callback), is_ad_script_in_stack);
   }
 
   void Trace(Visitor* visitor) const override {
@@ -398,6 +401,11 @@ class AppendClient : public GarbageCollected<AppendClient>,
     }
   }
 
+  void OnExecutionDuration(base::TimeDelta execution_duration) override {
+    ReportAiCpuTiming(language_model_->GetExecutionContext(),
+                      is_ad_script_in_stack_, execution_duration);
+  }
+
   void ResetReceiver() override { receiver_.reset(); }
 
  private:
@@ -407,6 +415,7 @@ class AppendClient : public GarbageCollected<AppendClient>,
   base::RepeatingClosure overflow_callback_;
   HeapMojoReceiver<mojom::blink::ModelStreamingResponder, AppendClient>
       receiver_;
+  const bool is_ad_script_in_stack_;
 };
 
 // Parses `constraint` from `options` if available. On success or if no
@@ -465,6 +474,28 @@ String GetSchemaForInput(
 }
 
 }  // namespace
+
+// Tool calls accumulated for a single prompt() call and owned by its responder
+// callbacks so failed, aborted, or overlapping requests cannot leak tool calls
+// across turns.
+class LanguageModelPromptToolCalls final
+    : public GarbageCollected<LanguageModelPromptToolCalls> {
+ public:
+  void OnToolCalls(Vector<mojom::blink::ToolCallPtr> tool_calls) {
+    for (auto& tool_call : tool_calls) {
+      tool_calls_.push_back(std::move(tool_call));
+    }
+  }
+
+  const Vector<mojom::blink::ToolCallPtr>& tool_calls() const {
+    return tool_calls_;
+  }
+
+  void Trace(Visitor*) const {}
+
+ private:
+  Vector<mojom::blink::ToolCallPtr> tool_calls_;
+};
 
 // static
 mojom::blink::AILanguageModelPromptRole LanguageModel::ConvertRoleToMojo(
@@ -779,21 +810,34 @@ ScriptPromise<V8LanguageModelPromptResult> LanguageModel::prompt(
     thinking_effort = ConvertThinkingEffortToMojo(options->thinkingEffort());
   }
 
-  // Use WrapPersistent() to make sure LanguageModel is not garbage collected
-  // during the response.
+  LanguageModelPromptToolCalls* prompt_tool_calls = nullptr;
+  base::RepeatingCallback<void(Vector<mojom::blink::ToolCallPtr>)>
+      tool_call_callback;
+  if (info_ && info_->output_types &&
+      info_->output_types->Contains(
+          mojom::blink::AILanguageModelPromptType::kToolCall)) {
+    prompt_tool_calls = MakeGarbageCollected<LanguageModelPromptToolCalls>();
+    tool_call_callback =
+        BindRepeating(&LanguageModelPromptToolCalls::OnToolCalls,
+                      WrapPersistent(prompt_tool_calls));
+  }
+
+  // Use WrapPersistent() to make sure LanguageModel and per-request state are
+  // not garbage collected during the response.
   auto pending_remote = CreateModelExecutionResponder(
       script_state, options->getSignalOr(nullptr), task_runner_,
       AIMetrics::AISessionType::kLanguageModel,
       BindOnce(&LanguageModel::ResolvePromiseOnComplete, WrapPersistent(this),
-               WrapPersistent(resolver)),
-      BindRepeating(&LanguageModel::HandleToolCalls, WrapPersistent(this)),
+               WrapPersistent(resolver), WrapPersistent(prompt_tool_calls)),
+      std::move(tool_call_callback),
       BindRepeating(&LanguageModel::OnContextOverflow, WrapPersistent(this)),
       BindOnce(&RejectPromiseOnError<V8LanguageModelPromptResult>,
                WrapPersistent(resolver)),
       BindOnce(&RejectPromiseOnAbort<V8LanguageModelPromptResult>,
                WrapPersistent(resolver),
                WrapPersistent(options->getSignalOr(nullptr)),
-               WrapPersistent(script_state)));
+               WrapPersistent(script_state)),
+      IsAdScriptInStack(GetExecutionContext()));
 
   String json_schema = GetSchemaForInput(*processed_constraint, options);
   ConvertPromptInputsToMojo(
@@ -829,7 +873,8 @@ ReadableStream* LanguageModel::promptStreaming(
       script_state, options->getSignalOr(nullptr), task_runner_,
       AIMetrics::AISessionType::kLanguageModel,
       BindOnce(&LanguageModel::OnResponseComplete, WrapPersistent(this)),
-      BindRepeating(&LanguageModel::OnContextOverflow, WrapPersistent(this)));
+      BindRepeating(&LanguageModel::OnContextOverflow, WrapPersistent(this)),
+      IsAdScriptInStack(GetExecutionContext()));
 
   String json_schema = GetSchemaForInput(*processed_constraint, options);
   ConvertPromptInputsToMojo(
@@ -999,6 +1044,7 @@ ScriptPromise<IDLUndefined> LanguageModel::append(
       MakeGarbageCollected<ScriptPromiseResolver<IDLUndefined>>(script_state);
   auto promise = resolver->Promise();
 
+  const bool is_ad_script_in_stack = IsAdScriptInStack(GetExecutionContext());
   ConvertPromptInputsToMojo(
       script_state, signal, input, info_, /*json_schema=*/"",
       blink::BindOnce(&AppendClient::Create, WrapPersistent(script_state),
@@ -1007,7 +1053,8 @@ ScriptPromise<IDLUndefined> LanguageModel::append(
                       BindOnce(&LanguageModel::OnResponseComplete,
                                WrapWeakPersistent(this)),
                       BindRepeating(&LanguageModel::OnContextOverflow,
-                                    WrapWeakPersistent(this))),
+                                    WrapWeakPersistent(this)),
+                      is_ad_script_in_stack),
       BindOnce(&RejectResolver, WrapPersistent(resolver)));
   return promise;
 }
@@ -1106,6 +1153,7 @@ void LanguageModel::destroy(ScriptState* script_state,
 
 void LanguageModel::ResolvePromiseOnComplete(
     ScriptPromiseResolver<V8LanguageModelPromptResult>* resolver,
+    LanguageModelPromptToolCalls* prompt_tool_calls,
     const String& response,
     mojom::blink::ModelExecutionContextInfoPtr context_info) {
   bool has_non_text_output =
@@ -1128,11 +1176,10 @@ void LanguageModel::ResolvePromiseOnComplete(
           MakeGarbageCollected<V8LanguageModelMessageValue>(response));
       messages.push_back(text_content);
     }
-    if (!pending_tool_calls_.empty()) {
+    if (prompt_tool_calls && !prompt_tool_calls->tool_calls().empty()) {
       ExceptionState exception_state(script_state->GetIsolate());
       messages.append_range(ConvertMojoToolCallsToMessages(
-          script_state, pending_tool_calls_, exception_state));
-      pending_tool_calls_.clear();
+          script_state, prompt_tool_calls->tool_calls(), exception_state));
       if (exception_state.HadException()) {
         resolver->Reject();
         return;
@@ -1144,13 +1191,6 @@ void LanguageModel::ResolvePromiseOnComplete(
     resolver->Resolve(response);
   }
   OnResponseComplete(std::move(context_info));
-}
-
-void LanguageModel::HandleToolCalls(
-    Vector<mojom::blink::ToolCallPtr> tool_calls) {
-  for (auto& tool_call : tool_calls) {
-    pending_tool_calls_.push_back(std::move(tool_call));
-  }
 }
 
 void LanguageModel::OnResponseComplete(

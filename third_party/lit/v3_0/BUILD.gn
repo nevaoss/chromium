@@ -100,6 +100,7 @@ ts_library("build_ts") {
     "//chrome/browser/resources/search_engine_choice:build_ts",
     "//chrome/browser/resources/settings:build_ts",
     "//chrome/browser/resources/settings_shared:build_ts",
+    "//chrome/browser/resources/side_panel/actor_task:build_ts",
     "//chrome/browser/resources/side_panel/bookmarks:build_ts",
     "//chrome/browser/resources/side_panel/comments:build_ts",
     "//chrome/browser/resources/side_panel/commerce:build_ts",
@@ -119,7 +120,6 @@ ts_library("build_ts") {
     "//chrome/browser/resources/subresource_filter:build_ts",
     "//chrome/browser/resources/suggest_internals:build_ts",
     "//chrome/browser/resources/support_tool:build_ts",
-    "//chrome/browser/resources/tab_group_home:build_ts",
     "//chrome/browser/resources/tab_group_shared:build_ts",
     "//chrome/browser/resources/tab_search:build_ts",
     "//chrome/browser/resources/tabstrip_ntb:build_ts",
@@ -342,7 +342,7 @@ if (enable_webui_generate_code_cache) {
     grd_prefix = "lit_v3_0_code_cache"
     out_grd = "$target_gen_dir/code_cache_resources.grdp"
     resource_path_prefix = "lit/v3_0"
-    manifest_files = [ "${target_gen_dir}/build_code_cache_manifest.json" ]
-    deps = [ ":build_code_cache" ]
+    manifest_files = [ "$target_gen_dir/build_code_cache_manifest.json" ]
+    deps = [ ":build_code_cache_manifest" ]
   }
 }

@@ -212,6 +212,8 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
     std::string,
     kBackgroundTracingPerformanceMark_AllowList);
 
+BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kBigString16Use8BitIfPossible);
+
 // Block all MIDI access with the MIDI_SYSEX permission
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kBlockMidiByDefault);
 
@@ -1303,6 +1305,10 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kOriginAgentClusterDefaultEnabled);
 
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kPath2DPaintCache);
 
+// When enabled, wheel scrolling under pointer lock starts from the locked
+// element's scroll target rather than the cursor position.
+BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kPointerLockWheelScrollTarget);
+
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE(kPaintHolding);
 
 #if BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_CHROMEOS)
@@ -1672,6 +1678,10 @@ BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
     bool,
     kServiceWorkerSyntheticResponseCaptureInterceptedHeaders);
+
+BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
+    base::TimeDelta,
+    kServiceWorkerSyntheticResponseMaxStoredHeaderAge);
 
 BLINK_COMMON_EXPORT BASE_DECLARE_FEATURE_PARAM(
     bool,

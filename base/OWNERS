@@ -7,6 +7,7 @@ dcheng@chromium.org
 fdoray@chromium.org
 gab@chromium.org
 grt@chromium.org
+jdoerrie@chromium.org
 kylechar@chromium.org
 mark@chromium.org
 thakis@chromium.org
@@ -22,6 +23,11 @@ per-file BUILD.gn=*
 
 # For Android-specific changes:
 per-file ..._android*=file://base/android/OWNERS
+
+# For Apple-specific changes:
+per-file ..._apple*=file://base/apple/OWNERS
+per-file ..._ios*=file://base/ios/OWNERS
+per-file ..._mac*=file://base/mac/OWNERS
 
 # For Fuchsia-specific changes:
 per-file ...fuchsia...=file://build/fuchsia/OWNERS

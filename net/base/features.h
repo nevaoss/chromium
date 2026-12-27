@@ -636,6 +636,16 @@ NET_EXPORT BASE_DECLARE_FEATURE(kDeviceBoundSessionsDrainDeferredOnAllCanceled);
 // once the experiment has concluded.
 NET_EXPORT BASE_DECLARE_FEATURE(kDeviceBoundSessionsConcurrentKeyRestore);
 
+// Controls changes that make proactive DBSC refreshes more effective, which are
+// evaluated together in one experiment. With this:
+// - A proactive refresh can restore a session's binding key from the
+//   SessionStore when the key is kKeyNotReady, e.g. after a browser restart.
+// - An in-flight proactive or prewarm refresh is upgraded to user-blocking
+//   priority and the interactive timeout when a deferred request joins it.
+// TODO(crbug.com/591070118): Remove once the experiment has concluded.
+NET_EXPORT BASE_DECLARE_FEATURE(
+    kDeviceBoundSessionsProactiveRefreshImprovements);
+
 // Enables more checks when creating a SpdySession for proxy. These checks are
 // already applied to non-proxy SpdySession creations.
 // TODO(crbug.com/343519247): Remove this once we are sure that these checks are
@@ -875,6 +885,12 @@ NET_EXPORT BASE_DECLARE_FEATURE(kNetTaskScheduler);
 // When enabled, HostResolver and its subtasks use the Net Task Scheduler.
 NET_EXPORT BASE_DECLARE_FEATURE(kNetTaskSchedulerHostResolver);
 
+// When enabled, Simple Disk Cache uses the Net Task Scheduler.
+NET_EXPORT BASE_DECLARE_FEATURE(kNetTaskSchedulerSimpleDiskCache);
+
+// When enabled, QUIC stream callbacks use the Net Task Scheduler.
+NET_EXPORT BASE_DECLARE_FEATURE(kNetTaskSchedulerQuic);
+
 // When enabled, Net Task Scheduler supports per-net::RequestPriority task
 // queues for each RequestPriority variant.
 //
@@ -946,6 +962,10 @@ NET_EXPORT BASE_DECLARE_FEATURE_PARAM(size_t, kQuicMaxPacketSize);
 
 // If enabled, QuicChromiumPacketReader will use ReadMultiple API.
 NET_EXPORT BASE_DECLARE_FEATURE(kQuicUseReadMultiple);
+
+// When enabled, `QuicHttpStream::SetPriority()` propagates priority to
+// `QuicChromiumClientStream`.
+NET_EXPORT BASE_DECLARE_FEATURE(kQuicSetPriorityToInternalStream);
 
 // When enabled, races QUIC connection attempts for the specified hostnames
 // even when there is no available ALPN information.
@@ -1248,6 +1268,11 @@ NET_EXPORT BASE_DECLARE_FEATURE(kQuicDefaultPragueCubic);
 // TODO(crbug.com/588407199): Remove the `base::Feature` once it has been
 // verified safe.
 NET_EXPORT BASE_DECLARE_FEATURE(kBlockCredentialsInPacFileFetcher);
+
+// If enabled, CertVerifyProcBuiltin rejects certificate chains issued by a
+// known root if any non-leaf certificate in the chain has an ECDSA P-256 public
+// key.
+NET_EXPORT BASE_DECLARE_FEATURE(kRejectNonLeafEcdsaP256ForKnownRoots);
 
 }  // namespace net::features
 

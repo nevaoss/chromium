@@ -4,18 +4,16 @@
 
 #include "components/signin/public/identity_manager/identity_utils.h"
 
-#include <algorithm>
 #include <memory>
 #include <string>
 #include <string_view>
-#include <vector>
 
 #include "base/check.h"
 #include "base/containers/to_vector.h"
 #include "base/logging.h"
+#include "base/notreached.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
-#include "build/build_config.h"
 #include "components/prefs/pref_service.h"
 #include "components/signin/public/base/consent_level.h"
 #include "components/signin/public/base/signin_pref_names.h"
@@ -63,11 +61,51 @@ bool MatchesUsername(std::string_view username, icu::RegexMatcher& matcher) {
   return U_SUCCESS(status) && match;
 }
 
-bool IsAccountAllowed(const PrefService* prefs, std::string_view email) {
-  return !prefs || IsUsernameAllowedByPatternFromPrefs(prefs, email);
+}  // namespace
+
+SignedInState GetSignedInState(const IdentityManager* identity_manager) {
+  if (!identity_manager) {
+    return SignedInState::kSignedOut;
+  }
+
+  if (identity_manager->HasPrimaryAccount(ConsentLevel::kSync)) {
+    return identity_manager->HasAccountWithRefreshTokenInPersistentErrorState(
+               identity_manager->GetPrimaryAccountId(ConsentLevel::kSync))
+               ? SignedInState::kSyncPaused
+               : SignedInState::kSyncing;
+  }
+
+  if (identity_manager->HasPrimaryAccount(ConsentLevel::kSignin)) {
+    return identity_manager->HasAccountWithRefreshTokenInPersistentErrorState(
+               identity_manager->GetPrimaryAccountId(ConsentLevel::kSignin))
+               ? SignedInState::kSignInPending
+               : SignedInState::kSignedIn;
+  }
+
+  if (!identity_manager->GetAccountsWithRefreshTokens().empty()) {
+    return SignedInState::kWebOnlySignedIn;
+  }
+
+  return SignedInState::kSignedOut;
 }
 
-}  // namespace
+std::string SignedInStateToString(SignedInState state) {
+  switch (state) {
+    case SignedInState::kSignedOut:
+      return "Signed Out";
+    case SignedInState::kSignedIn:
+      return "Signed In";
+    case SignedInState::kSyncing:
+      return "Syncing";
+    case SignedInState::kSignInPending:
+      return "Sign-in Pending";
+    case SignedInState::kWebOnlySignedIn:
+      return "Web Only Signed In";
+    case SignedInState::kSyncPaused:
+      return "Sync Paused";
+  }
+  NOTREACHED();
+}
 
 bool IsUsernameAllowedByPattern(std::string_view username,
                                 std::string_view pattern) {
@@ -170,83 +208,5 @@ base::flat_set<GaiaId> GetAllGaiaIdsForKeyedPreferences(
   return gaia_ids;
 }
 
-std::vector<AccountInfo> GetOrderedAccountsForDisplay(
-    const IdentityManager* identity_manager,
-    const PrefService* local_state) {
-  CHECK(identity_manager);
-
-  std::vector<AccountInfo> accounts;
-  CoreAccountId primary_account_id =
-      identity_manager->GetPrimaryAccountId(ConsentLevel::kSignin);
-
-  // 1. Primary account (if any) is always first, even if it is not in the
-  // cookie jar.
-  if (!primary_account_id.empty()) {
-    AccountInfo primary_account = identity_manager->FindExtendedAccountInfo(
-        identity_manager->GetPrimaryAccountInfo(ConsentLevel::kSignin));
-    if (!primary_account.GetEmail().empty() &&
-        IsAccountAllowed(local_state, primary_account.GetEmail())) {
-      accounts.push_back(std::move(primary_account));
-    }
-  }
-
-#if BUILDFLAG(IS_IOS)
-  // 2. On iOS: Device accounts are returned in system keychain order.
-  for (const AccountInfo& account : identity_manager->GetAccountsOnDevice()) {
-    if (account.GetAccountId() == primary_account_id) {
-      continue;
-    }
-    AccountInfo extended_info =
-        identity_manager->FindExtendedAccountInfo(account.GetCoreAccountInfo());
-    // Some device accounts may not be in Chrome.
-    const AccountInfo& account_to_use =
-        extended_info.IsEmpty() ? account : extended_info;
-    if (IsAccountAllowed(local_state, account_to_use.GetEmail())) {
-      accounts.push_back(account_to_use);
-    }
-  }
-#elif BUILDFLAG(IS_ANDROID)
-  // 3. On Android: ProfileOAuth2TokenServiceDelegateAndroid stores accounts in
-  // a std::vector<CoreAccountId> directly populated from
-  // AccountManagerFacade.getAccounts(). Because insertion order is preserved
-  // (unlike Desktop/iOS token service delegates which use a map or set),
-  // GetExtendedAccountInfoForAccountsWithRefreshToken() safely and
-  // deterministically returns device accounts in the OS AccountManager order
-  // (with the device's primary/default Google account at index 0).
-  for (const AccountInfo& account :
-       identity_manager->GetExtendedAccountInfoForAccountsWithRefreshToken()) {
-    if (account.GetAccountId() == primary_account_id) {
-      continue;
-    }
-    if (IsAccountAllowed(local_state, account.GetEmail())) {
-      accounts.push_back(account);
-    }
-  }
-#else
-  // 4. On Desktop: Token service stores accounts in an unordered std::map, so
-  // the default account ordering is determined by the Gaia cookie jar.
-  std::vector<AccountInfo> accounts_with_tokens =
-      identity_manager->GetExtendedAccountInfoForAccountsWithRefreshToken();
-  AccountsInCookieJarInfo accounts_in_jar =
-      identity_manager->GetAccountsInCookieJar();
-
-  for (const gaia::ListedAccount& listed_account :
-       accounts_in_jar.GetPotentiallyInvalidSignedInAccounts()) {
-    if (listed_account.id == primary_account_id) {
-      continue;
-    }
-    if (!IsAccountAllowed(local_state, listed_account.email)) {
-      continue;
-    }
-    auto it = std::ranges::find(accounts_with_tokens, listed_account.id,
-                                &AccountInfo::GetAccountId);
-    if (it != accounts_with_tokens.end()) {
-      accounts.push_back(*it);
-    }
-  }
-#endif
-
-  return accounts;
-}
 
 }  // namespace signin

@@ -21,6 +21,7 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/ptr_util.h"
+#include "base/not_fatal_until.h"
 #include "base/notreached.h"
 #include "base/strings/stringprintf.h"
 #include "base/synchronization/waitable_event.h"
@@ -1588,6 +1589,12 @@ void D3DImageBacking::EndAccessDawn(const wgpu::Device& device,
     return;
   }
 
+  // Always balance TrackBeginAccessToWGPUTexture(), including when the shared
+  // texture memory was already evicted after device loss (below). Otherwise a
+  // stale WGPUTexture key stays in |wgpu_texture_ongoing_accesses_| and a later
+  // texture allocated at the same address skips BeginAccessCommon().
+  int num_outstanding_accesses = TrackEndAccessToWGPUTexture(texture);
+
   auto shared_texture_memory = GetSharedTextureMemory(device);
   // Shared texture memory is removed from cache on first EndAccess after device
   // is lost. It's ok to skip synchronization because it should've already been
@@ -1597,7 +1604,6 @@ void D3DImageBacking::EndAccessDawn(const wgpu::Device& device,
     return;
   }
 
-  int num_outstanding_accesses = TrackEndAccessToWGPUTexture(texture);
   // If there is still an ongoing Dawn access on this texture,
   // short-circuit out of doing any other work. In particular, do not consume
   // fences or end the access at the level of SharedTextureMemory. That work
@@ -1609,14 +1615,22 @@ void D3DImageBacking::EndAccessDawn(const wgpu::Device& device,
   // EndAccess returns a null fence handle if the device was lost, but that's
   // OK since we check for it explicitly below.
   wgpu::SharedTextureMemoryEndAccessState end_state = {};
-  if (shared_texture_memory.EndAccess(texture.Get(), &end_state) !=
-      wgpu::Status::Success) {
+  const bool success = shared_texture_memory.EndAccess(
+                           texture.Get(), &end_state) == wgpu::Status::Success;
+  if (!success) {
     LOG(ERROR) << "SharedTextureMemory::EndAccess() failed.";
   }
   CHECK(end_state.fenceCount == end_state.signaledValueCount);
 
   if (end_state.initialized) {
     SetClearedInternal();
+  }
+  // If Dawn failed to end the access it exports no fence for the commands
+  // submitted and reports the texture as uninitialized. In that case, don't
+  // leave the image marked cleared with no write fence, or the next reader on
+  // another device would read it unsynchronized.
+  if (in_write_access_ && (!success || !end_state.initialized)) {
+    SetClearedRectInternal(gfx::Rect());
   }
 
   D3DSharedFenceSet signaled_fences;
@@ -2258,6 +2272,7 @@ void D3DImageBacking::EndAccessCommon(
                                    swap_chain_front_buffer_texture_.Get());
     }
   } else {
+    CHECK_GT(num_readers_, 0, base::NotFatalUntil::M162);
     num_readers_--;
     for (const auto& signaled_fence : signaled_fences) {
       read_fences_.insert(signaled_fence);

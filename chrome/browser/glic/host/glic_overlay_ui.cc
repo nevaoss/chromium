@@ -9,6 +9,7 @@
 #include "base/command_line.h"
 #include "base/strings/string_util.h"
 #include "base/strings/utf_string_conversions.h"
+#include "build/build_config.h"
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/host/auth_controller.h"
 #include "chrome/browser/glic/public/features.h"
@@ -36,6 +37,9 @@
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "chrome/browser/ui/webui/theme_source.h"  // nogncheck
+#else
+#include "chrome/browser/glic/host/guest_util.h"
+#include "ui/base/device_form_factor.h"
 #endif
 
 namespace glic {
@@ -98,23 +102,31 @@ GlicOverlayUI::GlicOverlayUI(content::WebUI* web_ui)
       {"relaunchRequiredGeicToGeminiNotice1",
        IDS_GLIC_RELAUNCH_REQUIRED_GEIC_TO_GEMINI_BODY_1},
       {"relaunchRequiredGeicToGeminiNotice2",
-       IDS_GLIC_RELAUNCH_REQUIRED_GEIC_TO_GEMINI_BODY_2},
+       IDS_GLIC_RELAUNCH_REQUIRED_PROVIDER_SWITCH_GEIC_TO_GEMINI_BODY_2},
       {"relaunchRequiredGeicToGeminiNotice3",
-       IDS_GLIC_RELAUNCH_REQUIRED_GEIC_TO_GEMINI_BODY_3},
+       IDS_GLIC_RELAUNCH_REQUIRED_PROVIDER_SWITCH_GEIC_TO_GEMINI_BODY_3},
+      {"relaunchRequiredGeminiToGeicPriorUserNotice",
+       IDS_GLIC_RELAUNCH_REQUIRED_PROVIDER_SWITCH_GEMINI_TO_GEIC_BODY_3},
       {"relaunchRequiredGeicToOtherGeicNoticeHeader",
        IDS_GLIC_RELAUNCH_REQUIRED_GEIC_TO_OTHER_GEIC_HEADER},
       {"relaunchRequiredGeicToOtherGeicNotice",
        IDS_GLIC_RELAUNCH_REQUIRED_GEIC_TO_OTHER_GEIC_BODY},
+      {"relaunchRequiredGeicToOtherGeicNotice2",
+       IDS_GLIC_RELAUNCH_REQUIRED_GEIC_TO_OTHER_GEIC_BODY_2},
       {"relaunchRequiredNoticeActionButton",
        IDS_GLIC_RELAUNCH_REQUIRED_ACTION_BUTTON},
       {"providerSwitchNoticeGeminiToGeicHeader",
        IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEMINI_TO_GEIC_HEADER},
-      {"providerSwitchNoticeGeminiToGeic",
-       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEMINI_TO_GEIC_BODY},
+      {"providerSwitchNoticeGeminiToGeic1",
+       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEMINI_TO_GEIC_BODY_1},
+      {"providerSwitchNoticeGeminiToGeic2",
+       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEMINI_TO_GEIC_BODY_2},
       {"providerSwitchNoticeGeicToGeminiHeader",
        IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEIC_TO_GEMINI_HEADER},
-      {"providerSwitchNoticeGeicToGemini",
-       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEIC_TO_GEMINI_BODY},
+      {"providerSwitchNoticeGeicToGemini1",
+       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEIC_TO_GEMINI_BODY_1},
+      {"providerSwitchNoticeGeicToGemini2",
+       IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEIC_TO_GEMINI_BODY_2},
       {"providerSwitchNoticeGeicToOtherGeicHeader",
        IDS_GLIC_PROVIDER_SWITCH_NOTICE_GEIC_TO_OTHER_GEIC_HEADER},
       {"providerSwitchNoticeGeicToOtherGeic",
@@ -136,11 +148,18 @@ GlicOverlayUI::GlicOverlayUI(content::WebUI* web_ui)
                               IDR_GLIC_GLIC_OVERLAY_HTML);
   source->AddResourcePath("overlay", IDR_GLIC_GLIC_OVERLAY_HTML);
   source->AddResourcePath("overlay/", IDR_GLIC_GLIC_OVERLAY_HTML);
+  source->AddResourcePath("glic_logo.svg", GetResourceID(IDR_GLIC_LOGO));
   source->AddResourcePath("geic_spark.png",
                           GetResourceID(IDR_GEIC_BUTTON_ICON));
   source->AddLocalizedStrings(kStrings);
 
+#if BUILDFLAG(IS_ANDROID)
+  const bool is_android_mobile =
+      GetGlicFormFactor(ui::GetDeviceFormFactor()) == mojom::FormFactor::kPhone;
+  source->AddBoolean("isAndroidMobile", is_android_mobile);
+#else
   source->AddBoolean("isAndroidMobile", false);
+#endif
   source->AddBoolean("showErrorAllowed", IsShowErrorAllowed(profile));
   source->AddBoolean("usesGeicSignIn",
                      GetGlicProviderSpec(profile).UsesGeicSignIn());

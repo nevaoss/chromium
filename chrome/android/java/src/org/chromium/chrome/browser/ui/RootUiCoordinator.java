@@ -6,7 +6,7 @@ package org.chromium.chrome.browser.ui;
 
 import static org.chromium.build.NullUtil.assertNonNull;
 import static org.chromium.build.NullUtil.assumeNonNull;
-import static org.chromium.chrome.browser.app.ChromeActivity.HANDOFF_SDK_VERSION;
+import static org.chromium.chrome.browser.handoff.HandoffUtils.HANDOFF_SDK_VERSION;
 import static org.chromium.chrome.browser.ui.activity_recreation.ActivityRecreationController.IS_TAB_SWITCHER_SHOWN;
 import static org.chromium.chrome.browser.ui.activity_recreation.ActivityRecreationController.URL_BAR_EDIT_TEXT;
 
@@ -1948,14 +1948,17 @@ public class RootUiCoordinator
             mAppMenuCoordinator.showAppMenuForKeyboardEvent();
             return true;
         } else if (id == R.id.find_in_page_id) {
+            if (mLayoutStateProvider != null
+                    && mLayoutStateProvider.isLayoutVisible(LayoutType.HUB)) {
+                return false;
+            }
             Tab tab = mActivityTabProvider.get();
+            if (tab == null) return false;
             // PDF pages require Android pdf viewer API to "find in page".
-            if (tab != null) {
-                NativePage nativePage = tab.getNativePage();
-                if (nativePage != null && nativePage.isPdf()) {
-                    assert nativePage instanceof PdfPage;
-                    return ((PdfPage) nativePage).findInPage();
-                }
+            NativePage nativePage = tab.getNativePage();
+            if (nativePage != null && nativePage.isPdf()) {
+                assert nativePage instanceof PdfPage;
+                return ((PdfPage) nativePage).findInPage();
             }
 
             FindToolbarManager findToolbarManager = getOrCreateFindToolbarManager();
@@ -1966,9 +1969,6 @@ public class RootUiCoordinator
 
             if (fromMenu) {
                 RecordUserAction.record("MobileMenuFindInPage");
-                if (tab == null) {
-                    return true;
-                }
                 WebContents webContents = tab.getWebContents();
                 assert webContents != null;
                 new UkmRecorder(webContents, "MobileMenu.FindInPage")

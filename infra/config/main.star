@@ -100,7 +100,6 @@ luci.project(
             roles = [
                 acl.LOGDOG_READER,
                 acl.PROJECT_CONFIGS_READER,
-                acl.SCHEDULER_READER,
             ],
             groups = "all",
         ),
@@ -108,12 +107,16 @@ luci.project(
             roles = acl.LOGDOG_WRITER,
             groups = "luci-logdog-chromium-writers",
         ),
-        acl.entry(
-            roles = acl.SCHEDULER_OWNER,
-            groups = "project-chromium-admins",
-        ),
     ],
     bindings = [
+        luci.binding(
+            roles = "role/scheduler.reader",
+            groups = "all",
+        ),
+        luci.binding(
+            roles = "role/scheduler.owner",
+            groups = "project-chromium-admins",
+        ),
         luci.binding(
             roles = "role/configs.validator",
             groups = [
@@ -144,7 +147,7 @@ luci.project(
 )
 
 luci.cq(
-    submit_max_burst = 2,
+    submit_max_burst = 3,
     submit_burst_delay = time.minute,
     status_host = "chromium-cq-status.appspot.com",
     honor_gerrit_linked_accounts = True,
@@ -233,11 +236,9 @@ chromium_luci.configure_targets(
             "11-x86-emulator": True,
             "17-desktop-x64-emulator": True,
             "android_extra_verbosity": True,
-            "android": True,
             "blink_tests_write_run_histories": True,
             "chrome_ai_wpt_component_cache": True,
             "chrome-finch-swarming-pool": True,
-            "chrome-flame-fleet-pool": True,
             "chrome-intelligence-swarming-pool": True,
             "chrome-swarming-pool": True,
             "chrome-tester-service-account": True,
@@ -292,6 +293,7 @@ chromium_luci.configure_targets(
             "use_isolated_scripts_api": True,
             "vaapi_unittest_args": True,
             "vaapi_unittest_libfake_args": True,
+            "win-any": targets.IGNORE_UNUSED,
             "win-arm64": True,
             "win10": True,
             "win10-any": True,

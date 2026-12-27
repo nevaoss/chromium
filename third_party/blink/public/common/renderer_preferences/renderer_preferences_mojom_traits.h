@@ -190,6 +190,7 @@ struct BLINK_COMMON_EXPORT
   }
 #endif
 
+<<<<<<< HEAD
   ///@name IS_NEVA_APPRUNTIME
   ///@{
   static const std::string& application_id(
@@ -227,6 +228,9 @@ struct BLINK_COMMON_EXPORT
   ///@}
 
 #if BUILDFLAG(IS_OZONE)
+=======
+#if BUILDFLAG(IS_OZONE) && !BUILDFLAG(IS_CHROMEOS)
+>>>>>>> 161.0.8200.0~1
   static const bool& selection_clipboard_buffer_available(
       const ::blink::RendererPreferences& data) {
     return data.selection_clipboard_buffer_available;

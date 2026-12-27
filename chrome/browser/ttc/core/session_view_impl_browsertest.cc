@@ -38,6 +38,7 @@
 #include "chrome/browser/ui/views/voice/waveform_view.h"
 #include "chrome/grit/generated_resources.h"
 #include "chrome/test/base/ui_test_utils.h"
+#include "components/actor/core/actor_features.h"
 #include "components/ttc/app/public/error_codes.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_contents_delegate.h"
@@ -386,7 +387,7 @@ class SessionViewImplPointerMarkBrowserTest
  public:
   SessionViewImplPointerMarkBrowserTest() {
     scoped_feature_list_.InitAndEnableFeatureWithParameters(
-        kTtcGetPointer, {{"show_mark", "true"}});
+        actor::kActorGetPointerTool, {{"show_mark", "true"}});
   }
 
  private:
@@ -437,6 +438,25 @@ IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, ToastShowsOnSystemMicMuted) {
             /*muted=*/true, /*at_stream_start=*/false);
       }),
       WaitForShow(toasts::ToastView::kToastViewId)
+  );
+  // clang-format on
+}
+
+IN_PROC_BROWSER_TEST_F(SessionViewImplBrowserTest, ToastShowsOnRestrictedPage) {
+  // clang-format off
+  RunTestSequence(
+      StartSession(),
+      EnsureNotPresent(toasts::ToastView::kToastViewId),
+      Do([this]() {
+        ASSERT_TRUE(ui_test_utils::NavigateToURL(browser(),
+                                                 GURL("chrome://settings/")));
+      }),
+      WaitForShow(toasts::ToastView::kToastViewId),
+      CheckResult(
+          [this]() {
+            return ToastController::From(browser())->GetCurrentToastId();
+          },
+          std::optional<ToastId>(ToastId::kTtcPageRestricted))
   );
   // clang-format on
 }

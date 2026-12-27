@@ -87,6 +87,7 @@ import org.chromium.base.IntentUtils;
 import org.chromium.base.TriState;
 import org.chromium.base.supplier.SupplierUtils;
 import org.chromium.base.test.BaseRobolectricTestRunner;
+import org.chromium.base.test.util.DisabledTest;
 import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Features.EnableFeatures;
 import org.chromium.build.annotations.Nullable;
@@ -171,6 +172,7 @@ public class CustomTabsConnectionUnitTest {
     public void tearDown() {
         CustomTabsConnection.sSkipTabPrewarmingForTesting = false;
         ChromeOriginVerifier.clearCachedVerificationsForTesting();
+        RequestThrottler.purgeAllEntriesForTesting();
         ShadowBinder.reset();
         SessionDataHolder.getInstance().removeActiveHandler(mSessionHandler);
     }
@@ -1186,6 +1188,7 @@ public class CustomTabsConnectionUnitTest {
     }
 
     @Test
+    @DisabledTest(message = "https://crbug.com/591996462")
     public void pendingSession_servicePreservesSharedCallbackBinderDeathRecipient()
             throws Exception {
         int ownerUid = 10411;
@@ -1367,6 +1370,30 @@ public class CustomTabsConnectionUnitTest {
         assertNull(
                 mConnection.mClientManager.getPostMessageOriginForSessionForTesting(
                         SessionHolder.of(ownerToken4)));
+    }
+
+    @Test
+    public void testMayLaunchUrlAfterOnHandledIntentCancelsWarmup() {
+        initSession();
+        ShadowBinder.setCallingUid(Process.myUid());
+
+        ChromeBrowserInitializer mockInitializer = mock(ChromeBrowserInitializer.class);
+        when(mockInitializer.isFullBrowserInitialized()).thenReturn(false);
+        ChromeBrowserInitializer.setForTesting(mockInitializer);
+        ProfileManager.resetForTesting();
+        assertFalse(ProfileManager.isInitialized());
+
+        Uri url = Uri.parse("https://www.example.com");
+        assertTrue(
+                mConnection.mayLaunchUrl(
+                        mSession, url, /* extras= */ null, /* otherLikelyBundles= */ null));
+
+        // Cancel mWarmupTasks before the UI looper drains them.
+        mConnection.onHandledIntent(mSessionHolder, new Intent(Intent.ACTION_VIEW, url));
+
+        shadowOf(getMainLooper()).idle();
+
+        verify(mockInitializer, never()).handleSynchronousStartupWithGpuWarmUp();
     }
 
     private void registerPendingSessionWithBindablePostMessage(

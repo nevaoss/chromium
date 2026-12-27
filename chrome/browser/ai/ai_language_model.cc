@@ -167,7 +167,9 @@ on_device_model::mojom::InputPtr ConvertToInput(
           break;
         }
         case blink::mojom::AILanguageModelPromptContent::Tag::kToolCall: {
-          if (!capabilities.Has(on_device_model::CapabilityFlags::kToolUse)) {
+          if (prompt->role !=
+                  blink::mojom::AILanguageModelPromptRole::kAssistant ||
+              !capabilities.Has(on_device_model::CapabilityFlags::kToolUse)) {
             return nullptr;
           }
           auto call = GetToolCallFromDict(content->get_tool_call());
@@ -179,7 +181,8 @@ on_device_model::mojom::InputPtr ConvertToInput(
           break;
         }
         case blink::mojom::AILanguageModelPromptContent::Tag::kToolResponse: {
-          if (!capabilities.Has(on_device_model::CapabilityFlags::kToolUse)) {
+          if (prompt->role != blink::mojom::AILanguageModelPromptRole::kUser ||
+              !capabilities.Has(on_device_model::CapabilityFlags::kToolUse)) {
             return nullptr;
           }
           // TODO(crbug.com/422803232): Support image/audio result types.
@@ -532,7 +535,20 @@ class AILanguageModel::PromptState
   Mode mode() const { return mode_; }
 
  private:
-  bool completed_ = false;
+  bool ReportExecutionDuration(std::optional<base::TimeDelta> duration) {
+    if (!duration) {
+      return true;
+    }
+    if (duration->is_negative() || duration->is_inf()) {
+      mojo::ReportBadMessage("Invalid execution duration.");
+      OnError(blink::mojom::ModelStreamingResponseStatus::kErrorUnknown);
+      return false;
+    }
+    if (duration->is_positive()) {
+      responder_->OnExecutionDuration(*duration);
+    }
+    return true;
+  }
 
   void OnDisconnect(uint32_t custom_reason, const std::string& description) {
     VLOG(1) << "LanguageModel ModelStreamingResponder disconnect; reason: "
@@ -554,7 +570,11 @@ class AILanguageModel::PromptState
   }
 
   // on_device_model::mojom::ContextClient:
-  void OnComplete(uint32_t tokens_processed) override {
+  void OnComplete(uint32_t tokens_processed,
+                  std::optional<base::TimeDelta> execution_duration) override {
+    if (!ReportExecutionDuration(execution_duration)) {
+      return;
+    }
     CHECK(telemetry_logger_);
     telemetry_logger_->RecordContextTime();
     base::UmaHistogramMediumTimes(
@@ -579,6 +599,9 @@ class AILanguageModel::PromptState
 
   // on_device_model::mojom::StreamingResponder:
   void OnResponse(on_device_model::mojom::ResponseChunkPtr chunk) override {
+    if (!ReportExecutionDuration(chunk->execution_duration)) {
+      return;
+    }
     if (chunk->thought.has_value()) {
       thought_chunks_++;
       // Thoughts are dropped here unless the session expects them.
@@ -603,6 +626,9 @@ class AILanguageModel::PromptState
   }
 
   void OnComplete(on_device_model::mojom::ResponseSummaryPtr summary) override {
+    if (!ReportExecutionDuration(summary->execution_duration)) {
+      return;
+    }
     completed_ = true;
     response_token_count_ = summary->output_token_count;
     token_count_ += summary->output_token_count;
@@ -727,6 +753,7 @@ class AILanguageModel::PromptState
 
   std::unique_ptr<optimization_guide::OnDeviceRequestTelemetryLogger>
       telemetry_logger_;
+  bool completed_ = false;
 
   base::WeakPtrFactory<PromptState> weak_factory_{this};
 };
@@ -839,6 +866,34 @@ AILanguageModel::GetDefaultSupportedLanguageBaseCodes() {
                                      kSupportedBaseLanguages.end());
 }
 
+// static
+std::optional<std::string_view> AILanguageModel::GetInvalidToolRoleError(
+    const std::vector<blink::mojom::AILanguageModelPromptPtr>& prompts) {
+  for (const auto& prompt : prompts) {
+    for (const auto& content : prompt->content) {
+      switch (content->which()) {
+        case blink::mojom::AILanguageModelPromptContent::Tag::kToolCall:
+          if (prompt->role !=
+              blink::mojom::AILanguageModelPromptRole::kAssistant) {
+            return "Tool calls must use the assistant role.";
+          }
+          break;
+        case blink::mojom::AILanguageModelPromptContent::Tag::kToolResponse:
+          if (prompt->role != blink::mojom::AILanguageModelPromptRole::kUser) {
+            return "Tool responses must use the user role.";
+          }
+          break;
+        case blink::mojom::AILanguageModelPromptContent::Tag::kText:
+        case blink::mojom::AILanguageModelPromptContent::Tag::kThought:
+        case blink::mojom::AILanguageModelPromptContent::Tag::kBitmap:
+        case blink::mojom::AILanguageModelPromptContent::Tag::kAudio:
+          break;
+      }
+    }
+  }
+  return std::nullopt;
+}
+
 AILanguageModel::AILanguageModel(
     AIContextBoundObjectSet& context_bound_object_set,
     on_device_model::mojom::SessionParamsPtr session_params,
@@ -949,6 +1004,10 @@ void AILanguageModel::Prompt(
     std::optional<blink::mojom::AILanguageModelThinkingEffort> thinking_effort,
     mojo::PendingRemote<blink::mojom::ModelStreamingResponder>
         pending_responder) {
+  if (auto error = GetInvalidToolRoleError(prompts)) {
+    receiver_.ReportBadMessage(*error);
+    return;
+  }
   AddToQueue(base::BindOnce(&AILanguageModel::PromptInternal,
                             weak_ptr_factory_.GetWeakPtr(), std::move(prompts),
                             std::move(constraint), thinking_effort,
@@ -959,6 +1018,10 @@ void AILanguageModel::Append(
     std::vector<blink::mojom::AILanguageModelPromptPtr> prompts,
     mojo::PendingRemote<blink::mojom::ModelStreamingResponder>
         pending_responder) {
+  if (auto error = GetInvalidToolRoleError(prompts)) {
+    receiver_.ReportBadMessage(*error);
+    return;
+  }
   AddToQueue(base::BindOnce(&AILanguageModel::AppendInternal,
                             weak_ptr_factory_.GetWeakPtr(), std::move(prompts),
                             std::move(pending_responder)));
@@ -978,6 +1041,10 @@ void AILanguageModel::Destroy() {
 void AILanguageModel::MeasureInputUsage(
     std::vector<blink::mojom::AILanguageModelPromptPtr> prompts,
     MeasureInputUsageCallback callback) {
+  if (auto error = GetInvalidToolRoleError(prompts)) {
+    receiver_.ReportBadMessage(*error);
+    return;
+  }
   EnsureSessionConnected();
   auto input = ConvertToInput(std::move(prompts), session_params_->capabilities,
                               /*tools=*/{});
@@ -1121,7 +1188,9 @@ void AILanguageModel::InitializeGetInputSizeComplete(
                      weak_ptr_factory_.GetWeakPtr()));
 }
 
-void AILanguageModel::OnComplete(uint32_t tokens_processed) {
+void AILanguageModel::OnComplete(
+    uint32_t tokens_processed,
+    std::optional<base::TimeDelta> execution_duration) {
   initial_session_->Clone(current_session_.BindNewPipeAndPassReceiver());
   if (create_client_) {
     create_client_->OnResult(BindRemote(), GetLanguageModelInstanceInfo());

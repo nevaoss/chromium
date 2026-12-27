@@ -26,6 +26,10 @@
   V(kFeed, kActionSidePanelShowFeed, "Feed")                                  \
   V(kWebView, std::nullopt, "WebView")                                        \
   V(kContextualTasks, kActionSidePanelShowContextualTasks, "ContextualTasks") \
+  /* TODO(crbug.com/582753237): Remove once Record & Replay integrates with   \
+   * Glic. */                                                                 \
+  V(kRecordReplay, kActionSidePanelShowRecordReplay, "RecordReplay")          \
+  V(kActorTask, kActionSidePanelShowActorTask, "ActorTask")                   \
   /* Contextual Entries */                                                    \
   V(kSideSearch, kActionSidePanelShowSideSearch, "SideSearch")                \
   V(kLens, kActionSidePanelShowLens, "Lens")                                  \

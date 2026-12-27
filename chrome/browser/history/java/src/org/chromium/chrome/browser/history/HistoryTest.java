@@ -26,6 +26,7 @@ import static org.chromium.chrome.browser.url_constants.UrlConstantResolver.getO
 import static org.chromium.chrome.browser.url_constants.UrlConstantResolver.getOriginalNativeHistoryUrl;
 
 import android.graphics.Bitmap;
+import android.view.View;
 
 import androidx.recyclerview.widget.RecyclerView;
 import androidx.test.filters.MediumTest;
@@ -45,14 +46,12 @@ import org.chromium.base.test.util.DisabledTest;
 import org.chromium.base.test.util.Features;
 import org.chromium.base.test.util.Features.DisableFeatures;
 import org.chromium.base.test.util.Restriction;
-import org.chromium.base.ui.KeyboardUtils;
 import org.chromium.chrome.R;
 import org.chromium.chrome.browser.browsing_data.BrowsingDataBridge;
 import org.chromium.chrome.browser.browsing_data.BrowsingDataType;
 import org.chromium.chrome.browser.browsing_data.TimePeriod;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.init.ChromeBrowserInitializer;
-import org.chromium.chrome.browser.profiles.ProfileManager;
 import org.chromium.chrome.browser.ui.edge_to_edge.EdgeToEdgeController;
 import org.chromium.chrome.browser.ui.favicon.FaviconHelper;
 import org.chromium.chrome.test.ChromeJUnit4ClassRunner;
@@ -65,6 +64,7 @@ import org.chromium.chrome.test.util.browser.sync.SyncTestUtil;
 import org.chromium.components.signin.test.util.TestAccounts;
 import org.chromium.components.sync.SyncService;
 import org.chromium.components.sync.UserSelectableType;
+import org.chromium.ui.KeyboardVisibilityDelegate;
 import org.chromium.ui.base.DeviceFormFactor;
 import org.chromium.ui.test.util.DeviceRestriction;
 import org.chromium.url.GURL;
@@ -93,6 +93,54 @@ public class HistoryTest {
         }
     }
 
+    /**
+     * Suppresses soft keyboard requests from {@link KeyboardVisibilityDelegate#getInstance()} for
+     * the duration of a test so {@code InlineSearchBox} auto-focus on tablet-width devices does not
+     * trigger an OS IME window that intercepts clicks while hiding (crbug.com/591431442). Relies on
+     * {@code SelectableListToolbar} still calling the deprecated static {@link
+     * KeyboardVisibilityDelegate#getInstance()} (crbug.com/343936788).
+     */
+    private static class SuppressSoftKeyboardDelegate extends KeyboardVisibilityDelegate {
+        private final KeyboardVisibilityDelegate mOriginalDelegate;
+
+        SuppressSoftKeyboardDelegate(KeyboardVisibilityDelegate originalDelegate) {
+            mOriginalDelegate = originalDelegate;
+        }
+
+        @Override
+        public void showKeyboard(View view) {}
+
+        @Override
+        public boolean hideKeyboard(View view) {
+            return mOriginalDelegate.hideKeyboard(view);
+        }
+
+        @Override
+        public int calculateTotalKeyboardHeight(View rootView) {
+            return mOriginalDelegate.calculateTotalKeyboardHeight(rootView);
+        }
+
+        @Override
+        public boolean isKeyboardObscuring(View view) {
+            return mOriginalDelegate.isKeyboardObscuring(view);
+        }
+
+        @Override
+        public boolean isKeyboardVisible(View view) {
+            return mOriginalDelegate.isKeyboardVisible(view);
+        }
+
+        @Override
+        public void addKeyboardVisibilityListener(KeyboardVisibilityListener listener) {
+            mOriginalDelegate.addKeyboardVisibilityListener(listener);
+        }
+
+        @Override
+        public void removeKeyboardVisibilityListener(KeyboardVisibilityListener listener) {
+            mOriginalDelegate.removeKeyboardVisibilityListener(listener);
+        }
+    }
+
     @Rule
     public AutoResetCtaTransitTestRule mActivityTestRule =
             ChromeTransitTestRules.fastAutoResetCtaActivityRule();
@@ -109,9 +157,10 @@ public class HistoryTest {
 
     @After
     public void tearDown() {
+        if (mActivityTestRule.getActivity() == null) return;
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
-                    BrowsingDataBridge.getForProfile(ProfileManager.getLastUsedRegularProfile())
+                    BrowsingDataBridge.getForProfile(mActivityTestRule.getProfile(false))
                             .clearBrowsingData(
                                     () -> {},
                                     new int[] {BrowsingDataType.HISTORY},
@@ -143,7 +192,7 @@ public class HistoryTest {
         ThreadUtils.runOnUiThreadBlocking(
                 () -> {
                     helper.getLocalFaviconImageForURL(
-                            ProfileManager.getLastUsedRegularProfile(),
+                            mActivityTestRule.getProfile(false),
                             pageUrl,
                             0,
                             /* fallbackToHost= */ true,
@@ -278,25 +327,7 @@ public class HistoryTest {
     @MediumTest
     @Features.EnableFeatures(ChromeFeatureList.ANDROID_HISTORY_CLUSTERING)
     public void testHistoryClustering_ExpandCollapse() throws Exception {
-        mActivityTestRule.startOnBlankPage();
-        String urlOne =
-                mActivityTestRule
-                        .getTestServer()
-                        .getURL("/chrome/test/data/android/navigate/one.html");
-        String urlTwo =
-                mActivityTestRule
-                        .getTestServer()
-                        .getURL("/chrome/test/data/android/navigate/two.html");
-        String domain = new GURL(urlOne).getHost();
-
-        mActivityTestRule.loadUrl(urlOne);
-        mActivityTestRule.loadUrl(urlTwo);
-
-        mActivityTestRule.loadUrlInNewTab(getOriginalHistoryUrl());
-
-        waitForView(withId(R.id.history_page_recycler_view));
-        KeyboardUtils.hideAndroidSoftKeyboard(
-                mActivityTestRule.getActivity().getWindow().getDecorView());
+        String domain = openHistoryWithTwoSameDomainVisits();
 
         // Initial state: cluster is collapsed. "One" and "Two" should not be displayed.
         waitForView(withText(domain));
@@ -338,25 +369,7 @@ public class HistoryTest {
     @MediumTest
     @Features.EnableFeatures(ChromeFeatureList.ANDROID_HISTORY_CLUSTERING)
     public void testHistoryClustering_RemoveItem() throws Exception {
-        mActivityTestRule.startOnBlankPage();
-        String urlOne =
-                mActivityTestRule
-                        .getTestServer()
-                        .getURL("/chrome/test/data/android/navigate/one.html");
-        String urlTwo =
-                mActivityTestRule
-                        .getTestServer()
-                        .getURL("/chrome/test/data/android/navigate/two.html");
-        String domain = new GURL(urlOne).getHost();
-
-        mActivityTestRule.loadUrl(urlOne);
-        mActivityTestRule.loadUrl(urlTwo);
-
-        mActivityTestRule.loadUrlInNewTab(getOriginalHistoryUrl());
-
-        waitForView(withId(R.id.history_page_recycler_view));
-        KeyboardUtils.hideAndroidSoftKeyboard(
-                mActivityTestRule.getActivity().getWindow().getDecorView());
+        openHistoryWithTwoSameDomainVisits();
 
         // Expand the cluster.
         waitForView(
@@ -394,25 +407,7 @@ public class HistoryTest {
     @MediumTest
     @Features.EnableFeatures(ChromeFeatureList.ANDROID_HISTORY_CLUSTERING)
     public void testHistoryClustering_RemoveCluster() throws Exception {
-        mActivityTestRule.startOnBlankPage();
-        String urlOne =
-                mActivityTestRule
-                        .getTestServer()
-                        .getURL("/chrome/test/data/android/navigate/one.html");
-        String urlTwo =
-                mActivityTestRule
-                        .getTestServer()
-                        .getURL("/chrome/test/data/android/navigate/two.html");
-        String domain = new GURL(urlOne).getHost();
-
-        mActivityTestRule.loadUrl(urlOne);
-        mActivityTestRule.loadUrl(urlTwo);
-
-        mActivityTestRule.loadUrlInNewTab(getOriginalHistoryUrl());
-
-        waitForView(withId(R.id.history_page_recycler_view));
-        KeyboardUtils.hideAndroidSoftKeyboard(
-                mActivityTestRule.getActivity().getWindow().getDecorView());
+        String domain = openHistoryWithTwoSameDomainVisits();
 
         // Verify the cluster is created and select it.
         waitForView(
@@ -433,5 +428,31 @@ public class HistoryTest {
                 allOf(withText("One"), isDescendantOfA(withId(R.id.history_page_recycler_view))));
         waitForNoView(
                 allOf(withText("Two"), isDescendantOfA(withId(R.id.history_page_recycler_view))));
+    }
+
+    private String openHistoryWithTwoSameDomainVisits() {
+        mActivityTestRule.startOnBlankPage();
+        ThreadUtils.runOnUiThreadBlocking(this::suppressSoftKeyboard);
+        String urlOne =
+                mActivityTestRule
+                        .getTestServer()
+                        .getURL("/chrome/test/data/android/navigate/one.html");
+        String urlTwo =
+                mActivityTestRule
+                        .getTestServer()
+                        .getURL("/chrome/test/data/android/navigate/two.html");
+
+        mActivityTestRule.loadUrl(urlOne);
+        mActivityTestRule.loadUrl(urlTwo);
+
+        mActivityTestRule.loadUrlInNewTab(getOriginalHistoryUrl());
+
+        waitForView(withId(R.id.history_page_recycler_view));
+        return new GURL(urlOne).getHost();
+    }
+
+    private void suppressSoftKeyboard() {
+        KeyboardVisibilityDelegate.setInstanceForTesting(
+                new SuppressSoftKeyboardDelegate(KeyboardVisibilityDelegate.getInstance()));
     }
 }

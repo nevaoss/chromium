@@ -100,7 +100,20 @@ void HTMLConstructionSite::SetAttributes(Element* element,
   if (!is_scripting_content_allowed_) {
     element->StripScriptingAttributes(token->Attributes());
   }
-  element->ParserSetAttributes(token->Attributes());
+  // If a synchronous custom element constructor already ran on `element`, it
+  // may have manipulated attributes, children, or tree connectivity, so
+  // ParserSetAttributes() is no longer safe. This only happens for customized
+  // built-in elements (is="...") in InsertHTMLHtmlStartTagBeforeHTML and
+  // InsertScriptElement, and can be removed if customized built-in elements are
+  // removed.
+  if (element->GetCustomElementState() == CustomElementState::kCustom ||
+      element->GetCustomElementState() == CustomElementState::kFailed) {
+    for (const auto& attribute : token->Attributes()) {
+      element->setAttribute(attribute.GetName(), attribute.Value());
+    }
+  } else {
+    element->ParserSetAttributes(token->Attributes());
+  }
   if (token->HasDuplicateAttribute()) {
     // UseCounter is not free, and only the first call matters. Only call to it
     // if necessary.
@@ -436,6 +449,7 @@ HTMLConstructionSite::HTMLConstructionSite(
       attachment_root_(fragment_target && fragment_target->IsDocumentFragment()
                            ? fragment_target
                            : static_cast<ContainerNode*>(&document)),
+      context_element_(context_element),
       root_insertion_point_(root_insertion_point),
       parser_content_policy_(parser_content_policy),
       is_scripting_content_allowed_(
@@ -470,6 +484,7 @@ void HTMLConstructionSite::Trace(Visitor* visitor) const {
   visitor->Trace(reentry_permit_);
   visitor->Trace(document_);
   visitor->Trace(attachment_root_);
+  visitor->Trace(context_element_);
   visitor->Trace(root_insertion_point_);
   visitor->Trace(head_);
   visitor->Trace(form_);
@@ -488,6 +503,7 @@ void HTMLConstructionSite::Detach() {
   pending_text_.Discard();
   document_ = nullptr;
   attachment_root_ = nullptr;
+  context_element_ = nullptr;
   fragment_patch_markers_ = nullptr;
 }
 
@@ -507,6 +523,9 @@ void HTMLConstructionSite::InsertHTMLHtmlStartTagBeforeHTML(
     element = To<HTMLHtmlElement>(document_->CreateElement(
         html_names::kHTMLTag, GetCreateElementFlags(), is_attribute->Value(),
         CustomElementRegistry::DefaultRegistry(*document_)));
+    if (!attachment_root_) {
+      return;
+    }
   } else {
     element = MakeGarbageCollected<HTMLHtmlElement>(*document_);
   }
@@ -1030,10 +1049,10 @@ void HTMLConstructionSite::InsertHTMLTemplateElement(
   } else {
     patch_content_policy = kAllowScriptingContentAndMarkAsParserInserted;
   }
-  if (Patch* patch = Patch::Prepare(current_insertion_location.parent,
-                                    patch_target, template_element,
-                                    sanitizer_.Get(), patch_content_policy,
-                                    FragmentPatchMarkersForLookup())) {
+  if (Patch* patch = Patch::Prepare(
+          current_insertion_location.parent, context_element_.Get(),
+          patch_target, template_element, sanitizer_.Get(),
+          patch_content_policy, FragmentPatchMarkersForLookup())) {
     UseCounter::Count(OwnerDocumentForCurrentNode(), WebFeature::kHTMLPatching);
     template_element->SetPatch(patch);
 

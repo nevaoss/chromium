@@ -15,12 +15,14 @@
 #include "base/metrics/histogram_functions.h"
 #include "base/numerics/safe_conversions.h"
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-blink.h"
+#include "third_party/blink/public/mojom/ai/ai_common.mojom-blink.h"
 #include "third_party/blink/public/mojom/ai/model_streaming_responder.mojom-blink.h"
 #include "third_party/blink/public/mojom/on_device_translation/translator.mojom-blink.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_promise.h"
 #include "third_party/blink/renderer/bindings/core/v8/script_promise_resolver.h"
 #include "third_party/blink/renderer/bindings/core/v8/v8_binding_for_core.h"
 #include "third_party/blink/renderer/core/dom/dom_exception.h"
+#include "third_party/blink/renderer/core/dom/quota_exceeded_error.h"
 #include "third_party/blink/renderer/core/execution_context/execution_context.h"
 #include "third_party/blink/renderer/core/frame/local_dom_window.h"
 #include "third_party/blink/renderer/core/streams/readable_stream.h"
@@ -227,6 +229,27 @@ ScriptPromise<IDLString> Translator::translate(
       MakeGarbageCollected<ScriptPromiseResolver<IDLString>>(script_state);
   ScriptPromise<IDLString> promise = resolver->Promise();
 
+  if (input_quota_) {
+    const uint64_t usage = MeasureUtf8ByteLength(input);
+    if (usage > *input_quota_) {
+      base::UmaHistogramEnumeration(
+          AIMetrics::GetAISessionResponseStatusMetricName(
+              AIMetrics::AISessionType::kTranslator),
+          mojom::blink::ModelStreamingResponseStatus::kErrorInputTooLarge);
+      base::UmaHistogramCounts1M(AIMetrics::GetAISessionResponseSizeMetricName(
+                                     AIMetrics::AISessionType::kTranslator),
+                                 0);
+      base::UmaHistogramCounts1M(
+          AIMetrics::GetAISessionResponseCallbackCountMetricName(
+              AIMetrics::AISessionType::kTranslator),
+          1);
+      QuotaExceededError::Reject(resolver, kExceptionMessageInputTooLarge,
+                                 base::strict_cast<double>(*input_quota_),
+                                 base::strict_cast<double>(usage));
+      return promise;
+    }
+  }
+
   // Pass persistent refs to keep this instance alive during the response.
   auto pending_remote = CreateModelExecutionResponder(
       script_state, signal, task_runner_, AIMetrics::AISessionType::kTranslator,
@@ -236,7 +259,10 @@ ScriptPromise<IDLString> Translator::translate(
       /*overflow_callback=*/base::DoNothingWithBoundArgs(WrapPersistent(this)),
       BindOnce(&RejectPromiseOnError<IDLString>, WrapPersistent(resolver)),
       BindOnce(&RejectPromiseOnAbort<IDLString>, WrapPersistent(resolver),
-               WrapPersistent(signal), WrapPersistent(script_state)));
+               WrapPersistent(signal), WrapPersistent(script_state)),
+      // TODO(crbug.com/402442890): Attribute Translator CPU time once
+      // OnExecutionDuration() is plumbed for translation.
+      /*is_ad_script_in_stack=*/false);
 
   // TODO(crbug.com/335374928): implement the error handling for the translation
   // service crash.
@@ -269,6 +295,18 @@ ReadableStream* Translator::translateStreaming(
                                  AIMetrics::AISessionType::kTranslator),
                              static_cast<int>(input.length()));
 
+  if (input_quota_) {
+    const uint64_t usage = MeasureUtf8ByteLength(input);
+    if (usage > *input_quota_) {
+      return CreateErrorReadableStream(
+          script_state, AIMetrics::AISessionType::kTranslator,
+          mojom::blink::ModelStreamingResponseStatus::kErrorInputTooLarge,
+          mojom::blink::QuotaErrorInfo::New(
+              base::saturated_cast<uint32_t>(usage),
+              base::saturated_cast<uint32_t>(*input_quota_)));
+    }
+  }
+
   // Pass persistent refs to keep this instance alive during the response.
   auto [readable_stream, pending_remote] =
       CreateModelExecutionStreamingResponder(
@@ -277,7 +315,10 @@ ReadableStream* Translator::translateStreaming(
           /*complete_callback=*/
           base::DoNothingWithBoundArgs(WrapPersistent(this)),
           /*overflow_callback=*/
-          base::DoNothingWithBoundArgs(WrapPersistent(this)));
+          base::DoNothingWithBoundArgs(WrapPersistent(this)),
+          // TODO(crbug.com/402442890): Attribute Translator CPU time once
+          // OnExecutionDuration() is plumbed for translation.
+          /*is_ad_script_in_stack=*/false);
 
   // TODO(crbug.com/335374928): Implement the error handling for the translation
   // service crash.

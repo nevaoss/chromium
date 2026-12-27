@@ -99,7 +99,6 @@ suite('NewTabPageRealboxTabsTest', () => {
 
   suiteSetup(() => {
     loadTimeData.overrideValues({
-      contextualMenuUsePecApi: true,
       isLensSearchbox: false,
       reportMetrics: true,
       searchboxCyclingPlaceholders: false,
@@ -195,7 +194,6 @@ suite('NewTabPageRealboxNextTest', () => {
 
   suiteSetup(() => {
     loadTimeData.overrideValues({
-      contextualMenuUsePecApi: true,
       isLensSearchbox: false,
       reportMetrics: true,
       searchboxCyclingPlaceholders: false,
@@ -253,7 +251,6 @@ suite('NewTabPageRealboxNextTest', () => {
           token: sampleToken,
           mimeType: 'application/pdf',
           fileName: 'sample.pdf',
-          thumbnailUrl: null,
           iconUrl: null,
         }],
         error: null,
@@ -274,7 +271,6 @@ suite('NewTabPageRealboxNextTest', () => {
     assertDeepEquals(sampleToken, driveUpload.token);
     assertEquals('application/pdf', driveUpload.mimeType);
     assertEquals('sample.pdf', driveUpload.fileName);
-    assertEquals(null, driveUpload.thumbnailUrl);
   });
 
   test('selecting drive upload opens composebox with error', async () => {
@@ -379,7 +375,6 @@ suite('NewTabPageRealboxNextTest', () => {
         realbox.shadowRoot.querySelector<ContextualEntrypointAndMenuElement>(
             '#context');
     assertTrue(!!entrypointAndMenu);
-    assertTrue(entrypointAndMenu.usePecApi);
     assertTrue(!!entrypointAndMenu.shadowRoot.querySelector(
         'cr-composebox-contextual-entrypoint-button'));
 

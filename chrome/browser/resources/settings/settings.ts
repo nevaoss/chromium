@@ -88,6 +88,7 @@ export type {GlicBrowserProxy, LoginPermission} from './glic_page/glic_browser_p
 export {SettingsGlicPageElement} from './glic_page/glic_page.js';
 export {SettingsGlicPageFeaturePrefName, SettingsGlicSubpageElement} from './glic_page/glic_subpage.js';
 export {resetGlobalScrollTargetForTesting, setGlobalScrollTarget} from './global_scroll_target_mixin.js';
+export {SettingsHomePageElement} from './home_page/home_page.js';
 export {SettingsHomePageIndexElement} from './home_page/home_page_index.js';
 export {loadTimeData} from './i18n_setup.js';
 // <if expr="not is_chromeos">
@@ -166,6 +167,8 @@ export type {SearchManager} from './search_settings.js';
 export {SettingId} from './setting_id.mojom-webui.js';
 export {SettingsMainElement} from './settings_main/settings_main.js';
 export {SettingsMenuElement} from './settings_menu/settings_menu.js';
+export {RelatedSettingsButtonElement} from './settings_page/related_settings_button.js';
+export {RelatedSettingsSectionElement} from './settings_page/related_settings_section.js';
 export {SearchableViewContainerMixin} from './settings_page/searchable_view_container_mixin.js';
 export {SearchableViewContainerMixinLit} from './settings_page/searchable_view_container_mixin_lit.js';
 export {SettingsSectionElement} from './settings_page/settings_section.js';

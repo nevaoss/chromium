@@ -51,7 +51,9 @@ import org.chromium.chrome.test.transit.ChromeTransitTestRules;
 import org.chromium.chrome.test.transit.ChromeTriggers;
 import org.chromium.chrome.test.transit.FreshCtaTransitTestRule;
 import org.chromium.chrome.test.transit.hub.RegularTabSwitcherStation;
+import org.chromium.chrome.test.transit.page.CctPageStation;
 import org.chromium.chrome.test.transit.page.CtaPageStation;
+import org.chromium.chrome.test.transit.tabmodel.TabCountChangedCondition;
 import org.chromium.chrome.test.util.ChromeTabUtils;
 import org.chromium.chrome.test.util.MenuUtils;
 import org.chromium.components.safe_browsing.SafeBrowsingApiBridge;
@@ -106,10 +108,15 @@ public class TabSuspensionTest {
     private EmbeddedTestServer mTestServer;
     private String mStartingUrl;
     private String mDifferentUrl;
+    private final MockSafeBrowsingApiHandler mSafeBrowsingApiHandler =
+            new MockSafeBrowsingApiHandler();
 
     @Before
     public void setUp() throws InterruptedException {
-        SafeBrowsingApiBridge.setSafeBrowsingApiHandler(new MockSafeBrowsingApiHandler());
+        ThreadUtils.runOnUiThreadBlocking(
+                () ->
+                        SafeBrowsingApiBridge.setSafeBrowsingApiHandlerForTesting(
+                                mSafeBrowsingApiHandler));
         UsageStatsBridgeJni.setInstanceForTesting(mUsageStatsNativeMock);
         doReturn(123456L).when(mUsageStatsNativeMock).init(any(), any());
         // TokenTracker and EventTracker hold a promise, and Promises can only be used on a single
@@ -330,18 +337,18 @@ public class TabSuspensionTest {
                 CustomTabsIntentTestUtils.createMinimalCustomTabIntent(
                         ApplicationProvider.getApplicationContext(), mStartingUrl);
         IntentUtils.addTrustedIntentExtras(intent);
-        mCustomTabActivityTestRule.startCustomTabActivityWithIntent(intent);
+        CctPageStation cctPage =
+                mPage.runTo(
+                                () ->
+                                        mCustomTabActivityTestRule.startCustomTabActivityWithIntent(
+                                                intent))
+                        .reach(CctPageStation.newBuilder().inNewWindow());
         doReturn(true).when(mSuspensionTracker).isWebsiteSuspended(STARTING_FQDN);
 
-        MenuUtils.invokeCustomMenuActionSync(
-                InstrumentationRegistry.getInstrumentation(),
-                mCustomTabActivityTestRule.getActivity(),
-                R.id.open_in_browser_id);
-
-        MultiWindowTestHelper.waitForTabs("CustomTab", mActivity, 2, Tab.INVALID_TAB_ID);
+        ChromeTriggers.invokeCustomMenuActionTo(R.id.open_in_browser_id, cctPage)
+                .waitFor(new TabCountChangedCondition(mPage.getTabModel(), +1));
         waitForSuspendedTabToShow(
-                ThreadUtils.runOnUiThreadBlocking(() -> mActivity.getActivityTab()),
-                STARTING_FQDN);
+                ThreadUtils.runOnUiThreadBlocking(() -> mActivity.getActivityTab()), STARTING_FQDN);
     }
 
     @Test
@@ -394,8 +401,10 @@ public class TabSuspensionTest {
         startLoadingUrl(mTab, mStartingUrl);
         waitForSuspendedTabToShow(mTab, STARTING_FQDN);
 
-        MockSafeBrowsingApiHandler.addMockResponse(
-                mDifferentUrl, MockSafeBrowsingApiHandler.SOCIAL_ENGINEERING_CODE);
+        ThreadUtils.runOnUiThreadBlocking(
+                () ->
+                        mSafeBrowsingApiHandler.addMockResponse(
+                                mDifferentUrl, MockSafeBrowsingApiHandler.SOCIAL_ENGINEERING_CODE));
         startLoadingUrl(mTab, mDifferentUrl);
 
         waitForSuspendedTabToHide(mTab);

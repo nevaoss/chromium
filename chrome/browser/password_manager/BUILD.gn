@@ -256,6 +256,8 @@ source_set("impl") {
       "password_change_delegate_impl.h",
       "web_app_profile_switcher.cc",
     ]
+    public_deps +=
+        [ "//chrome/browser/extensions/api/settings_private:generated_pref" ]
     deps += [
       "//chrome/browser/glic/actor",
       "//chrome/browser/password_manager/password_change",
@@ -265,7 +267,7 @@ source_set("impl") {
       "//chrome/browser/ui/user_education",
       "//chrome/browser/ui/web_applications",
       "//chrome/browser/web_applications",
-      "//components/password_manager/core/browser/actor_login:actor_login_service_impl",
+      "//chrome/common/extensions/api",
     ]
   }
 
@@ -521,6 +523,7 @@ source_set("unit_tests") {
       "password_manager_critical_action_logger_unittest.cc",
     ]
     deps += [
+      "//chrome/browser/extensions",
       "//chrome/browser/extensions:test_support",
       "//chrome/browser/glic/test_support",
       "//chrome/browser/password_manager/password_change",
@@ -531,7 +534,6 @@ source_set("unit_tests") {
       "//chrome/browser/ui/views:layout_provider",
       "//components/optimization_guide/core",
       "//components/optimization_guide/core:model_execution_test_support",
-      "//components/password_manager/core/browser/actor_login:actor_login_service_impl",
       "//components/safe_browsing/core/common:safe_browsing_prefs",
       "//components/signin/public/identity_manager:test_support",
       "//components/trusted_vault",
@@ -564,6 +566,7 @@ if (!is_android) {
 
     sources = [
       "credential_manager_browsertest.cc",
+      "password_change/detached_web_contents_browsertest.cc",
       "password_change_browsertest.cc",
       "password_change_from_checkup_browsertest.cc",
       "password_manager_browsertest.cc",
@@ -643,10 +646,15 @@ if (!is_android) {
       "//third_party/blink/public/common:headers",
       "//ui/base",
       "//ui/events:test_support",
+      "//ui/shell_dialogs",
       "//ui/views",
       "//ui/views:test_support",
       "//url",
     ]
+
+    if (use_ozone) {
+      deps += [ "//ui/ozone" ]
+    }
   }
 
   source_set("interactive_ui_tests") {

@@ -4,8 +4,10 @@
 
 #include "components/webdata/common/web_data_request_manager.h"
 
+#include <memory>
 #include <utility>
 
+#include "base/debug/leak_annotations.h"
 #include "base/functional/bind.h"
 #include "base/location.h"
 #include "base/memory/ptr_util.h"
@@ -22,6 +24,16 @@ WebDataRequest::~WebDataRequest() {
   WebDataRequestManager* manager = GetManager();
   if (manager) {
     manager->CancelRequest(handle_);
+  }
+  if (consumer_ && task_runner_ &&
+      !task_runner_->RunsTasksInCurrentSequence()) {
+    auto consumer_to_delete =
+        std::make_unique<WebDataServiceRequestCallback>(std::move(consumer_));
+    // If `task_runner_` has already stopped running tasks during shutdown,
+    // `DeleteSoon()` intentionally leaks `consumer_to_delete` rather than
+    // destroying sequence-affine state on the wrong sequence.
+    ANNOTATE_LEAKING_OBJECT_PTR(consumer_to_delete.get());
+    task_runner_->DeleteSoon(FROM_HERE, std::move(consumer_to_delete));
   }
 }
 
@@ -90,8 +102,12 @@ void WebDataRequestManager::CancelRequest(WebDataServiceBase::Handle h) {
   if (i == pending_requests_.end()) {
     return;
   }
-  i->second->MarkAsInactive();
+  // Erase the entry before marking the request inactive: once marked inactive,
+  // the DB sequence can destroy `request` without acquiring `pending_lock_`,
+  // which would leave the `raw_ptr` in `pending_requests_` dangling.
+  WebDataRequest* request = i->second;
   pending_requests_.erase(i);
+  request->MarkAsInactive();
 }
 
 void WebDataRequestManager::RequestCompleted(
@@ -112,10 +128,13 @@ void WebDataRequestManager::RequestCompleted(
 
 WebDataRequestManager::~WebDataRequestManager() {
   base::AutoLock l(pending_lock_);
-  for (auto& pending_request : pending_requests_) {
-    pending_request.second->MarkAsInactive();
+  // Erase entries before marking them inactive; see `CancelRequest()`.
+  while (!pending_requests_.empty()) {
+    auto it = pending_requests_.begin();
+    WebDataRequest* request = it->second;
+    pending_requests_.erase(it);
+    request->MarkAsInactive();
   }
-  pending_requests_.clear();
 }
 
 void WebDataRequestManager::RequestCompletedOnThread(

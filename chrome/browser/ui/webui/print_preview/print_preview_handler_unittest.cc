@@ -6,6 +6,7 @@
 
 #include <array>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -15,11 +16,14 @@
 #include "base/check.h"
 #include "base/containers/flat_set.h"
 #include "base/containers/span.h"
+#include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/i18n/number_formatting.h"
 #include "base/json/json_writer.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/ref_counted_memory.h"
 #include "base/memory/scoped_refptr.h"
+#include "base/memory/weak_ptr.h"
 #include "base/notreached.h"
 #include "base/run_loop.h"
 #include "base/strings/string_number_conversions.h"
@@ -28,10 +32,12 @@
 #include "base/test/icu_test_util.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/test/test_future.h"
 #include "base/test/values_test_util.h"
 #include "base/unguessable_token.h"
 #include "base/values.h"
 #include "build/build_config.h"
+#include "chrome/browser/printing/print_attribution.h"
 #include "chrome/browser/printing/print_preview_dialog_controller.h"
 #include "chrome/browser/printing/print_test_utils.h"
 #include "chrome/browser/printing/print_view_manager.h"
@@ -47,6 +53,8 @@
 #include "components/enterprise/buildflags/buildflags.h"
 #include "components/prefs/pref_service.h"
 #include "components/sync_preferences/testing_pref_service_syncable.h"
+#include "components/tabs/public/mock_tab_interface.h"
+#include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/render_frame_host.h"
 #include "content/public/browser/web_contents.h"
 #include "content/public/browser/web_ui_controller.h"
@@ -58,7 +66,9 @@
 #include "printing/buildflags/buildflags.h"
 #include "printing/mojom/print.mojom.h"
 #include "printing/printing_features.h"
+#include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
+#include "url/gurl.h"
 
 #if BUILDFLAG(ENABLE_OOP_PRINTING)
 #include "chrome/browser/printing/oop_features.h"
@@ -247,7 +257,11 @@ class TestPrinterHandler : public PrinterHandler {
                   base::DictValue settings,
                   scoped_refptr<base::RefCountedMemory> print_data,
                   PrintCallback callback) override {
-    std::move(callback).Run(base::Value());
+    std::move(callback).Run(start_print_error_.Clone());
+  }
+
+  void SetStartPrintError(base::Value error) {
+    start_print_error_ = std::move(error);
   }
 
   void SetPrinters(const std::vector<PrinterInfo>& printers) {
@@ -265,6 +279,7 @@ class TestPrinterHandler : public PrinterHandler {
   std::string default_printer_;
   base::ListValue printers_;
   std::map<std::string, base::DictValue> printer_capabilities_;
+  base::Value start_print_error_;
 };
 
 class FakePrintPreviewUI : public PrintPreviewUI {
@@ -286,6 +301,14 @@ class FakePrintPreviewUI : public PrintPreviewUI {
   void OnCancelPendingPreviewRequest() override {}
   void OnHidePreviewDialog() override {}
   void OnClosePrintPreviewDialog() override {}
+  void RecordCujOutcome(CujOutcome outcome) override {
+    cuj_outcomes_.push_back(outcome);
+  }
+
+  const std::vector<CujOutcome>& cuj_outcomes() const { return cuj_outcomes_; }
+
+ private:
+  std::vector<CujOutcome> cuj_outcomes_;
 };
 
 class TestPrintPreviewPrintRenderFrame final : public FakePrintRenderFrame {
@@ -475,6 +498,37 @@ class PrintPreviewHandlerTest : public testing::Test {
   }
 
   void Initialize() { InitializeWithLocaleAndSilentPrintingPref("en", false); }
+
+  FakePrintPreviewUI* fake_print_preview_ui() {
+    return static_cast<FakePrintPreviewUI*>(handler()->print_preview_ui());
+  }
+
+  void DoPrint(mojom::PrinterType type, bool show_system_dialog = false) {
+    base::ListValue print_args;
+    print_args.Append("test-cuj-callback");
+    base::DictValue print_ticket = test::GetPrintTicket(type);
+    if (show_system_dialog) {
+      print_ticket.Set(kSettingShowSystemDialog, true);
+    }
+    print_args.Append(base::WriteJson(print_ticket).value_or(""));
+    handler()->HandleDoPrint(print_args);
+  }
+
+  void ClosePreviewDialog() {
+    handler()->HandleClosePreviewDialog(base::ListValue());
+  }
+
+#if BUILDFLAG(ENABLE_BASIC_PRINT_DIALOG)
+  void ShowSystemDialog() {
+    handler()->HandleShowSystemDialog(base::ListValue());
+  }
+#endif
+
+  void RequestPreview(const std::string& callback_id,
+                      const base::DictValue& ticket) {
+    base::ListValue preview_args = ConstructPreviewArgs(callback_id, ticket);
+    handler()->HandleGetPreview(preview_args);
+  }
 
   void InitializeWithLocaleAndSilentPrintingPref(
       const std::string& locale,
@@ -715,6 +769,25 @@ class PrintPreviewHandlerTest : public testing::Test {
   GetInitiatorAssociatedInterfaceProvider() {
     return initiator_web_contents_->GetPrimaryMainFrame()
         ->GetRemoteAssociatedInterfaces();
+  }
+
+  // Requests a preview with headers and footers enabled and returns the footer
+  // URL that the handler sends to `print_render_frame`, or `std::nullopt` if
+  // the request did not finish or omitted `kSettingHeaderFooterURL`.
+  std::optional<std::string_view> GetPreviewFooterUrl(
+      TestPrintPreviewPrintRenderFrame& print_render_frame,
+      int request_id) {
+    base::test::TestFuture<void> future;
+    print_render_frame.SetCompletionClosure(future.GetCallback());
+    base::DictValue print_ticket = GetPrintPreviewTicket();
+    print_ticket.Set(kSettingHeaderFooterEnabled, true);
+    print_ticket.Set(kPreviewRequestID, request_id);
+    handler()->HandleGetPreview(ConstructPreviewArgs(
+        "test-callback-id-" + base::NumberToString(request_id), print_ticket));
+    if (!future.Wait()) {
+      return std::nullopt;
+    }
+    return print_render_frame.GetSettings().FindStr(kSettingHeaderFooterURL);
   }
 
   sync_preferences::TestingPrefServiceSyncable* prefs() {
@@ -1240,6 +1313,63 @@ TEST_F(PrintPreviewHandlerTest, Print) {
   }
 }
 
+TEST_F(PrintPreviewHandlerTest, CujOutcomeLocalPrint) {
+  Initialize();
+  DoPrint(mojom::PrinterType::kLocal);
+  EXPECT_THAT(
+      fake_print_preview_ui()->cuj_outcomes(),
+      testing::ElementsAre(PrintPreviewUI::CujOutcome::kPrintInitiated));
+}
+
+TEST_F(PrintPreviewHandlerTest, CujOutcomePdfCancelAndRetry) {
+  Initialize();
+
+  // Cancelled OS Save-As file picker does not complete the journey.
+  printer_handler()->SetStartPrintError(base::Value("PDFPrintCanceled"));
+  DoPrint(mojom::PrinterType::kPdf);
+  EXPECT_THAT(fake_print_preview_ui()->cuj_outcomes(), testing::IsEmpty());
+
+  // Subsequent successful Save-As completes the journey.
+  printer_handler()->SetStartPrintError(base::Value());
+  DoPrint(mojom::PrinterType::kPdf);
+  EXPECT_THAT(
+      fake_print_preview_ui()->cuj_outcomes(),
+      testing::ElementsAre(PrintPreviewUI::CujOutcome::kPrintInitiated));
+}
+
+TEST_F(PrintPreviewHandlerTest, CujOutcomeWindowsSystemDialogFallback) {
+  Initialize();
+  DoPrint(mojom::PrinterType::kLocal, /*show_system_dialog=*/true);
+  EXPECT_THAT(
+      fake_print_preview_ui()->cuj_outcomes(),
+      testing::ElementsAre(PrintPreviewUI::CujOutcome::kSystemDialogFallback));
+}
+
+#if BUILDFLAG(ENABLE_BASIC_PRINT_DIALOG)
+TEST_F(PrintPreviewHandlerTest, CujOutcomeShowSystemDialogFallback) {
+  Initialize();
+  ShowSystemDialog();
+  EXPECT_THAT(
+      fake_print_preview_ui()->cuj_outcomes(),
+      testing::ElementsAre(PrintPreviewUI::CujOutcome::kSystemDialogFallback));
+}
+#endif
+
+TEST_F(PrintPreviewHandlerTest, CujOutcomeCancel) {
+  Initialize();
+  ClosePreviewDialog();
+  EXPECT_THAT(fake_print_preview_ui()->cuj_outcomes(),
+              testing::ElementsAre(PrintPreviewUI::CujOutcome::kCancelled));
+}
+
+TEST_F(PrintPreviewHandlerTest, CujOutcomePreviewFailed) {
+  Initialize();
+  RequestPreview("test-preview-fail-cb", GetPrintPreviewTicket());
+  handler()->OnPrintPreviewFailed(/*request_id=*/0);
+  EXPECT_THAT(fake_print_preview_ui()->cuj_outcomes(),
+              testing::ElementsAre(PrintPreviewUI::CujOutcome::kPreviewFailed));
+}
+
 TEST_F(PrintPreviewHandlerTest, GetPreview) {
   Initialize();
 
@@ -1268,6 +1398,39 @@ TEST_F(PrintPreviewHandlerTest, GetPreview) {
     EXPECT_EQ(*value_in, it.second);
   }
   EXPECT_TRUE(preview_id_found);
+}
+
+// The footer shows the attributed tab's URL, without credentials, when the
+// initiator is associated with a tab via `SetPrintAttributionTab()`, and an
+// empty URL if that tab is destroyed.
+TEST_F(PrintPreviewHandlerTest, GetPreviewFooterUrlForAttributedContents) {
+  Initialize();
+  content::WebContents* initiator = handler()->GetInitiator();
+  ASSERT_TRUE(initiator);
+
+  std::unique_ptr<content::WebContents> tab_contents =
+      content::WebContents::Create(
+          content::WebContents::CreateParams(profile()));
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(
+      tab_contents.get(), GURL("https://user:pass@example.com/article?x=1"));
+  tabs::MockTabInterface mock_tab;
+  base::WeakPtrFactory<tabs::TabInterface> weak_factory(&mock_tab);
+  ON_CALL(mock_tab, GetWeakPtr()).WillByDefault([&]() {
+    return weak_factory.GetWeakPtr();
+  });
+  ON_CALL(mock_tab, GetContents())
+      .WillByDefault(testing::Return(tab_contents.get()));
+
+  TestPrintPreviewPrintRenderFrame print_render_frame(
+      GetInitiatorAssociatedInterfaceProvider());
+  EXPECT_EQ(GetPreviewFooterUrl(print_render_frame, 1), "about:blank");
+
+  SetPrintAttributionTab(*initiator, mock_tab);
+  EXPECT_EQ(GetPreviewFooterUrl(print_render_frame, 2),
+            "https://example.com/article?x=1");
+
+  weak_factory.InvalidateWeakPtrs();
+  EXPECT_EQ(GetPreviewFooterUrl(print_render_frame, 3), "");
 }
 
 TEST_F(PrintPreviewHandlerTest, SendPreviewUpdates) {
@@ -1566,6 +1729,13 @@ TEST_P(ContentAnalysisPrintPreviewHandlerTest, LocalScanBeforePrinting) {
   // Check if printing was allowed or not depending on the parameter.
   ASSERT_EQ(print_preview_handler->print_called_after_scan(),
             scanning_allows_print());
+
+  // Verify CUJ outcome reflects the enterprise DLP verdict.
+  EXPECT_THAT(
+      fake_print_preview_ui()->cuj_outcomes(),
+      testing::ElementsAre(scanning_allows_print()
+                               ? PrintPreviewUI::CujOutcome::kPrintInitiated
+                               : PrintPreviewUI::CujOutcome::kPolicyBlocked));
 
   // Verify that printing went through or not based on the parameter.
   const content::TestWebUI::CallData& data = *web_ui()->call_data().back();

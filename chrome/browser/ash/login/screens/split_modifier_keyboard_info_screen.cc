@@ -4,6 +4,8 @@
 
 #include "chrome/browser/ash/login/screens/split_modifier_keyboard_info_screen.h"
 
+#include <string_view>
+
 #include "ash/constants/ash_switches.h"
 #include "ash/shell.h"
 #include "base/memory/weak_ptr.h"
@@ -15,6 +17,7 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_manager.h"
 #include "chrome/browser/ui/webui/ash/login/split_modifier_keyboard_info_screen_handler.h"
+#include "components/user_manager/user_manager.h"
 #include "ui/events/ash/keyboard_capability.h"
 
 namespace ash {
@@ -97,7 +100,7 @@ void SplitModifierKeyboardInfoScreen::HideImpl() {}
 
 void SplitModifierKeyboardInfoScreen::OnUserAction(
     const base::ListValue& args) {
-  const std::string& action_id = args[0].GetString();
+  std::string_view action_id = args[0].GetStr();
   if (action_id == kUserActionNextButtonClicked) {
     exit_callback_.Run(Result::kNext);
   } else {

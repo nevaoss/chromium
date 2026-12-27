@@ -46,8 +46,7 @@ class TopToolbarSceneLayer : public SceneLayer {
       const base::android::JavaRef<jobject>& joffset_tag);
 
   // Update the progress bar.
-  void UpdateProgressBar(JNIEnv* env,
-                         int32_t progress_bar_x,
+  void UpdateProgressBar(int32_t progress_bar_x,
                          int32_t progress_bar_y,
                          int32_t progress_bar_width,
                          int32_t progress_bar_height,
@@ -64,8 +63,7 @@ class TopToolbarSceneLayer : public SceneLayer {
                          bool progress_bar_visual_update_available,
                          bool visible);
 
-  void SetContentTree(JNIEnv* env,
-                      const base::android::JavaRef<jobject>& jcontent_tree);
+  void SetContentTree(SceneLayer* content_tree);
 
   SkColor GetBackgroundColor() override;
 

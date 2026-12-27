@@ -9,6 +9,7 @@
 #include <vector>
 
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/test/metrics/histogram_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/test/test_future.h"
@@ -234,7 +235,8 @@ IN_PROC_BROWSER_TEST_F(ForeignTabsPageHandlerBrowserTest, OpenTab) {
 
   int initial_tab_count = browser()->GetTabStripModel()->count();
 
-  remote->OpenTab("session_laptop", session_tab->tab_id.id());
+  remote->OpenTab("session_laptop", session_tab->tab_id.id(),
+                  base::DoNothing());
   remote.FlushForTesting();
 
   EXPECT_EQ(initial_tab_count + 1, browser()->GetTabStripModel()->count());
@@ -257,15 +259,38 @@ IN_PROC_BROWSER_TEST_F(ForeignTabsPageHandlerBrowserTest,
 
   int initial_tab_count = browser()->GetTabStripModel()->count();
 
-  remote->OpenTab("session_laptop", -1);
+  remote->OpenTab("session_laptop", -1, base::DoNothing());
   remote.FlushForTesting();
 
   EXPECT_EQ(initial_tab_count, browser()->GetTabStripModel()->count());
 
-  remote->OpenTab("nonexistent_session", 12345);
+  remote->OpenTab("nonexistent_session", 12345, base::DoNothing());
   remote.FlushForTesting();
 
   EXPECT_EQ(initial_tab_count, browser()->GetTabStripModel()->count());
+}
+
+IN_PROC_BROWSER_TEST_F(ForeignTabsPageHandlerBrowserTest,
+                       OpenTabIgnoresPopupBrowser) {
+  auto* open_tabs = session_sync_service()->GetOpenTabsUIDelegate();
+  open_tabs->AddForeignSession("session_laptop", base::Time::Now());
+  sessions::SessionTab* session_tab = open_tabs->AddTabToForeignSession(
+      "session_laptop", GURL("https://www.example.com/"));
+
+  BrowserWindowInterface* const popup_browser =
+      CreateBrowserForPopup(browser()->GetProfile());
+  ASSERT_EQ(1, popup_browser->GetTabStripModel()->count());
+  {
+    mojo::Remote<organizer_panel::mojom::ForeignTabsPageHandler> remote;
+    ForeignTabsPageHandler handler(
+        remote.BindNewPipeAndPassReceiver(),
+        popup_browser->GetTabStripModel()->GetActiveWebContents());
+    remote->OpenTab("session_laptop", session_tab->tab_id.id(),
+                    base::DoNothing());
+    remote.FlushForTesting();
+  }
+  EXPECT_EQ(1, popup_browser->GetTabStripModel()->count());
+  CloseBrowserSynchronously(popup_browser);
 }
 
 #if BUILDFLAG(ENABLE_DICE_SUPPORT)
@@ -595,7 +620,7 @@ IN_PROC_BROWSER_TEST_F(ForeignTabsPageHandlerCloseMetricsBrowserTest,
 
   // Invalid OpenTab must leave close action at kNoAction.
   controller->SetOrganizerVisible(true, /*immediate=*/true);
-  remote->OpenTab("session_laptop", -1);
+  remote->OpenTab("session_laptop", -1, base::DoNothing());
   remote.FlushForTesting();
   if (controller->IsOrganizerPanelVisible()) {
     controller->SetOrganizerVisible(false, /*immediate=*/true);
@@ -605,7 +630,8 @@ IN_PROC_BROWSER_TEST_F(ForeignTabsPageHandlerCloseMetricsBrowserTest,
 
   // Valid OpenTab records kOpenCrossDeviceTab.
   controller->SetOrganizerVisible(true, /*immediate=*/true);
-  remote->OpenTab("session_laptop", session_tab->tab_id.id());
+  remote->OpenTab("session_laptop", session_tab->tab_id.id(),
+                  base::DoNothing());
   remote.FlushForTesting();
   if (controller->IsOrganizerPanelVisible()) {
     controller->SetOrganizerVisible(false, /*immediate=*/true);

@@ -10,6 +10,7 @@
 #include "base/feature_list.h"
 #include "base/metrics/field_trial_params.h"
 #include "base/metrics/histogram_functions.h"
+#include "base/time/time.h"
 #include "build/build_config.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
 #include "chrome/browser/browser_process.h"
@@ -22,7 +23,6 @@
 #include "components/contextual_search/contextual_search_service.h"
 #include "components/contextual_search/contextual_search_session_handle.h"
 #include "components/contextual_tasks/public/features.h"
-#include "components/lens/lens_features.h"
 #include "components/omnibox/browser/aim_eligibility_service.h"
 #include "components/omnibox/browser/omnibox_field_trial.h"
 #include "components/omnibox/common/omnibox_features.h"
@@ -31,11 +31,6 @@
 #include "third_party/blink/public/common/features_generated.h"
 #include "ui/accessibility/platform/ax_platform.h"
 #include "ui/base/l10n/l10n_util.h"
-
-#if !BUILDFLAG(IS_ANDROID)
-#include "chrome/browser/contextual_tasks/contextual_tasks_ui_service.h"
-#include "chrome/browser/contextual_tasks/contextual_tasks_ui_service_factory.h"
-#endif
 
 namespace {
 constexpr base::FeatureState DISABLED = base::FEATURE_DISABLED_BY_DEFAULT;
@@ -142,6 +137,9 @@ BASE_FEATURE(kOmniboxEverywhereDeferStatusIcon, DISABLED);
 // dogfooders/teamfooders (targeted via g/loomnibox-dogfood and
 // g/loomnibox-teamfood).
 BASE_FEATURE(kOmniboxEverywhereDogfoodFeedback, DISABLED);
+// If enabled, Omnibox Everywhere lists the user's open desktop windows for
+// smart chips.
+BASE_FEATURE(kOmniboxEverywhereSmartChips, DISABLED);
 // If enabled, submitting a query with screenshots attached in Omnibox
 // Everywhere opens the result in a new browser window aligned with the
 // Omnibox Everywhere popup.
@@ -174,6 +172,9 @@ const base::FeatureParam<bool>
 // OmniboxEverywhere.
 const base::FeatureParam<bool> kOmniboxEverywhereProfilePickerParam{
     &kOmniboxEverywhere, "ProfilePicker", true};
+// Controls whether WebUI menus in OmniboxEverywhere use unbounded dialogs.
+const base::FeatureParam<bool> kOmniboxEverywhereUnboundedParam{
+    &kOmniboxEverywhere, "OmniboxEverywhereUnbounded", false};
 // Controls showing most visited tiles in OmniboxEverywhere.
 const base::FeatureParam<bool> kOmniboxEverywhereMostVisitedParam{
     &kOmniboxEverywhere, "MostVisited", true};
@@ -197,6 +198,11 @@ const base::FeatureParam<bool> kOmniboxEverywhereMostVisitedShowTitleParam{
 // Controls showing the New Tab Page promo for OmniboxEverywhere.
 const base::FeatureParam<bool> kOmniboxEverywhereNtpPromoParam{
     &kOmniboxEverywhere, "NtpPromo", true};
+// Controls how long a screen capture session cached by
+// `CachedScreenSessionStore` may go unused before it is released.
+const base::FeatureParam<base::TimeDelta>
+    kOmniboxEverywhereCachedScreenSessionIdleTimeoutParam{
+        &kOmniboxEverywhere, "CachedScreenSessionIdleTimeout", base::Hours(8)};
 // Enables the WebUI for omnibox suggestions without modifying the popup UI.
 BASE_FEATURE(kWebUIOmniboxPopupDebug, DISABLED);
 // Enables side-by-side comparison omnibox suggestions in WebUI and Views.
@@ -504,26 +510,7 @@ bool IsDeepSearchEnabled(Profile* profile) {
 
 bool AreContextualTasksEligible(Profile* profile) {
 #if !BUILDFLAG(IS_ANDROID)
-  if (!profile) {
-    return false;
-  }
-
-  if (!lens::features::IsLensSidePanelUnificationEnabled() ||
-      !contextual_tasks::IsContextualTasksUIEnabled()) {
-    return false;
-  }
-
-  if (!lens::features::IsLensSidePanelUnificationAllowSignedOut()) {
-    auto* ui_service =
-        contextual_tasks::ContextualTasksUiServiceFactory::GetForBrowserContext(
-            profile);
-    if (!ui_service || !ui_service->IsSignedInToBrowserWithValidCredentials() ||
-        !ui_service->CookieJarContainsPrimaryAccount()) {
-      return false;
-    }
-  }
-
-  return true;
+  return profile && contextual_tasks::IsContextualTasksUIEnabled();
 #else
   return false;
 #endif

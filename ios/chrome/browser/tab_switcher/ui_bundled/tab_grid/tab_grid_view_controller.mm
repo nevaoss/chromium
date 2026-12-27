@@ -330,9 +330,10 @@ NSUInteger GetPageIndexFromPage(TabGridPage page) {
     [self setContentVisible:self.viewVisible];
   }
   [self updateAccessibilityElements];
-  NSArray<UITrait>* traits = TraitCollectionSetForTraits(nil);
-  [self registerForTraitChanges:traits
-                     withAction:@selector(handleTraitChanges)];
+  [self
+      registerForTraitChanges:
+          @[ UITraitVerticalSizeClass.class, UITraitHorizontalSizeClass.class ]
+                   withAction:@selector(handleTraitChanges)];
 }
 
 - (void)viewDidLayoutSubviews {
@@ -1283,6 +1284,10 @@ NSUInteger GetPageIndexFromPage(TabGridPage page) {
 // performed. The _currentPage can be the same page as the `destinationPage`.
 - (BOOL)canPerformOpenNewTabActionForDestinationPage:
     (TabGridPage)destinationPage {
+  if (destinationPage == TabGridPageIncognitoTabs &&
+      self.incognitoTabsViewController.contentNeedsAuthentication) {
+    return NO;
+  }
   return [self isPageEnabled:destinationPage] &&
          self.currentPage != TabGridPageTabGroups;
 }
@@ -1292,7 +1297,8 @@ NSUInteger GetPageIndexFromPage(TabGridPage page) {
 - (BOOL)canPerformCloseTab {
   switch (self.activePage) {
     case TabGridPageIncognitoTabs:
-      return !self.incognitoTabsViewController.isGridEmpty;
+      return !self.incognitoTabsViewController.isGridEmpty &&
+             !self.incognitoTabsViewController.contentNeedsAuthentication;
     case TabGridPageRegularTabs:
       return !self.regularTabsViewController.isGridEmpty ||
              (self.pinnedTabsViewController &&
@@ -1935,16 +1941,16 @@ NSUInteger GetPageIndexFromPage(TabGridPage page) {
 }
 
 - (id)targetForAction:(SEL)action withSender:(id)sender {
+  if (self.presentedViewController || !self.tabGridState.tabGridVisible) {
+    return [super targetForAction:action withSender:sender];
+  }
   if ([self.topToolbar canPerformAction:action withSender:sender]) {
     return self.topToolbar;
   }
   if ([self.bottomToolbar canPerformAction:action withSender:sender]) {
     return self.bottomToolbar;
   }
-  if ([self canPerformAction:action withSender:sender]) {
-    return self;
-  }
-  return nil;
+  return [super targetForAction:action withSender:sender];
 }
 
 - (BOOL)canPerformAction:(SEL)action withSender:(id)sender {

@@ -10,6 +10,7 @@
 #import "chrome/browser/chrome_browser_application_mac.h"
 
 @class BookmarkFolderAppleScript;
+@class ProfileAppleScript;
 @class WindowAppleScript;
 
 // Represent the top level application scripting object in AppleScript.
@@ -20,35 +21,42 @@
 // Always returns nil to indicate that it is the root container object.
 @property(readonly) NSScriptObjectSpecifier* objectSpecifier;
 
+// ----- Profiles -----
+
+// Returns an array of `ProfileAppleScript*` of all user profiles in the
+// application.
+@property(readonly) NSArray<ProfileAppleScript*>* appleScriptProfiles;
+
 // ----- Windows -----
 
-// Returns an array of `WindowAppleScript*` of all windows present in the
-// application.
+// Returns an array of `WindowAppleScript`s of all the windows contained within
+// the application.
 @property(readonly) NSArray<WindowAppleScript*>* appleScriptWindows;
 
-// Inserts a window at the beginning.
+// Insert a `WindowAppleScript` at the end of the `appleScriptWindows` array.
 - (void)insertInAppleScriptWindows:(WindowAppleScript*)aWindow;
 
-// Inserts a window at some position in the list.
+// Insert a `WindowAppleScript` at a given index in the `appleScriptWindows`
+// array.
 //
-// Called by AppleScript which takes care of bounds checking; caller must do so
-// otherwise.
+// Called by AppleScript which takes care of bounds checking; all other callers
+// must do so themselves.
 - (void)insertInAppleScriptWindows:(WindowAppleScript*)aWindow
                            atIndex:(int)index;
 
-// Removes a window from the list.
+// Remove a `WindowAppleScript` from the `appleScriptWindows` array at a given
+// index.
 //
-// Called by AppleScript which takes care of bounds checking; caller must do so
-// otherwise.
+// Called by AppleScript which takes care of bounds checking; all other callers
+// must do so themselves.
 - (void)removeFromAppleScriptWindowsAtIndex:(int)index;
 
 // ----- Bookmarks -----
 
-// Returns the other bookmarks bookmark folder,
-// returns nil if there is an error.
+// Returns the other bookmarks bookmark folder. Returns nil on error.
 @property(readonly) BookmarkFolderAppleScript* otherBookmarks;
 
-// Returns the bookmarks bar bookmark folder, return nil if there is an error.
+// Returns the bookmarks bar bookmark folder. Returns nil on error.
 @property(readonly) BookmarkFolderAppleScript* bookmarksBar;
 
 // Returns the Bookmarks Bar and Other Bookmarks Folders.

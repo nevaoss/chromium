@@ -169,6 +169,10 @@ using tab_groups::VersioningMessageController;
   [self.viewController showPrerenderingAnimation];
 }
 
+- (void)setControlButtonsHiddenForVerticalSidebar:(BOOL)hidden {
+  [self.viewController setControlButtonsHiddenForVerticalSidebar:hidden];
+}
+
 #pragma mark - AdaptiveToolbarViewControllerDelegate
 
 - (void)exitFullscreen:
@@ -176,9 +180,8 @@ using tab_groups::VersioningMessageController;
   if (IsFullscreenRefactoringEnabled()) {
     id<FullscreenCommands> fullscreenHandler = HandlerForProtocol(
         self.browser->GetCommandDispatcher(), FullscreenCommands);
-    [fullscreenHandler exitForceFullscreen];
-    [fullscreenHandler exitFullscreenWithTrigger:fullscreenTransitionTrigger
-                                        animated:YES];
+    [fullscreenHandler
+        exitForceFullscreenWithTrigger:fullscreenTransitionTrigger];
   } else {
     FullscreenController* fullscreenController =
         FullscreenController::FromBrowser(self.browser);

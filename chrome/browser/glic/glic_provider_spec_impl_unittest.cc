@@ -201,9 +201,9 @@ TEST(GlicProviderSpecImplTest, GeminiPinOnBindEnabledAlwaysTrue) {
   }
 }
 
-TEST(GlicProviderSpecImplTest, GeminiEnterprisePinOnBindDisabledByDefault) {
-  EXPECT_FALSE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
-                   ->PinOnBindEnabled());
+TEST(GlicProviderSpecImplTest, GeminiEnterprisePinOnBindEnabledByDefault) {
+  EXPECT_TRUE(CreateGlicProviderSpec(GlicProvider::kGeminiEnterprise, {})
+                  ->PinOnBindEnabled());
 }
 
 TEST(GlicProviderSpecImplTest,
@@ -243,10 +243,8 @@ void ExpectGeminiFeatureFollowsFlag(GlicFeature feature,
   }
 }
 
-TEST(GlicProviderSpecImplTest, GeminiSupportsLiveWithoutFlag) {
-  base::test::ScopedFeatureList feature_list;
-  feature_list.InitAndDisableFeature(features::kGlicLiveMode);
-  EXPECT_TRUE(GeminiSupportsFeature(GlicFeature::kLive));
+TEST(GlicProviderSpecImplTest, GeminiLiveFollowsGlicLiveMode) {
+  ExpectGeminiFeatureFollowsFlag(GlicFeature::kLive, features::kGlicLiveMode);
 }
 
 TEST(GlicProviderSpecImplTest, GeminiShareImageFollowsGlicShareImage) {

@@ -32,6 +32,7 @@
 #include <memory>
 #include <utility>
 
+#include "base/functional/function_ref.h"
 #include "base/gtest_prod_util.h"
 #include "base/memory/values_equivalent.h"
 #include "third_party/blink/public/mojom/input/input_handler.mojom-blink.h"
@@ -74,6 +75,7 @@
 namespace blink {
 
 class AXBlockFlowData;
+class AXPostLayoutCallbackQueue;
 class AXRelationCache;
 class HTMLAreaElement;
 class WebLocalFrameClient;
@@ -145,13 +147,20 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   // root as the focus. This is more likely more likely in a fuzzer than in real
   // content (e.g. focus is inside of an unused image map's <area>).
   // * If the focus is on an AXObject that's not part of the included subtree
-  // that will be serialized, return the included ancestor. This is rare because
-  // focusable objects are generally part of the included subtree.
+  // that will be serialized, return the document root if the element cannot
+  // take focus (for example, `display: none` before Blink's async focus fixup
+  // clears DOM focus); otherwise return the included ancestor. The ancestor
+  // fallback is rare because focusable objects are generally part of the
+  // included subtree.
   AXObject* FocusedObject() const;
   // Always return a focused object, even if it's in an aria-hidden subtree.
   // Use this method if side effects are ok, otherwise use FocusedObject().
-  // * If the focus is inside an aria-hidden subtree, discard the illegal
-  // aria-hidden and restore the subtree, then return the new AXObject.
+  // * If the focused element is not in the included subtree and cannot take
+  // focus (for example, `display: none` before focus fixup), do not discard
+  // `aria-hidden` on an ancestor; return the document root instead.
+  // * Otherwise, if the focus is inside an aria-hidden subtree, discard the
+  // illegal `aria-hidden` and restore the subtree, then return the new
+  // AXObject.
   AXObject* EnsureFocusedObject();
 
   const ui::AXMode& GetAXMode() const override;
@@ -416,6 +425,10 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   bool CommitAXUpdates(Document&, bool force) override;
 
   void SerializeAXUpdatesIfNeeded(Document&) override;
+  bool CanProcessPostLayoutCallbacks() const {
+    return lifecycle_.IsActive() && GetDocument().IsActive();
+  }
+  void RunAfterLayoutClean(base::OnceClosure callback, bool allow_unthrottle);
 
   // Called when a HTMLFrameOwnerElement (such as an iframe element) changes the
   // embedding token of its child frame.
@@ -566,7 +579,7 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   WebAXAutofillSuggestionAvailability GetAutofillSuggestionAvailability(
       AXID id) const;
   void SetAutofillSuggestionAvailability(
-      AXID id,
+      const Node& node,
       WebAXAutofillSuggestionAvailability suggestion_availability);
 
   // Plugin support. These could in (along with the tree source/serializer
@@ -575,6 +588,10 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   ui::AXTreeSource<const ui::AXNode*, ui::AXTreeData*, ui::AXNodeData>*
   GetPluginTreeSource();
   void SetPluginTreeSource(
+      AXID owner_axid,
+      ui::AXTreeSource<const ui::AXNode*, ui::AXTreeData*, ui::AXNodeData>*
+          source);
+  void ClearPluginTreeSourceIfMatches(
       ui::AXTreeSource<const ui::AXNode*, ui::AXTreeData*, ui::AXNodeData>*
           source);
   ui::AXTreeSerializer<const ui::AXNode*,
@@ -672,6 +689,8 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   void ResetLifecycleForTesting() {
     lifecycle_.EnsureStateAtMost(AXObjectCacheLifecycle::kDeferTreeUpdates);
   }
+  wtf_size_t PendingPostLayoutCallbacksCountForTesting() const;
+  bool HasPendingPostLayoutDrainForTesting() const;
   bool IsDirty() override;
 
   // The generation ID is used in conjunction with a temporary cache to store
@@ -694,6 +713,11 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
 
   static constexpr int kDataTableHeuristicMinRows = 20;
 
+  // TODO(crbug.com/580855300): Remove UpdateAXForAllDocuments() once
+  // remaining synchronous callers (DevTools inspector, one-shot snapshots,
+  // tests, and the kAccessibilityAsyncActions kill switch) are migrated,
+  // restricting FlushLifecycleAndCommitAXUpdates() solely to
+  // AXPostLayoutCallbackQueue::FlushUnthrottled().
   void UpdateAXForAllDocuments() override;
   void MarkDocumentDirty() override;
   void ResetSerializer() override;
@@ -840,9 +864,19 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   HeapVector<Member<AXObject>> GetOrComputeAriaRadioButtonGroupMembers(
       AXObject* radiogroup);
 
+  // Whether a <menuitemradio> has been exposed as a radio button because its
+  // menu violates its content model. See `has_menu_radio_in_violation_mode_`.
+  void SetHasMenuRadioInViolationMode() {
+    has_menu_radio_in_violation_mode_ = true;
+  }
+  bool HasMenuRadioInViolationMode() const {
+    return has_menu_radio_in_violation_mode_;
+  }
+
   // Called when the children of `obj` changed. If `obj` is within an ARIA
   // radiogroup, records the radiogroup so that all of its radios are marked
   // dirty (their radioGroupIds may have changed) before the tree is finalized.
+  // Does the same for the radio group of <menuitemradio>s exposed as radios.
   void AriaRadioGroupChildrenChanged(AXObject* obj);
 
   bool HasCachedDataForNodesOnLine() const {
@@ -978,6 +1012,28 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   bool IsPopupDocumentDirty() const;
 
   bool CommitAndSerializeAXUpdates(Document&, bool force);
+  // Forces main/popup document lifecycle updates (when |update_lifecycles|
+  // is true) and commits/serializes pending AX updates.
+  // Appropriate ONLY from a clean top-level task (e.g.
+  // AXPostLayoutCallbackQueue::FlushUnthrottled() for allow_unthrottle AT
+  // actions on throttled/occluded frames after verifying attachment, non-frozen
+  // cache, and no display lock) or legacy UpdateAXForAllDocuments() callers.
+  // Never call during active lifecycle updates (IsUpdatingLifecycle()), inside
+  // InvalidationDisallowedScope/ScriptForbiddenScope, while IsFrozen(), or on
+  // detached/display-locked frames.
+  bool FlushLifecycleAndCommitAXUpdates(
+      bool update_lifecycles,
+      bool commit_when_in_flight,
+      base::FunctionRef<bool()> can_continue = +[] { return true; });
+  bool HasUnserializedUpdates() const {
+    return HasObjectsPendingSerialization() ||
+           (reset_token_ && !changed_bounds_ids_.empty());
+  }
+  bool HasSerializationInFlightOrScheduled() const {
+    return IsSerializationInFlight() ||
+           weak_factory_for_serialization_pipeline_.HasWeakCells();
+  }
+  bool RequestImmediateActionSerializationIfInFlight();
 
   // Returns true if the AXID is for a DOM node.
   // All other AXIDs are generated.
@@ -1031,6 +1087,7 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
       ax::mojom::blink::Action event_from_action);
   void MarkAXSubtreeDirty(AXObject*);
   void MarkDocumentDirtyWithCleanLayout();
+  void ClearPendingSerializationState();
 
   // Given an object to mark dirty or fire an event on, return an object
   // included in the tree that can be used with the serializer, or null if there
@@ -1337,8 +1394,8 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   // still loading.
   bool serialize_immediately_for_action_ = false;
 
-  // Maps ids to their object's autofill suggestion availability.
-  HashMap<AXID, WebAXAutofillSuggestionAvailability>
+  // Maps nodes to their autofill suggestion availability.
+  HeapHashMap<WeakMember<const Node>, WebAXAutofillSuggestionAvailability>
       autofill_suggestion_availability_map_;
 
   struct RadioButtonGroup : public GarbageCollected<RadioButtonGroup> {
@@ -1372,6 +1429,21 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   // serialization. Populated by AriaRadioGroupChildrenChanged() and processed
   // by MarkAriaRadioGroupMembersDirty() before the tree is finalized.
   HashSet<AXID> aria_radiogroups_with_changed_membership_;
+
+  // Radio group elements of <menuitemradio>s (<fieldset>, <menulist>, or
+  // <menubar>) in a menu that violates its content model, whose membership may
+  // have changed since the last serialization. Populated by
+  // AriaRadioGroupChildrenChanged() and processed by
+  // MarkAriaRadioGroupMembersDirty() before the tree is finalized.
+  HashSet<AXID> menu_radio_groups_with_changed_membership_;
+
+  // Set when a <menuitemradio>'s role is computed as a radio button because
+  // its menu violates its content model, and never cleared. When false,
+  // AXNodeObject::MenuRadioGroupForChildrenChanged() skips its DOM walk, so
+  // pages without such radios don't pay for it. It is set from role
+  // computation rather than when the menu enters violation mode, so that it is
+  // also set when the cache is created after the menu is already violated.
+  bool has_menu_radio_in_violation_mode_ = false;
 
   // HTML radio button peers whose group had a member removed during immediate
   // tree updates. Deferred to `MarkAriaRadioGroupMembersDirty()` so peer
@@ -1534,6 +1606,17 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   FRIEND_TEST_ALL_PREFIXES(
       AccessibilityTest,
       CommitAXUpdatesPreservesSerializeImmediatelyAcrossParserPauseAndInFlight);
+  FRIEND_TEST_ALL_PREFIXES(
+      AXObjectCacheSerializationTest,
+      ClearsPendingSerializationQueuesWhenAccessibilityDisabled);
+  FRIEND_TEST_ALL_PREFIXES(
+      AXObjectCacheSerializationTest,
+      ClearsAuxiliarySerializationBuffersWhenAccessibilityDisabled);
+  FRIEND_TEST_ALL_PREFIXES(
+      AXObjectCacheSerializationTest,
+      PreservesPendingSerializationQueuesWithoutEmbeddingToken);
+  friend class AXObjectCacheSerializationTest;
+  friend class AXPostLayoutCallbackQueue;
 
   // The ID of the object to fetch image data for.
   AXID image_data_node_id_ = ui::AXNodeData::kInvalidAXID;
@@ -1551,6 +1634,7 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   RAW_PTR_EXCLUSION std::unique_ptr<PluginAXTreeSerializer> plugin_serializer_;
   raw_ptr<ui::AXTreeSource<const ui::AXNode*, ui::AXTreeData*, ui::AXNodeData>>
       plugin_tree_source_;
+  AXID plugin_owner_axid_ = ui::AXNodeData::kInvalidAXID;
 
   // So we can ensure the serialization pipeline never stalls with dirty objects
   // remaining to be serialized.
@@ -1569,13 +1653,26 @@ class MODULES_EXPORT AXObjectCacheImpl : public AXObjectCacheBase {
   // serialization update.
   uint64_t generational_cache_id_ = 0;
 
+  std::optional<std::pair<PhysicalRect, AXID>> ResolveCanvasElementBounds(
+      const Element& element);
+  void HandleCanvasObjectBoundsChangedWithCleanLayout(Node* node);
+
   // All the callbacks passed to `ScheduleAXUpdate` that `CompleteAXUpdate` has
   // to call once it's done.
   Vector<base::OnceClosure> ready_callbacks_;
 
-  // Holds the bounds as well as the canvas owner id of objects which had values
-  // explicitly set.
-  HashMap<AXID, std::pair<PhysicalRect, AXID>> ax_id_to_explicit_bounds_;
+  Member<AXPostLayoutCallbackQueue> post_layout_callbacks_;
+
+  // Holds the unadjusted canvas fallback bounds, owning canvas DOMNodeId, and
+  // last-applied resolved bounds for elements updated via
+  // CanvasRenderingContext2D::drawFocusIfNeeded().
+  struct CanvasObjectBoundsEntry {
+    PhysicalRect rect;
+    DOMNodeId canvas_dom_node_id = kInvalidDOMNodeId;
+    std::optional<std::pair<PhysicalRect, AXID>> last_applied;
+  };
+  HeapHashMap<WeakMember<const Element>, CanvasObjectBoundsEntry>
+      canvas_object_bounds_map_;
 
   // Map that holds per AXID the ID of another tree that should be attached to
   // the object as a child tree. This should not be used for iframes since the

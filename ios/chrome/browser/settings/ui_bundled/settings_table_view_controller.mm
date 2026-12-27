@@ -53,7 +53,9 @@
 #import "ios/chrome/browser/bubble/ui_bundled/bubble_constants.h"
 #import "ios/chrome/browser/bubble/ui_bundled/bubble_view_controller_presenter.h"
 #import "ios/chrome/browser/catalogs/ui/button_catalog_view_controller.h"
+#import "ios/chrome/browser/catalogs/ui/default_browser_promo_catalog_view_controller.h"
 #import "ios/chrome/browser/catalogs/ui/lottie_catalog_view_controller.h"
+#import "ios/chrome/browser/catalogs/ui/promos_manager_catalog_view_controller.h"
 #import "ios/chrome/browser/catalogs/ui/table_cell_catalog_view_controller.h"
 #import "ios/chrome/browser/catalogs/ui/view_catalog_view_controller.h"
 #import "ios/chrome/browser/catalogs/ui/view_controller_catalog_view_controller.h"
@@ -731,6 +733,10 @@ enum class IOSDefaultBrowserSettingsPassivePromoAction {
         toSectionWithIdentifier:SettingsSectionIdentifierDebug];
     [model addItem:[self lottieCatalogDetailItem]
         toSectionWithIdentifier:SettingsSectionIdentifierDebug];
+    [model addItem:[self promosManagerCatalogDetailItem]
+        toSectionWithIdentifier:SettingsSectionIdentifierDebug];
+    [model addItem:[self defaultBrowserPromoCatalogDetailItem]
+        toSectionWithIdentifier:SettingsSectionIdentifierDebug];
   }
 
   if (experimental_flags::ShouldShowBackendPromoDebugTools()) {
@@ -1352,6 +1358,27 @@ enum class IOSDefaultBrowserSettingsPassivePromoAction {
           accessibilityIdentifier:nil];
 }
 
+// Returns the detail item that opens the Promos Manager Catalog debug screen.
+- (TableViewDetailIconItem*)promosManagerCatalogDetailItem {
+  return [self detailItemWithType:SettingsItemTypePromosManagerCatalog
+                             text:@"Promos Manager Catalog"
+                       detailText:nil
+                           symbol:SettingsRootSymbol(SymbolCart)
+            symbolBackgroundColor:[UIColor colorNamed:kGrey400Color]
+          accessibilityIdentifier:nil];
+}
+
+// Returns the detail item that opens the Default Browser Promo Catalog debug
+// screen.
+- (TableViewDetailIconItem*)defaultBrowserPromoCatalogDetailItem {
+  return [self detailItemWithType:SettingsItemTypeDefaultBrowserPromoCatalog
+                             text:@"Default Browser Promo Catalog"
+                       detailText:nil
+                           symbol:SettingsRootSymbol(SymbolCart)
+            symbolBackgroundColor:[UIColor colorNamed:kGrey400Color]
+          accessibilityIdentifier:nil];
+}
+
 #pragma mark Item Constructors
 
 - (TableViewDetailIconItem*)detailItemWithType:(NSInteger)type
@@ -1613,6 +1640,17 @@ enum class IOSDefaultBrowserSettingsPassivePromoAction {
     case SettingsItemTypeLottieCatalog:
       [self.navigationController
           pushViewController:[[LottieCatalogViewController alloc] init]
+                    animated:YES];
+      break;
+    case SettingsItemTypePromosManagerCatalog:
+      [self.navigationController
+          pushViewController:[[PromosManagerCatalogViewController alloc] init]
+                    animated:YES];
+      break;
+    case SettingsItemTypeDefaultBrowserPromoCatalog:
+      [self.navigationController
+          pushViewController:[[DefaultBrowserPromoCatalogViewController alloc]
+                                 init]
                     animated:YES];
       break;
     case SettingsItemTypeBWGSettings:

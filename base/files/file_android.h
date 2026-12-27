@@ -11,6 +11,7 @@
 #include "base/base_export.h"
 #include "base/files/file.h"
 #include "base/files/file_path.h"
+#include "base/files/platform_file.h"
 #include "base/types/expected.h"
 
 namespace base {
@@ -36,14 +37,22 @@ enum class AndroidDocumentAccessMode {
 BASE_EXPORT expected<FilePath, File::Error> ResolveAndroidDocument(
     const FilePath& virtual_path);
 
+// MIME type for creating a document when the caller has no type information.
+// AOSP providers keep the requested display name unchanged for this type. For
+// any other type they append an extension when their own MIME map does not
+// associate the requested type with the name's extension, after which lookups
+// by the requested name fail.
+inline constexpr char kUnknownAndroidDocumentMimeType[] =
+    "application/octet-stream";
+
 // Creates a document of type `mime_type` in the parent directory of
 // `virtual_path` with a single DocumentsContract.createDocument() call and
 // returns its content URI. The provider may assign a different display name, so
 // callers that need to keep operating on the newly created document must retain
 // the returned URI rather than resolving `virtual_path` again. `mime_type` must
 // not be empty; callers that do not know the type pass
-// kUnknownAndroidDocumentMimeType (see base/android/virtual_document_path.h).
-// Nothing is deleted if a later step of the caller fails.
+// kUnknownAndroidDocumentMimeType. Nothing is deleted if a later step of the
+// caller fails.
 BASE_EXPORT expected<FilePath, File::Error> CreateAndroidDocument(
     const FilePath& virtual_path,
     std::string_view mime_type);
@@ -59,7 +68,7 @@ namespace files_internal {
 struct OpenAndroidFileResult {
   OpenAndroidFileResult(
       FilePath content_uri,
-      int fd,
+      ScopedPlatformFile fd,
       android::ScopedJavaGlobalRef<jobject> java_parcel_file_descriptor,
       bool created);
 
@@ -72,10 +81,9 @@ struct OpenAndroidFileResult {
 
   // The content URI of the file that was opened.
   FilePath content_uri;
-  // The file descriptor. The caller gains ownership of it through the
-  // `java_parcel_file_descriptor` below. When it is closed (in
-  // `File::Close()`), the file descriptor is essentially closed.
-  int fd;
+  // Duplicated file descriptor (with FD_CLOEXEC) independent of
+  // `java_parcel_file_descriptor`. Both must be closed when `File` closes.
+  ScopedPlatformFile fd;
   // The corresponding Java ParcelFileDescriptor object.
   android::ScopedJavaGlobalRef<jobject> java_parcel_file_descriptor;
   // Set to true for `File::FLAG_CREATE_ALWAYS`, matching the POSIX convention

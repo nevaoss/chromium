@@ -172,6 +172,9 @@ public final class ProductionSupportedFlagList {
                 "Enables exposing additional MathML information in"
                         + " AccessibilityNodeInfoCompat.MathInfoCompat to screen readers."),
         Flag.baseFeature(
+                AccessibilityFeatures.ACCESSIBILITY_CLEAR_CACHE_ON_CROSS_DOCUMENT_NAV,
+                "Clear AccessibilityNodeInfo cache on cross-document navigation"),
+        Flag.baseFeature(
                 AccessibilityFeatures.ACCESSIBILITY_MAGNIFICATION_FOLLOWS_FOCUS_KEYBOARD_ATTACHED,
                 "When enabled, the Android framework will be notified when the text cursor or input"
                         + " focus moves and a physical keyboard is attached."),
@@ -200,6 +203,9 @@ public final class ProductionSupportedFlagList {
                         + " is an active scroll or a touch interaction). This effectively removes"
                         + " back-pressure in this case. This can result in wasted work and "
                         + " contention, but should regularize the timing of client rendering."),
+        Flag.baseFeature(
+                NetFeatures.ADDITIONAL_DELAY_MAIN_JOB,
+                "Adds an additional delay to the main job to increase HTTP/3 usage."),
         Flag.baseFeature(
                 NetFeatures.ADDRESS_SORTER_CONNECT_CACHE,
                 "Enables caching the results of UDP connect() results in AddressSorterPosix."),
@@ -251,6 +257,10 @@ public final class ProductionSupportedFlagList {
                 AndroidAutofillFeatures.ANDROID_AUTOFILL_REFETCH_MANAGER_IF_DISABLED_NAME,
                 "When enabled, fetches the Android AutofillManager again if it's disabled or"
                         + " after an app moves a WebView to a different Activity."),
+        Flag.baseFeature(
+                "AndroidAutofillSkipPrefillKeyboardSuppression",
+                "When enabled, skips prefill bottom-sheet keyboard suppression on Android 16+ and"
+                        + " when the form has changed since the prefill request."),
         Flag.baseFeature(
                 AndroidAutofillFeatures.ANDROID_AUTOFILL_SUPPRESS_OFFSCREEN_DATALIST_NAME,
                 "When enabled, datalist popups are suppressed when the field is outside the"
@@ -319,11 +329,6 @@ public final class ProductionSupportedFlagList {
         Flag.baseFeature(
                 NetFeatures.ASYNC_QUIC_SESSION, "Enables asynchronous QUIC session creation"),
         Flag.baseFeature(NetFeatures.ASYNC_RETRY_ON_TOO_MANY_CONNECTION_ERRORS),
-        Flag.baseFeature(
-                BaseFeatures.ASYNC_THREAD_POOL_INIT,
-                "When enabled, thread pool initialization creates various thread groups'"
-                        + " initial threads asynchronously on the service thread instead of"
-                        + " synchronously on UI thread."),
         Flag.baseFeature(
                 MediaFeatures.AUDIO_RENDERER_MIXER_IMMEDIATE_PAUSE,
                 "Immediately pauses the underlying audio output stream on explicit media"
@@ -449,6 +454,9 @@ public final class ProductionSupportedFlagList {
         Flag.baseFeature(
                 BlinkFeatures.BF_CACHE_OPEN_BROADCAST_CHANNEL,
                 "Start putting pages with broadcast channel into bfcache."),
+        Flag.baseFeature(
+                BlinkFeatures.BIG_STRING16_USE8_BIT_IF_POSSIBLE,
+                "Stores incoming large 16-bit strings in Blink as 8-bit when possible."),
         Flag.baseFeature(
                 NetworkServiceFeatures.BIND_URL_LOADER_FACTORY_TO_HIGH_PRIORITY_TASK_RUNNER),
         Flag.baseFeature(
@@ -898,7 +906,6 @@ public final class ProductionSupportedFlagList {
         Flag.baseFeature(
                 BaseFeatures.PARTITION_ALLOC_SCHEDULER_LOOP_QUARANTINE,
                 "Enables PartitionAlloc's FreeFlags::kSchedulerLoopQuarantine"),
-        Flag.baseFeature("PartitionAllocSchedulerLoopQuarantineTaskObserverForBrowserUIThread"),
         Flag.baseFeature(
                 BaseFeatures.PARTITION_ALLOC_SORT_ACTIVE_SLOT_SPANS,
                 "Sorts the active slot spans in PartitionRoot::PurgeMemory()."),
@@ -1439,6 +1446,10 @@ public final class ProductionSupportedFlagList {
                 "When enabled, text-size-adjust CSS property only affects WebViews with"
                         + " TEXT_AUTOSIZING layout algorithm."),
         Flag.baseFeature(
+                AwFeatures.WEBVIEW_GRANT_CONTENT_SCHEME_ON_DEMAND,
+                "Limits access to content:// URLs to renderers that have already loaded local"
+                        + " content."),
+        Flag.baseFeature(
                 AwFeatures.WEBVIEW_HTTP_CACHE_QUOTA_API,
                 "When enabled, HTTP cache quota can be managed via support library APIs."),
         Flag.baseFeature(
@@ -1577,6 +1588,10 @@ public final class ProductionSupportedFlagList {
         Flag.baseFeature(
                 AwFeatures.WEBVIEW_RESTRICT_CLIPBOARD_PASTE,
                 "Restricts clipboard paste to focused frames."),
+        Flag.baseFeature(
+                AwFeatures.WEBVIEW_RESTRICT_CONTENT_URL_SUBRESOURCES,
+                "Only lets renderers permitted by ChildProcessSecurityPolicy load content://"
+                        + " subresources."),
         Flag.commandLine(
                 AwSwitches.WEBVIEW_RUN_STARTUP_TASKS_SYNC,
                 "Forces WebView startup tasks to run synchronously on the UI thread instead of "

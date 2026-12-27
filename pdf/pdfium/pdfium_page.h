@@ -18,6 +18,7 @@
 #include "base/gtest_prod_util.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
+#include "pdf/accessibility_structs.h"
 #include "pdf/page_orientation.h"
 #include "pdf/ui/thumbnail.h"
 #include "services/screen_ai/buildflags/buildflags.h"
@@ -29,6 +30,7 @@
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect.h"
 #include "ui/gfx/geometry/rect_f.h"
+#include "ui/gfx/geometry/transform.h"
 
 #if BUILDFLAG(ENABLE_SCREEN_AI_SERVICE)
 #include "third_party/skia/include/core/SkBitmap.h"
@@ -42,14 +44,6 @@ namespace chrome_pdf {
 
 class PDFiumEngine;
 class PdfRect;
-struct AccessibilityCharInfo;
-struct AccessibilityFormGraphicInfo;
-struct AccessibilityHighlightInfo;
-struct AccessibilityImageInfo;
-struct AccessibilityLineSegment;
-struct AccessibilityLinkInfo;
-struct AccessibilityStructureElement;
-struct AccessibilityTextRunInfo;
 
 // Wrapper around a page from the document.
 class PDFiumPage {
@@ -191,6 +185,11 @@ class PDFiumPage {
   // top-level fill-only path objects, such as table borders drawn as thin
   // filled rectangles, in the same pixel coordinates as text runs.
   std::vector<gfx::RectF> GetFilledRectInfo();
+
+  // Returns the size limits exceeded while finding the page's line segments and
+  // filled rectangles. Callers must call `GetLineSegmentInfo()` and
+  // `GetFilledRectInfo()` first.
+  AccessibilitySegmentLimitsExceeded GetSegmentLimitsExceeded() const;
 
   enum Area {
     NONSELECTABLE_AREA,
@@ -414,6 +413,11 @@ class PDFiumPage {
   void CalculateImages();
   // Calculate the locations and character ranges of graphics on the page.
   void CalculateGraphics();
+  // Calculates and caches the transform from page coordinates to pixels.
+  void CalculatePageToPixelTransform();
+  // Converts `page_rect` from page coordinates to page pixels. Rounds to whole
+  // points unless `kPdfExactPageToPixelTransform` is enabled.
+  gfx::RectF PageRectToPixelRect(const gfx::RectF& page_rect);
   // Returns the straight line segments on the page.
   std::vector<AccessibilityLineSegment> CalculateLineSegments();
   // Returns the filled axis-aligned rectangles on the page.
@@ -498,6 +502,10 @@ class PDFiumPage {
   std::optional<std::vector<AccessibilityLineSegment>> line_segments_;
   // Null until calculated, since a page may have no filled rectangles.
   std::optional<std::vector<gfx::RectF>> filled_rects_;
+  AccessibilitySegmentLimitsExceeded segment_limits_exceeded_;
+  // Maps page coordinates to pixels without rounding to whole points. Null
+  // until calculated, or if the page can't provide it.
+  std::optional<gfx::Transform> page_to_pixel_transform_;
   bool calculated_annotations_ = false;
   std::vector<Highlight> highlights_;
   bool calculated_page_object_text_run_breaks_ = false;

@@ -68,6 +68,19 @@ BASE_DECLARE_FEATURE(kAutofillReportFormSubmissionErrors);
 // timeout but will be dismissed once navigating from an explicit user gesture.
 BASE_DECLARE_FEATURE(kAutofillStickyInfobarIos);
 
+// Updates the last interacted form with fields that the page adds later.
+BASE_DECLARE_FEATURE(kAutofillSubmissionDetectionFormSnapshotIos);
+
+// Records a submission when the last interacted form becomes hidden.
+BASE_DECLARE_FEATURE(kAutofillSubmissionDetectionHiddenFormsIos);
+
+// Records a submission when an iframe with user edits unloads, and tracks
+// edits in tel, number, email, search, url and <select> fields.
+BASE_DECLARE_FEATURE(kAutofillSubmissionDetectionIframesIos);
+
+// Records a submission when a script navigates the page.
+BASE_DECLARE_FEATURE(kAutofillSubmissionDetectionNavigationIos);
+
 // Controls the progressive migration of Autofill and Password suggestion
 // pipelines to BrowserAutofillManager and PasswordAutofillManager on iOS.
 BASE_DECLARE_FEATURE(kAutofillSuggestionPipelineIOS);
@@ -111,14 +124,15 @@ extern const base::FeatureParam<int> kAutofillDocumentFormScanPeriodMs;
 // batching.
 BASE_DECLARE_FEATURE(kAutofillThrottleDocumentFormScanForceFirstScanIos);
 
-// Track password fields mutations to determine if an input had been a password
-// in its lifetime. It is used as a killswitch.
-BASE_DECLARE_FEATURE(kAutofillTrackPasswordFieldsIos);
-
 // Throttles the filtered document form scanning done for taking a snapshot of
 // specific forms on the spot. Throttles with scheduled batches.
 BASE_DECLARE_FEATURE(kAutofillThrottleFilteredDocumentFormScanIos);
 extern const base::FeatureParam<int> kAutofillFilteredDocumentFormScanPeriodMs;
+
+// Routes Autofill form activity (`focus`, `blur`, `input`, `change`) and user
+// gesture verification through `web::InputEventManager` instead of trusting
+// renderer `evt.isTrusted` or tab-global `is_user_interacting()`.
+BASE_DECLARE_FEATURE(kAutofillUseInputEventManager);
 
 // Returns true if Autofill suggestions are routed through
 // `BrowserAutofillManager` and `AutofillSuggestionControllerIOS`.

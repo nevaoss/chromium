@@ -72,6 +72,7 @@ class PLATFORM_EXPORT PendingLayer {
   bool HasText() const { return has_text_; }
 
   bool HasVideo() const;
+  bool HasCanvas() const;
 
   void SetCompositingTypeToOverlap() {
     DCHECK_EQ(compositing_type_, kOther);
@@ -91,6 +92,12 @@ class PLATFORM_EXPORT PendingLayer {
   const CanvasDrawablePaintState* canvas_drawable_paint_state() const {
     return content_layer_client_
                ? content_layer_client_->canvas_drawable_paint_state()
+               : nullptr;
+  }
+  const cc::DisplayItemList::DeferredPropertyKeyMap* GetDeferredPropertyKeys()
+      const {
+    return content_layer_client_
+               ? content_layer_client_->GetDeferredPropertyKeys()
                : nullptr;
   }
 

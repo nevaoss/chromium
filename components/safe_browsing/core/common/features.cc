@@ -99,21 +99,39 @@ const base::FeatureParam<std::string> kCsdClipboardCopyApiLoaders{
     &kClientSideDetectionClipboardCopyApi, "Loaders",
     /*default_value=*/
     "curl,wget,invoke-webrequest,iwr,invoke-restmethod,irm,certutil,"
-    "bitsadmin,echo,cat,finger,gc"};
+    "bitsadmin,echo,cat,finger,gc,nslookup"};
 const base::FeatureParam<std::string> kCsdClipboardCopyApiRunners{
     &kClientSideDetectionClipboardCopyApi, "Runners",
     /*default_value=*/
     "powershell,cmd,invoke-expression,iex,bash,python,python3,perl,php,"
-    "conhost,ssh,sftp,wt,zsh,%comspec%,[scriptblock]"};
+    "conhost,ssh,sftp,wt,zsh,%comspec%,[scriptblock],pwsh,rundll32"};
 const base::FeatureParam<std::string> kCsdClipboardCopyApiRemoteRunners{
     &kClientSideDetectionClipboardCopyApi, "RemoteRunners",
     /*default_value=*/"mshta,[scriptblock]"};
 const base::FeatureParam<std::string> kCsdClipboardCopyApiDecoders{
     &kClientSideDetectionClipboardCopyApi, "Decoders",
-    /*default_value=*/"base64,base32,[convert]"};
+    /*default_value=*/"base64,base32,[convert],tr,-encodedcommand,-enc,-ec"};
 const base::FeatureParam<bool> kCSDClipboardCopyApiSuspiciousTokenFilter{
     &kClientSideDetectionClipboardCopyApi, "SuspiciousTokenFilter",
     /*default_value=*/true};
+
+BASE_FEATURE(kClientSideDetectionClipboardObfuscationSignals,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+constexpr base::FeatureParam<std::string>
+    kCsdClipboardCopyApiAdditionalDelimiters{
+        &kClientSideDetectionClipboardObfuscationSignals,
+        "AdditionalDelimiters", /*default_value=*/"='&"};
+constexpr base::FeatureParam<std::string> kCsdClipboardCopyApiLocators{
+    &kClientSideDetectionClipboardObfuscationSignals, "Locators",
+    /*default_value=*/"where,which"};
+constexpr base::FeatureParam<int>
+    kCsdClipboardCopyApiSubstringExpansionThreshold{
+        &kClientSideDetectionClipboardObfuscationSignals,
+        "SubstringExpansionThreshold", /*default_value=*/3};
+constexpr base::FeatureParam<int>
+    kCsdClipboardCopyApiVariableExpansionThreshold{
+        &kClientSideDetectionClipboardObfuscationSignals,
+        "VariableExpansionThreshold", /*default_value=*/3};
 
 BASE_FEATURE(kClientSideDetectionCopyFromSurface,
              base::FEATURE_DISABLED_BY_DEFAULT);
@@ -225,16 +243,6 @@ BASE_FEATURE(kClientSideDetectionSecondForceRequestWithDelay,
              base::FEATURE_DISABLED_BY_DEFAULT);
 constexpr base::FeatureParam<int> kCsdForceRequestDelayMs{
     &kClientSideDetectionSecondForceRequestWithDelay, "RequestDelayMs", 2000};
-
-#if !BUILDFLAG(IS_ANDROID) && !BUILDFLAG(IS_IOS)
-BASE_FEATURE(kClientSideDetectionServerModelForScamDetectionDesktop,
-             base::FEATURE_ENABLED_BY_DEFAULT);
-constexpr base::FeatureParam<int>
-    kClientSideDetectionServerModelMaxScansPerDayDesktop{
-        &kClientSideDetectionServerModelForScamDetectionDesktop,
-        "MaxIntelligentScansPerDayDesktop",
-        /*default_value=*/5};
-#endif
 
 #if BUILDFLAG(IS_IOS)
 BASE_FEATURE(kClientSideDetectionServerModelForScamDetectionIos,
@@ -442,7 +450,7 @@ constexpr base::FeatureParam<int> kHashPrefixRealTimeLookupsSampleRate{
 
 BASE_FEATURE(kLocalListsUseSBv5,
              "SafeBrowsingLocalListsUseSBv5",
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 #if BUILDFLAG(IS_ANDROID)
 BASE_FEATURE(kMaliciousApkDownloadCheck, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -582,7 +590,7 @@ constexpr base::FeatureParam<bool>
         /*default_value=*/false};
 
 BASE_FEATURE(kSkipImageClassificationScoringForNonPageLoadTriggers,
-             base::FEATURE_DISABLED_BY_DEFAULT);
+             base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kSuspiciousSiteTriggerQuotaFeature,
              "SafeBrowsingSuspiciousSiteTriggerQuota",
@@ -636,6 +644,7 @@ base::ListValue GetFeatureStatusList() {
       &kBundledSecuritySettings,
       &kBundledSecuritySettingsAskBeforeHttp,
       &kClientSideDetectionClipboardCopyApi,
+      &kClientSideDetectionClipboardObfuscationSignals,
       &kClientSideDetectionCopyFromSurface,
       &kClientSideDetectionEnabledIos,
       &kClientSideDetectionForcedLlamaRedirectChainKillswitch,

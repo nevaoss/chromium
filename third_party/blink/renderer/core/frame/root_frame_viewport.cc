@@ -686,12 +686,6 @@ void RootFrameViewport::CancelProgrammaticScrollAnimation() {
   GetVisualViewport().CancelProgrammaticScrollAnimation();
 }
 
-void RootFrameViewport::ClearScrollableArea() {
-  ScrollableArea::ClearScrollableArea();
-  LayoutViewport().ClearScrollableArea();
-  GetVisualViewport().ClearScrollableArea();
-}
-
 ScrollbarTheme& RootFrameViewport::GetPageScrollbarTheme() const {
   return LayoutViewport().GetPageScrollbarTheme();
 }

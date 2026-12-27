@@ -30,6 +30,7 @@
 #import "ios/chrome/browser/intelligence/bwg/metrics/gemini_metrics.h"
 #import "ios/chrome/browser/intelligence/bwg/model/gemini_service_factory.h"
 #import "ios/chrome/browser/intelligence/bwg/utils/gemini_constants.h"
+#import "ios/chrome/browser/intelligence/contextual_cueing/features.h"
 #import "ios/chrome/browser/intelligence/features/features.h"
 #import "ios/chrome/browser/optimization_guide/model/optimization_guide_service.h"
 #import "ios/chrome/browser/optimization_guide/model/optimization_guide_service_factory.h"
@@ -202,27 +203,6 @@ TEST_F(GeminiServiceImplTest,
                                        /*expected_count=*/1);
 }
 
-// Tests that a user is ineligible if both of the Gemini policies are disabled.
-TEST_F(GeminiServiceImplTest,
-       IsProfileEligibleForGemini_IneligibleByBothPolicies) {
-  SignInUnmanagedAccountWithCapability(signin::Tribool::kTrue);
-  SetWorkspaceEligibility(/*is_disabled=*/false);
-  pref_service_->SetInteger(
-      prefs::kGeminiEnabledByPolicy,
-      static_cast<int>(gemini::SettingsPolicy::kNotAllowed));
-  pref_service_->SetInteger(
-      prefs::kGenAiEnabledByPolicy,
-      static_cast<int>(gemini::GenAiDefaultSettingsPolicy::kNotAllowed));
-
-  EXPECT_FALSE(gemini_service_->IsProfileEligibleForGemini());
-  histogram_tester_.ExpectUniqueSample(
-      kGeminiIneligibilityReasonHistogram,
-      IOSGeminiIneligibilityReason::kChromeEnterpriseDisabled, 1);
-  histogram_tester_.ExpectUniqueSample(kEligibilityHistogram,
-                                       /*sample=*/false,
-                                       /*expected_count=*/1);
-}
-
 // Tests that a user is ineligible if the Gemini policy is disabled.
 TEST_F(GeminiServiceImplTest,
        IsProfileEligibleForGemini_IneligibleByGeminiPolicy) {
@@ -241,34 +221,16 @@ TEST_F(GeminiServiceImplTest,
                                        /*expected_count=*/1);
 }
 
-// Tests that a user is ineligible if the GenAI policy is disabled.
-TEST_F(GeminiServiceImplTest,
-       IsProfileEligibleForGemini_IneligibleByGenAIPolicy) {
+// Tests that a user is eligible if the Gemini policy is explicitly allowed,
+// even when `kGenAiEnabledByPolicy` is `kNotAllowed`.
+TEST_F(GeminiServiceImplTest, IsProfileEligibleForGemini_EligibleByPolicy) {
   SignInUnmanagedAccountWithCapability(signin::Tribool::kTrue);
   SetWorkspaceEligibility(/*is_disabled=*/false);
   pref_service_->SetInteger(
       prefs::kGenAiEnabledByPolicy,
       static_cast<int>(gemini::GenAiDefaultSettingsPolicy::kNotAllowed));
-
-  EXPECT_FALSE(gemini_service_->IsProfileEligibleForGemini());
-  histogram_tester_.ExpectUniqueSample(
-      kGeminiIneligibilityReasonHistogram,
-      IOSGeminiIneligibilityReason::kChromeEnterpriseDisabled, 1);
-  histogram_tester_.ExpectUniqueSample(kEligibilityHistogram,
-                                       /*sample=*/false,
-                                       /*expected_count=*/1);
-}
-
-// Tests that a user is eligible if both of the Gemini policies are enabled.
-TEST_F(GeminiServiceImplTest, IsProfileEligibleForGemini_EligibleByPolicy) {
-  SignInUnmanagedAccountWithCapability(signin::Tribool::kTrue);
-  SetWorkspaceEligibility(/*is_disabled=*/false);
   pref_service_->SetInteger(prefs::kGeminiEnabledByPolicy,
                             static_cast<int>(gemini::SettingsPolicy::kAllowed));
-  pref_service_->SetInteger(
-      prefs::kGenAiEnabledByPolicy,
-      static_cast<int>(
-          gemini::GenAiDefaultSettingsPolicy::kAllowedWithoutImprovingModels));
 
   EXPECT_TRUE(gemini_service_->IsProfileEligibleForGemini());
   histogram_tester_.ExpectTotalCount(kGeminiIneligibilityReasonHistogram, 0);
@@ -467,7 +429,7 @@ TEST_F(GeminiServiceImplTest,
   EXPECT_FALSE(gemini_service_->IsProfileEligibleForGemini());
 }
 
-// Tests that changing the Gemini policy prefs correctly updates the service's
+// Tests that changing the Gemini policy pref dynamically updates the service's
 // eligibility.
 TEST_F(GeminiServiceImplTest, OnPolicyPrefChanged_UpdatesEligibility) {
   // Sign in as eligible.
@@ -475,28 +437,16 @@ TEST_F(GeminiServiceImplTest, OnPolicyPrefChanged_UpdatesEligibility) {
   SetWorkspaceEligibility(/*is_disabled=*/false);
   EXPECT_TRUE(gemini_service_->IsProfileEligibleForGemini());
 
-  // Trigger GenAI policy preference change (disallow).
-  pref_service_->SetInteger(
-      prefs::kGenAiEnabledByPolicy,
-      static_cast<int>(gemini::GenAiDefaultSettingsPolicy::kNotAllowed));
-
-  // User should now be ineligible.
-  EXPECT_FALSE(gemini_service_->IsProfileEligibleForGemini());
-
-  // Reset GenAI policy and check that user is eligible again.
-  pref_service_->SetInteger(
-      prefs::kGenAiEnabledByPolicy,
-      static_cast<int>(
-          gemini::GenAiDefaultSettingsPolicy::kAllowedWithoutImprovingModels));
-  EXPECT_TRUE(gemini_service_->IsProfileEligibleForGemini());
-
   // Trigger Gemini policy preference change (disallow).
   pref_service_->SetInteger(
       prefs::kGeminiEnabledByPolicy,
       static_cast<int>(gemini::SettingsPolicy::kNotAllowed));
-
-  // User should now be ineligible again.
   EXPECT_FALSE(gemini_service_->IsProfileEligibleForGemini());
+
+  // Re-allow Gemini policy and verify the user is eligible again.
+  pref_service_->SetInteger(prefs::kGeminiEnabledByPolicy,
+                            static_cast<int>(gemini::SettingsPolicy::kAllowed));
+  EXPECT_TRUE(gemini_service_->IsProfileEligibleForGemini());
 }
 
 // Tests that the MQLS client ID is returned by default for an unmanaged account
@@ -645,4 +595,53 @@ TEST_F(GeminiServiceImplTest,
   EXPECT_EQ(gemini_service_->GetModelQualityClientID(),
             optimization_guide::GetOrCreateGlicModelQualityClientId(
                 GetApplicationContext()->GetLocalState()));
+}
+
+// Tests that creating a `GeminiServiceImpl` records the state of the Gemini
+// suggestions preference when contextual cues are enabled.
+TEST_F(GeminiServiceImplTest, RecordsSuggestionsSettingWhenCuesEnabled) {
+  scoped_feature_list_.InitWithFeatures(
+      {kPageActionMenu, contextual_cueing::kGeminiContextualSuggestionsCues},
+      {});
+
+  base::HistogramTester enabled_histogram_tester;
+  GeminiServiceImpl enabled_service(
+      auth_service_, identity_manager_, pref_service_,
+      optimization_guide_service_,
+      policy::BrowserManagementServiceFactory::GetForProfile(profile_.get()),
+      policy::BrowserManagementServiceFactory::GetForPlatform(),
+      GetApplicationContext()->GetLocalState());
+  enabled_histogram_tester.ExpectUniqueSample(
+      kGeminiSuggestionsSettingEnabledHistogram, true, 1);
+  enabled_service.Shutdown();
+
+  pref_service_->SetBoolean(prefs::kIOSGeminiSuggestionsSetting, false);
+  base::HistogramTester disabled_histogram_tester;
+  GeminiServiceImpl disabled_service(
+      auth_service_, identity_manager_, pref_service_,
+      optimization_guide_service_,
+      policy::BrowserManagementServiceFactory::GetForProfile(profile_.get()),
+      policy::BrowserManagementServiceFactory::GetForPlatform(),
+      GetApplicationContext()->GetLocalState());
+  disabled_histogram_tester.ExpectUniqueSample(
+      kGeminiSuggestionsSettingEnabledHistogram, false, 1);
+  disabled_service.Shutdown();
+}
+
+// Tests that creating a `GeminiServiceImpl` does not record the state of the
+// Gemini suggestions preference when contextual cues are disabled.
+TEST_F(GeminiServiceImplTest, DoesNotRecordSuggestionsSettingWhenCuesDisabled) {
+  scoped_feature_list_.InitWithFeatures(
+      {kPageActionMenu}, {contextual_cueing::kGeminiContextualSuggestionsCues});
+
+  base::HistogramTester histogram_tester;
+  GeminiServiceImpl service(
+      auth_service_, identity_manager_, pref_service_,
+      optimization_guide_service_,
+      policy::BrowserManagementServiceFactory::GetForProfile(profile_.get()),
+      policy::BrowserManagementServiceFactory::GetForPlatform(),
+      GetApplicationContext()->GetLocalState());
+  histogram_tester.ExpectTotalCount(kGeminiSuggestionsSettingEnabledHistogram,
+                                    0);
+  service.Shutdown();
 }

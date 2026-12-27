@@ -17,6 +17,7 @@ BASE_FEATURE(kViewDownloadedFileJourney, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kViewDownloadedFileFromAppMenuJourney,
              base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kPinExtensionJourney, base::FEATURE_ENABLED_BY_DEFAULT);
+BASE_FEATURE(kPrintPreviewJourney, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kSettingsGlowupJourneys, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kSettingsAppearanceThemesJourney,
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -29,6 +30,7 @@ BASE_FEATURE(kSettingsSuperchargedSearchJourney,
              base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kCustomizeChromeJourney, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kReadAnythingJourney, base::FEATURE_ENABLED_BY_DEFAULT);
+BASE_FEATURE(kShareUrlJourney, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kSplitViewJourney, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kTabSearchJourney, base::FEATURE_ENABLED_BY_DEFAULT);
 BASE_FEATURE(kFocusModeJourney, base::FEATURE_ENABLED_BY_DEFAULT);
@@ -61,6 +63,14 @@ BASE_FEATURE(kHappinessTrackingSurveysForReadAnythingJourney,
              base::FEATURE_DISABLED_BY_DEFAULT);
 const char kHatsSurveyTriggerReadAnythingJourney[] = "read-anything-journey";
 
+BASE_FEATURE(kHappinessTrackingSurveysForShareUrlJourney,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+const char kHatsSurveyTriggerShareUrlJourney[] = "share-url-journey";
+
+BASE_FEATURE(kHappinessTrackingSurveysForPrintPreviewJourney,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+const char kHatsSurveyTriggerPrintPreviewJourney[] = "print-preview-journey";
+
 BASE_FEATURE(kHappinessTrackingSurveysForSplitViewJourney,
              base::FEATURE_DISABLED_BY_DEFAULT);
 const char kHatsSurveyTriggerSplitViewJourney[] = "split-view-journey";
@@ -68,5 +78,9 @@ const char kHatsSurveyTriggerSplitViewJourney[] = "split-view-journey";
 BASE_FEATURE(kHappinessTrackingSurveysForTabSearchJourney,
              base::FEATURE_DISABLED_BY_DEFAULT);
 const char kHatsSurveyTriggerTabSearchJourney[] = "tab-search-journey";
+
+BASE_FEATURE(kHappinessTrackingSurveysForFocusModeJourney,
+             base::FEATURE_DISABLED_BY_DEFAULT);
+const char kHatsSurveyTriggerFocusModeJourney[] = "focus-mode-journey";
 
 }  // namespace metrics

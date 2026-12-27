@@ -26,6 +26,7 @@ source_set("actor_tool_utils") {
     "//components/optimization_guide/proto:optimization_guide_proto",
     "//ios/chrome/browser/intelligence/actor/tools/public",
     "//ios/web/public",
+    "//ios/web/public/js_messaging",
   ]
 }
 
@@ -53,6 +54,7 @@ source_set("profile_context_resolver") {
     "//base",
     "//ios/chrome/browser/favicon/model",
     "//ios/chrome/browser/intelligence/actor/tools/public",
+    "//ios/chrome/browser/optimization_guide/model",
     "//ios/chrome/browser/origin_gating/model",
     "//ios/chrome/browser/shared/model/browser",
     "//ios/chrome/browser/shared/model/profile",

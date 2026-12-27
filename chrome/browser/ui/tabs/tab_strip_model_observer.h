@@ -14,6 +14,7 @@
 #include "base/memory/raw_ptr.h"
 #include "chrome/browser/tab_list/tab_removed_reason.h"
 #include "chrome/browser/ui/tabs/tab_change_type.h"
+#include "chrome/browser/ui/tabs/tab_strip_model_selection_state.h"
 #include "components/sessions/core/session_id.h"
 #include "components/split_tabs/split_tab_id.h"
 #include "components/split_tabs/split_tab_visual_data.h"
@@ -220,10 +221,10 @@ struct TabStripSelectionChange {
 
   TabStripSelectionChange& operator=(const TabStripSelectionChange& other);
 
-  // Fill TabStripSelectionChange with given `contents` and `selection_model`.
-  // note that `new_contents` and `new_model` will be filled too so that
-  // selection_changed() and active_tab_changed() won't return true.
-  TabStripSelectionChange(tabs::TabInterface* tab,
+  // Fill TabStripSelectionChange with given `state` and `model`. Note that
+  // `new_state`, `new_tab`, `new_contents`, and `new_model` will be filled too
+  // so that selection_changed() and active_tab_changed() won't return true.
+  TabStripSelectionChange(const tabs::TabStripModelSelectionState& state,
                           const ui::ListSelectionModel& model);
 
   bool active_tab_changed() const {
@@ -237,6 +238,9 @@ struct TabStripSelectionChange {
   bool selection_changed() const {
     return selected_tabs_were_removed || old_model != new_model;
   }
+
+  tabs::TabStripModelSelectionState old_state;
+  tabs::TabStripModelSelectionState new_state;
 
   raw_ptr<tabs::TabInterface> old_tab = nullptr;
   raw_ptr<tabs::TabInterface> new_tab = nullptr;
@@ -371,15 +375,15 @@ struct SplitTabChange {
 
   struct AddedChange : public Delta {
     AddedChange(
-        const std::vector<std::pair<tabs::TabInterface*, int>>& tabs,
+        const std::vector<tabs::TabHandle>& tab_handles,
         SplitTabAddReason reason,
         const split_tabs::SplitTabVisualData& visual_data,
         std::optional<split_tabs::SplitTabCreatedSource> source = std::nullopt);
     ~AddedChange() override;
     AddedChange(const AddedChange&);
 
-    const std::vector<std::pair<tabs::TabInterface*, int>>& tabs() const {
-      return tabs_;
+    const std::vector<tabs::TabHandle>& tab_handles() const {
+      return tab_handles_;
     }
     const split_tabs::SplitTabVisualData& visual_data() const {
       return visual_data_;
@@ -390,7 +394,7 @@ struct SplitTabChange {
     }
 
    private:
-    std::vector<std::pair<tabs::TabInterface*, int>> tabs_;
+    std::vector<tabs::TabHandle> tab_handles_;
     SplitTabAddReason reason_;
     split_tabs::SplitTabVisualData visual_data_;
     std::optional<split_tabs::SplitTabCreatedSource> source_;
@@ -424,37 +428,36 @@ struct SplitTabChange {
   };
 
   struct ContentsChange : public Delta {
-    ContentsChange(
-        const std::vector<std::pair<tabs::TabInterface*, int>>& prev_tabs,
-        const std::vector<std::pair<tabs::TabInterface*, int>>& new_tabs);
+    ContentsChange(const std::vector<tabs::TabHandle>& prev_tab_handles,
+                   const std::vector<tabs::TabHandle>& new_tab_handles);
     ~ContentsChange() override;
     ContentsChange(const ContentsChange&);
 
-    const std::vector<std::pair<tabs::TabInterface*, int>>& prev_tabs() const {
-      return prev_tabs_;
+    const std::vector<tabs::TabHandle>& prev_tab_handles() const {
+      return prev_tab_handles_;
     }
-    const std::vector<std::pair<tabs::TabInterface*, int>>& new_tabs() const {
-      return new_tabs_;
+    const std::vector<tabs::TabHandle>& new_tab_handles() const {
+      return new_tab_handles_;
     }
 
    private:
-    std::vector<std::pair<tabs::TabInterface*, int>> prev_tabs_;
-    std::vector<std::pair<tabs::TabInterface*, int>> new_tabs_;
+    std::vector<tabs::TabHandle> prev_tab_handles_;
+    std::vector<tabs::TabHandle> new_tab_handles_;
   };
 
   struct RemovedChange : public Delta {
-    RemovedChange(const std::vector<std::pair<tabs::TabInterface*, int>>& tabs,
+    RemovedChange(const std::vector<tabs::TabHandle>& tab_handles,
                   SplitTabRemoveReason reason);
     ~RemovedChange() override;
     RemovedChange(const RemovedChange&);
 
-    const std::vector<std::pair<tabs::TabInterface*, int>>& tabs() const {
-      return tabs_;
+    const std::vector<tabs::TabHandle>& tab_handles() const {
+      return tab_handles_;
     }
     SplitTabRemoveReason reason() const { return reason_; }
 
    private:
-    std::vector<std::pair<tabs::TabInterface*, int>> tabs_;
+    std::vector<tabs::TabHandle> tab_handles_;
     SplitTabRemoveReason reason_;
   };
 
@@ -560,10 +563,6 @@ class TabStripModelObserver {
   //
   // See tab_change_type.h for a description of `change_type`.
   virtual void OnTabChanged(tabs::TabHandle tab, TabChangeType change_type);
-
-  // Deprecated: prefer overriding `OnTabChanged`.
-  virtual void OnTabChangedAt(tabs::TabInterface* tab,
-                              TabChangeType change_type);
 
   // Invoked when the pinned state of a tab changes.
   virtual void OnTabPinnedStateChanged(tabs::TabHandle tab);

@@ -12,6 +12,7 @@ build_webui_tests("build") {
   ]
 
   files = [
+    "a11y_page_index_test.ts",
     "about_page_test.ts",
     "account_page_test.ts",
     "active_timer_test.ts",
@@ -129,6 +130,7 @@ build_webui_tests("build") {
     "protected_content_page_test.ts",
     "protocol_handlers_test.ts",
     "recent_site_permissions_test.ts",
+    "related_settings_test.ts",
     "reset_page_test.ts",
     "reset_profile_banner_test.ts",
     "route_test.ts",
@@ -246,6 +248,7 @@ build_webui_tests("build") {
       "clear_browsing_data_account_indicator_test.ts",
       "default_browser_test.ts",
       "fake_language_settings_private.ts",
+      "home_page_test.ts",
       "import_data_dialog_test.ts",
       "languages_page_metrics_test_browser.ts",
       "languages_page_test.ts",
@@ -295,7 +298,11 @@ build_webui_tests("build") {
   }
 
   if (is_win || is_mac || is_linux) {
-    files += [ "a11y_page_test.ts" ]
+    files += [
+      "a11y_captions_page_test.ts",
+      "a11y_page_test.ts",
+      "page_content_page_test.ts",
+    ]
   }
 
   ts_path_mappings = [

@@ -31,14 +31,12 @@ class StatusIndicatorSceneLayer : public SceneLayer {
 
   // Update the compositor version of the view.
   void UpdateStatusIndicatorLayer(
-      JNIEnv* env,
       const base::android::JavaRef<jobject>& jresource_manager,
       int32_t view_resource_id,
       int32_t top_offset,
       int32_t visible_height);
 
-  void SetContentTree(JNIEnv* env,
-                      const base::android::JavaRef<jobject>& jcontent_tree);
+  void SetContentTree(SceneLayer* content_tree);
 
   SkColor GetBackgroundColor() override;
   bool ShouldShowBackground() override;

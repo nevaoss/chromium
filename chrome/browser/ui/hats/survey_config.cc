@@ -731,6 +731,20 @@ std::vector<hats::SurveyConfig> GetAllSurveyConfigs() {
       /*product_specific_string_data_fields=*/cuj_string_psd_fields);
 
   survey_configs.emplace_back(
+      &metrics::kHappinessTrackingSurveysForShareUrlJourney,
+      metrics::kHatsSurveyTriggerShareUrlJourney,
+      /*presupplied_trigger_id=*/"gEAQsbU910ugnJ3q1cK0UaoRjpYW",
+      /*product_specific_bits_data_fields=*/std::vector<std::string>{},
+      /*product_specific_string_data_fields=*/cuj_string_psd_fields);
+
+  survey_configs.emplace_back(
+      &metrics::kHappinessTrackingSurveysForPrintPreviewJourney,
+      metrics::kHatsSurveyTriggerPrintPreviewJourney,
+      /*presupplied_trigger_id=*/"PfADLutFJ0ugnJ3q1cK0U8SsapjD",
+      /*product_specific_bits_data_fields=*/std::vector<std::string>{},
+      /*product_specific_string_data_fields=*/cuj_string_psd_fields);
+
+  survey_configs.emplace_back(
       &metrics::kHappinessTrackingSurveysForSplitViewJourney,
       metrics::kHatsSurveyTriggerSplitViewJourney,
       /*presupplied_trigger_id=*/"JWstXsEYP0ugnJ3q1cK0V5mWVWfQ",
@@ -741,6 +755,13 @@ std::vector<hats::SurveyConfig> GetAllSurveyConfigs() {
       &metrics::kHappinessTrackingSurveysForTabSearchJourney,
       metrics::kHatsSurveyTriggerTabSearchJourney,
       /*presupplied_trigger_id=*/"AD85aHvUu0ugnJ3q1cK0UCSRt6XZ",
+      /*product_specific_bits_data_fields=*/std::vector<std::string>{},
+      /*product_specific_string_data_fields=*/cuj_string_psd_fields);
+
+  survey_configs.emplace_back(
+      &metrics::kHappinessTrackingSurveysForFocusModeJourney,
+      metrics::kHatsSurveyTriggerFocusModeJourney,
+      /*presupplied_trigger_id=*/"3yyNn5c7t0ugnJ3q1cK0YPkmCCXa",
       /*product_specific_bits_data_fields=*/std::vector<std::string>{},
       /*product_specific_string_data_fields=*/cuj_string_psd_fields);
 

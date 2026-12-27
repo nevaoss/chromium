@@ -50,6 +50,20 @@ targets.builder_defaults.set(
     ],
 )
 
+# ToT test coverage is primarly provided so it can be mirrored for use on the
+# Dawn CQ. So, throttle the CI parent builders to save some testing capacity.
+# See crbug.com/592278537.
+# TODO(crbug.com/592278537): Switch this to use the throttled gitiles poller
+# for consistency with the branched DEPS builders.
+tot_parent_builder_throttle_args = {
+    "schedule": "with 6h interval",
+    "triggered_by": [],
+}
+
+deps_parent_builder_branch_throttle_args = {
+    "triggered_by": args.DEFAULT if settings.is_main else ["chromium-gitiles-trigger-6h"],
+}
+
 consoles.console_view(
     name = "chromium.dawn",
     branch_selector = [
@@ -165,6 +179,7 @@ shared_gpu.ci.linux_builder(
         category = "ToT|Linux|Builder",
         short_name = "x64",
     ),
+    **tot_parent_builder_throttle_args
 )
 
 shared_gpu.ci.linux_builder(
@@ -210,6 +225,7 @@ shared_gpu.ci.linux_builder(
         short_name = "x64",
     ),
     cq_mirrors_console_view = "mirrors",
+    **deps_parent_builder_branch_throttle_args
 )
 
 shared_gpu.ci.linux_builder(
@@ -252,6 +268,7 @@ shared_gpu.ci.linux_builder(
         short_name = "arm",
     ),
     siso_remote_jobs = siso.remote_jobs.HIGH_JOBS_FOR_CI,
+    **deps_parent_builder_branch_throttle_args
 )
 
 shared_gpu.ci.linux_builder(
@@ -293,6 +310,7 @@ shared_gpu.ci.linux_builder(
         short_name = "a64",
     ),
     siso_remote_jobs = siso.remote_jobs.HIGH_JOBS_FOR_CI,
+    **deps_parent_builder_branch_throttle_args
 )
 
 ci.thin_tester(
@@ -739,6 +757,7 @@ shared_gpu.ci.linux_builder(
         short_name = "arm",
     ),
     siso_remote_jobs = siso.remote_jobs.HIGH_JOBS_FOR_CI,
+    **tot_parent_builder_throttle_args
 )
 
 shared_gpu.ci.linux_builder(
@@ -781,6 +800,7 @@ shared_gpu.ci.linux_builder(
         short_name = "a64",
     ),
     siso_remote_jobs = siso.remote_jobs.HIGH_JOBS_FOR_CI,
+    **tot_parent_builder_throttle_args
 )
 
 ci.thin_tester(
@@ -1537,6 +1557,7 @@ shared_gpu.ci.mac_builder(
         category = "ToT|Mac|Builder",
         short_name = "arm64",
     ),
+    **tot_parent_builder_throttle_args
 )
 
 shared_gpu.ci.mac_builder(
@@ -1579,6 +1600,7 @@ shared_gpu.ci.mac_builder(
         category = "DEPS|Mac|Builder",
         short_name = "arm64",
     ),
+    **deps_parent_builder_branch_throttle_args
 )
 
 ci.thin_tester(
@@ -1765,6 +1787,7 @@ shared_gpu.ci.mac_builder(
         category = "ToT|Mac|Builder",
         short_name = "x64",
     ),
+    **tot_parent_builder_throttle_args
 )
 
 shared_gpu.ci.mac_builder(
@@ -1809,6 +1832,7 @@ shared_gpu.ci.mac_builder(
         short_name = "x64",
     ),
     cq_mirrors_console_view = "mirrors",
+    **deps_parent_builder_branch_throttle_args
 )
 
 # Note that the Mac testers are all thin Linux VMs, triggering jobs on the
@@ -2263,8 +2287,6 @@ ci.thin_tester(
 shared_gpu.ci.windows_builder(
     name = "Dawn Win10 x64 ASAN Builder",
     description_html = "Builds Windows x64 binaries with ASan enabled using ToT Dawn",
-    # One build every 2 hours.
-    schedule = "0 */2 * * *",
     builder_spec = builder_config.builder_spec(
         gclient_config = builder_config.gclient_config(
             config = "chromium",
@@ -2304,6 +2326,7 @@ shared_gpu.ci.windows_builder(
     # Can hit the default build timeout when building with clean cache.
     execution_timeout = 5 * time.hour,
     siso_remote_jobs = siso.remote_jobs.LOW_JOBS_FOR_CI,
+    **tot_parent_builder_throttle_args
 )
 
 ci.thin_tester(
@@ -2336,6 +2359,9 @@ ci.thin_tester(
             "gpu_dawn_webgpu_cts_asan",
         ],
         mixins = [
+            # TODO(crbug.com/581458341): Remove the limited capacity mixin if
+            # we ever manage to get the fleet usage under control.
+            "limited_capacity_bot",
             "win10_intel_uhd_630_stable",
         ],
         per_test_modifications = {
@@ -2480,6 +2506,7 @@ shared_gpu.ci.windows_builder(
         short_name = "x64",
     ),
     siso_remote_jobs = siso.remote_jobs.LOW_JOBS_FOR_CI,
+    **tot_parent_builder_throttle_args
 )
 
 shared_gpu.ci.windows_builder(
@@ -2525,6 +2552,7 @@ shared_gpu.ci.windows_builder(
     ),
     cq_mirrors_console_view = "mirrors",
     siso_remote_jobs = siso.remote_jobs.LOW_JOBS_FOR_CI,
+    **deps_parent_builder_branch_throttle_args
 )
 
 shared_gpu.ci.windows_builder(
@@ -2579,6 +2607,7 @@ shared_gpu.ci.windows_builder(
         category = "ToT|Windows|Builder",
         short_name = "arm64",
     ),
+    **tot_parent_builder_throttle_args
 )
 
 shared_gpu.ci.windows_builder(
@@ -2631,6 +2660,7 @@ shared_gpu.ci.windows_builder(
         category = "DEPS|Windows|Builder",
         short_name = "arm64",
     ),
+    **deps_parent_builder_branch_throttle_args
 )
 
 ci.thin_tester(
@@ -2786,6 +2816,9 @@ ci.thin_tester(
             "gpu_dawn_telemetry_win_x64_tests",
         ],
         mixins = [
+            # TODO(crbug.com/581458341): Remove the limited capacity mixin if
+            # we ever manage to get the fleet usage under control.
+            "limited_capacity_bot",
             "win10_intel_uhd_630_stable",
         ],
         per_test_modifications = {
@@ -2999,6 +3032,9 @@ ci.thin_tester(
             "gpu_dawn_telemetry_win_x64_tests",
         ],
         mixins = [
+            # TODO(crbug.com/581458341): Remove the limited capacity mixin if
+            # we ever manage to get the fleet usage under control.
+            "limited_capacity_bot",
             "win10_intel_uhd_630_stable",
         ],
         per_test_modifications = {
@@ -3282,6 +3318,7 @@ shared_gpu.ci.windows_builder(
         short_name = "x86",
     ),
     siso_remote_jobs = siso.remote_jobs.LOW_JOBS_FOR_CI,
+    **tot_parent_builder_throttle_args
 )
 
 shared_gpu.ci.windows_builder(
@@ -3326,6 +3363,7 @@ shared_gpu.ci.windows_builder(
     ),
     cq_mirrors_console_view = "mirrors",
     siso_remote_jobs = siso.remote_jobs.LOW_JOBS_FOR_CI,
+    **deps_parent_builder_branch_throttle_args
 )
 
 # Note that the Win testers are all thin Linux VMs, triggering jobs on the
@@ -3358,6 +3396,9 @@ ci.thin_tester(
             "gpu_dawn_webgpu_cts_fxc",
         ],
         mixins = [
+            # TODO(crbug.com/581458341): Remove the limited capacity mixin if
+            # we ever manage to get the fleet usage under control.
+            "limited_capacity_bot",
             "win10_intel_uhd_630_stable",
         ],
         per_test_modifications = {
@@ -3643,6 +3684,9 @@ ci.thin_tester(
             "gpu_dawn_webgpu_cts_fxc",
         ],
         mixins = [
+            # TODO(crbug.com/581458341): Remove the limited capacity mixin if
+            # we ever manage to get the fleet usage under control.
+            "limited_capacity_bot",
             "win10_intel_uhd_630_stable",
         ],
         per_test_modifications = {

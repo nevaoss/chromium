@@ -260,8 +260,6 @@ export class NtpSearchboxElement extends NtpSearchboxElementBase implements
   accessor isListening: boolean = false;
   protected accessor tabSuggestions_: TabInfo[] = [];
   protected accessor inputState_: InputState|null = null;
-  protected readonly usePecApi_: boolean =
-      loadTimeData.getBoolean('contextualMenuUsePecApi');
   protected accessor tabSuggestionsState_: TabSuggestionsState =
       TabSuggestionsState.NOT_STARTED;
   protected accessor searchboxIcon_: string =
@@ -381,9 +379,8 @@ export class NtpSearchboxElement extends NtpSearchboxElementBase implements
     }
   }
 
-  override firstUpdated() {
-    // After crbug.com/502367598, there is no super.firstUpdated() call, the new
-    // base chain does not override firstUpdated().
+  override firstUpdated(changedProperties: PropertyValues<this>) {
+    super.firstUpdated(changedProperties);
     if (performance.getEntriesByName('realbox-creation-start').length > 0) {
       performance.measure('realbox-creation', 'realbox-creation-start');
     }
@@ -735,7 +732,6 @@ export class NtpSearchboxElement extends NtpSearchboxElementBase implements
                              token: file.token,
                              mimeType: file.mimeType,
                              fileName: file.fileName,
-                             thumbnailUrl: file.thumbnailUrl ?? null,
                              iconUrl: file.iconUrl ?? null,
                            }));
 

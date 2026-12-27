@@ -43,7 +43,6 @@
 #include "chrome/browser/net/nss_service_factory.h"
 #include "chrome/browser/net/server_certificate_database_service_factory.h"
 #include "chrome/browser/profiles/profile_manager.h"
-#include "chrome/browser/screen_ai/screen_ai_dlc_installer.h"
 #include "chrome/browser/ui/ash/birch/birch_keyed_service_factory.h"
 #include "chrome/browser/ui/ash/glanceables/glanceables_keyed_service_factory.h"
 #include "chrome/browser/ui/ash/holding_space/holding_space_keyed_service_factory.h"
@@ -196,7 +195,7 @@ void UserSessionInitializer::InitRlz(Profile* profile) {
   // an empty brand code would be persisted if the first login after OOBE was
   // a guest session.
   if (!local_state_->HasPrefPath(ash::prefs::kRLZBrand) ||
-      local_state_->GetValue(ash::prefs::kRLZBrand).GetString().empty()) {
+      local_state_->GetValue(ash::prefs::kRLZBrand).GetStr().empty()) {
     // Read brand code asynchronously from an OEM data and repost ourselves.
     google_brand::chromeos::InitBrand(base::BindOnce(
         &UserSessionInitializer::InitRlz, weak_factory_.GetWeakPtr(), profile));
@@ -302,8 +301,6 @@ void UserSessionInitializer::OnUserSessionStarted(bool is_primary_user) {
     // per user in a multiprofile session.
     BocaManagerFactory::GetInstance()->GetForProfile(profile);
   }
-
-  screen_ai::dlc_installer::ManageInstallation(&local_state_.get());
 
   if (is_primary_user) {
     CHECK_EQ(primary_profile_, profile, base::NotFatalUntil::M161);

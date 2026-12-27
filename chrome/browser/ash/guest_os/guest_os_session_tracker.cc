@@ -5,6 +5,8 @@
 #include "chrome/browser/ash/guest_os/guest_os_session_tracker.h"
 
 #include <memory>
+#include <optional>
+#include <string_view>
 
 #include "base/callback_list.h"
 #include "base/containers/flat_tree.h"
@@ -71,8 +73,17 @@ void GuestOsSessionTracker::OnListVms(
     }
     return;
   }
+  bool has_non_arc_vm = false;
   for (const auto& vm : response->vms()) {
     vms_[vm.name()] = vm.vm_info();
+    if (vm.vm_info().vm_type() != vm_tools::concierge::VmInfo::ARC_VM) {
+      has_non_arc_vm = true;
+    }
+  }
+  // Skip querying vm_cicerone unless a non-ARCVM guest VM is already running,
+  // avoiding unnecessary D-Bus activation of vm_cicerone at user login.
+  if (!has_non_arc_vm) {
+    return;
   }
   vm_tools::cicerone::ListRunningContainersRequest req;
   req.set_owner_id(owner_id_);
@@ -133,7 +144,7 @@ std::optional<GuestInfo> GuestOsSessionTracker::GetInfo(const GuestId& id) {
 }
 
 std::optional<vm_tools::concierge::VmInfo> GuestOsSessionTracker::GetVmInfo(
-    const std::string& vm_name) {
+    std::string_view vm_name) {
   auto iter = vms_.find(vm_name);
   if (iter == vms_.end()) {
     return std::nullopt;

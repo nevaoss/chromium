@@ -423,6 +423,7 @@ third_party/blink/web_tests/wpt_internal/hid
 third_party/blink/web_tests/wpt_internal/html/semantics/parser-blocking-stylesheets
 third_party/brotli/src/c/enc
 third_party/byte_buddy
+third_party/ced/compact_enc_det
 third_party/chevron
 third_party/closure_compiler/compiler
 third_party/closure_compiler/externs
@@ -697,6 +698,7 @@ third_party/rust/chromium_crates_io/vendor/llguidance-v1/tests/data
 third_party/rust/chromium_crates_io/vendor/memchr-v2
 third_party/rust/chromium_crates_io/vendor/memoffset-v0_9/.github/workflows
 third_party/rust/chromium_crates_io/vendor/minijinja-v2
+third_party/rust/chromium_crates_io/vendor/minijinja-v3
 third_party/rust/chromium_crates_io/vendor/miniz_oxide-v0_8
 third_party/rust/chromium_crates_io/vendor/miniz_oxide-v0_9
 third_party/rust/chromium_crates_io/vendor/moxcms-v0_8/.github/workflows

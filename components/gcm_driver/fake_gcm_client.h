@@ -5,13 +5,12 @@
 #ifndef COMPONENTS_GCM_DRIVER_FAKE_GCM_CLIENT_H_
 #define COMPONENTS_GCM_DRIVER_FAKE_GCM_CLIENT_H_
 
-#include <map>
-
 #include "base/compiler_specific.h"
 #include "base/functional/callback_forward.h"
 #include "base/memory/weak_ptr.h"
 #include "base/observer_list.h"
 #include "components/fcm/engine/fcm_stats_recorder_impl.h"
+#include "components/gcm_driver/fake_gcm_registration_manager.h"
 #include "components/gcm_driver/gcm_client.h"
 #include "mojo/public/cpp/bindings/pending_receiver.h"
 
@@ -34,14 +33,6 @@ class FakeGCMClient : public GCMClient {
     // Force to delay start GCM until PerformDelayedStart is called.
     FORCE_TO_ALWAYS_DELAY_START_GCM,
   };
-
-  // Generate and return the registration ID/token based on parameters for
-  // testing verification.
-  static std::string GenerateGCMRegistrationID(
-      const std::vector<std::string>& sender_ids);
-  static std::string GenerateInstanceIDToken(
-      const std::string& authorized_entity,
-      const std::string& scope);
 
   FakeGCMClient(const scoped_refptr<base::SequencedTaskRunner>& ui_thread,
                 const scoped_refptr<base::SequencedTaskRunner>& io_thread);
@@ -68,12 +59,6 @@ class FakeGCMClient : public GCMClient {
   void RemoveObserver(Observer* observer) override;
   void Start(StartMode start_mode) override;
   void Stop() override;
-  void Register(
-      scoped_refptr<GCMRegistrationInfo> gcm_registration_info) override;
-  bool ValidateRegistration(scoped_refptr<RegistrationInfo> registration_info,
-                            const std::string& registration_id) override;
-  void Unregister(
-      scoped_refptr<GCMRegistrationInfo> gcm_registration_info) override;
   void Send(const std::string& app_id,
             const std::string& receiver_id,
             const OutgoingMessage& message) override;
@@ -82,18 +67,8 @@ class FakeGCMClient : public GCMClient {
   void SetRecording(bool recording) override;
   void ClearActivityLogs() override;
   GCMStatistics GetStatistics() const override;
-  void AddInstanceIDData(const std::string& app_id,
-                         const std::string& instance_id,
-                         const std::string& extra_data) override;
-  void RemoveInstanceIDData(const std::string& app_id) override;
-  void GetInstanceIDData(const std::string& app_id,
-                         std::string* instance_id,
-                         std::string* extra_data) override;
-  void GetToken(scoped_refptr<InstanceIDTokenInfo> token_info,
-                GetTokenCallback callback) override;
-  void DeleteToken(scoped_refptr<InstanceIDTokenInfo> token_info,
-                   DeleteTokenCallback callback) override;
   void WaitForInitialConnectionReady(base::OnceClosure callback) override;
+  GCMRegistrationManager* GetRegistrationManager() override;
 
   // Initiate the start that has been delayed.
   // Called on UI thread.
@@ -113,11 +88,6 @@ class FakeGCMClient : public GCMClient {
   // Called on IO thread.
   void DoStart();
   void Started();
-  void RegisterFinished(
-      scoped_refptr<GCMRegistrationInfo> gcm_registration_info,
-      const std::string& registrion_id);
-  void UnregisterFinished(
-      scoped_refptr<GCMRegistrationInfo> gcm_registration_info);
   void SendFinished(const std::string& app_id, const OutgoingMessage& message);
   void MessageReceived(const std::string& app_id,
                        const IncomingMessage& message);
@@ -131,7 +101,7 @@ class FakeGCMClient : public GCMClient {
   StartModeOverridding start_mode_overridding_;
   scoped_refptr<base::SequencedTaskRunner> ui_thread_;
   scoped_refptr<base::SequencedTaskRunner> io_thread_;
-  std::map<std::string, std::pair<std::string, std::string>> instance_id_data_;
+  FakeGCMRegistrationManager registration_manager_;
   fcm::FcmStatsRecorderImpl recorder_;
   base::WeakPtrFactory<FakeGCMClient> weak_ptr_factory_{this};
 };

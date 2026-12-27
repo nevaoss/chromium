@@ -54,6 +54,7 @@ BASE_DECLARE_FEATURE(kWebViewPurgeMemoryInBackground);
 extern const base::FeatureParam<base::TimeDelta>
     kWebViewPurgeMemoryInBackgroundDelay;
 BASE_DECLARE_FEATURE(kWebViewGateTextSizeAdjustOnTextAutosizing);
+BASE_DECLARE_FEATURE(kWebViewGrantContentSchemeOnDemand);
 BASE_DECLARE_FEATURE(kWebViewHttpCacheQuotaApi);
 extern const base::FeatureParam<bool> kWebViewHttpCacheQuotaApiAllowShrinking;
 extern const base::FeatureParam<bool>
@@ -115,6 +116,7 @@ BASE_DECLARE_FEATURE(kWebViewRelaxDataDirLocking);
 BASE_DECLARE_FEATURE(kWebViewRemoveInstantAppSupport);
 BASE_DECLARE_FEATURE(kWebViewRenderDocument);
 BASE_DECLARE_FEATURE(kWebViewRestrictClipboardPaste);
+BASE_DECLARE_FEATURE(kWebViewRestrictContentUrlSubresources);
 BASE_DECLARE_FEATURE(kWebViewSaveStateIncludeHeaders);
 BASE_DECLARE_FEATURE(kWebViewSetDownloadFaviconsEnabled);
 BASE_DECLARE_FEATURE(kWebViewSingleSharedContextState);

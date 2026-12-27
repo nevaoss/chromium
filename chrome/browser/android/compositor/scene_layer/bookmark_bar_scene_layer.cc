@@ -39,10 +39,7 @@ BookmarkBarSceneLayer::BookmarkBarSceneLayer(JNIEnv* env,
 
 BookmarkBarSceneLayer::~BookmarkBarSceneLayer() = default;
 
-void BookmarkBarSceneLayer::SetContentTree(
-    JNIEnv* env,
-    const base::android::JavaRef<jobject>& jcontent_tree) {
-  SceneLayer* content_tree = FromJavaObject(env, jcontent_tree);
+void BookmarkBarSceneLayer::SetContentTree(SceneLayer* content_tree) {
   if (!content_tree || !content_tree->layer()) {
     return;
   }
@@ -152,11 +149,11 @@ void BookmarkBarSceneLayer::UpdateBookmarkBarLayer(
   container_->SetOffsetTag(offset_tag);
 }
 
-void BookmarkBarSceneLayer::ShowBookmarkBar(JNIEnv* env) {
+void BookmarkBarSceneLayer::ShowBookmarkBar() {
   layer()->SetIsDrawable(true);
 }
 
-void BookmarkBarSceneLayer::HideBookmarkBar(JNIEnv* env) {
+void BookmarkBarSceneLayer::HideBookmarkBar() {
   layer()->SetIsDrawable(false);
 }
 

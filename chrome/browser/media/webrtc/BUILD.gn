@@ -263,10 +263,7 @@ source_set("webrtc") {
       "display_media_access_handler.cc",
       "display_media_access_handler.h",
     ]
-    deps += [
-      "//chrome/browser/glic",
-      "//chrome/browser/ui:url_identity",
-    ]
+    deps += [ "//chrome/browser/ui:url_identity" ]
 
     if (is_android) {
       sources += [
@@ -350,14 +347,15 @@ source_set("webrtc") {
       "//ash/strings",
       "//chrome/browser/ash/arc/screen_capture",
       "//chrome/browser/ash/notifications",
+      "//chrome/browser/ash/policy/dlp",
       "//chrome/browser/ash/policy/handlers",
       "//chrome/browser/ash/profiles",
       "//chrome/browser/ash/system_web_apps/apps/recorder_app",
-      "//chrome/browser/chromeos/policy/dlp",
       "//chrome/browser/ui/views/web_apps/isolated_web_apps:multi_capture_notification_details_view",
       "//chrome/browser/web_applications",
       "//chromeos/ash/components/browser_context_helper",
       "//chromeos/ash/components/system",
+      "//components/session_manager/core",
       "//components/user_manager",
       "//components/webapps/isolated_web_apps",
     ]
@@ -512,12 +510,22 @@ if (!is_android) {
         "//chrome/browser:chrome_content_browser_client",
         "//chrome/browser/apps/app_service",
         "//chrome/browser/ash/login/users",
+        "//chrome/browser/ash/policy/dlp",
+        "//chrome/browser/ash/policy/dlp/test:test_support",
         "//chrome/browser/ash/system_web_apps/test_support:test_support_ui",
-        "//chrome/browser/chromeos/policy/dlp",
-        "//chrome/browser/chromeos/policy/dlp/test:test_support",
         "//chrome/browser/policy:test_support",
         "//chrome/browser/ui/ash/system_web_apps",
         "//components/embedder_support",
+      ]
+    }
+
+    if (is_linux) {
+      # Captures the real screen with the X11 desktop capturer.
+      sources += [ "zero_copy_desktop_capture_browsertest.cc" ]
+      deps += [
+        "//chrome/test/base:chrome_test_utils",
+        "//media",
+        "//ui/ozone",
       ]
     }
 
@@ -583,11 +591,14 @@ source_set("unit_tests") {
     deps += [
       "//chrome/browser/ash/login/users",
       "//chrome/browser/ash/login/users:test_support",
-      "//chrome/browser/chromeos/policy/dlp",
-      "//chrome/browser/chromeos/policy/dlp/test:test_support",
+      "//chrome/browser/ash/policy/dlp",
+      "//chrome/browser/ash/policy/dlp/test:test_support",
       "//chrome/test:test_support_unit",
+      "//chromeos/ash/components/browser_context_helper",
       "//chromeos/ash/components/system",
       "//components/account_id",
+      "//components/session_manager/core",
+      "//components/user_manager:test_support",
     ]
   }
 

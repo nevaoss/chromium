@@ -24,16 +24,20 @@ import android.app.PictureInPictureUiState;
 import android.app.assist.AssistContent;
 import android.content.Intent;
 import android.content.res.Configuration;
+import android.content.res.Resources;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.util.Pair;
+import android.view.Display;
+import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.Window;
 import android.window.OnBackInvokedDispatcher;
 
 import androidx.annotation.Nullable;
+import androidx.appcompat.app.ActionBar;
 
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -52,7 +56,10 @@ import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 import org.robolectric.Robolectric;
 import org.robolectric.annotation.Config;
+import org.robolectric.shadows.ShadowLooper;
 
+import org.chromium.base.CallbackUtils;
+import org.chromium.base.CommandLine;
 import org.chromium.base.ContextUtils;
 import org.chromium.base.DeviceInfo;
 import org.chromium.base.InputHintChecker;
@@ -93,6 +100,7 @@ import org.chromium.chrome.browser.tab.TabSelectionType;
 import org.chromium.chrome.browser.tabmodel.TabCreator;
 import org.chromium.chrome.browser.tabmodel.TabModel;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
+import org.chromium.chrome.browser.tabmodel.TabModelSelectorObserver;
 import org.chromium.chrome.browser.ui.BottomContainer;
 import org.chromium.chrome.browser.ui.ExclusiveAccessManager;
 import org.chromium.chrome.browser.ui.RootUiCoordinator;
@@ -100,6 +108,7 @@ import org.chromium.chrome.browser.ui.appmenu.AppMenuPropertiesDelegate;
 import org.chromium.chrome.browser.ui.messages.snackbar.Snackbar;
 import org.chromium.chrome.browser.ui.messages.snackbar.SnackbarManager;
 import org.chromium.components.embedder_support.util.UrlConstants;
+import org.chromium.components.embedder_support.view.ContentView;
 import org.chromium.components.policy.EnterpriseInfo;
 import org.chromium.components.ukm.UkmRecorder;
 import org.chromium.components.ukm.UkmRecorderJni;
@@ -107,7 +116,9 @@ import org.chromium.components.web_distiller.core.WebDistillerUrlUtilsJni;
 import org.chromium.content_public.browser.LoadUrlParams;
 import org.chromium.content_public.browser.RenderFrameHost;
 import org.chromium.content_public.browser.WebContents;
+import org.chromium.content_public.common.ContentSwitches;
 import org.chromium.ui.base.TestActivity;
+import org.chromium.ui.display.DisplayUtil;
 import org.chromium.ui.theme.ThemeResourceWrapper;
 import org.chromium.ui.theme.ThemeResourceWrapperProvider;
 import org.chromium.url.JUnitTestGURLs;
@@ -115,6 +126,11 @@ import org.chromium.url.JUnitTestGURLs;
 /** Unit tests for ChromeActivity. */
 @RunWith(BaseRobolectricTestRunner.class)
 public class ChromeActivityUnitTest {
+    private static final int INITIAL_DENSITY_DPI = 260;
+    private static final int MOVED_DENSITY_DPI = 138;
+    private static final int INITIAL_SMALLEST_SCREEN_WIDTH_DP = 700;
+    private static final int PHONE_SMALLEST_SCREEN_WIDTH_DP = 500;
+
     @Rule public final MockitoRule mMockitoRule = MockitoJUnit.rule();
     Activity mActivity;
 
@@ -123,6 +139,7 @@ public class ChromeActivityUnitTest {
     @Mock Profile mProfile;
     @Mock Tab mActivityTab;
     @Mock TabModelSelector mTabModelSelector;
+    @Mock TabReparentingController mReparentingController;
     @Mock TabCreator mTabCreator;
     @Mock ReadAloudController mReadAloudController;
     @Mock ReaderModeManager mReaderModeManager;
@@ -136,6 +153,7 @@ public class ChromeActivityUnitTest {
     @Mock ProfileManager.Natives mProfileManagerJni;
     @Mock private TabStateThemeResourceProvider mThemeResourceProvider;
     @Mock LayoutManagerImpl mLayoutManagerMock;
+    @Mock TabReparentingController mTabReparentingController;
     @Captor ArgumentCaptor<LoadUrlParams> mLoadUrlParamsCaptor;
 
     private final SettableMonotonicObservableSupplier<ReadAloudController>
@@ -147,10 +165,17 @@ public class ChromeActivityUnitTest {
         private boolean mAreTabModelsInitialized;
         private boolean mIsTablet;
         private boolean mIsFinishing;
+        private boolean mStubDoRecreateActivity;
+        private int mDoRecreateActivityCount;
         private @Nullable Intent mStartedActivityIntent;
+        private @Nullable View mCurrentFocus;
+        private @Nullable Resources mResources;
+        private boolean mIsFinishingOrDestroyed;
+        private int mRecreateCount;
 
         public TestChromeActivity() {
             mRootUiCoordinator = mRootUiCoordinatorMock;
+            setShowContentRunnableForTesting(CallbackUtils.emptyRunnable());
         }
 
         @Override
@@ -284,12 +309,69 @@ public class ChromeActivityUnitTest {
 
         @Override
         public TabletMode getTabletMode() {
-            return mock(TabletMode.class);
+            return getSavedConfigurationForTesting() != null
+                    ? super.getTabletMode()
+                    : mock(TabletMode.class);
+        }
+
+        @Override
+        public Resources getResources() {
+            // The bare test activity has no base context, so serve the resources injected by the
+            // test, if any.
+            return mResources != null ? mResources : super.getResources();
+        }
+
+        @Override
+        public Display getDisplay() {
+            // Backs getCurrentDisplayId() for the bare test activity.
+            return mActivity.getDisplay();
+        }
+
+        @Override
+        public boolean isActivityFinishingOrDestroyed() {
+            return mIsFinishingOrDestroyed || super.isActivityFinishingOrDestroyed();
+        }
+
+        @Override
+        public boolean isUiContext() {
+            return true;
+        }
+
+        @Override
+        protected void recreateActivity() {
+            super.recreateActivity();
         }
 
         @Override
         protected boolean doRecreateActivity() {
+            mDoRecreateActivityCount++;
+            if (mStubDoRecreateActivity) {
+                return true;
+            }
             return super.doRecreateActivity();
+        }
+
+        @Override
+        public @Nullable View getCurrentFocus() {
+            return mCurrentFocus;
+        }
+
+        @Override
+        public @Nullable ActionBar getSupportActionBar() {
+            return null;
+        }
+
+        @Override
+        public boolean onKeyDown(int keyCode, KeyEvent event) {
+            // Avoid Activity#onKeyDown dereferencing null mWindow on unattached TestChromeActivity.
+            return false;
+        }
+
+        @Override
+        @SuppressWarnings("MissingSuperCall")
+        public void recreate() {
+            // Skip super.recreate() since TestChromeActivity is not attached to an ActivityThread.
+            mRecreateCount++;
         }
     }
 
@@ -665,15 +747,6 @@ public class ChromeActivityUnitTest {
         assertSettingsActivityStarted(chromeActivity);
     }
 
-    /** Asserts that {@code chromeActivity} started SettingsActivity, not a settings tab. */
-    private void assertSettingsActivityStarted(TestChromeActivity chromeActivity) {
-        assertNotNull(chromeActivity.mStartedActivityIntent);
-        assertNotNull(chromeActivity.mStartedActivityIntent.getComponent());
-        assertEquals(
-                SettingsActivity.class.getName(),
-                chromeActivity.mStartedActivityIntent.getComponent().getClassName());
-    }
-
     @Test
     @EnableFeatures(ChromeFeatureList.SETTINGS_IN_TAB)
     @Config(qualifiers = "sw600dp")
@@ -802,13 +875,302 @@ public class ChromeActivityUnitTest {
 
     @Test
     public void testDoRecreateActivity_SkipsPrepareWhenFinishing() {
-        TabReparentingController reparentingController = mock(TabReparentingController.class);
         TestChromeActivity chromeActivity = new TestChromeActivity();
-        chromeActivity.setTabReparentingControllerForTesting(reparentingController);
+        chromeActivity.setTabReparentingControllerForTesting(mTabReparentingController);
         chromeActivity.mIsFinishing = true;
 
         assertFalse(chromeActivity.doRecreateActivity());
         verify(mRootUiCoordinatorMock, never()).prepareUiState();
-        verify(reparentingController, never()).prepareTabsForReparenting(anyLong());
+        verify(mTabReparentingController, never()).prepareTabsForReparenting(anyLong());
+    }
+
+    @Test
+    public void testRecreateActivity_delegatesToDoRecreateActivity() {
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        chromeActivity.mStubDoRecreateActivity = true;
+        chromeActivity.setTabReparentingControllerForTesting(mTabReparentingController);
+
+        chromeActivity.mIsFinishing = true;
+        chromeActivity.recreateActivity();
+        assertEquals(0, chromeActivity.mDoRecreateActivityCount);
+
+        chromeActivity.mIsFinishing = false;
+        chromeActivity.recreateActivity();
+        assertEquals(1, chromeActivity.mDoRecreateActivityCount);
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.ANDROID_ZOOM_IMMERSIVE)
+    public void testDispatchKeyEvent_EscapeForwardedWhenNonContentViewFocused() {
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        chromeActivity.mCurrentFocus = new View(mActivity);
+        when(mRootUiCoordinatorMock.getExclusiveAccessManager())
+                .thenReturn(mExclusiveAccessManager);
+        KeyEvent escDown = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE);
+        when(mExclusiveAccessManager.preHandleEscapeKeyEvent(escDown)).thenReturn(true);
+
+        assertTrue(chromeActivity.dispatchKeyEvent(escDown));
+        verify(mExclusiveAccessManager).preHandleEscapeKeyEvent(escDown);
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.ANDROID_ZOOM_IMMERSIVE)
+    public void testDispatchKeyEvent_EscapeNotForwardedWhenContentViewFocused() {
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        chromeActivity.mCurrentFocus =
+                ContentView.createContentView(mActivity, /* webContents= */ null);
+        when(mRootUiCoordinatorMock.getExclusiveAccessManager())
+                .thenReturn(mExclusiveAccessManager);
+        KeyEvent escDown = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE);
+
+        chromeActivity.dispatchKeyEvent(escDown);
+        verify(mExclusiveAccessManager, never()).preHandleEscapeKeyEvent(any());
+    }
+
+    @Test
+    @DisableFeatures(ChromeFeatureList.ANDROID_ZOOM_IMMERSIVE)
+    public void testDispatchKeyEvent_EscapeNotForwardedWhenFeatureDisabled() {
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        chromeActivity.mCurrentFocus = null;
+        when(mRootUiCoordinatorMock.getExclusiveAccessManager())
+                .thenReturn(mExclusiveAccessManager);
+        KeyEvent escDown = new KeyEvent(KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_ESCAPE);
+
+        chromeActivity.dispatchKeyEvent(escDown);
+        verify(mExclusiveAccessManager, never()).preHandleEscapeKeyEvent(any());
+    }
+
+    @Test
+    public void
+            testPerformOnConfigurationChanged_densityChangeBeforeNative_recreatesOnceTabStateInitialized() {
+        // Seed the initial configuration before native initialization.
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        Configuration initialConfig = seedInitialConfiguration(chromeActivity);
+        assertEquals(0, chromeActivity.mRecreateCount);
+        assertEquals(
+                INITIAL_DENSITY_DPI, chromeActivity.getSavedConfigurationForTesting().densityDpi);
+
+        // Mutate initialConfig in place to also verify that performOnConfigurationChanged() saved a
+        // defensive copy rather than aliasing the passed-in Configuration instance.
+        initialConfig.densityDpi = MOVED_DENSITY_DPI;
+        chromeActivity.performOnConfigurationChanged(initialConfig);
+        assertEquals(0, chromeActivity.mRecreateCount);
+        assertEquals(
+                INITIAL_DENSITY_DPI, chromeActivity.getSavedConfigurationForTesting().densityDpi);
+
+        // Verify that the deferred check recreates the activity once tab state is initialized.
+        setActivityResourcesConfiguration(chromeActivity, initialConfig);
+        chromeActivity.setTabReparentingControllerForTesting(mReparentingController);
+        when(mTabModelSelector.isTabStateInitialized()).thenReturn(true);
+        chromeActivity.maybeRecreateForDeferredConfigChangeForTesting();
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, chromeActivity.mRecreateCount);
+        verify(mReparentingController).prepareTabsForReparenting(anyLong());
+    }
+
+    @Test
+    public void
+            testPerformOnConfigurationChanged_densityChangeBeforeNative_waitsForTabStateInitialized() {
+        // Seed the initial configuration and simulate a pre-native density change.
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        Configuration initialConfig = seedInitialConfiguration(chromeActivity);
+        Configuration movedConfig = new Configuration(initialConfig);
+        movedConfig.densityDpi = MOVED_DENSITY_DPI;
+        chromeActivity.performOnConfigurationChanged(movedConfig);
+        assertEquals(0, chromeActivity.mRecreateCount);
+
+        // Run the deferred check while tab state is not yet initialized and verify that neither it
+        // nor an intermediate configuration change recreates prematurely.
+        setActivityResourcesConfiguration(chromeActivity, movedConfig);
+        chromeActivity.setTabReparentingControllerForTesting(mReparentingController);
+        when(mTabModelSelector.isTabStateInitialized()).thenReturn(false);
+        chromeActivity.maybeRecreateForDeferredConfigChangeForTesting();
+        Configuration rotatedMovedConfig = new Configuration(movedConfig);
+        rotatedMovedConfig.orientation = Configuration.ORIENTATION_LANDSCAPE;
+        chromeActivity.performOnConfigurationChanged(rotatedMovedConfig);
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, chromeActivity.mRecreateCount);
+        verify(mReparentingController, never()).prepareTabsForReparenting(anyLong());
+
+        // Notify that tab state is initialized and verify the deferred recreation runs once and
+        // cleans up its observer.
+        ArgumentCaptor<TabModelSelectorObserver> observerCaptor =
+                ArgumentCaptor.forClass(TabModelSelectorObserver.class);
+        verify(mTabModelSelector).addObserver(observerCaptor.capture());
+        TabModelSelectorObserver observer = observerCaptor.getValue();
+        when(mTabModelSelector.isTabStateInitialized()).thenReturn(true);
+        observer.onTabStateInitialized();
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, chromeActivity.mRecreateCount);
+        verify(mReparentingController).prepareTabsForReparenting(anyLong());
+        verify(mTabModelSelector).removeObserver(observer);
+    }
+
+    @Test
+    public void
+            testPerformOnConfigurationChanged_tabletModeChangeBeforeNative_recreatesOnceTabStateInitialized() {
+        // Seed the initial tablet-sized configuration before native initialization.
+        CommandLine.getInstance().removeSwitch(ContentSwitches.USE_MOBILE_UA);
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        Configuration initialConfig = seedInitialConfiguration(chromeActivity);
+        assertEquals(0, chromeActivity.mRecreateCount);
+        assertEquals(
+                INITIAL_SMALLEST_SCREEN_WIDTH_DP,
+                chromeActivity.getSavedConfigurationForTesting().smallestScreenWidthDp);
+
+        // Simulate a tablet-to-phone transition before native initialization and verify the saved
+        // configuration preserves the inflation-time smallestScreenWidthDp without mutating the UA
+        // switch yet.
+        Configuration movedConfig = new Configuration(initialConfig);
+        movedConfig.smallestScreenWidthDp = PHONE_SMALLEST_SCREEN_WIDTH_DP;
+        DisplayUtil.setCurrentSmallestScreenWidthForTesting(PHONE_SMALLEST_SCREEN_WIDTH_DP);
+        chromeActivity.performOnConfigurationChanged(movedConfig);
+        assertEquals(0, chromeActivity.mRecreateCount);
+        assertFalse(CommandLine.getInstance().hasSwitch(ContentSwitches.USE_MOBILE_UA));
+        assertEquals(
+                INITIAL_SMALLEST_SCREEN_WIDTH_DP,
+                chromeActivity.getSavedConfigurationForTesting().smallestScreenWidthDp);
+
+        // Verify that the deferred check replays maybeOnTabletModeChange() end-to-end once native
+        // and tab state are initialized.
+        setActivityResourcesConfiguration(chromeActivity, movedConfig);
+        chromeActivity.setTabReparentingControllerForTesting(mReparentingController);
+        when(mTabModelSelector.isTabStateInitialized()).thenReturn(true);
+        chromeActivity.maybeRecreateForDeferredConfigChangeForTesting();
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, chromeActivity.mRecreateCount);
+        verify(mReparentingController).prepareTabsForReparenting(anyLong());
+        assertTrue(chromeActivity.recreatingForTabletModeChangeForTesting());
+        assertTrue(CommandLine.getInstance().hasSwitch(ContentSwitches.USE_MOBILE_UA));
+    }
+
+    @Test
+    public void
+            testPerformOnConfigurationChanged_configurationBouncesBackBeforeNative_doesNotRecreate() {
+        // Seed the initial configuration and simulate a pre-native density change followed by a
+        // bounce back to the initial density.
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        Configuration initialConfig = seedInitialConfiguration(chromeActivity);
+        Configuration movedConfig = new Configuration(initialConfig);
+        movedConfig.densityDpi = MOVED_DENSITY_DPI;
+        chromeActivity.performOnConfigurationChanged(movedConfig);
+        chromeActivity.performOnConfigurationChanged(new Configuration(initialConfig));
+        assertEquals(0, chromeActivity.mRecreateCount);
+
+        // Verify that the bounce-back cleared mHasDeferredConfigChange so the deferred check does
+        // not schedule an observer or recreate.
+        setActivityResourcesConfiguration(chromeActivity, initialConfig);
+        chromeActivity.setTabReparentingControllerForTesting(mReparentingController);
+        chromeActivity.maybeRecreateForDeferredConfigChangeForTesting();
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, chromeActivity.mRecreateCount);
+        verify(mReparentingController, never()).prepareTabsForReparenting(anyLong());
+        verify(mTabModelSelector, never()).isTabStateInitialized();
+    }
+
+    @Test
+    public void
+            testMaybeRecreateForDeferredConfigChange_recreatedBeforePostedTaskRuns_doesNotRecreateAgain() {
+        // Queue a deferred recreation task after a pre-native density change.
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        Configuration initialConfig = seedInitialConfiguration(chromeActivity);
+        Configuration movedConfig = new Configuration(initialConfig);
+        movedConfig.densityDpi = MOVED_DENSITY_DPI;
+        chromeActivity.performOnConfigurationChanged(movedConfig);
+        setActivityResourcesConfiguration(chromeActivity, movedConfig);
+        chromeActivity.setTabReparentingControllerForTesting(mReparentingController);
+        when(mTabModelSelector.isTabStateInitialized()).thenReturn(true);
+        chromeActivity.maybeRecreateForDeferredConfigChangeForTesting();
+
+        // Trigger a synchronous recreation (e.g. night mode) before the posted UI task executes,
+        // and verify the posted task bails out on mIsTabReparentingPrepared instead of recreating a
+        // second time.
+        chromeActivity.onNightModeStateChanged();
+        assertEquals(1, chromeActivity.mRecreateCount);
+        ShadowLooper.idleMainLooper();
+        assertEquals(1, chromeActivity.mRecreateCount);
+        verify(mReparentingController).prepareTabsForReparenting(anyLong());
+    }
+
+    @Test
+    public void testMaybeRecreateForDeferredConfigChange_noConfigurationChange_isNoOp() {
+        // Seed the initial configuration without any subsequent configuration change that requires
+        // recreation.
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        seedInitialConfiguration(chromeActivity);
+        assertEquals(0, chromeActivity.mRecreateCount);
+
+        // Verify that the deferred check is a no-op when no recreation was deferred.
+        chromeActivity.maybeRecreateForDeferredConfigChangeForTesting();
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, chromeActivity.mRecreateCount);
+        verify(mTabModelSelector, never()).isTabStateInitialized();
+    }
+
+    @Test
+    @DisableFeatures(ChromeFeatureList.DENSITY_CHANGE_RECREATION_RACE_FIX)
+    public void testMaybeRecreateForDeferredConfigChange_featureDisabled_isNoOp() {
+        // Seed the initial configuration and simulate a pre-native density change with the feature
+        // disabled.
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        Configuration initialConfig = seedInitialConfiguration(chromeActivity);
+        Configuration movedConfig = new Configuration(initialConfig);
+        movedConfig.densityDpi = MOVED_DENSITY_DPI;
+        chromeActivity.performOnConfigurationChanged(movedConfig);
+        assertEquals(0, chromeActivity.mRecreateCount);
+        assertEquals(
+                INITIAL_DENSITY_DPI, chromeActivity.getSavedConfigurationForTesting().densityDpi);
+
+        // Verify that the deferred check is a no-op when the feature flag is disabled.
+        chromeActivity.setTabReparentingControllerForTesting(mReparentingController);
+        chromeActivity.maybeRecreateForDeferredConfigChangeForTesting();
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, chromeActivity.mRecreateCount);
+        verify(mReparentingController, never()).prepareTabsForReparenting(anyLong());
+        verify(mTabModelSelector, never()).isTabStateInitialized();
+    }
+
+    @Test
+    public void testMaybeRecreateForDeferredConfigChange_activityFinishing_doesNotRecreate() {
+        // Seed the initial configuration and simulate a pre-native density change.
+        TestChromeActivity chromeActivity = new TestChromeActivity();
+        Configuration initialConfig = seedInitialConfiguration(chromeActivity);
+        Configuration movedConfig = new Configuration(initialConfig);
+        movedConfig.densityDpi = MOVED_DENSITY_DPI;
+        chromeActivity.performOnConfigurationChanged(movedConfig);
+        assertEquals(0, chromeActivity.mRecreateCount);
+
+        // Mark the activity as finishing and verify that the deferred check does not recreate it.
+        chromeActivity.setTabReparentingControllerForTesting(mReparentingController);
+        chromeActivity.mIsFinishingOrDestroyed = true;
+        when(mTabModelSelector.isTabStateInitialized()).thenReturn(true);
+        chromeActivity.maybeRecreateForDeferredConfigChangeForTesting();
+        ShadowLooper.idleMainLooper();
+        assertEquals(0, chromeActivity.mRecreateCount);
+        verify(mReparentingController, never()).prepareTabsForReparenting(anyLong());
+    }
+
+    private void assertSettingsActivityStarted(TestChromeActivity chromeActivity) {
+        assertNotNull(chromeActivity.mStartedActivityIntent);
+        assertNotNull(chromeActivity.mStartedActivityIntent.getComponent());
+        assertEquals(
+                SettingsActivity.class.getName(),
+                chromeActivity.mStartedActivityIntent.getComponent().getClassName());
+    }
+
+    private static Configuration seedInitialConfiguration(TestChromeActivity chromeActivity) {
+        Configuration config = new Configuration();
+        config.densityDpi = INITIAL_DENSITY_DPI;
+        config.smallestScreenWidthDp = INITIAL_SMALLEST_SCREEN_WIDTH_DP;
+        DisplayUtil.setCurrentSmallestScreenWidthForTesting(INITIAL_SMALLEST_SCREEN_WIDTH_DP);
+        chromeActivity.performOnConfigurationChanged(config);
+        return config;
+    }
+
+    private static void setActivityResourcesConfiguration(
+            TestChromeActivity chromeActivity, Configuration config) {
+        Resources resources = mock(Resources.class);
+        when(resources.getConfiguration()).thenReturn(config);
+        chromeActivity.mResources = resources;
     }
 }

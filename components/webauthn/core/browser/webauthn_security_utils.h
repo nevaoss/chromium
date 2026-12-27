@@ -7,6 +7,7 @@
 
 #include <optional>
 #include <string>
+#include <string_view>
 
 #include "url/gurl.h"
 #include "url/origin.h"
@@ -26,6 +27,30 @@ enum class ValidationStatus {
   kWrongContentType,
 };
 
+// How an RP ID compares to its canonical form, i.e. the result of parsing it
+// as a URL host.
+//
+// These values are persisted to logs. Entries should not be renumbered and
+// numeric values should never be reused.
+//
+// LINT.IfChange(RpIdCanonicalForm)
+enum class RpIdCanonicalForm {
+  // The RP ID is already canonical, e.g. "example.com" or
+  // "xn--cigea-rta9e.com".
+  kCanonical = 0,
+  // The RP ID becomes canonical after ASCII-lowercasing it, e.g.
+  // "Example.COM".
+  kCanonicalAfterLowercasing = 1,
+  // The RP ID can be canonicalized, but differs from its canonical form in
+  // other ways, e.g. "cigüeña.com" (Unicode) or "exa%6Dple.com"
+  // (percent-encoded).
+  kNonCanonical = 2,
+  // The RP ID cannot be parsed as a URL host at all.
+  kInvalid = 3,
+  kMaxValue = kInvalid,
+};
+// LINT.ThenChange(//tools/metrics/histograms/metadata/webauthn/enums.xml:WebAuthenticationRpIdCanonicalForm)
+
 // Returns ValidationStatus::kSuccess if the caller origin is in principle
 // authorized to make WebAuthn requests (i.e., it is an https origin or
 // localhost), and an error otherwise.
@@ -41,9 +66,13 @@ bool OriginIsAllowedToClaimRelyingPartyId(
 
 // Returns the URL used for remote validation.
 //
-// This method returns a nullopt if the remote validation URL resembles an IP
-// address.
+// Returns std::nullopt if `relying_party_id` does not look like a compliant
+// hostname (e.g. an IP address), or if it is not in canonical host form and
+// `features::kWebAuthnRejectNonCanonicalRpIds` is enabled.
 std::optional<GURL> GetRemoteValidationUrl(const std::string& relying_party_id);
+
+// Returns how `relying_party_id` compares to its canonical form.
+RpIdCanonicalForm GetRpIdCanonicalForm(std::string_view relying_party_id);
 
 }  // namespace webauthn
 

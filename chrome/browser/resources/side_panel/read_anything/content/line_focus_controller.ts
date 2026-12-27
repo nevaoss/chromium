@@ -5,14 +5,15 @@ import type {VisualBrowserProxy} from '../app/visual_browser_proxy.js';
 import {VisualBrowserProxyImpl} from '../app/visual_browser_proxy.js';
 import type {Segment} from '../read_aloud/read_aloud_types.js';
 import {SpeechController} from '../read_aloud/speech_controller.js';
-import {isForwardArrow, isLineFocusShortcut, isVerticalArrow} from '../shared/keyboard_util.js';
+import {LineFocus} from '../read_anything_webui_enums.mojom-webui.js';
+import {hasNoModifiers, isForwardArrow, isLineFocusShortcut, isVerticalArrow} from '../shared/keyboard_util.js';
 import {ReadAnythingLogger} from '../shared/read_anything_logger.js';
 
 import {LineFocusModel} from './line_focus_model.js';
 import {LineFocusCursorMoveMode, LineFocusNoneMoveMode, LineFocusStaticMoveMode} from './line_focus_move_mode.js';
 import type {MoveModeDelegate} from './line_focus_move_mode.js';
 import {LineFocusLineStyleMode, LineFocusNoneStyleMode, LineFocusWindowStyleMode} from './line_focus_style_mode.js';
-import {getLineFocusValues, LineFocusMovement, LineFocusStyle, LineFocusType} from './read_anything_types.js';
+import {LINE_FOCUS_VALUES, LineFocusMovement, LineFocusStyle, LineFocusType} from './read_anything_types.js';
 
 export interface LineFocusListener {
   // Called when the line focus position has been changed due to a direct,
@@ -79,7 +80,8 @@ export class LineFocusController implements MoveModeDelegate {
       return true;
     }
 
-    if (isVerticalArrow(e.key) && !this.speechController_.isSpeechActive()) {
+    if (isVerticalArrow(e.key) && hasNoModifiers(e) &&
+        !this.speechController_.isSpeechActive()) {
       return this.model_.getCurrentMoveMode().snapToNextLine(
           isForwardArrow(e.key));
     }
@@ -127,8 +129,7 @@ export class LineFocusController implements MoveModeDelegate {
   restoreFromPrefs(
       lastEnabledValue: number, isOn: boolean, container: HTMLElement,
       height: number) {
-    const lineFocusValues = getLineFocusValues();
-    const lastEnabled = lineFocusValues[lastEnabledValue];
+    const lastEnabled = LINE_FOCUS_VALUES[lastEnabledValue];
     if (lastEnabled) {
       // Skip propagating back to C++ since these values were just restored from
       // prefs.
@@ -186,7 +187,7 @@ export class LineFocusController implements MoveModeDelegate {
     const movement = this.getCurrentLineFocusMovement();
     const lineFocusValue = this.isEnabled() ?
         this.lineFocusToEnumValue_(style, movement) :
-        this.visualBrowserProxy_.getLineFocusOff();
+        LineFocus.kOff;
     const lastNonDisabledLineFocus =
         this.lineFocusToEnumValue_(style, movement);
     if (lineFocusValue !== null && lastNonDisabledLineFocus !== null) {
@@ -196,13 +197,10 @@ export class LineFocusController implements MoveModeDelegate {
   }
 
   private lineFocusToEnumValue_(
-      style: LineFocusStyle, movement: LineFocusMovement): number|null {
-    const lineFocusValues = getLineFocusValues();
-    const key = Object.keys(lineFocusValues).find(key => {
-      const lineFocus = lineFocusValues[Number(key)];
-      return lineFocus?.style === style && lineFocus?.movement === movement;
-    });
-    return key ? Number(key) : null;
+      style: LineFocusStyle, movement: LineFocusMovement): LineFocus|null {
+    const match = Object.values(LINE_FOCUS_VALUES)
+                      .find(v => v.style === style && v.movement === movement);
+    return match ? match.value : null;
   }
 
   toggle(isOn: boolean, container: HTMLElement, height: number) {

@@ -40,6 +40,7 @@
 #include "chrome/browser/enterprise/platform_auth/cloud_ap_provider_win.h"
 #elif BUILDFLAG(IS_MAC)
 #include "base/features.h"
+#include "base/values.h"
 #include "chrome/browser/enterprise/browser_management/management_service_factory.h"
 #include "chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_metadata.h"
 #include "chrome/browser/enterprise/platform_auth/extensible_enterprise_sso_prefs_handler.h"
@@ -53,7 +54,9 @@ namespace enterprise_auth {
 
 namespace {
 
+#if BUILDFLAG(IS_WIN) || BUILDFLAG(IS_ANDROID)
 constexpr int kPolicyDisabled = 0;
+#endif
 
 std::unique_ptr<PlatformAuthProvider> MakeProvider() {
 #if BUILDFLAG(IS_WIN)
@@ -84,10 +87,11 @@ bool ShouldBeEnabled(PrefService* local_state) {
     return false;
   }
 
-  // This pref is set to 0 if the ExtensibleEnterpriseSSOBlocklist policy blocks
+  // This list is empty if the ExtensibleEnterpriseSSOBlocklist policy blocks
   // all IdPs.
-  if (local_state->GetInteger(prefs::kExtensibleEnterpriseSSOEnabled) ==
-      kPolicyDisabled) {
+  const base::ListValue& enabled_idps =
+      local_state->GetList(prefs::kExtensibleEnterpriseSSOEnabledIdps);
+  if (enabled_idps.empty()) {
     return false;
   }
 
@@ -103,6 +107,11 @@ bool ShouldBeEnabled(PrefService* local_state) {
         current_mdm_config->team_id, current_mdm_config->extension_id);
     if (!idp_metadata) {
       // Only support known IdPs.
+      return false;
+    }
+
+    // Don't enable if the configured IdP is blocked by the policy.
+    if (!enabled_idps.contains(idp_metadata->idp_name)) {
       return false;
     }
   }

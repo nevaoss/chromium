@@ -36,8 +36,8 @@ if (enable_webui_ntp) {
   ]
 }
 _webui_code_cache_pak_deps = [
-  "//chrome/browser/resources:code_cache_resources",
-  "//ui/webui/resources:code_cache_resources",
+  "//chrome/browser/resources:code_cache_resources_pak",
+  "//ui/webui/resources:code_cache_resources_pak",
 ]
 
 # Generates a rule to repack a set of resources, substituting a given string
@@ -273,6 +273,7 @@ template("chrome_extra_paks") {
         "$root_gen_dir/chrome/profile_internals_resources.pak",
         "$root_gen_dir/chrome/search_engine_choice_resources.pak",
         "$root_gen_dir/chrome/settings_resources.pak",
+        "$root_gen_dir/chrome/side_panel_actor_task_resources.pak",
         "$root_gen_dir/chrome/side_panel_bookmarks_resources.pak",
         "$root_gen_dir/chrome/side_panel_comments_resources.pak",
         "$root_gen_dir/chrome/side_panel_commerce_resources.pak",
@@ -283,7 +284,6 @@ template("chrome_extra_paks") {
         "$root_gen_dir/chrome/side_panel_tabs_from_other_devices_resources.pak",
         "$root_gen_dir/chrome/signin_resources.pak",
         "$root_gen_dir/chrome/support_tool_resources.pak",
-        "$root_gen_dir/chrome/tab_group_home_resources.pak",
         "$root_gen_dir/chrome/tab_group_shared_resources.pak",
         "$root_gen_dir/chrome/tab_search_resources.pak",
         "$root_gen_dir/chrome/web_app_internals_resources.pak",
@@ -370,6 +370,7 @@ template("chrome_extra_paks") {
         "$root_gen_dir/ash/webui/ash_vc_background_resources.pak",
         "$root_gen_dir/ash/webui/ash_webui_common_resources.pak",
         "$root_gen_dir/ash/webui/connectivity_diagnostics_resources.pak",
+        "$root_gen_dir/ash/webui/extended_updates_resources.pak",
         "$root_gen_dir/ash/webui/file_manager/resources/file_manager_swa_resources.pak",
         "$root_gen_dir/ash/webui/file_manager/untrusted_resources/file_manager_untrusted_resources.pak",
         "$root_gen_dir/ash/webui/growth_internals_resources.pak",
@@ -381,16 +382,13 @@ template("chrome_extra_paks") {
         "$root_gen_dir/chrome/app_install_resources.pak",
         "$root_gen_dir/chrome/bluetooth_pairing_dialog_resources.pak",
         "$root_gen_dir/chrome/cloud_upload_resources.pak",
-        "$root_gen_dir/chrome/cros_styles_resources.pak",
         "$root_gen_dir/chrome/crostini_installer_resources.pak",
         "$root_gen_dir/chrome/cryptohome_resources.pak",
-        "$root_gen_dir/chrome/desk_api_resources.pak",
         "$root_gen_dir/chrome/dlp_internals_resources.pak",
         "$root_gen_dir/chrome/drive_internals_resources.pak",
         "$root_gen_dir/chrome/edu_coexistence_resources.pak",
         "$root_gen_dir/chrome/emoji_picker_resources.pak",
         "$root_gen_dir/chrome/enterprise_reporting_resources.pak",
-        "$root_gen_dir/chrome/extended_updates_resources.pak",
         "$root_gen_dir/chrome/floating_workspace_resources.pak",
         "$root_gen_dir/chrome/gaia_action_buttons_resources.pak",
         "$root_gen_dir/chrome/healthd_internals_resources.pak",
@@ -405,7 +403,6 @@ template("chrome_extra_paks") {
         "$root_gen_dir/chrome/nearby_share_dialog_resources.pak",
         "$root_gen_dir/chrome/network_ui_resources.pak",
         "$root_gen_dir/chrome/notification_tester_resources.pak",
-        "$root_gen_dir/chrome/office_web_app_resources.pak",
         "$root_gen_dir/chrome/oobe_resources.pak",
         "$root_gen_dir/chrome/orca_resources.pak",
         "$root_gen_dir/chrome/os_settings_resources.pak",
@@ -430,6 +427,7 @@ template("chrome_extra_paks") {
         "$root_gen_dir/chromeos/chromeos_media_app_bundle_resources.pak",
         "$root_gen_dir/chromeos/chromeos_projector_app_bundle_resources.pak",
         "$root_gen_dir/components/arc/input_overlay_resources.pak",
+        "$root_gen_dir/ui/chromeos/styles/cros_styles_resources.pak",
         "$root_gen_dir/ui/file_manager/file_manager_gen_resources.pak",
         "$root_gen_dir/ui/file_manager/file_manager_resources.pak",
       ]
@@ -448,6 +446,7 @@ template("chrome_extra_paks") {
         "//ash/webui/connectivity_diagnostics/resources",
         "//ash/webui/demo_mode_app_ui/resources",
         "//ash/webui/diagnostics_ui/resources",
+        "//ash/webui/extended_updates/resources",
         "//ash/webui/file_manager/resources:file_manager_swa_resources",
         "//ash/webui/file_manager/untrusted_resources:file_manager_untrusted_resources",
         "//ash/webui/firmware_update_ui/resources",
@@ -484,7 +483,6 @@ template("chrome_extra_paks") {
         "//ash/webui/status_area_internals/resources",
         "//ash/webui/vc_background_ui/resources",
         "//ash/wm/overview/birch/resources:coral_resources",
-        "//chrome/browser/resources:office_web_app_resources",
         "//chromeos/ash/components/emoji:resources",
         "//chromeos/ash/experiences/arc/input_overlay/resources",
         "//chromeos/ash/experiences/extensions:resources",

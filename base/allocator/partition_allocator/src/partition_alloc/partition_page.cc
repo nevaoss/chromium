@@ -294,7 +294,7 @@ void SlotSpanMetadata::SortFreelist(PartitionRoot* root) {
        head = head->GetNext(slot_size)) {
     ++num_free_slots;
     size_t offset_in_slot_span =
-        slot_span_start.offset(SlotStart::Unchecked(head).Untag().value());
+        slot_span_start.offset(SlotStart::Unchecked(head).StripTag());
     size_t slot_number = bucket->GetSlotNumber(offset_in_slot_span);
     PA_DCHECK(slot_number < num_provisioned_slots);
     free_slots[slot_number] = true;
@@ -336,16 +336,18 @@ void UnmapNow(uintptr_t reservation_start,
   pool_handle pool = root->ChoosePool();
 
 #if PA_BUILDFLAG(DCHECKS_ARE_ON)
+  const auto reservation_start_addr =
+      tagging::UntaggedAddr::FromUntaggedValue(reservation_start);
   // When ENABLE_BACKUP_REF_PTR_SUPPORT is off, BRP pool isn't used.
 #if PA_BUILDFLAG(ENABLE_BACKUP_REF_PTR_SUPPORT)
   if (pool == kBRPPoolHandle) {
     // In 32-bit mode, the beginning of a reservation may be excluded from the
     // BRP pool, so shift the pointer. Other pools don't have this logic.
 #if PA_BUILDFLAG(HAS_64_BIT_POINTERS)
-    PA_DCHECK(IsManagedByPartitionAllocBRPPool(reservation_start));
+    PA_DCHECK(IsManagedByPartitionAllocBRPPool(reservation_start_addr));
 #else
     PA_DCHECK(IsManagedByPartitionAllocBRPPool(
-        reservation_start +
+        reservation_start_addr +
         AddressPoolManagerBitmap::kBytesPer1BitOfBRPPoolBitmap *
             AddressPoolManagerBitmap::kGuardOffsetOfBRPPoolBitmap));
 #endif  // PA_BUILDFLAG(HAS_64_BIT_POINTERS)
@@ -366,12 +368,14 @@ void UnmapNow(uintptr_t reservation_start,
 
     // Non-BRP pools don't need adjustment that BRP needs in 32-bit mode.
 #if PA_BUILDFLAG(ENABLE_THREAD_ISOLATION)
-    PA_DCHECK(IsManagedByPartitionAllocThreadIsolatedPool(reservation_start) ||
-              IsManagedByPartitionAllocRegularPool(reservation_start) ||
-              IsManagedByPartitionAllocConfigurablePool(reservation_start));
+    PA_DCHECK(
+        IsManagedByPartitionAllocThreadIsolatedPool(reservation_start_addr) ||
+        IsManagedByPartitionAllocRegularPool(reservation_start_addr) ||
+        IsManagedByPartitionAllocConfigurablePool(reservation_start_addr));
 #else
-    PA_DCHECK(IsManagedByPartitionAllocRegularPool(reservation_start) ||
-              IsManagedByPartitionAllocConfigurablePool(reservation_start));
+    PA_DCHECK(
+        IsManagedByPartitionAllocRegularPool(reservation_start_addr) ||
+        IsManagedByPartitionAllocConfigurablePool(reservation_start_addr));
 #endif
   }
 #endif  // PA_BUILDFLAG(DCHECKS_ARE_ON)

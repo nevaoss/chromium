@@ -60,10 +60,8 @@ class AutofillAiPersonalContextAccessManagerImpl
  public:
   // Represents the type of personal context network request sent to the server.
   enum class RequestType {
-    // Request for non-sensitive data and presence signals for sensitive data.
-    kNonSpiiAndPresence,
-    // Request for masked sensitive data.
-    kSpiiMasked,
+    // Request for prefetching non-sensitive and masked sensitive data.
+    kPrefetch,
     // Request for unmasking sensitive data.
     kSpiiUnmasking,
   };
@@ -90,7 +88,6 @@ class AutofillAiPersonalContextAccessManagerImpl
   void GetUnmaskedSpiiEntity(const EntityInstance::EntityId& id,
                              GetUnmaskedSpiiEntityCallback callback) override;
   bool IsTypePrefetched(EntityType type) const override;
-  bool ServerHasSpiiPresenceSignal(EntityType type) const override;
   void AddObserver(
       AutofillAiPersonalContextAccessManager::Observer* observer) override;
   void RemoveObserver(
@@ -106,7 +103,6 @@ class AutofillAiPersonalContextAccessManagerImpl
 
  private:
   friend class AutofillAiPersonalContextAccessManagerImplTestApi;
-  using SpiiEntityPresenceSignal = EntityType;
 
   // Results of parsing the server response during prefetch requests. It bundles
   // the internal `EntityInstance` representation with its original
@@ -114,7 +110,12 @@ class AutofillAiPersonalContextAccessManagerImpl
   // proto is required for subsequent unmasking requests (see
   // `GetUnmaskedSpiiEntity`).
   struct ParsedEntity {
-    std::variant<EntityInstance, SpiiEntityPresenceSignal> instance;
+    EntityInstance instance;
+    personal_context::proto::Entity proto;
+  };
+
+  struct CachedProtoEntity {
+    EntityType type;
     personal_context::proto::Entity proto;
   };
 
@@ -140,7 +141,6 @@ class AutofillAiPersonalContextAccessManagerImpl
   // Handles the asynchronous result of the personal context fetch.
   void OnPrefetchContextRequestComplete(
       DenseSet<EntityType> requested_types,
-      RequestType request_type,
       base::TimeTicks request_start_time,
       personal_context::FetchContextResult result);
 
@@ -160,11 +160,9 @@ class AutofillAiPersonalContextAccessManagerImpl
   // Processes a batch of prefetched entities, by
   // - Updating the cache state.
   // - Scheduling eviction of the prefetched types.
-  // - Scheduling eviction of spii presence signals.
   // - Notifying observers.
-  // Returns the number of accepted entities and cached presence signals.
-  size_t ProcessPrefetchedEntities(DenseSet<EntityType> prefetched_types,
-                                   DenseSet<EntityType> requested_types,
+  // Returns the number of accepted entities.
+  size_t ProcessPrefetchedEntities(DenseSet<EntityType> requested_types,
                                    std::vector<ParsedEntity> parsed_entities);
 
   PersonalContextPrefetchTriggerResult DeterminePrefetchTriggerResult(
@@ -187,17 +185,9 @@ class AutofillAiPersonalContextAccessManagerImpl
   // `kAutofillAmbientAutofillUnmaskedSpiiCacheTTL`.
   void CacheUnmaskedSpiiEntity(EntityInstance entity);
 
-  // Caches a presence signal for an SPII `type`. Evicts the signal after
-  // `kAutofillAmbientAutofillPrefetchedEntitiesAndSignalsCacheTTL` time.
-  void CachePresenceSignal(SpiiEntityPresenceSignal signal);
-
   // Handles a failed network response for a prefetch request targeting
   // `requested_types`. Sets their status to `kFailure` and notifies observers.
-  // If `requested_spii_presence` is true, SPII types are excluded from the
-  // failure status, as their outcome is governed by the dedicated SPII data
-  // request.
   void HandleFailedResponse(DenseSet<EntityType> requested_types,
-                            RequestType request_type,
                             personal_context::ContextMemoryError error,
                             std::string_view server_request_id);
 
@@ -223,8 +213,11 @@ class AutofillAiPersonalContextAccessManagerImpl
   const raw_ptr<syncer::DeviceInfoSyncService> device_info_sync_service_;
   const std::unique_ptr<LogManager> log_manager_;
 
-  // Map from EntityId to the original proto Entity received during prefetch.
-  absl::flat_hash_map<EntityInstance::EntityId, personal_context::proto::Entity>
+  // Map from EntityId to the entity's resolved type and original proto Entity
+  // received during prefetch. Storing `EntityType` alongside the proto ensures
+  // encrypted entities (`Entity::kEncryptedEntity`) can be evicted by type
+  // without re-decrypting.
+  absl::flat_hash_map<EntityInstance::EntityId, CachedProtoEntity>
       prefetched_proto_cache_;
 
   // Cache of unmasked sensitive PII (SPII) entity instances.
@@ -243,15 +236,6 @@ class AutofillAiPersonalContextAccessManagerImpl
 
   // Maps entity types to their current prefetch request/response state.
   base::flat_map<EntityType, RequestState> prefetch_state_;
-
-  // Cache of sensitive PII (SPII) presence signals indicating if sensitive
-  // entities of a given type are available on the server.
-  //
-  // **Eviction Mechanism**: Managed per type. When a presence signal is
-  // received, it is added here, and a separate task is scheduled to evict just
-  // this signal after
-  // `kAutofillAmbientAutofillPrefetchedEntitiesAndSignalsCacheTTL`.
-  base::flat_set<SpiiEntityPresenceSignal> spii_presence_signal_cache_;
 
   // The last reported non-eligibility reason for personal context in Autofill
   // AI.

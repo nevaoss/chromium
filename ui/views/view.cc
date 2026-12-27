@@ -97,6 +97,7 @@
 #include "ui/views/property_effects.h"
 #include "ui/views/view_class_properties.h"
 #include "ui/views/view_guard.h"
+#include "ui/views/view_hierarchy_changed_details.h"
 #include "ui/views/view_observer.h"
 #include "ui/views/view_tracker.h"
 #include "ui/views/view_utils.h"
@@ -510,7 +511,14 @@ void View::SetBoundsRect(const gfx::Rect& bounds) {
   // Notify interested Views that visible bounds within the root view may have
   // changed.
   if (descendants_to_notify_) {
-    for (views::View* i : *descendants_to_notify_) {
+    // This list may be modified or freed during callbacks, so make a copy.
+    // Use an inlined vector on the stack to avoid heap allocation where
+    // possible. Empirically, the maximum number of children notified is around
+    // 16 (FrameView, BrowserView, NonClientView), so give a nice cushion in
+    // case that increases slightly over time.
+    absl::InlinedVector<View*, 32> to_notify(descendants_to_notify_->begin(),
+                                             descendants_to_notify_->end());
+    for (views::View* i : to_notify) {
       i->OnVisibleBoundsChangedImpl();
     }
   }
@@ -2903,7 +2911,12 @@ void View::OnFocus() {}
 void View::OnBlur() {}
 
 void View::Focus() {
+  ViewTracker tracker(this);
   OnFocus();
+  // Guard against re-entrancy from `OnFocus()` (e.g., native focus changes).
+  if (!tracker.view()) {
+    return;
+  }
 
   // TODO(pbos): Investigate if parts of this can run unconditionally.
   if (!suppress_default_focus_handling_) {
@@ -2912,6 +2925,11 @@ void View::Focus() {
     FocusManager* focus_manager = GetFocusManager();
     if (focus_manager) {
       focus_manager->ClearNativeFocus();
+      // Clearing native focus can restack windows and trigger occlusion or
+      // visibility notifications that synchronously close the widget.
+      if (!tracker.view()) {
+        return;
+      }
     }
 
     // Notify assistive technologies of the focus change.

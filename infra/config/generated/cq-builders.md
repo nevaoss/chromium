@@ -738,7 +738,7 @@ builder.
 * [linux-full-remote-rel](https://ci.chromium.org/p/chromium/builders/try/linux-full-remote-rel) ([definition](https://cs.chromium.org/search?q=+file:/try/.*\.star$+""linux-full-remote-rel""))
 
   Location filters:
-  * [`//build/conifg/siso/.+`](https://cs.chromium.org/chromium/src/build/conifg/siso/)
+  * [`//build/config/siso/.+`](https://cs.chromium.org/chromium/src/build/config/siso/)
 
 * [linux-headless-shell-rel](https://ci.chromium.org/p/chromium/builders/try/linux-headless-shell-rel) ([definition](https://cs.chromium.org/search?q=+file:/try/.*\.star$+""linux-headless-shell-rel""))
 
@@ -1118,6 +1118,15 @@ as required builders.
 ### chrome
 * [vuln-scan-dispatcher-exp](https://ci.chromium.org/p/chrome/builders/try.security/vuln-scan-dispatcher-exp) ([definition](https://source.corp.google.com/search?q=+file:/try/.*\.star$+""vuln-scan-dispatcher-exp""))
   * Experiment percentage: 10.0
+
+* [android-webview-perf-trigger](https://ci.chromium.org/p/chrome/builders/try/android-webview-perf-trigger) ([definition](https://source.corp.google.com/search?q=+file:/try/.*\.star$+""android-webview-perf-trigger""))
+  * Experiment percentage: 50.0
+
+  Location filters:
+  * [`//android_webview/.+`](https://cs.chromium.org/chromium/src/android_webview/)
+  * exclude: [`//android_webview/.*(OWNERS|README.*|\.md)`](https://cs.chromium.org/search?q=+file:android_webview/.*(OWNERS|README.*|\.md))
+  * exclude: [`//android_webview/build/.*\.pinlist\.txt`](https://cs.chromium.org/search?q=+file:android_webview/build/.*\.pinlist\.txt)
+  * exclude: [`//android_webview/build/android-webview-arm\.orderfile\.txt`](https://cs.chromium.org/search?q=+file:android_webview/build/android-webview-arm\.orderfile\.txt)
 
 * [linux-perf-trigger](https://ci.chromium.org/p/chrome/builders/try/linux-perf-trigger) ([definition](https://source.corp.google.com/search?q=+file:/try/.*\.star$+""linux-perf-trigger""))
   * Experiment percentage: 100.0

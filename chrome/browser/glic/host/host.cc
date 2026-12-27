@@ -115,6 +115,8 @@ Host::Host(Profile* profile,
            InstanceDelegate* instance_delegate)
     : profile_(profile),
       pending_provider_change_(GlicEnabling::GetPendingProviderChange(profile)),
+      onboarded_to_latched_provider_(
+          GlicEnabling::HasConsentedForProfile(profile)),
       // The relaunch prompt takes priority over the notice.
       provider_switch_notice_(pending_provider_change_ ==
                                       GlicProviderChange::kNone
@@ -454,6 +456,12 @@ void Host::NotifyWindowIntentToShow() {
   }
 }
 
+void Host::MaybeReloadOnReactivation() {
+  if (contents_ && contents_->ShouldReloadOnShow()) {
+    Reload();
+  }
+}
+
 void Host::WaitForLoad(base::OnceCallback<void(bool failed)> callback) {
   if (!contents_) {
     std::move(callback).Run(/*failed=*/true);
@@ -704,10 +712,13 @@ GlicWebClientManager* Host::GetWebClientManagerForTesting() {
 }
 
 mojom::WebClientState Host::web_client_state() const {
-  auto* manager = web_client_manager();
-  return manager && manager->web_client_access()
-             ? manager->web_client_access()->web_client_state()
-             : mojom::WebClientState::kUninitialized;
+  const auto* manager = web_client_manager();
+  return manager ? manager->web_client_state()
+                 : mojom::WebClientState::kUninitialized;
+}
+
+std::optional<GuestState> Host::GetGuestState() const {
+  return contents_ ? contents_->GetGuestState() : std::nullopt;
 }
 
 bool Host::IsGlicWebUi(content::WebContents* contents) const {
@@ -902,7 +913,7 @@ bool Host::ComputeIsShowingNativeLoading() const {
       // `GlicAppController` enters `kWarmed` once the web client reports
       // itself warmed, so the client is normally connected by now. Keep the
       // native placeholder visible defensively until a client connects.
-      return web_client_state() == mojom::WebClientState::kUninitialized;
+      return !IsWebClientConnected();
     case mojom::WebUiState::kError:
     case mojom::WebUiState::kOffline:
     case mojom::WebUiState::kUnavailable:

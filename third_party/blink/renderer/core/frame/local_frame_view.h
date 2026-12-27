@@ -67,6 +67,7 @@
 #include "third_party/blink/renderer/platform/wtf/text/atomic_string.h"
 #include "ui/gfx/geometry/point_f.h"
 #include "ui/gfx/geometry/rect.h"
+#include "ui/gfx/geometry/size_f.h"
 
 namespace cc {
 class AnimatedImageFrameIndexMap;
@@ -76,10 +77,6 @@ class Layer;
 class PaintRecord;
 enum class PropertyChangeForcesCommitCriteria;
 struct PaintBenchmarkResult;
-}
-
-namespace gfx {
-class SizeF;
 }
 
 namespace ui {
@@ -314,6 +311,8 @@ class CORE_EXPORT LocalFrameView final
 
   std::optional<NaturalSizingInfo> GetNaturalDimensions() const override;
   void ClearNaturalDimensions() override;
+
+  bool ContainsSVGDocument() const override;
 
   void Dispose();
   void ZoomFactorChanged(float zoom_factor) override;
@@ -1129,6 +1128,7 @@ class CORE_EXPORT LocalFrameView final
   static bool CollectDraggableRegions(LayoutObject&,
                                       Vector<DraggableRegionValue>&);
 
+  void ForAllPlugins(base::FunctionRef<void(WebPluginContainerImpl&)>);
   void ForAllChildViewsAndPlugins(
       base::FunctionRef<void(EmbeddedContentView&)>);
 
@@ -1266,7 +1266,7 @@ class CORE_EXPORT LocalFrameView final
 
   Member<PaginationState> pagination_state_;
   gfx::Size layout_size_;
-  std::optional<gfx::Size> layout_size_for_natural_size_;
+  std::optional<gfx::SizeF> unscaled_layout_size_for_natural_size_;
   bool layout_size_fixed_to_frame_size_;
 
   bool is_being_auto_sized_ = false;
@@ -1281,13 +1281,14 @@ class CORE_EXPORT LocalFrameView final
 #endif
 
   PluginSet plugins_;
+  int plugins_iteration_count_ = 0;
   HeapHashSet<Member<Scrollbar>> scrollbars_;
 
   // TODO(bokan): This is unneeded when root-layer-scrolls is turned on.
   // crbug.com/417782.
   gfx::Size layout_overflow_size_;
   gfx::Size layout_overflow_size_without_padding_box_;
-  std::optional<gfx::Size> natural_size_;
+  std::optional<gfx::SizeF> unscaled_natural_size_;
   bool needs_responsive_iframe_resize_ = false;
 
   bool root_layer_did_scroll_;
@@ -1351,7 +1352,8 @@ class CORE_EXPORT LocalFrameView final
   // added to the trace.
   uint64_t last_dom_stats_version_ = 0;
 
-  // True if the frame has deferred commits at least once per document load.
+  // True if the frame has deferred commits at least once per document load,
+  // or skipped paint holding because a view transition owned the first render.
   // We won't defer again for the same document. This is only meaningful for
   // main frames.
   bool have_deferred_main_frame_commits_ = false;
@@ -1474,6 +1476,8 @@ class CORE_EXPORT LocalFrameView final
       ResponsiveIframeAsyncResizeAvoidsSyncLayoutAndLimitsLayouts);
   FRIEND_TEST_ALL_PREFIXES(HTMLIFrameElementSimTest,
                            ResponsiveIframeDisplayNoneSkipsUntilAttached);
+  FRIEND_TEST_ALL_PREFIXES(InternalPopupMenuTest,
+                           DocumentInstallShouldntUseDisposedView);
 };
 
 inline void LocalFrameView::IncrementVisuallyNonEmptyCharacterCount(

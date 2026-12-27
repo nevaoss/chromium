@@ -11,7 +11,11 @@
 #include <vector>
 
 #include "base/containers/span.h"
-#include "chrome/common/chrome_version.h"
+#include "base/memory/scoped_refptr.h"
+
+namespace base {
+class SequencedTaskRunner;
+}  // namespace base
 
 namespace browser_actuator {
 
@@ -19,7 +23,7 @@ namespace browser_actuator {
 // profile's `GetLocalActuationProfileKey()`. Items live in
 // `kLocalActuationKeychainAccessGroup` (local_actuation_names.h).
 inline constexpr char kProfileRegistryKeychainService[] =
-    MAC_BUNDLE_IDENTIFIER_STRING ".local-actuation.profile-registry";
+    "com.google.common.gemini-chrome-local-actuation.profile-registry";
 
 // One registry item as read back from the Keychain.
 struct ProfileRegistryKeychainItem {
@@ -67,6 +71,10 @@ bool DeleteProfileRegistryEntryFromKeychain(std::string_view key);
 // Blocks on Keychain I/O: call on a sequence that allows blocking.
 std::vector<ProfileRegistryKeychainItem>
 ReadAllProfileRegistryEntriesFromKeychain();
+
+// Returns the shared blocking sequence for profile registry Keychain I/O.
+// Queued tasks block browser shutdown until they finish.
+scoped_refptr<base::SequencedTaskRunner> GetProfileRegistryKeychainTaskRunner();
 
 }  // namespace browser_actuator
 

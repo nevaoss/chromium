@@ -22,6 +22,7 @@
 #include "chrome/browser/ui/color/chrome_color_id.h"
 #include "chrome/browser/ui/tabs/features.h"
 #include "chrome/browser/ui/tabs/saved_tab_groups/saved_tab_group_utils.h"
+#include "chrome/browser/ui/tabs/saved_tab_groups/tab_group_sync_service_initialized_observer.h"
 #include "chrome/browser/ui/tabs/tab_enums.h"
 #include "chrome/browser/ui/tabs/tab_group_deletion_dialog_controller.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
@@ -161,6 +162,7 @@ class SavedTabGroupInteractiveTestBase
     ASSERT_TRUE(embedded_test_server()->Start());
     InteractiveBrowserTest::SetUpOnMainThread();
     WaitForInitialWebUIToolbar(browser());
+    ASSERT_TRUE(WaitForTabGroupSyncServiceInitialized(service()));
   }
 
   void TearDownOnMainThread() override {
@@ -448,9 +450,15 @@ class SavedTabGroupInteractiveTest
 
       // There are 5 menu items in the menu not including the separator or
       // tabs: Open, move, unpin, delete, and the tabs title (plus Focus group
-      // when kTabGroupsFocusing is enabled).
-      int num_non_tab_items_in_menu =
-          base::FeatureList::IsEnabled(features::kTabGroupsFocusing) ? 6 : 5;
+      // when kTabGroupsFocusing is enabled, and Copy links when kTabCopyLinks
+      // is enabled).
+      int num_non_tab_items_in_menu = 5;
+      if (base::FeatureList::IsEnabled(features::kTabGroupsFocusing)) {
+        ++num_non_tab_items_in_menu;
+      }
+      if (base::FeatureList::IsEnabled(features::kTabCopyLinks)) {
+        ++num_non_tab_items_in_menu;
+      }
       const int total_items = submenu->GetMenuItems().size();
       const int num_tabs = total_items - num_non_tab_items_in_menu;
       EXPECT_EQ(num_tabs, expected_count);

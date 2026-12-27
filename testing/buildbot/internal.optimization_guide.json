@@ -1003,9 +1003,6 @@
       }
     ]
   },
-  "optimization_guide-android-arm64": {
-    "gtest_tests": []
-  },
   "optimization_guide-chromeos": {
     "gtest_tests": [
       {
@@ -1053,7 +1050,7 @@
             {
               "cipd_package": "infra/tools/mac_toolchain/${platform}",
               "location": ".",
-              "revision": "git_revision:bc2eb815d4eb1d66007cc1f19dcbe57f59a76b2d"
+              "revision": "git_revision:69b017921c0fb07ddc9781049d9d09a9948c7d1d"
             }
           ],
           "dimensions": {
@@ -1094,7 +1091,7 @@
             {
               "cipd_package": "infra/tools/mac_toolchain/${platform}",
               "location": ".",
-              "revision": "git_revision:bc2eb815d4eb1d66007cc1f19dcbe57f59a76b2d"
+              "revision": "git_revision:69b017921c0fb07ddc9781049d9d09a9948c7d1d"
             }
           ],
           "dimensions": {
@@ -1145,7 +1142,7 @@
             {
               "cipd_package": "infra/tools/mac_toolchain/${platform}",
               "location": ".",
-              "revision": "git_revision:bc2eb815d4eb1d66007cc1f19dcbe57f59a76b2d"
+              "revision": "git_revision:69b017921c0fb07ddc9781049d9d09a9948c7d1d"
             }
           ],
           "dimensions": {
@@ -1193,7 +1190,7 @@
             {
               "cipd_package": "infra/tools/mac_toolchain/${platform}",
               "location": ".",
-              "revision": "git_revision:bc2eb815d4eb1d66007cc1f19dcbe57f59a76b2d"
+              "revision": "git_revision:69b017921c0fb07ddc9781049d9d09a9948c7d1d"
             }
           ],
           "dimensions": {
@@ -1650,7 +1647,6 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -1837,7 +1833,6 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -1881,7 +1876,6 @@
           "--benchmark_binary_dir=./",
           "--backends=cpu"
         ],
-        "experiment_percentage": 100,
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
         },
@@ -2381,6 +2375,7 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -2428,7 +2423,6 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -2571,6 +2565,7 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -2618,7 +2613,6 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -2761,6 +2755,7 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -2808,7 +2803,6 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -2851,7 +2845,6 @@
           "--benchmark_binary_dir=./",
           "--backends=cpu"
         ],
-        "experiment_percentage": 100,
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
         },
@@ -2878,7 +2871,6 @@
           "--benchmark_binary_dir=./",
           "--backends=gpu"
         ],
-        "experiment_percentage": 100,
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
         },
@@ -3330,6 +3322,7 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -3377,7 +3370,6 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -3520,6 +3512,7 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -3567,7 +3560,6 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -3710,6 +3702,7 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -3757,7 +3750,6 @@
           "Google Chrome",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -3800,7 +3792,6 @@
           "--benchmark_binary_dir=./",
           "--backends=cpu"
         ],
-        "experiment_percentage": 100,
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
         },
@@ -3827,7 +3818,6 @@
           "--benchmark_binary_dir=./",
           "--backends=gpu"
         ],
-        "experiment_percentage": 100,
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
         },
@@ -4285,6 +4275,7 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -4332,7 +4323,6 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -4481,6 +4471,7 @@
           "--additional-driver-flag=--enable-features=OnDeviceModelGpuAudioInput:on_device_model_audio_input_vram_min/5000",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -4530,7 +4521,6 @@
           "--additional-driver-flag=--enable-features=OnDeviceModelGpuAudioInput:on_device_model_audio_input_vram_min/5000",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -4673,6 +4663,7 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -4720,7 +4711,6 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -5505,6 +5495,7 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -5550,7 +5541,6 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -5697,6 +5687,7 @@
           "--additional-driver-flag=--enable-features=OnDeviceModelGpuAudioInput:on_device_model_audio_input_vram_min/5000",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -5746,7 +5737,6 @@
           "--additional-driver-flag=--enable-features=OnDeviceModelGpuAudioInput:on_device_model_audio_input_vram_min/5000",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -5889,6 +5879,7 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
+        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -5936,7 +5927,6 @@
           "--child-processes=1",
           "--write-run-histories-to=${ISOLATED_OUTDIR}/run_histories.json"
         ],
-        "ci_only": true,
         "merge": {
           "args": [
             "--verbose"
@@ -5981,7 +5971,6 @@
           "--benchmark_binary_dir=./",
           "--backends=cpu"
         ],
-        "experiment_percentage": 100,
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
         },
@@ -5994,8 +5983,9 @@
         },
         "swarming": {
           "dimensions": {
+            "cpu": "x86-64",
             "gce": "0",
-            "os": "Windows-10-19045",
+            "os": "Windows",
             "pool": "chrome.tests.intelligence"
           },
           "service_account": "chrome-tester@chops-service-accounts.iam.gserviceaccount.com"
@@ -6008,7 +5998,6 @@
           "--benchmark_binary_dir=./",
           "--backends=gpu"
         ],
-        "experiment_percentage": 100,
         "merge": {
           "script": "//testing/merge_scripts/standard_isolated_script_merge.py"
         },
@@ -6021,8 +6010,9 @@
         },
         "swarming": {
           "dimensions": {
+            "cpu": "x86-64",
             "gce": "0",
-            "os": "Windows-10-19045",
+            "os": "Windows",
             "pool": "chrome.tests.intelligence"
           },
           "service_account": "chrome-tester@chops-service-accounts.iam.gserviceaccount.com"
@@ -6047,8 +6037,9 @@
         },
         "swarming": {
           "dimensions": {
+            "cpu": "x86-64",
             "gce": "0",
-            "os": "Windows-10-19045",
+            "os": "Windows",
             "pool": "chrome.tests.intelligence"
           },
           "service_account": "chrome-tester@chops-service-accounts.iam.gserviceaccount.com"
@@ -6073,8 +6064,9 @@
         },
         "swarming": {
           "dimensions": {
+            "cpu": "x86-64",
             "gce": "0",
-            "os": "Windows-10-19045",
+            "os": "Windows",
             "pool": "chrome.tests.intelligence"
           },
           "service_account": "chrome-tester@chops-service-accounts.iam.gserviceaccount.com"
@@ -6099,8 +6091,9 @@
         },
         "swarming": {
           "dimensions": {
+            "cpu": "x86-64",
             "gce": "0",
-            "os": "Windows-10-19045",
+            "os": "Windows",
             "pool": "chrome.tests.intelligence"
           },
           "service_account": "chrome-tester@chops-service-accounts.iam.gserviceaccount.com"
@@ -6125,8 +6118,9 @@
         },
         "swarming": {
           "dimensions": {
+            "cpu": "x86-64",
             "gce": "0",
-            "os": "Windows-10-19045",
+            "os": "Windows",
             "pool": "chrome.tests.intelligence"
           },
           "service_account": "chrome-tester@chops-service-accounts.iam.gserviceaccount.com"

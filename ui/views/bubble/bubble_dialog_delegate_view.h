@@ -891,6 +891,7 @@ class VIEWS_EXPORT BubbleDialogDelegateView : public View,
 
   // BubbleDialogDelegate:
   View* GetContentsView() override;
+  const View* AsView(AsViewPassKey) const override;
 
   // View:
   Widget* GetWidget() override;
@@ -1075,9 +1076,6 @@ VIEW_BUILDER_OVERLOAD_METHOD_CLASS(WidgetDelegate,
                                    SetTitle,
                                    const std::u16string&)
 VIEW_BUILDER_OVERLOAD_METHOD_CLASS(WidgetDelegate, SetTitle, int)
-#if defined(USE_AURA)
-VIEW_BUILDER_PROPERTY(bool, CenterTitle)
-#endif
 VIEW_BUILDER_PROPERTY(int, Buttons)
 VIEW_BUILDER_PROPERTY(int, DefaultButton)
 VIEW_BUILDER_METHOD(SetButtonLabel, ui::mojom::DialogButton, std::u16string)

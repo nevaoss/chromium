@@ -200,6 +200,7 @@ chromium-metrics-reviews@google.com.
   <int value="9" label="Group un-shared from UI"/>
   <int value="10" label="Open from toast action"/>
   <int value="11" label="Opened from projects panel"/>
+  <int value="12" label="Opened from restore tabs promo"/>
 </enum>
 
 <!-- LINT.ThenChange(//components/saved_tab_groups/public/types.h:OpeningSource) -->
@@ -493,7 +494,7 @@ chromium-metrics-reviews@google.com.
   <int value="7" label="Share or manage group"/>
   <int value="8" label="Recent activity"/>
   <int value="9" label="Ask Gemini"/>
-  <int value="10" label="Home"/>
+  <int value="10" label="(Obsolete) Home"/>
   <int value="11" label="Name changed"/>
   <int value="12" label="Color changed"/>
   <int value="13" label="Copy links"/>
@@ -574,6 +575,7 @@ chromium-metrics-reviews@google.com.
   <int value="5" label="Delete group"/>
   <int value="6" label="Leave group"/>
   <int value="7" label="Open URL"/>
+  <int value="8" label="Copy links"/>
 </enum>
 
 <!-- LINT.ThenChange(//chrome/browser/ui/tabs/saved_tab_groups/tab_group_menu_utils.h:TabGroupMenuAction) -->

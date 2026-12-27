@@ -16,6 +16,8 @@
 #include "base/functional/bind.h"
 #include "base/functional/callback.h"
 #include "base/location.h"
+#include "base/memory/weak_ptr.h"
+#include "base/not_fatal_until.h"
 #include "base/strings/utf_string_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/time/time.h"
@@ -24,7 +26,6 @@
 #include "components/device_reauth/device_auth_availability_checker.h"
 #include "components/device_reauth/device_authenticator.h"
 #include "components/password_manager/core/browser/features/password_features.h"
-#include "components/password_manager/core/browser/features/password_manager_features_util.h"
 #include "components/password_manager/core/browser/password_form_digest.h"
 #include "components/password_manager/core/browser/password_manager_client.h"
 #include "components/password_manager/core/browser/password_manager_util.h"
@@ -35,20 +36,19 @@
 #include "components/password_manager/core/browser/remote_actor/remote_actor_credential_sharing_service.h"
 #include "components/password_manager/core/browser/remote_actor/remote_actor_utils.h"
 #include "components/password_manager/core/browser/sync/password_proto_utils.h"
-#include "components/signin/public/base/consent_level.h"
-#include "components/signin/public/identity_manager/account_info.h"
-#include "components/signin/public/identity_manager/identity_manager.h"
+#include "components/password_manager/core/common/remote_actor/remote_actor_features.h"
 #include "components/strings/grit/components_strings.h"
 #include "components/sync/protocol/password_specifics.pb.h"
 #include "components/sync/service/sync_service.h"
-#include "components/sync/service/sync_user_settings.h"
-#include "google_apis/gaia/gaia_id.h"
-#include "google_apis/gaia/google_service_auth_error.h"
 #include "ui/base/l10n/l10n_util.h"
 #include "url/gurl.h"
 #include "url/origin.h"
 
 namespace password_manager {
+
+void RemoteActorCredentialSharingController::Delegate::OnAutoSharingCredential(
+    const PasswordForm& credential,
+    const url::Origin& origin) {}
 
 RemoteActorCredentialSharingController::RemoteActorCredentialSharingController(
     signin::IdentityManager* identity_manager,
@@ -94,7 +94,8 @@ void RemoteActorCredentialSharingController::Start(
   }
   origin_ = *std::move(origin);
 
-  if (!VerifyUserIdentityAndSyncState(gaia_id)) {
+  if (!VerifyRemoteActorUserIdentityAndSyncState(identity_manager_,
+                                                 sync_service_, gaia_id)) {
     LogResult(
         RemoteActorCredentialSharingResult::kUserIdentityOrSyncStateInvalid);
     RespondWithError(
@@ -113,6 +114,15 @@ void RemoteActorCredentialSharingController::SetActorParameters(
   actor_type_ = actor_type;
   actor_oauth_client_id_ = actor_oauth_client_id;
   task_namespace_id_ = task_namespace_id;
+}
+
+void RemoteActorCredentialSharingController::SetUserHasAlreadyConsented(
+    bool user_has_already_consented) {
+  CHECK(!IsActive(), base::NotFatalUntil::M163);
+  if (IsActive()) {
+    return;
+  }
+  user_has_already_consented_ = user_has_already_consented;
 }
 
 bool RemoteActorCredentialSharingController::IsActive() const {
@@ -143,30 +153,36 @@ void RemoteActorCredentialSharingController::
 
   received_callbacks_++;
 
-  if (results_or_error) {
-    std::vector<StoredCredential> logins = std::move(*results_or_error);
+  if (!results_or_error.has_value()) {
+    LogResult(RemoteActorCredentialSharingResult::kOtherError);
+    RespondWithError(RemoteActorCredentialSharingResult::kOtherError);
+    return;
+  }
 
-    bool is_sync_active =
-        sync_service_ &&
-        sync_util::IsSyncFeatureActiveIncludingPasswords(sync_service_);
+  std::vector<StoredCredential> logins = std::move(*results_or_error);
 
-    for (StoredCredential& login : logins) {
-      if (login.blocked_by_user ||
-          login.scheme != PasswordForm::Scheme::kHtml ||
-          login.federation_origin.IsValid() || login.password_value.empty()) {
-        continue;
-      }
-      password_manager_util::GetLoginMatchType match_type =
-          password_manager_util::GetMatchType(login);
-      if (match_type != password_manager_util::GetLoginMatchType::kExact &&
-          match_type != password_manager_util::GetLoginMatchType::kAffiliated &&
-          match_type != password_manager_util::GetLoginMatchType::kPSL) {
-        continue;
-      }
-      if (login.IsUsingAccountStore() ||
-          (login.IsUsingProfileStore() && is_sync_active)) {
-        credentials_.push_back(std::move(login));
-      }
+  bool is_sync_active =
+      sync_service_ &&
+      sync_util::IsSyncFeatureActiveIncludingPasswords(sync_service_);
+
+  for (StoredCredential& login : logins) {
+    if (login.blocked_by_user || login.scheme != PasswordForm::Scheme::kHtml ||
+        login.federation_origin.IsValid() || login.password_value.empty() ||
+        IsGoogleOrGaiaUrl(GURL(login.signon_realm)) ||
+        IsGoogleOrGaiaUrl(login.url) ||
+        IsGoogleOrGaiaUrl(GURL(login.affiliated_web_realm))) {
+      continue;
+    }
+    password_manager_util::GetLoginMatchType match_type =
+        password_manager_util::GetMatchType(login);
+    if (match_type != password_manager_util::GetLoginMatchType::kExact &&
+        match_type != password_manager_util::GetLoginMatchType::kAffiliated &&
+        match_type != password_manager_util::GetLoginMatchType::kPSL) {
+      continue;
+    }
+    if (login.IsUsingAccountStore() ||
+        (login.IsUsingProfileStore() && is_sync_active)) {
+      credentials_.push_back(std::move(login));
     }
   }
 
@@ -175,75 +191,36 @@ void RemoteActorCredentialSharingController::
   }
 }
 
-bool RemoteActorCredentialSharingController::VerifyUserIdentityAndSyncState(
-    std::string_view gaia_id) const {
-  if (!identity_manager_) {
-    return false;
-  }
-  CoreAccountInfo primary_account =
-      identity_manager_->GetPrimaryAccountInfo(signin::ConsentLevel::kSignin);
-  if (primary_account.gaia.empty() ||
-      primary_account.gaia != GaiaId(std::string(gaia_id))) {
-    return false;
-  }
-
-  if (sync_service_) {
-    if (sync_service_->GetAuthError().IsPersistentError()) {
-      return false;
-    }
-    if (sync_service_->GetUserSettings()
-            ->IsTrustedVaultKeyRequiredForPreferredDataTypes()) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
 void RemoteActorCredentialSharingController::QueryPasswordStores() {
-  const bool is_password_sync_active =
-      sync_service_ &&
-      sync_util::IsSyncFeatureActiveIncludingPasswords(sync_service_);
-  // We only query stores that contain credentials synced to the Google Account.
-  // - If password sync is active (sync-the-feature), the profile store contains
-  //   the synced credentials.
-  // - If sync is inactive but account storage is active (sync-the-transport),
-  //   the account store contains the account-scoped credentials.
-  // Local-only credentials (profile store when sync is inactive) are excluded
-  // from sharing.
-  std::vector<PasswordStoreInterface*> stores;
-  if (is_password_sync_active) {
-    CHECK(profile_store_);
-    stores.push_back(profile_store_);
-  } else if (sync_service_ &&
-             features_util::IsAccountStorageActive(sync_service_)) {
-    CHECK(account_store_);
-    stores.push_back(account_store_);
-  }
-
-  if (stores.empty()) {
-    LogResult(
-        RemoteActorCredentialSharingResult::kNoSyncOrAccountStorage);
-    RespondWithError(
-        RemoteActorCredentialSharingResult::kNoSyncOrAccountStorage);
+  const base::expected<RemoteActorSyncedStore, RemoteActorSyncedStoreError>
+      store_or_error = GetRemoteActorSyncedStore(sync_service_, profile_store_,
+                                                 account_store_);
+  if (!store_or_error.has_value()) {
+    const RemoteActorCredentialSharingResult error =
+        store_or_error.error() ==
+                RemoteActorSyncedStoreError::kNoSyncOrAccountStorage
+            ? RemoteActorCredentialSharingResult::kNoSyncOrAccountStorage
+            : RemoteActorCredentialSharingResult::kOtherError;
+    LogResult(error);
+    RespondWithError(error);
     return;
   }
 
-  expected_callbacks_ = stores.size();
+  expected_callbacks_ = 1;
 
   const GURL url = origin_.GetURL();
   PasswordFormDigest digest(PasswordForm::Scheme::kHtml,
                             password_manager_util::GetSignonRealm(url), url);
-
-  for (PasswordStoreInterface* store : stores) {
-    store->GetLogins(digest, weak_ptr_factory_.GetWeakPtr());
-  }
+  store_or_error->store->GetLogins(digest, weak_ptr_factory_.GetWeakPtr());
 }
 
 void RemoteActorCredentialSharingController::OnAllLoginsRetrieved() {
   if (!IsActive()) {
     return;
   }
+
+  const bool user_has_already_consented =
+      std::exchange(user_has_already_consented_, false);
 
   std::vector<StoredCredential> best_matches =
       password_manager_util::FindBestMatches(credentials_);
@@ -253,6 +230,27 @@ void RemoteActorCredentialSharingController::OnAllLoginsRetrieved() {
     LogResult(RemoteActorCredentialSharingResult::kNoPasswordsFound);
     std::move(callback_).Run(
         RemoteActorCredentialSharingResult::kNoPasswordsFound);
+    return;
+  }
+
+  if (user_has_already_consented &&
+      features::RemoteActorCredentialSharingAlreadyConsentedEnabled() &&
+      best_matches.size() == 1 &&
+      !password_manager_util::IsCredentialWeakMatch(best_matches[0])) {
+    PasswordForm selected_form = ToPasswordForm(std::move(best_matches[0]));
+    // Since `delegate_` may own `this`, capture a weak pointer to confirm that
+    // `this` hasn't gone out of scope during `OnAutoSharingCredential()`.
+    base::WeakPtr<RemoteActorCredentialSharingController> weak_this =
+        weak_ptr_factory_.GetWeakPtr();
+    delegate_->OnAutoSharingCredential(selected_form, origin_);
+    if (!weak_this) {
+      return;
+    }
+#if BUILDFLAG(IS_IOS)
+    ProceedWithCredential(std::move(selected_form));
+#else
+    AuthenticateIfNeeded(std::move(selected_form));
+#endif
     return;
   }
 

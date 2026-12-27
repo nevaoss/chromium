@@ -16,6 +16,7 @@
 #include "base/types/pass_key.h"
 #include "build/build_config.h"
 #include "chrome/browser/glic/browser_ui/glic_selection_widget_controller.h"
+#include "chrome/browser/glic/common/glic_locked_fullscreen.h"
 #include "chrome/browser/glic/host/context/glic_sharing_utils.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
@@ -436,7 +437,8 @@ void GlicSelectionObserver::UpdateSelectionState(
       is_pending_selection && IsInlineCueEnabled() &&
       IsQuickAnswersEligible() &&
       // Only normal browser windows show the widget, not popups or app windows.
-      bwi->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL;
+      bwi->GetType() == BrowserWindowInterface::Type::TYPE_NORMAL &&
+      !IsAnyBrowserLockedFullscreen();
 
   if (show_widget) {
     ShowSelectionAffordance(selected_text);

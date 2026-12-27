@@ -11,10 +11,13 @@
 #include "testing/gmock/include/gmock/gmock.h"
 #include "testing/gtest/include/gtest/gtest.h"
 #include "third_party/blink/renderer/core/dom/pseudo_element.h"
+#include "third_party/blink/renderer/core/dom/shadow_root.h"
+#include "third_party/blink/renderer/core/dom/text.h"
 #include "third_party/blink/renderer/core/editing/frame_selection.h"
 #include "third_party/blink/renderer/core/editing/position_with_affinity.h"
 #include "third_party/blink/renderer/core/editing/selection_template.h"
 #include "third_party/blink/renderer/core/editing/testing/selection_sample.h"
+#include "third_party/blink/renderer/core/html/html_element.h"
 #include "third_party/blink/renderer/core/layout/inline/inline_node_data.h"
 #include "third_party/blink/renderer/core/testing/core_unit_test_helper.h"
 #include "third_party/blink/renderer/platform/testing/font_test_helpers.h"
@@ -782,6 +785,77 @@ TEST_F(LayoutTextTest, GetTextBoxInfoWithEllipsisForPseudoAfter) {
   EXPECT_EQ(0u, boxes[0].dom_start_offset);
   EXPECT_EQ(1u, boxes[0].dom_length);
   EXPECT_EQ(PhysicalRect(30, 0, 10, 10), boxes[0].local_rect);
+}
+
+TEST_F(LayoutTextTest, GetTextBoxInfoWithFirstLineTextTransformExpansion) {
+  LoadAhem();
+  SetBodyInnerHTML(R"HTML(
+    <style>
+      #p { font: 10px/1 Ahem; }
+      #p::first-line { text-transform: uppercase; }
+      #g::before { content: 'x'; }
+      #p::after { content: ''; display: inline-block; width: 60px; height: 9px; }
+    </style>
+    <div id="p"><span id="s">&#xdf;</span><i id="g"></i></div>
+  )HTML");
+  const LayoutText& layout_text_eszett = *GetLayoutTextById("s");
+  auto boxes_eszett = layout_text_eszett.GetTextBoxInfo();
+  ASSERT_EQ(1u, boxes_eszett.size());
+  EXPECT_EQ(0u, boxes_eszett[0].dom_start_offset);
+  EXPECT_EQ(1u, boxes_eszett[0].dom_length);
+  EXPECT_EQ(PhysicalRect(0, 1, 20, 10), boxes_eszett[0].local_rect);
+
+  const Element& before =
+      *GetElementById("g")->GetPseudoElement(kPseudoIdBefore);
+  const auto& layout_text_before =
+      *To<LayoutText>(before.GetLayoutObject()->SlowFirstChild());
+  auto boxes_before = layout_text_before.GetTextBoxInfo();
+  ASSERT_EQ(1u, boxes_before.size());
+  EXPECT_EQ(0u, boxes_before[0].dom_start_offset);
+  EXPECT_EQ(1u, boxes_before[0].dom_length);
+  EXPECT_EQ(PhysicalRect(20, 1, 10, 10), boxes_before[0].local_rect);
+  EXPECT_EQ("x", layout_text_before.PlainText());
+}
+
+TEST_F(LayoutTextTest,
+       GetTextBoxInfoWithFirstLineTextTransformShrinkAcrossElements) {
+  LoadAhem();
+  SetBodyInnerHTML(R"HTML(
+    <style>
+      #p { font: 10px/1 Ahem; }
+      #p::first-line { text-transform: uppercase; }
+    </style>
+    <div id="p" lang="lt"><span id="s1">i</span><span id="s2">&#x0307;</span><span id="s3">a</span></div>
+  )HTML");
+  const LayoutText& s1 = *GetLayoutTextById("s1");
+  auto boxes_s1 = s1.GetTextBoxInfo();
+  ASSERT_EQ(1u, boxes_s1.size());
+  EXPECT_EQ(0u, boxes_s1[0].dom_start_offset);
+  EXPECT_EQ(1u, boxes_s1[0].dom_length);
+
+  const LayoutText& s3 = *GetLayoutTextById("s3");
+  auto boxes_s3 = s3.GetTextBoxInfo();
+  ASSERT_EQ(1u, boxes_s3.size());
+  EXPECT_EQ(0u, boxes_s3[0].dom_start_offset);
+  EXPECT_EQ(1u, boxes_s3[0].dom_length);
+}
+
+TEST_F(LayoutTextTest,
+       GetTextBoxInfoWithFirstLineTextTransformBreakMidExpansion) {
+  LoadAhem();
+  SetBodyInnerHTML(R"HTML(
+    <style>
+      #p { font: 10px/1 Ahem; width: 2ch; word-break: break-all; }
+      #p::first-line { text-transform: uppercase; }
+    </style>
+    <div id="p"><span id="s1">&#xfb03;</span><span id="s2">a</span></div>
+  )HTML");
+  const LayoutText& s1 = *GetLayoutTextById("s1");
+  auto boxes_s1 = s1.GetTextBoxInfo();
+  ASSERT_EQ(1u, boxes_s1.size());
+  EXPECT_EQ(0u, boxes_s1[0].dom_start_offset);
+  EXPECT_EQ(1u, boxes_s1[0].dom_length);
+  EXPECT_EQ(PhysicalRect(0, 0, 20, 10), boxes_s1[0].local_rect);
 }
 
 // Test the specialized code path in |PlainText| for when |!GetNode()|.
@@ -1784,6 +1858,153 @@ TEST_F(LayoutTextTest, OriginalTextEmptyWhenTransformedTextIsNonEmpty) {
 
   // Check that layout_text2 has content
   EXPECT_FALSE(layout_text2.PlainText().empty());
+}
+
+// Regression test for crbug.com/589800521.
+// Detaching a shadow host with `text-transform: capitalize` and
+// `-webkit-text-security` while slot assignment is dirty must not trigger slot
+// assignment recalculation during layout tree detach.
+TEST_F(LayoutTextTest, DetachDirtyShadowHostWithSecureTextAndCapitalize) {
+  GetDocument().body()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <style>
+      #h { text-transform: capitalize; -webkit-text-security: square; }
+    </style>
+    <div id="h">
+      <template shadowrootmode="open">
+        <slot name="a"></slot><slot></slot><slot name="b"></slot>
+      </template>
+      <div slot="a">x</div>text<div id="n" slot="b" popover="manual"></div>
+    </div>
+  )HTML");
+
+  Element* host = GetElementById("h");
+  ASSERT_TRUE(host);
+  ShadowRoot* shadow_root = host->OpenShadowRoot();
+  ASSERT_TRUE(shadow_root);
+  auto* popover = To<HTMLElement>(GetElementById("n"));
+  ASSERT_TRUE(popover);
+
+  popover->showPopover(ASSERT_NO_EXCEPTION);
+  UpdateAllLifecyclePhasesForTest();
+  ASSERT_NE(popover->GetLayoutObject(), nullptr);
+  EXPECT_TRUE(host->HasBeenHeuristicCustomPasswordCSS());
+
+  popover->setAttribute(html_names::kSlotAttr, AtomicString("a"));
+  ASSERT_TRUE(shadow_root->NeedsSlotAssignmentRecalc());
+
+  host->remove();
+  EXPECT_EQ(popover->GetLayoutObject(), nullptr);
+  EXPECT_TRUE(shadow_root->NeedsSlotAssignmentRecalc());
+
+  UpdateAllLifecyclePhasesForTest();
+}
+
+// Regression test for crbug.com/589800521.
+// Verifies the ParserRemoveChild() path (e.g. HTML parser adoption agency) also
+// detaches the popover cleanly without recalculating slot assignment.
+TEST_F(LayoutTextTest, ParserRemoveDirtyShadowHostWithSecureTextAndCapitalize) {
+  GetDocument().body()->SetHTMLUnsafeWithoutTrustedTypes(R"HTML(
+    <style>
+      #h { text-transform: capitalize; -webkit-text-security: square; }
+    </style>
+    <div id="fb">
+      <div id="h">
+        <template shadowrootmode="open">
+          <slot name="a"></slot><slot></slot><slot name="b"></slot>
+        </template>
+        <div slot="a">x</div>text<div id="n" slot="b" popover="manual"></div>
+      </div>
+    </div>
+  )HTML");
+
+  Element* fb = GetElementById("fb");
+  Element* host = GetElementById("h");
+  ASSERT_TRUE(fb);
+  ASSERT_TRUE(host);
+  ShadowRoot* shadow_root = host->OpenShadowRoot();
+  ASSERT_TRUE(shadow_root);
+  auto* popover = To<HTMLElement>(GetElementById("n"));
+  ASSERT_TRUE(popover);
+
+  popover->showPopover(ASSERT_NO_EXCEPTION);
+  UpdateAllLifecyclePhasesForTest();
+  ASSERT_NE(popover->GetLayoutObject(), nullptr);
+
+  popover->setAttribute(html_names::kSlotAttr, AtomicString("a"));
+  ASSERT_TRUE(shadow_root->NeedsSlotAssignmentRecalc());
+
+  GetDocument().body()->ParserRemoveChild(*fb);
+  EXPECT_EQ(popover->GetLayoutObject(), nullptr);
+  EXPECT_TRUE(shadow_root->NeedsSlotAssignmentRecalc());
+
+  UpdateAllLifecyclePhasesForTest();
+}
+
+// Regression test for crbug.com/589800521.
+// Verifies that LayoutText::SecureText() marks the shadow host element for
+// heuristic password detection without triggering slot assignment recalc.
+TEST_F(LayoutTextTest, SecureTextMarksShadowHostWithoutSlotRecalc) {
+  GetDocument().body()->SetHTMLUnsafeWithoutTrustedTypes(
+      "<div id='h' style='-webkit-text-security: disc'>"
+      "<template shadowrootmode='open'><slot></slot></template>abc</div>");
+
+  Element* host = GetElementById("h");
+  ASSERT_TRUE(host);
+  ShadowRoot* shadow_root = host->OpenShadowRoot();
+  ASSERT_TRUE(shadow_root);
+
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_TRUE(host->HasBeenHeuristicCustomPasswordCSS());
+
+  // Dirty slot assignment and update the text node directly; SecureText()
+  // must not trigger synchronous slot assignment recalculation.
+  auto* extra = GetDocument().CreateRawElement(html_names::kDivTag);
+  host->appendChild(extra);
+  ASSERT_TRUE(shadow_root->NeedsSlotAssignmentRecalc());
+
+  auto* text_node = To<Text>(host->firstChild());
+  text_node->setData("xyz");
+  EXPECT_TRUE(shadow_root->NeedsSlotAssignmentRecalc());
+}
+
+// Regression test for crbug.com/589800521.
+// Updating a secure text node's data while slot assignment is dirty (and would
+// unassign the text node) runs outside InDetach(). LayoutText::SecureText()
+// must not trigger synchronous slot assignment recalculation, which would
+// detach and destroy the LayoutText while TextDidChangeWithoutInvalidation() is
+// still on the stack.
+TEST_F(LayoutTextTest, SetDataOnSecureTextWithPendingSlotUnassign) {
+  GetDocument().body()->SetHTMLUnsafeWithoutTrustedTypes(
+      "<div id='h' style='-webkit-text-security: disc'>"
+      "<template shadowrootmode='open'><slot id='s'></slot></template>abc"
+      "</div>");
+
+  Element* host = GetElementById("h");
+  ASSERT_TRUE(host);
+  ShadowRoot* shadow_root = host->OpenShadowRoot();
+  ASSERT_TRUE(shadow_root);
+  Element* slot = shadow_root->getElementById(AtomicString("s"));
+  ASSERT_TRUE(slot);
+
+  UpdateAllLifecyclePhasesForTest();
+  auto* text_node = To<Text>(host->firstChild());
+  LayoutText* layout_text = text_node->GetLayoutObject();
+  ASSERT_TRUE(layout_text);
+
+  // Renaming the slot marks slot assignment dirty and will unassign
+  // `text_node` on the next recalc, detaching `layout_text`.
+  slot->setAttribute(html_names::kNameAttr, AtomicString("other"));
+  ASSERT_TRUE(shadow_root->NeedsSlotAssignmentRecalc());
+
+  // Calling setData() reaches LayoutText::SecureText() outside InDetach().
+  // It must not trigger slot recalc (which would destroy `layout_text`
+  // mid-call).
+  text_node->setData("xyz");
+  EXPECT_TRUE(shadow_root->NeedsSlotAssignmentRecalc());
+  EXPECT_EQ(text_node->GetLayoutObject(), layout_text);
+
+  UpdateAllLifecyclePhasesForTest();
+  EXPECT_EQ(text_node->GetLayoutObject(), nullptr);
 }
 
 }  // namespace blink

@@ -1287,14 +1287,14 @@ TEST_F(GlicExperimentalTriggeringTransportHandlerTest,
   std::optional<base::DictValue> decoded_request =
       DecodeDownstream(factory, request);
   ASSERT_TRUE(decoded_request.has_value());
-  EXPECT_THAT(decoded_request->FindString("context_id"),
-              testing::Pointee(testing::Eq("ctx_123")));
-  EXPECT_THAT(decoded_request->FindStringByDottedPath(
+  EXPECT_THAT(decoded_request->FindStr("context_id"),
+              testing::Optional(testing::Eq("ctx_123")));
+  EXPECT_THAT(decoded_request->FindStrByDottedPath(
                   "task_metadata.server_time_stamp.seconds"),
-              testing::Pointee(testing::Eq("1700000000")));
-  EXPECT_THAT(decoded_request->FindStringByDottedPath(
+              testing::Optional(testing::Eq("1700000000")));
+  EXPECT_THAT(decoded_request->FindStrByDottedPath(
                   "request.trigger_actuation_request.initial_prompt"),
-              testing::Pointee(testing::Eq("book a flight")));
+              testing::Optional(testing::Eq("book a flight")));
 
   // Nested `optimization_guide.proto.Actions` serialization.
   GlicExperimentalTriggering actions_req;
@@ -1313,8 +1313,8 @@ TEST_F(GlicExperimentalTriggeringTransportHandlerTest,
   ASSERT_EQ(actions_list->size(), 1u);
   const base::DictValue* action0 = (*actions_list)[0].GetIfDict();
   ASSERT_NE(action0, nullptr);
-  EXPECT_THAT(action0->FindStringByDottedPath("navigate.url"),
-              testing::Pointee(testing::Eq("https://example.org/")));
+  EXPECT_THAT(action0->FindStrByDottedPath("navigate.url"),
+              testing::Optional(testing::Eq("https://example.org/")));
 
   GlicExperimentalTriggering response;
   response.set_context_id("ctx_123");
@@ -1329,8 +1329,8 @@ TEST_F(GlicExperimentalTriggeringTransportHandlerTest,
           response.SerializeAsString());
   ASSERT_TRUE(decoded_response.has_value());
   EXPECT_THAT(
-      decoded_response->FindStringByDottedPath("response.task_update.data"),
-      testing::Pointee(testing::Eq("done")));
+      decoded_response->FindStrByDottedPath("response.task_update.data"),
+      testing::Optional(testing::Eq("done")));
 
   // Empty serialized payload decodes to an empty dictionary.
   std::optional<base::DictValue> decoded_empty =
@@ -1356,9 +1356,9 @@ TEST_F(GlicExperimentalTriggeringTransportHandlerTest,
   std::optional<base::DictValue> decoded_payment =
       DecodeDownstream(factory, payment_req);
   ASSERT_TRUE(decoded_payment.has_value());
-  EXPECT_THAT(decoded_payment->FindStringByDottedPath(
+  EXPECT_THAT(decoded_payment->FindStrByDottedPath(
                   "request.trigger_actuation_request.payment_metadata"),
-              testing::Pointee(testing::Eq("<19-byte secret>")));
+              testing::Optional(testing::Eq("<19-byte secret>")));
 
   // Omitted `payment_metadata` stays absent from the decoded dict.
   GlicExperimentalTriggering no_payment_req;
@@ -1368,12 +1368,12 @@ TEST_F(GlicExperimentalTriggeringTransportHandlerTest,
   std::optional<base::DictValue> decoded_no_payment =
       DecodeDownstream(factory, no_payment_req);
   ASSERT_TRUE(decoded_no_payment.has_value());
-  EXPECT_THAT(decoded_no_payment->FindStringByDottedPath(
+  EXPECT_THAT(decoded_no_payment->FindStrByDottedPath(
                   "request.trigger_actuation_request.initial_prompt"),
-              testing::Pointee(testing::Eq("check weather")));
-  EXPECT_EQ(decoded_no_payment->FindStringByDottedPath(
+              testing::Optional(testing::Eq("check weather")));
+  EXPECT_EQ(decoded_no_payment->FindStrByDottedPath(
                 "request.trigger_actuation_request.payment_metadata"),
-            nullptr);
+            std::nullopt);
 
   // Redact `auth_secret` on screenshot requests via `[debug_redact = true]`.
   GlicExperimentalTriggering screenshot_req;
@@ -1383,9 +1383,9 @@ TEST_F(GlicExperimentalTriggeringTransportHandlerTest,
   std::optional<base::DictValue> decoded_screenshot =
       DecodeDownstream(factory, screenshot_req);
   ASSERT_TRUE(decoded_screenshot.has_value());
-  EXPECT_THAT(decoded_screenshot->FindStringByDottedPath(
+  EXPECT_THAT(decoded_screenshot->FindStrByDottedPath(
                   "request.get_screenshot_request.auth_secret"),
-              testing::Pointee(testing::Eq("<15-byte secret>")));
+              testing::Optional(testing::Eq("<15-byte secret>")));
 
   // Omitted `auth_secret` stays absent from the decoded dict.
   GlicExperimentalTriggering no_auth_screenshot_req;
@@ -1395,9 +1395,9 @@ TEST_F(GlicExperimentalTriggeringTransportHandlerTest,
   std::optional<base::DictValue> decoded_no_auth =
       DecodeDownstream(factory, no_auth_screenshot_req);
   ASSERT_TRUE(decoded_no_auth.has_value());
-  EXPECT_EQ(decoded_no_auth->FindStringByDottedPath(
+  EXPECT_EQ(decoded_no_auth->FindStrByDottedPath(
                 "request.get_screenshot_request.auth_secret"),
-            nullptr);
+            std::nullopt);
 
   // Redact `credit_card_opaque_token` while preserving non-card form fills.
   GlicExperimentalTriggering actions_req;
@@ -1418,16 +1418,16 @@ TEST_F(GlicExperimentalTriggeringTransportHandlerTest,
   ASSERT_EQ(actions_list->size(), 2u);
   const base::DictValue* card_action = (*actions_list)[0].GetIfDict();
   ASSERT_NE(card_action, nullptr);
-  EXPECT_THAT(card_action->FindStringByDottedPath(
+  EXPECT_THAT(card_action->FindStrByDottedPath(
                   "attempt_form_filling.credit_card_opaque_token"),
-              testing::Pointee(testing::Eq("<redacted>")));
+              testing::Optional(testing::Eq("<redacted>")));
   const base::DictValue* non_card_action = (*actions_list)[1].GetIfDict();
   ASSERT_NE(non_card_action, nullptr);
   EXPECT_EQ(non_card_action->FindIntByDottedPath("attempt_form_filling.tab_id"),
             7);
-  EXPECT_EQ(non_card_action->FindStringByDottedPath(
+  EXPECT_EQ(non_card_action->FindStrByDottedPath(
                 "attempt_form_filling.credit_card_opaque_token"),
-            nullptr);
+            std::nullopt);
 }
 
 TEST_F(GlicExperimentalTriggeringTransportHandlerTest,

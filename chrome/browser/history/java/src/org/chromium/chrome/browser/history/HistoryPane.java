@@ -17,6 +17,7 @@ import org.chromium.chrome.browser.hub.Pane;
 import org.chromium.chrome.browser.hub.PaneBase;
 import org.chromium.chrome.browser.hub.PaneHubController;
 import org.chromium.chrome.browser.hub.PaneId;
+import org.chromium.chrome.browser.profiles.Profile;
 import org.chromium.chrome.browser.profiles.ProfileProvider;
 import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tabmodel.AsyncTabLauncher;
@@ -46,6 +47,7 @@ public class HistoryPane extends PaneBase {
     private final AsyncTabLauncher mRegularAsyncTabLauncher;
     private final AsyncTabLauncher mIncognitoAsyncTabLauncher;
     private final HistoryUrlOpener mUrlOpener;
+    private final CriticalActionLinkoutLauncher.Factory mCriticalActionLinkoutLauncherFactory;
     private final SigninAndHistorySyncActivityLauncher mSigninAndHistorySyncActivityLauncher;
     private final DeviceLockActivityLauncher mDeviceLockActivityLauncher;
 
@@ -65,6 +67,7 @@ public class HistoryPane extends PaneBase {
      * @param regularAsyncTabLauncher Launcher for opening regular tabs asynchronously.
      * @param incognitoAsyncTabLauncher Launcher for opening incognito tabs asynchronously.
      * @param urlOpener Opens history URLs and full Chrome history from a separate activity.
+     * @param criticalActionLinkoutLauncherFactory Creates the launcher of critical action linkouts.
      * @param signinAndHistorySyncActivityLauncher Launcher for sign-in and history sync.
      * @param deviceLockActivityLauncher Launcher for the device lock activity.
      */
@@ -81,6 +84,7 @@ public class HistoryPane extends PaneBase {
             AsyncTabLauncher regularAsyncTabLauncher,
             AsyncTabLauncher incognitoAsyncTabLauncher,
             HistoryUrlOpener urlOpener,
+            CriticalActionLinkoutLauncher.Factory criticalActionLinkoutLauncherFactory,
             SigninAndHistorySyncActivityLauncher signinAndHistorySyncActivityLauncher,
             DeviceLockActivityLauncher deviceLockActivityLauncher) {
         super(PaneId.HISTORY, activity, onToolbarAlphaChange);
@@ -99,6 +103,7 @@ public class HistoryPane extends PaneBase {
         mRegularAsyncTabLauncher = regularAsyncTabLauncher;
         mIncognitoAsyncTabLauncher = incognitoAsyncTabLauncher;
         mUrlOpener = urlOpener;
+        mCriticalActionLinkoutLauncherFactory = criticalActionLinkoutLauncherFactory;
         mSigninAndHistorySyncActivityLauncher = signinAndHistorySyncActivityLauncher;
         mDeviceLockActivityLauncher = deviceLockActivityLauncher;
     }
@@ -116,9 +121,11 @@ public class HistoryPane extends PaneBase {
     @Override
     public void notifyLoadHint(@LoadHint int loadHint) {
         if (loadHint == LoadHint.HOT && mHistoryManager == null) {
+            Profile originalProfile =
+                    assumeNonNull(mProfileProviderSupplier.get()).getOriginalProfile();
             mHistoryManager =
                     new HistoryManager(
-                            assumeNonNull(mProfileProviderSupplier.get()).getOriginalProfile(),
+                            originalProfile,
                             mWindowAndroid,
                             mActivity,
                             /* isSeparateActivity= */ false,
@@ -127,8 +134,7 @@ public class HistoryPane extends PaneBase {
                             mModalDialogManagerSupplier,
                             mActivityResultTracker,
                             mTabSupplier,
-                            new BrowsingHistoryBridge(
-                                    mProfileProviderSupplier.get().getOriginalProfile()),
+                            () -> new BrowsingHistoryBridge(originalProfile),
                             new HistoryUmaRecorder(),
                             /* clientPackageName= */ null,
                             /* shouldShowClearData= */ true,
@@ -142,6 +148,7 @@ public class HistoryPane extends PaneBase {
                             mRegularAsyncTabLauncher,
                             mIncognitoAsyncTabLauncher,
                             mUrlOpener,
+                            mCriticalActionLinkoutLauncherFactory,
                             mSigninAndHistorySyncActivityLauncher,
                             mDeviceLockActivityLauncher);
             mRootView.addView(mHistoryManager.getView());
@@ -161,5 +168,9 @@ public class HistoryPane extends PaneBase {
             mHistoryManager = null;
         }
         mRootView.removeAllViews();
+    }
+
+    public Supplier<@Nullable Tab> getTabSupplierForTesting() {
+        return mTabSupplier;
     }
 }

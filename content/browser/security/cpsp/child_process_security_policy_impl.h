@@ -11,6 +11,7 @@
 #include <string_view>
 #include <vector>
 
+#include "base/auto_reset.h"
 #include "base/containers/flat_map.h"
 #include "base/containers/flat_set.h"
 #include "base/feature_list.h"
@@ -570,7 +571,9 @@ class CONTENT_EXPORT ChildProcessSecurityPolicyImpl
   // Whenever the browser processes commands the child process to commit a URL,
   // it should call this method to grant the child process the capability to
   // commit anything from the URL's origin, along with permission to request all
-  // URLs of the same scheme.
+  // URLs of the same scheme (unless the scheme enforces narrower per-URL
+  // grants). For `blob:` and `filesystem:` URLs, this delegates to the embedded
+  // inner origin URL.
   void GrantCommitURL(int child_id, const GURL& url);
 
   // Whenever the browser process drops a file icon on a tab, it should call
@@ -816,10 +819,14 @@ class CONTENT_EXPORT ChildProcessSecurityPolicyImpl
   void AddCommittedOrigin(int child_id, const url::Origin& origin);
   void AddCommittedOrigin_Cpp(int child_id, const url::Origin& origin);
 
-  // Allows tests to modify the delay in cleaning up BrowsingInstanceIds. If the
-  // delay is set to zero, cleanup happens immediately.
-  void SetBrowsingInstanceCleanupDelayForTesting(int64_t delay_in_seconds) {
-    browsing_instance_cleanup_delay_ = base::Seconds(delay_in_seconds);
+  // Allows tests to temporarily modify the delay in cleaning up
+  // BrowsingInstanceIds. If the delay is set to zero, cleanup happens
+  // immediately. The previous delay is restored when the returned AutoReset is
+  // destroyed.
+  [[nodiscard]] base::AutoReset<base::TimeDelta>
+  SetBrowsingInstanceCleanupDelayForTesting(int64_t delay_in_seconds) {
+    return base::AutoReset<base::TimeDelta>(&browsing_instance_cleanup_delay_,
+                                            base::Seconds(delay_in_seconds));
   }
 
   // Allows tests to query the number of BrowsingInstanceIds associated with a

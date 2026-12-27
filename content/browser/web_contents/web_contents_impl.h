@@ -2009,6 +2009,13 @@ class CONTENT_EXPORT WebContentsImpl
         NavigationObserverMethod observer_method,
         NavigationHandle* navigation_handle);
 
+    // Notifies observers via DidUpdateWebManifestURL() while `page` remains
+    // alive and primary. Stops immediately if an observer destroys `page` or
+    // causes it to stop being the primary page (for example, via a synchronous
+    // navigation or early RenderFrameHost swap), preventing subsequent
+    // observers from receiving a dangling RenderFrameHost*.
+    void NotifyDidUpdateWebManifestURL(PageImpl& page, GURL manifest_url);
+
     // Exposed to deal with IPC message handlers which need to stop iteration
     // early.
     const base::ObserverList<
@@ -2175,6 +2182,11 @@ class CONTENT_EXPORT WebContentsImpl
   // Closes and destroys any pending or shown popup widgets created by
   // `render_frame_host`.
   void ClosePopupWidgetsForFrame(RenderFrameHost* render_frame_host);
+
+  // Closes and destroys any pending or shown popup widgets that were created by
+  // a frame other than `focused_frame`.
+  void ClosePopupWidgetsNotCreatedByFrame(
+      const RenderFrameHostImpl& focused_frame);
 
   // Finds the new CreatedWindow by |main_frame_widget_route_id|, initializes
   // it for renderer-initiated creation, and returns it. Note that this can only

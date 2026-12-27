@@ -513,16 +513,6 @@
       field_group: "*",
       invalidate: ["compositing"],
     },
-    // Though position: sticky is not itself an inherited property, being a
-    // descendent of a sticky element changes some document lifecycle logic.
-    {
-      name: "SubtreeIsSticky",
-      inherited: true,
-      field_template: "primitive",
-      type_name: "bool",
-      default_value: "false",
-      field_group: "*",
-    },
     // Though overscroll container properties are not themselves inherited,
     // this flag is set on the overscroll container itself and inherited by
     // its descendants, which participate in overscroll inertness and gesture
@@ -953,7 +943,8 @@
     // Should be set if we need our children blockified for non-display reasons.
     {
       name: "ForcesBlockifiesChildren",
-      field_template: "monotonic_flag",
+      field_template: "primitive",
+      type_name: "bool",
       field_group: "*",
       default_value: "false",
     },
@@ -1134,7 +1125,8 @@
     },
     {
       name: "IsFlexOrGridOrCustomItem",
-      field_template: "monotonic_flag",
+      field_template: "primitive",
+      type_name: "bool",
       default_value: "false",
       custom_compare: true,
     },

@@ -105,6 +105,8 @@ IOSGeminiFirstPromptSubmissionMethod ConvertInputTypeToHistogramEnum(
       return IOSGeminiFirstPromptSubmissionMethod::kAppSwitcherSummarize;
     case gemini::InputType::kLivePrompt:
       return IOSGeminiFirstPromptSubmissionMethod::kLivePrompt;
+    case gemini::InputType::kContextualCue:
+      return IOSGeminiFirstPromptSubmissionMethod::kContextualCue;
   }
 }
 
@@ -263,18 +265,6 @@ IOSGeminiSessionCancellationReason HistogramEnumFromGeminiCancelType(
                                             dormantReason:reason
                                                     error:error
                                                 errorCode:errorCode
-                                                sessionID:sessionID
-                                           conversationID:conversationID];
-}
-
-// TODO(crbug.com/504596190): Remove this method when internal code doesn't use
-// anymore.
-- (void)didChangeLiveProcessStatus:
-            (ios::provider::GeminiClientMode)processStatus
-                         sessionID:(NSString*)sessionID
-                    conversationID:(NSString*)conversationID {
-  [self handleProcessingStatusUpdate:processStatus];
-  [self.geminiViewStateDelegate didUpdateProcessingStatus:processStatus
                                                 sessionID:sessionID
                                            conversationID:conversationID];
 }

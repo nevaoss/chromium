@@ -64,6 +64,7 @@ public class NtpCardsMediator {
     private final PropertyModel mNtpCardsPropertyModel;
     private final Supplier<@Nullable Profile> mProfileSupplier;
     private final @Nullable ModuleRegistry mModuleRegistry;
+    private final HomeModulesConfigManager mHomeModulesConfigManager;
 
     public NtpCardsMediator(
             PropertyModel containerPropertyModel,
@@ -71,12 +72,14 @@ public class NtpCardsMediator {
             PropertyModel ntpCardsPropertyModel,
             BottomSheetDelegate delegate,
             Supplier<@Nullable Profile> profileSupplier,
-            @Nullable ModuleRegistry moduleRegistry) {
+            @Nullable ModuleRegistry moduleRegistry,
+            HomeModulesConfigManager homeModulesConfigManager) {
         mContainerPropertyModel = containerPropertyModel;
         mBottomSheetPropertyModel = bottomSheetPropertyModel;
         mNtpCardsPropertyModel = ntpCardsPropertyModel;
         mProfileSupplier = profileSupplier;
         mModuleRegistry = moduleRegistry;
+        mHomeModulesConfigManager = homeModulesConfigManager;
 
         mContainerPropertyModel.set(LIST_CONTAINER_VIEW_DELEGATE, createListDelegate());
         // Hides the back button when the NTP Cards bottom sheet is displayed standalone.
@@ -88,24 +91,22 @@ public class NtpCardsMediator {
                 ALL_NTP_CARDS_SWITCH_ON_CHECKED_CHANGE_LISTENER,
                 (compoundButton, isChecked) -> {
                     NtpCustomizationMetricsUtils.recordAllCardsToggledInConfiguration(isChecked);
-                    HomeModulesConfigManager.getInstance().setPrefAllCardsEnabled(isChecked);
+                    mHomeModulesConfigManager.setPrefAllCardsEnabled(isChecked);
                 });
 
         mNtpCardsPropertyModel.set(
-                ARE_CARD_SWITCHES_ENABLED,
-                HomeModulesConfigManager.getInstance().getPrefAllCardsEnabled());
+                ARE_CARD_SWITCHES_ENABLED, mHomeModulesConfigManager.getPrefAllCardsEnabled());
     }
 
     /** Returns {@link ListContainerViewDelegate} that defines the content of each list item. */
     @VisibleForTesting
     ListContainerViewDelegate createListDelegate() {
-        final HomeModulesConfigManager homeModulesConfigManager =
-                HomeModulesConfigManager.getInstance();
         return new ListContainerViewDelegate() {
             @Override
             public List<Integer> getListItems() {
                 return mModuleRegistry != null
-                        ? mModuleRegistry.getModuleListShownInSettings()
+                        ? mModuleRegistry.getModuleListShownInSettings(
+                                assumeNonNull(mProfileSupplier.get()).getOriginalProfile())
                         : new ArrayList<>();
             }
 
@@ -136,13 +137,13 @@ public class NtpCardsMediator {
 
             @Override
             public boolean isListItemChecked(int type) {
-                return homeModulesConfigManager.getPrefModuleTypeEnabled(type);
+                return mHomeModulesConfigManager.getPrefModuleTypeEnabled(type);
             }
 
             @Override
             public CompoundButton.OnCheckedChangeListener getOnCheckedChangeListener(int type) {
                 return (button, newValue) -> {
-                    homeModulesConfigManager.setPrefModuleTypeEnabled(type, newValue);
+                    mHomeModulesConfigManager.setPrefModuleTypeEnabled(type, newValue);
                     NtpCustomizationMetricsUtils.recordModuleToggledInBottomSheet(type, newValue);
                 };
             }
@@ -184,6 +185,7 @@ public class NtpCardsMediator {
     void destroy() {
         mBottomSheetPropertyModel.set(BACK_PRESS_HANDLER, null);
         mContainerPropertyModel.set(LIST_CONTAINER_VIEW_DELEGATE, null);
+        mNtpCardsPropertyModel.set(ALL_NTP_CARDS_SWITCH_ON_CHECKED_CHANGE_LISTENER, null);
         updateUserPrefs();
     }
 }

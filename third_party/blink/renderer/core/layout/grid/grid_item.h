@@ -176,11 +176,7 @@ struct CORE_EXPORT GridItemData : public GarbageCollected<GridItemData> {
   }
 
   bool MustCachePlacementIndices(
-      GridTrackSizingDirection track_direction) const {
-    return !is_subgridded_to_parent_grid ||
-           IsConsideredForSizing(track_direction) ||
-           MustConsiderGridItemsForSizing(track_direction);
-  }
+      GridTrackSizingDirection track_direction) const;
 
   bool MustConsiderGridItemsForSizing(
       GridTrackSizingDirection track_direction) const {
@@ -277,6 +273,7 @@ struct CORE_EXPORT GridItemData : public GarbageCollected<GridItemData> {
   bool is_overflow_safe_for_columns : 1 {false};
   bool is_overflow_safe_for_rows : 1 {false};
   bool is_parallel_with_root_grid : 1 {false};
+  bool is_parent_subgrid : 1 {false};
   bool is_sizing_dependent_on_block_size : 1 {false};
   bool is_subgridded_to_parent_grid : 1 {false};
   bool must_consider_grid_items_for_column_sizing : 1 {false};
@@ -323,6 +320,15 @@ struct CORE_EXPORT GridItemData : public GarbageCollected<GridItemData> {
     VirtualItemContributions() = default;
 
     void Trace(Visitor*) const {}
+
+    void Reset() {
+      min_max_contribution = MinMaxSizes();
+      intrinsic_min_assuming_track_placement = LayoutUnit();
+      intrinsic_min_ignoring_track_placement = LayoutUnit();
+      intrinsic_min_ignoring_track_placement_unclamped = LayoutUnit();
+      min_clamp_size = LayoutUnit();
+      group_shared_baseline = LayoutUnit();
+    }
 
     void EncompassContributionSize(MinMaxSizes sizes) {
       min_max_contribution.Encompass(sizes);

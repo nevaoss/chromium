@@ -113,7 +113,6 @@ include_rules = [
   "+ios/chrome/browser/promos_manager/coordinator/promos_manager_ui_handler.h",
   "+ios/chrome/browser/promos_manager/model/app_store_review_swift.h",
   "+ios/chrome/browser/qr_scanner/coordinator/qr_scanner_legacy_coordinator.h",
-  "+ios/chrome/browser/reader_mode/coordinator",
   "+ios/chrome/browser/reader_mode/model",
   "+ios/chrome/browser/reading_list/model/reading_list_browser_agent.h",
   "+ios/chrome/browser/reading_list/ui_bundled",
@@ -124,6 +123,7 @@ include_rules = [
   "+ios/chrome/browser/save_to_drive/ui_bundled/save_to_drive_coordinator.h",
   "+ios/chrome/browser/save_to_photos/ui_bundled/save_to_photos_coordinator.h",
   "+ios/chrome/browser/saved_tab_groups/model",
+  "+ios/chrome/browser/saved_tab_groups/ui/last_tab_in_shared_group_alerts.h",
   "+ios/chrome/browser/search_engine_choice/coordinator/search_engine_choice_coordinator.h",
   "+ios/chrome/browser/segmentation_platform/model/segmentation_platform_service_factory.h",
   "+ios/chrome/browser/send_tab_to_self/coordinator/send_tab_to_self_coordinator.h",
@@ -176,10 +176,8 @@ include_rules = [
 specific_include_rules = {
   ".*test\\.mm": [
     # keep-sorted start
-    "+components/collaboration/test_support",
     "+components/data_sharing/public/group_data.h",
     "+components/saved_tab_groups/public/saved_tab_group.h",
-    "+components/saved_tab_groups/test_support",
     # keep-sorted end
   ],
 }

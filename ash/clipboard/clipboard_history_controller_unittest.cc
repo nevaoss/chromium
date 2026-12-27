@@ -26,6 +26,7 @@
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/notreached.h"
+#include "base/pickle.h"
 #include "base/run_loop.h"
 #include "base/scoped_observation.h"
 #include "base/strings/string_util.h"
@@ -52,6 +53,7 @@
 #include "ui/base/clipboard/custom_data_helper.h"
 #include "ui/base/clipboard/scoped_clipboard_writer.h"
 #include "ui/base/models/image_model.h"
+#include "ui/base/models/menu_model.h"
 #include "ui/base/mojom/menu_source_type.mojom.h"
 #include "ui/base/ui_base_features.h"
 #include "ui/events/event_constants.h"
@@ -936,6 +938,61 @@ TEST_F(ClipboardHistoryControllerWithTextfieldTest,
 
   EXPECT_EQ(u"https://a.com/title1.html\nhttps://b.com/title2.html",
             textfield_->GetText());
+}
+
+TEST_F(ClipboardHistoryControllerWithTextfieldTest,
+       TextServicesSubMenuMultiLinkItem) {
+  WriteTextToClipboardAndConfirm(u"plain");
+  {
+    ui::ScopedClipboardWriter scw(ui::ClipboardBuffer::kCopyPaste);
+    scw.WriteURLs(
+        {{.url = GURL("https://single.test/"), .title = u"Single Link"}});
+  }
+  WaitForOperationConfirmed();
+  {
+    ui::ScopedClipboardWriter scw(ui::ClipboardBuffer::kCopyPaste);
+    scw.WriteURLs({{.url = GURL("https://a.test/"), .title = u"Title 1"},
+                   {.url = GURL("https://b.test/"), .title = u"Title 2"},
+                   {.url = GURL("https://c.test/"), .title = u"Title 3"}});
+  }
+  WaitForOperationConfirmed();
+
+  ShowTextfieldContextMenu(*textfield_);
+
+  views::TextfieldTestApi api(textfield_);
+  ui::MenuModel* target_command_parent_model = api.context_menu_contents();
+  ASSERT_TRUE(target_command_parent_model);
+  size_t target_command_index = 0u;
+  ASSERT_TRUE(ui::MenuModel::GetModelAndIndexForCommandId(
+      IDS_APP_PASTE_FROM_CLIPBOARD, &target_command_parent_model,
+      &target_command_index));
+  ui::MenuModel* const submenu_model =
+      target_command_parent_model->GetSubmenuModelAt(target_command_index);
+  ASSERT_TRUE(submenu_model);
+  ASSERT_EQ(submenu_model->GetItemCount(), 4u);
+
+  // Compare vector icon names rather than pointers, because vector icon targets
+  // are statically linked into each component in component builds.
+  // The multi-link item shows "+N more links" and the multi-item icon.
+  EXPECT_EQ(submenu_model->GetLabelAt(0), u"Title 1");
+  EXPECT_EQ(submenu_model->GetSecondaryLabelAt(0), u"+2 more links");
+  EXPECT_STREQ(
+      submenu_model->GetIconAt(0).GetVectorIcon().vector_icon()->name,
+      (::features::IsRoundedIconsEnabled() ? vector_icons::kContentCopyIcon
+                                           : vector_icons::kContentCopyOldIcon)
+          .name);
+
+  // Single-link items use the link icon, and plain-text items use the text
+  // icon.
+  EXPECT_EQ(submenu_model->GetSecondaryLabelAt(1), u"");
+  EXPECT_STREQ(
+      submenu_model->GetIconAt(1).GetVectorIcon().vector_icon()->name,
+      (::features::IsRoundedIconsEnabled() ? vector_icons::kLinkIcon
+                                           : vector_icons::kLinkOldIcon)
+          .name);
+  EXPECT_EQ(submenu_model->GetSecondaryLabelAt(2), u"");
+  EXPECT_STREQ(submenu_model->GetIconAt(2).GetVectorIcon().vector_icon()->name,
+               chromeos::kTextIcon.name);
 }
 
 // Regression test for crbug.com/541925193: verifies that clicking an unselected

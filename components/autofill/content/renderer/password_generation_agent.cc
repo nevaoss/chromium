@@ -12,6 +12,9 @@
 #include "base/check_op.h"
 #include "base/command_line.h"
 #include "base/containers/map_util.h"
+#include "base/containers/span.h"
+#include "base/containers/to_vector.h"
+#include "base/feature_list.h"
 #include "base/functional/bind.h"
 #include "base/memory/raw_ptr.h"
 #include "base/task/single_thread_task_runner.h"
@@ -19,6 +22,7 @@
 #include "components/autofill/content/renderer/password_autofill_agent.h"
 #include "components/autofill/content/renderer/password_form_conversion_util.h"
 #include "components/autofill/content/renderer/synchronous_form_cache.h"
+#include "components/autofill/core/common/autofill_features.h"
 #include "components/autofill/core/common/autofill_switches.h"
 #include "components/autofill/core/common/form_data.h"
 #include "components/autofill/core/common/password_form_generation_data.h"
@@ -76,6 +80,11 @@ FieldRendererId FindConfirmationPasswordFieldId(
   return FieldRendererId();
 }
 
+WebInputElement GetInputByRendererId(const WebDocument& document,
+                                     FieldRendererId field_id) {
+  return form_util::GetFormControlByRendererId(document, field_id)
+      .DynamicTo<WebInputElement>();
+}
 
 void PreviewGeneratedValue(WebInputElement& input_element,
                            const blink::WebString& value) {
@@ -185,27 +194,79 @@ class PasswordGenerationAgent::DeferringPasswordGenerationDriver
 struct PasswordGenerationAgent::GenerationItemInfo {
   GenerationItemInfo(WebInputElement generation_element,
                      FormData form_data,
-                     std::vector<blink::WebInputElement> password_elements)
-      : generation_element(std::move(generation_element)),
+                     std::vector<WebInputElement> password_elements)
+      : generation_element_id(
+            form_util::GetFieldRendererId(generation_element)),
         form_data(std::move(form_data)),
-        password_elements(std::move(password_elements)) {}
+        password_element_ids(
+            base::ToVector(password_elements,
+                           [](const WebInputElement& element) {
+                             return form_util::GetFieldRendererId(element);
+                           })),
+        generation_element_for_kill_switch(
+            base::FeatureList::IsEnabled(
+                features::kAutofillUseFieldRendererIdsInPasswordGeneration)
+                ? WebInputElement()
+                : std::move(generation_element)),
+        password_elements_for_kill_switch(
+            base::FeatureList::IsEnabled(
+                features::kAutofillUseFieldRendererIdsInPasswordGeneration)
+                ? std::vector<WebInputElement>()
+                : std::move(password_elements)) {}
 
   GenerationItemInfo(const GenerationItemInfo&) = delete;
   GenerationItemInfo& operator=(const GenerationItemInfo&) = delete;
 
   ~GenerationItemInfo() = default;
 
+  // Returns the element where we want to trigger password generation UI.
+  // May be null.
+  WebInputElement GetGenerationElement(const WebDocument& document) const {
+    if (!base::FeatureList::IsEnabled(
+            features::kAutofillUseFieldRendererIdsInPasswordGeneration)) {
+      return generation_element_for_kill_switch;
+    }
+    return GetInputByRendererId(document, generation_element_id);
+  }
+
+  // Returns the password elements (new password only or both new password and
+  // confirmation password) in the form.
+  std::vector<WebInputElement> GetPasswordElements(
+      const WebDocument& document) const {
+    if (!base::FeatureList::IsEnabled(
+            features::kAutofillUseFieldRendererIdsInPasswordGeneration)) {
+      return password_elements_for_kill_switch;
+    }
+    std::vector<WebInputElement> elements;
+    for (FieldRendererId id : password_element_ids) {
+      if (WebInputElement element = GetInputByRendererId(document, id)) {
+        elements.push_back(element);
+      }
+    }
+    return elements;
+  }
+
+  // Returns true iff `element` is the generation element.
+  bool IsGenerationElement(const WebInputElement& element) const {
+    if (!base::FeatureList::IsEnabled(
+            features::kAutofillUseFieldRendererIdsInPasswordGeneration)) {
+      return element && generation_element_for_kill_switch == element;
+    }
+    return element &&
+           generation_element_id == form_util::GetFieldRendererId(element);
+  }
+
   // Element where we want to trigger password generation UI.
-  blink::WebInputElement generation_element;
+  FieldRendererId generation_element_id;
 
   // FormData for the generation element.
   FormData form_data;
 
   // Password elements (new password only or both new password and
   // confirmation password) in the form.
-  std::vector<blink::WebInputElement> password_elements;
+  std::vector<FieldRendererId> password_element_ids;
 
-  // If the password field at |generation_element_| contains a generated
+  // If the password field at `generation_element_id` contains a generated
   // password.
   bool password_is_generated = false;
 
@@ -245,6 +306,11 @@ struct PasswordGenerationAgent::GenerationItemInfo {
   // button. In this case, the generation popup should not be shown again in
   // this navigation unless explicitly triggered from the context menu.
   bool generation_rejected = false;
+
+ private:
+  // Empty when `kAutofillUseFieldRendererIdsInPasswordGeneration` is enabled.
+  WebInputElement generation_element_for_kill_switch;
+  std::vector<WebInputElement> password_elements_for_kill_switch;
 };
 
 PasswordGenerationAgent::PasswordGenerationAgent(
@@ -277,18 +343,17 @@ void PasswordGenerationAgent::DidCommitProvisionalLoad(
   // Update stats for primary main frame navigation.
   if (auto* frame = unsafe_render_frame();
       frame && frame->GetWebFrame()->IsOutermostMainFrame()) {
-    auto [current_generation_item, auto_protect] =
-        current_generation_item_.GetAndProtect();
-    if (current_generation_item) {
-      if (current_generation_item->password_edited) {
+    auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+    if (item) {
+      if (item->password_edited) {
         password_generation::LogPasswordGenerationEvent(
             password_generation::PASSWORD_EDITED);
       }
-      if (current_generation_item->generation_popup_shown) {
+      if (item->generation_popup_shown) {
         password_generation::LogPasswordGenerationEvent(
             password_generation::GENERATION_POPUP_SHOWN);
       }
-      if (current_generation_item->editing_popup_shown) {
+      if (item->editing_popup_shown) {
         password_generation::LogPasswordGenerationEvent(
             password_generation::EDITING_POPUP_SHOWN);
       }
@@ -302,10 +367,9 @@ void PasswordGenerationAgent::DidCommitProvisionalLoad(
 
 void PasswordGenerationAgent::DidChangeScrollOffset(blink::mojom::ScrollType) {
 #if !BUILDFLAG(IS_ANDROID)
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
   auto* driver = unsafe_driver();
-  if (!driver || !current_generation_item) {
+  if (!driver || !item) {
     return;
   }
   driver->FrameWasScrolled();
@@ -318,23 +382,22 @@ void PasswordGenerationAgent::OnDestruct() {
 
 void PasswordGenerationAgent::OnFieldAutofilled(
     const WebInputElement& password_element) {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  if (current_generation_item &&
-      current_generation_item->password_is_generated &&
-      current_generation_item->generation_element == password_element) {
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  if (item && item->password_is_generated &&
+      item->IsGenerationElement(password_element)) {
     password_generation::LogPasswordGenerationEvent(
         password_generation::PASSWORD_DELETED_BY_AUTOFILLING);
     PasswordNoLongerGenerated(/*form_cache=*/std::nullopt);
-    current_generation_item->generation_element.SetShouldRevealPassword(false);
+    if (WebInputElement generation_element =
+            item->GetGenerationElement(GetDocument())) {
+      generation_element.SetShouldRevealPassword(false);
+    }
   }
 }
 
 bool PasswordGenerationAgent::ShouldIgnoreBlur() {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  return current_generation_item &&
-         current_generation_item->updating_other_password_fields;
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  return item && item->updating_other_password_fields;
 }
 
 bool PasswordGenerationAgent::IsPrerendering() const {
@@ -344,45 +407,43 @@ bool PasswordGenerationAgent::IsPrerendering() const {
 
 void PasswordGenerationAgent::PreviewGenerationSuggestion(
     const std::u16string& password) {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  CHECK(current_generation_item);
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  CHECK(item);
 
-  for (blink::WebInputElement& password_field :
-       current_generation_item->password_elements) {
+  for (WebInputElement& password_field :
+       item->GetPasswordElements(GetDocument())) {
     PreviewGeneratedValue(password_field,
                           blink::WebString::FromUtf16(password));
   }
 }
 
 void PasswordGenerationAgent::ClearPreviewedForm() {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  if (!current_generation_item) {
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  if (!item) {
     return;
   }
 
-  for (blink::WebInputElement& password_field :
-       current_generation_item->password_elements) {
-    if (password_field.SuggestedValue().IsEmpty())
+  for (WebInputElement& password_field :
+       item->GetPasswordElements(GetDocument())) {
+    if (password_field.SuggestedValue().IsEmpty()) {
       continue;
-
+    }
     ClearPreviewedValue(password_field);
   }
 }
 
 void PasswordGenerationAgent::GeneratedPasswordAccepted(
     const std::u16string& password) {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  // Check that the navigation in between didn't reset the state.
-  if (!current_generation_item) {
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  // Check that the navigation in between didn't reset the state and that the
+  // generation element is still accessible in the current document.
+  if (!item || !item->GetGenerationElement(GetDocument())) {
     return;
   }
   CHECK(!password.empty());
   CHECK_LE(kMinimumLengthForEditedPassword, password.size());
-  current_generation_item->password_is_generated = true;
-  current_generation_item->password_edited = false;
+  item->password_is_generated = true;
+  item->password_edited = false;
   password_generation::LogPasswordGenerationEvent(
       password_generation::PASSWORD_ACCEPTED);
   LogMessage(Logger::STRING_GENERATION_RENDERER_GENERATED_PASSWORD_ACCEPTED);
@@ -390,10 +451,10 @@ void PasswordGenerationAgent::GeneratedPasswordAccepted(
   // Preview needs to be cleared before filling to be removed correctly.
   password_agent_->autofill_agent().ClearPreviewedForm();
 
-  for (blink::WebInputElement& password_element :
-       current_generation_item->password_elements) {
+  for (WebInputElement& password_element :
+       item->GetPasswordElements(GetDocument())) {
     base::AutoReset<bool> auto_reset_update_confirmation_password(
-        &current_generation_item->updating_other_password_fields, true);
+        &item->updating_other_password_fields, true);
     password_element.SetAutofillValue(blink::WebString::FromUtf16(password));
     // crbug.com/1467893: JS can clear the generated password. In this case
     // consider filling unsuccessful and don't presave the password.
@@ -402,22 +463,25 @@ void PasswordGenerationAgent::GeneratedPasswordAccepted(
     }
     password_agent_->TrackAutofilledElement(password_element);
   }
-  CHECK(std::ranges::contains(current_generation_item->password_elements,
-                              current_generation_item->generation_element));
+  CHECK(std::ranges::contains(item->password_element_ids,
+                              item->generation_element_id));
 
-  std::optional<FormData> presaved_form_data = CreateFormDataToPresave(
-      current_generation_item->generation_element, /*form_cache=*/{});
-  const std::u16string generated_password =
-      current_generation_item->generation_element.Value().Utf16();
-  if (auto* driver = unsafe_driver(); driver && presaved_form_data) {
-    CHECK(!generated_password.empty());
-    driver->PresaveGeneratedPassword(*presaved_form_data, generated_password);
+  if (WebInputElement generation_element =
+          item->GetGenerationElement(GetDocument())) {
+    std::optional<FormData> presaved_form_data =
+        CreateFormDataToPresave(generation_element, /*form_cache=*/{});
+    const std::u16string generated_password =
+        generation_element.Value().Utf16();
+    if (auto* driver = unsafe_driver();
+        driver && presaved_form_data && !generated_password.empty()) {
+      driver->PresaveGeneratedPassword(*presaved_form_data, generated_password);
+    }
   }
 
   // Call UpdateStateForTextChange after the corresponding PasswordFormManager
   // is notified that the password was generated.
-  for (const blink::WebInputElement& password_element :
-       current_generation_item->password_elements) {
+  for (const WebInputElement& password_element :
+       item->GetPasswordElements(GetDocument())) {
     // Needed to notify password_autofill_agent that the content of the field
     // has changed. Without this we will overwrite the generated
     // password with an Autofilled password when saving.
@@ -428,22 +492,20 @@ void PasswordGenerationAgent::GeneratedPasswordAccepted(
 }
 
 void PasswordGenerationAgent::GeneratedPasswordRejected() {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  if (current_generation_item) {
-    current_generation_item->generation_rejected = true;
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  if (item) {
+    item->generation_rejected = true;
   }
 }
 
 void PasswordGenerationAgent::FocusNextFieldAfterPasswords() {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  if (!current_generation_item) {
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  if (!item) {
     return;
   }
 
   for (const WebInputElement& password_element :
-       current_generation_item->password_elements) {
+       item->GetPasswordElements(GetDocument())) {
     if (auto* frame = unsafe_render_frame();
         frame && password_element == password_agent_->last_queried_element()
                                          .DynamicTo<WebInputElement>()) {
@@ -482,38 +544,38 @@ void PasswordGenerationAgent::FoundFormEligibleForGeneration(
 
 void PasswordGenerationAgent::TriggeredGeneratePassword(
     TriggeredGeneratePasswordCallback callback) {
-  if (unsafe_render_frame() && SetUpTriggeredGeneration()) {
-    LogMessage(Logger::STRING_GENERATION_RENDERER_SHOW_GENERATION_POPUP);
-    auto [current_generation_item, auto_protect] =
-        current_generation_item_.GetAndProtect();
-    // If the field is not |type=password|, the list of suggestions
-    // should not be populated with passwords to avoid filling them in a
-    // clear-text field.
-    // `FormControlTypeForAutofill()` is deliberately not used.
-    bool is_generation_element_password_type =
-        current_generation_item->generation_element
-            .FormControlType()  // nocheck
-        == kInputPassword;
-    gfx::Rect bounds =
-        current_generation_item->generation_element.BoundsInWidget();
-    if (content::RenderFrame* render_frame = unsafe_render_frame()) {
-      bounds = render_frame->ConvertViewportToWindow(bounds);
-    }
-    password_generation::PasswordGenerationUIData password_generation_ui_data(
-        gfx::RectF(bounds),
-        current_generation_item->generation_element.MaxLength(),
-        current_generation_item->generation_element.NameForAutofill().Utf16(),
-        form_util::GetFieldRendererId(
-            current_generation_item->generation_element),
-        is_generation_element_password_type,
-        GetTextDirectionForElement(current_generation_item->generation_element),
-        current_generation_item->form_data,
-        current_generation_item->generation_rejected);
-    std::move(callback).Run(std::move(password_generation_ui_data));
-    current_generation_item->generation_popup_shown = true;
-  } else {
+  if (!unsafe_render_frame() || !SetUpTriggeredGeneration()) {
     std::move(callback).Run(std::nullopt);
+    return;
   }
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  WebInputElement generation_element =
+      item->GetGenerationElement(GetDocument());
+  if (!generation_element) {
+    std::move(callback).Run(std::nullopt);
+    return;
+  }
+
+  LogMessage(Logger::STRING_GENERATION_RENDERER_SHOW_GENERATION_POPUP);
+  // If the field is not |type=password|, the list of suggestions
+  // should not be populated with passwords to avoid filling them in a
+  // clear-text field.
+  // `FormControlTypeForAutofill()` is deliberately not used.
+  bool is_generation_element_password_type =
+      generation_element.FormControlType()  // nocheck
+      == kInputPassword;
+  gfx::Rect bounds = generation_element.BoundsInWidget();
+  if (content::RenderFrame* render_frame = unsafe_render_frame()) {
+    bounds = render_frame->ConvertViewportToWindow(bounds);
+  }
+  password_generation::PasswordGenerationUIData password_generation_ui_data(
+      gfx::RectF(bounds), generation_element.MaxLength(),
+      generation_element.NameForAutofill().Utf16(), item->generation_element_id,
+      is_generation_element_password_type,
+      GetTextDirectionForElement(generation_element), item->form_data,
+      item->generation_rejected);
+  std::move(callback).Run(std::move(password_generation_ui_data));
+  item->generation_popup_shown = true;
 }
 
 bool PasswordGenerationAgent::SetUpTriggeredGeneration() {
@@ -551,19 +613,16 @@ bool PasswordGenerationAgent::SetUpTriggeredGeneration() {
         /*form_cache=*/{});
   }
 
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  if (!current_generation_item) {
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  if (!item) {
     return false;
   }
 
-  if (current_generation_item->generation_element !=
-      last_focused_password_element) {
+  if (!item->IsGenerationElement(last_focused_password_element)) {
     return false;
   }
 
-  current_generation_item->is_manually_triggered =
-      !is_automatic_generation_available;
+  item->is_manually_triggered = !is_automatic_generation_available;
   return true;
 }
 
@@ -579,26 +638,27 @@ bool PasswordGenerationAgent::ShowPasswordGenerationSuggestions(
         form_cache);
   }
 
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  if (!current_generation_item ||
-      element != current_generation_item->generation_element) {
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  if (!item || !item->IsGenerationElement(element)) {
     return false;
   }
 
-  if (current_generation_item->password_is_generated) {
-    size_t password_length =
-        current_generation_item->generation_element.Value().length();
+  if (item->password_is_generated) {
+    WebInputElement generation_element =
+        item->GetGenerationElement(GetDocument());
+    if (!generation_element) {
+      return false;
+    }
+    size_t password_length = generation_element.Value().length();
     if (password_length < kMinimumLengthForEditedPassword) {
       // Password is too short to be considered generated.
       PasswordNoLongerGenerated(/*form_cache=*/std::nullopt);
       if (password_length == 0) {
-        current_generation_item->generation_element.SetShouldRevealPassword(
-            false);
+        generation_element.SetShouldRevealPassword(false);
       }
       return MaybeOfferAutomaticGeneration();
     }
-    current_generation_item->generation_element.SetShouldRevealPassword(true);
+    generation_element.SetShouldRevealPassword(true);
 #if !BUILDFLAG(IS_ANDROID)
     ShowEditingPopup(form_cache);
 #endif  // !BUILDFLAG(IS_ANDROID)
@@ -618,66 +678,68 @@ bool PasswordGenerationAgent::ShowPasswordGenerationSuggestions(
 
 void PasswordGenerationAgent::DidEndTextFieldEditing(
     const blink::WebInputElement& element) {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  if (element && current_generation_item &&
-      element == current_generation_item->generation_element) {
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  if (item && item->IsGenerationElement(element)) {
 #if !BUILDFLAG(IS_ANDROID)
     if (auto* driver = unsafe_driver()) {
       driver->GenerationElementLostFocus();
     }
 #endif  // !BUILDFLAG(IS_ANDROID)
-    current_generation_item->password_revealed_after_editing = false;
-    current_generation_item->generation_element.SetShouldRevealPassword(false);
+    item->password_revealed_after_editing = false;
+    if (WebInputElement generation_element =
+            item->GetGenerationElement(GetDocument())) {
+      generation_element.SetShouldRevealPassword(false);
+    }
   }
 }
 
 void PasswordGenerationAgent::TextFieldCleared(
     const blink::WebInputElement& element) {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  if (current_generation_item &&
-      current_generation_item->generation_element == element) {
-    if (current_generation_item->password_is_generated) {
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  if (item && item->IsGenerationElement(element)) {
+    if (item->password_is_generated) {
       PasswordNoLongerGenerated(/*form_cache=*/std::nullopt);
     }
-    current_generation_item->password_revealed_after_editing = false;
-    current_generation_item->generation_element.SetShouldRevealPassword(false);
+    item->password_revealed_after_editing = false;
+    if (WebInputElement generation_element =
+            item->GetGenerationElement(GetDocument())) {
+      generation_element.SetShouldRevealPassword(false);
+    }
   }
 }
 
 bool PasswordGenerationAgent::TextDidChangeInTextField(
     const WebInputElement& element,
     SynchronousFormCache& form_cache) {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  if (!current_generation_item ||
-      current_generation_item->generation_element != element) {
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  if (!item || !item->IsGenerationElement(element)) {
     // Presave the username if it has been changed.
-    if (current_generation_item &&
-        current_generation_item->password_is_generated && element &&
-        element.GetOwningFormForAutofill() ==
-            current_generation_item->generation_element
-                .GetOwningFormForAutofill()) {
-      const std::u16string generated_password =
-          current_generation_item->generation_element.Value().Utf16();
-      if (generated_password.empty()) {
-        // JS cleared the generated password in the meantime. Consider the user
-        // left the generation state.
-        PasswordNoLongerGenerated(form_cache);
-      } else {
-        std::optional<FormData> presaved_form_data = CreateFormDataToPresave(
-            current_generation_item->generation_element, form_cache);
-        if (auto* driver = unsafe_driver(); driver && presaved_form_data) {
-          driver->PresaveGeneratedPassword(*presaved_form_data,
-                                           generated_password);
+    if (item && item->password_is_generated && element) {
+      WebInputElement generation_element =
+          item->GetGenerationElement(GetDocument());
+      if (generation_element &&
+          element.GetOwningFormForAutofill() ==
+              generation_element.GetOwningFormForAutofill()) {
+        const std::u16string generated_password =
+            generation_element.Value().Utf16();
+        if (generated_password.empty()) {
+          // JS cleared the generated password in the meantime. Consider the
+          // user left the generation state.
+          PasswordNoLongerGenerated(form_cache);
+        } else {
+          std::optional<FormData> presaved_form_data =
+              CreateFormDataToPresave(generation_element, form_cache);
+          if (auto* driver = unsafe_driver(); driver && presaved_form_data) {
+            driver->PresaveGeneratedPassword(*presaved_form_data,
+                                             generated_password);
+          }
         }
       }
     }
     return false;
   }
 
-  if (!current_generation_item->password_is_generated) {
+  if (!item->password_is_generated) {
     if (element.Value().length() == 0) {
       MaybeOfferAutomaticGeneration();
     } else {
@@ -689,46 +751,47 @@ bool PasswordGenerationAgent::TextDidChangeInTextField(
 #endif  // !BUILDFLAG(IS_ANDROID)
       // If the user is still modifying the field after leaving the editing
       // state without fully clearing, it should remain revealed.
-      current_generation_item->generation_element.SetShouldRevealPassword(
-          current_generation_item->password_revealed_after_editing);
+      if (WebInputElement generation_element =
+              item->GetGenerationElement(GetDocument())) {
+        generation_element.SetShouldRevealPassword(
+            item->password_revealed_after_editing);
+      }
     }
   } else {
-    const bool leave_editing_state =
-        current_generation_item->password_is_generated &&
-        element.Value().length() < kMinimumLengthForEditedPassword;
-    if (!current_generation_item->password_is_generated ||
-        leave_editing_state) {
+    if (element.Value().length() < kMinimumLengthForEditedPassword) {
       // The call may pop up a generation prompt, replacing the editing prompt
       // if it was previously shown.
       MaybeOfferAutomaticGeneration();
-    }
-    if (leave_editing_state) {
       // Tell the browser that the state isn't "editing" anymore. The browser
       // should hide the editing prompt if it wasn't replaced above.
-      current_generation_item->password_revealed_after_editing = true;
+      item->password_revealed_after_editing = true;
       PasswordNoLongerGenerated(form_cache);
-    } else if (current_generation_item->password_is_generated) {
-      current_generation_item->password_edited = true;
+    } else {
+      item->password_edited = true;
       base::AutoReset<bool> auto_reset_update_confirmation_password(
-          &current_generation_item->updating_other_password_fields, true);
+          &item->updating_other_password_fields, true);
       // Mirror edits to any confirmation password fields.
-      CopyElementValueToOtherInputElements(
-          element, current_generation_item->password_elements, form_cache);
-      std::optional<FormData> presaved_form_data = CreateFormDataToPresave(
-          current_generation_item->generation_element, form_cache);
-      std::u16string generated_password =
-          current_generation_item->generation_element.Value().Utf16();
-      if (auto* driver = unsafe_driver(); driver && presaved_form_data) {
-        CHECK(!generated_password.empty());
-        driver->PresaveGeneratedPassword(*presaved_form_data,
-                                         generated_password);
+      std::vector<WebInputElement> password_elements =
+          item->GetPasswordElements(GetDocument());
+      CopyElementValueToOtherInputElements(element, password_elements,
+                                           form_cache);
+      if (WebInputElement generation_element =
+              item->GetGenerationElement(GetDocument())) {
+        std::optional<FormData> presaved_form_data =
+            CreateFormDataToPresave(generation_element, form_cache);
+        std::u16string generated_password = generation_element.Value().Utf16();
+        if (auto* driver = unsafe_driver();
+            driver && presaved_form_data && !generated_password.empty()) {
+          driver->PresaveGeneratedPassword(*presaved_form_data,
+                                           generated_password);
+        }
       }
     }
 
     // Notify `password_agent_` of text changes to the other confirmation
     // password fields.
-    for (const blink::WebInputElement& password_element :
-         current_generation_item->password_elements) {
+    for (const WebInputElement& password_element :
+         item->GetPasswordElements(GetDocument())) {
       password_agent_->autofill_agent().UpdateStateForTextChange(
           password_element, FieldPropertiesFlags::kUserTyped, form_cache);
     }
@@ -737,10 +800,9 @@ bool PasswordGenerationAgent::TextDidChangeInTextField(
 }
 
 bool PasswordGenerationAgent::MaybeOfferAutomaticGeneration() {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
   // TODO(crbug.com/40580560): Add this check to the generation element class.
-  if (current_generation_item->is_manually_triggered) {
+  if (item->is_manually_triggered) {
     return false;
   }
   AutomaticGenerationAvailable();
@@ -748,10 +810,13 @@ bool PasswordGenerationAgent::MaybeOfferAutomaticGeneration() {
 }
 
 void PasswordGenerationAgent::AutomaticGenerationAvailable() {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  DCHECK(current_generation_item);
-  DCHECK(current_generation_item->generation_element);
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  CHECK(item);
+  WebInputElement generation_element =
+      item->GetGenerationElement(GetDocument());
+  if (!generation_element) {
+    return;
+  }
 
   LogMessage(Logger::STRING_GENERATION_RENDERER_AUTOMATIC_GENERATION_AVAILABLE);
   // If the field is not |type=password|, the list of suggestions
@@ -759,10 +824,9 @@ void PasswordGenerationAgent::AutomaticGenerationAvailable() {
   // clear-text field.
   // `FormControlTypeForAutofill()` is deliberately not used.
   bool is_generation_element_password_type =
-      current_generation_item->generation_element.FormControlType()  // nocheck
+      generation_element.FormControlType()  // nocheck
       == kInputPassword;
-  gfx::Rect bounds =
-      current_generation_item->generation_element.BoundsInWidget();
+  gfx::Rect bounds = generation_element.BoundsInWidget();
   if (content::RenderFrame* render_frame = unsafe_render_frame()) {
     bounds = render_frame->ConvertViewportToWindow(bounds);
   }
@@ -770,50 +834,44 @@ void PasswordGenerationAgent::AutomaticGenerationAvailable() {
     return;
   }
   password_generation::PasswordGenerationUIData password_generation_ui_data(
-      gfx::RectF(bounds),
-      current_generation_item->generation_element.MaxLength(),
-      current_generation_item->generation_element.NameForAutofill().Utf16(),
-      form_util::GetFieldRendererId(
-          current_generation_item->generation_element),
+      gfx::RectF(bounds), generation_element.MaxLength(),
+      generation_element.NameForAutofill().Utf16(), item->generation_element_id,
       is_generation_element_password_type,
-      GetTextDirectionForElement(current_generation_item->generation_element),
-      current_generation_item->form_data,
-      current_generation_item->generation_rejected);
-  current_generation_item->generation_popup_shown = true;
+      GetTextDirectionForElement(generation_element), item->form_data,
+      item->generation_rejected);
+  item->generation_popup_shown = true;
   unsafe_driver()->AutomaticGenerationAvailable(password_generation_ui_data);
 }
 
 #if !BUILDFLAG(IS_ANDROID)
 void PasswordGenerationAgent::ShowEditingPopup(
     const SynchronousFormCache& form_cache) {
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  WebInputElement generation_element =
+      item->GetGenerationElement(GetDocument());
+  if (!generation_element) {
+    return;
+  }
 
-  gfx::Rect bounds =
-      current_generation_item->generation_element.BoundsInWidget();
+  gfx::Rect bounds = generation_element.BoundsInWidget();
   if (content::RenderFrame* render_frame = unsafe_render_frame()) {
     bounds = render_frame->ConvertViewportToWindow(bounds);
   }
   gfx::RectF bounding_box(bounds);
 
-  std::optional<FormData> form_data = CreateFormDataToPresave(
-      current_generation_item->generation_element, form_cache);
+  std::optional<FormData> form_data =
+      CreateFormDataToPresave(generation_element, form_cache);
   if (!form_data) {
     return;
   }
 
-  FieldRendererId generation_element_renderer_id =
-      form_util::GetFieldRendererId(
-          current_generation_item->generation_element);
-  std::u16string password_value =
-      current_generation_item->generation_element.Value().Utf16();
+  std::u16string password_value = generation_element.Value().Utf16();
 
   if (auto* driver = unsafe_driver()) {
-    driver->ShowPasswordEditingPopup(bounding_box, *form_data,
-                                     generation_element_renderer_id,
-                                     password_value);
+    driver->ShowPasswordEditingPopup(
+        bounding_box, *form_data, item->generation_element_id, password_value);
   }
-  current_generation_item->editing_popup_shown = true;
+  item->editing_popup_shown = true;
 }
 #endif  // !BUILDFLAG(IS_ANDROID)
 
@@ -824,33 +882,35 @@ void PasswordGenerationAgent::PasswordNoLongerGenerated(
   if (form_cache) {
     form_cache->Invalidate();
   }
-  auto [current_generation_item, auto_protect] =
-      current_generation_item_.GetAndProtect();
-  DCHECK(current_generation_item);
-  DCHECK(current_generation_item->password_is_generated);
+  auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+  DCHECK(item);
+  DCHECK(item->password_is_generated);
   // Do not treat the password as generated, either here or in the browser.
-  current_generation_item->password_is_generated = false;
-  current_generation_item->password_edited = false;
+  item->password_is_generated = false;
+  item->password_edited = false;
 
-  for (WebInputElement& password : current_generation_item->password_elements) {
+  for (WebInputElement& password : item->GetPasswordElements(GetDocument())) {
     password.SetAutofillState(WebAutofillState::kNotFilled);
   }
   password_generation::LogPasswordGenerationEvent(
       password_generation::PASSWORD_DELETED);
 
   // Clear all other password fields.
-  for (WebInputElement& element : current_generation_item->password_elements) {
+  for (WebInputElement& element : item->GetPasswordElements(GetDocument())) {
     base::AutoReset<bool> auto_reset_update_confirmation_password(
-        &current_generation_item->updating_other_password_fields, true);
-    if (current_generation_item->generation_element != element) {
+        &item->updating_other_password_fields, true);
+    if (!item->IsGenerationElement(element)) {
       element.SetAutofillValue(blink::WebString());
     }
   }
 
-  std::optional<FormData> presaved_form_data = CreateFormDataToPresave(
-      current_generation_item->generation_element, /*form_cache=*/{});
-  if (auto* driver = unsafe_driver(); driver && presaved_form_data) {
-    driver->PasswordNoLongerGenerated(*presaved_form_data);
+  if (WebInputElement generation_element =
+          item->GetGenerationElement(GetDocument())) {
+    std::optional<FormData> presaved_form_data =
+        CreateFormDataToPresave(generation_element, /*form_cache=*/{});
+    if (auto* driver = unsafe_driver(); driver && presaved_form_data) {
+      driver->PasswordNoLongerGenerated(*presaved_form_data);
+    }
   }
 }
 
@@ -859,18 +919,16 @@ void PasswordGenerationAgent::MaybeCreateCurrentGenerationItem(
     FieldRendererId confirmation_password_renderer_id,
     const SynchronousFormCache& form_cache) {
   std::optional<FormData> form_data;
-  std::vector<blink::WebInputElement> passwords;
+  std::vector<WebInputElement> passwords;
 
   {
-    auto [current_generation_item, auto_protect] =
-        current_generation_item_.GetAndProtect();
-    // Do not create |current_generation_item| if it already is created for
+    auto [item, auto_protect] = current_generation_item_.GetAndProtect();
+    // Do not create `current_generation_item_` if it already is created for
     // |generation_element| or the user accepted generated password. So if the
     // user accepted the generated password, generation is not offered on any
     // other field.
-    if (current_generation_item &&
-        (current_generation_item->generation_element == generation_element ||
-         current_generation_item->password_is_generated)) {
+    if (item && (item->IsGenerationElement(generation_element) ||
+                 item->password_is_generated)) {
       return;
     }
 
@@ -885,16 +943,9 @@ void PasswordGenerationAgent::MaybeCreateCurrentGenerationItem(
 
     passwords = {generation_element};
 
-    WebFormControlElement confirmation_password =
-        form_util::GetFormControlByRendererId(
-            GetDocument(), confirmation_password_renderer_id);
-
-    if (confirmation_password) {
-      WebInputElement input =
-          confirmation_password.DynamicTo<WebInputElement>();
-      if (input) {
-        passwords.push_back(input);
-      }
+    if (WebInputElement confirmation_password = GetInputByRendererId(
+            GetDocument(), confirmation_password_renderer_id)) {
+      passwords.push_back(confirmation_password);
     }
   }
 

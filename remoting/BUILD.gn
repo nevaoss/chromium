@@ -44,7 +44,7 @@ group("remoting_all") {
       ]
     }
 
-    if (is_win) {
+    if (is_linux || is_win) {
       deps += [ "//remoting/host/crash:remoting_crashpad_tester" ]
     }
 
@@ -113,6 +113,7 @@ test("remoting_unittests") {
     deps += [
       "//remoting/host:unit_tests",
       "//remoting/host/base:unit_tests",
+      "//remoting/test:unit_tests",
       "//ui/gfx",
     ]
     if (is_posix) {

@@ -4,7 +4,8 @@
 
 #include "chrome/browser/ash/login/screens/hid_detection_screen.h"
 
-#include "ash/constants/ash_features.h"
+#include <string_view>
+
 #include "ash/constants/ash_switches.h"
 #include "base/check_deref.h"
 #include "base/command_line.h"
@@ -169,13 +170,11 @@ bool HIDDetectionScreen::MaybeSkip(WizardContext& context) {
     return true;
   }
 
-  if (ash::features::IsDeviceMoveConfigSaveEnabled()) {
-    const base::DictValue& config = OobeConfiguration::Get()->configuration();
-    if (config.FindBool(configuration::kSkipHIDScreen).value_or(false)) {
-      // TODO(crbug.com/260015105): Introduce Result::SKIPPED.
-      Exit(Result::SKIPPED_FOR_TESTS);
-      return true;
-    }
+  const base::DictValue& config = OobeConfiguration::Get()->configuration();
+  if (config.FindBool(configuration::kSkipHIDScreen).value_or(false)) {
+    // TODO(crbug.com/260015105): Introduce Result::SKIPPED.
+    Exit(Result::SKIPPED_FOR_TESTS);
+    return true;
   }
 
   return false;
@@ -194,7 +193,7 @@ void HIDDetectionScreen::ShowImpl() {
 void HIDDetectionScreen::HideImpl() {}
 
 void HIDDetectionScreen::OnUserAction(const base::ListValue& args) {
-  const std::string& action_id = args[0].GetString();
+  std::string_view action_id = args[0].GetStr();
   if (action_id == kUserActionContinue) {
     OnContinueButtonClicked();
     return;

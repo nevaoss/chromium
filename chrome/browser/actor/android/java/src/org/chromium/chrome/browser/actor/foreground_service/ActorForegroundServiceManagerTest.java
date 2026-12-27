@@ -455,9 +455,12 @@ public class ActorForegroundServiceManagerTest {
 
         verify(mNotificationService)
                 .updateNotificationForTask(
-                        eq(1), eq(ActorTaskState.ACTING), /* isSilent= */ eq(true), anyBoolean());
+                        eq(1),
+                        eq(ActorTaskState.ACTING),
+                        /* isTabVisible= */ eq(true),
+                        anyBoolean());
         verify(mNotificationService)
-                .getForegroundNotification(eq(mTask), /* isSilent= */ eq(true), anyBoolean());
+                .getForegroundNotification(eq(mTask), /* isTabVisible= */ eq(true), anyBoolean());
         verify(mServiceController).startOrUpdateForegroundService(eq(1), eq(mNotification));
     }
 
@@ -472,10 +475,10 @@ public class ActorForegroundServiceManagerTest {
                 .updateNotificationForTask(
                         eq(1),
                         eq(ActorTaskState.WAITING_ON_USER),
-                        /* isSilent= */ eq(false),
+                        /* isTabVisible= */ eq(false),
                         anyBoolean());
         verify(mNotificationService)
-                .getForegroundNotification(eq(mTask), /* isSilent= */ eq(false), anyBoolean());
+                .getForegroundNotification(eq(mTask), /* isTabVisible= */ eq(false), anyBoolean());
         verify(mServiceController).startOrUpdateForegroundService(eq(1), eq(mNotification));
     }
 
@@ -489,7 +492,7 @@ public class ActorForegroundServiceManagerTest {
         mManager.onTaskStateChanged(1, ActorTaskState.FINISHED);
 
         verify(mNotificationService)
-                .getCachedNotification(eq(1), /* isSilent= */ eq(true), anyBoolean());
+                .getCachedNotification(eq(1), /* isTabVisible= */ eq(true), anyBoolean());
     }
 
     @Test
@@ -1491,6 +1494,46 @@ public class ActorForegroundServiceManagerTest {
         assertFalse(mManager.isServiceBoundForTesting());
         verify(mServiceController).stopActorForegroundService(ServiceCompat.STOP_FOREGROUND_REMOVE);
         verify(mServiceController).unbindService();
+    }
+
+    @Test
+    public void testIsActivityVisibleForTask_ExperimentalTriggeringAllowsNtp() {
+        int taskId = 1;
+        when(mNotificationService.getTask(taskId)).thenReturn(mTask);
+        when(mTask.getTabs()).thenReturn(Collections.singleton(42));
+        when(mServiceController.isActivityVisibleForTabsIncludingNtp(Collections.singleton(42)))
+                .thenReturn(true);
+
+        when(mTask.isExperimentalTriggering()).thenReturn(false);
+        assertFalse(mManager.isActivityVisibleForTask(taskId));
+        verify(mServiceController).isActivityVisibleForTabs(Collections.singleton(42));
+
+        when(mTask.isExperimentalTriggering()).thenReturn(true);
+        assertTrue(mManager.isActivityVisibleForTask(taskId));
+        verify(mServiceController).isActivityVisibleForTabsIncludingNtp(Collections.singleton(42));
+    }
+
+    @Test
+    @DisableFeatures(ChromeFeatureList.ACTOR_SILENCE_NOTIFICATIONS_AFTER_FIRST_WORKING)
+    public void testOnPendingTaskCountChanged_SilencesPlaceholderWhenTabbedActivityVisible() {
+        mManager.setKeyedServiceForTesting(mKeyedService);
+        when(mKeyedService.getActiveTasksCount()).thenReturn(0);
+        when(mServiceController.isTabbedActivityVisible()).thenReturn(false);
+
+        mManager.onPendingTaskCountChanged(1);
+        ShadowLooper.idleMainLooper();
+
+        assertFalse(isSilent(getPinnedPlaceholderNotification()));
+
+        mManager.onPendingTaskCountChanged(0);
+        ShadowLooper.idleMainLooper();
+        clearInvocations(mServiceController);
+
+        when(mServiceController.isTabbedActivityVisible()).thenReturn(true);
+        mManager.onPendingTaskCountChanged(1);
+        ShadowLooper.idleMainLooper();
+
+        assertTrue(isSilent(getPinnedPlaceholderNotification()));
     }
 
     private void setTaskTabVisible(boolean visible) {

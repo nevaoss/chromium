@@ -68,8 +68,18 @@ inline constexpr page_load_metrics::NavigationInitiator kContextMenuSearch{
 inline constexpr page_load_metrics::NavigationInitiator kContextMenuOpenLink{
     10, "ContextMenuOpenLink"};
 
+// Navigation triggered from the New Tab Page (NTP) Realbox.
+//
+// Attached by `RealboxOmniboxClient` for both search and URL navigations
+// initiated from the NTP Realbox (via `OnAutocompleteAccept()` or `OpenUrl()`).
+inline constexpr page_load_metrics::NavigationInitiator kNewTabPageRealbox{
+    200, "NewTabPageRealbox"};
+
 }  // namespace chrome_navigation_initiator
-// LINT.ThenChange(//tools/metrics/histograms/metadata/navigation/enums.xml:NavigationInitiatorType)
+// LINT.ThenChange(
+//     //tools/metrics/histograms/metadata/navigation/enums.xml:NavigationInitiatorType,
+//     //tools/metrics/histograms/metadata/preloading/histograms.xml:NavigationInitiator
+// )
 
 // Records that `navigation_handle` was served by DSEv1 search prefetch, which
 // is out of the `content::PreloadServingMetrics` pipeline.

@@ -430,7 +430,6 @@ base::DictValue SearchboxHandler::GetProfileIndependentWebUIDataSourceDict(
       {"addTab", IDS_NTP_COMPOSEBOX_TAB_PICKER_ADD_TABS_TITLE},
       {"tabsHeader", IDS_OMNIBOX_NAVATTACH_TABS},
       {"shareTabs", IDS_COMPOSE_ADD_TABS},
-      {"recentTabsSuffix", IDS_NTP_COMPOSEBOX_RECENT_TAB_SUFFIX},
       {"sharingTabsWithGoogle", IDS_COMPOSE_SHARING_TABS_WITH_GOOGLE},
       {"addOpenTabsToAskAnything", IDS_COMPOSE_ADD_OPEN_TABS_TO_ASK_ANYTHING},
       {"stsMegaplusAutomaticallyAddTabsHeader",
@@ -564,8 +563,6 @@ base::DictValue SearchboxHandler::GetProfileIndependentWebUIDataSourceDict(
            base::FeatureList::IsEnabled(
                features::kWebuiBrowserVirtualFocusNavigation));
 
-  dict.Set("contextualMenuUsePecApi",
-           base::FeatureList::IsEnabled(omnibox::kAimUsePecApi));
   dict.Set(
       "useSearchboxConfigIconIds",
       base::FeatureList::IsEnabled(omnibox::kAimUseSearchboxConfigIconIds));
@@ -957,7 +954,7 @@ SearchboxHandler::CreateAutocompleteMatches(
     auto mojom_match = CreateAutocompleteMatch(
         match, bookmark_model, suggestion_groups_map, turl_service);
     if (mojom_match) {
-      if (!flagged_contextual && ShouldShowFirstContextualDescription() &&
+      if (!flagged_contextual && ShouldShowFirstContextualSecondaryText() &&
           match.suggestion_group_id ==
               omnibox::GroupId::GROUP_CONTEXTUAL_SEARCH) {
         mojom_match.value()->show_secondary_text_only_on_selection = false;
@@ -1027,8 +1024,8 @@ void SearchboxHandler::PopulateAccessibilityLabels(
 }
 
 // TODO(b/546186345): Consider extending this behavior to other searchboxes if
-// they also need to show the contextual description.
-bool SearchboxHandler::ShouldShowFirstContextualDescription() const {
+// they also need to show the contextual secondary text.
+bool SearchboxHandler::ShouldShowFirstContextualSecondaryText() const {
   return false;
 }
 
@@ -1329,6 +1326,9 @@ SearchboxHandler::SearchboxHandler(
   if (web_contents_) {
     PermissionPromptObserver::CreateForWebContents(web_contents_);
     PermissionPromptObserver::FromWebContents(web_contents_)->AddObserver(this);
+    speech::SpeechAudioLevelObserver::CreateForWebContents(web_contents_);
+    speech::SpeechAudioLevelObserver::FromWebContents(web_contents_)
+        ->AddObserver(this);
   }
 
   if (profile_ && profile_->GetPrefs()) {
@@ -1353,6 +1353,10 @@ SearchboxHandler::~SearchboxHandler() {
     if (auto* observer =
             PermissionPromptObserver::FromWebContents(web_contents_)) {
       observer->RemoveObserver(this);
+    }
+    if (auto* speech_observer =
+            speech::SpeechAudioLevelObserver::FromWebContents(web_contents_)) {
+      speech_observer->RemoveObserver(this);
     }
   }
   template_url_service_observation_.Reset();
@@ -1639,12 +1643,17 @@ void SearchboxHandler::OpenMatch(
     base::TimeTicks match_selection_timestamp,
     const searchbox::AutocompleteSnapshot& snapshot) {
 #if BUILDFLAG(ENABLE_EXTENSIONS)
-  if (base::FeatureList::IsEnabled(
+  const bool is_executing_action =
+      (selection.state == OmniboxPopupSelection::LineState::kNormal &&
+       match.takeover_action) ||
+      selection.IsAction();
+  if (!is_executing_action &&
+      base::FeatureList::IsEnabled(
           extensions_features::kSearchEngineExplicitChoiceDialog) &&
-      AutocompleteMatch::IsSearchType(match.type) && !match.keyword.empty() &&
+      AutocompleteMatch::IsSearchType(match.type) &&
       match.destination_url.is_valid() &&
       client()->ShowConfirmationDialogIfDefaultSearchExtensionControlled(
-          match.destination_url,
+          match,
           base::BindOnce(&SearchboxHandler::OnDefaultSearchExtensionDialogDone,
                          weak_ptr_factory_.GetWeakPtr(), selection, match,
                          disposition, match_selection_timestamp))) {
@@ -1800,6 +1809,16 @@ void SearchboxHandler::SetPopupSelection(
     if (popup_selection.IsNonMatchSelection() ||
         popup_selection.IsControlPresentOnMatch(result)) {
       edit_model()->SetPopupSelection(popup_selection, false, false, false);
+    } else if (!result.empty() &&
+               popup_selection.line == OmniboxPopupSelection::kNoMatch &&
+               popup_selection.state ==
+                   OmniboxPopupSelection::LineState::kNormal) {
+      // The WebUI moved its selection off the matches (e.g. to the "+" button)
+      // and shows only the typed text, so drop the temporary text and inline
+      // autocompletion too, or blurring would keep them as the draft. Empty
+      // results also reset the WebUI's selection but keep the inline
+      // autocompletion, hence `!result.empty()`.
+      edit_model()->ClearPopupSelection();
     }
   }
 }
@@ -1934,13 +1953,17 @@ void SearchboxHandler::OnNavigationLikely(
   if (auto* search_prefetch_service =
           SearchPrefetchServiceFactory::GetForProfile(profile_)) {
     search_prefetch_service->OnNavigationLikely(
-        line, *match, navigation_predictor, web_contents_);
+        line, *match, navigation_predictor,
+        /*initiator_web_contents=*/web_contents_.get(),
+        /*target_web_contents=*/nullptr);
   }
 
   if (SearchPreloadService* search_preload_service =
           SearchPreloadServiceFactory::GetForProfile(profile_)) {
     search_preload_service->OnNavigationLikely(
-        line, *match, navigation_predictor, web_contents_);
+        line, *match, navigation_predictor,
+        /*initiator_web_contents=*/web_contents_.get(),
+        /*target_web_contents=*/nullptr);
   }
 }
 
@@ -2113,13 +2136,17 @@ void SearchboxHandler::OnResultChanged(AutocompleteController* controller,
       if (SearchPrefetchService* search_prefetch_service =
               SearchPrefetchServiceFactory::GetForProfile(profile_)) {
         search_prefetch_service->OnResultChanged(
-            web_contents_, autocomplete_controller()->result());
+            /*initiator_web_contents=*/web_contents_.get(),
+            /*target_web_contents=*/nullptr,
+            autocomplete_controller()->result());
       }
 
       if (SearchPreloadService* search_preload_service =
               SearchPreloadServiceFactory::GetForProfile(profile_)) {
         search_preload_service->OnAutocompleteResultChanged(
-            web_contents_, autocomplete_controller()->result());
+            /*initiator_web_contents=*/web_contents_.get(),
+            /*target_web_contents=*/nullptr,
+            autocomplete_controller()->result());
       }
     }
   }
@@ -2148,6 +2175,12 @@ void SearchboxHandler::OnPermissionPromptChanged(bool is_showing,
   if (omnibox_delegate_) {
     omnibox_delegate_->OnEmbeddedPermissionDialogChanged(is_showing,
                                                          size_with_buffer);
+  }
+}
+
+void SearchboxHandler::OnSpeechAudioLevelChanged(float level) {
+  if (page_) {
+    page_->OnSpeechAudioLevelChanged(level);
   }
 }
 
@@ -2315,9 +2348,7 @@ void SearchboxHandler::OnDefaultSearchExtensionDialogDone(
     base::TimeTicks match_selection_timestamp,
     OmniboxClient::ExtensionControlledDialogResult dialog_result) {
   if (dialog_result ==
-          OmniboxClient::ExtensionControlledDialogResult::kAccept ||
-      dialog_result ==
-          OmniboxClient::ExtensionControlledDialogResult::kNoDialogShown) {
+      OmniboxClient::ExtensionControlledDialogResult::kAccept) {
     OpenMatch(selection, match, disposition, match_selection_timestamp,
               searchbox::MakeAutocompleteSnapshot(autocomplete_controller()));
   } else if (dialog_result ==

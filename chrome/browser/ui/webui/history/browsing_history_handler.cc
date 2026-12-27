@@ -31,6 +31,7 @@
 #include "base/time/default_clock.h"
 #include "base/time/time.h"
 #include "chrome/browser/bookmarks/bookmark_model_factory.h"
+#include "chrome/browser/browser_process.h"
 #include "chrome/browser/content_settings/host_content_settings_map_factory.h"
 #include "chrome/browser/critical_actions/critical_action_factory.h"
 #include "chrome/browser/critical_actions/critical_action_ui_utils.h"
@@ -68,6 +69,7 @@
 #include "components/keyed_service/core/service_access_type.h"
 #include "components/prefs/pref_service.h"
 #include "components/query_parser/snippet.h"
+#include "components/signin/core/browser/account_list_utils.h"
 #include "components/signin/public/base/signin_metrics.h"
 #include "components/signin/public/base/signin_pref_names.h"
 #include "components/signin/public/base/signin_prefs.h"
@@ -175,7 +177,9 @@ void GetDeviceNameAndType(const syncer::DeviceInfoTracker* tracker,
   // DeviceInfoTracker must be syncing in order for remote history entries to
   // be available.
   CHECK(tracker, base::NotFatalUntil::M162);
-  CHECK(tracker->IsSyncing(), base::NotFatalUntil::M162);
+  // TODO(crbug.com/588706732): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(tracker->IsSyncing());
 
   const syncer::DeviceInfo* device_info =
       tracker->GetChromeDeviceInfo(client_id);
@@ -871,9 +875,10 @@ void BrowsingHistoryHandler::IncrementHistoryPageHistorySyncPromoShownCount() {
 }
 
 int BrowsingHistoryHandler::GetHistoryPageHistorySyncPromoShownCount() const {
-  const AccountInfo account = signin_ui_util::GetSingleAccountForPromos(
+  const AccountInfo account = signin::GetSingleAccountForPromos(
       &identity_manager_.get(),
-      AccountPreviewDataServiceFactory::GetForProfile(profile_));
+      AccountPreviewDataServiceFactory::GetForProfile(profile_),
+      g_browser_process->local_state());
   if (account.GetGaiaId().empty()) {
     return profile_->GetPrefs()->GetInteger(
         prefs::kHistoryPageHistorySyncPromoShownCountPerProfile);
@@ -886,9 +891,10 @@ int BrowsingHistoryHandler::GetHistoryPageHistorySyncPromoShownCount() const {
 base::Time
 BrowsingHistoryHandler::GetHistoryPageHistorySyncPromoLastDismissedTimestamp()
     const {
-  const AccountInfo account = signin_ui_util::GetSingleAccountForPromos(
+  const AccountInfo account = signin::GetSingleAccountForPromos(
       &identity_manager_.get(),
-      AccountPreviewDataServiceFactory::GetForProfile(profile_));
+      AccountPreviewDataServiceFactory::GetForProfile(profile_),
+      g_browser_process->local_state());
   if (account.GetGaiaId().empty()) {
     return profile_->GetPrefs()->GetTime(
         prefs::kHistoryPageHistorySyncPromoLastDismissedTimestampPerProfile);
@@ -901,9 +907,10 @@ BrowsingHistoryHandler::GetHistoryPageHistorySyncPromoLastDismissedTimestamp()
 
 bool BrowsingHistoryHandler::IsHistoryPageHistorySyncPromoShownAfterDismissal()
     const {
-  const AccountInfo account = signin_ui_util::GetSingleAccountForPromos(
+  const AccountInfo account = signin::GetSingleAccountForPromos(
       &identity_manager_.get(),
-      AccountPreviewDataServiceFactory::GetForProfile(profile_));
+      AccountPreviewDataServiceFactory::GetForProfile(profile_),
+      g_browser_process->local_state());
   if (account.GetGaiaId().empty()) {
     return profile_->GetPrefs()->GetBoolean(
         prefs::kHistoryPageHistorySyncPromoShownAfterDismissalPerProfile);
@@ -915,9 +922,10 @@ bool BrowsingHistoryHandler::IsHistoryPageHistorySyncPromoShownAfterDismissal()
 
 void BrowsingHistoryHandler::
     SetHistoryPageHistorySyncPromoLastDismissedTimestamp(base::Time time) {
-  const AccountInfo account = signin_ui_util::GetSingleAccountForPromos(
+  const AccountInfo account = signin::GetSingleAccountForPromos(
       &identity_manager_.get(),
-      AccountPreviewDataServiceFactory::GetForProfile(profile_));
+      AccountPreviewDataServiceFactory::GetForProfile(profile_),
+      g_browser_process->local_state());
   if (account.GetGaiaId().empty()) {
     profile_->GetPrefs()->SetTime(
         prefs::kHistoryPageHistorySyncPromoLastDismissedTimestampPerProfile,
@@ -931,9 +939,10 @@ void BrowsingHistoryHandler::
 
 void BrowsingHistoryHandler::
     IncrementHistoryPageHistorySyncPromoShownCountPref() {
-  const AccountInfo account = signin_ui_util::GetSingleAccountForPromos(
+  const AccountInfo account = signin::GetSingleAccountForPromos(
       &identity_manager_.get(),
-      AccountPreviewDataServiceFactory::GetForProfile(profile_));
+      AccountPreviewDataServiceFactory::GetForProfile(profile_),
+      g_browser_process->local_state());
   if (account.GetGaiaId().empty()) {
     const int promo_shown_count = profile_->GetPrefs()->GetInteger(
         prefs::kHistoryPageHistorySyncPromoShownCountPerProfile);
@@ -948,9 +957,10 @@ void BrowsingHistoryHandler::
 
 void BrowsingHistoryHandler::
     SetHistoryPageHistorySyncPromoShownAfterDismissal() {
-  const AccountInfo account = signin_ui_util::GetSingleAccountForPromos(
+  const AccountInfo account = signin::GetSingleAccountForPromos(
       &identity_manager_.get(),
-      AccountPreviewDataServiceFactory::GetForProfile(profile_));
+      AccountPreviewDataServiceFactory::GetForProfile(profile_),
+      g_browser_process->local_state());
   if (account.GetGaiaId().empty()) {
     profile_->GetPrefs()->SetBoolean(
         prefs::kHistoryPageHistorySyncPromoShownAfterDismissalPerProfile, true);
@@ -1074,9 +1084,10 @@ void BrowsingHistoryHandler::RequestAccountInfo(
   // an empty AccountInfo without observing IdentityManager for promo updates.
   std::move(callback).Run(history::mojom::AccountInfo::New());
 #elif !BUILDFLAG(IS_CHROMEOS)
-  AccountInfo account_info = signin_ui_util::GetSingleAccountForPromos(
+  AccountInfo account_info = signin::GetSingleAccountForPromos(
       &identity_manager_.get(),
-      AccountPreviewDataServiceFactory::GetForProfile(profile_));
+      AccountPreviewDataServiceFactory::GetForProfile(profile_),
+      g_browser_process->local_state());
   std::move(callback).Run(CreateAccountInfoDataMojo(account_info));
 
   if (!identity_manager_observation_.IsObserving()) {
@@ -1096,9 +1107,10 @@ void BrowsingHistoryHandler::OnExtendedAccountInfoUpdated(
   // ignored.
   return;
 #elif !BUILDFLAG(IS_CHROMEOS)
-  AccountInfo account_to_display = signin_ui_util::GetSingleAccountForPromos(
+  AccountInfo account_to_display = signin::GetSingleAccountForPromos(
       &identity_manager_.get(),
-      AccountPreviewDataServiceFactory::GetForProfile(profile_));
+      AccountPreviewDataServiceFactory::GetForProfile(profile_),
+      g_browser_process->local_state());
 
   if (info.IsEmpty() || !info.IsValid() ||
       info.GetAccountId() != account_to_display.GetAccountId()) {

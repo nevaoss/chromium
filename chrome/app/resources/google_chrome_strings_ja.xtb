@@ -2,6 +2,7 @@
 <!DOCTYPE translationbundle>
 <translationbundle lang="ja">
 <translation id="1001534784610492198">インストーラー アーカイブが壊れているか無効です。Google Chrome をダウンロードし直してください。</translation>
+<translation id="1003032879891166432">スマートフォンのカメラで QR コードをスキャンして Chrome にログインすると、保存したパスワードを複数のデバイスで使用できます。</translation>
 <translation id="1006034097353797313">前回開いていたページを開く: Chrome で再起動するたびにタブが復元されます。この機能をオフにするには、</translation>
 <translation id="1018937009655463387">ウィンドウを共有するには、[システム設定] で Chrome に画面の録画を許可してください。</translation>
 <translation id="1026101648481255140">インストールを再開</translation>
@@ -482,6 +483,7 @@
 <translation id="5947104538377036631">Chrome のショートカット</translation>
 <translation id="5960071705175224773">不明なアプリによって設定が変更されました</translation>
 <translation id="5980111191913430208">提供元不明の拡張機能、アプリ、テーマはデバイスに危害を及ぼす可能性があります。<ph name="IDS_EXTENSION_WEB_STORE_TITLE" /> で公開されているアイテムのみをインストールすることをおすすめします</translation>
+<translation id="5985355560468572884">スマートフォンのカメラで QR コードをスキャンして Chrome にログインすると、ブックマークしたサイトにいつでもアクセスできます。</translation>
 <translation id="6004427865367382148">{COUNT,plural, =1{管理者が、アップデートを適用するために Chrome を再起動するよう求めています。シークレット ウィンドウまたはアイソレート ウィンドウが開いていますが、再起動後は自動的には開きません。}other{管理者が、アップデートを適用するために Chrome を再起動するよう求めています。プロファイル全体で # 個のシークレット ウィンドウとアイソレート ウィンドウが開いていますが、再起動後は自動的には開きません。}}</translation>
 <translation id="6009821354356307391">もっと聞く</translation>
 <translation id="6014316319780893079"><ph name="BEGIN_LINK" />Chrome のツール<ph name="END_LINK" />を使って、自分で管理しながら安全にブラウジングできます</translation>
@@ -627,6 +629,7 @@
 <translation id="7140653346177713799">{COUNT,plural, =0{Chrome の新しいアップデートを利用できます。再起動するとすぐにアップデートが適用されます。}=1{Chrome の新しいアップデートを利用できます。再起動するとすぐにアップデートが適用されます。シークレット ウィンドウは、再起動後は自動的には開きません。}other{Chrome の新しいアップデートを利用できます。再起動するとすぐにアップデートが適用されます。現在開いている # 個のシークレット ウィンドウは、再起動後は自動的には開きません。}}</translation>
 <translation id="7161904924553537242">Google Chrome へようこそ</translation>
 <translation id="7193885263065350793"><ph name="TIMEOUT_DURATION" /> 使用しなかったため、Chrome は組織によって終了されます。</translation>
+<translation id="7194833607346290233">Chrome に保存した情報をさらに活用</translation>
 <translation id="7274402351400635015">メッセージ、ドキュメント、他のアプリのリンクをクリックしたときに、常に Chrome で開くことができます。タスクバーにも固定されます。</translation>
 <translation id="7285616922384953075">Chrome は <ph name="MANAGER" /> によって管理されています</translation>
 <translation id="7285990705317078173">スマートフォンに Chrome をダウンロードして、価格をトラッキングしたり、サイトで値下げがあった際に通知を受け取ったりできます</translation>
@@ -660,7 +663,6 @@
 <translation id="7515191208480168435">Google レンズを固定して簡単にアクセスできます</translation>
 <translation id="7535429826459677826">Google Chrome Dev</translation>
 <translation id="756134248912568991">次回 <ph name="DEVICE_TYPE" /> で Chrome を開いたときに、タブグループを使用するよう促すメッセージが表示されます。</translation>
-<translation id="756809126120519699">Chrome データの消去完了</translation>
 <translation id="7572537927358445944">オフ • Chrome では、この拡張機能の提供元を確認できません</translation>
 <translation id="7583399374488819119"><ph name="COMPANY_NAME" /> インストーラ</translation>
 <translation id="7596160425942761210">メッセージ、ドキュメント、他のアプリのリンクをクリックしたときに、常に Chrome で開くことができます</translation>
@@ -736,6 +738,7 @@
 <translation id="8221491193165283816">通知はデフォルトでブロックされています。このサイトの通知を表示するには、ここをクリックしてください。</translation>
 <translation id="8227493674161801700">Chrome Beta で検索</translation>
 <translation id="8233224921566021881">付近のデバイスを検出して使用するには、Chrome にローカル ネットワークへのアクセスを許可する必要があります</translation>
+<translation id="8244830263498179936">最新の機能やセキュリティ修正が反映されていません。Chrome を更新するには、パッケージ マネージャーを使用してください。</translation>
 <translation id="8253851811470049684">他のアプリから Chrome でリンクを開いたり、タスクバーから Chrome にアクセスしたりできます</translation>
 <translation id="8255190535488645436">Google Chrome がカメラとマイクを使用しています。</translation>
 <translation id="8260086374035800939">Gemini in Chrome が開いている場合、新しく開いたタブでもサイドパネルが表示されます。</translation>
@@ -778,6 +781,7 @@
 <translation id="8533056045953418157">Google Chrome を既定の PDF ビューアとして設定する</translation>
 <translation id="854593887324189900">Google レンズでこの画像を検索</translation>
 <translation id="8555465886620020932">サービスエラー: <ph name="SERVICE_ERROR" />。</translation>
+<translation id="8563392812123748563">すべてのデバイスの Chrome で同じアカウントを使用すると、より多くのデータにアクセスし、前回の続きから作業を再開できます。</translation>
 <translation id="8564408666201523086">完了しました。ブラウジング中にサイドパネルの Google 検索で簡単に質問できるようになりました</translation>
 <translation id="856656450041460113">言語リストを検索</translation>
 <translation id="8568499811906962479">Google 検索パネルを固定して、ブラウジング中に質問できます</translation>
@@ -847,6 +851,7 @@
 <translation id="911206726377975832">閲覧データも削除しますか？</translation>
 <translation id="9138603949443464873">変更を適用するには Chrome を再起動してください</translation>
 <translation id="9148058034647219655">終了</translation>
+<translation id="9199638038421375114">Chrome のアカウントは、このメニューからいつでも管理できます。</translation>
 <translation id="9210313013767007472"><ph name="USER_NAME_OR_EMAIL" />。Google メンバーシップ。</translation>
 <translation id="922152298093051471">Chrome をカスタマイズ</translation>
 <translation id="93760716455950538">ChromeOS Flex を再起動</translation>

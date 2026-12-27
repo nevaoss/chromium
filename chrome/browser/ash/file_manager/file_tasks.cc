@@ -10,6 +10,7 @@
 #include <cstddef>
 #include <iterator>
 #include <map>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <utility>
@@ -63,7 +64,7 @@
 #include "chrome/browser/ash/file_system_provider/provided_file_system_interface.h"
 #include "chrome/browser/ash/file_system_provider/service.h"
 #include "chrome/browser/ash/fileapi/file_system_backend.h"
-#include "chrome/browser/chromeos/policy/dlp/dlp_files_utils.h"
+#include "chrome/browser/ash/policy/dlp/dlp_files_utils.h"
 #include "chrome/browser/extensions/extension_tab_util.h"
 #include "chrome/browser/policy/profile_policy_connector.h"
 #include "chrome/browser/profiles/profile.h"
@@ -227,10 +228,15 @@ void AdjustTasksForMediaApp(const std::vector<extensions::EntryInfo>& entries,
   // with a full complement of image file extensions.
   media_app_task->is_file_extension_match = true;
 
-  // The logic in ChooseAndSetDefaultTask() also requires the following to hold.
-  // This should only fail if the media app is configured for "*".
-  // "image/*" does not count as "generic".
-  CHECK(!media_app_task->is_generic_file_handler, base::NotFatalUntil::M160);
+  // The media app is never configured for "*" ("image/*" does not count as
+  // "generic"). However, App Service still reports it as a generic handler when
+  // the selection includes a directory whose name matches one of its handlers
+  // (e.g. a folder named "photo.jpg"), because the media app doesn't handle
+  // "inode/directory". Don't promote it in that case: ChooseAndSetDefaultTask()
+  // won't pick a generic handler as the default anyway.
+  if (media_app_task->is_generic_file_handler) {
+    return;
+  }
 
   // Otherwise, build a new list with Media App at the front.
   if (media_app_task == tasks->begin()) {
@@ -688,8 +694,7 @@ void RemoveDefaultTask(Profile* profile,
   ScopedDictPrefUpdate mime_type_pref(pref_service,
                                       ash::prefs::kDefaultTasksByMimeType);
   for (std::string_view mime_type : mime_types) {
-    std::string* pref_value = mime_type_pref->FindString(mime_type);
-    if (pref_value && *pref_value == task_id) {
+    if (mime_type_pref->FindStr(mime_type) == task_id) {
       mime_type_pref->Remove(mime_type);
     }
   }
@@ -699,8 +704,7 @@ void RemoveDefaultTask(Profile* profile,
   // Suffixes are case insensitive.
   for (std::string_view suffix : suffixes) {
     std::string lower_suffix = base::ToLowerASCII(suffix);
-    std::string* pref_value = suffix_pref->FindString(lower_suffix);
-    if (pref_value && *pref_value == task_id) {
+    if (suffix_pref->FindStr(lower_suffix) == task_id) {
       suffix_pref->Remove(lower_suffix);
     }
   }
@@ -715,8 +719,8 @@ std::optional<TaskDescriptor> GetDefaultTaskFromPrefs(
   if (!mime_type.empty()) {
     const base::DictValue& mime_task_prefs =
         pref_service.GetDict(ash::prefs::kDefaultTasksByMimeType);
-    const std::string* task_id = mime_task_prefs.FindString(mime_type);
-    if (task_id) {
+    if (std::optional<std::string_view> task_id =
+            mime_task_prefs.FindStr(mime_type)) {
       VLOG(1) << "Found MIME default handler: " << *task_id;
       return ParseTaskID(*task_id);
     }
@@ -726,7 +730,8 @@ std::optional<TaskDescriptor> GetDefaultTaskFromPrefs(
       pref_service.GetDict(ash::prefs::kDefaultTasksBySuffix);
   std::string lower_suffix = base::ToLowerASCII(suffix);
 
-  const std::string* task_id = suffix_task_prefs.FindString(lower_suffix);
+  std::optional<std::string_view> task_id =
+      suffix_task_prefs.FindStr(lower_suffix);
 
   if (!task_id || task_id->empty()) {
     return std::nullopt;
@@ -749,7 +754,7 @@ std::string TaskDescriptorToId(const TaskDescriptor& task_descriptor) {
                     task_descriptor.action_id);
 }
 
-std::optional<TaskDescriptor> ParseTaskID(const std::string& task_id) {
+std::optional<TaskDescriptor> ParseTaskID(std::string_view task_id) {
   std::vector<std::string> result = base::SplitString(
       task_id, "|", base::KEEP_WHITESPACE, base::SPLIT_WANT_NONEMPTY);
 

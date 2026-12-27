@@ -121,7 +121,7 @@ class WaylandFrameManager {
 
   // Verifies if the first pending_frame can be played back. Requirements are:
   //   1) Previous frame's wl_frame_callback must be ack'ed;
-  //   2) Window has been configured;
+  //   2) Window has been configured (unless acking swaps without commit);
   //   3) All required wl_buffers are ready.
   // Does the playback if all requirements are met.
   void MaybeProcessPendingFrame();
@@ -136,6 +136,7 @@ class WaylandFrameManager {
   void ReleaseVideoCapture();
 
   void OnWindowSuspensionChanged();
+  void OnWindowVisibilityChanged();
 
   bool is_frame_callback_occluded() const { return frame_callback_occluded_; }
 
@@ -164,15 +165,18 @@ class WaylandFrameManager {
 
   // Checks if ACKs for swaps should be sent immediately instead of sending
   // frames to wayland.
-  // This is done when window is SUSPENDED during video capture to ensure the
-  // video capture still works as compositors may throttle occluded windows.
+  // This is done when window is SUSPENDED or hidden (unmapped) during video
+  // capture, or when a visible window is SUSPENDED with
+  // --disable-backgrounding-occluded-windows, to ensure rendering continues
+  // when compositors throttle occluded windows or the surface has no shell
+  // role.
   void EvaluateShouldAckSwapWithoutCommit();
 
   // Checks if frames should be sent without setting frame callbacks. This is
-  // done when window is not focused during video capture as a fallback to
-  // ensure video capture works in case the compositor stops sending frame
-  // callbacks and doesn't support SUSPENDED state yet or SUSPENDED state is
-  // sent after a delay [1].
+  // done when frame callbacks freeze during video capture or with
+  // --disable-backgrounding-occluded-windows as a fallback in case the
+  // compositor stops sending frame callbacks and doesn't support SUSPENDED
+  // state yet or SUSPENDED state is sent after a delay [1].
   // [1] https://gitlab.gnome.org/GNOME/mutter/-/issues/3663
   void EvaluateShouldSkipFrameCallbacks();
 
@@ -320,10 +324,10 @@ class WaylandFrameManager {
 
   // Indicates if rendering should continue in the background without sending
   // surface commits to wayland. This is used to ensure video capture works when
-  // we know the window is occluded and can simply bypass wayland in this case.
-  // This optimized rendering path can only be used after we are notified of
-  // suspended state which may be sent a few seconds after the window gets
-  // occluded, as is the case in mutter.
+  // the window is suspended or hidden (unmapped) and can simply bypass wayland
+  // in this case. For occluded visible windows, this optimized rendering path
+  // can only be used after we are notified of suspended state which may be sent
+  // a few seconds after the window gets occluded, as is the case in mutter.
   bool should_ack_swap_without_commit_ = false;
 
   std::unique_ptr<BeginFrameSourceWayland> begin_frame_source_;

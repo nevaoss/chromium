@@ -6,7 +6,7 @@ rust_static_library("test_util") {
   crate_root = "test_util.rs"
   sources = [ "test_util.rs" ]
   cxx_bindings = [ "test_util.rs" ]
-  deps = [
+  cxx_deps = [
     ":cxx_shim",
     "//base",
     "//mojo/core/embedder",

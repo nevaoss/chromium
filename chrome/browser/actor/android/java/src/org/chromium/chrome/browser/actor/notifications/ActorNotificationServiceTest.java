@@ -13,6 +13,9 @@ import static org.junit.Assert.assertSame;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
@@ -144,7 +147,7 @@ public class ActorNotificationServiceTest {
 
         Notification notification =
                 mNotificationService.getForegroundNotification(
-                        mTask, /* isSilent= */ false, /* isWarning= */ false);
+                        mTask, /* isTabVisible= */ false, /* isWarning= */ false);
 
         assertNotNull(notification);
         assertEquals(
@@ -162,11 +165,11 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         Notification notification =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(notification);
         assertEquals(
                 mContext.getString(R.string.actor_notification_title_working_on_task),
@@ -184,21 +187,21 @@ public class ActorNotificationServiceTest {
 
         // Test silent notification
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ true, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ true, /* isWarning= */ false);
         Notification notification =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ true, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ true, /* isWarning= */ false);
         assertNotNull(notification);
 
         // Test warning notification
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.PAUSED_BY_ACTOR,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ true);
         notification =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ true);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ true);
         assertNotNull(notification);
         assertEquals(
                 mContext.getString(R.string.actor_notification_title_will_stop_task),
@@ -215,11 +218,11 @@ public class ActorNotificationServiceTest {
 
         // Task is in a running state, but isWarning is true.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ true);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ true);
 
         Notification notification =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ true);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ true);
         assertNotNull(notification);
         assertEquals(
                 mContext.getString(R.string.actor_notification_title_will_stop_task),
@@ -250,12 +253,12 @@ public class ActorNotificationServiceTest {
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.PAUSED_BY_ACTOR,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ true);
 
         Notification notification =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ true);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ true);
         assertNotNull(notification);
         assertEquals(
                 mContext.getString(R.string.actor_notification_title_will_stop_task),
@@ -286,12 +289,12 @@ public class ActorNotificationServiceTest {
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.WAITING_ON_USER,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ true);
 
         Notification notification =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ true);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ true);
         assertNotNull(notification);
         assertEquals(
                 mContext.getString(R.string.actor_notification_title_will_stop_task),
@@ -318,19 +321,21 @@ public class ActorNotificationServiceTest {
         when(mTask.getTitle()).thenReturn("Test Task");
         when(mTask.getState()).thenReturn(ActorTaskState.WAITING_ON_USER);
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
-        when(mServiceController.createTrustedBringTabToFrontIntent(any())).thenReturn(new Intent());
+        when(mServiceController.createTrustedBringTabToFrontIntent(
+                        anyInt(), anyInt(), any(), anyInt()))
+                .thenReturn(new Intent());
 
         // Post waiting on user notification.
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.WAITING_ON_USER,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
 
         Notification userInputNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(userInputNotif);
         assertTrue(
                 "Needs user attention notification should be ongoing",
@@ -349,13 +354,13 @@ public class ActorNotificationServiceTest {
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.WAITING_ON_USER,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ true);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
 
         Notification warningNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ true);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ true);
         assertNotNull(warningNotif);
         assertEquals(
                 mContext.getString(R.string.actor_notification_title_will_stop_task),
@@ -376,13 +381,13 @@ public class ActorNotificationServiceTest {
         // Post stopped notification on timeout.
         when(mTask.getState()).thenReturn(ActorTaskState.FAILED);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FAILED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FAILED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
 
         Notification stoppedNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(stoppedNotif);
         assertTrue(
                 "Stopped live notification should be ongoing",
@@ -404,7 +409,7 @@ public class ActorNotificationServiceTest {
 
         Notification demotedNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demotedNotif);
         assertFalse(
                 "Demoted stopped notification should not be ongoing",
@@ -422,11 +427,11 @@ public class ActorNotificationServiceTest {
         // Both states map to the same notification category, so only the warning flag change can
         // trigger the rebuild.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ true);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ true);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
         Notification warningNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ true);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ true);
         assertNotNull(warningNotif);
         assertEquals(
                 mContext.getString(R.string.actor_notification_title_will_stop_task),
@@ -445,7 +450,7 @@ public class ActorNotificationServiceTest {
 
         Notification resumedActingNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(resumedActingNotif);
         assertTrue(
                 "Resumed acting notification should be ongoing",
@@ -475,19 +480,19 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getNotifications().size());
 
         // Task is removed from KeyedService
         when(mKeyedService.getTask(taskId)).thenReturn(null);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
 
         // Task won't be removed from notification cache.
         assertNotNull(
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false));
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false));
     }
 
     @Test
@@ -500,7 +505,7 @@ public class ActorNotificationServiceTest {
 
         Notification notification =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
 
         assertNotNull(notification);
         assertEquals(
@@ -517,7 +522,7 @@ public class ActorNotificationServiceTest {
 
         Notification notification =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
 
         assertNull(notification);
         assertEquals(0, mMockNotificationManager.getNotifications().size());
@@ -540,9 +545,9 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId2)).thenReturn(task2);
 
         mNotificationService.updateNotificationForTask(
-                taskId1, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId1, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         mNotificationService.updateNotificationForTask(
-                taskId2, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId2, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         assertEquals(2, mMockNotificationManager.getNotifications().size());
 
@@ -553,10 +558,10 @@ public class ActorNotificationServiceTest {
 
         assertNull(
                 mNotificationService.getCachedNotification(
-                        taskId1, /* isSilent= */ false, /* isWarning= */ false));
+                        taskId1, /* isTabVisible= */ false, /* isWarning= */ false));
         assertNull(
                 mNotificationService.getCachedNotification(
-                        taskId2, /* isSilent= */ false, /* isWarning= */ false));
+                        taskId2, /* isTabVisible= */ false, /* isWarning= */ false));
     }
 
     @Test
@@ -568,41 +573,66 @@ public class ActorNotificationServiceTest {
 
         // First update.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
 
-        // Update to REFLECTING should be skipped.
+        // Update to REFLECTING rebuilds silently to update EXTRA_ACTOR_TASK_STATE.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.REFLECTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId,
+                ActorTaskState.REFLECTING,
+                /* isTabVisible= */ false,
+                /* isWarning= */ false);
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+        Notification reflecting = findNotification(/* tag= */ null, taskId);
+        assertNotNull(reflecting);
+        assertTrue((reflecting.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0);
+
+        // Identical REFLECTING update should be skipped.
+        mNotificationService.updateNotificationForTask(
+                taskId,
+                ActorTaskState.REFLECTING,
+                /* isTabVisible= */ false,
+                /* isWarning= */ false);
         assertEquals(0, mMockNotificationManager.getMutationCountAndDecrement());
 
         // Update to PAUSED_BY_USER should NOT be skipped.
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.PAUSED_BY_USER,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
 
-        // Update to PAUSED_BY_ACTOR should be skipped.
+        // Update to PAUSED_BY_ACTOR rebuilds silently to update EXTRA_ACTOR_TASK_STATE.
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.PAUSED_BY_ACTOR,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
+                /* isWarning= */ false);
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+        Notification pausedByActor = findNotification(/* tag= */ null, taskId);
+        assertNotNull(pausedByActor);
+        assertTrue((pausedByActor.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0);
+
+        // Identical PAUSED_BY_ACTOR update should be skipped.
+        mNotificationService.updateNotificationForTask(
+                taskId,
+                ActorTaskState.PAUSED_BY_ACTOR,
+                /* isTabVisible= */ false,
                 /* isWarning= */ false);
         assertEquals(0, mMockNotificationManager.getMutationCountAndDecrement());
 
-        // Update with isSilent changed should be skipped because we only update on state changes.
+        // Update to warning mode should NOT be skipped.
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.PAUSED_BY_ACTOR,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ true);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
 
         // Update back to isWarning=false with a different category should not be skipped.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
     }
 
@@ -616,19 +646,29 @@ public class ActorNotificationServiceTest {
 
         // This should populate the state cache.
         mNotificationService.getCachedNotification(
-                taskId, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(0, mMockNotificationManager.getMutationCountAndDecrement());
 
-        // Now updateNotificationForTask with REFLECTING should be skipped.
+        // Identical ACTING update should be skipped.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.REFLECTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(0, mMockNotificationManager.getMutationCountAndDecrement());
+
+        // Update to REFLECTING rebuilds alert-once.
+        mNotificationService.updateNotificationForTask(
+                taskId,
+                ActorTaskState.REFLECTING,
+                /* isTabVisible= */ false,
+                /* isWarning= */ false);
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
     }
 
     @Test
     public void testTerminalNotificationStates() {
         when(mTask.getTitle()).thenReturn("Test Task");
-        when(mServiceController.createTrustedBringTabToFrontIntent(any())).thenReturn(new Intent());
+        when(mServiceController.createTrustedBringTabToFrontIntent(
+                        anyInt(), anyInt(), any(), anyInt()))
+                .thenReturn(new Intent());
 
         int[] terminalStates = {
             ActorTaskState.FINISHED, ActorTaskState.FAILED, ActorTaskState.CANCELLED
@@ -643,10 +683,10 @@ public class ActorNotificationServiceTest {
             when(mKeyedService.getTask(taskId)).thenReturn(task);
 
             mNotificationService.updateNotificationForTask(
-                    taskId, state, /* isSilent= */ false, /* isWarning= */ false);
+                    taskId, state, /* isTabVisible= */ false, /* isWarning= */ false);
             Notification notification =
                     mNotificationService.getCachedNotification(
-                            taskId, /* isSilent= */ false, /* isWarning= */ false);
+                            taskId, /* isTabVisible= */ false, /* isWarning= */ false);
             assertNotNull("Notification should not be null for state: " + state, notification);
             assertTrue(
                     "Initial terminal notification should be ongoing for state: " + state,
@@ -664,7 +704,7 @@ public class ActorNotificationServiceTest {
 
             Notification demotedNotif =
                     mNotificationService.getCachedNotification(
-                            taskId, /* isSilent= */ false, /* isWarning= */ false);
+                            taskId, /* isTabVisible= */ false, /* isWarning= */ false);
             assertNotNull(demotedNotif);
             assertFalse(
                     "Demoted terminal notification should NOT be ongoing for state: " + state,
@@ -688,17 +728,19 @@ public class ActorNotificationServiceTest {
         when(mTask.getTitle()).thenReturn("Test Task");
         when(mTask.getState()).thenReturn(ActorTaskState.FINISHED);
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
-        when(mServiceController.createTrustedBringTabToFrontIntent(any())).thenReturn(new Intent());
+        when(mServiceController.createTrustedBringTabToFrontIntent(
+                        anyInt(), anyInt(), any(), anyInt()))
+                .thenReturn(new Intent());
 
         // Post finished notification.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
 
         Notification liveNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(liveNotif);
         assertTrue(
                 "Initial finished notification should be ongoing",
@@ -721,7 +763,7 @@ public class ActorNotificationServiceTest {
 
         Notification demotedNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demotedNotif);
         assertFalse(
                 "Demoted notification should not be ongoing",
@@ -746,17 +788,19 @@ public class ActorNotificationServiceTest {
         when(mTask.getTitle()).thenReturn("Test Task");
         when(mTask.getState()).thenReturn(ActorTaskState.FAILED);
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
-        when(mServiceController.createTrustedBringTabToFrontIntent(any())).thenReturn(new Intent());
+        when(mServiceController.createTrustedBringTabToFrontIntent(
+                        anyInt(), anyInt(), any(), anyInt()))
+                .thenReturn(new Intent());
 
         // Post stopped notification.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FAILED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FAILED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
 
         Notification liveNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(liveNotif);
         assertTrue(
                 "Initial stopped notification should be ongoing",
@@ -779,7 +823,7 @@ public class ActorNotificationServiceTest {
 
         Notification demotedNotif =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demotedNotif);
         assertFalse(
                 "Demoted stopped notification should not be ongoing",
@@ -806,7 +850,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
 
         mNotificationService.clearAll();
@@ -827,7 +871,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
 
         mNotificationService.clearAll();
@@ -835,6 +879,47 @@ public class ActorNotificationServiceTest {
         // Direct invocation after clearAll should safely do nothing.
         mNotificationService.demoteToNonLiveNotification(taskId);
         assertEquals(0, mMockNotificationManager.getMutationCountAndDecrement());
+    }
+
+    @Test
+    public void testUpdateNotificationForTask_WarningAfterStepProgress_RestoresWarning() {
+        int taskId = 1;
+        when(mTask.getId()).thenReturn(taskId);
+        when(mTask.getTitle()).thenReturn("Test Task");
+        when(mTask.getState()).thenReturn(ActorTaskState.PAUSED_BY_ACTOR);
+        when(mKeyedService.getTask(taskId)).thenReturn(mTask);
+        mNotificationService.updateNotificationForTask(
+                taskId,
+                ActorTaskState.PAUSED_BY_ACTOR,
+                /* isTabVisible= */ false,
+                /* isWarning= */ true);
+
+        mNotificationService.updateNotificationForStepProgress(taskId);
+        Notification afterStep = findNotification(/* tag= */ null, taskId);
+        assertNotNull(afterStep);
+        assertEquals(
+                mContext.getString(R.string.actor_notification_title_task_paused),
+                afterStep.extras.getString(Notification.EXTRA_TITLE));
+
+        mNotificationService.updateNotificationForTask(
+                taskId,
+                ActorTaskState.PAUSED_BY_ACTOR,
+                /* isTabVisible= */ false,
+                /* isWarning= */ true);
+
+        Notification restored = findNotification(/* tag= */ null, taskId);
+        assertNotNull(restored);
+        assertEquals(
+                mContext.getString(R.string.actor_notification_title_will_stop_task),
+                restored.extras.getString(Notification.EXTRA_TITLE));
+        assertEquals(
+                mContext.getString(
+                        R.string.actor_notification_body_will_stop_task_long_running, "Test Task"),
+                restored.extras.getString(Notification.EXTRA_TEXT));
+        assertEquals(
+                mContext.getString(R.string.actor_notification_live_status_review),
+                restored.extras.getCharSequence(
+                        ActorNotificationFactory.EXTRA_SHORT_CRITICAL_TEXT));
     }
 
     @Test
@@ -849,12 +934,12 @@ public class ActorNotificationServiceTest {
 
         // Initial notification post.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
 
         Notification notification =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(notification);
         assertEquals(
                 mContext.getString(
@@ -884,6 +969,77 @@ public class ActorNotificationServiceTest {
     }
 
     @Test
+    @EnableFeatures(ChromeFeatureList.ACTOR_STEP_PROGRESS_NOTIFICATION)
+    public void testUpdateNotificationForTask_PausedTask_DoesNotReadCurrentActionName() {
+        int taskId = 1;
+        when(mTask.getId()).thenReturn(taskId);
+        when(mTask.getTitle()).thenReturn("Test Task");
+        when(mKeyedService.getTask(taskId)).thenReturn(mTask);
+
+        mNotificationService.updateNotificationForTask(
+                taskId,
+                ActorTaskState.PAUSED_BY_USER,
+                /* isTabVisible= */ false,
+                /* isWarning= */ false);
+
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+        verify(mTask, never()).getCurrentActionName();
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.ACTOR_STEP_PROGRESS_NOTIFICATION)
+    public void testUpdateNotificationForStepProgress_UnchangedStep_DoesNotRepost() {
+        int taskId = 1;
+        when(mTask.getId()).thenReturn(taskId);
+        when(mTask.getTitle()).thenReturn("Test Task");
+        when(mTask.getState()).thenReturn(ActorTaskState.ACTING);
+        when(mTask.getCurrentActionName()).thenReturn("Step 1");
+        when(mKeyedService.getTask(taskId)).thenReturn(mTask);
+        mNotificationService.updateNotificationForTask(
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+        NotificationWrapper posted =
+                mNotificationService.getCachedNotificationWrapperForTesting(taskId);
+        assertNotNull(posted);
+
+        mNotificationService.updateNotificationForStepProgress(taskId);
+
+        assertEquals(0, mMockNotificationManager.getMutationCountAndDecrement());
+        assertSame(posted, mNotificationService.getCachedNotificationWrapperForTesting(taskId));
+    }
+
+    @Test
+    public void testUpdateNotificationForTask_SameStateNewTab_RebuildsAlertOnce() {
+        int taskId = 1;
+        when(mTask.getId()).thenReturn(taskId);
+        when(mTask.getTitle()).thenReturn("Test Task");
+        when(mTask.getTargetTabId()).thenReturn(10);
+        when(mKeyedService.getTask(taskId)).thenReturn(mTask);
+        mNotificationService.updateNotificationForTask(
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+        NotificationWrapper first =
+                mNotificationService.getCachedNotificationWrapperForTesting(taskId);
+        assertNotNull(first);
+        assertFalse(first.isSilent());
+        assertEquals(0, first.getNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE);
+
+        when(mTask.getTargetTabId()).thenReturn(11);
+        clearInvocations(mServiceController);
+        mNotificationService.updateNotificationForTask(
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
+
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+        verify(mServiceController, atLeastOnce())
+                .createTrustedBringTabToFrontIntent(eq(taskId), eq(11), any(), anyInt());
+        Notification rebuilt = findNotification(/* tag= */ null, taskId);
+        assertNotNull(rebuilt);
+        assertTrue(
+                "A rebuild in the same state must not alert again",
+                (rebuilt.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0);
+    }
+
+    @Test
     public void testResendWorkingNotificationLoudly_RunningTask_PostsLoudNotification() {
         int taskId = 1;
         when(mTask.getId()).thenReturn(taskId);
@@ -893,7 +1049,7 @@ public class ActorNotificationServiceTest {
 
         // Initial silent notification while in foreground.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ true, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ true, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
         NotificationWrapper silentWrapper =
                 mNotificationService.getCachedNotificationWrapperForTesting(taskId);
@@ -921,7 +1077,7 @@ public class ActorNotificationServiceTest {
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.PAUSED_BY_USER,
-                /* isSilent= */ true,
+                /* isTabVisible= */ true,
                 /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
 
@@ -1040,7 +1196,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
 
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
         assertEquals(1, mMockNotificationManager.getNotifications().size());
@@ -1080,14 +1236,17 @@ public class ActorNotificationServiceTest {
 
         // Task 1 finishes at t=0.
         mNotificationService.updateNotificationForTask(
-                taskId1, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId1,
+                ActorTaskState.FINISHED,
+                /* isTabVisible= */ false,
+                /* isWarning= */ false);
 
         // Advance by 20s.
         ShadowLooper.idleMainLooper(20, TimeUnit.SECONDS);
 
         // Task 2 finishes at t=20.
         mNotificationService.updateNotificationForTask(
-                taskId2, ActorTaskState.FAILED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId2, ActorTaskState.FAILED, /* isTabVisible= */ false, /* isWarning= */ false);
 
         assertTrue(mNotificationService.hasPendingDemotions());
         assertFalse(mNotificationService.hasPendingDemotionForTesting(taskId1));
@@ -1103,13 +1262,13 @@ public class ActorNotificationServiceTest {
 
         Notification demoted1 =
                 mNotificationService.getCachedNotification(
-                        taskId1, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId1, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demoted1);
         assertFalse((demoted1.flags & Notification.FLAG_ONGOING_EVENT) != 0);
 
         Notification stillLive2 =
                 mNotificationService.getCachedNotification(
-                        taskId2, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId2, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(stillLive2);
         assertTrue((stillLive2.flags & Notification.FLAG_ONGOING_EVENT) != 0);
 
@@ -1122,7 +1281,7 @@ public class ActorNotificationServiceTest {
 
         Notification demoted2 =
                 mNotificationService.getCachedNotification(
-                        taskId2, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId2, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demoted2);
         assertFalse((demoted2.flags & Notification.FLAG_ONGOING_EVENT) != 0);
     }
@@ -1139,7 +1298,7 @@ public class ActorNotificationServiceTest {
         ActorForegroundServiceManager.setInstanceForTesting(fgsManager);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
 
         AtomicBoolean notifiedDuringMaybeStop = new AtomicBoolean(false);
@@ -1171,7 +1330,7 @@ public class ActorNotificationServiceTest {
                 notifiedDuringMaybeStop.get());
         Notification demoted =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demoted);
         assertFalse(
                 "After demotion, notification should not request promoted ongoing",
@@ -1190,7 +1349,7 @@ public class ActorNotificationServiceTest {
         ActorForegroundServiceManager.setInstanceForTesting(fgsManager);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
 
         mNotificationService.demoteNow(taskId);
@@ -1199,7 +1358,7 @@ public class ActorNotificationServiceTest {
         verify(fgsManager, never()).maybeStopServiceNow();
         Notification demoted =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demoted);
         assertFalse(
                 "After demoteNow, notification should not request promoted ongoing",
@@ -1213,7 +1372,7 @@ public class ActorNotificationServiceTest {
         when(mTask.getTitle()).thenReturn("Active Task");
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         mMockNotificationManager.cancel(taskId);
 
         mNotificationService.onNotificationUnpinned(taskId);
@@ -1230,7 +1389,7 @@ public class ActorNotificationServiceTest {
         when(mTask.getTitle()).thenReturn("Active Task");
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         mNotificationService.onNotificationUnpinned(taskId);
         mNotificationService.repostNotification(taskId, /* isWarning= */ false);
@@ -1250,7 +1409,7 @@ public class ActorNotificationServiceTest {
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.WAITING_ON_USER,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ false);
 
         mNotificationService.onNotificationUnpinned(taskId);
@@ -1269,7 +1428,7 @@ public class ActorNotificationServiceTest {
         when(mTask.getTitle()).thenReturn("Test Task");
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         mNotificationService.onNotificationUnpinned(taskId);
         mNotificationService.repostNotification(taskId, /* isWarning= */ true);
@@ -1289,7 +1448,7 @@ public class ActorNotificationServiceTest {
         when(mTask.getTitle()).thenReturn("Test Task");
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ true);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ true);
 
         mNotificationService.onNotificationUnpinned(taskId);
         mNotificationService.repostNotification(taskId, /* isWarning= */ false);
@@ -1303,6 +1462,46 @@ public class ActorNotificationServiceTest {
     }
 
     @Test
+    public void testRepostNotification_WarningChange_UpdatesCachedNotification() {
+        int taskId = 1;
+        when(mTask.getId()).thenReturn(taskId);
+        when(mTask.getTitle()).thenReturn("Test Task");
+        when(mKeyedService.getTask(taskId)).thenReturn(mTask);
+        mNotificationService.updateNotificationForTask(
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
+        mNotificationService.onNotificationUnpinned(taskId);
+        while (mMockNotificationManager.getMutationCountAndDecrement() > 0) {}
+
+        mNotificationService.repostNotification(taskId, /* isWarning= */ true);
+
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+        assertEquals(0, mMockNotificationManager.getMutationCountAndDecrement());
+        assertNull(findNotification(/* tag= */ null, taskId));
+        NotificationWrapper cachedWrapper =
+                mNotificationService.getCachedNotificationWrapperForTesting(taskId);
+        assertNotNull(cachedWrapper);
+        Notification cached = cachedWrapper.getNotification();
+        assertNotNull(cached);
+        assertEquals(
+                mContext.getString(R.string.actor_notification_title_will_stop_task),
+                cached.extras.getString(Notification.EXTRA_TITLE));
+        assertEquals(
+                mContext.getString(R.string.actor_notification_live_status_review),
+                cached.extras.getCharSequence(ActorNotificationFactory.EXTRA_SHORT_CRITICAL_TEXT));
+        assertSame(
+                cached,
+                mNotificationService.getCachedNotification(
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ true));
+
+        // The repost already recorded the warning reported by the foreground service.
+        mNotificationService.updateNotificationForTask(
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ true);
+
+        assertSame(
+                cachedWrapper, mNotificationService.getCachedNotificationWrapperForTesting(taskId));
+    }
+
+    @Test
     public void testDemoteNow_UnpinnedTask_DemotesUnderTag() {
         int taskId = 1;
         when(mTask.getId()).thenReturn(taskId);
@@ -1310,7 +1509,7 @@ public class ActorNotificationServiceTest {
         when(mTask.getState()).thenReturn(ActorTaskState.FINISHED);
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
 
         mNotificationService.onNotificationUnpinned(taskId);
         mNotificationService.demoteNow(taskId);
@@ -1331,14 +1530,14 @@ public class ActorNotificationServiceTest {
         when(mTask.getTitle()).thenReturn("Active Task");
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         mNotificationService.onNotificationUnpinned(taskId);
         mNotificationService.repostNotification(taskId, /* isWarning= */ false);
 
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.WAITING_ON_USER,
-                /* isSilent= */ true,
+                /* isTabVisible= */ true,
                 /* isWarning= */ false);
 
         assertNull(findNotification(/* tag= */ null, taskId));
@@ -1346,7 +1545,7 @@ public class ActorNotificationServiceTest {
 
         mNotificationService.onNotificationPinned(taskId);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ true, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ true, /* isWarning= */ false);
 
         assertNull(findNotification(ActorNotificationService.UNPINNED_NOTIFICATION_TAG, taskId));
         assertNotNull(findNotification(/* tag= */ null, taskId));
@@ -1360,7 +1559,7 @@ public class ActorNotificationServiceTest {
                 ActorNotificationService.UNPINNED_NOTIFICATION_TAG, taskId, new Notification());
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         assertTrue(mMockNotificationManager.getNotifications().isEmpty());
     }
@@ -1387,7 +1586,7 @@ public class ActorNotificationServiceTest {
         when(mTask.getTitle()).thenReturn("Active Task");
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         mNotificationService.onNotificationUnpinned(taskId);
         mNotificationService.repostNotification(taskId, /* isWarning= */ false);
 
@@ -1395,7 +1594,7 @@ public class ActorNotificationServiceTest {
 
         assertNotNull(findNotification(ActorNotificationService.UNPINNED_NOTIFICATION_TAG, taskId));
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ true, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ true, /* isWarning= */ false);
         assertNotNull(findNotification(/* tag= */ null, taskId));
     }
 
@@ -1436,7 +1635,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
 
         // Native task is torn down; an orphaned ActorTask used to report CREATED, which
@@ -1446,7 +1645,7 @@ public class ActorNotificationServiceTest {
         // Re-pinning the foreground service reads the state back. This must not resurrect the
         // task as running.
         mNotificationService.getCachedNotification(
-                taskId, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, /* isTabVisible= */ false, /* isWarning= */ false);
 
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
 
@@ -1454,7 +1653,7 @@ public class ActorNotificationServiceTest {
 
         Notification demoted =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demoted);
         assertFalse(
                 "Completed task should not be rebuilt as an ongoing notification",
@@ -1490,12 +1689,12 @@ public class ActorNotificationServiceTest {
         mNotificationService.updateNotificationForTask(
                 finishedTaskId,
                 ActorTaskState.ACTING,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ false);
         mNotificationService.updateNotificationForTask(
                 runningTaskId,
                 ActorTaskState.ACTING,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ false);
 
         // The first task finishes. The second keeps running, so nothing re-reads the first task's
@@ -1503,19 +1702,19 @@ public class ActorNotificationServiceTest {
         mNotificationService.updateNotificationForTask(
                 finishedTaskId,
                 ActorTaskState.FINISHED,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ false);
         assertTrue(mNotificationService.hasPendingDemotionForTesting(finishedTaskId));
 
         // Re-pinning the foreground service reads the finished task back.
         mNotificationService.getCachedNotification(
-                finishedTaskId, /* isSilent= */ false, /* isWarning= */ false);
+                finishedTaskId, /* isTabVisible= */ false, /* isWarning= */ false);
 
         ShadowLooper.runUiThreadTasksIncludingDelayedTasks();
 
         Notification demoted =
                 mNotificationService.getCachedNotification(
-                        finishedTaskId, /* isSilent= */ false, /* isWarning= */ false);
+                        finishedTaskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demoted);
         assertFalse(
                 "A finished task must still demote while another task is running",
@@ -1532,7 +1731,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
         mMockNotificationManager.getMutationCountAndDecrement();
 
         when(mTask.getState()).thenReturn(ActorTaskState.CREATED);
@@ -1545,31 +1744,35 @@ public class ActorNotificationServiceTest {
     }
 
     @Test
-    public void testCreatedToActingTransition_RebuildsNotification() {
+    public void testCreatedToActingTransition_RebuildsAndAlertsOnce() {
         int taskId = 55;
         when(mTask.getId()).thenReturn(taskId);
         when(mTask.getTitle()).thenReturn("Test Task");
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
-        when(mServiceController.createTrustedBringTabToFrontIntent(mTask)).thenReturn(new Intent());
+        when(mServiceController.createTrustedBringTabToFrontIntent(
+                        eq(taskId), anyInt(), any(), anyInt()))
+                .thenReturn(new Intent());
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.CREATED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.CREATED, /* isTabVisible= */ false, /* isWarning= */ false);
         // Each buildNotification calls createTrustedBringTabToFrontIntent twice (content + action).
         verify(mServiceController, org.mockito.Mockito.times(2))
-                .createTrustedBringTabToFrontIntent(mTask);
+                .createTrustedBringTabToFrontIntent(eq(taskId), anyInt(), any(), anyInt());
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
         assertAlerts(mNotificationService.getCachedNotificationWrapperForTesting(taskId));
 
         // Transitioning from CREATED to ACTING must rebuild the notification so its PendingIntent
-        // extras pick up the newly provisioned target tab ID and Glic conversation ID. The rebuilt
-        // notification currently alerts again, so a non-silent CREATED -> ACTING sequence alerts
-        // twice. This records current behavior rather than a requirement.
+        // extras pick up the newly provisioned target tab ID and Glic conversation ID. The CREATED
+        // notification already alerted, so the rebuilt one does not alert again.
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         verify(mServiceController, org.mockito.Mockito.times(4))
-                .createTrustedBringTabToFrontIntent(mTask);
+                .createTrustedBringTabToFrontIntent(eq(taskId), anyInt(), any(), anyInt());
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
-        assertAlerts(mNotificationService.getCachedNotificationWrapperForTesting(taskId));
+        NotificationWrapper acting =
+                mNotificationService.getCachedNotificationWrapperForTesting(taskId);
+        assertNotNull(acting);
+        assertTrue((acting.getNotification().flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0);
     }
 
     @Test
@@ -1583,7 +1786,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         // First worklog update: establishes baseline, no period recorded.
         when(mTask.getCurrentActionName()).thenReturn("Step 1");
@@ -1626,9 +1829,9 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId2)).thenReturn(task2);
 
         mNotificationService.updateNotificationForTask(
-                taskId1, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId1, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         mNotificationService.updateNotificationForTask(
-                taskId2, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId2, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         // Task 1 initial update at t=0.
         when(task1.getCurrentActionName()).thenReturn("Task 1 Step 1");
@@ -1668,7 +1871,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         when(mTask.getCurrentActionName()).thenReturn("Step 1");
         mNotificationService.updateNotificationForStepProgress(taskId);
 
@@ -1681,13 +1884,13 @@ public class ActorNotificationServiceTest {
         // Task completes: resets tracking for this task ID.
         when(mTask.getState()).thenReturn(ActorTaskState.FINISHED);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
 
         // Advance clock and simulate task restarting or a new task with the same ID.
         ShadowSystemClock.advanceBy(5000, TimeUnit.MILLISECONDS);
         when(mTask.getState()).thenReturn(ActorTaskState.ACTING);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         // First update on the new task should establish a new baseline (no records emitted).
         when(mTask.getCurrentActionName()).thenReturn("New Task Step 1");
@@ -1714,7 +1917,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
         when(mTask.getCurrentActionName()).thenReturn("Step 1");
         mNotificationService.updateNotificationForStepProgress(taskId);
 
@@ -1729,14 +1932,14 @@ public class ActorNotificationServiceTest {
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.PAUSED_BY_USER,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ false);
         ShadowSystemClock.advanceBy(10000, TimeUnit.MILLISECONDS);
 
         // Task resumes acting.
         when(mTask.getState()).thenReturn(ActorTaskState.ACTING);
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         // First worklog after resuming should establish a new baseline (no record).
         when(mTask.getCurrentActionName()).thenReturn("Step 3");
@@ -1763,7 +1966,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(mTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ false);
 
         var watcher = HistogramWatcher.newBuilder().expectNoRecords(histogram).build();
         mNotificationService.updateNotificationForStepProgress(taskId);
@@ -1793,7 +1996,7 @@ public class ActorNotificationServiceTest {
         List<Intent> routingIntents = captureRoutingIntents();
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
         assertEquals(
                 expectedTabId, IntentHandler.getBringTabToFrontId(getLastIntent(routingIntents)));
@@ -1807,7 +2010,7 @@ public class ActorNotificationServiceTest {
         assertFalse(mNotificationService.hasPendingDemotionForTesting(taskId));
         Notification demoted =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demoted);
         assertNotNull(demoted.contentIntent);
 
@@ -1844,7 +2047,7 @@ public class ActorNotificationServiceTest {
         List<Intent> routingIntents = captureRoutingIntents();
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FINISHED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FINISHED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
         assertEquals(
                 expectedFallbackTabId,
@@ -1859,7 +2062,7 @@ public class ActorNotificationServiceTest {
         assertFalse(mNotificationService.hasPendingDemotionForTesting(taskId));
         Notification demoted =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demoted);
         assertNotNull(demoted.contentIntent);
 
@@ -1903,7 +2106,7 @@ public class ActorNotificationServiceTest {
         when(mKeyedService.getTask(taskId)).thenReturn(realTask);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.FAILED, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, ActorTaskState.FAILED, /* isTabVisible= */ false, /* isWarning= */ false);
         assertTrue(mNotificationService.hasPendingDemotionForTesting(taskId));
 
         realTask.clearNativePtr();
@@ -1916,7 +2119,7 @@ public class ActorNotificationServiceTest {
         assertFalse(mNotificationService.hasPendingDemotionForTesting(taskId));
         Notification demoted =
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false);
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false);
         assertNotNull(demoted);
         assertFalse(
                 "Demoted notification should not be ongoing",
@@ -1946,7 +2149,7 @@ public class ActorNotificationServiceTest {
                 mMockNotificationManager.getNotifications().isEmpty());
         assertNull(
                 mNotificationService.getCachedNotification(
-                        taskId, /* isSilent= */ false, /* isWarning= */ false));
+                        taskId, /* isTabVisible= */ false, /* isWarning= */ false));
     }
 
     @Test
@@ -2123,9 +2326,64 @@ public class ActorNotificationServiceTest {
         updateTask(2, ActorTaskState.ACTING);
 
         mNotificationService.updateNotificationForTask(
-                1, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ true);
+                1, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ true);
 
         assertEquals(List.of(2), getPromotedTaskIds());
+    }
+
+    @Test
+    public void testMakeLive_PreemptedTaskThatLeftWarningAfterStepProgress_ShowsPlainState() {
+        setUpTask(1);
+        setUpTask(2);
+        mNotificationService.updateNotificationForTask(
+                1,
+                ActorTaskState.PAUSED_BY_ACTOR,
+                /* isTabVisible= */ false,
+                /* isWarning= */ true);
+        mNotificationService.updateNotificationForStepProgress(1);
+        mNotificationService.updateNotificationForTask(
+                1,
+                ActorTaskState.PAUSED_BY_ACTOR,
+                /* isTabVisible= */ false,
+                /* isWarning= */ false);
+
+        updateTask(2, ActorTaskState.ACTING);
+
+        assertEquals(List.of(2), getPromotedTaskIds());
+        Notification task1Notification = findNotification(/* tag= */ null, 1);
+        assertNotNull(task1Notification);
+        assertEquals(
+                mContext.getString(R.string.actor_notification_title_task_paused),
+                task1Notification.extras.getString(Notification.EXTRA_TITLE));
+    }
+
+    @Test
+    public void testUpdateNotificationForTask_WarningAgainAfterLeavingIt_AlertsAgain() {
+        setUpTask(1);
+        mNotificationService.updateNotificationForTask(
+                1,
+                ActorTaskState.PAUSED_BY_ACTOR,
+                /* isTabVisible= */ false,
+                /* isWarning= */ true);
+        mNotificationService.updateNotificationForStepProgress(1);
+        mNotificationService.updateNotificationForTask(
+                1,
+                ActorTaskState.PAUSED_BY_ACTOR,
+                /* isTabVisible= */ false,
+                /* isWarning= */ false);
+
+        mNotificationService.updateNotificationForTask(
+                1,
+                ActorTaskState.PAUSED_BY_ACTOR,
+                /* isTabVisible= */ false,
+                /* isWarning= */ true);
+
+        Notification warning = findNotification(/* tag= */ null, 1);
+        assertNotNull(warning);
+        assertEquals(
+                mContext.getString(R.string.actor_notification_title_will_stop_task),
+                warning.extras.getString(Notification.EXTRA_TITLE));
+        assertEquals(0, warning.flags & Notification.FLAG_ONLY_ALERT_ONCE);
     }
 
     @Test
@@ -2133,7 +2391,7 @@ public class ActorNotificationServiceTest {
         setUpTask(1);
         setUpTask(2);
         mNotificationService.updateNotificationForTask(
-                1, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ true);
+                1, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ true);
 
         updateTask(2, ActorTaskState.ACTING);
 
@@ -2150,7 +2408,7 @@ public class ActorNotificationServiceTest {
         setUpTask(1);
         setUpTask(2);
         mNotificationService.updateNotificationForTask(
-                1, ActorTaskState.ACTING, /* isSilent= */ false, /* isWarning= */ true);
+                1, ActorTaskState.ACTING, /* isTabVisible= */ false, /* isWarning= */ true);
         updateTask(2, ActorTaskState.ACTING);
 
         mNotificationService.clearTaskData(2);
@@ -2266,7 +2524,7 @@ public class ActorNotificationServiceTest {
         mNotificationService.updateNotificationForTask(
                 taskId,
                 ActorTaskState.WAITING_ON_USER,
-                /* isSilent= */ false,
+                /* isTabVisible= */ false,
                 /* isWarning= */ true);
         assertTrue(mNotificationService.getCachedNotificationWrapperForTesting(taskId).isSilent());
 
@@ -2301,7 +2559,7 @@ public class ActorNotificationServiceTest {
         setUpTask(taskId, "Experimental Triggering Task", /* isExperimentalTriggering= */ true);
 
         mNotificationService.updateNotificationForTask(
-                taskId, ActorTaskState.ACTING, /* isSilent= */ true, /* isWarning= */ false);
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ true, /* isWarning= */ false);
         assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
         assertTrue(mNotificationService.getCachedNotificationWrapperForTesting(taskId).isSilent());
 
@@ -2320,6 +2578,40 @@ public class ActorNotificationServiceTest {
         assertTrue(
                 "Subsequent ACTING notification after loud resend should be silenced",
                 mNotificationService.getCachedNotificationWrapperForTesting(taskId).isSilent());
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.ACTOR_SILENCE_NOTIFICATIONS_AFTER_FIRST_WORKING)
+    public void testSilenceNotificationsAfterFirstWorking_SameStateRebuild_KeepsLoudResend() {
+        int taskId = 68;
+        when(mTask.getId()).thenReturn(taskId);
+        when(mTask.getTitle()).thenReturn("Experimental Triggering Task");
+        when(mTask.isExperimentalTriggering()).thenReturn(true);
+        when(mTask.getState()).thenReturn(ActorTaskState.ACTING);
+        when(mTask.getTargetTabId()).thenReturn(10);
+        when(mKeyedService.getTask(taskId)).thenReturn(mTask);
+        mNotificationService.updateNotificationForTask(
+                taskId, ActorTaskState.ACTING, /* isTabVisible= */ true, /* isWarning= */ false);
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+        assertTrue(mNotificationService.getCachedNotificationWrapperForTesting(taskId).isSilent());
+
+        when(mTask.getTargetTabId()).thenReturn(11);
+        mNotificationService.updateNotificationForTask(
+                taskId,
+                ActorTaskState.REFLECTING,
+                /* isTabVisible= */ false,
+                /* isWarning= */ false);
+        Notification rebuilt = findNotification(/* tag= */ null, taskId);
+        assertNotNull(rebuilt);
+        assertFalse(mNotificationService.getCachedNotificationWrapperForTesting(taskId).isSilent());
+        assertTrue((rebuilt.flags & Notification.FLAG_ONLY_ALERT_ONCE) != 0);
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+
+        // The rebuild above is alert-once, so the loud working notification is still owed.
+        mNotificationService.resendWorkingNotificationLoudly(taskId);
+
+        assertEquals(1, mMockNotificationManager.getMutationCountAndDecrement());
+        assertFalse(mNotificationService.getCachedNotificationWrapperForTesting(taskId).isSilent());
     }
 
     @Test
@@ -2412,7 +2704,7 @@ public class ActorNotificationServiceTest {
                             return intent;
                         })
                 .when(controller)
-                .createTrustedBringTabToFrontIntent(any());
+                .createTrustedBringTabToFrontIntent(anyInt(), anyInt(), any(), anyInt());
         ActorForegroundServiceController.setInstanceForTesting(controller);
         return createdIntents;
     }
@@ -2447,7 +2739,7 @@ public class ActorNotificationServiceTest {
 
     private void updateTask(int taskId, @ActorTaskState int state) {
         mNotificationService.updateNotificationForTask(
-                taskId, state, /* isSilent= */ false, /* isWarning= */ false);
+                taskId, state, /* isTabVisible= */ false, /* isWarning= */ false);
     }
 
     private List<Integer> getPromotedTaskIds() {

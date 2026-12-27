@@ -178,7 +178,6 @@
 #include "base/environment.h"
 #include "base/files/file_path_watcher_inotify.h"
 #include "base/files/scoped_file.h"
-#include "base/native_library.h"
 #include "base/posix/eintr_wrapper.h"
 #include "base/rand_util.h"
 #include "content/public/common/zygote/sandbox_support_linux.h"
@@ -186,9 +185,9 @@
 #include "third_party/boringssl/src/include/openssl/crypto.h"
 #include "third_party/webrtc_overrides/init_webrtc.h"  // nogncheck
 
-#if BUILDFLAG(ENABLE_LIBRARY_CDMS)
+#if BUILDFLAG(USE_ZYGOTE) && BUILDFLAG(ENABLE_LIBRARY_CDMS)
+#include "base/native_library.h"
 #include "content/public/common/cdm_info.h"
-#include "content/public/common/content_client.h"
 #endif
 
 #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
@@ -381,10 +380,16 @@ void InitializeZygoteSandboxForBrowserProcess(
 
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
 
-#if BUILDFLAG(ENABLE_LIBRARY_CDMS)
+#if BUILDFLAG(USE_ZYGOTE) && BUILDFLAG(ENABLE_LIBRARY_CDMS)
+// Whether PreloadLibraryCdms() ran in this process, or in the zygote it was
+// forked from. Only read by tests.
+bool g_library_cdms_preloaded = false;
+
 // Loads registered library CDMs but does not initialize them. This is needed by
-// the zygote on Linux to get access to the CDMs before entering the sandbox.
+// the generic sandboxed zygote on Linux and ChromeOS to get access to the CDMs
+// before entering the sandbox.
 void PreloadLibraryCdms() {
+  g_library_cdms_preloaded = true;
   std::vector<CdmInfo> cdms;
   GetContentClient()->AddContentDecryptionModules(&cdms, nullptr);
   for (const auto& cdm : cdms) {
@@ -394,7 +399,7 @@ void PreloadLibraryCdms() {
                             << " (error: " << error.ToString() << ")";
   }
 }
-#endif  // BUILDFLAG(ENABLE_LIBRARY_CDMS)
+#endif  // BUILDFLAG(USE_ZYGOTE) && BUILDFLAG(ENABLE_LIBRARY_CDMS)
 
 // The kernel starts every process with a 64-entry file descriptor table and
 // grows it in powers of two on demand (see alloc_fdtable() in fs/file.c). Once
@@ -443,10 +448,6 @@ void PreSandboxInit() {
   // allowed by the sandbox.
   base::GetMaxNumberOfInotifyWatches();
 
-#if BUILDFLAG(ENABLE_LIBRARY_CDMS)
-  // Ensure access to the library CDMs before the sandbox is turned on.
-  PreloadLibraryCdms();
-#endif
   InitializeWebRtcModuleBeforeSandbox();
 
 #if BUILDFLAG(BUILD_TFLITE_WITH_XNNPACK)
@@ -557,6 +558,16 @@ bool HasDisableBestEffortTasksSwitch() {
 
 }  // namespace
 
+#if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
+bool AreLibraryCdmsPreloadedForTesting() {
+#if BUILDFLAG(USE_ZYGOTE) && BUILDFLAG(ENABLE_LIBRARY_CDMS)
+  return g_library_cdms_preloaded;
+#else
+  return false;
+#endif
+}
+#endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)
+
 class ContentClientCreator {
  public:
   static void Create(ContentMainDelegate* delegate) {
@@ -613,6 +624,21 @@ NO_STACK_PROTECTOR int RunZygote(ContentMainDelegate* delegate) {
 
   std::vector<std::unique_ptr<ZygoteForkDelegate>> zygote_fork_delegates;
   delegate->ZygoteStarting(&zygote_fork_delegates);
+
+#if (BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)) && \
+    BUILDFLAG(ENABLE_LIBRARY_CDMS)
+  // Preload library CDMs before entering the sandbox. Only the generic
+  // sandboxed zygote drops filesystem access via chroot; the unsandboxed zygote
+  // and --no-sandbox runs do not need preloading. This mirrors the
+  // PreinitializeSandbox() check in ZygoteMain().
+  if (!base::CommandLine::ForCurrentProcess()->HasSwitch(
+          sandbox::policy::switches::kNoSandbox) &&
+      !base::CommandLine::ForCurrentProcess()->HasSwitch(
+          sandbox::policy::switches::kNoZygoteSandbox)) {
+    PreloadLibraryCdms();
+  }
+#endif  // (BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_CHROMEOS)) &&
+        // BUILDFLAG(ENABLE_LIBRARY_CDMS)
 
   // This function call can return multiple times, once per fork().
   if (!ZygoteMain(std::move(zygote_fork_delegates))) {
@@ -1410,9 +1436,6 @@ int ContentMainRunnerImpl::RunBrowser(MainFunctionParams main_params,
     if (!delegate_->DidPerformEarlyInitialization()) {
       // The FeatureList needs to be created before starting the ThreadPool.
       StartBrowserThreadPool();
-
-      BrowserTaskExecutor::
-          InstallPartitionAllocSchedulerLoopQuarantineTaskObserver();
     }
 
     // PowerMonitor is needed in reduced mode. BrowserMainLoop will safely skip

@@ -29,6 +29,8 @@ import {IconType} from './contextual_tasks.mojom-webui.js';
 import type {InjectedInput} from './contextual_tasks.mojom-webui.js';
 import type {ContextualTasksInnerComposeboxElement} from './contextual_tasks_inner_composebox.js';
 
+const CAROUSEL_HEIGHT_PADDING = 18;
+
 const ICON_TYPE_TO_NAME: {[id: number]: string} = {
   [IconType.kUnspecified]: 'unspecified',
   [IconType.kAdd]: 'add',
@@ -203,8 +205,6 @@ export class ContextualTasksComposeboxElement extends I18nMixinLit
   private forceSkipSubmitGlifAnimation_: boolean = false;
   protected readonly caretAnimationsEnabled_: boolean =
       loadTimeData.getBoolean('caretAnimationEnabled');
-  protected readonly usePecApi_: boolean =
-      loadTimeData.getBoolean('contextualMenuUsePecApi');
   protected readonly smartTabSharingVisible_: boolean =
       loadTimeData.getBoolean('composeboxSmartTabSharingVisible');
   protected readonly contextManagementInComposeboxEnabled_: boolean =
@@ -288,8 +288,10 @@ export class ContextualTasksComposeboxElement extends I18nMixinLit
       this.eventTracker_.add(
           composebox, 'carousel-resize', (e: CustomEvent<{height: number}>) => {
             if (e.detail.height !== undefined) {
-              composebox.style.setProperty(
-                  '--carousel-height', `${e.detail.height}px`);
+              const height = e.detail.height ?
+                  e.detail.height + CAROUSEL_HEIGHT_PADDING :
+                  0;
+              composebox.style.setProperty('--carousel-height', `${height}px`);
               this.fire('update-tooltip-visibility');
             }
           });

@@ -34,7 +34,6 @@
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/ui/web_applications/navigation_capturing_process.h"  // nogncheck https://crbug.com/377760841
 #include "chrome/browser/web_applications/chromeos_web_app_experiments.h"
-#include "chrome/browser/web_applications/link_capturing_features.h"
 #include "chrome/browser/web_applications/web_app_provider.h"
 #include "chrome/browser/web_applications/web_app_tab_helper.h"
 #include "components/keep_alive_registry/keep_alive_types.h"
@@ -450,6 +449,14 @@ ThrottleCheckResult ChromeOsReimplNavigationCapturingThrottle::HandleRequest() {
   // Exclude #ref navigations, pushState/replaceState, etc. This doesn't exclude
   // target="_self".
   if (handle->IsSameDocument()) {
+    return content::NavigationThrottle::PROCEED;
+  }
+
+  // Do not move a navigation out of a frame that inherits sandbox flags, for
+  // example a popup from a sandboxed iframe. An app launch would load the URL
+  // in an unsandboxed app container and close the sandboxed contents.
+  // `NavigationCapturingProcess` does not capture these navigations either.
+  if (web_app::HasInheritedSandboxFlags(*handle)) {
     return content::NavigationThrottle::PROCEED;
   }
 

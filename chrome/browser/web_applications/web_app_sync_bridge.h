@@ -18,7 +18,6 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/one_shot_event.h"
-#include "build/build_config.h"
 #include "chrome/browser/web_applications/jobs/uninstall/remove_web_app_job.h"
 #include "chrome/browser/web_applications/mojom/user_display_mode.mojom.h"
 #include "chrome/browser/web_applications/web_app_database.h"
@@ -28,17 +27,12 @@
 #include "components/webapps/common/web_app_id.h"
 #include "url/gurl.h"
 
-namespace base {
-class Time;
-}
-
 namespace syncer {
 class DataTypeLocalChangeProcessor;
 struct EntityData;
 class MetadataBatch;
 class MetadataChangeList;
 class ModelError;
-class StringOrdinal;
 }  // namespace syncer
 
 namespace sync_pb {
@@ -52,12 +46,10 @@ enum class InstallResultCode;
 
 namespace web_app {
 
-class AppLock;
 class ScopedRegistryUpdate;
 class WebApp;
 class WebAppProvider;
 class WebAppRegistryUpdate;
-enum class ApiApprovalState;
 struct RegistryUpdateData;
 
 // These errors cause the sync entity to no longer be parsable, and results in
@@ -164,54 +156,6 @@ class WebAppSyncBridge : public syncer::DataTypeSyncBridge {
   void SetAppUserDisplayModeForTesting(
       const webapps::AppId& app_id,
       mojom::UserDisplayMode user_display_mode);
-
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetAppIsDisabled(AppLock& lock,
-                        const webapps::AppId& app_id,
-                        bool is_disabled);
-
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void UpdateAppsDisableMode();
-
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetAppLastBadgingTime(const webapps::AppId& app_id,
-                             const base::Time& time);
-
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetAppLastLaunchTime(const webapps::AppId& app_id,
-                            const std::optional<base::Time>& time);
-
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetAppFirstInstallTime(const webapps::AppId& app_id,
-                              const base::Time& time);
-
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetAppManifestUpdateTime(const webapps::AppId& app_id,
-                                const base::Time& time);
-
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetAppWindowControlsOverlayEnabled(const webapps::AppId& app_id,
-                                          bool enabled);
-
-  // These methods are used by extensions::AppSorting, which manages the sorting
-  // of web apps on chrome://apps.
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetUserPageOrdinal(const webapps::AppId& app_id,
-                          syncer::StringOrdinal user_page_ordinal);
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetUserLaunchOrdinal(const webapps::AppId& app_id,
-                            syncer::StringOrdinal user_launch_ordinal);
-
-  // Stores the user's preference for the app's use of the File Handling API.
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetAppFileHandlerApprovalState(const webapps::AppId& app_id,
-                                      ApiApprovalState state);
-
-#if BUILDFLAG(IS_MAC)
-  // TODO(crbug.com/41490924): Remove this and use a command instead.
-  void SetAlwaysShowToolbarInFullscreen(const webapps::AppId& app_id,
-                                        bool show);
-#endif
 
   // An access to read-only registry. Does an upcast to read-only type.
   const WebAppRegistrar& registrar() const { return *registrar_; }

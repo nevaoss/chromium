@@ -367,6 +367,46 @@ TEST_F(ContextualPanelEntrypointMediatorTest, TestDisconnect) {
   EXPECT_TRUE(tab_helper->observers_.empty());
 }
 
+// Tests that disconnecting on `WebStateList` destruction cancels timers.
+TEST_F(ContextualPanelEntrypointMediatorTest,
+       DisconnectsWhenWebStateListDestroyed) {
+  auto web_state_list =
+      std::make_unique<WebStateList>(&web_state_list_delegate_);
+  auto web_state = std::make_unique<web::FakeWebState>();
+  FakeContextualPanelTabHelper::CreateForWebState(web_state.get(),
+                                                  /*models=*/{});
+  auto* tab_helper = static_cast<FakeContextualPanelTabHelper*>(
+      FakeContextualPanelTabHelper::FromWebState(web_state.get()));
+  web_state_list->InsertWebState(
+      std::move(web_state),
+      WebStateList::InsertionParams::Automatic().Activate(true));
+
+  ContextualPanelEntrypointMediator* mediator =
+      [[ContextualPanelEntrypointMediator alloc]
+            initWithWebStateList:web_state_list.get()
+               engagementTracker:tracker_.get()
+          contextualSheetHandler:mocked_contextual_sheet_handler_
+           entrypointHelpHandler:mocked_entrypoint_help_handler_];
+  delegate_.canShowLargeContextualPanelEntrypoint = YES;
+  mediator.consumer = entrypoint_consumer_;
+  mediator.delegate = delegate_;
+
+  [[mocked_entrypoint_help_handler_ expect]
+      dismissContextualPanelEntrypointIPH:NO];
+  SamplePanelItemConfiguration config;
+  config.relevance = ContextualPanelItemConfiguration::high_relevance;
+  config.entrypoint_message = "test";
+  tab_helper->CallContextualPanelHasNewData(
+      {config.weak_ptr_factory.GetWeakPtr()});
+
+  web_state_list.reset();
+  task_environment_.FastForwardBy(
+      kLargeContextualPanelEntrypointAppearanceDelay);
+  EXPECT_FALSE(entrypoint_consumer_.entrypointIsLarge);
+  [mediator disconnect];
+  [mocked_entrypoint_help_handler_ verify];
+}
+
 TEST_F(ContextualPanelEntrypointMediatorTest, TestLargeEntrypointAppears) {
   const base::HistogramTester histogram_tester;
   [[mocked_entrypoint_help_handler_ expect]
@@ -526,5 +566,77 @@ TEST_F(ContextualPanelEntrypointMediatorTest, TestWebStateListChanged) {
   EXPECT_FALSE(entrypoint_consumer_.entrypointIsShown);
   EXPECT_FALSE(entrypoint_consumer_.entrypointIsLarge);
 
+  [mocked_entrypoint_help_handler_ verify];
+}
+
+// Tests that closing the last tab hides any visible entrypoint.
+TEST_F(ContextualPanelEntrypointMediatorTest,
+       HidesEntryPointWhenLastTabCloses) {
+  [[mocked_entrypoint_help_handler_ expect]
+      dismissContextualPanelEntrypointIPH:NO];
+
+  ContextualPanelItemConfiguration configuration(
+      ContextualPanelItemType::SamplePanelItem);
+  FakeContextualPanelTabHelper* tab_helper =
+      static_cast<FakeContextualPanelTabHelper*>(
+          FakeContextualPanelTabHelper::FromWebState(
+              web_state_list_.GetActiveWebState()));
+  tab_helper->CallContextualPanelHasNewData(
+      {configuration.weak_ptr_factory.GetWeakPtr()});
+  ASSERT_TRUE(entrypoint_consumer_.entrypointIsShown);
+
+  [[mocked_entrypoint_help_handler_ expect]
+      dismissContextualPanelEntrypointIPH:NO];
+  web_state_list_.CloseWebStateAt(0, WebStateList::ClosingReason::kUserAction);
+
+  EXPECT_FALSE(entrypoint_consumer_.entrypointIsShown);
+  [mocked_entrypoint_help_handler_ verify];
+}
+
+// Tests that tapping or canceling the entrypoint when no `WebState` is active
+// returns safely without crashing.
+TEST_F(ContextualPanelEntrypointMediatorTest,
+       IgnoresTapAndCancelWhenNoActiveWebState) {
+  [[mocked_entrypoint_help_handler_ expect]
+      dismissContextualPanelEntrypointIPH:NO];
+  web_state_list_.CloseWebStateAt(0, WebStateList::ClosingReason::kUserAction);
+  ASSERT_EQ(nullptr, web_state_list_.GetActiveWebState());
+
+  [[mocked_entrypoint_help_handler_ expect]
+      dismissContextualPanelEntrypointIPH:YES];
+  [[mocked_entrypoint_help_handler_ expect]
+      dismissContextualPanelEntrypointIPH:YES];
+
+  [mediator_ entrypointTapped];
+  [mediator_ cancelContextualPanelEntrypointLoudMoment];
+  [mediator_ didCompleteTransitionToSmallEntrypoint];
+
+  [mocked_contextual_sheet_handler_ verify];
+  [mocked_entrypoint_help_handler_ verify];
+}
+
+// Tests that activating a `WebState` without a `ContextualPanelTabHelper`
+// hides any visible entrypoint.
+TEST_F(ContextualPanelEntrypointMediatorTest,
+       HidesEntryPointWhenActiveTabLacksTabHelper) {
+  [[mocked_entrypoint_help_handler_ expect]
+      dismissContextualPanelEntrypointIPH:NO];
+
+  ContextualPanelItemConfiguration configuration(
+      ContextualPanelItemType::SamplePanelItem);
+  auto* tab_helper = static_cast<FakeContextualPanelTabHelper*>(
+      FakeContextualPanelTabHelper::FromWebState(
+          web_state_list_.GetActiveWebState()));
+  tab_helper->CallContextualPanelHasNewData(
+      {configuration.weak_ptr_factory.GetWeakPtr()});
+  ASSERT_TRUE(entrypoint_consumer_.entrypointIsShown);
+
+  [[mocked_entrypoint_help_handler_ expect]
+      dismissContextualPanelEntrypointIPH:NO];
+  web_state_list_.InsertWebState(
+      std::make_unique<web::FakeWebState>(),
+      WebStateList::InsertionParams::Automatic().Activate(true));
+
+  EXPECT_FALSE(entrypoint_consumer_.entrypointIsShown);
   [mocked_entrypoint_help_handler_ verify];
 }

@@ -184,10 +184,6 @@ source_set("internal") {
         "//chrome/browser/ui/pdf/infobar",
         "//chrome/browser/ui/startup/default_browser_prompt/pin_infobar",
       ]
-
-      if (enable_extensions_core) {
-        deps += [ "//chrome/browser/ui/search_engines" ]
-      }
     }
 
     if (is_win || is_mac || is_linux) {
@@ -230,7 +226,11 @@ source_set("internal") {
     }
 
     if (enable_extensions_core) {
-      deps += [ "//chrome/browser/extensions" ]
+      deps += [
+        "//chrome/browser/agents",
+        "//chrome/browser/agents:window_controller",
+        "//chrome/browser/extensions",
+      ]
     }
 
     if (is_chrome_branded && use_on_device_model_service) {
@@ -446,6 +446,7 @@ if (is_android) {
       "//base",
       "//chrome/browser",
       "//chrome/browser/flags:flags_android",
+      "//chrome/browser/prefs",
       "//chrome/browser/preloading",
       "//chrome/browser/profiles",
       "//chrome/browser/tab_list",

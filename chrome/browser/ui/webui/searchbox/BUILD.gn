@@ -41,6 +41,7 @@ source_set("searchbox") {
     "//chrome/browser/autocomplete:aim_eligibility_service",
     "//chrome/browser/contextual_search",
     "//chrome/browser/omnibox",
+    "//chrome/browser/page_load_metrics",
     "//chrome/browser/preloading/search_preload",
     "//chrome/browser/profiles:profile",
     "//chrome/browser/safe_browsing",
@@ -166,6 +167,7 @@ if (!is_android) {
       ":searchbox_test_utils",
       "//chrome/browser/contextual_search",
       "//chrome/browser/contextual_tasks",
+      "//chrome/browser/page_load_metrics",
       "//chrome/browser/preloading",
       "//chrome/browser/preloading/prefetch:browser_tests",
       "//chrome/browser/preloading/prefetch/search_prefetch",
@@ -177,6 +179,7 @@ if (!is_android) {
       "//chrome/browser/ui/omnibox",
       "//chrome/browser/ui/views/frame:browser_view_header",
       "//chrome/browser/ui/webui/cr_components/searchbox",
+      "//chrome/browser/ui/webui/new_tab_page",
       "//chrome/test:test_support",
       "//chrome/test/base:browser_test_waiters",
       "//components/contextual_search:public",
@@ -196,6 +199,7 @@ if (!is_android) {
       "//ui/base",
       "//ui/display",
       "//ui/gfx",
+      "//ui/webui/resources/cr_components/composebox:mojo_bindings",
     ]
     if (enable_dice_support) {
       deps += [

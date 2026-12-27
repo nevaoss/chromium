@@ -199,9 +199,13 @@ void ChromeTranslateClient::RevertPdfTranslation() {
     opened_side_panel_for_pdf_translation_ = false;
     tabs::TabInterface* tab =
         tabs::TabInterface::MaybeGetFromContents(web_contents());
-    read_anything::ReadAnythingEntryPointController::CloseUI(
-        tab ? tab->GetBrowserWindowInterface() : nullptr,
-        ReadAnythingCloseReason::kClosedByPdfTranslation);
+    // CloseUI() acts on the window's active tab, so only close Reading Mode if
+    // it's this tab, e.g. not when this tab is the inactive side of a split.
+    if (tab && tab->IsActivated()) {
+      read_anything::ReadAnythingEntryPointController::CloseUI(
+          tab->GetBrowserWindowInterface(),
+          ReadAnythingCloseReason::kClosedByPdfTranslation);
+    }
   }
 #endif
 }
@@ -387,6 +391,9 @@ bool ChromeTranslateClient::ShowTranslateUI(
     // The Automatic translation snackbar is only shown after translation
     // has completed. The translating step is a no-op with the Snackbar.
     if (step == translate::TRANSLATE_STEP_AFTER_TRANSLATE) {
+      if (web_contents()->GetVisibility() == content::Visibility::HIDDEN) {
+        return false;
+      }
       // An automatic translation has completed show the snackbar.
       if (!auto_translate_snackbar_controller_) {
         auto_translate_snackbar_controller_ =

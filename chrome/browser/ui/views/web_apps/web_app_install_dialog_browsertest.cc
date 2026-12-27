@@ -252,6 +252,9 @@ class WebAppInstallDialogBrowserTest
     dialog_install_info_ = std::move(install_info);
     install_result_callback_ = std::move(result_callback);
     tab_count_at_dialog_completion_ = browser()->GetTabStripModel()->count();
+    if (on_dialog_completed_closure_) {
+      std::move(on_dialog_completed_closure_).Run();
+    }
   }
 
   void CompleteInstall(bool success) {
@@ -301,6 +304,7 @@ class WebAppInstallDialogBrowserTest
   std::optional<bool> dialog_accepted_;
   std::unique_ptr<WebAppInstallInfo> dialog_install_info_;
   WebAppInstallationAcceptanceResultCallback install_result_callback_;
+  base::OnceClosure on_dialog_completed_closure_;
   // The number of tabs in `browser()` at the time `OnDialogCompleted()` ran.
   std::optional<int> tab_count_at_dialog_completion_;
   TestWebAppScreenshotFetcher screenshot_fetcher_;
@@ -428,6 +432,89 @@ IN_PROC_BROWSER_TEST_P(WebAppInstallDialogClosedTest,
       "WebApp.InstallConfirmation.CloseReason",
       views::Widget::ClosedReason::kAcceptButtonClicked, 1);
   histogram_tester.ExpectTotalCount("WebApp.InstallFlow.SuccessStepAction", 0);
+}
+
+IN_PROC_BROWSER_TEST_P(WebAppInstallDialogClosedTest,
+                       SynchronousInstallFailureClosesDialog) {
+  ShowUi("Intro");
+  ASSERT_TRUE(widget_);
+  ASSERT_TRUE(delegate_);
+
+  auto* dialog_delegate = widget_->widget_delegate()->AsDialogDelegate();
+  ASSERT_TRUE(dialog_delegate);
+  if (GetOsType() != InstallOsType::kOther) {
+    dialog_delegate->AcceptDialog();
+    ASSERT_TRUE(delegate_);
+    EXPECT_EQ(delegate_->GetCurrentStepForTesting(),
+              InstallDialogStep::kInstallerOptions);
+  }
+
+  auto* promoter = webapps::MLInstallabilityPromoter::FromWebContents(
+      browser()->GetTabStripModel()->GetActiveWebContents());
+  ASSERT_TRUE(promoter);
+  EXPECT_TRUE(promoter->HasCurrentInstall());
+
+  on_dialog_completed_closure_ =
+      base::BindLambdaForTesting([&]() { CompleteInstall(/*success=*/false); });
+
+  views::test::WidgetDestroyedWaiter destruction_waiter(widget_.get());
+  dialog_delegate->AcceptDialog();
+  EXPECT_FALSE(delegate_);
+  if (widget_) {
+    EXPECT_TRUE(widget_->IsClosed());
+    // Verify `already_started_close_` stayed true so repeat accept calls do not
+    // dereference the destroyed `DialogModel`.
+    dialog_delegate->AcceptDialog();
+  }
+  destruction_waiter.Wait();
+
+  EXPECT_EQ(dialog_accepted_, true);
+  EXPECT_FALSE(promoter->HasCurrentInstall());
+}
+
+IN_PROC_BROWSER_TEST_P(WebAppInstallDialogClosedTest,
+                       SynchronousInstallSuccessAdvancesToSuccessfulStep) {
+  ShowUi("Intro");
+  ASSERT_TRUE(widget_);
+  ASSERT_TRUE(delegate_);
+
+  auto* dialog_delegate = widget_->widget_delegate()->AsDialogDelegate();
+  ASSERT_TRUE(dialog_delegate);
+  if (GetOsType() != InstallOsType::kOther) {
+    dialog_delegate->AcceptDialog();
+    ASSERT_TRUE(delegate_);
+    EXPECT_EQ(delegate_->GetCurrentStepForTesting(),
+              InstallDialogStep::kInstallerOptions);
+  }
+
+  bool reparent_called = false;
+  on_dialog_completed_closure_ = base::BindLambdaForTesting([&]() {
+    std::move(install_result_callback_)
+        .Run(/*success=*/true,
+             base::BindLambdaForTesting([&]() { reparent_called = true; }));
+  });
+
+  dialog_delegate->AcceptDialog();
+  ASSERT_TRUE(widget_);
+  ASSERT_FALSE(widget_->IsClosed());
+  ASSERT_TRUE(delegate_);
+  EXPECT_EQ(delegate_->GetCurrentStepForTesting(),
+            InstallDialogStep::kSuccessful);
+  ASSERT_TRUE(dialog_delegate->GetOkButton());
+  EXPECT_TRUE(dialog_delegate->GetOkButton()->GetVisible());
+  ASSERT_TRUE(dialog_delegate->GetCancelButton());
+  EXPECT_TRUE(dialog_delegate->GetCancelButton()->GetVisible());
+  EXPECT_FALSE(views::ElementTrackerViews::GetInstance()->GetFirstMatchingView(
+      WebAppInstallFlowDialogDelegate::kLearnMoreButtonId,
+      views::ElementTrackerViews::GetContextForWidget(widget_.get()),
+      /*require_visible=*/true));
+  EXPECT_FALSE(reparent_called);
+
+  views::test::WidgetDestroyedWaiter destruction_waiter(widget_.get());
+  dialog_delegate->AcceptDialog();
+  destruction_waiter.Wait();
+
+  EXPECT_TRUE(reparent_called);
 }
 
 // Regression tests for crbug.com/570729142. "Learn more" opens the help page in
@@ -579,6 +666,58 @@ IN_PROC_BROWSER_TEST_P(WebAppInstallDialogClosedTest,
   EXPECT_EQ(focus_manager->GetStoredFocusView(),
             dialog_delegate->GetOkButton());
   other_widget.CloseNow();
+}
+
+IN_PROC_BROWSER_TEST_P(WebAppInstallDialogClosedTest,
+                       AcceptFiresInstalledPwaEventForSimpleAndDetailed) {
+  ShowUi("Intro");
+  ASSERT_TRUE(widget_);
+  ASSERT_TRUE(delegate_);
+
+  ui::ElementContext context =
+      views::ElementTrackerViews::GetContextForWidget(widget_.get());
+  auto* element_tracker = ui::ElementTracker::GetElementTracker();
+  EXPECT_NE(element_tracker->GetFirstMatchingElement(
+                WebAppInstallFlowDialogDelegate::kInstallButton, context),
+            nullptr);
+
+  int event_count = 0;
+  ui::ElementIdentifier event_element_id;
+  auto subscription = element_tracker->AddCustomEventCallback(
+      WebAppInstallFlowDialogDelegate::kInstalledPWAEventId, context,
+      base::BindLambdaForTesting([&](ui::TrackedElement* element) {
+        ++event_count;
+        event_element_id = element->identifier();
+      }));
+
+  auto* dialog_delegate = widget_->widget_delegate()->AsDialogDelegate();
+  ASSERT_TRUE(dialog_delegate);
+
+  if (GetOsType() != InstallOsType::kOther) {
+    // Advancing from Intro to InstallOptions must keep `kInstallButton` tracked
+    // in the same context and must not fire the installed event yet.
+    dialog_delegate->AcceptDialog();
+    EXPECT_EQ(delegate_->GetCurrentStepForTesting(),
+              InstallDialogStep::kInstallerOptions);
+    EXPECT_NE(element_tracker->GetFirstMatchingElement(
+                  WebAppInstallFlowDialogDelegate::kInstallButton, context),
+              nullptr);
+    EXPECT_EQ(event_count, 0);
+  }
+
+  // Accepting the final confirmation step triggers OnAccept(), which fires
+  // `kInstalledPWAEventId` on `kInstallButton` for `kSimple` and `kDetailed`.
+  dialog_delegate->AcceptDialog();
+  EXPECT_EQ(delegate_->GetCurrentStepForTesting(),
+            InstallDialogStep::kProgress);
+
+  const bool expect_event = GetDialogType() == InstallDialogType::kSimple ||
+                            GetDialogType() == InstallDialogType::kDetailed;
+  EXPECT_EQ(event_count, expect_event ? 1 : 0);
+  if (expect_event) {
+    EXPECT_EQ(event_element_id,
+              WebAppInstallFlowDialogDelegate::kInstallButton);
+  }
 }
 
 INSTANTIATE_TEST_SUITE_P(

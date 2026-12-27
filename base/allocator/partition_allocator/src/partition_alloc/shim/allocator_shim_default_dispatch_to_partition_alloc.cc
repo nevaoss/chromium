@@ -33,6 +33,8 @@
 #include "partition_alloc/shim/allocator_shim.h"
 #include "partition_alloc/shim/allocator_shim_default_dispatch_to_partition_alloc_internal.h"
 #include "partition_alloc/shim/allocator_shim_internals.h"
+#include "partition_alloc/tagging.h"
+#include "partition_alloc/untagged_addr.h"
 
 #if PA_BUILDFLAG(IS_LINUX) || PA_BUILDFLAG(IS_CHROMEOS)
 #include <malloc.h>
@@ -429,7 +431,7 @@ void* PartitionAllocFunctionsInternal<base_alloc_flags, base_free_flags>::
     // `copy_size` is the minimum of `size` and `usage`, ensuring we do not read
     // or write out of bounds.
     auto dst = PA_UNSAFE_BUFFERS(span(static_cast<uint8_t*>(new_ptr), size))
-                    .first(copy_size);
+                   .first(copy_size);
     auto src =
         PA_UNSAFE_BUFFERS(span(static_cast<const uint8_t*>(address), usage))
             .first(copy_size);
@@ -496,7 +498,7 @@ void* PartitionAllocFunctionsInternal<base_alloc_flags, base_free_flags>::
   partition_alloc::ScopedDisallowAllocations guard{};
 #if PA_BUILDFLAG(IS_APPLE)
   if (!partition_alloc::IsManagedByPartitionAlloc(
-          reinterpret_cast<uintptr_t>(address)) &&
+          partition_alloc::UntagPtr(address)) &&
       address) [[unlikely]] {
     // A memory region allocated by the system allocator is passed in this
     // function.  Forward the request to `realloc` which supports zone-
@@ -524,7 +526,7 @@ void* PartitionAllocFunctionsInternal<base_alloc_flags, base_free_flags>::
   partition_alloc::ScopedDisallowAllocations guard{};
 #if PA_BUILDFLAG(IS_APPLE)
   if (!partition_alloc::IsManagedByPartitionAlloc(
-          reinterpret_cast<uintptr_t>(address)) &&
+          partition_alloc::UntagPtr(address)) &&
       address) [[unlikely]] {
     // A memory region allocated by the system allocator is passed in this
     // function.  Forward the request to `realloc` which supports zone-
@@ -554,9 +556,8 @@ constexpr bool MightNeedToHandleSystemDeallocation() {
 
 PA_ALWAYS_INLINE bool MaybeHandleSystemDeallocation(void* object) {
 #if PA_BUILDFLAG(IS_APPLE)
-  // TODO(bartekn): Add MTE unmasking here (and below).
   if (!partition_alloc::IsManagedByPartitionAlloc(
-          reinterpret_cast<uintptr_t>(object)) &&
+          partition_alloc::UntagPtr(object)) &&
       object) [[unlikely]] {
     // A memory region allocated by the system allocator is passed in this
     // function.  Forward the request to `free` which supports zone-
@@ -572,7 +573,7 @@ PA_ALWAYS_INLINE bool MaybeHandleSystemDeallocation(void* object) {
   // Android, since on Android we have a PA_CHECK() rather than the branch here.
 #if PA_BUILDFLAG(ENABLE_SYSTEM_FREE_FALLBACK)
   if (!partition_alloc::IsManagedByPartitionAlloc(
-          reinterpret_cast<uintptr_t>(object)) &&
+          partition_alloc::UntagPtr(object)) &&
       object) [[unlikely]] {
     // A memory region allocated by the system allocator is passed in this
     // function.  Forward the request to `free()`, which is `__real_free()`
@@ -697,8 +698,9 @@ size_t PartitionAllocFunctionsInternal<base_alloc_flags, base_free_flags>::
   }
 
 #if PA_BUILDFLAG(IS_APPLE)
-  uintptr_t address_as_uintptr = reinterpret_cast<uintptr_t>(address);
-  if (!partition_alloc::IsManagedByPartitionAlloc(address_as_uintptr)) {
+  const partition_alloc::tagging::UntaggedAddr untagged_address =
+      partition_alloc::tagging::StripTag(address);
+  if (!partition_alloc::IsManagedByPartitionAlloc(untagged_address)) {
     // The object pointed to by `address` is not allocated by the
     // PartitionAlloc.  The return value `0` means that the pointer does not
     // belong to this malloc zone.
@@ -717,9 +719,8 @@ size_t PartitionAllocFunctionsInternal<base_alloc_flags, base_free_flags>::
   // would tell the zone dispatcher we don't own it, potentially causing it
   // to search other zones. Returning 1 is safe since the allocation is
   // being torn down and 1 byte can't alias another live object.
-  if (!partition_alloc::internal::ReservationOffsetTable::Get(
-           address_as_uintptr)
-           .IsManagedByNormalBucketsOrDirectMap(address_as_uintptr)) {
+  if (!partition_alloc::internal::ReservationOffsetTable::Get(untagged_address)
+           .IsManagedByNormalBucketsOrDirectMap(untagged_address)) {
     return 1;
   }
 #endif  // PA_BUILDFLAG(IS_APPLE)
@@ -754,7 +755,7 @@ template <partition_alloc::AllocFlags base_alloc_flags,
 bool PartitionAllocFunctionsInternal<base_alloc_flags, base_free_flags>::
     ClaimedAddress(void* address, void* context) {
   return partition_alloc::IsManagedByPartitionAlloc(
-      reinterpret_cast<uintptr_t>(address));
+      partition_alloc::UntagPtr(address));
 }
 #endif  // PA_BUILDFLAG(IS_APPLE)
 
@@ -805,7 +806,7 @@ void PartitionAllocFunctionsInternal<base_alloc_flags, base_free_flags>::
   partition_alloc::ScopedDisallowAllocations guard{};
 
   if (!partition_alloc::IsManagedByPartitionAlloc(
-          reinterpret_cast<uintptr_t>(address))) [[unlikely]] {
+          partition_alloc::UntagPtr(address))) [[unlikely]] {
     // The object pointed to by `address` is not allocated by the
     // PartitionAlloc. Call find_zone_and_free.
     return allocator_shim::TryFreeDefaultFallbackToFindZoneAndFree(address);
@@ -844,8 +845,7 @@ partition_alloc::PartitionRoot* PartitionAllocMalloc::OriginalAllocator(
 }
 
 // static
-partition_alloc::PartitionRoot*
-PartitionAllocMalloc::IntendedLeakAllocator() {
+partition_alloc::PartitionRoot* PartitionAllocMalloc::IntendedLeakAllocator() {
   return ::allocator_shim::IntendedLeakAllocator();
 }
 
@@ -1306,17 +1306,18 @@ SHIM_ALWAYS_EXPORT struct mallinfo mallinfo(void) __THROW {
   struct mallinfo info = {};
   info.arena = 0;  // Memory *not* allocated with mmap().
 
+  // The fields are int, so saturate rather than CHECK-fail above 2 GiB.
   // Memory allocated with mmap(), aka virtual size.
   info.hblks =
-      partition_alloc::internal::base::checked_cast<decltype(info.hblks)>(
+      partition_alloc::internal::base::saturated_cast<decltype(info.hblks)>(
           allocator_dumper.stats().total_mmapped_bytes);
   // Resident bytes.
   info.hblkhd =
-      partition_alloc::internal::base::checked_cast<decltype(info.hblkhd)>(
+      partition_alloc::internal::base::saturated_cast<decltype(info.hblkhd)>(
           allocator_dumper.stats().total_resident_bytes);
   // Allocated bytes.
   info.uordblks =
-      partition_alloc::internal::base::checked_cast<decltype(info.uordblks)>(
+      partition_alloc::internal::base::saturated_cast<decltype(info.uordblks)>(
           allocator_dumper.stats().total_active_bytes);
 
   return info;

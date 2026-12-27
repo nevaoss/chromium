@@ -101,8 +101,8 @@ class MEDIA_EXPORT FuchsiaCdm : public ContentDecryptionModule,
       const std::string& session_id,
       uint32_t promise_id,
       std::optional<CdmPromise::Exception> exception);
-  void OnSessionLoaded(std::unique_ptr<CdmSession> session,
-                       uint32_t promise_id,
+  void OnSessionLoaded(uint32_t promise_id,
+                       const std::string& session_id,
                        bool loaded);
 
   void OnGenerateLicenseReleaseStatus(
@@ -110,10 +110,11 @@ class MEDIA_EXPORT FuchsiaCdm : public ContentDecryptionModule,
       uint32_t promise_id,
       std::optional<CdmPromise::Exception> exception);
 
-  void OnNewKey();
+  void OnSessionKeysChange(const std::string& session_id,
+                           bool has_additional_usable_key,
+                           CdmKeysInfo keys_info);
   void EraseSession(const std::string& session_id);
 
-  fuchsia::media::drm::ContentDecryptionModulePtr cdm_;
   ReadyCB ready_cb_;
   SessionCallbacks session_callbacks_;
 
@@ -128,8 +129,14 @@ class MEDIA_EXPORT FuchsiaCdm : public ContentDecryptionModule,
   // CdmSession instances reference `session_callbacks_`, so they must be
   // deleted before the callbacks.
   base::flat_map<std::string, std::unique_ptr<CdmSession>> session_map_;
+  base::flat_map<uint32_t, std::unique_ptr<CdmSession>> pending_load_sessions_;
 
   CallbackRegistry<EventCB::RunType> event_callbacks_;
+
+  // Pending FIDL callbacks on `cdm_` may own `CdmSession` instances that
+  // reference `session_callbacks_`, so `cdm_` must be destroyed before
+  // `session_callbacks_`.
+  fuchsia::media::drm::ContentDecryptionModulePtr cdm_;
 };
 
 }  // namespace media

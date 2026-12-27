@@ -31,8 +31,12 @@
 #include "third_party/blink/public/web/web_ax_object.h"
 
 #include <algorithm>
+#include <utility>
 
+#include "base/check.h"
 #include "base/containers/to_vector.h"
+#include "base/functional/callback.h"
+#include "build/build_config.h"
 #include "third_party/blink/public/platform/web_string.h"
 #include "third_party/blink/public/platform/web_url.h"
 #include "third_party/blink/public/web/web_document.h"
@@ -59,6 +63,7 @@
 #include "third_party/blink/renderer/modules/accessibility/ax_range.h"
 #include "third_party/blink/renderer/modules/accessibility/ax_selection.h"
 #include "third_party/blink/renderer/platform/wtf/text/string_builder.h"
+#include "ui/accessibility/accessibility_features.h"
 #include "ui/accessibility/ax_action_data.h"
 #include "ui/accessibility/ax_constants.mojom-blink.h"
 
@@ -198,13 +203,6 @@ void WebAXObject::AddDirtyObjectToSerializationQueue(
     return;
   private_->AXObjectCache().AddDirtyObjectToSerializationQueue(
       private_.Get(), event_from, event_from_action, event_intents);
-}
-
-void WebAXObject::OnLoadInlineTextBoxes() const {
-  if (IsDetached())
-    return;
-
-  private_->LoadInlineTextBoxes();
 }
 
 BLINK_EXPORT void WebAXObject::SetImageAsDataNodeId(
@@ -443,16 +441,6 @@ bool WebAXObject::PerformAction(const ui::AXActionData& action_data) const {
   if (IsDetached())
     return false;
 
-  Document* document = private_->GetDocument();
-  if (!document)
-    return false;
-
-  document->View()->UpdateAllLifecyclePhasesExceptPaint(
-      DocumentUpdateReason::kAccessibility);
-
-  if (IsDetached())
-    return false;  // Updating lifecycle could detach object.
-
   ScopedActionAnnotator annotater(*private_, action_data.action);
   return private_->PerformAction(action_data);
 }
@@ -569,42 +557,27 @@ bool WebAXObject::SetSelection(
       // There is always a selection in a textfield, so in that case, just
       // collapse the selection to the start.
       anchor_offset = 0;
+      focus_offset = 0;
+      anchor_offset_type = ax::mojom::blink::OffsetType::kText;
+      focus_offset_type = ax::mojom::blink::OffsetType::kText;
     } else {
       AXSelection::ClearCurrentSelection(*private_->GetDocument());
       return true;
     }
   }
-  // TODO(crbug.com/527726308): Add an Android-only CHECK that
-  // `anchor_offset_type` and `focus_offset_type` are not `std::nullopt`, and
-  // use them when constructing `ax_anchor` and `ax_focus`.
-  AXPosition ax_anchor, ax_focus;
-  if (static_cast<const AXObject*>(anchor_object)->IsTextObject() ||
-      static_cast<const AXObject*>(anchor_object)->IsAtomicTextField()) {
-    ax_anchor =
-        AXPosition::CreatePositionInTextObject(*anchor_object, anchor_offset);
-  } else if (anchor_offset <= 0) {
-    ax_anchor = AXPosition::CreateFirstPositionInObject(*anchor_object);
-  } else if (anchor_offset >= static_cast<int>(anchor_object.ChildCount())) {
-    ax_anchor = AXPosition::CreateLastPositionInObject(*anchor_object);
-  } else {
-    DCHECK_GE(anchor_offset, 0);
-    ax_anchor = AXPosition::CreatePositionBeforeObject(
-        *anchor_object.ChildAt(static_cast<unsigned int>(anchor_offset)));
+#if BUILDFLAG(IS_ANDROID)
+  if (::features::IsAccessibilitySelectionOffsetTypesEnabled()) {
+    // TODO(crbug.com/527726308): Upgrade to `CHECK` once rollout confirms no
+    // Android callers dispatch raw `kSetSelection` actions without offset
+    // types.
+    DUMP_WILL_BE_CHECK(anchor_offset_type);
+    DUMP_WILL_BE_CHECK(focus_offset_type);
   }
-
-  if (static_cast<const AXObject*>(focus_object)->IsTextObject() ||
-      static_cast<const AXObject*>(focus_object)->IsAtomicTextField()) {
-    ax_focus =
-        AXPosition::CreatePositionInTextObject(*focus_object, focus_offset);
-  } else if (focus_offset <= 0) {
-    ax_focus = AXPosition::CreateFirstPositionInObject(*focus_object);
-  } else if (focus_offset >= static_cast<int>(focus_object.ChildCount())) {
-    ax_focus = AXPosition::CreateLastPositionInObject(*focus_object);
-  } else {
-    DCHECK_GE(focus_offset, 0);
-    ax_focus = AXPosition::CreatePositionBeforeObject(
-        *focus_object.ChildAt(static_cast<unsigned int>(focus_offset)));
-  }
+#endif  // BUILDFLAG(IS_ANDROID)
+  AXPosition ax_anchor = AXPosition::CreatePosition(
+      *anchor_object, anchor_offset, anchor_offset_type);
+  AXPosition ax_focus = AXPosition::CreatePosition(*focus_object, focus_offset,
+                                                   focus_offset_type);
 
   const Document* document = GetDocument().ConstUnwrap<Document>();
   auto* cache = To<AXObjectCacheImpl>(document->ExistingAXObjectCache());
@@ -1009,16 +982,6 @@ bool WebAXObject::ScrollToMakeVisibleWithSubFocus(
   return private_->PerformAction(action_data);
 }
 
-void WebAXObject::HandleAutofillSuggestionAvailabilityChanged(
-    blink::WebAXAutofillSuggestionAvailability suggestion_availability) const {
-  if (IsDetached() || !private_->GetLayoutObject()) {
-    return;
-  }
-
-  private_->HandleAutofillSuggestionAvailabilityChanged(
-      suggestion_availability);
-}
-
 int WebAXObject::GenerateAXID() {
   DCHECK(private_->GetDocument() && private_->GetDocument()->IsActive());
   return private_->AXObjectCache().GenerateAXID();
@@ -1027,7 +990,22 @@ int WebAXObject::GenerateAXID() {
 void WebAXObject::SetPluginTreeSource(
     ui::AXTreeSource<const ui::AXNode*, ui::AXTreeData*, ui::AXNodeData>*
         source) {
-  private_->AXObjectCache().SetPluginTreeSource(source);
+  CHECK(!IsDetached());
+  private_->AXObjectCache().SetPluginTreeSource(private_->AXObjectID(), source);
+}
+
+// static
+void WebAXObject::ClearPluginTreeSourceIfMatches(
+    const WebDocument& web_document,
+    ui::AXTreeSource<const ui::AXNode*, ui::AXTreeData*, ui::AXNodeData>*
+        source) {
+  if (web_document.IsNull() || !source) {
+    return;
+  }
+  const Document* document = web_document.ConstUnwrap<Document>();
+  if (auto* cache = To<AXObjectCacheImpl>(document->ExistingAXObjectCache())) {
+    cache->ClearPluginTreeSourceIfMatches(source);
+  }
 }
 
 void WebAXObject::MarkPluginDescendantDirty(ui::AXNodeID node_id) {
@@ -1089,22 +1067,21 @@ WebAXObject::operator AXObject*() const {
 }
 
 // static
-WebAXObject WebAXObject::FromWebNode(const WebNode& web_node) {
-  WebDocument web_document = web_node.GetDocument();
-  const Document* document = web_document.ConstUnwrap<Document>();
-  auto* cache = To<AXObjectCacheImpl>(document->ExistingAXObjectCache());
+WebAXObject WebAXObject::FromWebNode(const WebNode& web_node,
+                                     bool update_layout) {
+  CHECK(!web_node.IsNull());
   const Node* node = web_node.ConstUnwrap<Node>();
-
-  if (!cache) {
+  auto* cache =
+      To<AXObjectCacheImpl>(node->GetDocument().ExistingAXObjectCache());
+  if (!cache || !cache->CanProcessPostLayoutCallbacks()) {
     return WebAXObject();
   }
-
-  // TODO: if this shouldn't be done by default, add a parameter passed by the
-  // caller.
-
-  // Since calls into this lookup might happen prior to the cache building
-  // everything from its backing objects like DOM, layout trees, force it here.
-  cache->UpdateAXForAllDocuments();
+  if (update_layout) {
+    // Since calls into this lookup might happen prior to the cache building
+    // everything from its backing objects like DOM, layout trees, force it
+    // here.
+    cache->UpdateAXForAllDocuments();
+  }
   return WebAXObject(cache->Get(node));
 }
 
@@ -1156,6 +1133,30 @@ bool WebAXObject::IsDirty(const WebDocument& web_document) {
     return false;
 
   return document->ExistingAXObjectCache()->IsDirty();
+}
+
+// static
+void WebAXObject::RunAfterLayoutClean(const WebDocument& web_document,
+                                      base::OnceClosure callback,
+                                      bool allow_unthrottle) {
+  CHECK(!web_document.IsNull());
+  CHECK(callback);
+  const Document* document = web_document.ConstUnwrap<Document>();
+  if (auto* cache = To<AXObjectCacheImpl>(document->ExistingAXObjectCache())) {
+    cache->RunAfterLayoutClean(std::move(callback), allow_unthrottle);
+  }
+}
+
+// static
+void WebAXObject::SetAutofillSuggestionAvailability(
+    const WebNode& web_node,
+    WebAXAutofillSuggestionAvailability availability) {
+  CHECK(!web_node.IsNull());
+  const Node* node = web_node.ConstUnwrap<Node>();
+  if (auto* cache =
+          To<AXObjectCacheImpl>(node->GetDocument().ExistingAXObjectCache())) {
+    cache->SetAutofillSuggestionAvailability(*node, availability);
+  }
 }
 
 }  // namespace blink

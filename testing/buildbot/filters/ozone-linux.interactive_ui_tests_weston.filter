@@ -6,6 +6,7 @@
 # switch between two shown browser windows. See crbug.com/483363917 for context.
 -GlobalBrowserCollectionTest.TestObservationWithSingleProfile
 -GlobalBrowserCollectionTest.TestObservationWithMultipleProfiles
+-OrganizerPanelUiTest.TrayStaysOpenAfterTabSwitchWhileInactive
 
 # TODO(crbug.com/40927367): This test relies on popups being destroyed when the user clicks on the
 # desktop. This currently only works in Chromium when passing `--use-wayland-explicit-grab` (see
@@ -96,3 +97,9 @@
 # TODO(crbug.com/586671479): Times out waiting for the target window to become
 # active.
 -All/FullWebUIOmniboxInteractiveTest.SwitchToTabFromClosingNtpActivatesOtherWindow/*
+-All/FullWebUIOmniboxInteractiveTest.WindowDeactivationKeepsInlineAutocompletion/*
+
+# TODO(crbug.com/582409410): Tab detach + ReleaseMouseAsync()
+# (crrev.com/c/7915696) stalls Weston and causes downstream test timeouts.
+-All/HorizontalTabDragTest.VerticalDetachMagnetism/*
+-All/HorizontalTabDragTest.DetachCompressedTabPreservesBoundsDuringDrag/*

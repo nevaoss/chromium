@@ -27,6 +27,7 @@
 #include "components/gcm_driver/fake_gcm_app_handler.h"
 #include "components/gcm_driver/fake_gcm_client.h"
 #include "components/gcm_driver/fake_gcm_client_factory.h"
+#include "components/gcm_driver/fake_gcm_registration_manager.h"
 #include "components/gcm_driver/gcm_app_handler.h"
 #include "components/gcm_driver/gcm_client_factory.h"
 #include "components/gcm_driver/instance_id/instance_id.h"
@@ -538,7 +539,7 @@ TEST_F(GCMDriverFunctionalTest, Register) {
   sender_ids.push_back("sender1");
   Register(kTestAppID1, sender_ids, GCMDriverTest::WAIT);
   const std::string expected_registration_id =
-      FakeGCMClient::GenerateGCMRegistrationID(sender_ids);
+      FakeGCMRegistrationManager::GenerateGCMRegistrationID(sender_ids);
 
   EXPECT_EQ(expected_registration_id, registration_id());
   EXPECT_EQ(GCMClient::SUCCESS, registration_result());
@@ -559,7 +560,7 @@ TEST_F(GCMDriverFunctionalTest, RegisterAgainWithSameSenderIDs) {
   sender_ids.push_back("sender2");
   Register(kTestAppID1, sender_ids, GCMDriverTest::WAIT);
   const std::string expected_registration_id =
-      FakeGCMClient::GenerateGCMRegistrationID(sender_ids);
+      FakeGCMRegistrationManager::GenerateGCMRegistrationID(sender_ids);
 
   EXPECT_EQ(expected_registration_id, registration_id());
   EXPECT_EQ(GCMClient::SUCCESS, registration_result());
@@ -584,7 +585,7 @@ TEST_F(GCMDriverFunctionalTest, RegisterAgainWithDifferentSenderIDs) {
   sender_ids.push_back("sender1");
   Register(kTestAppID1, sender_ids, GCMDriverTest::WAIT);
   const std::string expected_registration_id =
-      FakeGCMClient::GenerateGCMRegistrationID(sender_ids);
+      FakeGCMRegistrationManager::GenerateGCMRegistrationID(sender_ids);
 
   EXPECT_EQ(expected_registration_id, registration_id());
   EXPECT_EQ(GCMClient::SUCCESS, registration_result());
@@ -592,7 +593,7 @@ TEST_F(GCMDriverFunctionalTest, RegisterAgainWithDifferentSenderIDs) {
   // Make sender IDs different.
   sender_ids.push_back("sender2");
   const std::string expected_registration_id2 =
-      FakeGCMClient::GenerateGCMRegistrationID(sender_ids);
+      FakeGCMRegistrationManager::GenerateGCMRegistrationID(sender_ids);
 
   // Calling register 2nd time with the different sender IDs will get back a new
   // registration ID.
@@ -707,7 +708,7 @@ TEST_F(GCMDriverFunctionalTest, RegisterAfterUnfinishedUnregister) {
   sender_ids.push_back("sender1");
   Register(kTestAppID1, sender_ids, GCMDriverTest::WAIT);
   EXPECT_EQ(GCMClient::SUCCESS, registration_result());
-  EXPECT_EQ(FakeGCMClient::GenerateGCMRegistrationID(sender_ids),
+  EXPECT_EQ(FakeGCMRegistrationManager::GenerateGCMRegistrationID(sender_ids),
             registration_id());
 
   // Clears the results the would be set by the Register callback in preparation
@@ -725,7 +726,7 @@ TEST_F(GCMDriverFunctionalTest, RegisterAfterUnfinishedUnregister) {
   // uncompleted Unregister.
   WaitForAsyncOperation();
   EXPECT_EQ(GCMClient::SUCCESS, registration_result());
-  EXPECT_EQ(FakeGCMClient::GenerateGCMRegistrationID(sender_ids),
+  EXPECT_EQ(FakeGCMRegistrationManager::GenerateGCMRegistrationID(sender_ids),
             registration_id());
 }
 
@@ -1015,7 +1016,7 @@ TEST_F(GCMDriverInstanceIDTest, GetToken) {
   AddInstanceIDData(kTestAppID1, kInstanceID1, "Foo");
 
   const std::string expected_token =
-      FakeGCMClient::GenerateInstanceIDToken(kUserID1, kScope);
+      FakeGCMRegistrationManager::GenerateInstanceIDToken(kUserID1, kScope);
   GetToken(kTestAppID1, kUserID1, kScope, GCMDriverTest::WAIT);
 
   EXPECT_EQ(expected_token, registration_id());
@@ -1064,7 +1065,7 @@ TEST_F(GCMDriverInstanceIDTest, DeleteToken) {
   AddInstanceIDData(kTestAppID1, kInstanceID1, "Foo");
 
   const std::string expected_token =
-      FakeGCMClient::GenerateInstanceIDToken(kUserID1, kScope);
+      FakeGCMRegistrationManager::GenerateInstanceIDToken(kUserID1, kScope);
   GetToken(kTestAppID1, kUserID1, kScope, GCMDriverTest::WAIT);
   EXPECT_EQ(expected_token, registration_id());
   EXPECT_EQ(GCMClient::SUCCESS, registration_result());
@@ -1128,7 +1129,7 @@ TEST_F(GCMDriverInstanceIDTest, StopClearsPendingTokenCallbacks) {
   PumpUILoop();
 
   const std::string expected_token =
-      FakeGCMClient::GenerateInstanceIDToken(kUserID1, kScope);
+      FakeGCMRegistrationManager::GenerateInstanceIDToken(kUserID1, kScope);
   GetToken(kTestAppID1, kUserID1, kScope, GCMDriverTest::WAIT);
   EXPECT_EQ(expected_token, registration_id());
   EXPECT_EQ(GCMClient::SUCCESS, registration_result());
@@ -1168,7 +1169,8 @@ TEST_F(GCMDriverInstanceIDTest,
                         /*time_to_live=*/base::TimeDelta(),
                         /*flags=*/{}, get_token_future.GetCallback());
   const auto& [token, result] = get_token_future.Get();
-  EXPECT_EQ(FakeGCMClient::GenerateInstanceIDToken(kUserID1, kScope), token);
+  EXPECT_EQ(FakeGCMRegistrationManager::GenerateInstanceIDToken(kUserID1, kScope),
+            token);
   EXPECT_EQ(InstanceID::SUCCESS, result);
 
   // Verify `GCMClient` now stores `generated_id`.

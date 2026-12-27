@@ -27,7 +27,9 @@
 #include "chrome/browser/glic/glic_profile_manager.h"
 #include "chrome/browser/glic/host/glic.mojom.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
+#include "chrome/browser/glic/public/glic_invoke_options.h"
 #include "chrome/browser/glic/public/glic_keyed_service_factory.h"
+#include "chrome/browser/glic/test_support/mock_glic_instance.h"
 #include "chrome/browser/glic/test_support/mock_glic_keyed_service.h"
 #include "chrome/browser/password_manager/password_change/password_change_actuator.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
@@ -45,7 +47,6 @@
 #include "components/autofill/core/common/form_field_data.h"
 #include "components/autofill/core/common/signatures.h"
 #include "components/origin_gating/core/task_policy_config.h"
-#include "components/password_manager/core/browser/actor_login/password_change_from_checkup_actor_login_service.h"
 #include "components/password_manager/core/browser/form_fetcher_impl.h"
 #include "components/password_manager/core/browser/leak_detection_dialog_utils.h"
 #include "components/password_manager/core/browser/password_form.h"
@@ -341,8 +342,7 @@ class GlicPasswordChangeActuatorTest : public ChromeRenderViewHostTestHarness {
 // 1. PasswordChangeSuccessWithoutGeneratedPasswordFails:
 // Simulates the flow and OnUpdate with kTerminalCompletion /
 // PASSWORD_CHANGE_FINISHED_SUCCESSFULLY without generating a new password,
-// verifying actor login service configuration and transition to
-// kPasswordChangeFailed.
+// verifying transition to kPasswordChangeFailed.
 TEST_F(GlicPasswordChangeActuatorTest,
        PasswordChangeSuccessWithoutGeneratedPasswordFails) {
   testing::InSequence s;
@@ -357,17 +357,12 @@ TEST_F(GlicPasswordChangeActuatorTest,
   // Start the actuator.
   actuator()->Start();
 
-  // Create task and verify its ActorLoginService is set.
+  // Attach the actuation tab to a task.
   actor::TaskId task_id = actor_service()->CreateTaskForTesting();
   actor::ActorTask* task = actor_service()->GetTask(task_id);
   ASSERT_TRUE(task);
   actor::AddTabToTask(mock_actuation_tab(), *task);
   actor_service()->NotifyTaskStateChanged(*task);
-
-  EXPECT_NE(
-      static_cast<actor_login::PasswordChangeFromCheckupActorLoginService*>(
-          &task->GetExecutionEngine().GetActorLoginService()),
-      nullptr);
 
   // `GetOrGenerateNewPassword()` is not called, so `form_manager_` is not set
   // up and `SaveGeneratedPassword()` fails at the end of the flow.
@@ -585,6 +580,21 @@ TEST_F(GlicPasswordChangeActuatorTest,
       url::Origin::Create(GURL("https://attacker.com"))));
 }
 
+// Verifies that TaskPolicyConfig blocks `AttemptLoginTool` even on allowed
+// sites.
+TEST_F(GlicPasswordChangeActuatorTest, TaskPolicyConfigBlocksAttemptLogin) {
+  const auto& config = GetContainerConfig();
+  const url::Origin kAllowedOrigin =
+      url::Origin::Create(GURL("https://example.com"));
+  const origin_gating::ClientTool kClickTool(
+      optimization_guide::proto::RuleMetadata::CAPABILITY_CLICK);
+  const origin_gating::ClientTool kAttemptLoginTool(
+      optimization_guide::proto::RuleMetadata::CAPABILITY_ATTEMPT_LOGIN);
+
+  EXPECT_TRUE(config.IsActuationAllowed(kAllowedOrigin, kClickTool));
+  EXPECT_FALSE(config.IsActuationAllowed(kAllowedOrigin, kAttemptLoginTool));
+}
+
 // Verifies that when change_password_url is not provided, the container config
 // permits the credential site and subdomains, and blocks third-party sites.
 TEST_F(GlicPasswordChangeActuatorTest,
@@ -671,6 +681,24 @@ TEST_F(GlicPasswordChangeActuatorTest,
       url::Origin::Create(GURL(kAffiliatedRealm)), kClickTool));
   EXPECT_FALSE(slot.value().IsActuationAllowed(
       url::Origin::Create(GURL("https://attacker.com")), kClickTool));
+}
+
+TEST_F(GlicPasswordChangeActuatorTest,
+       CancelClosesGlicSessionOnceAcrossDestruction) {
+  NiceMock<glic::MockGlicInstance> mock_instance;
+  EXPECT_CALL(*mock_glic_service(), InvokeWithAutoSubmit(_, _, _))
+      .WillOnce(Return(glic::GlicInvocationHandle(mock_instance.GetWeakPtr())));
+
+  auto local_actuator = std::make_unique<GlicPasswordChangeActuator>(
+      CreateTestCredential(), web_contents());
+  local_actuator->Start();
+
+  EXPECT_CALL(mock_instance, CancelInvoke()).Times(1);
+  local_actuator->Cancel();
+  testing::Mock::VerifyAndClearExpectations(&mock_instance);
+
+  EXPECT_CALL(mock_instance, CancelInvoke()).Times(0);
+  local_actuator.reset();
 }
 
 // Tests for `GlicPasswordChangeActuator::GetOrGenerateNewPassword()`.

@@ -73,8 +73,12 @@ class FreelistEntry {
     return entry;
   }
   PA_ALWAYS_INLINE static FreelistEntry* EmplaceAndInitNull(
+      SlotStart slot_start) {
+    return EmplaceAndInitNull(slot_start.ToObject());
+  }
+  PA_ALWAYS_INLINE static FreelistEntry* EmplaceAndInitNull(
       UntaggedSlotStart slot_start) {
-    return EmplaceAndInitNull(slot_start.Tag().ToObject());
+    return EmplaceAndInitNull(slot_start.LoadTagFromMemory().ToObject());
   }
 
   // Emplaces the freelist entry at the beginning of the given slot span, and
@@ -85,10 +89,10 @@ class FreelistEntry {
   // super page, as thread-cache spans may chain slots across super pages.
   template <typename... Args>
   PA_ALWAYS_INLINE static FreelistEntry* EmplaceAndInitForThreadCache(
-      UntaggedSlotStart slot_start,
+      SlotStart slot_start,
       FreelistEntry* next,
       Args&&... args) {
-    auto* entry = new (slot_start.Tag().ToObject())
+    auto* entry = new (slot_start.ToObject())
         FreelistEntry(next, std::forward<Args>(args)...);
     return entry;
   }
@@ -99,11 +103,12 @@ class FreelistEntry {
   // This is for testing purposes only! |make_shadow_match| allows you to choose
   // if the shadow matches the next pointer properly or is trash.
   template <typename... Args>
-  PA_ALWAYS_INLINE static void EmplaceAndInitForTest(uintptr_t slot_start,
-                                                     void* next,
-                                                     Args&&... args,
-                                                     bool make_shadow_match) {
-    new (UntaggedSlotStart::Unchecked(slot_start).Tag().ToObject())
+  PA_ALWAYS_INLINE static void EmplaceAndInitForTest(
+      UntaggedSlotStart slot_start,
+      void* next,
+      Args&&... args,
+      bool make_shadow_match) {
+    new (slot_start.LoadTagFromMemory().ToObject())
         FreelistEntry(next, std::forward<Args>(args)..., make_shadow_match);
   }
 
@@ -150,9 +155,9 @@ class FreelistEntry {
     //
     // This is most likely a PartitionAlloc bug if this triggers.
     if (entry &&
-        (SlotStart::Unchecked(this).Untag().value() & kSuperPageBaseMask) !=
-            (SlotStart::Unchecked(entry).Untag().value() & kSuperPageBaseMask))
-        [[unlikely]] {
+        (SlotStart::Unchecked(this).StripTag().value() & kSuperPageBaseMask) !=
+            (SlotStart::Unchecked(entry).StripTag().value() &
+             kSuperPageBaseMask)) [[unlikely]] {
       FreelistCorruptionDetected(0);
     }
 #endif  // PA_BUILDFLAG(DCHECKS_ARE_ON)
@@ -165,13 +170,13 @@ class FreelistEntry {
 
   // Zeroes out |this| before returning the slot. The pointer to this memory
   // will be returned to the user (caller of Alloc()), thus can't have internal
-  // data.
-  PA_ALWAYS_INLINE uintptr_t ClearForAllocation() {
+  // data. Preserves the MTE tag carried by |this|.
+  [[nodiscard]] PA_ALWAYS_INLINE SlotStart ClearForAllocation() {
     encoded_next_.Override(0);
 #if PA_CONFIG(HAS_FREELIST_SHADOW_ENTRY)
     shadow_ = 0;
 #endif
-    return SlotStart::Unchecked(this).Untag().value();
+    return SlotStart::Unchecked(this);
   }
 
   PA_ALWAYS_INLINE constexpr bool IsEncodedNextPtrZero() const {
@@ -224,8 +229,10 @@ class FreelistEntry {
     //   same slot span, but that'd be too expensive to check here).
     // - `next` is marked as free in the free slot bitmap (if present).
 
-    const uintptr_t here_address = SlotStart::Unchecked(here).Untag().value();
-    const uintptr_t next_address = SlotStart::Unchecked(next).Untag().value();
+    const uintptr_t here_address =
+        SlotStart::Unchecked(here).StripTag().value();
+    const uintptr_t next_address =
+        SlotStart::Unchecked(next).StripTag().value();
 
 #if PA_CONFIG(HAS_FREELIST_SHADOW_ENTRY)
     bool shadow_ptr_ok = here->encoded_next_.Inverted() == here->shadow_;

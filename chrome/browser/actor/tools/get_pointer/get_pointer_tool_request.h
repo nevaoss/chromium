@@ -9,13 +9,35 @@
 #include <string_view>
 #include <vector>
 
+#include "base/memory/weak_ptr.h"
+#include "base/time/time.h"
 #include "chrome/browser/actor/actor_surface_handle.h"
-#include "chrome/browser/actor/tools/get_pointer/get_pointer_result_builder.h"
 #include "chrome/browser/actor/tools/tool_request.h"
+#include "ui/gfx/geometry/point_f.h"
+
+namespace content {
+class Page;
+}  // namespace content
 
 namespace actor {
 
 class ToolRequestVisitorFunctor;
+
+// A place the user pointed at.
+struct PointerLocation {
+  // Where it is, in the DIP space of the viewport.
+  gfx::PointF point;
+  // Whether the user pressed there.
+  bool is_press = false;
+  // Whether the pointer rested there. If not, it was only passing.
+  bool is_dwell = false;
+};
+
+// What the tool reports.
+struct GetPointerResultOptions {
+  // Whether the user's selection is reported if they are not pointing.
+  bool use_selection = false;
+};
 
 // Asks what the user pointed at in a tab. See `BuildGetPointerResult()` for
 // the answer.
@@ -26,15 +48,20 @@ class GetPointerToolRequest : public TabToolRequest {
 
   // `locations` are the places the user pointed at, most recent first, in the
   // DIP space of the tab's viewport. They come from the caller, which tracks
-  // the pointer, and not from the model: the tool takes no arguments.
+  // the pointer, and not from the model: the tool takes no arguments. The
+  // tool fails if capturing the page takes longer than `capture_timeout`.
   GetPointerToolRequest(ActorSurfaceHandle actor_surface_handle,
                         std::vector<PointerLocation> locations,
-                        GetPointerResultOptions options);
+                        GetPointerResultOptions options,
+                        base::TimeDelta capture_timeout);
   GetPointerToolRequest(const GetPointerToolRequest&);
   GetPointerToolRequest& operator=(const GetPointerToolRequest&);
   ~GetPointerToolRequest() override;
 
-  // Returns the `ToolId::kGetPointer` tool schema definition.
+  // Returns the `ToolId::kGetPointer` tool schema definition. Its description
+  // tells the model what a result holds, going by the params of
+  // `kActorGetPointerTool`. Callers take a request's options from the same
+  // params.
   static std::optional<ToolDefinition> GetToolDefinition();
 
   // ToolRequest:
@@ -43,12 +70,13 @@ class GetPointerToolRequest : public TabToolRequest {
   void Apply(ToolRequestVisitorFunctor& f) const override;
   std::string_view Name() const override;
 
-  const std::vector<PointerLocation>& locations() const { return locations_; }
-  const GetPointerResultOptions& options() const { return options_; }
-
  private:
+  // The page that the tab showed when the request was made, which is the one
+  // that the user pointed at.
+  base::WeakPtr<content::Page> target_page_;
   std::vector<PointerLocation> locations_;
   GetPointerResultOptions options_;
+  base::TimeDelta capture_timeout_;
 };
 
 }  // namespace actor

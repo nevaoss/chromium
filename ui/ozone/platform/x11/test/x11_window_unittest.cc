@@ -10,6 +10,7 @@
 #include "base/location.h"
 #include "base/memory/raw_ptr.h"
 #include "base/run_loop.h"
+#include "base/strings/string_number_conversions.h"
 #include "base/task/sequenced_task_runner.h"
 #include "base/test/task_environment.h"
 #include "build/build_config.h"
@@ -28,6 +29,7 @@
 #include "ui/gfx/native_ui_types.h"
 #include "ui/gfx/x/connection.h"
 #include "ui/gfx/x/sync.h"
+#include "ui/gfx/x/wm_sync.h"
 #include "ui/gfx/x/xproto.h"
 #include "ui/ozone/test/mock_platform_window_delegate.h"
 #include "ui/platform_window/extensions/x11_extension_delegate.h"
@@ -72,7 +74,7 @@ class TestPlatformWindowDelegate : public PlatformWindowDelegate {
   void OnDamageRect(const gfx::Rect& damaged_region) override {}
   void DispatchEvent(Event* event) override {}
   void OnCloseRequest() override {}
-  void OnClosed() override {}
+  void OnClosed() override { window_ = nullptr; }
   void OnWindowStateChanged(PlatformWindowState old_state,
                             PlatformWindowState new_state) override {
     state_ = new_state;
@@ -105,7 +107,10 @@ class TestPlatformWindowDelegate : public PlatformWindowDelegate {
 
   gfx::Insets CalculateInsetsInDIP(
       PlatformWindowState window_state) const override {
-    return insets_;
+    return (window_state == PlatformWindowState::kNormal ||
+            window_state == PlatformWindowState::kUnknown)
+               ? insets_
+               : gfx::Insets();
   }
 
   bool CanMaximize() const override { return can_maximize_; }
@@ -468,6 +473,76 @@ TEST_F(X11WindowTest, MotifHintsOmitMaximizeWhenCannotMaximize) {
   hints = get_motif_hints(x11_window);
   ASSERT_EQ(5u, hints.size());
   EXPECT_FALSE(hints[0] & kMwmHintsFunctions);
+}
+
+// Minimizing a window must leave _GTK_FRAME_EXTENTS at the pre-minimize value:
+// shadow extents when minimized from normal (https://crbug.com/40848605) and
+// unset when minimized from maximized (https://crbug.com/40811985).
+TEST_F(X11WindowTest, MinimizePreservesDecorationInsets) {
+  auto* connection = x11::Connection::Get();
+  auto supported_hints = connection->SetExtraWmSupportedHintsForTesting(
+      {connection->GetAtom("_GTK_FRAME_EXTENTS")});
+
+  TestPlatformWindowDelegate delegate;
+  constexpr gfx::Insets kInsets = gfx::Insets::TLBR(19, 22, 25, 22);
+  delegate.set_insets(kInsets);
+  auto window =
+      CreateX11Window(&delegate, gfx::Rect(100, 80, 900, 600), nullptr);
+  delegate.set_window(window.get());
+  window->Show(false);
+  {
+    base::RunLoop run_loop;
+    x11::WmSync wm_sync(connection, run_loop.QuitClosure(),
+                        /*sync_with_wm=*/true);
+    run_loop.Run();
+  }
+  connection->Sync();
+  connection->DispatchAll();
+  const auto x11_window = static_cast<x11::Window>(delegate.widget());
+  ASSERT_NE(x11_window, x11::Window::None);
+  ASSERT_TRUE(window->CanSetDecorationInsets());
+  EXPECT_EQ(std::vector<uint32_t>({22, 22, 19, 25}),
+            GetGtkFrameExtents(x11_window));
+
+  const x11::Atom net_wm_state = connection->GetAtom("_NET_WM_STATE");
+  const x11::Atom hidden = connection->GetAtom("_NET_WM_STATE_HIDDEN");
+  const x11::Atom max_horz =
+      connection->GetAtom("_NET_WM_STATE_MAXIMIZED_HORZ");
+  const x11::Atom max_vert =
+      connection->GetAtom("_NET_WM_STATE_MAXIMIZED_VERT");
+  auto set_wm_state = [&](const std::vector<x11::Atom>& atoms) {
+    if (atoms.empty()) {
+      connection->DeleteProperty(x11_window, net_wm_state);
+    } else {
+      connection->SetArrayProperty(x11_window, net_wm_state, x11::Atom::ATOM,
+                                   atoms);
+    }
+    connection->Sync();
+    connection->DispatchAll();
+  };
+
+  // Normal -> Minimized -> Normal: shadow extents stay published throughout.
+  set_wm_state({hidden});
+  EXPECT_EQ(PlatformWindowState::kMinimized, window->GetPlatformWindowState());
+  EXPECT_EQ(std::vector<uint32_t>({22, 22, 19, 25}),
+            GetGtkFrameExtents(x11_window));
+
+  set_wm_state({});
+  EXPECT_EQ(PlatformWindowState::kNormal, window->GetPlatformWindowState());
+  EXPECT_EQ(std::vector<uint32_t>({22, 22, 19, 25}),
+            GetGtkFrameExtents(x11_window));
+
+  // Maximized -> Minimized: extents are cleared on maximize and stay unset
+  // while minimized (X11 keeps MAXIMIZED_* alongside HIDDEN).
+  set_wm_state({max_horz, max_vert});
+  EXPECT_EQ(PlatformWindowState::kMaximized, window->GetPlatformWindowState());
+  EXPECT_TRUE(GetGtkFrameExtents(x11_window).empty());
+
+  set_wm_state({max_horz, max_vert, hidden});
+  EXPECT_EQ(PlatformWindowState::kMinimized, window->GetPlatformWindowState());
+  EXPECT_TRUE(GetGtkFrameExtents(x11_window).empty());
+
+  delegate.set_window(nullptr);
 }
 
 // https://crbug.com/898742: Test is flaky.
@@ -1164,5 +1239,130 @@ TEST_F(X11WindowTest, ActivatingOverrideRedirectWindowDeactivatesOthers) {
 
   delegate.set_window(nullptr);
 }
+
+// A window restored to a workspace other than the current one must not be
+// activated, since that makes some window managers (e.g. xfwm4) move it to
+// the current workspace. https://crbug.com/41454453
+TEST_F(X11WindowTest, ShowOnOtherWorkspaceDoesNotActivate) {
+  auto* connection = x11::Connection::Get();
+  int32_t current_desktop = 0;
+  if (!GetCurrentDesktop(&current_desktop)) {
+    GTEST_SKIP() << "Requires a window manager with workspaces.";
+  }
+  const int32_t other_desktop = current_desktop == 0 ? 1 : 0;
+
+  TestPlatformWindowDelegate delegate;
+  PlatformWindowInitProperties init_params(gfx::Rect(10, 10, 100, 100));
+  init_params.workspace = base::NumberToString(other_desktop);
+  auto window = std::make_unique<X11Window>(&delegate);
+  delegate.set_window(window.get());
+  window->Initialize(std::move(init_params));
+  const auto x11_window = static_cast<x11::Window>(delegate.widget());
+
+  window->Show(/*inactive=*/false);
+  window->Activate();
+  {
+    base::RunLoop run_loop;
+    x11::WmSync wm_sync(connection, run_loop.QuitClosure());
+    run_loop.Run();
+  }
+
+  uint32_t user_time = 1;
+  EXPECT_TRUE(connection->GetPropertyAs(
+      x11_window, connection->GetAtom("_NET_WM_USER_TIME"), &user_time));
+  EXPECT_EQ(user_time, 0u);
+  int32_t desktop = -1;
+  EXPECT_TRUE(GetCurrentDesktop(&desktop));
+  EXPECT_EQ(desktop, current_desktop);
+  std::vector<x11::Atom> wm_state;
+  connection->GetArrayProperty(x11_window, connection->GetAtom("_NET_WM_STATE"),
+                               &wm_state);
+  EXPECT_FALSE(std::ranges::contains(
+      wm_state, connection->GetAtom("_NET_WM_STATE_DEMANDS_ATTENTION")));
+
+  delegate.set_window(nullptr);
+}
+
+#if !BUILDFLAG(IS_CHROMEOS)
+// A bubble with a managed parent window must be WM-managed with
+// WM_TRANSIENT_FOR instead of override_redirect so it does not float above
+// unrelated windows, while a bubble anchored to an override-redirect parent
+// (such as a menu) stays override_redirect. https://crbug.com/394644375
+// Guarded to !IS_CHROMEOS because ChromeOS X11Window unconditionally overrides
+// override_redirect based on UseTestConfigForPlatformWindows().
+TEST_F(X11WindowTest, BubbleWithManagedParentUsesTransientFor) {
+  auto* connection = x11::Connection::Get();
+
+  TestPlatformWindowDelegate parent_delegate;
+  auto parent =
+      CreateX11Window(&parent_delegate, gfx::Rect(10, 10, 200, 200), nullptr);
+  const auto parent_xwindow =
+      static_cast<x11::Window>(parent_delegate.widget());
+
+  TestPlatformWindowDelegate bubble_delegate;
+  PlatformWindowInitProperties bubble_params(gfx::Rect(50, 50, 100, 80));
+  bubble_params.type = PlatformWindowType::kBubble;
+  bubble_params.parent_widget = parent_delegate.widget();
+  auto bubble = std::make_unique<X11Window>(&bubble_delegate);
+  bubble_delegate.set_window(bubble.get());
+  bubble->Initialize(std::move(bubble_params));
+  const auto bubble_xwindow =
+      static_cast<x11::Window>(bubble_delegate.widget());
+
+  auto bubble_attrs = connection->GetWindowAttributes({bubble_xwindow}).Sync();
+  ASSERT_TRUE(bubble_attrs);
+  EXPECT_FALSE(bubble_attrs->override_redirect);
+
+  x11::Window transient_for = x11::Window::None;
+  EXPECT_TRUE(connection->GetPropertyAs(
+      bubble_xwindow, x11::Atom::WM_TRANSIENT_FOR, &transient_for));
+  EXPECT_EQ(transient_for, parent_xwindow);
+
+  x11::Atom window_type = x11::Atom::None;
+  EXPECT_TRUE(connection->GetPropertyAs(
+      bubble_xwindow, connection->GetAtom("_NET_WM_WINDOW_TYPE"),
+      &window_type));
+  EXPECT_EQ(window_type, connection->GetAtom("_NET_WM_WINDOW_TYPE_UTILITY"));
+
+  // A bubble anchored to an override-redirect parent (e.g. a menu) must remain
+  // override_redirect so it can stack above that parent.
+  TestPlatformWindowDelegate menu_delegate;
+  PlatformWindowInitProperties menu_params(gfx::Rect(20, 20, 100, 100));
+  menu_params.type = PlatformWindowType::kMenu;
+  auto menu = std::make_unique<X11Window>(&menu_delegate);
+  menu_delegate.set_window(menu.get());
+  menu->Initialize(std::move(menu_params));
+
+  TestPlatformWindowDelegate menu_bubble_delegate;
+  PlatformWindowInitProperties menu_bubble_params(gfx::Rect(60, 60, 100, 80));
+  menu_bubble_params.type = PlatformWindowType::kBubble;
+  menu_bubble_params.parent_widget = menu_delegate.widget();
+  auto menu_bubble = std::make_unique<X11Window>(&menu_bubble_delegate);
+  menu_bubble_delegate.set_window(menu_bubble.get());
+  menu_bubble->Initialize(std::move(menu_bubble_params));
+  const auto menu_bubble_xwindow =
+      static_cast<x11::Window>(menu_bubble_delegate.widget());
+
+  auto menu_bubble_attrs =
+      connection->GetWindowAttributes({menu_bubble_xwindow}).Sync();
+  ASSERT_TRUE(menu_bubble_attrs);
+  EXPECT_TRUE(menu_bubble_attrs->override_redirect);
+
+  x11::Window menu_transient_for = x11::Window::None;
+  EXPECT_FALSE(connection->GetPropertyAs(
+      menu_bubble_xwindow, x11::Atom::WM_TRANSIENT_FOR, &menu_transient_for));
+
+  x11::Atom menu_bubble_type = x11::Atom::None;
+  EXPECT_TRUE(connection->GetPropertyAs(
+      menu_bubble_xwindow, connection->GetAtom("_NET_WM_WINDOW_TYPE"),
+      &menu_bubble_type));
+  EXPECT_EQ(menu_bubble_type,
+            connection->GetAtom("_NET_WM_WINDOW_TYPE_NOTIFICATION"));
+
+  menu_bubble_delegate.set_window(nullptr);
+  menu_delegate.set_window(nullptr);
+  bubble_delegate.set_window(nullptr);
+}
+#endif  // !BUILDFLAG(IS_CHROMEOS)
 
 }  // namespace ui

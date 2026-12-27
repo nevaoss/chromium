@@ -118,8 +118,9 @@ class FuchsiaCdm::CdmSession {
   using SessionReadyCB = base::OnceCallback<void(bool success)>;
 
   CdmSession(const FuchsiaCdm::SessionCallbacks* callbacks,
-             base::RepeatingClosure on_new_key)
-      : session_callbacks_(callbacks), on_new_key_(on_new_key) {
+             SessionKeysChangeCB on_keys_change)
+      : session_callbacks_(callbacks),
+        on_keys_change_(std::move(on_keys_change)) {
     // License session events, e.g. license request message, key status change.
     // Fuchsia CDM service guarantees callback of functions (e.g.
     // GenerateLicenseRequest) are called before event callbacks. So it's safe
@@ -207,8 +208,11 @@ class FuchsiaCdm::CdmSession {
       return;
     }
 
+    // Copy `session_id_` in case `message_cb` closes the session or destroys
+    // `FuchsiaCdm`.
+    std::string session_id = session_id_;
     session_callbacks_->message_cb.Run(
-        session_id_, ToCdmMessageType(message.type),
+        session_id, ToCdmMessageType(message.type),
         std::vector<uint8_t>(session_msg->begin(), session_msg->end()));
   }
 
@@ -226,19 +230,17 @@ class FuchsiaCdm::CdmSession {
           std::make_unique<CdmKeyInformation>(key_state.key_id(), status, 0));
     }
 
-    session_callbacks_->keys_change_cb.Run(
-        session_id_, has_additional_usable_key, std::move(keys_info));
-
-    if (has_additional_usable_key) {
-      on_new_key_.Run();
-    }
+    on_keys_change_.Run(session_id_, has_additional_usable_key,
+                        std::move(keys_info));
   }
 
   void OnSessionError(zx_status_t status) {
     ZX_LOG(ERROR, status) << "Session error.";
 
     if (session_ready_cb_) {
+      CHECK(!result_cb_);
       std::move(session_ready_cb_).Run(false);
+      return;
     }
 
     if (result_cb_) {
@@ -256,7 +258,7 @@ class FuchsiaCdm::CdmSession {
   }
 
   const raw_ptr<const SessionCallbacks> session_callbacks_;
-  base::RepeatingClosure on_new_key_;
+  SessionKeysChangeCB on_keys_change_;
 
   fuchsia::media::drm::LicenseSessionPtr session_;
   std::string session_id_;
@@ -281,10 +283,10 @@ FuchsiaCdm::SessionCallbacks& FuchsiaCdm::SessionCallbacks::operator=(
 FuchsiaCdm::FuchsiaCdm(fuchsia::media::drm::ContentDecryptionModulePtr cdm,
                        ReadyCB ready_cb,
                        SessionCallbacks callbacks)
-    : cdm_(std::move(cdm)),
-      ready_cb_(std::move(ready_cb)),
+    : ready_cb_(std::move(ready_cb)),
       session_callbacks_(std::move(callbacks)),
-      decryptor_(this) {
+      decryptor_(this),
+      cdm_(std::move(cdm)) {
   CHECK(cdm_);
   cdm_.events().OnProvisioned =
       fit::bind_member(this, &FuchsiaCdm::OnProvisioned);
@@ -295,6 +297,10 @@ FuchsiaCdm::FuchsiaCdm(fuchsia::media::drm::ContentDecryptionModulePtr cdm,
     // Keep `this` alive in case rejecting a promise drops the last reference
     // to `this` while clearing promises or invoking `ready_cb_`.
     scoped_refptr<FuchsiaCdm> self(this);
+
+    // Cancel any in-flight LoadSession requests before rejecting their promises
+    // so their LicenseSession channels cannot later settle for a dead CDM.
+    pending_load_sessions_.clear();
 
     // Reject all the pending promises.
     promises_.Clear(CdmPromiseAdapter::ClearReason::kConnectionError);
@@ -379,8 +385,8 @@ void FuchsiaCdm::CreateSessionAndGenerateRequest(
   uint32_t promise_id = promises_.SavePromise(std::move(promise));
 
   auto session = std::make_unique<CdmSession>(
-      &session_callbacks_,
-      base::BindRepeating(&FuchsiaCdm::OnNewKey, base::Unretained(this)));
+      &session_callbacks_, base::BindRepeating(&FuchsiaCdm::OnSessionKeysChange,
+                                               base::Unretained(this)));
   CdmSession* session_ptr = session.get();
 
   cdm_->CreateLicenseSession(
@@ -408,6 +414,11 @@ void FuchsiaCdm::OnCreateSession(std::unique_ptr<CdmSession> session,
                                  uint32_t promise_id,
                                  const std::string& session_id) {
   if (session_id.empty()) {
+    // Destroy `session` before rejecting the promise since `session` holds a
+    // raw_ptr to `session_callbacks_` and rejecting may drop the last
+    // reference to `this`.
+    scoped_refptr<FuchsiaCdm> self(this);
+    session.reset();
     promises_.RejectPromise(promise_id,
                             CdmPromise::Exception::NOT_SUPPORTED_ERROR, 0,
                             "fail to create license session.");
@@ -455,30 +466,49 @@ void FuchsiaCdm::LoadSession(CdmSessionType session_type,
   uint32_t promise_id = promises_.SavePromise(std::move(promise));
 
   auto session = std::make_unique<CdmSession>(
-      &session_callbacks_,
-      base::BindRepeating(&FuchsiaCdm::OnNewKey, base::Unretained(this)));
+      &session_callbacks_, base::BindRepeating(&FuchsiaCdm::OnSessionKeysChange,
+                                               base::Unretained(this)));
   CdmSession* session_ptr = session.get();
 
-  session_ptr->set_session_id(session_id);
-  session_ptr->set_session_ready_cb(
-      base::BindOnce(&FuchsiaCdm::OnSessionLoaded, base::Unretained(this),
-                     std::move(session), promise_id));
+  session_ptr->set_session_ready_cb(base::BindOnce(&FuchsiaCdm::OnSessionLoaded,
+                                                   base::Unretained(this),
+                                                   promise_id, session_id));
+
+  const bool inserted =
+      pending_load_sessions_.emplace(promise_id, std::move(session)).second;
+  CHECK(inserted);
 
   cdm_->LoadLicenseSession(session_id, session_ptr->NewRequest());
 }
 
-void FuchsiaCdm::OnSessionLoaded(std::unique_ptr<CdmSession> session,
-                                 uint32_t promise_id,
+void FuchsiaCdm::OnSessionLoaded(uint32_t promise_id,
+                                 const std::string& session_id,
                                  bool loaded) {
+  // Keep `this` alive across settling the promise and ensure `session` is
+  // destroyed before `self` on stack unwind since `session` references
+  // `session_callbacks_`.
+  scoped_refptr<FuchsiaCdm> self(this);
+
+  auto it = pending_load_sessions_.find(promise_id);
+  CHECK(it != pending_load_sessions_.end());
+  std::unique_ptr<CdmSession> session = std::move(it->second);
+  pending_load_sessions_.erase(it);
+
   if (!loaded) {
+    session.reset();
     promises_.ResolvePromise(promise_id, std::string());
     return;
   }
 
-  std::string session_id = session->session_id();
-  CHECK(!session_map_.contains(session_id))
-      << "Duplicated session id " << session_id;
+  if (session_map_.contains(session_id)) {
+    session.reset();
+    promises_.RejectPromise(promise_id,
+                            CdmPromise::Exception::QUOTA_EXCEEDED_ERROR, 0,
+                            "session already exists.");
+    return;
+  }
 
+  session->set_session_id(session_id);
   session_map_.emplace(session_id, std::move(session));
 
   promises_.ResolvePromise(promise_id, session_id);
@@ -606,22 +636,35 @@ FuchsiaCdmContext* FuchsiaCdm::GetFuchsiaCdmContext() {
   return this;
 }
 
-void FuchsiaCdm::OnNewKey() {
-  event_callbacks_.Notify(Event::kHasAdditionalUsableKey);
-  {
-    base::AutoLock auto_lock(new_key_callbacks_lock_);
+void FuchsiaCdm::OnSessionKeysChange(const std::string& session_id,
+                                     bool has_additional_usable_key,
+                                     CdmKeysInfo keys_info) {
+  // Keep `this` alive and copy `session_id` in case a key callback or
+  // `keys_change_cb` closes the session or drops the last reference to `this`.
+  scoped_refptr<FuchsiaCdm> self(this);
+  std::string session_id_copy = session_id;
 
-    // Remove cancelled callbacks.
-    new_key_callbacks_.erase(
-        std::remove_if(
-            new_key_callbacks_.begin(), new_key_callbacks_.end(),
-            [](const base::RepeatingClosure& cb) { return cb.IsCancelled(); }),
-        new_key_callbacks_.end());
+  if (has_additional_usable_key) {
+    event_callbacks_.Notify(Event::kHasAdditionalUsableKey);
+    {
+      base::AutoLock auto_lock(new_key_callbacks_lock_);
 
-    for (auto& cb : new_key_callbacks_) {
-      cb.Run();
+      // Remove cancelled callbacks.
+      new_key_callbacks_.erase(
+          std::remove_if(new_key_callbacks_.begin(), new_key_callbacks_.end(),
+                         [](const base::RepeatingClosure& cb) {
+                           return cb.IsCancelled();
+                         }),
+          new_key_callbacks_.end());
+
+      for (auto& cb : new_key_callbacks_) {
+        cb.Run();
+      }
     }
   }
+
+  session_callbacks_.keys_change_cb.Run(
+      session_id_copy, has_additional_usable_key, std::move(keys_info));
 }
 
 void FuchsiaCdm::EraseSession(const std::string& session_id) {

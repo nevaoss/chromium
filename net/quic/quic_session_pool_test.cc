@@ -94,6 +94,7 @@
 #include "net/quic/quic_socket_data_provider.h"
 #include "net/quic/quic_test_packet_maker.h"
 #include "net/quic/quic_test_packet_printer.h"
+#include "net/quic/quic_zero_rtt_no_ticket_reason.h"
 #include "net/quic/test_task_runner.h"
 #include "net/socket/next_proto.h"
 #include "net/socket/socket_tag.h"
@@ -164,11 +165,14 @@ using ::testing::ElementsAre;
 // Run QuicSessionPoolTest instances with all values of version.
 struct TestParams {
   quic::ParsedQuicVersion version;
+  bool net_task_scheduler_quic_enabled = false;
 };
 
 // Used by ::testing::PrintToStringParamName().
 std::string PrintToString(const TestParams& p) {
-  return ParsedQuicVersionToString(p.version);
+  return base::StrCat(
+      {ParsedQuicVersionToString(p.version),
+       p.net_task_scheduler_quic_enabled ? "_SchedulerQuic" : "_Default"});
 }
 
 QuicSessionPool::QuicCryptoClientConfigKey CreateTestQuicCryptoClientConfigKey(
@@ -186,12 +190,27 @@ QuicSessionPool::QuicCryptoClientConfigKey CreateTestQuicCryptoClientConfigKey(
       handles::kInvalidNetworkHandle));
 }
 
+// The time used by the session ticket helpers below, in seconds since the Unix
+// epoch.
+constexpr uint64_t kTestSessionTicketTimeSeconds = 1'000'000;
+
+// Looks up a session ticket for `server_id` in the session cache of
+// `crypto_config_handle`. Returns whether there was one.
+bool LookupTestSessionTicket(QuicCryptoClientConfigHandle& crypto_config_handle,
+                             const quic::QuicServerId& server_id) {
+  return crypto_config_handle.GetConfig()->session_cache()->Lookup(
+             server_id,
+             quic::QuicWallTime::FromUNIXSeconds(kTestSessionTicketTimeSeconds),
+             /*ctx=*/nullptr) != nullptr;
+}
+
 std::vector<TestParams> GetTestParams() {
   std::vector<TestParams> params;
   quic::ParsedQuicVersionVector all_supported_versions =
       AllSupportedQuicVersions();
   for (const auto& version : all_supported_versions) {
-    params.push_back(TestParams{version});
+    params.push_back(TestParams{version, false});
+    params.push_back(TestParams{version, true});
   }
   return params;
 }
@@ -386,7 +405,16 @@ class QuicSessionPoolTest : public QuicSessionPoolTestBase,
       "Net.QuicSession.StartupLocalAddressCheck";
 
   QuicSessionPoolTest()
-      : QuicSessionPoolTestBase(GetParam().version),
+      : QuicSessionPoolTestBase(
+            GetParam().version,
+            GetParam().net_task_scheduler_quic_enabled
+                ? std::vector<
+                      base::test::FeatureRef>{features::kNetTaskSchedulerQuic}
+                : std::vector<base::test::FeatureRef>{},
+            GetParam().net_task_scheduler_quic_enabled
+                ? std::vector<base::test::FeatureRef>{}
+                : std::vector<
+                      base::test::FeatureRef>{features::kNetTaskSchedulerQuic}),
         runner_(base::MakeRefCounted<TestTaskRunner>(context_.mock_clock())) {}
 
   void RunTestLoopUntilIdle();
@@ -4721,6 +4749,7 @@ void QuicSessionPoolTest::TestMigrationOnNetworkMadeDefault(IoMode write_mode) {
   // Using a testing task runner so that we can control time.
   auto task_runner = base::MakeRefCounted<base::TestMockTimeTaskRunner>();
   QuicSessionPoolPeer::SetTaskRunner(pool_.get(), task_runner.get());
+  ScopedMockTaskRunnerForTesting scoped_mock_task_runner(task_runner);
 
   scoped_mock_network_change_notifier_->mock_network_change_notifier()
       ->QueueNetworkMadeDefault(kDefaultNetworkForTests);
@@ -17200,6 +17229,34 @@ TEST_P(QuicSessionPoolTest, EnableNotLoadFromDiskCache) {
   socket_data.ExpectAllWriteDataConsumed();
 }
 
+TEST_P(QuicSessionPoolTest, CustomPingTimeout) {
+  quic_params_->ping_timeout = base::Seconds(20);
+  quic_params_->reduced_ping_timeout = base::Seconds(10);
+  Initialize();
+
+  EXPECT_EQ(quic::QuicTime::Delta::FromSeconds(20),
+            QuicSessionPoolPeer::GetPingTimeout(pool_.get()));
+
+  pool_->OnBlackholeAfterHandshakeConfirmed(/*session=*/nullptr);
+  EXPECT_EQ(quic::QuicTime::Delta::FromSeconds(10),
+            QuicSessionPoolPeer::GetPingTimeout(pool_.get()));
+}
+
+// A reduced ping timeout above the configured ping timeout must not increase
+// the ping timeout on blackhole.
+TEST_P(QuicSessionPoolTest, CustomPingTimeoutBelowReducedPingTimeout) {
+  quic_params_->ping_timeout = base::Seconds(5);
+  quic_params_->reduced_ping_timeout = base::Seconds(10);
+  Initialize();
+
+  EXPECT_EQ(quic::QuicTime::Delta::FromSeconds(5),
+            QuicSessionPoolPeer::GetPingTimeout(pool_.get()));
+
+  pool_->OnBlackholeAfterHandshakeConfirmed(/*session=*/nullptr);
+  EXPECT_EQ(quic::QuicTime::Delta::FromSeconds(5),
+            QuicSessionPoolPeer::GetPingTimeout(pool_.get()));
+}
+
 TEST_P(QuicSessionPoolTest, ReducePingTimeoutOnConnectionTimeOutOpenStreams) {
   quic_params_->reduced_ping_timeout = base::Seconds(10);
   Initialize();
@@ -17703,6 +17760,40 @@ void QuicSessionPoolTest::TestYielding(bool use_read_multiple,
   EXPECT_FALSE(stream.get());  // Session is already closed.
   socket_data.ExpectAllReadDataConsumed();
   socket_data.ExpectAllWriteDataConsumed();
+}
+
+// A server that was looked up in the session cache of one crypto config is not
+// a cold start in the others.
+TEST_P(QuicSessionPoolTest, NoTicketReasonWithSeveralCryptoConfigs) {
+  base::test::ScopedFeatureList feature_list;
+  feature_list.InitAndEnableFeature(
+      features::kPartitionConnectionsByNetworkIsolationKey);
+
+  Initialize();
+
+  const quic::QuicServerId server_id(kDefaultServerHostName,
+                                     kDefaultServerPort);
+  const QuicSessionPool::QuicCryptoClientConfigKey key1 =
+      CreateTestQuicCryptoClientConfigKey(
+          NetworkAnonymizationKey::CreateSameSite(
+              SchemefulSite(GURL("https://a.test/"))));
+  const QuicSessionPool::QuicCryptoClientConfigKey key2 =
+      CreateTestQuicCryptoClientConfigKey(
+          NetworkAnonymizationKey::CreateSameSite(
+              SchemefulSite(GURL("https://b.test/"))));
+
+  std::unique_ptr<QuicCryptoClientConfigHandle> crypto_config_handle1 =
+      QuicSessionPoolPeer::GetCryptoConfig(pool_.get(), key1);
+  EXPECT_FALSE(LookupTestSessionTicket(*crypto_config_handle1, server_id));
+  EXPECT_EQ(crypto_config_handle1->TakeNoTicketReasonForLastLookup(server_id),
+            QuicZeroRttNoTicketReason::kColdStart);
+
+  // The server was looked up before, in the session cache of another config.
+  std::unique_ptr<QuicCryptoClientConfigHandle> crypto_config_handle2 =
+      QuicSessionPoolPeer::GetCryptoConfig(pool_.get(), key2);
+  EXPECT_FALSE(LookupTestSessionTicket(*crypto_config_handle2, server_id));
+  EXPECT_EQ(crypto_config_handle2->TakeNoTicketReasonForLastLookup(server_id),
+            QuicZeroRttNoTicketReason::kOther);
 }
 
 TEST_P(QuicSessionPoolTest, YieldAfterPackets) {

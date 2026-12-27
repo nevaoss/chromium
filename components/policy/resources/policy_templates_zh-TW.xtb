@@ -488,6 +488,15 @@
 <translation id="1386369130542976774">指定每週哪些時段無法使用 ChromeOS 裝置</translation>
 <translation id="138847842893090358">回報 OS 更新狀態</translation>
 <translation id="1389138080311956934">盡可能節省記憶體。</translation>
+<translation id="1389862042962362405">禁止手動刪除 <ph name="YOUTUBE_PRODUCT_NAME" /> Cookie。
+
+這項政策旨在防止使用者從網站設定頁面手動清除 <ph name="YOUTUBE_PRODUCT_NAME" /> Cookie，之後擅自存取 <ph name="YOUTUBE_PRODUCT_NAME" />。
+
+如果將這項政策設為啟用，使用者就無法手動刪除 <ph name="YOUTUBE_PRODUCT_NAME" /> Cookie。
+
+如果設為停用或未設定，就能正常刪除 <ph name="YOUTUBE_PRODUCT_NAME" /> Cookie。
+
+注意：這項政策只會禁止使用者透過網站設定介面手動刪除，但不會阻止系統根據 <ph name="CLEAR_BROWSING_DATA_ON_EXIT_LIST_POLICY_NAME" /> 或 <ph name="BROWSING_DATA_LIFETIME_POLICY_NAME" /> 政策自動刪除資料。無論這項政策的設定為何，使用者仍可透過「清除瀏覽資料」對話方塊清除所有 Cookie。</translation>
 <translation id="1390529781843037070">如果將這項政策設為啟用或不設定，使用者將可透過 <ph name="PRODUCT_NAME" /> 列印對話方塊把列印工作提交至 <ph name="CLOUD_PRINT_NAME" />。<ph name="PRODUCT_NAME" /> 可將文件提交至 <ph name="CLOUD_PRINT_NAME" />進行列印。這並不會禁止使用者在網站上提交列印工作。
 
       如果將這項政策設為停用，則使用者無法透過 <ph name="PRODUCT_NAME" /> 列印對話方塊把列印工作提交至 <ph name="CLOUD_PRINT_NAME" />。
@@ -1380,11 +1389,6 @@ ChromeOS M184 將是最後一個支援 Chrome 應用程式的 ChromeOS 版本。
 <translation id="1885782360784839335">允許顯示完整分頁宣傳內容</translation>
 <translation id="1888871729456797026">電腦上的雲端政策註冊憑證</translation>
 <translation id="1890850749633603276">還原許可的 Chrome 應用程式 <ph name="WEBVIEW_TAG_NAME" /> 行為</translation>
-<translation id="1893271062894546361">如果啟用這項政策，由區域網路中其他裝置啟動的 <ph name="PRODUCT_NAME" /> 工作階段將可使用媒體播放控制項使用者介面。
-
-      如果沒有為企業版使用者設定這項政策，或將這項政策停用，由區域網路中其他裝置啟動的 <ph name="PRODUCT_NAME" /> 工作階段將無法使用媒體播放控制項使用者介面。
-
-      如果停用 <ph name="ENABLE_MEDIA_ROUTER_POLICY_NAME" /> 政策，系統將停用整個 <ph name="PRODUCT_NAME" /> 功能，這項政策的值不會有任何作用。</translation>
 <translation id="1894790493260633497">預設啟用背景圖形列印模式</translation>
 <translation id="1894798677636924604">如果未設定這項政策，系統就不會要求使用者在登入帳戶後必須建立獨立的新設定檔。
 
@@ -3625,6 +3629,13 @@ ClearCrossSiteCrossBrowsingContextGroupWindowName 變化版本會控制是否要
 
       設定的網站會自動在 <ph name="PRODUCT_NAME" /> 以外的另一個瀏覽器中開啟。</translation>
 <translation id="3252724033247471310">依這些來源允許執行同源分頁擷取功能</translation>
+<translation id="3253165262360868986">你可以設定網址模式清單，指定不允許 Gemini 應用程式整合功能直接在哪些網站的網頁執行動作。
+
+如果網址既不符合許可清單，也不符合封鎖清單，則會使用 <ph name="GEMINI_ACT_ON_WEB_SETTINGS_POLICY_NAME" />。
+
+如果網址同時符合許可清單和封鎖清單，系統會根據最明確的篩選器，判定允許或封鎖該網址。如果兩份清單中相符的篩選器明確度相同，系統會優先採用許可清單。
+
+如要進一步瞭解有效的網址模式，請參閱 https://support.google.com/chrome/a?p=url_blocklist_filter_format。</translation>
 <translation id="325374928725737694">如果停用這項政策，代表 Kiosk 網頁應用程式無法離線運作。只有在裝置離線時，系統才會在資訊站工作階段開始時顯示網路提示。這樣可確保應用程式順利啟動前，裝置已連上網路。
 
 如果應用程式設為自動啟動，且 <ph name="PROMPT_POLICY_NAME" /> (<ph name="PROMPT_POLICY_URL" />) 已停用，系統可能不會顯示這則網路提示。
@@ -4474,6 +4485,8 @@ Protected Audience API 已淘汰，因此這項政策已在 <ph name="PRODUCT_NA
 
 <ph name="MAC_OS_NAME" /> 執行個體必須透過行動裝置管理 (MDM) 軟體管理、透過 MCX 加入網域，或者註冊 <ph name="CHROME_ENTERPRISE_CORE_NAME" />，才能使用這項政策。</translation>
 <translation id="3845318141474759319">允許使用生成式 AI 桌布，但不改善 AI 模型</translation>
+<translation id="3847544623017056918">在任何非行動網路的連線下預測網路動作。
+           (在 50 版淘汰，並於 52 版起在 <ph name="IOS_NAME" /> 以外的平台移除。在 <ph name="IOS_NAME" /> 上，將值設為 1 會限制僅在 Wi-Fi 連線時預先載入網頁；在 52 版之後的其他平台上，此值一律視為 0，表示在任何網路連線下皆會預測網路動作。)</translation>
 <translation id="3848302969721895938">停用 ServiceWorkerAutoPreload</translation>
 <translation id="3849923496599301707">強制允許在 Kiosk 模式下執行 Chrome 應用程式</translation>
 <translation id="3851443303439635700">控制巢狀閾值，系統會在達到此閾值之前延遲啟動 JavaScript setTimeout() 函式</translation>
@@ -6848,6 +6861,15 @@ Attribution Reporting API 已淘汰，因此這項政策已在 <ph name="PRODUCT
 <translation id="532848608876725157">啟用 DNS-over-HTTPS，而且可以改用不安全查詢</translation>
 <translation id="5328965694451556034">回報登入/登出情形</translation>
 <translation id="5329018127554115226">系統將停用高效率模式。</translation>
+<translation id="5329329053077644873">這項政策可控管隔離網頁應用程式 (IWA) 預設能否新增子應用程式。
+
+如果將這項政策設為 1，IWA 來源就能新增子應用程式，並略過使用者手勢或使用者確認要求。
+
+如果將這項政策設為 2，系統會禁止 IWA 來源新增子應用程式。
+
+如果將這項政策設為 3 或未設定，隔離網頁應用程式來源即可在使用者確認後新增子應用程式。
+
+你可以使用 <ph name="SUB_APPS_WITHOUT_PROMPTS_ALLOWED_FOR_ORIGINS_POLICY_NAME" /> 和 <ph name="SUB_APPS_WITHOUT_PROMPTS_BLOCKED_FOR_ORIGINS_POLICY_NAME" /> 政策，針對特定隔離網頁應用程式來源覆寫這項政策。</translation>
 <translation id="5331342092479819688">允許在 TLS 握手程序中使用不安全的雜湊</translation>
 <translation id="5331746669335642668"><ph name="PRODUCT_NAME" /> 雲端政策會覆寫平台政策。</translation>
 <translation id="533287753294126753">允許使用「分頁比較」並改善 AI 模型。</translation>
@@ -7900,6 +7922,11 @@ IP 位址空間覆寫有兩種形式：
 <translation id="602318745029752898">允許使用隨選朗讀中的加強型網路文字轉語音功能</translation>
 <translation id="6026722971789064331">控管使用 File System API 寫入的權限</translation>
 <translation id="602728333950205286">預設搜尋引擎互動智慧搜尋網址</translation>
+<translation id="6029494776986262071">這項政策可控管 <ph name="PRODUCT_NAME" /> 的網路預測功能。這項設定會控管 DNS 預先擷取功能、TCP、SSL 預先連線和網頁預先算繪機制。
+
+      如果設定這項政策，使用者將無法變更設定。若未設定這項政策，系統會開啟網路預測功能，但使用者仍可自行變更。
+
+      在 <ph name="IOS_NAME" /> 上，這項政策可用來控管 <ph name="PRODUCT_NAME" /> 的網頁預先載入功能；若設為 1，則僅限在 Wi-Fi 連線時預先載入網頁。若未設定這項政策，系統預設僅在 Wi-Fi 連線時預先載入網頁，但使用者可以自行變更。</translation>
 <translation id="603410445099326293">使用 POST 的建議網址參數</translation>
 <translation id="6034341625190551415">控管公開工作階段和資訊站帳戶類型。</translation>
 <translation id="6035597431797865964">允許受管理的訪客工作階段保留顯示屬性</translation>
@@ -8126,11 +8153,6 @@ IP 位址空間覆寫有兩種形式：
 
       如要進一步瞭解有效的<ph name="URL_LABEL" />模式，請參閱 https://chromeenterprise.google/policies/url-patterns。<ph name="WILDCARD_VALUE" /> 不是這項政策許可的值。</translation>
 <translation id="6187632100458475876">受管理的工具列顯示圖片標籤設定</translation>
-<translation id="6191963383731098056">管理員可以透過這項政策設定 <ph name="PRODUCT_NAME" /> 主題的顏色。輸入的字串應為有效的十六進位顏色字串，格式為「#RRGGBB」。
-
-      將政策設為有效的十六進位顏色，可讓系統根據該顏色自動產生主題，並套用至瀏覽器。使用者將無法變更這項政策設定的主題。
-
-      如果不設定這項政策，使用者則可依照個人偏好變更瀏覽器的主題。</translation>
 <translation id="6195356309340063061">針對清單中的網址啟用「<ph name="CHROME_ENTERPRISE_DEVICE_TRUST_CONNECTOR" />」。
 
 你可以透過這項政策指定 <ph name="PRODUCT_NAME" /> 要提供哪些網址，用於啟動受管理瀏覽器的認證流程。後者可讓這些網站從裝置取得一組經認證的情境感知信號。
@@ -8408,7 +8430,6 @@ Origin-Agent-Cluster HTTP 標頭會控制文件要在 origin-keyed 代理程式�
 如果不設定這項政策，使用者即可在 <ph name="PRODUCT_NAME" /> 安裝任何擴充功能。
 
 注意：這項政策僅適用支援擴充功能的平台。</translation>
-<translation id="6353890097388312479">如果將這項政策設為 All (值為 0) 或不設定，使用者將可透過「憑證管理員」編輯所有 CA 憑證的信任設定、移除使用者匯入的憑證以及匯入憑證。如果將這項政策設為 UserOnly (值為 1)，使用者只能管理使用者匯入的憑證，無法變更內建憑證的信任設定。如果設為 None (值為 2)，使用者只能查看 CA 憑證，而無法進行管理。</translation>
 <translation id="6358320368815225772">停用裝置允端認證機制</translation>
 <translation id="6362210464341005867">除非將 <ph name="RESTORE_ON_STARTUP_POLICY_NAME" /> 政策設為一律還原先前工作階段的網址，否則設定 <ph name="COOKIES_SESSION_ONLY_FOR_URLS_POLICY_NAME" /> 政策後，你可以建立網址模式清單，指定網站能否為單一工作階段設定 Cookie。
 
@@ -11305,24 +11326,6 @@ Topics API 已淘汰，因此這項政策已在 <ph name="PRODUCT_NAME" /> 144 �
 <translation id="8244525275280476362">政策失效後的最大擷取延遲</translation>
 <translation id="8247143534027746614">禁止在驗證期間存取網址模式清單</translation>
 <translation id="824818544897669723">禁止刪除瀏覽器和下載記錄</translation>
-<translation id="8249289413721808395">如果將這項政策設為 0 (預設值)，就能存取 <ph name="CHROME_DEVTOOLS_NAME" />和 JavaScript 控制台，但無法用於企業政策安裝的擴充功能。自 114 版起，受管理使用者也無法在瀏覽器內建的擴充功能中存取。如果設為 1，在所有情況下都能存取 <ph name="CHROME_DEVTOOLS_NAME" />和 JavaScript 控制台，包括在企業政策安裝的擴充功能中使用。如果設為 2，就無法存取 <ph name="CHROME_DEVTOOLS_NAME" />，也無法檢查網站元素。
-
-這項設定也會一併停用開啟 <ph name="CHROME_DEVTOOLS_NAME" />或 JavaScript 控制台的鍵盤快速鍵、一般選單項目或內容選單項目。
-
-自 <ph name="PRODUCT_NAME" /> 99 版起，這項設定還可控制「查看網頁原始碼」功能的開啟方式。如果將這項政策設為「DeveloperToolsDisallowed」(值 2)，使用者就無法透過鍵盤快速鍵或內容選單存取原始碼檢視畫面。如要完全禁止查看原始碼，還必須將「view-source:*」加入 <ph name="URL_BLOCKLIST_POLICY_NAME" /> 政策。
-
-自 <ph name="PRODUCT_NAME" /> 119 版起，這項設定也會控管隔離網頁應用程式開發人員模式的使用權限。
-
-自 <ph name="PRODUCT_NAME" /> 128 版起，如果已設定 <ph name="EXTENSION_DEVELOPER_MODE_SETTINGS_POLICY_NAME" /> 政策，這項設定就不會控管擴充功能頁面的開發人員模式。
-
-這項政策會影響 <ph name="CHROME_DEVTOOLS_NAME" />、直接存取 Chrome 開發人員工具通訊協定 (CDP) 的行為 (例如使用 --remote-debugging-port 或 --remote-debugging-pipe 啟動)，以及透過 chrome.debugger API 存取 Chrome 開發人員工具通訊協定 (CDP) 的行為。這項政策和 <ph name="REMOTE_DEBUGGING_ALLOWED_POLICY_NAME" /> 政策都會套用：<ph name="REMOTE_DEBUGGING_ALLOWED_POLICY_NAME" /> 可控管能否啟動遠端偵錯，而這項政策會限制遠端偵錯執行時，能否檢查個別目標。
-
-<ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" /> 和 <ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" /> 政策的優先順序高於這項政策。<ph name="CHROME_DEVTOOLS_NAME" />能否使用，取決於下列優先順序：
-
-1. 如果網址符合 <ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" /> 政策中的模式，就允許使用 <ph name="CHROME_DEVTOOLS_NAME" />。
-2. 如果已設定 <ph name="DEVELOPER_TOOLS_AVAILABILITY_ALLOWLIST_POLICY_NAME" /> 但未設定 <ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" />，系統會封鎖不在許可清單中的網址。
-3. 如果網址符合 <ph name="DEVELOPER_TOOLS_AVAILABILITY_BLOCKLIST_POLICY_NAME" /> 政策中的模式，系統將封鎖 <ph name="CHROME_DEVTOOLS_NAME" />。
-4. 如果未設定任何政策，或網址不符合任何清單，系統會將這項政策 (<ph name="DEVELOPER_TOOLS_AVAILABILITY_POLICY_NAME" />) 做為備用機制。</translation>
 <translation id="8250048892729838843">這項政策已淘汰。如果將這項政策設為 Enabled 或不設定，裝置就能取得精細回報控制項。
       如果將這項政策設為 Disabled，表示已註冊的裝置不會取得精細回報控制項。</translation>
 <translation id="82501412047133986">這項政策已在 M88 版中淘汰，Chrome 已不再支援 Flash。設定這項政策後，你可以使用網址模式清單，指定不得執行 <ph name="FLASH_PLUGIN_NAME" /> 外掛程式的網站。
@@ -11586,6 +11589,13 @@ Proxy 可讓瀏覽器將網址的部分雜湊傳送給 Google，而不必連結�
 
       如果未設定，系統會套用 15 分鐘的預設頻率。</translation>
 <translation id="8420426128163801949">允許使用者開啟或關閉藍牙功能</translation>
+<translation id="8420679458381299852">你可以設定網址模式清單，指定 Gemini 應用程式整合功能可直接在哪些網站的網頁執行動作。
+
+如果網址既不符合許可清單，也不符合封鎖清單，則會使用 <ph name="GEMINI_ACT_ON_WEB_SETTINGS_POLICY_NAME" />。
+
+如果網址同時符合許可清單和封鎖清單，系統會根據最明確的篩選器，判定允許或封鎖該網址。如果兩份清單中相符的篩選器明確度相同，系統會優先採用許可清單。
+
+如要進一步瞭解有效的網址模式，請參閱 https://support.google.com/chrome/a?p=url_blocklist_filter_format。</translation>
 <translation id="8421202694245456861">設定<ph name="CLASS_TOOLS_NAME" />字幕功能</translation>
 <translation id="8422658829373743789">控制在已停用的表單控制項上傳送事件的新行為</translation>
 <translation id="8423237137411858515">讓本機檔案維持唯讀模式</translation>

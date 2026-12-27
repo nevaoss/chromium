@@ -3,6 +3,7 @@
 // found in the LICENSE file.
 
 import 'chrome://resources/cr_components/composebox/threads_rail.js';
+import './lhs_brandmark.js';
 import './lhs_ghost_loader.js';
 
 import {COLOR_PROVIDER_CHANGED, ColorChangeUpdater} from 'chrome://resources/cr_components/color_change_listener/colors_css_updater.js';
@@ -165,6 +166,10 @@ export class LeftHandSideElement extends CrLitElement {
       },
       isExpandedReady_: {type: Boolean},
       preloadStartTime_: {type: Number},
+      suppressFoldedPointerHover_: {
+        type: Boolean,
+        reflect: true,
+      },
       threadsRailPreloadDebounceMs_: {type: Number},
       view_: {
         type: String,
@@ -183,6 +188,7 @@ export class LeftHandSideElement extends CrLitElement {
   // it starts loading expandedLhsUrl_, or null while it is not stamped. Set
   // once ensureLazyLoaded() resolves on hover, focus, or expand.
   protected accessor preloadStartTime_: number|null = null;
+  protected accessor suppressFoldedPointerHover_: boolean = false;
   private accessor threadsRailPreloadDebounceMs_: number =
       loadTimeData.valueExists('threadsRailPreloadDebounceMs') ?
       loadTimeData.getInteger('threadsRailPreloadDebounceMs') :
@@ -190,6 +196,10 @@ export class LeftHandSideElement extends CrLitElement {
   // The primary view, reflected as the `view_` attribute so that
   // left_hand_side.css can style each view. Derived in willUpdate().
   protected accessor view_: LhsView = LhsView.FOLDED;
+  protected readonly enableThreadsRailBrandmarkOverlay_: boolean =
+      loadTimeData.valueExists('enableThreadsRailBrandmarkOverlay') ?
+      loadTimeData.getBoolean('enableThreadsRailBrandmarkOverlay') :
+      false;
   // Accessible name shared by the ghost loader region and the expanded LHS
   // iframe.
   protected readonly lhsLabel_: string =
@@ -229,11 +239,31 @@ export class LeftHandSideElement extends CrLitElement {
   override disconnectedCallback() {
     super.disconnectedCallback();
     this.eventTracker_.removeAll();
+    this.suppressFoldedPointerHover_ = false;
     this.cancelPreloadTimer_();
   }
 
   override willUpdate(changedProperties: PropertyValues<this>) {
     super.willUpdate(changedProperties);
+    const changedPrivateProperties =
+        changedProperties as Map<PropertyKey, unknown>;
+    if (changedPrivateProperties.has('isExpanded_')) {
+      this.unsuppressFoldedPointerHover_();
+      if (this.isExpanded_) {
+        this.endHoverInterval_();
+      } else if (changedPrivateProperties.get('isExpanded_') === true) {
+        // Suppress pointer hit-testing on the folded rail / brandmark when
+        // collapsing out of the expanded OOPIF until the next real pointer
+        // event, so Blink's post-layout hover recomputation at a stale
+        // pre-OOPIF mouse coordinate does not trigger :hover or native
+        // tooltips.
+        this.suppressFoldedPointerHover_ = true;
+        this.eventTracker_.add(
+            window, 'pointermove', this.unsuppressFoldedPointerHover_);
+        this.eventTracker_.add(
+            window, 'pointerdown', this.unsuppressFoldedPointerHover_);
+      }
+    }
     this.view_ = this.getVisibleView_();
     this.hadFocusBeforeUpdate_ = this.shadowRoot.activeElement !== null;
   }
@@ -327,30 +357,51 @@ export class LeftHandSideElement extends CrLitElement {
   }
 
   protected onFoldedPointerenter_() {
+    if (this.isExpanded_) {
+      return;
+    }
     this.isFoldedHovered_ = true;
     this.onFoldedInteractionStart_();
   }
 
-  protected onFoldedPointerleave_() {
+  protected onFoldedPointerleave_(e: PointerEvent) {
+    if (this.isWithinFoldedRail_(e.relatedTarget)) {
+      return;
+    }
     this.isFoldedHovered_ = false;
     this.onFoldedInteractionEnd_();
   }
 
   protected onFoldedFocusin_() {
+    if (this.isExpanded_) {
+      return;
+    }
     this.isFoldedFocused_ = true;
     this.onFoldedInteractionStart_();
   }
 
   protected onFoldedFocusout_(e: FocusEvent) {
-    // focusout bubbles from the rail's children, so moving focus between them
-    // fires focusout then focusin. Ignore it so that the hover/focus interval
-    // and preload timer are not interrupted while focus stays in the rail.
-    const folded = e.currentTarget as HTMLElement;
-    if (e.relatedTarget instanceof Node && folded.contains(e.relatedTarget)) {
+    // focusout bubbles from the rail's children, and moving focus between
+    // #brandmark and #folded fires focusout then focusin. Ignore it so that the
+    // hover/focus interval and preload timer are not interrupted while focus
+    // stays in the rail.
+    if (this.isWithinFoldedRail_(e.relatedTarget)) {
       return;
     }
     this.isFoldedFocused_ = false;
     this.onFoldedInteractionEnd_();
+  }
+
+  // Returns whether `target` is inside the folded rail or its brandmark
+  // overlay, so transitions between them do not interrupt an active hover/focus
+  // interval or pending preload timer.
+  private isWithinFoldedRail_(target: EventTarget|null): boolean {
+    if (!(target instanceof Node)) {
+      return false;
+    }
+    const brandmark = this.shadowRoot.querySelector('#brandmark');
+    return this.$.folded.contains(target) ||
+        (!!brandmark && brandmark.contains(target));
   }
 
   // Starts a hover/focus interval on the folded rail, unless one is already
@@ -373,8 +424,10 @@ export class LeftHandSideElement extends CrLitElement {
   }
 
   // Folds the active hover/focus interval, if any, into
-  // longestHoverDurationMs_.
+  // longestHoverDurationMs_ and clears the folded hover/focus flags.
   private endHoverInterval_() {
+    this.isFoldedHovered_ = false;
+    this.isFoldedFocused_ = false;
     this.longestHoverDurationMs_ = this.getLongestHoverDurationMs_();
     this.hoverStartTime_ = null;
   }
@@ -430,6 +483,12 @@ export class LeftHandSideElement extends CrLitElement {
       this.preloadTimerId_ = null;
     }
   }
+
+  private unsuppressFoldedPointerHover_ = () => {
+    this.eventTracker_.remove(window, 'pointermove');
+    this.eventTracker_.remove(window, 'pointerdown');
+    this.suppressFoldedPointerHover_ = false;
+  };
 
   private async preloadExpanded_() {
     if (this.preloadStartTime_ !== null) {
@@ -549,9 +608,8 @@ export class LeftHandSideElement extends CrLitElement {
   private onVisibilityChange_ = () => {
     if (document.visibilityState === 'hidden') {
       this.lastHiddenTime_ = WindowProxy.getInstance().now();
-      this.isFoldedHovered_ = false;
-      this.isFoldedFocused_ = false;
-      this.onFoldedInteractionEnd_();
+      this.endHoverInterval_();
+      this.cancelPreloadTimer_();
     }
   };
 

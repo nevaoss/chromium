@@ -32,8 +32,7 @@ import org.chromium.base.TimeUtils;
 import org.chromium.base.metrics.RecordHistogram;
 import org.chromium.base.metrics.RecordUserAction;
 import org.chromium.base.supplier.MonotonicObservableSupplier;
-import org.chromium.base.task.PostTask;
-import org.chromium.base.task.TaskRunner;
+import org.chromium.base.task.AsyncTask;
 import org.chromium.base.task.TaskTraits;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
@@ -99,12 +98,6 @@ class MultiInstanceManagerApi31 extends MultiInstanceManagerImpl
     private static final Object sAllocIdLock = new Object();
 
     @VisibleForTesting protected final int mMaxInstances;
-
-    // Use a static sequenced task runner shared across all instances to ensure metrics tasks
-    // execute serially, preventing concurrent read-modify-write races on the global daily max
-    // counters in SharedPreferences even when multiple windows trigger state changes.
-    private static final TaskRunner sMetricsTaskRunner =
-            PostTask.createSequencedTaskRunner(TaskTraits.BEST_EFFORT);
 
     private final MonotonicObservableSupplier<ModalDialogManager> mModalDialogManagerSupplier;
 
@@ -196,7 +189,7 @@ class MultiInstanceManagerApi31 extends MultiInstanceManagerImpl
             if (profile != null && IncognitoUtils.isIncognitoModeEnabled(profile)) {
                 mMultiInstanceOrchestrator.createNewWindow(
                         mActivity,
-                        /* isIncognito= */ true,
+                        profile.getOrCreatePrimaryOtrProfile(),
                         /* additionalIntentExtras= */ null,
                         /* startActivityOptions= */ null,
                         appSource);
@@ -244,9 +237,15 @@ class MultiInstanceManagerApi31 extends MultiInstanceManagerImpl
     @Override
     public void openNewWindow(boolean isIncognito) {
         RecordUserAction.record("Android.WindowManager.NewWindow");
+        Profile targetProfile = getProfile();
+        if (isIncognito) {
+            targetProfile = targetProfile.getOrCreatePrimaryOtrProfile();
+        } else if (targetProfile.isOffTheRecord()) {
+            targetProfile = targetProfile.getOriginalProfile();
+        }
         mMultiInstanceOrchestrator.createNewWindow(
                 mActivity,
-                isIncognito,
+                targetProfile,
                 /* additionalIntentExtras= */ null,
                 /* startActivityOptions= */ null,
                 NewWindowAppSource.WINDOW_MANAGER);
@@ -1132,15 +1131,23 @@ class MultiInstanceManagerApi31 extends MultiInstanceManagerImpl
                 TabWindowManagerSingleton.getInstance().getIdForWindow(activity),
                 newState == ActivityState.RESUMED);
 
-        // Defer metrics collection to a background thread to avoid Binder IPC on the main thread,
-        // which can cause ANRs. Use a sequenced task runner to ensure serial execution and
-        // prevent concurrent read-modify-write races on daily max counters.
-        sMetricsTaskRunner.postDelayedTask(
-                MultiInstanceManagerApi31::recordInstanceCountMetrics, 0);
+        // Query app tasks on a background thread to avoid Binder IPC on the main thread, which can
+        // cause ANRs. The persistent store is accessed only on the UI thread.
+        new AsyncTask<Set<Integer>>() {
+            @Override
+            protected Set<Integer> doInBackground() {
+                return MultiWindowUtils.getAllAppTaskIds(ContextUtils.getApplicationContext());
+            }
+
+            @Override
+            protected void onPostExecute(Set<Integer> appTaskIds) {
+                recordInstanceCountMetrics(appTaskIds);
+            }
+        }.executeWithTaskTraits(TaskTraits.BEST_EFFORT);
     }
 
-    /** Collect instance count metrics on a background thread to avoid ANR from Binder IPC. */
-    private static void recordInstanceCountMetrics() {
+    /** Records daily max instance count metrics. */
+    private static void recordInstanceCountMetrics(Set<Integer> appTaskIds) {
         // Check the max instance count in a day for every state update if needed.
         long timestamp = ChromeMultiInstancePersistentStore.readMaxCountHistogramStartTime();
         int maxCount = ChromeMultiInstancePersistentStore.readDailyMaxInstanceCount();
@@ -1173,15 +1180,11 @@ class MultiInstanceManagerApi31 extends MultiInstanceManagerImpl
             maxActiveCount = 0;
             incognitoMaxCount = 0;
         }
-        // Fetch appTaskIds once and reuse via overloads to avoid redundant Binder IPC calls.
-        Context context = ContextUtils.getApplicationContext();
-        Set<Integer> appTaskIds = MultiWindowUtils.getAllAppTaskIds(context);
         int instanceCount =
                 MultiWindowUtils.getInstanceCount(
                         MultiInstanceManager.PersistedInstanceType.ANY, appTaskIds);
         int incognitoInstanceCount =
-                MultiWindowUtils.getInstanceCount(
-                        PersistedInstanceType.OFF_THE_RECORD, appTaskIds);
+                MultiWindowUtils.getInstanceCount(PersistedInstanceType.OFF_THE_RECORD, appTaskIds);
         if (instanceCount > maxCount) {
             ChromeMultiInstancePersistentStore.writeDailyMaxInstanceCount(instanceCount);
         }

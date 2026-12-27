@@ -26,10 +26,15 @@
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/toolbars/tab_grid_new_tab_button.h"
 #import "ios/chrome/browser/tab_switcher/ui_bundled/tab_grid/toolbars/tab_grid_top_toolbar.h"
 #import "ios/chrome/test/ios_chrome_scoped_testing_local_state.h"
+#import "ios/chrome/test/scoped_key_window.h"
 #import "ios/web/public/test/web_task_environment.h"
 #import "testing/platform_test.h"
 #import "third_party/ocmock/OCMock/OCMock.h"
 #import "third_party/ocmock/gtest_support.h"
+
+@interface TabGridViewController (Testing)
+- (void)handleTraitChanges;
+@end
 
 namespace {
 
@@ -144,6 +149,18 @@ TEST_F(TabGridViewControllerTest, TestTargetForAction) {
   id unhandledTarget = [view_controller_ targetForAction:@selector(copy:)
                                               withSender:nil];
   EXPECT_EQ(unhandledTarget, nil);
+
+  tab_grid_state_.tabGridVisible = NO;
+  EXPECT_EQ([view_controller_ targetForAction:@selector(keyCommand_find)
+                                   withSender:nil],
+            nil);
+  EXPECT_EQ([view_controller_ targetForAction:@selector(keyCommand_closeAll)
+                                   withSender:nil],
+            nil);
+  EXPECT_EQ(
+      [view_controller_ targetForAction:@selector(keyCommand_openNewRegularTab)
+                             withSender:nil],
+      nil);
 }
 
 // Checks whether TabGridViewController can perform the actions to open tabs.
@@ -379,6 +396,80 @@ TEST_F(TabGridViewControllerTest, AccessibilityElementsWithInactiveTabs) {
 
   tab_grid_state_.inactiveTabsVisible = NO;
   EXPECT_NE(view_controller_.view.accessibilityElements, nil);
+}
+
+// Tests that Incognito tab creation and closing shortcuts are blocked while the
+// Incognito grid requires authentication, while regular tab shortcuts remain
+// available.
+TEST_F(TabGridViewControllerTest,
+       CantPerformIncognitoShortcutsWhenAuthenticationRequired) {
+  IncognitoGridViewController* incognito_grid =
+      [[IncognitoGridViewController alloc] init];
+  id mock_incognito_grid = OCMPartialMock(incognito_grid);
+  OCMStub([mock_incognito_grid isGridEmpty]).andReturn(NO);
+  incognito_grid.contentNeedsAuthentication = YES;
+  view_controller_.incognitoTabsViewController = incognito_grid;
+
+  [view_controller_ setActivePageFromPage:TabGridPageIncognitoTabs
+                                 behavior:TabGridScrollBehaviorNone];
+  [view_controller_ setCurrentPageAndPageControl:TabGridPageIncognitoTabs
+                                        animated:NO];
+  EXPECT_FALSE(CanPerform(@"keyCommand_openNewTab"));
+  EXPECT_FALSE(CanPerform(@"keyCommand_openNewIncognitoTab"));
+  EXPECT_FALSE(CanPerform(@"keyCommand_closeTab"));
+  EXPECT_TRUE(CanPerform(@"keyCommand_openNewRegularTab"));
+
+  // Switching to the Regular panel while the Incognito tab remains active must
+  // still block Incognito tab creation and closing the locked Incognito tab.
+  [view_controller_ setCurrentPageAndPageControl:TabGridPageRegularTabs
+                                        animated:NO];
+  EXPECT_FALSE(CanPerform(@"keyCommand_openNewIncognitoTab"));
+  EXPECT_FALSE(CanPerform(@"keyCommand_closeTab"));
+  EXPECT_TRUE(CanPerform(@"keyCommand_openNewTab"));
+  EXPECT_TRUE(CanPerform(@"keyCommand_openNewRegularTab"));
+
+  // Unlocking Incognito re-enables the Incognito shortcuts.
+  incognito_grid.contentNeedsAuthentication = NO;
+  [view_controller_ setCurrentPageAndPageControl:TabGridPageIncognitoTabs
+                                        animated:NO];
+  EXPECT_TRUE(CanPerform(@"keyCommand_openNewTab"));
+  EXPECT_TRUE(CanPerform(@"keyCommand_openNewIncognitoTab"));
+  EXPECT_TRUE(CanPerform(@"keyCommand_closeTab"));
+
+  [mock_incognito_grid stopMocking];
+}
+
+// Tests that `handleTraitChanges` only runs on size-class changes and ignores
+// unrelated trait changes such as `UITraitUserInterfaceStyle`.
+TEST_F(TabGridViewControllerTest, OnlySizeClassChangesTriggerTraitUpdates) {
+  ScopedKeyWindow scoped_key_window;
+  UIWindow* window = scoped_key_window.Get();
+  window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassCompact;
+  window.traitOverrides.verticalSizeClass = UIUserInterfaceSizeClassRegular;
+  window.overrideUserInterfaceStyle = UIUserInterfaceStyleLight;
+  window.rootViewController = view_controller_;
+  [window layoutIfNeeded];
+  [window updateTraitsIfNeeded];
+  [view_controller_.view updateTraitsIfNeeded];
+
+  id mock_vc = OCMPartialMock(view_controller_);
+  __block int trait_change_count = 0;
+  OCMStub([mock_vc handleTraitChanges]).andDo(^(NSInvocation*) {
+    ++trait_change_count;
+  });
+
+  window.overrideUserInterfaceStyle = UIUserInterfaceStyleDark;
+  [window updateTraitsIfNeeded];
+  [view_controller_.view updateTraitsIfNeeded];
+  EXPECT_EQ(0, trait_change_count);
+
+  window.traitOverrides.horizontalSizeClass = UIUserInterfaceSizeClassRegular;
+  [window updateTraitsIfNeeded];
+  [view_controller_.view updateTraitsIfNeeded];
+  EXPECT_EQ(1, trait_change_count);
+
+  [mock_vc stopMocking];
+  window.rootViewController = nil;
 }
 
 }  // namespace

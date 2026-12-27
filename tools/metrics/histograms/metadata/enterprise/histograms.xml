@@ -369,6 +369,7 @@ chromium-metrics-reviews@google.com.
 <variants name="EnterpriseReportingEventType">
   <variant name="All" summary="All events"/>
   <variant name="BrowserCrash" summary="Browser crash events"/>
+  <variant name="BrowserHistogram" summary="Browser histogram events"/>
   <variant name="BrowserLaunch" summary="Browser launch events"/>
   <variant name="DangerousDownload" summary="Dangerous download events"/>
   <variant name="ExtensionInstall" summary="Extension install events"/>
@@ -393,6 +394,13 @@ chromium-metrics-reviews@google.com.
   <variant name=".Authorization"
       summary="the Access Denied (authorization) error category"/>
   <variant name=".Other" summary="the Gateway / Other error category"/>
+</variants>
+
+<variants name="EnterpriseSecureGatewayRouteType">
+  <variant name="Direct" summary="that WebKit is estimated to load directly"/>
+  <variant name="Routed"
+      summary="that WebKit is estimated to load through a Secure Gateway
+               proxy"/>
 </variants>
 
 <!-- LINT.IfChange(EnterpriseSignals) -->
@@ -1562,7 +1570,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DataProtection.URLVerdictSource"
-    enum="DataProtectionURLVerdictSource" expires_after="2027-03-28">
+    enum="DataProtectionURLVerdictSource" expires_after="2027-05-30">
   <owner>alshawwa@chromium.org</owner>
   <owner>cbe-cep-eng@google.com</owner>
   <summary>
@@ -1572,7 +1580,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DataProtection.VerdictCacheEvent"
-    enum="DataProtectionVerdictCacheEvent" expires_after="2027-03-28">
+    enum="DataProtectionVerdictCacheEvent" expires_after="2027-05-30">
   <owner>alshawwa@chromium.org</owner>
   <owner>cbe-cep-eng@google.com</owner>
   <summary>
@@ -1735,7 +1743,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Enterprise.DeviceRemoteCommand.Executed{Enterprise_RemoteCommandType}"
-    enum="RemoteCommandExecutionStatus" expires_after="2027-03-07">
+    enum="RemoteCommandExecutionStatus" expires_after="2027-05-30">
   <owner>asumaneev@google.com</owner>
   <owner>chromeos-commercial-remote-management@google.com</owner>
   <summary>
@@ -2283,9 +2291,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceTrust.Key.TrustLevel" enum="DTKeyTrustLevel"
-    expires_after="2027-04-18">
-  <owner>hmare@google.com</owner>
-  <owner>seblalancette@chromium.org</owner>
+    expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     Recorded every time a Device Trust signing key is successfully loaded from
     persistence. This captures what trust level this key has, which in turn
@@ -2294,9 +2302,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceTrust.Key.Type" enum="DTKeyType"
-    expires_after="2027-01-02">
-  <owner>hmare@google.com</owner>
-  <owner>seblalancette@chromium.org</owner>
+    expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     Recorded every time a Device Trust signing key is successfully loaded from
     persistence. This captures what algorithm this key was generated with.
@@ -2304,9 +2312,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceTrust.Key.{Variant}Result"
-    enum="DTKeyRotationResult" expires_after="2027-01-02">
-  <owner>hmare@google.com</owner>
-  <owner>seblalancette@chromium.org</owner>
+    enum="DTKeyRotationResult" expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     Recorded every time the browser attempted to {Variant} a Device Trust
     signing key. This captures the result from this process.
@@ -2375,9 +2383,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceTrust.Mac.SecureEnclaveOperation.{KeyType}"
-    enum="DTSecureEnclaveOperationStatus" expires_after="2027-01-02">
-  <owner>hmare@google.com</owner>
-  <owner>seblalancette@chromium.org</owner>
+    enum="DTSecureEnclaveOperationStatus" expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     Recorded when a device attempts to issue an API that interacts with the
     Secure Enclave signing key in the {KeyType} key storage.
@@ -2389,9 +2397,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceTrust.ManagementService.Error"
-    enum="DTManagementServiceError" expires_after="2027-01-02">
-  <owner>hmare@google.com</owner>
-  <owner>seblalancette@chromium.org</owner>
+    enum="DTManagementServiceError" expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     Captures any terminal failures that occur in the Device Trust management
     service binary during the execution of a command (e.g. key rotation).
@@ -2410,9 +2418,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceTrust.Persistence.{Operation}.Error"
-    enum="DTKeyPersistenceError" expires_after="2027-01-02">
-  <owner>hmare@google.com</owner>
-  <owner>seblalancette@chromium.org</owner>
+    enum="DTKeyPersistenceError" expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     Captures any terminal failures that occur during the process of creating,
     storing, and loading a Device Trust signing key pair during a key rotation.
@@ -2442,9 +2450,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceTrust.RotateSigningKey.Tries" units="tries"
-    expires_after="2027-01-02">
-  <owner>hmare@google.com</owner>
-  <owner>seblalancette@chromium.org</owner>
+    expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     Recorded when a device attempts to rotate its device trust signing key.
     Chrome will retry a fixed number of times until the operation either
@@ -2453,9 +2461,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceTrust.RotateSigningKey.{Nonce}.Status"
-    enum="DeviceTrustKeyRotationStatus" expires_after="2027-01-02">
-  <owner>hmare@google.com</owner>
-  <owner>seblalancette@chromium.org</owner>
+    enum="DeviceTrustKeyRotationStatus" expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     Recorded when a device attempts to rotate its device trust signing key.
     {Nonce}
@@ -2470,9 +2478,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.DeviceTrust.RotateSigningKey.{Nonce}.UploadCode"
-    enum="CombinedHttpResponseAndNetErrorCode" expires_after="2027-01-02">
-  <owner>hmare@google.com</owner>
-  <owner>seblalancette@chromium.org</owner>
+    enum="CombinedHttpResponseAndNetErrorCode" expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     HTTP status code of the key upload request recorded when a device attempts
     to rotate its device trust signing key. {Nonce}
@@ -3747,9 +3755,9 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.GenerateChromeProfileChallenge.Status"
-    enum="EnterpriseDeviceManagementStatus" expires_after="2027-01-02">
-  <owner>seblalancette@chromium.org</owner>
-  <owner>hmare@google.com</owner>
+    enum="EnterpriseDeviceManagementStatus" expires_after="2027-10-01">
+  <owner>mwalachowski@google.com</owner>
+  <owner>cep-se@google.com</owner>
   <summary>
     Device management server status returned when requesting a profile-level
     attestation challenge for enterprise reporting.
@@ -5107,6 +5115,67 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram
+    name="Enterprise.SecureGateway.PageLoadNetError.{EnterpriseSecureGatewayRouteType}"
+    enum="NetErrorCodes" expires_after="2027-07-01">
+  <owner>dmytriievd@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <summary>
+    Records the net error of a main-frame page load in a tab
+    {EnterpriseSecureGatewayRouteType}, while WebKit has Secure Gateway proxy
+    configurations, when it fails with a net error rather than the Secure
+    Gateway error. Recorded with
+    Enterprise.SecureGateway.PageLoadResult.{EnterpriseSecureGatewayRouteType}.
+    WebKit errors that have no net error equivalent, such as proxy connection
+    failures, are recorded as ERR_FAILED. Navigations blocked by Chrome with a
+    net error before reaching the network are recorded too, e.g. with
+    ERR_BLOCKED_BY_ADMINISTRATOR for the URL blocklist.
+
+    Only recorded on iOS.
+  </summary>
+  <token key="EnterpriseSecureGatewayRouteType"
+      variants="EnterpriseSecureGatewayRouteType"/>
+</histogram>
+
+<histogram
+    name="Enterprise.SecureGateway.PageLoadResult.{EnterpriseSecureGatewayRouteType}"
+    enum="EnterpriseSecureGatewayPageLoadResult" expires_after="2027-07-01">
+  <owner>dmytriievd@google.com</owner>
+  <owner>bling-enterprise@google.com</owner>
+  <summary>
+    Records the result of a main-frame page load in a tab
+    {EnterpriseSecureGatewayRouteType}, while WebKit has Secure Gateway proxy
+    configurations, when the navigation finishes: whether the page commits, or
+    fails with the Secure Gateway error and shows the Secure Gateway error page,
+    or the generic error page, e.g. when no disguised error was recorded for it,
+    or fails with a net error. Navigations that Chrome blocks with a net error
+    before loading them, e.g. for the URL blocklist, are recorded as failing
+    with a net error. A page that fails after it committed is recorded once, as
+    a success.
+
+    The route is estimated from the proxy configurations that WebKit has when
+    the navigation finishes, by matching the host of the final URL against their
+    domains as suffixes, the only matching that Network.framework documents.
+    Elsewhere, the routing rules are followed: a domain like *.example.com only
+    matches the subdomains of example.com, and the domain * or a configuration
+    without match domains matches every host, while a subnet matches no host, so
+    its hosts are recorded as direct. Local hosts, like localhost, are direct
+    unless a configuration matches them.
+
+    Nothing is recorded while WebKit has no proxy configuration: in profiles
+    without routes, or whose routes are all DIRECT or only use proxies that
+    WebKit doesn't support, on iOS versions before 18.1, and before the routes
+    are applied. URLs that aren't HTTP(S), prerendered, same-document,
+    back/forward, cancelled and failed HTTPS upgrade navigations, downloads, and
+    navigations cancelled to show another interstitial, e.g. by Safe Browsing,
+    aren't recorded either.
+
+    Only recorded on iOS.
+  </summary>
+  <token key="EnterpriseSecureGatewayRouteType"
+      variants="EnterpriseSecureGatewayRouteType"/>
+</histogram>
+
 <histogram name="Enterprise.SecureGateway.ProxyAuthChallengeDecision"
     enum="EnterpriseProxyAuthChallengeDecision" expires_after="2027-07-01">
   <owner>xzonghan@google.com</owner>
@@ -5126,7 +5195,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram name="Enterprise.SecureGateway.ProxyAuthChallengeResult"
     enum="EnterpriseSecureGatewayProxyAuthChallengeResult"
-    expires_after="2027-11-01">
+    expires_after="2027-07-01">
   <owner>dmytriievd@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -5187,7 +5256,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SecureGateway.Routing.ApplyTime" units="ms"
-    expires_after="2027-11-01">
+    expires_after="2027-07-01">
   <owner>dmytriievd@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -5201,7 +5270,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SecureGateway.Routing.MatchDomainCount"
-    units="matchers" expires_after="2027-11-01">
+    units="matchers" expires_after="2027-07-01">
   <owner>dmytriievd@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -5213,7 +5282,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SecureGateway.Routing.NativeConfigCount"
-    units="configurations" expires_after="2027-11-01">
+    units="configurations" expires_after="2027-07-01">
   <owner>dmytriievd@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -5229,7 +5298,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SecureGateway.Routing.RuleCount" units="rules"
-    expires_after="2027-11-01">
+    expires_after="2027-07-01">
   <owner>dmytriievd@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -5244,7 +5313,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Enterprise.SecureGateway.Routing.UnsupportedRuleCount"
-    units="rules" expires_after="2027-11-01">
+    units="rules" expires_after="2027-07-01">
   <owner>dmytriievd@google.com</owner>
   <owner>bling-enterprise@google.com</owner>
   <summary>
@@ -5284,6 +5353,21 @@ chromium-metrics-reviews@google.com.
   <owner>xzonghan@chromium.org</owner>
   <owner>cbe-device-trust-eng@google.com</owner>
   <summary>The source trigger of security signals-only reports</summary>
+</histogram>
+
+<histogram name="Enterprise.SignalsDisclaimer.ConsentStatus"
+    enum="EnterpriseSignalsDisclaimerConsentStatus" expires_after="2027-04-01">
+  <owner>ssolarewicz@chromium.org</owner>
+  <owner>cec-growth@google.com</owner>
+  <summary>
+    Records the permanent device signals collection consent status for each
+    active managed signed-in regular profile (with at least one open
+    non-closing, non-DevTools browser window) on Windows, macOS, Linux, and
+    Android when the platform device signals disclaimer feature is enabled.
+    Emitted with every UMA log via
+    SignalsDisclaimerMetricsProvider::ProvideCurrentSessionData(). Note:
+    &quot;Missing consent (management not accepted)&quot; is Desktop-only.
+  </summary>
 </histogram>
 
 <histogram

@@ -905,6 +905,15 @@ chromium-metrics-reviews@google.com.
   <int value="19" label="Blocked by actor task"/>
 </enum>
 
+<!-- LINT.IfChange(WebAuthenticationNonCanonicalRpIdOutcome) -->
+
+<enum name="WebAuthenticationNonCanonicalRpIdOutcome">
+  <int value="0" label="Allowed"/>
+  <int value="1" label="Rejected"/>
+</enum>
+
+<!-- LINT.ThenChange(//content/browser/webauth/webauth_request_security_checker_impl.h:NonCanonicalRpIdOutcome) -->
+
 <!-- LINT.IfChange(ErrorUIEventType) -->
 
 <enum name="WebAuthenticationPasskeyUnlockErrorUiEvent">
@@ -950,6 +959,17 @@ chromium-metrics-reviews@google.com.
 </enum>
 
 <!-- LINT.ThenChange(//third_party/blink/renderer/modules/credentialmanagement/authentication_credentials_container.cc:WebAuthenticationResidentKeyRequirement) -->
+
+<!-- LINT.IfChange(WebAuthenticationRpIdCanonicalForm) -->
+
+<enum name="WebAuthenticationRpIdCanonicalForm">
+  <int value="0" label="Canonical"/>
+  <int value="1" label="Canonical after ASCII lowercasing"/>
+  <int value="2" label="Non-canonical (e.g. Unicode or percent-encoded)"/>
+  <int value="3" label="Invalid host"/>
+</enum>
+
+<!-- LINT.ThenChange(//components/webauthn/core/browser/webauthn_security_utils.h:RpIdCanonicalForm) -->
 
 <!-- LINT.IfChange(WebAuthenticationUnexportableKeyProviderType) -->
 

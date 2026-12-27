@@ -26,6 +26,7 @@
 #include "third_party/blink/renderer/platform/graphics/paint/geometry_mapper.h"
 #include "third_party/blink/renderer/platform/graphics/paint/paint_chunk.h"
 #include "third_party/blink/renderer/platform/graphics/paint/paint_chunk_subset.h"
+#include "third_party/blink/renderer/platform/graphics/paint/paint_frame_security_origin.h"
 #include "third_party/blink/renderer/platform/graphics/paint/property_tree_state.h"
 #include "third_party/blink/renderer/platform/graphics/paint/raster_invalidation_tracking.h"
 #include "third_party/blink/renderer/platform/graphics/paint/scroll_paint_property_node.h"
@@ -49,6 +50,13 @@ bool IsInCanvasDrawable(const EffectPaintPropertyNodeOrAlias& starting_effect) {
     }
   }
   return false;
+}
+
+bool IsChunkDisallowed(const PaintChunk& chunk,
+                       const PaintFrameSecurityOrigin* expected_frame_origin) {
+  return expected_frame_origin &&
+         !PaintFrameSecurityOrigin::CanReadBack(expected_frame_origin,
+                                                chunk.frame_origin.Get());
 }
 
 // Adapts cc::PaintOpBuffer to provide cc::DisplayItemList API with empty
@@ -161,6 +169,7 @@ class ConversionContext {
   STACK_ALLOCATED();
 
  public:
+<<<<<<< HEAD
 // TODO(neva): Remove this legacy constructor when Neva's toolchain
 // can compile it correctly.
 #if defined(__GNUC__) && (__GNUC__ < 12) && !defined(__clang__)
@@ -187,6 +196,14 @@ class ConversionContext {
 #else   // defined(__GNUC__) && (__GNUC__ < 12) && !defined(__clang__)
                     const HeapVector<StateEntry>* outer_state_stack = nullptr)
 #endif  // !(defined(__GNUC__) && (__GNUC__ < 12) && !defined(__clang__))
+=======
+  ConversionContext(
+      const PropertyTreeState& layer_state,
+      const gfx::Vector2dF& layer_offset,
+      Result& result,
+      const HeapVector<StateEntry>* outer_state_stack = nullptr,
+      const PaintFrameSecurityOrigin* expected_frame_origin = nullptr)
+>>>>>>> 161.0.8200.0~1
       : chunk_to_layer_mapper_(layer_state, layer_offset),
         current_transform_(&layer_state.Transform()),
         current_clip_(&layer_state.Clip()),
@@ -194,7 +211,8 @@ class ConversionContext {
         current_scroll_translation_(
             &current_transform_->NearestScrollTranslationNode()),
         result_(result),
-        outer_state_stack_(outer_state_stack) {}
+        outer_state_stack_(outer_state_stack),
+        expected_frame_origin_(expected_frame_origin) {}
   ~ConversionContext();
 
  private:
@@ -415,6 +433,7 @@ class ConversionContext {
   // Points to stack_stack_ of the outer ConversionContext that initiated the
   // current ConversionContext in EmitDrawScrollingContentsOp().
   const HeapVector<StateEntry>* outer_state_stack_ = nullptr;
+  const PaintFrameSecurityOrigin* expected_frame_origin_ = nullptr;
 };
 
 template <typename Result>
@@ -1042,7 +1061,8 @@ void ConversionContext<cc::DisplayItemList>::EmitDrawScrollingContentsOp(
   auto scrolling_contents_list = base::MakeRefCounted<cc::DisplayItemList>();
   ConversionContext<cc::DisplayItemList>(
       PropertyTreeState(scroll_translation, *current_clip_, *current_effect_),
-      gfx::Vector2dF(), *scrolling_contents_list, &state_stack_)
+      gfx::Vector2dF(), *scrolling_contents_list, &state_stack_,
+      expected_frame_origin_)
       .Convert(chunk_it, end_chunk);
 
   EndTransform();
@@ -1169,7 +1189,8 @@ void ConversionContext<Result>::Convert(PaintChunkIterator& chunk_it,
                                         const gfx::Rect* additional_cull_rect) {
   for (; chunk_it != end_chunk; ++chunk_it) {
     const auto& chunk = *chunk_it;
-    if (chunk.effectively_invisible) {
+    if (chunk.effectively_invisible ||
+        IsChunkDisallowed(chunk, expected_frame_origin_)) {
       continue;
     }
 
@@ -1264,8 +1285,11 @@ void PaintChunksToCcLayer::ConvertInto(
     const PropertyTreeState& layer_state,
     const gfx::Vector2dF& layer_offset,
     RasterUnderInvalidationCheckingParams* under_invalidation_checking_params,
-    cc::DisplayItemList& cc_list) {
-  ConversionContext(layer_state, layer_offset, cc_list).Convert(chunks);
+    cc::DisplayItemList& cc_list,
+    const PaintFrameSecurityOrigin* expected_frame_origin) {
+  ConversionContext(layer_state, layer_offset, cc_list,
+                    /*outer_state_stack=*/nullptr, expected_frame_origin)
+      .Convert(chunks);
   if (under_invalidation_checking_params) {
     auto& params = *under_invalidation_checking_params;
     PaintRecorder recorder;
@@ -1273,7 +1297,9 @@ void PaintChunksToCcLayer::ConvertInto(
     // Create a complete cloned list for under-invalidation checking. We can't
     // use cc_list because it is not finalized yet.
     PaintOpBufferExt buffer;
-    ConversionContext(layer_state, layer_offset, buffer).Convert(chunks);
+    ConversionContext(layer_state, layer_offset, buffer,
+                      /*outer_state_stack=*/nullptr, expected_frame_origin)
+        .Convert(chunks);
     recorder.getRecordingCanvas()->drawPicture(buffer.ReleaseAsRecord());
     params.tracking.CheckUnderInvalidations(params.debug_name,
                                             recorder.finishRecordingAsPicture(),
@@ -1287,11 +1313,14 @@ void PaintChunksToCcLayer::ConvertInto(
   }
 }
 
-PaintRecord PaintChunksToCcLayer::Convert(const PaintChunkSubset& chunks,
-                                          const PropertyTreeState& layer_state,
-                                          const gfx::Rect* cull_rect) {
+PaintRecord PaintChunksToCcLayer::Convert(
+    const PaintChunkSubset& chunks,
+    const PropertyTreeState& layer_state,
+    const gfx::Rect* cull_rect,
+    const PaintFrameSecurityOrigin* expected_frame_origin) {
   PaintOpBufferExt buffer;
-  ConversionContext(layer_state, gfx::Vector2dF(), buffer)
+  ConversionContext(layer_state, gfx::Vector2dF(), buffer,
+                    /*outer_state_stack=*/nullptr, expected_frame_origin)
       .Convert(chunks, cull_rect);
   return buffer.ReleaseAsRecord();
 }

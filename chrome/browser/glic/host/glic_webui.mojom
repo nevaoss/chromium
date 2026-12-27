@@ -66,6 +66,7 @@ interface PreloadPage {
   WebClientStateChanged(WebClientState state);
 };
 
+// LINT.IfChange(WebClientState)
 // State of the web client running inside the webview.
 enum WebClientState {
   kUninitialized,
@@ -81,6 +82,9 @@ enum WebClientState {
   kError,
 };
 
+// LINT.ThenChange(//tools/metrics/structured/sync/structured.xml,//chrome/browser/glic/service/metrics/glic_invoke_metrics.cc:ToStructuredWebClientState)
+
+// How a guest navigation was classified.
 enum GuestPageType {
   kRegular = 0,
   kLogin = 1,
@@ -139,7 +143,9 @@ interface Page {
   // Called when the page is adopted by an instance that was created while a
   // provider change was pending. The page shows the relaunch panel instead of
   // the client, which may already be loaded if the page was warmed.
-  ShowPendingProviderChange();
+  // `prior_user` is whether the user had already used the latched provider,
+  // which picks the panel's copy.
+  ShowPendingProviderChange(bool prior_user);
 
   // Called when the page is adopted by an instance that has a provider switch
   // to tell the user about. The page shows the provider switch notice instead

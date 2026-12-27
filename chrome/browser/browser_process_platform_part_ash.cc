@@ -45,6 +45,7 @@
 #include "chrome/browser/prefs/session_startup_pref.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/browser/profiles/profile_io_data.h"
+#include "chrome/browser/screen_ai/screen_ai_dlc_installer.h"
 #include "chrome/browser/sessions/session_restore.h"
 #include "chrome/browser/sessions/session_service_utils.h"
 #include "chrome/browser/signin/identity_manager_factory.h"
@@ -203,9 +204,10 @@ void BrowserProcessPlatformPart::DestroyUserManager() {
 
 void BrowserProcessPlatformPart::
     InitializeDeviceRestrictionScheduleController() {
+  CHECK(!device_restriction_schedule_controller_);
   device_restriction_schedule_controller_ =
-      policy::DeviceRestrictionScheduleController::Create(
-          CHECK_DEREF(g_browser_process->local_state()));
+      std::make_unique<policy::DeviceRestrictionScheduleController>(
+          g_browser_process->local_state());
 }
 
 void BrowserProcessPlatformPart::ShutdownDeviceRestrictionScheduleController() {
@@ -219,7 +221,7 @@ void BrowserProcessPlatformPart::InitializeDeviceDisablingManager() {
       std::make_unique<ash::system::DeviceDisablingManagerDefaultDelegate>();
   device_disabling_manager_ =
       std::make_unique<ash::system::DeviceDisablingManager>(
-          g_browser_process->local_state(), browser_policy_connector_ash(),
+          g_browser_process->local_state(),
           device_restriction_schedule_controller_.get(),
           device_disabling_manager_delegate_.get(), ash::CrosSettings::Get(),
           session_manager::SessionManager::Get());
@@ -357,6 +359,12 @@ void BrowserProcessPlatformPart::InitializePrimaryProfileServices(
         DeviceInfoSyncServiceFactory::GetForProfile(primary_profile),
         session_manager_.get(), prefs);
   }
+
+  // Installs the Screen AI DLC when the library was used recently. Otherwise
+  // uninstalls it after a delay, if nothing asks for it until then. This has to
+  // run in every session, also in sessions that do not use Screen AI.
+  screen_ai::dlc_installer::ManageInstallation(
+      g_browser_process->local_state());
 }
 
 void BrowserProcessPlatformPart::ShutdownPrimaryProfileServices() {

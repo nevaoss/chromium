@@ -4,6 +4,7 @@
 
 #include "chrome/browser/contextual_tasks/contextual_tasks_web_contents_user_data.h"
 
+#include <array>
 #include <variant>
 
 #include "base/functional/callback_helpers.h"
@@ -13,6 +14,7 @@
 #include "base/test/metrics/user_action_tester.h"
 #include "base/test/scoped_feature_list.h"
 #include "chrome/browser/autocomplete/aim_eligibility_service_factory.h"
+#include "chrome/browser/contextual_search/contextual_search_service_factory.h"
 #include "chrome/browser/contextual_search/contextual_search_web_contents_helper.h"
 #include "chrome/browser/contextual_tasks/active_task_context_provider.h"
 #include "chrome/browser/contextual_tasks/contextual_tasks_cookie_synchronizer.h"
@@ -30,6 +32,8 @@
 #include "chrome/browser/tab_list/mock_tab_list_interface.h"
 #include "chrome/test/base/testing_profile.h"
 #include "components/contextual_search/contextual_search_metrics_recorder.h"
+#include "components/contextual_search/contextual_search_service.h"
+#include "components/contextual_search/contextual_search_session_handle.h"
 #include "components/contextual_search/contextual_search_types.h"
 #include "components/contextual_search/mock_contextual_search_session_handle.h"
 #include "components/contextual_search/pref_names.h"
@@ -52,6 +56,7 @@
 #include "components/tabs/public/tab_interface.h"
 #include "content/public/browser/media_stream_request.h"
 #include "content/public/test/browser_task_environment.h"
+#include "content/public/test/navigation_simulator.h"
 #include "content/public/test/test_web_contents_factory.h"
 #include "content/public/test/web_contents_tester.h"
 #include "testing/gmock/include/gmock/gmock.h"
@@ -376,6 +381,16 @@ TEST_F(
   auto model_initial = user_data->GetOrCreateInputStateModel(*mock_handle);
   ASSERT_TRUE(model_initial);
   EXPECT_FALSE(model_initial->has_valid_config());
+  std::array<contextual_search::MockContextualSearchSessionHandle, 4>
+      other_handles;
+  int notify_count = 0;
+  auto subscription = model_initial->Subscribe(
+      base::BindLambdaForTesting([&](const omnibox::InputState&) {
+        ++notify_count;
+        for (auto& other_handle : other_handles) {
+          EXPECT_TRUE(user_data->GetOrCreateInputStateModel(other_handle));
+        }
+      }));
   // A non-empty searchbox configuration becomes available.
   current_config = &valid_config;
 
@@ -383,6 +398,7 @@ TEST_F(
   // cached model in-place rather than invalidating it, preserving
   // subscriptions.
   auto model_updated = user_data->GetOrCreateInputStateModel(*mock_handle);
+  EXPECT_EQ(1, notify_count);
   ASSERT_TRUE(model_updated);
   EXPECT_TRUE(model_updated->has_valid_config());
   // The existing instance is updated in-place without destroying weak pointers.
@@ -447,6 +463,24 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   EXPECT_FALSE(model_updated->is_signed_in_for_testing());
   EXPECT_FALSE(
       model_updated->browser_identity_matches_aim_identity_for_testing());
+
+  std::array<contextual_search::MockContextualSearchSessionHandle, 4>
+      other_handles;
+  int notify_count = 0;
+  auto subscription = model_initial->Subscribe(
+      base::BindLambdaForTesting([&](const omnibox::InputState&) {
+        ++notify_count;
+        for (auto& other_handle : other_handles) {
+          EXPECT_TRUE(user_data->GetOrCreateInputStateModel(other_handle));
+        }
+      }));
+  is_signed_in = true;
+  is_url_for_primary = true;
+  auto model_reentered = user_data->GetOrCreateInputStateModel(*mock_handle);
+  EXPECT_EQ(1, notify_count);
+  ASSERT_TRUE(model_reentered);
+  EXPECT_EQ(model_initial.get(), model_reentered.get());
+  EXPECT_TRUE(model_reentered->is_signed_in_for_testing());
 
   ContextualTasksUiServiceFactory::GetInstance()->SetTestingFactory(
       profile_.get(), base::NullCallback());
@@ -1785,6 +1819,8 @@ TEST_F(
       ->NavigateAndCommit(GURL("https://example.com/open-tab"));
 
   tabs::MockTabInterface mock_open_tab;
+  ON_CALL(mock_open_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_open_tab, GetContents())
       .WillByDefault(testing::Return(open_tab_contents));
   std::vector<tabs::TabInterface*> all_tabs = {&mock_open_tab};
@@ -2272,6 +2308,8 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   content::WebContentsTester::For(other_tab_contents)
       ->NavigateAndCommit(GURL("https://example.com/pre-handshake"));
   tabs::MockTabInterface mock_other_tab;
+  ON_CALL(mock_other_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_other_tab, GetContents())
       .WillByDefault(testing::Return(other_tab_contents));
   FakePageContextEligibilityHelper eligibility_helper(
@@ -2293,6 +2331,8 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
   content::WebContentsTester::For(other_tab_contents)
       ->NavigateAndCommit(GURL("chrome://newtab"));
   tabs::MockTabInterface mock_self_tab;
+  ON_CALL(mock_self_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_self_tab, GetContents())
       .WillByDefault(testing::Return(web_contents_));
   all_tabs = {&mock_other_tab, &mock_self_tab};
@@ -2374,6 +2414,8 @@ TEST_F(
       sessions::SessionTabHelper::IdForTab(background_tab_contents);
 
   tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_active_tab, GetContents())
       .WillByDefault(testing::Return(active_tab_contents));
   ON_CALL(mock_tab_list, GetActiveTab())
@@ -2463,6 +2505,8 @@ TEST_F(
       sessions::SessionTabHelper::IdForTab(active_tab_contents);
 
   tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_active_tab, GetContents())
       .WillByDefault(testing::Return(active_tab_contents));
   ON_CALL(mock_tab_list, GetActiveTab())
@@ -2528,6 +2572,8 @@ TEST_F(
       sessions::SessionTabHelper::IdForTab(background_tab_contents);
 
   tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_active_tab, GetContents())
       .WillByDefault(testing::Return(active_tab_contents));
   ON_CALL(mock_tab_list, GetActiveTab())
@@ -3215,6 +3261,8 @@ TEST_F(
       sessions::SessionTabHelper::IdForTab(active_contents);
 
   tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_active_tab, GetContents())
       .WillByDefault(testing::Return(active_contents));
   ON_CALL(mock_active_tab, GetBrowserWindowInterface())
@@ -3388,6 +3436,8 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
       sessions::SessionTabHelper::IdForTab(tab_contents);
 
   tabs::MockTabInterface mock_tab;
+  ON_CALL(mock_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_tab, GetContents()).WillByDefault(testing::Return(tab_contents));
 
   bool hold_callback = false;
@@ -3547,6 +3597,8 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
       .WillByDefault(testing::ReturnRef(unowned_user_data_host));
 
   tabs::MockTabInterface mock_aim_tab;
+  ON_CALL(mock_aim_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_aim_tab, GetContents())
       .WillByDefault(testing::Return(web_contents_.get()));
   ON_CALL(mock_aim_tab, GetBrowserWindowInterface())
@@ -3570,6 +3622,8 @@ TEST_F(ContextualTasksWebContentsUserDataTest,
       sessions::SessionTabHelper::IdForTab(protected_contents);
 
   tabs::MockTabInterface mock_protected_tab;
+  ON_CALL(mock_protected_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_protected_tab, GetContents())
       .WillByDefault(testing::Return(protected_contents));
   ON_CALL(mock_protected_tab, GetBrowserWindowInterface())
@@ -3880,6 +3934,8 @@ TEST_F(
       sessions::SessionTabHelper::IdForTab(active_contents);
 
   tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_active_tab, GetContents())
       .WillByDefault(testing::Return(active_contents));
   ON_CALL(mock_active_tab, GetTitle())
@@ -4072,6 +4128,8 @@ TEST_F(
       sessions::SessionTabHelper::IdForTab(active_contents);
 
   tabs::MockTabInterface mock_active_tab;
+  ON_CALL(mock_active_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_active_tab, GetContents())
       .WillByDefault(testing::Return(active_contents));
   ON_CALL(mock_active_tab, GetBrowserWindowInterface())
@@ -4088,6 +4146,8 @@ TEST_F(
       sessions::SessionTabHelper::IdForTab(chip_contents);
 
   tabs::MockTabInterface mock_chip_tab;
+  ON_CALL(mock_chip_tab, GetProfile())
+      .WillByDefault(testing::Return(profile_.get()));
   ON_CALL(mock_chip_tab, GetContents())
       .WillByDefault(testing::Return(chip_contents));
   ON_CALL(mock_chip_tab, GetBrowserWindowInterface())
@@ -4824,6 +4884,157 @@ TEST_F(
   user_data->SetSearchMessageDispatcherForTesting(base::NullCallback());
   webui::SetBrowserWindowInterface(web_contents_, nullptr);
 }
+
+TEST_F(
+    ContextualTasksWebContentsUserDataTest,
+    UpdateImplicitTabContext_TabSwitchWithTitleChangeKeepsRestoredTabsAndUnderline) {
+  base::test::ScopedFeatureList feature_list{kContextualTasksContextLibrary};
+
+  ui::UnownedUserDataHost unowned_user_data_host;
+  testing::NiceMock<MockBrowserWindowInterface> mock_browser_window;
+  ON_CALL(mock_browser_window, GetUnownedUserDataHost())
+      .WillByDefault(testing::ReturnRef(unowned_user_data_host));
+  testing::NiceMock<MockTabListInterface> mock_tab_list;
+  ui::ScopedUnownedUserData<TabListInterface> tab_list_registration(
+      unowned_user_data_host, mock_tab_list);
+  testing::NiceMock<MockActiveTaskContextProvider>
+      mock_active_task_context_provider;
+  ui::ScopedUnownedUserData<ActiveTaskContextProvider>
+      active_task_context_provider_registration(
+          unowned_user_data_host, mock_active_task_context_provider);
+  testing::NiceMock<MockContextualTasksPanelController> mock_panel_controller(
+      &mock_browser_window);
+  ON_CALL(mock_panel_controller, IsPanelOpenForContextualTask())
+      .WillByDefault(testing::Return(true));
+  ON_CALL(mock_panel_controller, GetActiveWebContents())
+      .WillByDefault(testing::Return(web_contents_.get()));
+  ON_CALL(mock_panel_controller, GetPanelWebContentsList())
+      .WillByDefault(testing::Return(
+          std::vector<content::WebContents*>{web_contents_.get()}));
+  webui::SetBrowserWindowInterface(web_contents_, &mock_browser_window);
+
+  content::WebContents* giant_panda_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(giant_panda_contents,
+                                                   base::NullCallback());
+  const GURL giant_panda_url("https://en.wikipedia.org/wiki/Giant_panda");
+  content::WebContentsTester::For(giant_panda_contents)
+      ->NavigateAndCommit(giant_panda_url);
+  content::WebContentsTester::For(giant_panda_contents)
+      ->SetTitle(u"Giant panda - Wikipedia");
+  const SessionID giant_panda_id =
+      sessions::SessionTabHelper::IdForTab(giant_panda_contents);
+
+  content::WebContents* red_panda_contents =
+      web_contents_factory_->CreateWebContents(profile_.get());
+  sessions::SessionTabHelper::CreateForWebContents(red_panda_contents,
+                                                   base::NullCallback());
+  const GURL red_panda_url("https://en.wikipedia.org/wiki/Red_panda");
+  content::WebContentsTester::For(red_panda_contents)
+      ->NavigateAndCommit(red_panda_url);
+  content::WebContentsTester::For(red_panda_contents)
+      ->SetTitle(u"Red panda - Wikipedia");
+  const SessionID red_panda_id =
+      sessions::SessionTabHelper::IdForTab(red_panda_contents);
+
+  tabs::MockTabInterface giant_panda_tab;
+  ON_CALL(giant_panda_tab, GetContents())
+      .WillByDefault(testing::Return(giant_panda_contents));
+  ON_CALL(giant_panda_tab, GetBrowserWindowInterface())
+      .WillByDefault(testing::Return(&mock_browser_window));
+
+  tabs::MockTabInterface red_panda_tab;
+  ON_CALL(red_panda_tab, GetContents())
+      .WillByDefault(testing::Return(red_panda_contents));
+  ON_CALL(red_panda_tab, GetBrowserWindowInterface())
+      .WillByDefault(testing::Return(&mock_browser_window));
+
+  std::vector<tabs::TabInterface*> all_tabs = {&giant_panda_tab,
+                                               &red_panda_tab};
+  tabs::TabInterface* active_tab = &giant_panda_tab;
+  ON_CALL(mock_tab_list, GetActiveTab()).WillByDefault([&active_tab]() {
+    return active_tab;
+  });
+  ON_CALL(mock_tab_list, GetAllTabs())
+      .WillByDefault(testing::ReturnPointee(&all_tabs));
+
+  auto* search_service =
+      ContextualSearchServiceFactory::GetForProfile(profile_.get());
+  ASSERT_NE(search_service, nullptr);
+  auto session_handle = search_service->CreateSessionForTesting(
+      std::make_unique<testing::NiceMock<
+          contextual_search::MockContextualSearchContextController>>(),
+      nullptr);
+  session_handle->CheckSearchContentSharingSettings(profile_->GetPrefs());
+  auto* real_handle = session_handle.get();
+  ContextualSearchWebContentsHelper::GetOrCreateForWebContents(web_contents_)
+      ->SetTaskSession(std::nullopt, std::move(session_handle),
+                       /*input_state_model=*/nullptr);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  ASSERT_NE(user_data, nullptr);
+  user_data->OnHandshakeComplete();
+
+  lens::SearchToClientMessage page_changed_msg;
+  page_changed_msg.mutable_on_page_changed()->set_is_zero_state(false);
+  std::vector<uint8_t> page_changed_bytes(page_changed_msg.ByteSizeLong());
+  page_changed_msg.SerializeToArray(page_changed_bytes.data(),
+                                    page_changed_bytes.size());
+  ASSERT_TRUE(user_data->OnSearchMessageReceived(page_changed_bytes));
+
+  // Restore both tabs with server-normalized titles that differ from the live
+  // WebContents titles.
+  lens::SearchToClientMessage message;
+  auto* update = message.mutable_update_thread_context_library();
+  auto* tab1_ctx = update->add_contexts();
+  tab1_ctx->set_context_id(101);
+  tab1_ctx->set_has_chrome_tab_data(true);
+  tab1_ctx->mutable_webpage()->set_url(giant_panda_url.spec());
+  tab1_ctx->mutable_webpage()->set_title("Giant panda");
+
+  auto* tab2_ctx = update->add_contexts();
+  tab2_ctx->set_context_id(102);
+  tab2_ctx->set_has_chrome_tab_data(true);
+  tab2_ctx->mutable_webpage()->set_url(red_panda_url.spec());
+  tab2_ctx->mutable_webpage()->set_title("Red panda");
+
+  std::vector<uint8_t> bytes(message.ByteSizeLong());
+  message.SerializeToArray(bytes.data(), bytes.size());
+  ASSERT_TRUE(user_data->OnSearchMessageReceived(bytes));
+
+  ASSERT_EQ(real_handle->GetTabContextState().restored.size(), 2u);
+  EXPECT_EQ(real_handle->GetTabContextState().restored[0].tab_id,
+            giant_panda_id.id());
+  EXPECT_EQ(real_handle->GetTabContextState().restored[1].tab_id,
+            red_panda_id.id());
+  EXPECT_TRUE(real_handle->GetTabContextState().attached.empty());
+
+  // Switching to the Red panda tab (even after a dynamic title change) and
+  // back to Giant panda must not remove tab underlines, evict restored context,
+  // or demote either tab to an ephemeral `implicit_tab_`.
+  EXPECT_CALL(mock_active_task_context_provider,
+              RemoveLocalTabUnderline(testing::_, testing::_))
+      .Times(0);
+  content::WebContentsTester::For(red_panda_contents)
+      ->SetTitle(u"Red panda (updated) - Wikipedia");
+  active_tab = &red_panda_tab;
+  user_data->UpdateImplicitTabContext();
+  EXPECT_EQ(real_handle->GetTabContextState().restored.size(), 2u);
+  EXPECT_TRUE(real_handle->GetTabContextState().attached.empty());
+
+  active_tab = &giant_panda_tab;
+  user_data->UpdateImplicitTabContext();
+  ASSERT_EQ(real_handle->GetTabContextState().restored.size(), 2u);
+  EXPECT_EQ(real_handle->GetTabContextState().restored[0].tab_id,
+            giant_panda_id.id());
+  EXPECT_EQ(real_handle->GetTabContextState().restored[1].tab_id,
+            red_panda_id.id());
+  EXPECT_TRUE(real_handle->GetTabContextState().attached.empty());
+
+  webui::SetBrowserWindowInterface(web_contents_, nullptr);
+}
 #endif
 
 class ContextualTasksWebContentsUserDataMockTimeTest
@@ -5206,6 +5417,147 @@ TEST_F(
   EXPECT_EQ(SubmitQuery("query after denied prompt").added_contexts_size(), 0);
   unactivated_stream.reset();
   prompt_factory.reset();
+}
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       UpdateThreadTitle_ActiveAndBackgroundFiltering) {
+  const GURL active_url(
+      "https://www.google.com/search?udm=50&q=initial&mtid=active-thread");
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(web_contents_,
+                                                             active_url);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  int notify_count = 0;
+  base::CallbackListSubscription subscription =
+      user_data->RegisterThreadTitleChangedCallback(
+          base::BindLambdaForTesting([&]() { ++notify_count; }));
+
+  auto send_update_thread_title = [&](const std::string& title,
+                                      std::optional<std::string> thread_id =
+                                          std::nullopt) {
+    lens::SearchToClientMessage message;
+    auto* update = message.mutable_update_thread_title();
+    update->set_title(title);
+    if (thread_id.has_value()) {
+      update->set_thread_id(*thread_id);
+    }
+    std::vector<uint8_t> bytes(message.ByteSizeLong());
+    message.SerializeToArray(bytes.data(), bytes.size());
+    return user_data->OnSearchMessageReceived(bytes);
+  };
+
+  // Whitespace-only titles are ignored.
+  EXPECT_TRUE(send_update_thread_title("   \t\n ", "active-thread"));
+  EXPECT_EQ(notify_count, 0);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), std::nullopt);
+
+  // Active thread update trims whitespace and notifies observers.
+  EXPECT_TRUE(
+      send_update_thread_title("  Generated Title  ", " active-thread "));
+  EXPECT_EQ(notify_count, 1);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Generated Title");
+
+  // Background thread rename does not overwrite the active synced title or
+  // fire the active title callback.
+  EXPECT_TRUE(send_update_thread_title("Renamed BG", "bg-thread"));
+  EXPECT_EQ(notify_count, 1);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Generated Title");
+
+  // Navigating to another thread's `mtid` does not reuse the prior thread's
+  // synced title.
+  content::NavigationSimulator::CreateRendererInitiated(
+      GURL("https://www.google.com/search?udm=50&mtid=bg-thread"),
+      web_contents_->GetPrimaryMainFrame())
+      ->CommitSameDocument();
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), std::nullopt);
+}
+
+TEST_F(ContextualTasksWebContentsUserDataTest,
+       UpdateThreadTitle_EmptyThreadIdAndPreMtidRaceAndOnPageChanged) {
+  const GURL zero_state_url("https://www.google.com/search?udm=50");
+  content::NavigationSimulator::NavigateAndCommitFromBrowser(web_contents_,
+                                                             zero_state_url);
+
+  auto* user_data =
+      ContextualTasksWebContentsUserData::GetOrCreateForWebContents(
+          web_contents_);
+  int notify_count = 0;
+  base::CallbackListSubscription subscription =
+      user_data->RegisterThreadTitleChangedCallback(
+          base::BindLambdaForTesting([&]() { ++notify_count; }));
+
+  auto send_update_thread_title = [&](const std::string& title,
+                                      std::optional<std::string> thread_id =
+                                          std::nullopt) {
+    lens::SearchToClientMessage message;
+    auto* update = message.mutable_update_thread_title();
+    update->set_title(title);
+    if (thread_id.has_value()) {
+      update->set_thread_id(*thread_id);
+    }
+    std::vector<uint8_t> bytes(message.ByteSizeLong());
+    message.SerializeToArray(bytes.data(), bytes.size());
+    return user_data->OnSearchMessageReceived(bytes);
+  };
+  auto send_page_changed = [&](bool is_zero_state) {
+    lens::SearchToClientMessage message;
+    message.mutable_on_page_changed()->set_is_zero_state(is_zero_state);
+    std::vector<uint8_t> bytes(message.ByteSizeLong());
+    message.SerializeToArray(bytes.data(), bytes.size());
+    return user_data->OnSearchMessageReceived(bytes);
+  };
+
+  // In zero state, a background thread rename with a non-empty `thread_id` does
+  // not set an active title or notify.
+  EXPECT_TRUE(send_page_changed(/*is_zero_state=*/true));
+  EXPECT_EQ(user_data->GetPageState(),
+            ContextualTasksWebContentsUserData::PageState::kZeroState);
+  EXPECT_EQ(notify_count, 1);
+
+  EXPECT_TRUE(send_update_thread_title("Background Rename", "bg-1"));
+  EXPECT_EQ(notify_count, 1);
+  EXPECT_EQ(user_data->GetPageState(),
+            ContextualTasksWebContentsUserData::PageState::kZeroState);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), std::nullopt);
+
+  // Submitting Turn 1 sends an untagged title (`thread_id` unset) which lifts
+  // zero state and notifies observers.
+  const GURL turn1_url("https://www.google.com/search?udm=50&vsrid=abc");
+  content::NavigationSimulator::CreateRendererInitiated(
+      turn1_url, web_contents_->GetPrimaryMainFrame())
+      ->CommitSameDocument();
+  EXPECT_TRUE(send_update_thread_title("Initial Fallback"));
+  EXPECT_EQ(notify_count, 2);
+  EXPECT_EQ(user_data->GetPageState(),
+            ContextualTasksWebContentsUserData::PageState::kThread);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Initial Fallback");
+
+  // If the server-generated title with `thread_id="t1"` arrives before
+  // `mtid=t1` commits to the URL, it applies immediately and remains valid once
+  // `mtid=t1` commits via same-document navigation.
+  EXPECT_TRUE(send_update_thread_title("Streamed Title", "t1"));
+  EXPECT_EQ(notify_count, 3);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Streamed Title");
+
+  const GURL mtid_url(
+      "https://www.google.com/search?udm=50&vsrid=abc&mtid=t1&mstk=m1");
+  content::NavigationSimulator::CreateRendererInitiated(
+      mtid_url, web_contents_->GetPrimaryMainFrame())
+      ->CommitSameDocument();
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Streamed Title");
+
+  // Same-document Service Worker reconnect preserves the synced title.
+  user_data->OnDocumentConnected(web_contents_->GetPrimaryMainFrame());
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), "Streamed Title");
+
+  // `OnPageChanged(false)` clears the synced title without marking zero state.
+  EXPECT_TRUE(send_page_changed(/*is_zero_state=*/false));
+  EXPECT_EQ(notify_count, 4);
+  EXPECT_EQ(user_data->GetPageState(),
+            ContextualTasksWebContentsUserData::PageState::kThread);
+  EXPECT_EQ(user_data->GetSyncedThreadTitle(), std::nullopt);
 }
 
 }  // namespace contextual_tasks

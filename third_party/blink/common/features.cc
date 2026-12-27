@@ -247,6 +247,10 @@ BASE_FEATURE_PARAM(std::string,
                    "allow_list",
                    "");
 
+// Enables storing incoming large 16-bit strings in Blink using 1 byte per
+// character when all characters fit in 8 bits.
+BASE_FEATURE(kBigString16Use8BitIfPossible, base::FEATURE_DISABLED_BY_DEFAULT);
+
 // Boost the priority of certain loading tasks (https://crbug.com/1470003).
 BASE_FEATURE(kBoostImageSetLoadingTaskPriority,
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -1686,6 +1690,8 @@ BASE_FEATURE_PARAM(bool,
 // out of process.  Has no effect when kCanvasOopRasterization is disabled.
 BASE_FEATURE(kPath2DPaintCache, base::FEATURE_DISABLED_BY_DEFAULT);
 
+BASE_FEATURE(kPointerLockWheelScrollTarget, base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE(kDedicatedWorkerAblationStudyEnabled,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -2102,6 +2108,19 @@ BASE_FEATURE_PARAM(bool,
                    &kServiceWorkerSyntheticResponse,
                    "capture_intercepted_headers",
                    false);
+
+// Maximum age of a persisted synthetic response header since capture. Older
+// entries are deleted on read and the navigation falls back to a normal
+// network load. Persisted headers excluded from the consistency check
+// (`network::features::kServiceWorkerSyntheticResponseIgnoredHeaders`) are
+// served without being compared with the network response, so this bounds how
+// long a server-side change to them can go unnoticed across browser sessions.
+// The default keeps a captured header usable for a return visit within a week.
+BASE_FEATURE_PARAM(base::TimeDelta,
+                   kServiceWorkerSyntheticResponseMaxStoredHeaderAge,
+                   &kServiceWorkerSyntheticResponse,
+                   "max_stored_header_age",
+                   base::Days(7));
 
 // If true, captured synthetic response headers are stored in
 // `ServiceWorkerDatabase` and hydrated when a synthetic `ServiceWorkerVersion`

@@ -14,8 +14,8 @@ proto_library("actuation_transport_proto") {
 
 # base::Value serialization for actuation transport payloads, used by
 # chrome://browser-actuator-internals to display decoded payloads.
-# Disabled on 32-bit Android and Android Dev/Beta/Stable to avoid APK binary
-# size growth in the base module from generated ToValue() code.
+# Disabled on official and 32-bit Android builds to avoid APK binary size
+# growth in the base module from generated ToValue() code.
 if (enable_stream_transport_payload_decoding) {
   proto_extras("actuation_transport_proto_extras") {
     visibility = [

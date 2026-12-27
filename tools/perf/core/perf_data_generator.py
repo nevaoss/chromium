@@ -946,6 +946,9 @@ BUILDERS = {
           '--out-dir=${ISOLATED_OUTDIR}',
           '--xcodebuild-device-runner',
           '--xctest',
+          # Back-to-back runs on one pinned device drift slower over time,
+          # so start every run from a freshly booted device.
+          '--reboot-device-before-test',
         ],
       }
     ],
@@ -1658,6 +1661,14 @@ GTEST_BENCHMARKS = {
   ),
   'load_library_perf_tests': BenchmarkMetadata(
     'xhwang@chromium.org, jrummell@chromium.org', 'Internals>Media>Encrypted'
+  ),
+  'performance_browser_tests': BenchmarkMetadata(
+    'jophba@chromium.org, mfoltz@chromium.org',
+    'Internals>Media>SurfaceCapture',
+    (
+      'https://chromium.googlesource.com/chromium/src/+/HEAD/chrome/browser/'
+      'media/webrtc/tab_capture_performancetest.cc'
+    ),
   ),
   'views_perftests': BenchmarkMetadata(
     'tapted@chromium.org', 'Internals>Views'

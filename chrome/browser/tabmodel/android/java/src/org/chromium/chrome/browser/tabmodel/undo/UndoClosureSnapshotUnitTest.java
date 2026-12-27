@@ -42,7 +42,7 @@ public class UndoClosureSnapshotUnitTest {
 
     @Test
     public void testConstruction() {
-        Runnable runnable = () -> {};
+        UndoClosureCallback undoCallback = oldToNewTabIds -> {};
         UndoClosureSnapshot snapshot =
                 forTabModel(
                         List.of(
@@ -67,7 +67,7 @@ public class UndoClosureSnapshotUnitTest {
                         /* isAllTabs= */ false,
                         /* entryId= */ 42,
                         /* closingSource= */ TabClosingSource.TABLET_TAB_STRIP,
-                        runnable);
+                        undoCallback);
 
         assertEquals(ClosureKind.TAB_MODEL, snapshot.kind);
         assertEquals(1, snapshot.tabs.size());
@@ -90,7 +90,7 @@ public class UndoClosureSnapshotUnitTest {
 
         assertEquals(42, snapshot.entryId);
         assertEquals(TabClosingSource.TABLET_TAB_STRIP, snapshot.closingSource);
-        assertSame(runnable, snapshot.undoRunnable);
+        assertSame(undoCallback, snapshot.undoCallback);
     }
 
     @Test
@@ -120,7 +120,7 @@ public class UndoClosureSnapshotUnitTest {
         assertEquals(3, snapshot.savedGroupTabCount);
         assertEquals(TabRestoreEntryId.INVALID_TAB_RESTORE_ENTRY_ID, snapshot.entryId);
         assertEquals(TabClosingSource.UNKNOWN, snapshot.closingSource);
-        assertNull(snapshot.undoRunnable);
+        assertNull(snapshot.undoCallback);
     }
 
     @Test
@@ -155,7 +155,7 @@ public class UndoClosureSnapshotUnitTest {
                         /* isAllTabs= */ false,
                         /* entryId= */ TabRestoreEntryId.INVALID_TAB_RESTORE_ENTRY_ID,
                         /* closingSource= */ TabClosingSource.UNKNOWN,
-                        /* undoRunnable= */ null);
+                        /* undoCallback= */ null);
 
         // Mutate original collections after construction.
         tabs.clear();
@@ -192,6 +192,43 @@ public class UndoClosureSnapshotUnitTest {
                         .hasReopenableHiddenGroups());
     }
 
+    @Test
+    public void testHasSelectedTab() {
+        assertFalse(createTabsSnapshot().hasSelectedTab());
+        assertFalse(
+                createTabsSnapshot(
+                                createClosedTab(/* id= */ 1, /* wasSelected= */ false),
+                                createClosedTab(/* id= */ 2, /* wasSelected= */ false))
+                        .hasSelectedTab());
+        assertTrue(
+                createTabsSnapshot(
+                                createClosedTab(/* id= */ 1, /* wasSelected= */ false),
+                                createClosedTab(/* id= */ 2, /* wasSelected= */ true))
+                        .hasSelectedTab());
+    }
+
+    private static UndoClosureSnapshot createTabsSnapshot(ClosedTab... tabs) {
+        return forTabModel(
+                List.of(tabs),
+                /* groups= */ Map.of(),
+                /* isTabGroupSyncEnabled= */ false,
+                /* isAllTabs= */ false,
+                /* entryId= */ TabRestoreEntryId.INVALID_TAB_RESTORE_ENTRY_ID,
+                /* closingSource= */ TabClosingSource.UNKNOWN,
+                /* undoCallback= */ null);
+    }
+
+    private static ClosedTab createClosedTab(int id, boolean wasSelected) {
+        return new ClosedTab(
+                id,
+                "Tab " + id,
+                /* groupId= */ null,
+                /* indexInGroup= */ TabList.INVALID_TAB_INDEX,
+                /* modelIndex= */ TabList.INVALID_TAB_INDEX,
+                /* pinned= */ false,
+                wasSelected);
+    }
+
     private static UndoClosureSnapshot createGroupSnapshot(
             boolean isHiding, boolean survivesInModel, @Nullable String savedTabGroupSyncId) {
         return forTabModel(
@@ -209,6 +246,6 @@ public class UndoClosureSnapshotUnitTest {
                 /* isAllTabs= */ false,
                 /* entryId= */ TabRestoreEntryId.INVALID_TAB_RESTORE_ENTRY_ID,
                 /* closingSource= */ TabClosingSource.UNKNOWN,
-                /* undoRunnable= */ null);
+                /* undoCallback= */ null);
     }
 }

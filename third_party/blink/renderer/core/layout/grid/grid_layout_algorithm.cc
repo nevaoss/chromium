@@ -14,6 +14,7 @@
 #include "third_party/blink/renderer/core/layout/grid/grid_gap_accumulator.h"
 #include "third_party/blink/renderer/core/layout/grid/grid_item.h"
 #include "third_party/blink/renderer/core/layout/grid/grid_layout_utils.h"
+#include "third_party/blink/renderer/core/layout/grid_lanes/layout_grid_lanes.h"
 #include "third_party/blink/renderer/core/layout/layout_utils.h"
 #include "third_party/blink/renderer/core/layout/length_utils.h"
 #include "third_party/blink/renderer/core/layout/logical_box_fragment.h"
@@ -299,7 +300,7 @@ MinMaxSizesResult GridLayoutAlgorithm::ComputeMinMaxSizes(
                                  &grid_sizing_tree, &needs_additional_pass);
 
     const bool needs_additional_pass_for_column_subtree =
-        grid_sizing_tree.HasSubgridWithIndefiniteStandaloneAxis() &&
+        grid_sizing_tree.HasSubgridWithIndefiniteAxis() &&
         grid_sizing_tree.HasBlockSizeDependentGridItem();
 
     if (needs_additional_pass ||
@@ -494,13 +495,17 @@ const GridLayoutSubtree* GridLayoutAlgorithm::ComputeGridGeometry(
     InitializeTrackSizes(&grid_sizing_tree, kForRows);
     CompleteTrackSizingAlgorithm(kForRows, SizingConstraint::kLayout,
                                  &grid_sizing_tree);
-  } else if (grid_sizing_tree.HasSubgridWithIndefiniteStandaloneAxis() &&
+  } else if (grid_sizing_tree.HasSubgridWithIndefiniteAxis() &&
              grid_sizing_tree.HasBlockSizeDependentGridItem()) {
     // If any subgrid in the tree has an indefinite standalone-axis track
     // collection at first-pass init, item contributions that fed into the
     // initial column sizing were computed against indefinite subgrid rows.
     // The first kForRows pass has now sized those subgrid standalone tracks,
     // so re-run only the column pass with the now-resolved row sizes.
+    //
+    // The same applies to initially indefinite grid-lanes stacking constraints:
+    // the row pass may resolve them and change block-size-dependent column
+    // contributions.
     InitializeTrackSizes(&grid_sizing_tree, kForColumns);
     CompleteTrackSizingAlgorithm(kForColumns, SizingConstraint::kLayout,
                                  &grid_sizing_tree);
@@ -569,9 +574,12 @@ LayoutUnit GridLayoutAlgorithm::ContributionSizeForGridItem(
     GridItemContributionType contribution_type,
     GridTrackSizingDirection track_direction,
     SizingConstraint sizing_constraint,
-    GridItemData* grid_item) const {
-  DCHECK(grid_item);
-  DCHECK(grid_item->IsConsideredForSizing(track_direction));
+    GridItemData* grid_item,
+    GridItemData::VirtualItemContributions* opt_virtual_item_contributions)
+    const {
+  CHECK(grid_item);
+  CHECK(grid_item->IsConsideredForSizing(track_direction) ||
+        opt_virtual_item_contributions);
 
   const auto& node = grid_item->node;
   const auto& item_style = node.Style();
@@ -621,9 +629,13 @@ LayoutUnit GridLayoutAlgorithm::ContributionSizeForGridItem(
                                    MinMaxSizesInput::UnconstrainedUntriaged());
   };
 
+  std::optional<MinMaxSizesResult> min_max_result;
   auto MinOrMaxContentSize = [&](bool is_min_content) -> LayoutUnit {
-    const auto result = ComputeMinAndMaxContentContributionForSelf(
-        node, space, MinMaxSizesFunc);
+    if (!opt_virtual_item_contributions || !min_max_result) {
+      min_max_result = ComputeMinAndMaxContentContributionForSelf(
+          node, space, MinMaxSizesFunc);
+    }
+    const auto& result = *min_max_result;
 
     // The min/max contribution may depend on the block-size of the grid-area:
     // <div style="display: inline-grid; grid-template-columns: auto auto;">
@@ -720,10 +732,32 @@ LayoutUnit GridLayoutAlgorithm::ContributionSizeForGridItem(
   const auto& [begin_set_index, end_set_index] =
       subgridded_item->SetIndices(track_collection.Direction());
 
+  LayoutUnit subgrid_extra_margin;
+  bool is_auto_placed_in_parent = false;
+  if (opt_virtual_item_contributions) {
+    // Sizing placeholders and inherited auto-placement flags do not identify
+    // the child's own placement within its immediate parent.
+    const auto& parent_placement =
+        To<LayoutGridLanes>(node.GetLayoutBox()->Parent())
+            ->CachedPlacementData();
+    is_auto_placed_in_parent = parent_placement.line_resolver
+                                   .ResolveGridPositionsFromStyle(
+                                       item_style, track_collection.Direction())
+                                   .IsIndefinite();
+  }
+  if (is_auto_placed_in_parent) {
+    subgrid_extra_margin = LargestAutoPlacedSubgridContribution(
+        track_collection.StartExtraMargin(), track_collection.EndExtraMargin(),
+        track_collection.AccumulatedGutterSizeDelta(),
+        track_collection.EndLineOfImplicitGrid(),
+        grid_item->SpanSize(track_direction));
+  } else {
+    subgrid_extra_margin = track_collection.StartExtraMargin(begin_set_index) +
+                           track_collection.EndExtraMargin(end_set_index);
+  }
   const auto margin_sum =
       (is_for_columns ? margins.InlineSum() : margins.BlockSum()) +
-      track_collection.StartExtraMargin(begin_set_index) +
-      track_collection.EndExtraMargin(end_set_index);
+      subgrid_extra_margin;
 
   LayoutUnit contribution;
   switch (contribution_type) {
@@ -768,6 +802,60 @@ LayoutUnit GridLayoutAlgorithm::ContributionSizeForGridItem(
         }
         return MinMaxSizesResult();
       };
+
+      if (opt_virtual_item_contributions) {
+        // For this grouped child of a grid-lanes subgrid, update the shared
+        // `opt_virtual_item_contributions` accumulator with its min-content,
+        // max-content, and automatic-minimum alternatives, keeping the largest
+        // value in each category across group members. The group's virtual
+        // items later select and clamp their minimum contributions using their
+        // spanned tracks.
+        const auto min_size = min_content_contribution();
+        const auto min_shim = baseline_shim;
+        const auto max_size = is_parallel_with_track_direction
+                                  ? max_content_contribution()
+                                  : min_size;
+        bool maybe_clamp = false;
+        const auto assuming_tracks = CalculateIntrinsicMinimumContribution(
+            is_parallel_with_track_direction,
+            /*special_spanning_criteria=*/true, [&] { return min_size; },
+            [&] { return max_size; }, subgrid_minmax_sizes, space, grid_item,
+            maybe_clamp);
+        // `assuming_tracks` doesn't use a content-based automatic minimum,
+        // so the helper cannot request clamping to the spanned tracks.
+        CHECK(!maybe_clamp);
+        const auto ignoring_tracks = CalculateIntrinsicMinimumContribution(
+            is_parallel_with_track_direction,
+            /*special_spanning_criteria=*/false, [&] { return min_size; },
+            [&] { return max_size; }, subgrid_minmax_sizes, space, grid_item,
+            maybe_clamp);
+        auto ContributionSize = [&](LayoutUnit size) {
+          // Negative margins can outweigh the size. Keep this contribution
+          // non-negative, matching the ordinary-item path.
+          return (size + margin_sum).ClampNegativeToZero();
+        };
+        opt_virtual_item_contributions->EncompassContributionSize(
+            {ContributionSize(min_size), ContributionSize(max_size)});
+        opt_virtual_item_contributions
+            ->EncompassIntrinsicMinAssumingTrackPlacement(
+                ContributionSize(assuming_tracks));
+        if (maybe_clamp) {
+          opt_virtual_item_contributions
+              ->EncompassIntrinsicMinIgnoringTrackPlacement(
+                  ContributionSize(ignoring_tracks));
+          const auto border_padding =
+              ComputeBorders(space, node) + ComputePadding(space, item_style);
+          opt_virtual_item_contributions->EncompassMinClampSize(
+              margin_sum + min_shim +
+              (is_parallel_with_track_direction ? border_padding.InlineSum()
+                                                : border_padding.BlockSum()));
+        } else {
+          opt_virtual_item_contributions
+              ->EncompassIntrinsicMinIgnoringTrackPlacementUnclamped(
+                  ContributionSize(ignoring_tracks));
+        }
+        return ContributionSize(ignoring_tracks);
+      }
 
       bool maybe_clamp = false;
       contribution = CalculateIntrinsicMinimumContribution(
@@ -835,13 +923,23 @@ void GridLayoutAlgorithm::BuildSizingCollection(
     if (grid_item.IsConsideredForSizing(track_direction)) {
       must_create_baselines |= grid_item.IsBaselineSpecified(track_direction);
     }
-
     if (grid_item.MustCachePlacementIndices(track_direction)) {
       auto& range_indices = grid_item.RangeIndices(track_direction);
       range_builder.EnsureTrackCoverage(grid_item.StartLine(track_direction),
                                         grid_item.SpanSize(track_direction),
                                         &range_indices.begin,
                                         &range_indices.end);
+    }
+  }
+
+  if (opt_virtual_items && *opt_virtual_items) {
+    for (auto& item : *(*opt_virtual_items)->items) {
+      if (item.IsConsideredForSizing(track_direction)) {
+        auto& indices = item.RangeIndices(track_direction);
+        range_builder.EnsureTrackCoverage(item.StartLine(track_direction),
+                                          item.SpanSize(track_direction),
+                                          &indices.begin, &indices.end);
+      }
     }
   }
 
@@ -1071,6 +1169,10 @@ void GridLayoutAlgorithm::InitializeTrackSizes(
       auto& track_collection = layout_data.SizingCollection(track_direction);
       GridTrackSizingAlgorithm::CacheGridItemsProperties(track_collection,
                                                          &grid_items);
+      if (sizing_subtree.HasVirtualItems()) {
+        GridTrackSizingAlgorithm::CacheGridItemsProperties(
+            track_collection, &sizing_subtree.GetVirtualItems());
+      }
 
       // If all tracks have a definite size upfront, we can use the current set
       // sizes as the used track sizes (applying alignment, if present).
@@ -1084,7 +1186,7 @@ void GridLayoutAlgorithm::InitializeTrackSizes(
                                               first_set_geometry.gutter_size);
       } else {
         if (opt_subgrid_data) {
-          sizing_subtree.SetSubgridHasIndefiniteStandaloneAxis();
+          sizing_subtree.SetSubgridHasIndefiniteAxis();
         }
 
         track_collection.CacheInitializedSetsGeometry(
@@ -1170,6 +1272,28 @@ bool MayChangeBlockSizeDependentGridItemContributions(
 
 }  // namespace
 
+void GridLayoutAlgorithm::MeasureGridLanesSubgridGroups(
+    const GridSizingSubtree& sizing_subtree,
+    GridTrackSizingDirection track_direction,
+    SizingConstraint sizing_constraint) const {
+  // TODO(yanlingwang): Add a direction parameter to
+  // `GetGridLanesSubgriddedItemGroups`.
+  for (const auto& group : sizing_subtree.GetGridLanesSubgriddedItemGroups()) {
+    if (group->Direction() != track_direction) {
+      continue;
+    }
+    // Track initialization and intrinsic/additional passes may change the
+    // measurement space. Reset in place so every candidate keeps sharing it.
+    group->contribution_sizes->Reset();
+    for (const auto& item : group->items) {
+      ContributionSizeForGridItem(
+          sizing_subtree, GridItemContributionType::kForIntrinsicMinimums,
+          track_direction, sizing_constraint, item,
+          group->contribution_sizes.Get());
+    }
+  }
+}
+
 void GridLayoutAlgorithm::ComputeUsedTrackSizes(
     const GridSizingSubtree& sizing_subtree,
     GridTrackSizingDirection track_direction,
@@ -1184,17 +1308,29 @@ void GridLayoutAlgorithm::ComputeUsedTrackSizes(
   AccommodateSubgridExtraMargins(sizing_subtree, track_collection,
                                  track_direction);
 
-  auto& grid_items = sizing_subtree.GetGridItems();
+  if (sizing_subtree.HasVirtualItems()) {
+    MeasureGridLanesSubgridGroups(sizing_subtree, track_direction,
+                                  sizing_constraint);
+  }
+  auto* sizing_items = sizing_subtree.GetSizingItems();
   GridTrackSizingAlgorithm(style, grid_available_size_,
                            grid_min_available_size_, sizing_constraint)
       .ComputeUsedTrackSizes(
           [&](GridItemContributionType contribution_type,
               GridItemData* grid_item) {
+            if (grid_item->contribution_sizes) {
+              // TODO(yanlingwang): Compute shared group/track baselines for
+              // intrinsic sizing and final inherited alignment of grid-lanes
+              // subgrids in a grid.
+              return ContributionSizeForVirtualItem(
+                  track_collection, LayoutUnit::Min(), contribution_type,
+                  grid_item);
+            }
             return ContributionSizeForGridItem(
                 sizing_subtree, contribution_type, track_direction,
                 sizing_constraint, grid_item);
           },
-          &track_collection, &grid_items);
+          &track_collection, sizing_items);
 }
 
 void GridLayoutAlgorithm::CompleteTrackSizingAlgorithm(
@@ -1504,21 +1640,22 @@ ConstraintSpace GridLayoutAlgorithm::CreateConstraintSpaceForMeasure(
   auto containing_grid_area_size = kIndefiniteLogicalSize;
   const auto writing_mode = GetConstraintSpace().GetWritingMode();
 
-  // Leave the axis being sized indefinite and use the item's span in the
-  // opposite axis to constrain measurement. A grid-lanes subgrid has no
-  // track collection in its stacking axis, so only its grid axis can
-  // provide this constraint.
-  if (track_direction == kForColumns &&
-      subgridded_item.ParentHasTrackCollection(kForRows, writing_mode)) {
-    containing_grid_area_size.block_size =
-        subgridded_item->CalculateAvailableSize(
-            subgridded_item.Rows(writing_mode));
-  } else if (track_direction == kForRows &&
-             subgridded_item.ParentHasTrackCollection(kForColumns,
-                                                      writing_mode)) {
-    containing_grid_area_size.inline_size =
-        subgridded_item->CalculateAvailableSize(
-            subgridded_item.Columns(writing_mode));
+  // Leave the axis being sized indefinite. Use the item's opposite-axis span
+  // to constrain measurement. If that track collection is absent, the item's
+  // immediate parent is a grid-lanes subgrid; use that container's current
+  // stacking-axis available size instead.
+  const bool is_for_columns = track_direction == kForColumns;
+  const auto opposite_direction = is_for_columns ? kForRows : kForColumns;
+  auto& opposite_size = is_for_columns ? containing_grid_area_size.block_size
+                                       : containing_grid_area_size.inline_size;
+  if (subgridded_item.ParentHasTrackCollection(opposite_direction,
+                                               writing_mode)) {
+    opposite_size = subgridded_item->CalculateAvailableSize(
+        is_for_columns ? subgridded_item.Rows(writing_mode)
+                       : subgridded_item.Columns(writing_mode));
+  } else {
+    opposite_size =
+        subgridded_item.ParentLayoutData()->SubgridStackingAxisAvailableSize();
   }
 
   auto fixed_available_size =
@@ -1714,20 +1851,26 @@ struct ResultAndOffsets {
 
  public:
   ResultAndOffsets(const LayoutResult* result,
+                   wtf_size_t grid_item_index,
                    LogicalOffset offset,
                    const BoxStrut& margins,
-                   std::optional<PhysicalBoxStrut> relative_insets)
+                   std::optional<PhysicalBoxStrut> relative_insets,
+                   LayoutUnit row_offset_adjustment)
       : result(result),
+        grid_item_index(grid_item_index),
         offset(offset),
         margins(margins),
-        relative_insets(relative_insets) {}
+        relative_insets(relative_insets),
+        row_offset_adjustment(row_offset_adjustment) {}
 
   void Trace(Visitor* visitor) const { visitor->Trace(result); }
 
   const Member<const LayoutResult> result;
+  const wtf_size_t grid_item_index;
   const LogicalOffset offset;
   const BoxStrut margins;
   const std::optional<PhysicalBoxStrut> relative_insets;
+  const LayoutUnit row_offset_adjustment;
 };
 
 void GridLayoutAlgorithm::PlaceGridItemsForFragmentation(
@@ -1817,11 +1960,13 @@ void GridLayoutAlgorithm::PlaceGridItemsForFragmentation(
 
     auto* next_subgrid_subtree = layout_subtree.FirstChild();
     auto child_break_token_it = base::span(child_break_tokens).begin();
-    auto placement_data_it = base::span(*grid_items_placement_data).begin();
+    wtf_size_t grid_item_index = 0;
 
     for (const auto& grid_item : grid_items) {
       // Grab the offsets and break-token (if present) for this child.
-      auto& item_placement_data = *(placement_data_it++);
+      const wtf_size_t current_grid_item_index = grid_item_index++;
+      auto& item_placement_data =
+          (*grid_items_placement_data)[current_grid_item_index];
       const BlockBreakToken* break_token = nullptr;
       for (; child_break_token_it != child_break_tokens.end();
            ++child_break_token_it) {
@@ -1839,6 +1984,33 @@ void GridLayoutAlgorithm::PlaceGridItemsForFragmentation(
           break;
         }
       }
+      GridLayoutSubtree* subgrid_layout_subtree = nullptr;
+      if (grid_item.IsSubgrid()) {
+        DCHECK(next_subgrid_subtree);
+        subgrid_layout_subtree = next_subgrid_subtree;
+        next_subgrid_subtree = next_subgrid_subtree->NextSibling();
+      }
+
+      // Skip items that already finished layout in an earlier fragmentainer.
+      if (item_placement_data.is_layout_complete) {
+        DCHECK(!break_token);
+        continue;
+      }
+
+      const auto item_row_set_index = grid_item.SetIndices(kForRows).begin;
+      const LayoutUnit row_offset =
+          layout_data.Rows().GetSetOffset(item_row_set_index) +
+          (*row_offset_adjustments)[item_row_set_index] +
+          *cumulative_gap_offset_adjustment - *offset_in_stitched_container;
+      LayoutUnit row_offset_adjustment;
+      if (!IsBreakInside(break_token) && IsBreakInside(GetBreakToken()) &&
+          row_offset < LayoutUnit()) {
+        // A prior fragmentainer may have expanded past this item's row (e.g.
+        // due to monolithic overflow or row-gap suppression). Since this item
+        // hasn't started layout yet, shift it to the block-start of this
+        // fragmentainer.
+        row_offset_adjustment = -row_offset;
+      }
 
       LayoutUnit child_block_offset;
       if (IsBreakInside(break_token)) {
@@ -1850,7 +2022,8 @@ void GridLayoutAlgorithm::PlaceGridItemsForFragmentation(
         // the current fragment.
         child_block_offset = item_placement_data.offset.block_offset -
                              *offset_in_stitched_container +
-                             cloned_block_start_decoration;
+                             cloned_block_start_decoration +
+                             row_offset_adjustment;
       }
       LayoutUnit fragmentainer_block_offset =
           FragmentainerOffsetForChildren() + child_block_offset;
@@ -1877,13 +2050,6 @@ void GridLayoutAlgorithm::PlaceGridItemsForFragmentation(
                                   break_token->ConsumedBlockSize());
       }
 
-      GridLayoutSubtree* subgrid_layout_subtree = nullptr;
-      if (grid_item.IsSubgrid()) {
-        DCHECK(next_subgrid_subtree);
-        subgrid_layout_subtree = next_subgrid_subtree;
-        next_subgrid_subtree = next_subgrid_subtree->NextSibling();
-      }
-
       LogicalRect grid_area;
       const auto child_space = CreateConstraintSpaceForLayout(
           SubgriddedItemData(grid_item, &layout_data, container_writing_mode),
@@ -1891,24 +2057,21 @@ void GridLayoutAlgorithm::PlaceGridItemsForFragmentation(
           min_block_size_should_encompass_intrinsic_size, child_block_offset);
 
       // Make the grid area relative to this fragment.
-      const auto item_row_set_index = grid_item.SetIndices(kForRows).begin;
-      grid_area.offset.block_offset +=
-          (*row_offset_adjustments)[item_row_set_index] +
-          *cumulative_gap_offset_adjustment - *offset_in_stitched_container;
+      grid_area.offset.block_offset = row_offset + row_offset_adjustment;
       FragmentationLayoutInput fragmentation =
           GetFragmentationLayoutInputForChild(grid_item.node, break_token);
 
       // Check to see if this child should be placed within this fragmentainer.
-      // We base this calculation on the grid-area rather than the offset.
-      // The row can either be:
-      //  - Below, we'll handle it within a subsequent fragment.
-      //  - Above, we've handled it already in a previous fragment.
+      // We base this calculation on the grid-area rather than the offset: if
+      // the row falls below this fragmentainer, we'll handle it within a
+      // subsequent fragment.
       //
-      // NOTE: Basing this calculation of the row position has the effect that
+      // NOTE: Basing this calculation on the row position has the effect that
       // a child with a negative margin will be placed in the fragmentainer
       // with its row, but placed above the block-start edge of the
       // fragmentainer.
-      if (fragmentainer_space != kIndefiniteSize &&
+      if (!IsBreakInside(break_token) &&
+          fragmentainer_space != kIndefiniteSize &&
           grid_area.offset.block_offset >= fragmentainer_space) {
         if (constraint_space.IsInsideBalancedColumns() &&
             !constraint_space.IsInitialColumnBalancingPass()) {
@@ -1922,27 +2085,16 @@ void GridLayoutAlgorithm::PlaceGridItemsForFragmentation(
         }
         has_subsequent_children = true;
         continue;
-      } else if (grid_area.offset.block_offset < LayoutUnit() && !break_token &&
-                 IsBreakInside(GetBreakToken())) {
-        // We know this child was handled in a previous fragment because the
-        // row falls above this fragmentainer (so we would have tried to start
-        // it in a previous fragment), the child has no incoming break token (so
-        // is not being continued into this fragment), and the grid is currently
-        // *mid*-fragmentation (so we know there actually *is* a previous
-        // fragment).
-        //
-        // TODO: What if the item has a break_token but hasn't broken inside
-        // yet? (e.g. break before).
-        continue;
       }
 
       auto* result = grid_item.node.Layout(child_space, fragmentation);
       DCHECK_EQ(result->Status(), LayoutResult::kSuccess);
       result_and_offsets.emplace_back(
-          result,
+          result, current_grid_item_index,
           LogicalOffset(item_placement_data.offset.inline_offset,
                         child_block_offset),
-          item_placement_data.margins, item_placement_data.relative_insets);
+          item_placement_data.margins, item_placement_data.relative_insets,
+          row_offset_adjustment);
 
       const LogicalBoxFragment fragment(
           container_writing_direction,
@@ -1958,6 +2110,7 @@ void GridLayoutAlgorithm::PlaceGridItemsForFragmentation(
       // next fragmentainer. If it doesn't we, need to take the current
       // breakpoint (even if it is undesirable).
       const bool row_has_container_separation =
+          !IsBreakInside(break_token) &&
           grid_area.offset.block_offset > LayoutUnit();
 
       if (row_has_container_separation &&
@@ -2330,6 +2483,14 @@ void GridLayoutAlgorithm::PlaceGridItemsForFragmentation(
 
   // Add all the results into the builder.
   for (auto& result_and_offset : result_and_offsets) {
+    auto& item_placement_data =
+        (*grid_items_placement_data)[result_and_offset.grid_item_index];
+    if (result_and_offset.result->GetPhysicalFragment().GetBreakToken()) {
+      item_placement_data.offset.block_offset +=
+          result_and_offset.row_offset_adjustment;
+    } else {
+      item_placement_data.is_layout_complete = true;
+    }
     container_builder_.AddResult(
         *result_and_offset.result, result_and_offset.offset,
         result_and_offset.margins, result_and_offset.relative_insets);

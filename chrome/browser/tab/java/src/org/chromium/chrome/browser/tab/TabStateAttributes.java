@@ -7,16 +7,15 @@ package org.chromium.chrome.browser.tab;
 import androidx.annotation.IntDef;
 import androidx.annotation.VisibleForTesting;
 
-import org.chromium.base.CancelableRunnable;
 import org.chromium.base.ObserverList;
 import org.chromium.base.ResettersForTesting;
-import org.chromium.base.Token;
-import org.chromium.base.task.PostTask;
+import org.chromium.base.task.DebouncedTask;
 import org.chromium.base.task.TaskTraits;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.components.embedder_support.util.UrlConstants;
 import org.chromium.components.embedder_support.util.UrlUtilities;
+import org.chromium.components.tab_groups.TabGroupId;
 import org.chromium.content_public.browser.NavigationHandle;
 import org.chromium.content_public.browser.WebContents;
 import org.chromium.content_public.browser.WebContentsObserver;
@@ -61,8 +60,7 @@ public class TabStateAttributes {
     private @DirtinessState int mDirtinessState = DirtinessState.CLEAN;
 
     private @Nullable WebContentsObserver mWebContentsObserver;
-    private boolean mPendingLowPrioritySave;
-    private @Nullable CancelableRunnable mPendingLowPrioritySaveTask;
+    private @Nullable DebouncedTask mLowPrioritySaveTask;
 
     /**
      * When this number is greater than zero, all dirty observations are currently being suppressed.
@@ -140,22 +138,14 @@ public class TabStateAttributes {
                         if (toDifferentDocument) {
                             updateIsDirty(DirtinessState.DIRTY);
                         } else {
-                            if (mPendingLowPrioritySave) return;
-                            mPendingLowPrioritySave = true;
-                            mPendingLowPrioritySaveTask =
-                                    new CancelableRunnable(
-                                            () -> {
-                                                assert mPendingLowPrioritySave;
-                                                if (mDirtinessState == DirtinessState.UNTIDY) {
-                                                    updateIsDirty(DirtinessState.DIRTY);
-                                                }
-                                                mPendingLowPrioritySave = false;
-                                                mPendingLowPrioritySaveTask = null;
-                                            });
-                            PostTask.postDelayedTask(
-                                    TaskTraits.UI_DEFAULT,
-                                    mPendingLowPrioritySaveTask,
-                                    DEFAULT_LOW_PRIORITY_SAVE_DELAY_MS);
+                            if (mLowPrioritySaveTask == null) {
+                                mLowPrioritySaveTask =
+                                        new DebouncedTask(
+                                                TaskTraits.UI_DEFAULT,
+                                                DEFAULT_LOW_PRIORITY_SAVE_DELAY_MS,
+                                                TabStateAttributes.this::onLowPrioritySave);
+                            }
+                            mLowPrioritySaveTask.trigger();
                         }
                     }
 
@@ -191,7 +181,7 @@ public class TabStateAttributes {
                     }
 
                     @Override
-                    public void onTabGroupIdChanged(Tab tab, @Nullable Token tabGroupId) {
+                    public void onTabGroupIdChanged(Tab tab, @Nullable TabGroupId tabGroupId) {
                         if (!tab.isInitialized()) return;
                         updateIsDirtyNotCheckingNtp(DirtinessState.DIRTY);
                     }
@@ -288,9 +278,12 @@ public class TabStateAttributes {
         cleanupWebContents();
         // Cancel the pending low-priority save task so it stops retaining this object (and the
         // tab/activity it transitively holds) via the static TaskRunnerImpl task queue.
-        if (mPendingLowPrioritySaveTask != null) {
-            mPendingLowPrioritySaveTask.cancel();
-            mPendingLowPrioritySaveTask = null;
+        if (mLowPrioritySaveTask != null) mLowPrioritySaveTask.cancel();
+    }
+
+    private void onLowPrioritySave() {
+        if (mDirtinessState == DirtinessState.UNTIDY) {
+            updateIsDirty(DirtinessState.DIRTY);
         }
     }
 
@@ -359,6 +352,7 @@ public class TabStateAttributes {
 
     /**
      * Registers an observer for tab state dirtiness updates.
+     *
      * @param obs The observer to be added.
      * @return The current dirtiness state.
      */
@@ -369,6 +363,7 @@ public class TabStateAttributes {
 
     /**
      * Removes a tab state dirtiness observer.
+     *
      * @param obs The observer to be removed.
      */
     public void removeObserver(Observer obs) {

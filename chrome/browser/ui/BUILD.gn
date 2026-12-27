@@ -362,12 +362,14 @@ if (!is_android) {
       "//chrome/browser/ui/views/location_bar/cookie_controls",
       "//chrome/browser/ui/views/media_router",
       "//chrome/browser/ui/views/send_tab_to_self",
+      "//chrome/browser/ui/views/side_panel",
       "//chrome/browser/ui/views/tabs/groups",
       "//chrome/browser/ui/views/tabs/organizer",
       "//chrome/browser/ui/views/toolbar",
       "//chrome/browser/ui/views/zoom",
       "//chrome/browser/ui/web_applications:launch_utils",
       "//chrome/browser/ui/webid",
+      "//chrome/browser/ui/webui/context_hub:mojo_bindings",
       "//chrome/browser/ui/webui/inspect",
       "//chrome/browser/ui/webui/omnibox_popup",
       "//chrome/browser/ui/webui/util",
@@ -378,7 +380,6 @@ if (!is_android) {
       "//components/multistep_filter/core:features",
       "//components/omnibox/common:features",
       "//components/profile_metrics",
-      "//components/record_replay/core/common",
       "//components/skills:features",
       "//components/spellcheck/browser",
       "//components/trusted_vault",
@@ -447,6 +448,7 @@ if (!is_android) {
       "//chrome/common:constants",
       "//components/subresource_filter/core/browser",
       "//ui/base",
+      "//url",
     ]
   }
 
@@ -603,6 +605,7 @@ if (!is_android) {
       ":browser_tabstrip",
       ":browser_window_header",
       ":chrome_pages",
+      ":ui_features",
       "//base",
       "//chrome/browser:browser_process",
       "//chrome/browser/actor",

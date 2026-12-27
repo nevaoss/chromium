@@ -5,6 +5,7 @@
 #ifndef CHROME_BROWSER_UI_VIEWS_EXTENSIONS_EXTENSIONS_TOOLBAR_DESKTOP_H_
 #define CHROME_BROWSER_UI_VIEWS_EXTENSIONS_EXTENSIONS_TOOLBAR_DESKTOP_H_
 
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <optional>
@@ -16,6 +17,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/scoped_observation.h"
+#include "base/time/time.h"
 #include "chrome/browser/ui/extensions/extensions_toolbar_view_model.h"
 #include "chrome/browser/ui/toolbar/toolbar_actions_model.h"
 #include "chrome/browser/ui/views/extensions/extensions_container_views.h"
@@ -23,11 +25,13 @@
 #include "chrome/browser/ui/views/toolbar/toolbar_action_view.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_button.h"
 #include "chrome/browser/ui/views/toolbar/toolbar_icon_container_view.h"
+#include "components/user_education/common/feature_promo/feature_promo_handle.h"
 #include "extensions/common/extension.h"
 #include "ui/base/metadata/metadata_header_macros.h"
 #include "ui/base/models/image_model.h"
 #include "ui/base/unowned_user_data/scoped_unowned_user_data.h"
 #include "ui/compositor/layer_tree_owner.h"
+#include "ui/views/bubble/bubble_dialog_delegate_view.h"
 #include "ui/views/widget/widget_observer.h"
 
 class BrowserWindowInterface;
@@ -144,11 +148,30 @@ class ExtensionsToolbarDesktop : public ToolbarIconContainerView,
   // call directly into the menu coordinator.
   bool IsExtensionsMenuShowing() const;
 
-  // Event handler for when the extensions menu is opened.
+  // Event handler for when the extensions menu is about to open.
   void OnMenuOpening();
+
+  // Event handler for when the extensions menu widget has been shown.
+  void OnMenuOpened();
 
   // Event handler for when the extensions menu is closed.
   void OnMenuClosed();
+
+  // Called by `ManageSiteAccessTutorialState` when the Manage Site Access
+  // tutorial starts or finishes/aborts in this window's context.
+  void OnManageSiteAccessTutorialStarted();
+  void OnManageSiteAccessTutorialEnded();
+
+  std::optional<extensions::ExtensionId>
+  manage_site_access_tutorial_extension_id() const {
+    return is_running_manage_site_access_tutorial_
+               ? manage_site_access_tutorial_extension_id_
+               : std::nullopt;
+  }
+
+  base::WeakPtr<ExtensionsToolbarDesktop> GetWeakPtr() {
+    return weak_ptr_factory_.GetWeakPtr();
+  }
 
   // Gets the widget that anchors to the extension (or is about to anchor to the
   // extension, pending pop-out).
@@ -340,9 +363,29 @@ class ExtensionsToolbarDesktop : public ToolbarIconContainerView,
   // Maybe displays the In-Product-Help with a specific priority order.
   void MaybeShowIPH();
 
+  // Starts the Manage Site Access tutorial when the user opens the Extensions
+  // Menu directly while Step 1 is showing, keeping `promo_handle` alive until
+  // the tutorial completes or aborts.
+  void StartManageSiteAccessTutorial(
+      user_education::FeaturePromoHandle promo_handle);
+
+  // Returns true if this window owns the queued, showing, or continued Manage
+  // Site Access promo/tutorial.
+  bool OwnsManageSiteAccessPromo() const;
+
+  // Aborts the Manage Site Access promo (if not continued) and cancels its
+  // tutorial if running.
+  void AbortManageSiteAccessIPHAndTutorial();
+  void CancelManageSiteAccessTutorialIfRunning();
+  void OnManageSiteAccessPromoClosed(uint64_t request_id);
+
   // Tracks the previously active web contents to differentiate tab switches
   // from navigations.
   base::WeakPtr<content::WebContents> active_web_contents_;
+
+  // Timestamp after which `kIPHExtensionsMenuFeature` may next attempt to
+  // launch, throttling calls to the User Education system on tab switches.
+  std::optional<base::TimeTicks> extensions_menu_iph_next_show_time_;
 
   const raw_ptr<BrowserWindowInterface> browser_;
   const raw_ptr<ToolbarActionsModel> model_;
@@ -391,6 +434,32 @@ class ExtensionsToolbarDesktop : public ToolbarIconContainerView,
   // The DropInfo for the current drag-and-drop operation, or a null pointer if
   // there is none.
   std::unique_ptr<DropInfo> drop_info_;
+
+  // True while the Manage Site Access tutorial is running in this window's
+  // context (managed by `ManageSiteAccessTutorialState`).
+  bool is_running_manage_site_access_tutorial_ = false;
+
+  // The extension targeted by the Manage Site Access IPH and tutorial, if any.
+  std::optional<extensions::ExtensionId>
+      manage_site_access_tutorial_extension_id_;
+
+  // Monotonic ID distinguishing successive `MaybeShowFeaturePromo()` requests
+  // so asynchronous callbacks from a canceled promo do not clear state set by a
+  // newer request.
+  uint64_t manage_site_access_promo_request_id_ = 0;
+
+  // Keeps the Manage Site Access promo active while its tutorial is running
+  // when started directly via `OnMenuOpening()`
+  // (`CloseFeaturePromoAndContinue`).
+  user_education::FeaturePromoHandle manage_site_access_promo_handle_;
+
+  // Prevents the Extensions Menu bubble from closing on transient window
+  // deactivation while the Manage Site Access tutorial is active: bridging
+  // async X11 focus events after Step 1/2 closes, the Step 3 -> Step 4 gap
+  // between each `HelpBubbleView`'s `anchor_pin_`, and Step 4's "Done" close
+  // while leaving the menu open.
+  std::unique_ptr<views::BubbleDialogDelegate::CloseOnDeactivatePin>
+      manage_site_access_menu_close_pin_;
 
   // Observes and listens to side panel alignment changes.
   PrefChangeRegistrar pref_change_registrar_;

@@ -7,6 +7,8 @@
 
 #import <UIKit/UIKit.h>
 
+#import <optional>
+
 // Helpers for the system vertical bar (iOS 27.1+, iPhone Duo folded posture).
 // Builds against an older SDK compile the vertical bar out, so callers that
 // use the iOS 27.1 types must guard with
@@ -50,7 +52,8 @@ class ScopedDuoVerticalBarSupportedForTesting {
 // to reserve the column, so it doesn't lag behind trait changes.
 bool IsDuoFoldedLayout(UITraitCollection* traits);
 
-// Returns whether the system vertical bar column is active for `traits`.
+// Returns whether the system vertical bar column is active for `traits`: in the
+// iPhone Duo folded layout, once the system reserved the column.
 bool IsVerticalBarActive(UITraitCollection* traits);
 
 // Returns the frame of a vertical bar column in `bounds` given
@@ -66,6 +69,25 @@ CGRect VerticalBarColumnFrameForSafeArea(CGRect bounds,
 // active, when `view` has no left or right safe area inset yet, or when its
 // bounds are empty (e.g. before the first layout).
 CGRect VerticalBarColumnFrame(UIView* view);
+
+// Makes `VerticalBarColumnFrame()` return a given frame, `CGRectNull` for no
+// column, while in scope, so that layouts around the column can be tested on
+// any device: the system only reserves it on a folded iPhone Duo.
+class ScopedVerticalBarColumnFrameForTesting {
+ public:
+  explicit ScopedVerticalBarColumnFrameForTesting(CGRect frame = CGRectNull);
+  ~ScopedVerticalBarColumnFrameForTesting();
+  ScopedVerticalBarColumnFrameForTesting(
+      const ScopedVerticalBarColumnFrameForTesting&) = delete;
+  ScopedVerticalBarColumnFrameForTesting& operator=(
+      const ScopedVerticalBarColumnFrameForTesting&) = delete;
+
+  // Changes the frame that `VerticalBarColumnFrame()` returns.
+  void SetFrame(CGRect frame);
+
+ private:
+  const std::optional<CGRect> previous_frame_for_testing_;
+};
 
 // Asks UIKit to re-query `view_controller`'s vertical bar preference after a
 // change that affects it. No-op when the vertical bar API is unavailable.

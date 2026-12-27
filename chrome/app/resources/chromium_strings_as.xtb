@@ -66,7 +66,6 @@
 <translation id="1722488837206509557">এইটোৱে আপোনাক উপলব্ধ ডিভাইচসমূহৰ পৰা বাছনি কৰিবলৈ আৰু সেইসমূহত সমল প্ৰদৰ্শন কৰিবলৈ দিব।</translation>
 <translation id="1733725117201708356">Chromiumএ শীঘ্ৰেই ব্ৰাউজিঙৰ ডেটা মচি পেলাব</translation>
 <translation id="1736443181683099871">Chromiumএ নেভিগেশ্বন HTTPSলৈ আপগ্ৰে’ড কৰিবলৈ চেষ্টা কৰিব</translation>
-<translation id="1736662517232558588">Chromium ডেটা মচা হ’ল</translation>
 <translation id="1745121272106313518">Chromium <ph name="REMAINING_TIME" />ত ৰিষ্টাৰ্ট হ’ব</translation>
 <translation id="1749104137266986751">HTTPS উপলব্ধ নোহোৱা সময়ত, Chromiumএ আপোনাক সতৰ্ক নকৰাকৈ কোনো অসুৰক্ষিত সংযোগ ব্যৱহাৰ কৰিব</translation>
 <translation id="1774152462503052664">Chromiumক নেপথ্যত চলিবলৈ দিয়ক</translation>
@@ -77,6 +76,7 @@
 <translation id="1820835682567584003">Chromiumএ <ph name="AUTHENTICATION_PURPOSE" /> চেষ্টা কৰি আছে</translation>
 <translation id="1828328511398219809"><ph name="EXISTING_USER" /> ইতিমধ্যে ছাইন ইন হৈ আছে। আপোনাৰ ব্ৰাউজিং পৃথক কৰি ৰাখিবলৈ, আপোনাৰ নিজৰ প্ৰ’ফাইলত <ph name="USER_EMAIL_ADDRESS" /> হিচাপে Chromiumত ছাইন ইন কৰক। আপুনি লগতে <ph name="DEVICE" />ৰ পৰা আপোনাৰ এক্সটেনশ্বন আৰু অধিক বস্তু পাব।</translation>
 <translation id="183031085822326697">পৰৱৰ্তী সময়ত আপুনি নিজৰ <ph name="DEVICE_TYPE" />ত Chromium খুলিলে, আপুনি Google Password Manager ব্যৱহাৰ কৰিবলৈ এটা প্ৰম্প্‌ট দেখা পাব।</translation>
+<translation id="1833464938462854539">যিকোনো সময়তে আপুনি বুকমাৰ্ক কৰা ছাইটসমূহলৈ উভতি যাবলৈ, Chromiumত ছাইন ইন কৰিবৰ বাবে আপোনাৰ ফ’নৰ কেমেৰাৰে কিউআৰ ক’ডটো স্কেন কৰক।</translation>
 <translation id="1838374766361614909">সন্ধান কৰা বস্তুবোৰ মচক</translation>
 <translation id="18552579716432081">আপোনাৰ Google একাউণ্টত ব্ৰাউজিঙৰ ডেটা ৰাখি কেৱল এই ডিভাইচৰ পৰা সেই ডেটা মচিবলৈ <ph name="BEGIN_LINK" />Chromiumৰ পৰা ছাইন আউট কৰক<ph name="END_LINK" />।</translation>
 <translation id="1857749206890802997">অন্য কামৰ মাজতো নতুন টেবৰ গোট খুলিবলৈ বা সৃষ্টি কৰিবলৈ আপোনাৰ ফ’নত Chromium ডাউনল’ড কৰক।</translation>
@@ -119,6 +119,7 @@
 <translation id="2174917724755363426">ইনষ্টল কৰাটো সম্পূৰ্ণ হোৱা নাই। আপুনি বাতিল কৰিব বিচাৰে বুলি নিশ্চিতনে?</translation>
 <translation id="2185166961232948079">Chromium - নেটৱর্কত ছাইন ইন - <ph name="PAGE_TITLE" /></translation>
 <translation id="2190166659037789668">আপডে’ট পৰীক্ষা কৰা সম্পৰ্কীয় আসোঁৱাহ: <ph name="UPDATE_CHECK_ERROR" />।</translation>
+<translation id="2197044454642338662">আপুনি আপোনাৰ আটাইবোৰ ডিভাইচত Chromiumত একেটা একাউণ্ট ব্যৱহাৰ কৰিলে, আপুনি আপোনাৰ অধিক ডেটা লাভ কৰিব আৰু আপুনি য’ত এৰিছিল তাৰ পৰাই আৰম্ভ কৰিব পাৰে।</translation>
 <translation id="2199210295479376551">Chromiumৰ পৰা একাউণ্ট আঁতৰাওক</translation>
 <translation id="2199625713624030299">Chromeত Search বন্ধ কৰক</translation>
 <translation id="2209877494277346829">Chromiumক অন্য এপৰ পৰা পৃথক কৰক</translation>
@@ -144,6 +145,7 @@
 <translation id="2425157128016763890">এটা ক্ষিপ্ৰ ৰূপৰেখা পাবলৈ আৰু ফ’ল’-আপ প্ৰশ্ন সুধিবলৈ এই নথিখন Chromiumত Geminiৰ সৈতে শ্বেয়াৰ কৰিবলৈ সাৰাংশ প্ৰস্তুত কৰক বুটামটোত ক্লিক কৰক</translation>
 <translation id="2440750600860946460"><ph name="BEGIN_LINK" />Chromiumৰ সঁজুলি<ph name="END_LINK" />ৰ জৰিয়তে, আপুনি সুৰক্ষিতভাৱে ব্ৰাউজ কৰি নিয়ন্ত্ৰণত থাকিব পাৰে</translation>
 <translation id="2449487342837813167"><ph name="EXISTING_USER" /> ইতিমধ্যে ছাইন ইন হৈ আছে। আপোনাৰ ব্ৰাউজিং পৃথক কৰি ৰাখিবলৈ, আপোনাৰ নিজৰ প্ৰ’ফাইলত <ph name="USER_EMAIL_ADDRESS" /> হিচাপে Chromiumত ছাইন ইন কৰক। আপুনি লগতে আপোনাৰ আটাইবোৰ ডিভাইচত পাছৱৰ্ড আৰু অধিক পাব।</translation>
+<translation id="2450352156071813659">সমগ্ৰ ডিভাইচত আপোনাৰ ছেভ কৰা পাছৱৰ্ডসমূহ ব্যৱহাৰ কৰিবলৈ, Chromiumত ছাইন ইন কৰিবলৈ আপোনাৰ ফ’নৰ কেমেৰাৰে কিউআৰ ক’ডটো স্কেন কৰক।</translation>
 <translation id="2451727308784734061">দ্ৰুতভাৱে Password Managerলৈ যাবলৈ আপোনাৰ শ্বৰ্টকাট ব্যৱহাৰ কৰক। আপুনি আপোনাৰ শ্বৰ্টকাটটো আপোনাৰ কম্পিউটাৰৰ গৃহ স্ক্ৰীন অথবা এপ্‌ লঞ্চাৰলৈ স্থানান্তৰ কৰিব পাৰে।</translation>
 <translation id="2478295928299953161">Chromium শীঘ্ৰেই বন্ধ হ’ব</translation>
 <translation id="2483889755041906834">Chromiumত</translation>
@@ -356,6 +358,7 @@
 <translation id="4746050847053251315">যিয়েই কি নহ’লেও Chromium বন্ধ কৰিবনে?</translation>
 <translation id="4748217263233248895">Chromiumৰ এটা বিশেষ সুৰক্ষা আপডে’ট এইমাত্ৰ প্ৰয়োগ কৰা হৈছে। এতিয়াই ৰিষ্টাৰ্ট কৰক আৰু আমি আপোনাৰ টেববোৰ পুনঃস্থাপন কৰিম।</translation>
 <translation id="4771701986670315895">আপুনি শেহতীয়াকৈ চোৱা নাই। Chromiumএ <ph name="PERMISSION_1" />, <ph name="PERMISSION_2" /> আৰু লগতে <ph name="COUNT" /> টা আঁতৰাইছে।</translation>
+<translation id="4780594963498128279">আপোনাৰ ছেভ কৰা Chromiumৰ অধিক তথ্য পাওক</translation>
 <translation id="4786083865378785874">যদি Chromiumত Gemini খোলা থাকে, নতুন টেব সৃষ্টি কৰাৰ সময়ত ছাইডৰ পেনেল খোলা থাকে</translation>
 <translation id="479167709087336770">এইটোৱে Google Searchত ব্যৱহৃত একেটা বানান পৰীক্ষকেই ব্যৱহাৰ কৰে। আপুনি ব্ৰাউজাৰত টাইপ কৰা পাঠ Googleলৈ পঠিওৱা হয়। আপুনি ছেটিংসমূহ-ত যিকোনো সময়তে এই আচৰণটো সলনি কৰিব পাৰে।</translation>
 <translation id="4814736265800133385">কোনো একাউণ্টৰ অবিহনে Chromium ব্যৱহাৰ কৰক</translation>
@@ -421,6 +424,7 @@
 <translation id="5595526984151073167">{NUM_TABS,plural, =1{Searchৰ সৈতে টেব শ্বেয়াৰ কৰক}one{Searchৰ সৈতে # টা টেব শ্বেয়াৰ কৰক}other{Searchৰ সৈতে # টা টেব শ্বেয়াৰ কৰক}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{আপোনাৰ প্ৰশাসকে কোনো আপডে’ট প্ৰয়োগ কৰিবলৈ আপুনি Chromium পুনৰ লঞ্চ কৰাটো বিচাৰে। আপোনাৰ আইচ’লেটেড ৱিণ্ড’ পুনৰ খোল নাখাব।}one{আপোনাৰ প্ৰশাসকে কোনো আপডে’ট প্ৰয়োগ কৰিবলৈ আপুনি Chromium পুনৰ লঞ্চ কৰাটো বিচাৰে। আপোনাৰ # টা আইচ’লেটেড ৱিণ্ড’ পুনৰ খোল নাখাব।}other{আপোনাৰ প্ৰশাসকে কোনো আপডে’ট প্ৰয়োগ কৰিবলৈ আপুনি Chromium পুনৰ লঞ্চ কৰাটো বিচাৰে। আপোনাৰ # টা আইচ’লেটেড ৱিণ্ড’ পুনৰ খোল নাখাব।}}</translation>
 <translation id="5596627076506792578">অধিক বিকল্প</translation>
+<translation id="5602727230429365683">আপুনি নতুন সুবিধা আৰু সুৰক্ষা সম্পৰ্কীয় সমস্যাৰ সমাধানসমূহৰ পৰা বঞ্চিত হৈ আছে। Chromium আপডে’ট কৰিবলৈ, আপোনাৰ পেকেজ পৰিচালক ব্যৱহাৰ কৰক।</translation>
 <translation id="5608863008645990586"><ph name="DOMAIN" />এ পৰিচালনা কৰা Gemini Enterpriseলৈ সলনি কৰক</translation>
 <translation id="5614149501995591823">এটা <ph name="IMPORTANT_UPDATE" /> সাজু হৈছে। আপুনি এতিয়াই পুনৰ লঞ্চ কৰিব পাৰে বা পৰৱৰ্তী সময়ত আপোনাৰ স্ক্ৰীনখন অন হৈ থকা আৰু <ph name="IDLE_DURATION" />ৰ বাবে ব্যৱহাৰ নথকাৰ সময়ত আপডে’ট কৰিবলৈ Chromium ছেট কৰিব পাৰে।</translation>
 <translation id="5623402015214259806">{0,plural, =0{Chromiumৰ এটা আপডে'ট আছে}=1{Chromiumৰ এটা আপডে'ট আছে}one{Chromiumৰ এটা আপডে’ট # দিনৰ বাবে উপলব্ধ}other{Chromiumৰ এটা আপডে’ট # দিনৰ বাবে উপলব্ধ}}</translation>
@@ -453,6 +457,7 @@
 <translation id="5924017743176219022">ইন্টাৰনেটৰ সৈতে সংযোগ কৰি থকা হৈছে...</translation>
 <translation id="5941711191222866238">সৰু কৰক</translation>
 <translation id="5953657885167112863">Chromiumক আপোনাৰ নিজৰ কৰি তোলক</translation>
+<translation id="5959107183803051449">আপুনি এই মেনুখনৰ পৰা যিকোনো সময়তে Chromiumত আপোনাৰ একাউণ্টটো পৰিচালনা কৰিব পাৰে।</translation>
 <translation id="5960071705175224773">এটা অজ্ঞাত এপে আপোনাৰ ছেটিং সলনি কৰিছে</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{Chromium ১ মিনিটলৈকে ব্যৱহাৰ কৰা নহ’লে আপোনাৰ প্ৰতিষ্ঠানে স্বয়ংক্ৰিয়ভাৱে ইয়াক বন্ধ কৰে।}one{Chromium # মিনিটলৈকে ব্যৱহাৰ কৰা নহ’লে আপোনাৰ প্ৰতিষ্ঠানে স্বয়ংক্ৰিয়ভাৱে ইয়াক বন্ধ কৰে।}other{Chromium # মিনিটলৈকে ব্যৱহাৰ কৰা নহ’লে আপোনাৰ প্ৰতিষ্ঠানে স্বয়ংক্ৰিয়ভাৱে ইয়াক বন্ধ কৰে।}}</translation>
 <translation id="5990360079535151574">টুলবাৰত থকা "প্ৰাসংগিক কাৰ্যসমূহ" বুটামটোৰ পৰা, আপুনি ব্ৰাউজ কৰাৰ সময়ত প্ৰশ্ন সুধিবলৈ প্ৰাসংগিক কাৰ্যসমূহ পুনৰ খুলিব পাৰে</translation>

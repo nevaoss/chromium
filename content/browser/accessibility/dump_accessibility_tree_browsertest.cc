@@ -107,7 +107,8 @@ std::vector<std::string> DumpAccessibilityTreeTest::Dump() {
 }
 
 void DumpAccessibilityTreeTest::RunApgPatternThirdPartyTest(
-    const base::FilePath::CharType* file_path) {
+    const base::FilePath::CharType* file_path,
+    const base::FilePath::StringType& expectations_qualifier) {
   base::FilePath source_dir;
   CHECK(base::PathService::Get(base::DIR_SRC_TEST_DATA_ROOT, &source_dir));
   base::FilePath test_file =
@@ -128,7 +129,7 @@ void DumpAccessibilityTreeTest::RunApgPatternThirdPartyTest(
   base::FilePath relative_path(file_path);
   std::string dir = "patterns/" + relative_path.DirName().MaybeAsASCII();
   RunTest(ui::kAXModeComplete | ui::AXMode::kScreenReader, test_file,
-          dir.c_str(), expectation_path);
+          dir.c_str(), expectation_path, expectations_qualifier);
 }
 
 void DumpAccessibilityTreeTest::ChooseFeatures(
@@ -156,6 +157,10 @@ void DumpAccessibilityTreeTest::ChooseFeatures(
 #endif  // BUILDFLAG(IS_WIN)
 #if BUILDFLAG(IS_ANDROID)
   disabled_features->emplace_back(features::kAccessibilityAndroidMath);
+  // This test suite runs with new className mappings disabled.
+  // NewClassNamesDumpAccessibilityTreeTest runs with the new className
+  // mappings enabled.
+  disabled_features->emplace_back(features::kAccessibilityMapToNewClassNames);
 #endif  // BUILDFLAG(IS_ANDROID)
   DumpAccessibilityTestBase::ChooseFeatures(enabled_features,
                                             disabled_features);
@@ -226,6 +231,33 @@ class SummaryAsHeadingDumpAccessibilityTreeTest
 class OnScreenModeDumpAccessibilityTreeTest : public DumpAccessibilityTreeTest {
 };
 
+#if BUILDFLAG(IS_ANDROID)
+// Runs dump tests with kAccessibilityMapToNewClassNames enabled. Tests compare
+// against expectations files with the following name scheme:
+// "<test>-new-class-feature-expected-android.txt".
+class NewClassNamesDumpAccessibilityTreeTest
+    : public DumpAccessibilityTreeTest {
+ protected:
+  template <const char* type>
+  void RunNewClassTest(const base::FilePath::CharType* file_path) {
+    RunTypedTest<type>(file_path,
+                       ui::kAXModeComplete | ui::AXMode::kScreenReader,
+                       FILE_PATH_LITERAL("new-class-feature"));
+  }
+
+  void ChooseFeatures(
+      std::vector<base::test::FeatureRef>* enabled_features,
+      std::vector<base::test::FeatureRef>* disabled_features) override {
+    DumpAccessibilityTreeTest::ChooseFeatures(enabled_features,
+                                              disabled_features);
+    std::erase(
+        *disabled_features,
+        base::test::FeatureRef(features::kAccessibilityMapToNewClassNames));
+    enabled_features->emplace_back(features::kAccessibilityMapToNewClassNames);
+  }
+};
+#endif  // BUILDFLAG(IS_ANDROID)
+
 // TODO(crbug.com/40925629): We need to create a way to incrementally
 // enable and create UIA tests.
 INSTANTIATE_TEST_SUITE_P(
@@ -265,6 +297,14 @@ INSTANTIATE_TEST_SUITE_P(
     OnScreenModeDumpAccessibilityTreeTest,
     ::testing::ValuesIn(DumpAccessibilityTestBase::TreeTestPasses()),
     DumpAccessibilityTreeTestPassToString());
+
+#if BUILDFLAG(IS_ANDROID)
+INSTANTIATE_TEST_SUITE_P(
+    All,
+    NewClassNamesDumpAccessibilityTreeTest,
+    ::testing::ValuesIn(DumpAccessibilityTestBase::TreeTestPasses()),
+    DumpAccessibilityTreeTestPassToString());
+#endif  // BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityCSSAltText) {
   RunCSSTest(FILE_PATH_LITERAL("alt-text.html"));
@@ -916,6 +956,13 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityAriaBanner) {
   RunAriaTest(FILE_PATH_LITERAL("aria-banner.html"));
 }
 
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityAriaBanner) {
+  RunNewClassTest<kAria>(FILE_PATH_LITERAL("aria-banner.html"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
+
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityAriaBlockquote) {
   RunAriaTest(FILE_PATH_LITERAL("aria-blockquote.html"));
 }
@@ -1049,6 +1096,13 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityAriaContentInfo) {
   RunAriaTest(FILE_PATH_LITERAL("aria-contentinfo.html"));
 }
+
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityAriaContentInfo) {
+  RunNewClassTest<kAria>(FILE_PATH_LITERAL("aria-contentinfo.html"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityContinuations) {
   RunHtmlTest(FILE_PATH_LITERAL("continuations.html"));
@@ -1338,6 +1392,13 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityAriaFlowto) {
   RunAriaTest(FILE_PATH_LITERAL("aria-flowto.html"));
 }
+
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityAriaFlowto) {
+  RunNewClassTest<kAria>(FILE_PATH_LITERAL("aria-flowto.html"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityAriaFlowtoTargetIdChange) {
@@ -1648,6 +1709,21 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityMenuListAriaLabelOverridesImplicit) {
   RunHtmlTest(FILE_PATH_LITERAL("menulist-aria-label-overrides-implicit.html"));
+}
+
+// In a menu that does not violate its content model, a <menuitemradio
+// role=radio> is grouped by its ARIA radiogroup, not by its <menulist>.
+IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
+                       AccessibilityMenuListValidAriaRadioGroup) {
+  RunHtmlTest(FILE_PATH_LITERAL("menulist-valid-aria-radio-group.html"));
+}
+
+// After a menu starts violating its content model, hiding, recasting or
+// removing a radio updates the other radios in its radio group.
+IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
+                       AccessibilityMenuListViolationModeRadioGroupChanges) {
+  RunHtmlTest(
+      FILE_PATH_LITERAL("menulist-violation-mode-radio-group-changes.html"));
 }
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
@@ -2785,10 +2861,24 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityFooter) {
   RunHtmlTest(FILE_PATH_LITERAL("footer.html"));
 }
 
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityFooter) {
+  RunNewClassTest<kHtml>(FILE_PATH_LITERAL("footer.html"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
+
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityFooterInsideOtherSection) {
   RunHtmlTest(FILE_PATH_LITERAL("footer-inside-other-section.html"));
 }
+
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityFooterInsideOtherSection) {
+  RunNewClassTest<kHtml>(FILE_PATH_LITERAL("footer-inside-other-section.html"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityFooterInsideSectionRoleGeneric) {
@@ -2840,6 +2930,13 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityHeader) {
   RunHtmlTest(FILE_PATH_LITERAL("header.html"));
 }
 
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityHeader) {
+  RunNewClassTest<kHtml>(FILE_PATH_LITERAL("header.html"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
+
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityHGroup) {
   RunHtmlTest(FILE_PATH_LITERAL("hgroup.html"));
 }
@@ -2848,6 +2945,13 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityHeaderInsideOtherSection) {
   RunHtmlTest(FILE_PATH_LITERAL("header-inside-other-section.html"));
 }
+
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityHeaderInsideOtherSection) {
+  RunNewClassTest<kHtml>(FILE_PATH_LITERAL("header-inside-other-section.html"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityHeaderInsideSectionRoleGeneric) {
@@ -3492,6 +3596,13 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityLabelUpdates) {
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, AccessibilityLandmark) {
   RunHtmlTest(FILE_PATH_LITERAL("landmark.html"));
 }
+
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityLandmark) {
+  RunNewClassTest<kHtml>(FILE_PATH_LITERAL("landmark.html"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityLayoutTableInButton) {
@@ -4873,6 +4984,10 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, MathMLAnnotationXML) {
   RunMathMLTest(FILE_PATH_LITERAL("annotation-xml.html"));
 }
 
+IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, MathMLAriaLabel) {
+  RunMathMLTest(FILE_PATH_LITERAL("aria-label.html"));
+}
+
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest, MathMLError) {
   RunMathMLTest(FILE_PATH_LITERAL("merror.html"));
 }
@@ -5371,6 +5486,15 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
       FILE_PATH_LITERAL("disclosure/examples/disclosure-card.html"));
 }
 
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityApgPatternThirdPartyDisclosureCard) {
+  RunApgPatternThirdPartyTest(
+      FILE_PATH_LITERAL("disclosure/examples/disclosure-card.html"),
+      FILE_PATH_LITERAL("new-class-feature"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
+
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityApgPatternThirdPartyDisclosureFaq) {
   RunApgPatternThirdPartyTest(
@@ -5397,6 +5521,17 @@ IN_PROC_BROWSER_TEST_P(
   RunApgPatternThirdPartyTest(FILE_PATH_LITERAL(
       "disclosure/examples/disclosure-navigation-hybrid.html"));
 }
+
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(
+    NewClassNamesDumpAccessibilityTreeTest,
+    AccessibilityApgPatternThirdPartyDisclosureNavigationHybrid) {
+  RunApgPatternThirdPartyTest(
+      FILE_PATH_LITERAL(
+          "disclosure/examples/disclosure-navigation-hybrid.html"),
+      FILE_PATH_LITERAL("new-class-feature"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 // TODO(crbug.com/545647752): disabled due to flakiness
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
@@ -5489,6 +5624,15 @@ IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
   RunApgPatternThirdPartyTest(
       FILE_PATH_LITERAL("menubar/examples/menubar-navigation.html"));
 }
+
+#if BUILDFLAG(IS_ANDROID)
+IN_PROC_BROWSER_TEST_P(NewClassNamesDumpAccessibilityTreeTest,
+                       AccessibilityApgPatternThirdPartyMenubarNavigation) {
+  RunApgPatternThirdPartyTest(
+      FILE_PATH_LITERAL("menubar/examples/menubar-navigation.html"),
+      FILE_PATH_LITERAL("new-class-feature"));
+}
+#endif  // BUILDFLAG(IS_ANDROID)
 
 IN_PROC_BROWSER_TEST_P(DumpAccessibilityTreeTest,
                        AccessibilityApgPatternThirdPartyMeter) {

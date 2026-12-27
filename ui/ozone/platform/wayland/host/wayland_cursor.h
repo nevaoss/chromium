@@ -13,6 +13,7 @@
 #include "base/memory/raw_ptr.h"
 #include "base/timer/timer.h"
 #include "third_party/skia/include/core/SkSurface.h"
+#include "ui/gfx/geometry/point.h"
 #include "ui/ozone/platform/wayland/common/wayland_object.h"
 #include "ui/ozone/platform/wayland/host/wayland_shm_buffer.h"
 
@@ -24,10 +25,6 @@
 class SkBitmap;
 
 struct wl_cursor;
-
-namespace gfx {
-class Point;
-}
 
 namespace ui {
 
@@ -135,6 +132,9 @@ class WaylandCursor {
   raw_ptr<wl_cursor> cursor_data_ = nullptr;
   size_t current_image_index_ = 0;
   int buffer_scale_ = 1;
+  // The hotspot of the committed cursor buffer, in surface coordinates, or
+  // nullopt if no buffer is attached.
+  std::optional<gfx::Point> hotspot_dip_;
   base::RepeatingTimer animation_timer_;
 };
 

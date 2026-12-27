@@ -56,7 +56,7 @@ enum class MimeType {
 
 #endif  // BUILDFLAG(ENABLE_HLS_DEMUXER)
 
-#if BUILDFLAG(ENABLE_FFMPEG)
+#if BUILDFLAG(ENABLE_FFMPEG) || BUILDFLAG(ENABLE_SYMPHONIA_DEMUXER)
 // Returns true if `url` represents (or is likely to) a local file.
 bool IsLocalFile(const GURL& url) {
   return url.SchemeIsFile() || url.SchemeIsFileSystem() ||
@@ -493,7 +493,7 @@ std::unique_ptr<Demuxer> DemuxerManager::CreateSymphoniaDemuxer() {
           &DemuxerManager::OnMediaTracksUpdated, weak_factory_.GetWeakPtr())),
       media_log_->Clone(),
       // Without FFmpegDemuxer there is nothing to fall back to.
-      /*allow_fallback=*/BUILDFLAG(ENABLE_FFMPEG));
+      /*allow_fallback=*/BUILDFLAG(ENABLE_FFMPEG), IsLocalFile(loaded_url_));
 }
 #endif  // BUILDFLAG(ENABLE_SYMPHONIA_DEMUXER)
 

@@ -4,8 +4,6 @@
 
 package org.chromium.chrome.browser.safety_hub;
 
-import static org.chromium.build.NullUtil.assumeNonNull;
-
 import android.content.Context;
 import android.view.LayoutInflater;
 import android.view.ViewGroup;
@@ -13,7 +11,7 @@ import android.view.ViewGroup;
 import org.chromium.base.Callback;
 import org.chromium.base.DeviceInfo;
 import org.chromium.base.metrics.RecordHistogram;
-import org.chromium.base.supplier.MonotonicObservableSupplier;
+import org.chromium.base.supplier.OneshotSupplier;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.chrome.browser.magic_stack.HomeModulesConfigManager;
 import org.chromium.chrome.browser.magic_stack.ModuleDelegate;
@@ -21,6 +19,7 @@ import org.chromium.chrome.browser.magic_stack.ModuleDelegate.ModuleType;
 import org.chromium.chrome.browser.magic_stack.ModuleProvider;
 import org.chromium.chrome.browser.magic_stack.ModuleProviderBuilder;
 import org.chromium.chrome.browser.profiles.Profile;
+import org.chromium.chrome.browser.profiles.ProfileProvider;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
 import org.chromium.ui.modaldialog.ModalDialogManager;
 import org.chromium.ui.modelutil.PropertyKey;
@@ -32,30 +31,30 @@ import java.util.function.Supplier;
 @NullMarked
 public class SafetyHubMagicStackBuilder implements ModuleProviderBuilder {
     private final Context mContext;
-    private final MonotonicObservableSupplier<Profile> mProfileSupplier;
     private final TabModelSelector mTabModelSelector;
     private final Supplier<ModalDialogManager> mModalDialogManagerSupplier;
 
     public SafetyHubMagicStackBuilder(
             Context context,
-            MonotonicObservableSupplier<Profile> profileSupplier,
+            OneshotSupplier<ProfileProvider> profileProviderSupplier,
             TabModelSelector tabModelSelector,
             Supplier<ModalDialogManager> modalDialogManagerSupplier) {
         mContext = context;
-        mProfileSupplier = profileSupplier;
         mTabModelSelector = tabModelSelector;
         mModalDialogManagerSupplier = modalDialogManagerSupplier;
 
-        recordMetricForMagicStackSettingState();
+        // On a cold start the builder is created before native is initialized, so the metric is
+        // recorded once the activity's profile is available, to read that profile's setting.
+        profileProviderSupplier.onAvailable(this::recordMetricForMagicStackSettingState);
     }
 
     /**
-     * Records the metric related to the settings state of the safety hub magic stack module. This
-     * should only be recorded on start up.
+     * Records the metric related to the settings state of the safety hub magic stack module, for
+     * the activity's original profile, once that profile is available.
      */
-    private void recordMetricForMagicStackSettingState() {
+    private void recordMetricForMagicStackSettingState(ProfileProvider profileProvider) {
         boolean magicStackModuleEnabled =
-                HomeModulesConfigManager.getInstance()
+                HomeModulesConfigManager.getForProfile(profileProvider.getOriginalProfile())
                         .getPrefModuleTypeEnabled(ModuleType.SAFETY_HUB);
         RecordHistogram.recordBooleanHistogram(
                 "Settings.SafetyHub.MagicStack.StateOnStartup", magicStackModuleEnabled);
@@ -64,7 +63,7 @@ public class SafetyHubMagicStackBuilder implements ModuleProviderBuilder {
     @Override
     public boolean build(
             ModuleDelegate moduleDelegate, Callback<ModuleProvider> onModuleBuiltCallback) {
-        Profile profile = getRegularProfile();
+        Profile profile = moduleDelegate.getProfile();
         SafetyHubMagicStackCoordinator coordinator =
                 new SafetyHubMagicStackCoordinator(
                         mContext,
@@ -89,20 +88,8 @@ public class SafetyHubMagicStackBuilder implements ModuleProviderBuilder {
     }
 
     @Override
-    public boolean isEligible() {
+    public boolean isEligible(Profile profile) {
         // The Safety Hub is not fully supported on Automotive.
-        if (DeviceInfo.isAutomotive()) return false;
-
-        Profile profile = mProfileSupplier.get();
-        if (profile == null) return false;
-
-        return true;
-    }
-
-    private Profile getRegularProfile() {
-        Profile profile = mProfileSupplier.get();
-        assumeNonNull(profile);
-        // It is possible that an incognito profile is provided by the supplier. See b/326619334.
-        return profile.isOffTheRecord() ? profile.getOriginalProfile() : profile;
+        return !DeviceInfo.isAutomotive();
     }
 }

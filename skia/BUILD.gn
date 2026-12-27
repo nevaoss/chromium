@@ -46,11 +46,11 @@ rust_static_library("bridge_rust_side") {
   sources = skia_ports_fontations_bridge_rust_side_sources
   cxx_bindings = [ skia_fontations_bridge_root ]
   deps = [
-    ":path_bridge",
     "//third_party/rust/font_types/v0_12:lib",
     "//third_party/rust/read_fonts/v0_47:lib",
     "//third_party/rust/skrifa/v0_50:lib",
   ]
+  cxx_deps = [ ":path_bridge" ]
   configs -= [ "//build/config/compiler:chromium_code" ]
   configs += [
     ":skia_config",
@@ -833,6 +833,12 @@ rust_static_library("rust_jpeg_ffi") {
     "//third_party/rust/zune_core/v0_5:lib",
     "//third_party/rust/zune_jpeg/v0_5:lib",
   ]
+
+  # Generic decoding is instantiated here, so optimize this crate as well as
+  # zune-jpeg. Use optimize_speed even in release builds to avoid optimizing
+  # hot decoding code for size on platforms such as 32-bit Android.
+  configs -= [ "//build/config/compiler:default_optimization" ]
+  configs += [ "//build/config/compiler:optimize_speed" ]
   configs -= [ "//build/config/compiler:chromium_code" ]
   configs += [
     ":skia_config",

@@ -35,6 +35,7 @@ import org.chromium.chrome.browser.ui.signin.signin_promo.SigninPromoCoordinator
 import org.chromium.components.browser_ui.widget.DateDividedAdapter;
 import org.chromium.components.browser_ui.widget.MoreProgressButton;
 import org.chromium.components.browser_ui.widget.MoreProgressButton.State;
+import org.chromium.components.critical_actions.ActionType;
 import org.chromium.ui.text.ChromeClickableSpan;
 import org.chromium.ui.text.SpanApplier;
 
@@ -251,6 +252,23 @@ public class HistoryAdapter extends DateDividedAdapter implements BrowsingHistor
     }
 
     /**
+     * Called when the user scrolls near the end of the list while a continuation is pending. Asks
+     * the service to retry a failed Web History request right away.
+     *
+     * @return Whether a retry request was forwarded to the provider.
+     */
+    public boolean onUserScrolledWhileLoading() {
+        if (!mIsDestroyed
+                && mIsLoadingItems
+                && !mClearOnNextQueryComplete
+                && mHasMorePotentialItems) {
+            mHistoryProvider.retryPendingWebHistoryNow();
+            return true;
+        }
+        return false;
+    }
+
+    /**
      * Called to perform a search.
      *
      * @param query The text to search for.
@@ -410,19 +428,28 @@ public class HistoryAdapter extends DateDividedAdapter implements BrowsingHistor
         // Cluster heads represent a whole domain, so their sub-items show their own actions.
         List<CriticalAction> actions =
                 item.isClusterHead() ? Collections.emptyList() : item.getCriticalActions();
-        List<String> actionLabels;
+        List<CriticalActionItem> actionItems;
         if (actions.isEmpty()) {
-            actionLabels = Collections.emptyList();
+            actionItems = Collections.emptyList();
         } else {
-            actionLabels = new ArrayList<>(actions.size());
+            CriticalActionLinkoutLauncher launcher = mManager.getCriticalActionLinkoutLauncher();
+            actionItems = new ArrayList<>(actions.size());
             for (CriticalAction action : actions) {
-                actionLabels.add(action.getLabel());
+                @ActionType int actionType = action.getActionType();
+                boolean canLinkout = launcher.canLinkout(actionType);
+                actionItems.add(
+                        new CriticalActionItem(
+                                action.getLabel(),
+                                canLinkout ? action.getTooltip() : null,
+                                canLinkout
+                                        ? () -> launcher.open(actionType, item.getUrl())
+                                        : null));
             }
         }
 
         long stableId = item.getStableId();
         coordinator.attachToHistoryItem(
-                actionLabels,
+                actionItems,
                 mExpandedCriticalActionItemIds.contains(stableId),
                 mIsSelectionActive,
                 expanded -> {
@@ -824,7 +851,7 @@ public class HistoryAdapter extends DateDividedAdapter implements BrowsingHistor
      * @return True if any privacy disclaimer should be visible, false otherwise.
      */
     boolean hasPrivacyDisclaimers() {
-        return !mManager.isIncognito() && mHasOtherFormsOfBrowsingData;
+        return mHasOtherFormsOfBrowsingData;
     }
 
     /**
@@ -840,8 +867,7 @@ public class HistoryAdapter extends DateDividedAdapter implements BrowsingHistor
         boolean shouldShowPrivacyDisclaimers;
         if (HistoryFeatures.isAppSpecificHistoryEnabled()) {
             shouldShowPrivacyDisclaimers =
-                    !mManager.isIncognito()
-                            && (mManager.launchedForApp() || mManager.showAppFilter())
+                    (mManager.launchedForApp() || mManager.showAppFilter())
                             && mManager.getShouldShowPrivacyDisclaimersIfAvailable();
         } else {
             shouldShowPrivacyDisclaimers =

@@ -51,14 +51,6 @@
       ],
     },
   },
-  'android': {
-    'swarming': {
-      'dimensions': {
-        'os': 'Android',
-        'cpu': None,
-      },
-    },
-  },
   'android_extra_verbosity': {
     'android_args': [
       '-v',
@@ -73,16 +65,6 @@
     'swarming': {
       'dimensions': {
         'pool': 'chrome.tests.finch',
-      },
-    },
-  },
-  'chrome-flame-fleet-pool': {
-    'swarming': {
-      'dimensions': {
-        'device_type': 'flame',
-        'device_os': 'R',
-        'pool': 'chrome.tests',
-        'os': 'Android',
       },
     },
   },
@@ -830,7 +812,7 @@
         {
           'cipd_package': 'infra/tools/mac_toolchain/${platform}',
           'location': '.',
-          'revision': 'git_revision:bc2eb815d4eb1d66007cc1f19dcbe57f59a76b2d',
+          'revision': 'git_revision:69b017921c0fb07ddc9781049d9d09a9948c7d1d',
         },
       ],
     },
@@ -976,6 +958,14 @@
     'fail_if_unused': False,
     'swarming': {
       'expiration': 43200,
+    },
+  },
+  'win-any': {
+    'fail_if_unused': False,
+    'swarming': {
+      'dimensions': {
+        'os': 'Windows',
+      },
     },
   },
   'win-arm64': {

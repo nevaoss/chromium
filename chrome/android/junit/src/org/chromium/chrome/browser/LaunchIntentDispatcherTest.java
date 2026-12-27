@@ -20,10 +20,13 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 import static org.robolectric.Shadows.shadowOf;
 
+import static org.chromium.chrome.browser.handoff.HandoffController.HANDOFF_INTENT_DISPATCHER_CLASS_NAME;
+
 import android.app.Activity;
 import android.app.ActivityManager;
 import android.app.ActivityManager.AppTask;
 import android.app.ComponentCaller;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ApplicationInfo;
@@ -32,7 +35,6 @@ import android.content.pm.PackageManager;
 import android.content.pm.ProviderInfo;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.os.IBinder;
 import android.os.Process;
 import android.provider.Browser;
@@ -54,9 +56,11 @@ import org.mockito.Mock;
 import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 import org.robolectric.Robolectric;
+import org.robolectric.annotation.Config;
 import org.robolectric.shadow.api.Shadow;
 import org.robolectric.shadows.ShadowContextImpl;
 
+import org.chromium.base.ContextUtils;
 import org.chromium.base.IntentUtils;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.base.test.util.Features.DisableFeatures;
@@ -75,11 +79,15 @@ import org.chromium.chrome.browser.browserservices.intents.BrowserServicesIntent
 import org.chromium.chrome.browser.customtabs.CustomTabActivity;
 import org.chromium.chrome.browser.customtabs.CustomTabIntentDataProvider;
 import org.chromium.chrome.browser.customtabs.CustomTabsConnection;
+import org.chromium.chrome.browser.customtabs.content.WebAppLaunchHandler;
+import org.chromium.chrome.browser.document.ChromeLauncherActivity;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.glic.GlicEnabling;
 import org.chromium.chrome.browser.glic.GlicEnablingJni;
 import org.chromium.chrome.browser.glic.GlicIntentConstants;
+import org.chromium.chrome.browser.handoff.HandoffUtils;
 import org.chromium.chrome.browser.init.ChromeBrowserInitializer;
+import org.chromium.chrome.browser.intents.BrowserIntentUtils;
 import org.chromium.chrome.browser.multiwindow.MultiWindowTestUtils;
 import org.chromium.chrome.browser.multiwindow.MultiWindowUtils;
 import org.chromium.chrome.browser.notifications.NotificationConstants;
@@ -191,6 +199,7 @@ public class LaunchIntentDispatcherTest {
 
     @After
     public void tearDown() {
+        WebAppLaunchHandler.clearVerifiedDataForTesting();
         ChromeSharedPreferences.getInstance()
                 .removeKey(ChromePreferenceKeys.CUSTOM_TABS_ALWAYS_OPEN_IN_BROWSER);
         ActorKeyedServiceFactory.setForTesting(null);
@@ -396,16 +405,14 @@ public class LaunchIntentDispatcherTest {
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
         // Verify stashed data
-        Bundle stashedBundle =
-                launchedIntent.getBundleExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA);
-        FileHandlingData stashedData = FileHandlingData.fromBundle(stashedBundle);
+        FileHandlingData stashedData =
+                WebAppLaunchHandler.getVerifiedFileHandlingDataForTesting(launchedIntent);
+        assertNotNull(stashedData);
         assertEquals(1, stashedData.uris.size());
         assertEquals(fileUri, stashedData.uris.get(0));
 
-        boolean[] canWrite =
-                launchedIntent.getBooleanArrayExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE);
+        boolean[] canWrite = WebAppLaunchHandler.getVerifiedFileCanWriteForTesting(launchedIntent);
+        assertNotNull(canWrite);
         assertEquals(1, canWrite.length);
         assertEquals(true, canWrite[0]);
     }
@@ -445,16 +452,14 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        Bundle stashedBundle =
-                launchedIntent.getBundleExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA);
-        FileHandlingData stashedData = FileHandlingData.fromBundle(stashedBundle);
+        FileHandlingData stashedData =
+                WebAppLaunchHandler.getVerifiedFileHandlingDataForTesting(launchedIntent);
+        assertNotNull(stashedData);
         assertEquals(1, stashedData.uris.size());
         assertEquals(fileUri, stashedData.uris.get(0));
 
-        boolean[] canWrite =
-                launchedIntent.getBooleanArrayExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE);
+        boolean[] canWrite = WebAppLaunchHandler.getVerifiedFileCanWriteForTesting(launchedIntent);
+        assertNotNull(canWrite);
         assertEquals(1, canWrite.length);
         assertEquals(false, canWrite[0]);
     }
@@ -489,16 +494,13 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        Bundle stashedBundle =
-                launchedIntent.getBundleExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA);
-        FileHandlingData stashedData = FileHandlingData.fromBundle(stashedBundle);
+        FileHandlingData stashedData =
+                WebAppLaunchHandler.getVerifiedFileHandlingDataForTesting(launchedIntent);
+        assertNotNull(stashedData);
         assertEquals(0, stashedData.uris.size());
 
-        boolean[] canWrite =
-                launchedIntent.getBooleanArrayExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE);
-        org.junit.Assert.assertNull(canWrite);
+        boolean[] canWrite = WebAppLaunchHandler.getVerifiedFileCanWriteForTesting(launchedIntent);
+        assertNull(canWrite);
     }
 
     @Test
@@ -548,16 +550,14 @@ public class LaunchIntentDispatcherTest {
         assertEquals(LaunchIntentDispatcher.Action.FINISH_ACTIVITY, result);
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
-        Bundle stashedBundle =
-                launchedIntent.getBundleExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA);
-        FileHandlingData stashedData = FileHandlingData.fromBundle(stashedBundle);
+        FileHandlingData stashedData =
+                WebAppLaunchHandler.getVerifiedFileHandlingDataForTesting(launchedIntent);
+        assertNotNull(stashedData);
         assertEquals(1, stashedData.uris.size());
         assertEquals(fileUri, stashedData.uris.get(0));
 
-        boolean[] canWrite =
-                launchedIntent.getBooleanArrayExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE);
+        boolean[] canWrite = WebAppLaunchHandler.getVerifiedFileCanWriteForTesting(launchedIntent);
+        assertNotNull(canWrite);
         assertEquals(1, canWrite.length);
         assertEquals(false, canWrite[0]);
     }
@@ -573,26 +573,19 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        assertEquals(
-                false,
+        assertFalse(
                 launchedIntent.hasExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA));
-        assertEquals(
-                false,
-                launchedIntent.hasExtra(CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE));
+                        WebAppLaunchHandler.EXTRA_VERIFIED_FILE_HANDLING_DATA_TOKEN));
+        assertNull(WebAppLaunchHandler.getVerifiedFileHandlingDataForTesting(launchedIntent));
+        assertNull(WebAppLaunchHandler.getVerifiedFileCanWriteForTesting(launchedIntent));
     }
 
     @Test
     public void testFileHandling_StripsSpoofedVerifiedData() {
         Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com"));
         intent.putExtra(CustomTabsIntent.EXTRA_SESSION, (IBinder) null);
-        FileHandlingData spoofedData =
-                new FileHandlingData(Arrays.asList(Uri.parse("content://spoofed/data")));
-        intent.putExtra(
-                CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA,
-                spoofedData.toBundle());
-        intent.putExtra(
-                CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE, new boolean[] {true});
+        WebAppLaunchHandler.stashVerifiedFileHandlingDataForTesting(
+                intent, Arrays.asList(Uri.parse("content://spoofed/data")), new boolean[] {true});
 
         doReturn(null).when(mSessionDataHolder).getActiveHandlerForIntent(any());
 
@@ -600,13 +593,11 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        assertEquals(
-                false,
+        assertFalse(
                 launchedIntent.hasExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA));
-        assertEquals(
-                false,
-                launchedIntent.hasExtra(CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE));
+                        WebAppLaunchHandler.EXTRA_VERIFIED_FILE_HANDLING_DATA_TOKEN));
+        assertNull(WebAppLaunchHandler.getVerifiedFileHandlingDataForTesting(launchedIntent));
+        assertNull(WebAppLaunchHandler.getVerifiedFileCanWriteForTesting(launchedIntent));
     }
 
     @Test
@@ -617,13 +608,8 @@ public class LaunchIntentDispatcherTest {
                 new FileHandlingData(Arrays.asList(Uri.parse("content://client/data")));
         intent.putExtra(
                 TrustedWebActivityIntentBuilder.EXTRA_FILE_HANDLING_DATA, clientData.toBundle());
-        FileHandlingData spoofedData =
-                new FileHandlingData(Arrays.asList(Uri.parse("content://spoofed/data")));
-        intent.putExtra(
-                CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA,
-                spoofedData.toBundle());
-        intent.putExtra(
-                CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE, new boolean[] {true});
+        WebAppLaunchHandler.stashVerifiedFileHandlingDataForTesting(
+                intent, Arrays.asList(Uri.parse("content://spoofed/data")), new boolean[] {true});
 
         doReturn(mSessionHandler).when(mSessionDataHolder).getActiveHandlerForIntent(any());
         doReturn(true).when(mSessionHandler).handleIntent(any());
@@ -641,10 +627,9 @@ public class LaunchIntentDispatcherTest {
 
         assertFalse(
                 deliveredIntent.hasExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA));
-        assertFalse(
-                deliveredIntent.hasExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE));
+                        WebAppLaunchHandler.EXTRA_VERIFIED_FILE_HANDLING_DATA_TOKEN));
+        assertNull(WebAppLaunchHandler.getVerifiedFileHandlingDataForTesting(deliveredIntent));
+        assertNull(WebAppLaunchHandler.getVerifiedFileCanWriteForTesting(deliveredIntent));
         assertTrue(
                 deliveredIntent.hasExtra(TrustedWebActivityIntentBuilder.EXTRA_FILE_HANDLING_DATA));
     }
@@ -677,10 +662,8 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        Bundle stashedBundle =
-                launchedIntent.getBundleExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA);
-        ShareData stashedData = ShareData.fromBundle(stashedBundle);
+        ShareData stashedData = WebAppLaunchHandler.getVerifiedShareDataForTesting(launchedIntent);
+        assertNotNull(stashedData);
         assertEquals("share_title", stashedData.title);
         assertEquals("share_text", stashedData.text);
         assertEquals(1, stashedData.uris.size());
@@ -715,10 +698,8 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        Bundle stashedBundle =
-                launchedIntent.getBundleExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA);
-        ShareData stashedData = ShareData.fromBundle(stashedBundle);
+        ShareData stashedData = WebAppLaunchHandler.getVerifiedShareDataForTesting(launchedIntent);
+        assertNotNull(stashedData);
         assertEquals("share_title", stashedData.title);
         assertEquals("share_text", stashedData.text);
         assertEquals(0, stashedData.uris.size());
@@ -735,9 +716,8 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        assertEquals(
-                false,
-                launchedIntent.hasExtra(CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA));
+        assertFalse(launchedIntent.hasExtra(WebAppLaunchHandler.EXTRA_VERIFIED_SHARE_DATA_TOKEN));
+        assertNull(WebAppLaunchHandler.getVerifiedShareDataForTesting(launchedIntent));
     }
 
     @Test
@@ -746,8 +726,7 @@ public class LaunchIntentDispatcherTest {
         intent.putExtra(CustomTabsIntent.EXTRA_SESSION, (IBinder) null);
         ShareData spoofedData =
                 new ShareData("title", "text", Arrays.asList(Uri.parse("content://spoofed/data")));
-        intent.putExtra(
-                CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA, spoofedData.toBundle());
+        WebAppLaunchHandler.stashVerifiedShareDataForTesting(intent, spoofedData);
 
         doReturn(null).when(mSessionDataHolder).getActiveHandlerForIntent(any());
 
@@ -755,9 +734,8 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        assertEquals(
-                false,
-                launchedIntent.hasExtra(CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA));
+        assertFalse(launchedIntent.hasExtra(WebAppLaunchHandler.EXTRA_VERIFIED_SHARE_DATA_TOKEN));
+        assertNull(WebAppLaunchHandler.getVerifiedShareDataForTesting(launchedIntent));
     }
 
     @Test
@@ -769,8 +747,7 @@ public class LaunchIntentDispatcherTest {
         intent.putExtra(TrustedWebActivityIntentBuilder.EXTRA_SHARE_DATA, clientData.toBundle());
         ShareData spoofedData =
                 new ShareData("title", "text", Arrays.asList(Uri.parse("content://spoofed/data")));
-        intent.putExtra(
-                CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA, spoofedData.toBundle());
+        WebAppLaunchHandler.stashVerifiedShareDataForTesting(intent, spoofedData);
 
         doReturn(mSessionHandler).when(mSessionDataHolder).getActiveHandlerForIntent(any());
         doReturn(true).when(mSessionHandler).handleIntent(any());
@@ -786,8 +763,8 @@ public class LaunchIntentDispatcherTest {
         verify(mSessionHandler).handleIntent(intentCaptor.capture());
         Intent deliveredIntent = intentCaptor.getValue();
 
-        assertFalse(
-                deliveredIntent.hasExtra(CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA));
+        assertFalse(deliveredIntent.hasExtra(WebAppLaunchHandler.EXTRA_VERIFIED_SHARE_DATA_TOKEN));
+        assertNull(WebAppLaunchHandler.getVerifiedShareDataForTesting(deliveredIntent));
         assertTrue(deliveredIntent.hasExtra(TrustedWebActivityIntentBuilder.EXTRA_SHARE_DATA));
     }
 
@@ -826,10 +803,8 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        Bundle stashedBundle =
-                launchedIntent.getBundleExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA);
-        ShareData stashedData = ShareData.fromBundle(stashedBundle);
+        ShareData stashedData = WebAppLaunchHandler.getVerifiedShareDataForTesting(launchedIntent);
+        assertNotNull(stashedData);
         assertEquals("share_title", stashedData.title);
         assertEquals("share_text", stashedData.text);
         assertEquals(1, stashedData.uris.size());
@@ -880,10 +855,8 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
 
-        Bundle stashedBundle =
-                launchedIntent.getBundleExtra(
-                        CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA);
-        ShareData stashedData = ShareData.fromBundle(stashedBundle);
+        ShareData stashedData = WebAppLaunchHandler.getVerifiedShareDataForTesting(launchedIntent);
+        assertNotNull(stashedData);
         assertEquals("share_title", stashedData.title);
         assertEquals("share_text", stashedData.text);
         assertEquals(0, stashedData.uris.size());
@@ -1063,7 +1036,12 @@ public class LaunchIntentDispatcherTest {
                 GlicIntentConstants.EXTRA_CONVERSATION_ID, task.getGlicConversationId());
         bringToFront.putExtra(NotificationConstants.EXTRA_ACTOR_TASK_ID, task.getId());
         bringToFront.putExtra(NotificationConstants.EXTRA_ACTOR_TASK_STATE, task.getState());
-        when(controller.createTrustedBringTabToFrontIntent(task)).thenReturn(bringToFront);
+        when(controller.createTrustedBringTabToFrontIntent(
+                        task.getId(),
+                        task.getTargetTabId(),
+                        task.getGlicConversationId(),
+                        task.getState()))
+                .thenReturn(bringToFront);
         return controller;
     }
 
@@ -1077,7 +1055,12 @@ public class LaunchIntentDispatcherTest {
 
         assertEquals(LaunchIntentDispatcher.Action.FINISH_ACTIVITY, result);
         assertEquals(Activity.RESULT_OK, shadowOf(mActivity).getResultCode());
-        verify(controller).createTrustedBringTabToFrontIntent(task);
+        verify(controller)
+                .createTrustedBringTabToFrontIntent(
+                        task.getId(),
+                        task.getTargetTabId(),
+                        task.getGlicConversationId(),
+                        task.getState());
         verify(mActorKeyedService, never()).addExternalTriggerPendingTask();
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
@@ -1230,6 +1213,8 @@ public class LaunchIntentDispatcherTest {
                 /* url= */ "https://www.example.com",
                 /* tabCount= */ 1,
                 /* taskId= */ 57);
+        AppTask persistedAppTask = mock(AppTask.class);
+        AndroidTaskUtils.setAppTaskForTesting(persistedAppTask);
 
         Intent intent = createGlicInterruptIntent("conv_123");
         ActorTask task = setUpGlicInterrupt("conv_123", /* taskId= */ 456, Tab.INVALID_TAB_ID);
@@ -1240,6 +1225,7 @@ public class LaunchIntentDispatcherTest {
 
         assertEquals(LaunchIntentDispatcher.Action.FINISH_ACTIVITY, result);
         assertEquals(Activity.RESULT_OK, shadowOf(mActivity).getResultCode());
+        verify(persistedAppTask).finishAndRemoveTask();
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
         assertEquals(
                 "The window recorded for the background task should be reused.",
@@ -1248,6 +1234,7 @@ public class LaunchIntentDispatcherTest {
                         launchedIntent,
                         IntentHandler.EXTRA_WINDOW_ID,
                         TabWindowManager.INVALID_WINDOW_ID));
+        assertTrue((launchedIntent.getFlags() & Intent.FLAG_ACTIVITY_MULTIPLE_TASK) != 0);
     }
 
     @Test
@@ -1305,7 +1292,8 @@ public class LaunchIntentDispatcherTest {
                 /* taskId= */ 57);
         MultiWindowUtils.setActivityByWindowIdForTesting(
                 3, Robolectric.buildActivity(ChromeTabbedActivity.class).get());
-        AndroidTaskUtils.setAppTaskForTesting(mock(AppTask.class));
+        AppTask appTask = mock(AppTask.class);
+        AndroidTaskUtils.setAppTaskForTesting(appTask);
 
         Intent intent = createGlicInterruptIntent("conv_123");
         ActorTask task = setUpGlicInterrupt("conv_123", /* taskId= */ 456, Tab.INVALID_TAB_ID);
@@ -1317,6 +1305,10 @@ public class LaunchIntentDispatcherTest {
         assertEquals(LaunchIntentDispatcher.Action.FINISH_ACTIVITY, result);
         assertEquals(Activity.RESULT_OK, shadowOf(mActivity).getResultCode());
         assertNull(shadowOf(mActivity).getNextStartedActivity());
+        ArgumentCaptor<Intent> intentCaptor = ArgumentCaptor.forClass(Intent.class);
+        verify(appTask).startActivity(any(), intentCaptor.capture(), any());
+        assertFalse(intentCaptor.getValue().hasExtra(IntentHandler.EXTRA_WINDOW_ID));
+        verify(appTask, never()).finishAndRemoveTask();
     }
 
     @Test
@@ -1552,6 +1544,109 @@ public class LaunchIntentDispatcherTest {
 
         Intent launchedIntent = shadowOf(mActivity).getNextStartedActivity();
         assertNull(launchedIntent.getStringExtra(IntentHandler.EXTRA_CALLING_ACTIVITY_PACKAGE));
+    }
+
+    @Test
+    @Config(sdk = HandoffUtils.HANDOFF_SDK_VERSION)
+    public void
+            testDispatchToTabbedActivity_HandoffIntentDispatcher_AttachesTrustTokenAndKeepsOuterUntrusted() {
+        Intent incomingIntent = createHandoffLaunchIntent(HANDOFF_INTENT_DISPATCHER_CLASS_NAME);
+        ChromeLauncherActivity launcherActivity =
+                Robolectric.buildActivity(ChromeLauncherActivity.class, incomingIntent).get();
+        LaunchIntentDispatcher.dispatchToTabbedActivity(launcherActivity, incomingIntent);
+
+        Intent launchedIntent = shadowOf(launcherActivity).getNextStartedActivity();
+        assertNotNull(launchedIntent);
+        assertEquals(
+                "AQIDBA==",
+                launchedIntent.getStringExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT));
+        Intent trustToken =
+                IntentUtils.safeGetParcelableExtra(
+                        launchedIntent, IntentHandler.EXTRA_HANDOFF_TRUST_TOKEN);
+        assertTrue(IntentUtils.isTrustedIntentFromSelf(trustToken));
+        assertFalse(IntentUtils.isTrustedIntentFromSelf(launchedIntent));
+    }
+
+    @Test
+    @Config(sdk = HandoffUtils.HANDOFF_SDK_VERSION)
+    public void testDispatchToTabbedActivity_UntrustedHandoffPaths_StripTrustTokenAndPageContext() {
+        // 1. Exported IntentDispatcher alias.
+        assertLauncherStripsHandoffExtras(
+                createForgedHandoffLaunchIntent(
+                        BrowserIntentUtils.CHROME_LAUNCHER_ACTIVITY_CLASS_NAME));
+
+        // 2. HandoffIntentDispatcher without EXTRA_INVOKED_FROM_HANDOFF.
+        Intent nonHandoffIntent =
+                createForgedHandoffLaunchIntent(HANDOFF_INTENT_DISPATCHER_CLASS_NAME);
+        nonHandoffIntent.removeExtra(IntentHandler.EXTRA_INVOKED_FROM_HANDOFF);
+        assertLauncherStripsHandoffExtras(nonHandoffIntent);
+
+        // 3. Self-trusted Chrome intent cloning external extras onto HandoffIntentDispatcher
+        // (e.g. createBaseTrustedNewWindowIntent) does not mint a Handoff token.
+        Intent selfClonedIntent =
+                createForgedHandoffLaunchIntent(HANDOFF_INTENT_DISPATCHER_CLASS_NAME);
+        IntentUtils.addTrustedIntentExtras(selfClonedIntent);
+        assertLauncherStripsHandoffExtras(selfClonedIntent);
+
+        // 4. Direct ChromeLauncherActivity component (not HandoffIntentDispatcher).
+        assertLauncherStripsHandoffExtras(
+                createForgedHandoffLaunchIntent(ChromeLauncherActivity.class.getName()));
+
+        // 5. Non-ChromeLauncherActivity hosting the HandoffIntentDispatcher component.
+        Intent nonLauncherIntent =
+                createForgedHandoffLaunchIntent(HANDOFF_INTENT_DISPATCHER_CLASS_NAME);
+        assertDispatchStripsHandoffExtras(
+                Robolectric.buildActivity(TestActivity.class, nonLauncherIntent).get(),
+                nonLauncherIntent);
+    }
+
+    @Test
+    @Config(sdk = HandoffUtils.HANDOFF_SDK_VERSION)
+    public void
+            testDispatchToTabbedActivity_HandoffIntentDispatcherWithoutPageContext_DoesNotAttachTrustToken() {
+        Intent noPageContextIntent =
+                createForgedHandoffLaunchIntent(HANDOFF_INTENT_DISPATCHER_CLASS_NAME);
+        noPageContextIntent.removeExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT);
+        assertLauncherStripsHandoffExtras(noPageContextIntent);
+    }
+
+    @Test
+    @Config(sdk = HandoffUtils.HANDOFF_SDK_VERSION - 1)
+    public void testDispatchToTabbedActivity_PreHandoffSdk_StripsTrustTokenAndPageContext() {
+        assertLauncherStripsHandoffExtras(
+                createForgedHandoffLaunchIntent(HANDOFF_INTENT_DISPATCHER_CLASS_NAME));
+    }
+
+    private static Intent createHandoffLaunchIntent(String className) {
+        return new Intent()
+                .setComponent(
+                        new ComponentName(
+                                ContextUtils.getApplicationContext().getPackageName(), className))
+                .putExtra(IntentHandler.EXTRA_INVOKED_FROM_HANDOFF, true)
+                .putExtra(Browser.EXTRA_CREATE_NEW_TAB, true)
+                .putExtra(IntentHandler.EXTRA_HANDOFF_URL, "https://example.com/form")
+                .putExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT, "AQIDBA==");
+    }
+
+    private static Intent createForgedHandoffLaunchIntent(String className) {
+        Intent forgedToken =
+                new Intent().setPackage(ContextUtils.getApplicationContext().getPackageName());
+        IntentUtils.addTrustedIntentExtras(forgedToken);
+        return createHandoffLaunchIntent(className)
+                .putExtra(IntentHandler.EXTRA_HANDOFF_TRUST_TOKEN, forgedToken);
+    }
+
+    private static void assertLauncherStripsHandoffExtras(Intent intent) {
+        assertDispatchStripsHandoffExtras(
+                Robolectric.buildActivity(ChromeLauncherActivity.class, intent).get(), intent);
+    }
+
+    private static void assertDispatchStripsHandoffExtras(Activity activity, Intent intent) {
+        LaunchIntentDispatcher.dispatchToTabbedActivity(activity, intent);
+        Intent launchedIntent = shadowOf(activity).getNextStartedActivity();
+        assertNotNull(launchedIntent);
+        assertFalse(launchedIntent.hasExtra(IntentHandler.EXTRA_HANDOFF_TRUST_TOKEN));
+        assertFalse(launchedIntent.hasExtra(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT));
     }
 
     private void useMockActivityManager() {

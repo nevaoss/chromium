@@ -16,6 +16,7 @@
 #include "base/i18n/test/scoped_rtl_for_testing.h"
 #include "base/memory/ptr_util.h"
 #include "base/memory/raw_ptr.h"
+#include "base/memory/raw_ref.h"
 #include "base/memory/weak_ptr.h"
 #include "base/run_loop.h"
 #include "base/scoped_observation.h"
@@ -74,6 +75,7 @@
 #include "ui/views/test/views_test_utils.h"
 #include "ui/views/test/widget_activation_waiter.h"
 #include "ui/views/test/widget_test.h"
+#include "ui/views/view_hierarchy_changed_details.h"
 #include "ui/views/view_test_api.h"
 #include "ui/views/view_tracker.h"
 #include "ui/views/views_features.h"
@@ -7667,14 +7669,21 @@ TEST_F(WidgetTest, ScheduledThemeChangeCancelledOnNativeWidgetDestruction) {
 }
 
 TEST_F(WidgetTest, NonClientViewOverlayViewOwnership) {
+  class OverlayWidgetDelegate : public WidgetDelegate {
+   public:
+    explicit OverlayWidgetDelegate(ViewTracker& tracker) : tracker_(tracker) {}
+    std::unique_ptr<View> CreateOverlayView() override {
+      auto view = std::make_unique<View>();
+      tracker_->SetView(view.get());
+      return view;
+    }
+
+   private:
+    const raw_ref<ViewTracker> tracker_;
+  };
+
   ViewTracker initial_tracker;
-  auto delegate = std::make_unique<WidgetDelegate>();
-  delegate->SetOverlayViewFactory(
-      base::BindLambdaForTesting([&initial_tracker]() {
-        auto view = std::make_unique<View>();
-        initial_tracker.SetView(view.get());
-        return view;
-      }));
+  auto delegate = std::make_unique<OverlayWidgetDelegate>(initial_tracker);
 
   auto widget = std::make_unique<Widget>();
   Widget::InitParams params = CreateParams(

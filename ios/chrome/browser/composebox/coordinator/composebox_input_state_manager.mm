@@ -13,6 +13,7 @@
 #import "base/strings/sys_string_conversions.h"
 #import "components/contextual_search/contextual_search_metrics_recorder.h"
 #import "components/contextual_search/contextual_search_session_handle.h"
+#import "components/contextual_search/input_state_model_routing.h"
 #import "components/omnibox/browser/aim_eligibility_service.h"
 #import "components/omnibox/common/omnibox_features.h"
 #import "components/prefs/pref_service.h"
@@ -201,7 +202,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
   // selected (e.g. in regular search). Unlike `InputStateModel`, which only
   // models AIM state and always keeps a concrete active model, this manager
   // also covers regular search where no model applies.
-  omnibox::ModelMode _activeModel;
+  omnibox::ModelKey _activeModel;
 
   // The web state list of the browser.
   raw_ptr<WebStateList> _webStateList;
@@ -345,7 +346,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
   }
 }
 
-- (omnibox::ModelMode)activeModel {
+- (omnibox::ModelKey)activeModel {
   // `InputStateModel` keeps its default model active even in regular search,
   // where no model applies on the client.
   if ([self isRegularSearch] || !_inputStateModel) {
@@ -354,7 +355,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
   return _inputStateModel->GetInputState().active_model;
 }
 
-- (void)setActiveModel:(omnibox::ModelMode)model
+- (void)setActiveModel:(omnibox::ModelKey)model
     explicitUserAction:(BOOL)explicitUserAction {
   if (!_inputStateModel) {
     return;
@@ -482,7 +483,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
   return search::DefaultSearchProviderIsGoogle(_templateURLService);
 }
 
-- (BOOL)canSelectModel:(omnibox::ModelMode)model {
+- (BOOL)canSelectModel:(omnibox::ModelKey)model {
   return [self isModelAllowed:model] && ![self isModelDisabled:model];
 }
 
@@ -727,6 +728,13 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
   NSArray<ComposeboxInputItem*>* containedItems = self.items.containedItems;
 
   if ([self isRegularSearch]) {
+    // With dynamic AIM fulfillment, the attachments aren't discarded when
+    // regular search can handle all of them (they can all go to the Search
+    // results page).
+    if ([self isDynamicAIMFulfillmentEnabled] && _inputStateModel &&
+        _inputStateModel->CanAttachmentsGoToSrp()) {
+      return invalidatedItems;
+    }
     // Invalidate all items.
     if (containedItems) {
       [invalidatedItems addObjectsFromArray:containedItems];
@@ -775,6 +783,9 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
   }
   if ([self isDynamicAIMFulfillmentEnabled]) {
     _inputStateModel->EnableDynamicAimFulfillment();
+    _inputStateModel->SetServerSrpInputMode(
+        contextual_search::ServerSrpInputModeFromResponse(
+            _aimEligibilityService->GetMostRecentResponse()));
   }
 
   [self startInputStateObservation];
@@ -815,8 +826,8 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
 }
 
 // Returns `YES` if the given `model` matches `modelMode`.
-- (BOOL)isModel:(omnibox::ModelMode)model
-    matchingModelMode:(omnibox::ModelMode)modelMode {
+- (BOOL)isModel:(omnibox::ModelKey)model
+    matchingModelMode:(omnibox::ModelKey)modelMode {
   if ([self isRegularSearch] || ![self willFulfillInAIM]) {
     // Any model is valid in regular search or on the Search results page.
     return YES;
@@ -998,7 +1009,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
 }
 
 // Whether the given `model` is allowed.
-- (BOOL)isModelAllowed:(omnibox::ModelMode)model {
+- (BOOL)isModelAllowed:(omnibox::ModelKey)model {
   // `MODEL_MODE_UNSPECIFIED` represents having no explicit model selection
   // (e.g. when resetting on return to regular search) and is always allowed,
   // even though it is not part of `_inputState->allowed_models`.
@@ -1022,7 +1033,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
 }
 
 // Whether the given `model` is disabled.
-- (BOOL)isModelDisabled:(omnibox::ModelMode)model {
+- (BOOL)isModelDisabled:(omnibox::ModelKey)model {
   if (!_inputState.has_value()) {
     return NO;
   }
@@ -1036,7 +1047,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
   if (!_inputState.has_value()) {
     return @[];
   }
-  omnibox::ModelMode activeModel = self.activeModel;
+  omnibox::ModelKey activeModel = self.activeModel;
   BOOL disableModelSelection = [self isModelSelectionDisabledByActiveTool];
 
   NSMutableArray<ComposeboxModelItem*>* items = [NSMutableArray array];
@@ -1097,7 +1108,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
 }
 
 // Sets the active model in input state model.
-- (void)setActiveModelInInputState:(omnibox::ModelMode)model
+- (void)setActiveModelInInputState:(omnibox::ModelKey)model
                 explicitUserAction:(BOOL)explicitUserAction {
   if (!_inputState.has_value()) {
     return;
@@ -1110,7 +1121,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
   // through instead, which makes `InputStateModel` leave AI Mode.
   BOOL leavesAIMode =
       [self isRegularSearch] && [self isDynamicAIMFulfillmentEnabled];
-  omnibox::ModelMode requestedModelMode =
+  omnibox::ModelKey requestedModelMode =
       model != omnibox::ModelMode::MODEL_MODE_UNSPECIFIED || leavesAIMode
           ? model
           : _inputState->GetDefaultModel();
@@ -1176,7 +1187,7 @@ omnibox::InputType InputTypeForItemType(ComposeboxInputItemType item_type) {
 }
 
 /// Returns the default model for the active tool mode.
-- (omnibox::ModelMode)defaultModel {
+- (omnibox::ModelKey)defaultModel {
   if (![self willFulfillInAIM] || !_inputState.has_value()) {
     return omnibox::ModelMode::MODEL_MODE_UNSPECIFIED;
   }

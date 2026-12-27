@@ -150,6 +150,7 @@
 <translation id="1408847409015257906">Klepněte na Ochrana soukromí a zabezpečení.</translation>
 <translation id="1411386976162024013">Vizuální vyhledávání Lens</translation>
 <translation id="1414315029670184034">Nepovolovat webům používat kameru</translation>
+<translation id="141484693809490782">Web <ph name="WEBSITE" /> chce stáhnout soubor a otevřít ho ve vaší Peněžence.</translation>
 <translation id="1426410128494586442">Ano</translation>
 <translation id="1430915738399379752">Tisk</translation>
 <translation id="1433478348197382180">Režim čtení</translation>
@@ -973,7 +974,6 @@
 <translation id="4004204301268239848">Hesla se ukládají do vašeho účtu Google, abyste je mohli používat na všech zařízeních.</translation>
 <translation id="4007463141047732631">Upravit skupinu</translation>
 <translation id="4011489366247192265">Z</translation>
-<translation id="4014099645251211155">Ptejte se Gemini v Chromu na cokoli na stránce</translation>
 <translation id="4017599800655151880">Miniatura</translation>
 <translation id="4018440314314549819">Automaticky vyplňujte hesla</translation>
 <translation id="4021447724486050609">Aktualizujte prohlížeč</translation>
@@ -1123,7 +1123,6 @@
 <translation id="4509345063551561634">Umístění:</translation>
 <translation id="4517684186578051919">Informace o zařízení</translation>
 <translation id="4520798012560649652">Další informace o anonymním režimu</translation>
-<translation id="4524737913322680818">Nakupujte, plánujte a dělejte další věci s Gemini v Chromu</translation>
 <translation id="452503091941773389">{count,plural, =1{{count} záložka}few{{count} záložky}many{{count} záložky}other{{count} záložek}}</translation>
 <translation id="4525629404718770519">Zobrazovat náhledy odkazů</translation>
 <translation id="452750746583162491">Zkontrolovat synchronizovaná data</translation>
@@ -2596,6 +2595,7 @@ Kdykoli můžete začít znovu.</translation>
 <translation id="8909459547399237818">Vyberte Správce hesel a potom klepněte na Přidat widget</translation>
 <translation id="891282356902782456">Heslo se uloží pouze do tohoto zařízení. Pokud chcete používat v jiných zařízeních, uložte ho do svého účtu Google <ph name="EMAIL" />.</translation>
 <translation id="8915916167043355778">Zavřít vše</translation>
+<translation id="8917404568798356367">Web <ph name="WEBSITE" /> chce stáhnout soubor a přidat ho do vašeho kalendáře.</translation>
 <translation id="892185197271200809">Ke skupině karet <ph name="GROUP_NAME" /> všichni okamžitě ztratí přístup a bude smazána ze všech zařízení</translation>
 <translation id="8923178205567790913">Hesla</translation>
 <translation id="8926498511977337209">Prohlížení v anonymním režimu</translation>

@@ -10,6 +10,7 @@
 #include <memory>
 #include <utility>
 
+#include "base/check_op.h"
 #include "base/compiler_specific.h"
 #include "base/files/file.h"
 #include "base/logging.h"
@@ -23,7 +24,6 @@
 #include "storage/browser/blob/blob_entry.h"
 #include "storage/browser/blob/blob_storage_registry.h"
 #include "storage/browser/blob/shareable_blob_data_item.h"
-#include "third_party/blink/public/common/blob/blob_utils.h"
 
 using base::FilePath;
 
@@ -61,7 +61,8 @@ base::span<uint8_t> BlobDataBuilder::FutureData::GetDataToPopulate(
   DCHECK_EQ(item_->type(), BlobDataItem::Type::kBytes);
   base::CheckedNumeric<size_t> checked_end = offset;
   checked_end += length;
-  if (!checked_end.IsValid() || checked_end.ValueOrDie() > item_->length()) {
+  if (!checked_end.IsValid() ||
+      checked_end.ValueOrDie() > item_->length().value()) {
     DVLOG(1) << "Invalid offset or length.";
     return base::span<uint8_t>();
   }
@@ -77,15 +78,15 @@ BlobDataBuilder::FutureFile& BlobDataBuilder::FutureFile::operator=(
 BlobDataBuilder::FutureFile::~FutureFile() = default;
 
 bool BlobDataBuilder::FutureFile::Populate(
-    scoped_refptr<ShareableFileReference> file_reference,
+    scoped_refptr<ScopedBackingFile> backing_file,
     const base::Time& expected_modification_time) {
   if (!item_) {
     DVLOG(1) << "File item already populated";
     return false;
   }
   DCHECK_EQ(item_->type(), BlobDataItem::Type::kFile);
-  item_->PopulateFile(file_reference->path(), expected_modification_time,
-                      file_reference);
+  item_->PopulateFile(backing_file->data.path(), expected_modification_time,
+                      backing_file);
   item_ = nullptr;
   return true;
 }
@@ -107,7 +108,7 @@ void BlobDataBuilder::AppendData(base::span<const uint8_t> data) {
   pending_transport_items_.push_back(shareable_item);
   items_.push_back(std::move(shareable_item));
 
-  total_size_ += data.size();
+  AddSize(data.size());
   total_memory_size_ += data.size();
   transport_quota_needed_ += data.size();
   found_memory_transport_ = true;
@@ -121,7 +122,7 @@ BlobDataBuilder::FutureData BlobDataBuilder::AppendFutureData(size_t length) {
   pending_transport_items_.push_back(shareable_item);
   items_.push_back(std::move(shareable_item));
 
-  total_size_ += length;
+  AddSize(length);
   total_memory_size_ += length;
   transport_quota_needed_ += length;
   found_memory_transport_ = true;
@@ -134,7 +135,6 @@ BlobDataBuilder::FutureFile BlobDataBuilder::AppendFutureFile(
     uint64_t length,
     uint64_t file_id) {
   CHECK_NE(length, 0ull);
-  DCHECK_NE(length, blink::BlobUtils::kUnknownSize);
   auto item = BlobDataItem::CreateFutureFile(offset, length, file_id);
 
   auto shareable_item = base::MakeRefCounted<ShareableBlobDataItem>(
@@ -142,7 +142,7 @@ BlobDataBuilder::FutureFile BlobDataBuilder::AppendFutureFile(
   pending_transport_items_.push_back(shareable_item);
   items_.push_back(std::move(shareable_item));
 
-  total_size_ += length;
+  AddSize(length);
   transport_quota_needed_ += length;
   found_file_transport_ = true;
 
@@ -152,28 +152,40 @@ BlobDataBuilder::FutureFile BlobDataBuilder::AppendFutureFile(
 void BlobDataBuilder::AppendFile(
     const FilePath& file_path,
     uint64_t offset,
-    uint64_t length,
+    std::optional<uint64_t> length,
     const base::Time& expected_modification_time,
     file_access::ScopedFileAccessDelegate::RequestFilesAccessIOCallback
-        file_access) {
+        file_access,
+    ScopedFile backing_file) {
+  CHECK(backing_file.path().empty() || backing_file.path() == file_path);
+  if (length) {
+    AddSize(*length);
+  } else {
+    // Unknown size items have to be the only item.
+    has_blob_errors_ |= !items_.empty();
+    total_size_.reset();
+  }
+  scoped_refptr<ScopedBackingFile> backing_file_ref;
+  if (!backing_file.path().empty()) {
+    backing_file_ref =
+        base::MakeRefCounted<ScopedBackingFile>(std::move(backing_file));
+  }
   auto item = BlobDataItem::CreateFile(
       file_path, offset, length, expected_modification_time,
-      ShareableFileReference::Get(file_path), std::move(file_access));
+      std::move(backing_file_ref), std::move(file_access));
   DCHECK(!item->IsFutureFileItem()) << file_path.value();
 
   auto shareable_item = base::MakeRefCounted<ShareableBlobDataItem>(
       std::move(item), ShareableBlobDataItem::POPULATED_WITHOUT_QUOTA,
       creator_identity_);
   items_.push_back(std::move(shareable_item));
-
-  total_size_ += length;
 }
 
 void BlobDataBuilder::AppendBlob(const std::string& uuid,
                                  uint64_t offset,
-                                 uint64_t length,
+                                 std::optional<uint64_t> length,
                                  const BlobStorageRegistry& blob_registry) {
-  DCHECK_GT(length, 0ul);
+  CHECK(!length || *length > 0);
   scoped_refptr<const BlobEntry> ref_entry = blob_registry.GetEntry(uuid);
 
   // Self-references or non-existing blob references are invalid.
@@ -191,17 +203,22 @@ void BlobDataBuilder::AppendBlob(const std::string& uuid,
 
   // If we're referencing a blob with unknown size, the caller needs to provide
   // an explicit length for how much of the blob to reference.
-  if (ref_entry->total_size() == blink::BlobUtils::kUnknownSize &&
-      length == blink::BlobUtils::kUnknownSize) {
+  if (!ref_entry->total_size() && !length) {
     has_blob_errors_ = true;
     return;
   }
 
-  if (length == blink::BlobUtils::kUnknownSize) {
-    length = ref_entry->total_size() - offset;
+  if (!length) {
+    uint64_t remaining;
+    if (!base::CheckSub(ref_entry->total_size().value(), offset)
+             .AssignIfValid(&remaining)) {
+      has_blob_errors_ = true;
+      return;
+    }
+    length = remaining;
   }
 
-  total_size_ += length;
+  AddSize(*length);
 
   // If we're referencing the whole blob, then we don't need to slice.
   if (offset == 0 && length == ref_entry->total_size()) {
@@ -209,7 +226,7 @@ void BlobDataBuilder::AppendBlob(const std::string& uuid,
       if (shareable_item->item()->type() == BlobDataItem::Type::kBytes ||
           shareable_item->item()->type() ==
               BlobDataItem::Type::kBytesDescription) {
-        total_memory_size_ += shareable_item->item()->length();
+        total_memory_size_ += shareable_item->item()->length().value();
       }
       items_.push_back(shareable_item);
     }
@@ -218,31 +235,43 @@ void BlobDataBuilder::AppendBlob(const std::string& uuid,
 
   // Validate our reference has good offset & length.
   uint64_t end_byte;
-  if (!base::CheckAdd(offset, length).AssignIfValid(&end_byte) ||
-      end_byte > ref_entry->total_size()) {
+  if (!base::CheckAdd(offset, *length).AssignIfValid(&end_byte) ||
+      (ref_entry->total_size() && end_byte > *ref_entry->total_size())) {
     has_blob_errors_ = true;
     return;
   }
 
   // If `ref_entry` is a blob with unknown size it must always consist of a
   // single file item, and as such we can just add a reference to the same file.
-  if (ref_entry->total_size() == blink::BlobUtils::kUnknownSize) {
+  if (!ref_entry->total_size()) {
     CHECK_EQ(ref_entry->items().size(), 1u);
     const scoped_refptr<BlobDataItem>& source_item =
         ref_entry->items()[0]->item();
-    CHECK_EQ(source_item->type(), BlobDataItem::Type::kFile);
-    CHECK(!source_item->IsFutureFileItem());
-
+    scoped_refptr<BlobDataItem> item;
+    if (source_item->type() == BlobDataItem::Type::kFileFilesystem) {
+      if (!base::IsValueInRangeForNumericType<int64_t>(end_byte)) {
+        has_blob_errors_ = true;
+        return;
+      }
+      item = BlobDataItem::CreateFileFilesystem(
+          source_item->filesystem_url(), source_item->offset() + offset, length,
+          source_item->expected_modification_time(),
+          source_item->file_system_context(), source_item->file_access_);
+    } else {
+      CHECK_EQ(source_item->type(), BlobDataItem::Type::kFile);
+      CHECK(!source_item->IsFutureFileItem());
+      item = BlobDataItem::CreateFile(
+          source_item->path(), source_item->offset() + offset, length,
+          source_item->expected_modification_time(), source_item->backing_file_,
+          source_item->file_access_);
+    }
     items_.push_back(base::MakeRefCounted<ShareableBlobDataItem>(
-        BlobDataItem::CreateFile(
-            source_item->path(), source_item->offset() + offset, length,
-            source_item->expected_modification_time(), source_item->file_ref_,
-            source_item->file_access_),
-        ShareableBlobDataItem::POPULATED_WITHOUT_QUOTA, creator_identity_));
+        std::move(item), ShareableBlobDataItem::POPULATED_WITHOUT_QUOTA,
+        creator_identity_));
     return;
   }
 
-  SliceBlob(std::move(ref_entry), offset, length);
+  SliceBlob(std::move(ref_entry), offset, *length);
 }
 
 void BlobDataBuilder::SliceBlob(scoped_refptr<const BlobEntry> source,
@@ -250,7 +279,7 @@ void BlobDataBuilder::SliceBlob(scoped_refptr<const BlobEntry> source,
                                 uint64_t slice_size) {
   const auto& source_items = source->items();
   const auto& offsets = source->offsets();
-  DCHECK_LE(slice_offset + slice_size, source->total_size());
+  CHECK_LE(slice_offset + slice_size, source->total_size().value());
   size_t item_index =
       std::upper_bound(offsets.begin(), offsets.end(), slice_offset) -
       offsets.begin();
@@ -263,9 +292,8 @@ void BlobDataBuilder::SliceBlob(scoped_refptr<const BlobEntry> source,
        item_index < num_items && total_sliced < slice_size; item_index++) {
     const scoped_refptr<BlobDataItem>& source_item =
         source_items[item_index]->item();
-    uint64_t source_length = source_item->length();
+    uint64_t source_length = source_item->length().value();
     BlobDataItem::Type type = source_item->type();
-    DCHECK_NE(source_length, blink::BlobUtils::kUnknownSize);
     DCHECK_NE(source_length, 0ull);
 
     uint64_t read_size =
@@ -305,8 +333,8 @@ void BlobDataBuilder::SliceBlob(scoped_refptr<const BlobEntry> source,
       case BlobDataItem::Type::kFile: {
         data_item = BlobDataItem::CreateFile(
             source_item->path(), source_item->offset() + item_offset, read_size,
-            source_item->expected_modification_time(), source_item->file_ref_,
-            source_item->file_access_);
+            source_item->expected_modification_time(),
+            source_item->backing_file_, source_item->file_access_);
 
         if (source_item->IsFutureFileItem()) {
           // The source file isn't a real file yet (path is fake), so store the
@@ -342,18 +370,34 @@ void BlobDataBuilder::SliceBlob(scoped_refptr<const BlobEntry> source,
 
 void BlobDataBuilder::AppendBlob(const std::string& uuid,
                                  const BlobStorageRegistry& blob_registry) {
-  AppendBlob(uuid, 0, blink::BlobUtils::kUnknownSize, blob_registry);
+  AppendBlob(uuid, 0, std::nullopt, blob_registry);
+}
+
+void BlobDataBuilder::AddSize(uint64_t size) {
+  if (total_size_) {
+    *total_size_ += size;
+  } else {
+    // A known size item can't mix with an unknown size item.
+    has_blob_errors_ = true;
+  }
 }
 
 void BlobDataBuilder::AppendFileSystemFile(
     const FileSystemURL& url,
     uint64_t offset,
-    uint64_t length,
+    std::optional<uint64_t> length,
     const base::Time& expected_modification_time,
     scoped_refptr<FileSystemContext> file_system_context,
     file_access::ScopedFileAccessDelegate::RequestFilesAccessIOCallback
         file_access) {
-  DCHECK_GT(length, 0ul);
+  CHECK(!length || *length > 0);
+  if (length) {
+    AddSize(*length);
+  } else {
+    // Unknown size items have to be the only item.
+    has_blob_errors_ |= !items_.empty();
+    total_size_.reset();
+  }
   auto item = BlobDataItem::CreateFileFilesystem(
       url, offset, length, expected_modification_time,
       std::move(file_system_context), std::move(file_access));
@@ -362,8 +406,6 @@ void BlobDataBuilder::AppendFileSystemFile(
       std::move(item), ShareableBlobDataItem::POPULATED_WITHOUT_QUOTA,
       creator_identity_);
   items_.push_back(std::move(shareable_item));
-
-  total_size_ += length;
 }
 
 void BlobDataBuilder::AppendMojoDataItem(mojom::BlobDataItemPtr item_ptr) {
@@ -371,7 +413,7 @@ void BlobDataBuilder::AppendMojoDataItem(mojom::BlobDataItemPtr item_ptr) {
     return;
   auto item = BlobDataItem::CreateMojoDataItem(std::move(item_ptr));
 
-  total_size_ += item->length();
+  AddSize(item->length().value());
   auto shareable_item = base::MakeRefCounted<ShareableBlobDataItem>(
       std::move(item), ShareableBlobDataItem::POPULATED_WITHOUT_QUOTA,
       creator_identity_);

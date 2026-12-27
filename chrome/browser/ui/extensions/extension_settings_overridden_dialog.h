@@ -9,6 +9,7 @@
 #include <optional>
 #include <string>
 
+#include "base/auto_reset.h"
 #include "base/functional/callback.h"
 #include "base/memory/raw_ptr_exclusion.h"
 #include "base/memory/raw_ref.h"
@@ -18,10 +19,6 @@
 #include "extensions/common/extension_id.h"
 
 class Profile;
-
-namespace extensions {
-class Extension;
-}  // namespace extensions
 
 namespace gfx {
 struct VectorIcon;
@@ -90,21 +87,12 @@ class ExtensionSettingsOverriddenDialog
 
   static void RegisterProfilePrefs(user_prefs::PrefRegistrySyncable* registry);
 
-  // Returns true if the extension with the given `id` has already had settings
-  // overridden dialog shown for.
-  static bool HasShownFor(Profile& profile, const extensions::ExtensionId& id);
-
   // Returns true if the extension with the given `id` has already been
   // acknowledged.
   static bool HasAcknowledgedExtension(
       Profile& profile,
       const extensions::ExtensionId& id,
       const std::string& extension_acknowledged_preference_name);
-
-  // Returns true if a simple overridden extension should get a dialog shown.
-  static bool ShouldShowForSimpleOverrideExtension(
-      Profile& profile,
-      const extensions::Extension& extension);
 
   // SettingsOverriddenDialogController:
   bool ShouldShow() override;
@@ -114,8 +102,7 @@ class ExtensionSettingsOverriddenDialog
   void HandleDialogResult(DialogResult result) override;
 
   // Sets a callback to be invoked when the dialog result is handled.
-  using DialogResultCallback =
-      base::OnceCallback<void(std::optional<DialogResult> result)>;
+  using DialogResultCallback = base::OnceCallback<void(DialogResult result)>;
   void SetDialogResultCallback(DialogResultCallback callback);
 
   // Potentially triggers a HaTS survey, for the trigger value supplied in
@@ -142,6 +129,11 @@ class ExtensionSettingsOverriddenDialog
       "Closed without user action";
 
  private:
+  // Returns true when the explicit-choice feature is enabled and the dialog
+  // parameters contain the information required for an explicit choice dialog
+  // (not all dialogs utilize the explicit choice UI).
+  bool UsesExplicitChoiceUi() const;
+
   // Disables the extension that controls the setting.
   void DisableControllingExtension();
 
@@ -149,12 +141,17 @@ class ExtensionSettingsOverriddenDialog
   // prompting.
   void AcknowledgeControllingExtension();
 
+  // Configuration, display content, and metrics metadata for the dialog.
   const Params params_;
 
   // The profile associated with the controller.
   const raw_ref<Profile> profile_;
 
   DialogResultCallback dialog_result_callback_;
+
+  // Holds the process-wide active-dialog lock while an explicit-choice dialog
+  // is open.
+  std::optional<base::AutoReset<bool>> active_dialog_reset_;
 
   // Time the dialog was shown.
   base::TimeTicks show_time_;

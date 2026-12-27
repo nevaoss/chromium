@@ -8,6 +8,7 @@
 
 #include "base/functional/bind.h"
 #include "base/i18n/base_i18n_switches.h"
+#include "base/numerics/safe_conversions.h"
 #include "base/test/bind.h"
 #include "base/test/scoped_feature_list.h"
 #include "build/build_config.h"
@@ -20,6 +21,7 @@
 #include "chrome/browser/ui/tabs/features.h"
 #include "chrome/browser/ui/tabs/tab_group_model.h"
 #include "chrome/browser/ui/tabs/tab_strip_model.h"
+#include "chrome/browser/ui/tabs/tab_style.h"
 #include "chrome/browser/ui/tabs/vertical_tab_strip_state_controller.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/views/frame/base_tab_strip_region_view.h"
@@ -33,7 +35,7 @@
 #include "chrome/browser/ui/views/tabs/common/tab_view.h"
 #include "chrome/browser/ui/views/tabs/common/unpinned_tab_container_view.h"
 #include "chrome/browser/ui/views/tabs/dragging/tab_drag_controller.h"
-#include "chrome/browser/ui/views/test/vertical_tabs_interactive_test_mixin.h"
+#include "chrome/browser/ui/views/test/tab_strip_browser_test_mixin.h"
 #include "chrome/browser/ui/web_applications/test/web_app_browsertest_util.h"
 #include "chrome/browser/web_applications/model/display_override.h"
 #include "chrome/browser/web_applications/test/os_integration_test_override_impl.h"
@@ -178,11 +180,14 @@ DEFINE_LOCAL_STATE_IDENTIFIER_VALUE(ui::test::PollingStateObserver<int>,
                                     kScrollOffsetPoller);
 
 class TabDragTestBase
-    : public VerticalTabsInteractiveTestMixin<InteractiveBrowserTest> {
+    : public TabStripBrowserTestMixin<InteractiveBrowserTest> {
  public:
   TabDragTestBase() = default;
   ~TabDragTestBase() override = default;
 
+  TabStripOrientation GetInitialOrientation() const override {
+    return orientation();
+  }
   virtual TabStripOrientation orientation() const = 0;
   virtual bool is_rtl() const = 0;
   bool is_horizontal() const {
@@ -192,7 +197,7 @@ class TabDragTestBase
   int TrailingStep() const { return -LeadingStep(); }
 
   void SetUpCommandLine(base::CommandLine* command_line) override {
-    VerticalTabsInteractiveTestMixin<InteractiveBrowserTest>::SetUpCommandLine(
+    TabStripBrowserTestMixin<InteractiveBrowserTest>::SetUpCommandLine(
         command_line);
     if (is_rtl()) {
       command_line->AppendSwitchASCII(::switches::kForceUIDirection,
@@ -209,27 +214,7 @@ class TabDragTestBase
     // event ack runs the event may not have been processed.
     aura::Env::set_initial_throttle_input_on_resize_for_testing(false);
 #endif
-    VerticalTabsInteractiveTestMixin<InteractiveBrowserTest>::SetUp();
-  }
-
-  void SetUpOnMainThread() override {
-    if (is_horizontal()) {
-      VerticalTabsBrowserTestMixin<
-          InteractiveBrowserTest>::ExitVerticalTabsMode();
-    } else {
-      VerticalTabsBrowserTestMixin<
-          InteractiveBrowserTest>::EnterVerticalTabsMode();
-    }
-    InteractiveBrowserTest::SetUpOnMainThread();
-  }
-
-  const std::vector<base::test::FeatureRefAndParams> GetEnabledFeatures()
-      override {
-    auto enabled = VerticalTabsInteractiveTestMixin<
-        InteractiveBrowserTest>::GetEnabledFeatures();
-    enabled.push_back({tabs::kTabStripUnification, {}});
-    enabled.push_back({features::kCollapseTabGroupDuringDrag, {}});
-    return enabled;
+    TabStripBrowserTestMixin<InteractiveBrowserTest>::SetUp();
   }
 
  protected:
@@ -2246,6 +2231,63 @@ IN_PROC_BROWSER_TEST_P(HorizontalTabDragTest, DragMultipleCompressedTabs) {
 }
 
 IN_PROC_BROWSER_TEST_P(HorizontalTabDragTest,
+                       MultiTabDragReversesQuicklyAfterSwap) {
+#if BUILDFLAG(IS_OZONE)
+  if (ui::OzonePlatform::RunningOnWaylandForTest()) {
+    GTEST_SKIP() << "Incremental dragging times out on Wayland Mutter";
+  }
+#endif
+  TabStripModel* tab_strip_model = browser()->GetTabStripModel();
+  ASSERT_NE(nullptr, tab_strip_model);
+  const int leading_step = LeadingStep();
+  const int trailing_step = TrailingStep();
+  tabs::TabInterface* tab8 = nullptr;
+
+  RunTestSequence(
+      Do([this, tab_strip_model, &tab8]() {
+        // Add 9 tabs so selecting 8 contiguous tabs still leaves trailing tabs.
+        for (int i = 0; i < 9; ++i) {
+          chrome::AddTabAt(browser(), GURL(url::kAboutBlankURL), -1,
+                           /*foreground=*/false);
+        }
+        views::test::RunScheduledLayout(&GetBrowserView());
+        tab8 = tab_strip_model->GetTabAtIndex(8);
+      }),
+      // Select tabs 0 through 7 and start dragging from tab 3.
+      SelectTabsInRange(0, 7), StartDragAtTab(3),
+      // Drag toward the trailing edge until the selected tabs swap past tab 8.
+      Do([this, tab_strip_model, &tab8, trailing_step]() {
+        const gfx::Rect draggable_bounds =
+            GetTabStripRegionView()->GetTabStripDraggableBounds();
+        while (tab_strip_model->GetIndexOfTab(tab8) != 0) {
+          StepDrag(trailing_step * 4);
+          if (HasFatalFailure()) {
+            return;
+          }
+          ASSERT_TRUE(draggable_bounds.Contains(current_mouse_pos_))
+              << "Reached edge of draggable bounds without swapping past tab8";
+        }
+        // Verify the collective width would yield a threshold larger than
+        // 20 DIP if scaled by all dragged tabs.
+        const int collective_width =
+            GetUnpinnedContainer()->GetDraggingViewsBounds().width();
+        const int n_scaled_threshold = base::ClampRound(
+            static_cast<double>(collective_width) /
+            TabStyle::Get()->GetStandardWidth(/*is_split=*/false) * 16);
+        ASSERT_GT(n_scaled_threshold, 20);
+      }),
+      // Drag back 20 DIP toward the leading edge. Since the threshold is scaled
+      // by a single tab (at most 16 DIP), the tabs should immediately swap
+      // back.
+      Do([this, leading_step]() { StepDrag(leading_step * 20); }),
+      Do([tab_strip_model, &tab8]() {
+        EXPECT_EQ(8, tab_strip_model->GetIndexOfTab(tab8));
+      }),
+      ReleaseMouseAsync(), PollState(kDragStatePoller, GetDragActive()),
+      WaitForState(kDragStatePoller, false));
+}
+
+IN_PROC_BROWSER_TEST_P(HorizontalTabDragTest,
                        DetachCompressedTabPreservesBoundsDuringDrag) {
   gfx::Rect initial_tab_bounds;
 
@@ -2707,7 +2749,9 @@ IN_PROC_BROWSER_TEST_P(TabbedWebAppTabDragTest, IsHomeTabNotDetachable) {
 }
 
 // Detachable tabs are not supported for PWAs on Mac.
-#if !BUILDFLAG(IS_MAC)
+// TODO(crbug.com/40245163): Enable this test for Linux (uses
+// ReleaseMouseAsync(); see crbug.com/582409410 / crrev.com/c/7915696).
+#if !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_LINUX)
 IN_PROC_BROWSER_TEST_P(TabbedWebAppTabDragTest, CantDragHomeTab) {
   ASSERT_NO_FATAL_FAILURE(SetUpTabbedWebAppWithHomeAndSecondTab());
 
@@ -2727,7 +2771,7 @@ IN_PROC_BROWSER_TEST_P(TabbedWebAppTabDragTest, CantDragHomeTab) {
         EXPECT_EQ(home_tab, browser()->GetTabStripModel()->GetTabAtIndex(0));
       }));
 }
-#endif  // !BUILDFLAG(IS_MAC)
+#endif  // !BUILDFLAG(IS_MAC) && !BUILDFLAG(IS_LINUX)
 
 namespace {
 

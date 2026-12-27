@@ -48,6 +48,7 @@
 #include "components/feature_engagement/public/feature_constants.h"
 #include "third_party/lens_server_proto/search_communication.pb.h"
 #include "ui/actions/actions.h"  // nogncheck
+#include "ui/base/pointer/touch_ui_controller.h"
 #endif
 #include "chrome/browser/ui/webui/cr_components/searchbox/searchbox_handler.h"
 #include "chrome/browser/ui/webui/webui_embedding_context.h"
@@ -281,9 +282,13 @@ class FakeContextualTasksPermissionController
       toolbar_ui_api::mojom::LhsChipIdentifier identifier) override {}
   void OnChipCollapseAnimationEnded(
       toolbar_ui_api::mojom::LhsChipIdentifier identifier) override {}
+  void CompletePendingCollapseAnimations() override {
+    ++complete_pending_collapse_animations_count;
+  }
 
   // Arguments of the last `OnChipClicked()` call.
   int chip_clicked_count = 0;
+  int complete_pending_collapse_animations_count = 0;
   toolbar_ui_api::mojom::LhsChipIdentifier last_clicked_identifier =
       toolbar_ui_api::mojom::LhsChipIdentifier::kLocationIcon;
   bool last_clicked_is_mouse_interaction = false;
@@ -333,6 +338,10 @@ class MockToolbarPage : public contextual_tasks_toolbar::mojom::Page {
               (const std::string& full_name, const std::string& email),
               (override));
   MOCK_METHOD(void, SetSignedInAccountCount, (uint32_t count), (override));
+  MOCK_METHOD(void,
+              OnLayoutConstantsVersionChanged,
+              (uint32_t version),
+              (override));
 
   mojo::PendingRemote<contextual_tasks_toolbar::mojom::Page>
   BindAndGetRemote() {
@@ -2161,7 +2170,36 @@ TEST_F(ContextualTasksUiTest, ContextualTasksToolbarUIServiceBindTest) {
     auto result = future.Take();
     ASSERT_TRUE(result.has_value());
     EXPECT_TRUE(result.value()->state);
-    EXPECT_TRUE(result.value()->update_stream.is_valid());
+    ASSERT_TRUE(result.value()->update_stream.is_valid());
+    EXPECT_EQ(fake_controller.complete_pending_collapse_animations_count, 1);
+
+    // Keep the first observer pipe alive while a second client queries initial
+    // state: pending collapse animations must not be force-completed while an
+    // active observer is still connected.
+    mojo::ScopedMessagePipeHandle live_observer_pipe =
+        result.value()->update_stream.PassPipe();
+    base::test::TestFuture<
+        base::expected<contextual_tasks_toolbar::mojom::InitialStatePtr,
+                       mojo_base::mojom::ErrorPtr>>
+        second_future;
+    remote->GetInitialState(second_future.GetCallback());
+    auto second_result = second_future.Take();
+    ASSERT_TRUE(second_result.has_value());
+    EXPECT_EQ(fake_controller.complete_pending_collapse_animations_count, 1);
+  }
+
+  // Once all previous observers disconnect (e.g. across a WebUI rebind), the
+  // next `GetInitialState()` settles any stranded mid-collapse animations.
+  task_environment()->RunUntilIdle();
+  {
+    base::test::TestFuture<
+        base::expected<contextual_tasks_toolbar::mojom::InitialStatePtr,
+                       mojo_base::mojom::ErrorPtr>>
+        rebind_future;
+    remote->GetInitialState(rebind_future.GetCallback());
+    auto rebind_result = rebind_future.Take();
+    ASSERT_TRUE(rebind_result.has_value());
+    EXPECT_EQ(fake_controller.complete_pending_collapse_animations_count, 2);
   }
 
   remote->OnChipClicked(
@@ -2190,6 +2228,40 @@ TEST_F(ContextualTasksUiTest, ContextualTasksToolbarUIServiceBindTest) {
   EXPECT_EQ(fake_controller.last_pointer_exited(),
             toolbar_ui_api::mojom::LhsChipIdentifier::kPermissionIndicator);
 }
+
+#if !BUILDFLAG(IS_ANDROID)
+TEST_F(ContextualTasksUiTest,
+       TouchUiChangeUpdatesToolbarLayoutConstantsVersion) {
+  ui::TouchUiController::TouchUiScoperForTesting touch_scoper(
+      /*touch_ui_enabled=*/false);
+
+  content::TestWebUI web_ui;
+  web_ui.set_web_contents(embedded_web_contents_.get());
+  ContextualTasksUI controller(&web_ui);
+
+  testing::NiceMock<MockContextualTasksToolbarPage> toolbar_page;
+  mojo::PendingRemote<contextual_tasks_toolbar::mojom::PageHandler>
+      handler_remote;
+  controller.CreatePageHandler(toolbar_page.BindAndGetRemote(),
+                               handler_remote.InitWithNewPipeAndPassReceiver());
+  toolbar_page.FlushForTesting();
+
+  EXPECT_CALL(toolbar_page, OnLayoutConstantsVersionChanged(1u)).Times(1);
+  touch_scoper.UpdateState(/*enabled=*/true);
+  toolbar_page.FlushForTesting();
+
+  // Rebinding a new toolbar `Page` remote pushes the current non-zero version.
+  testing::NiceMock<MockContextualTasksToolbarPage> rebound_toolbar_page;
+  mojo::PendingRemote<contextual_tasks_toolbar::mojom::PageHandler>
+      rebound_handler_remote;
+  EXPECT_CALL(rebound_toolbar_page, OnLayoutConstantsVersionChanged(1u))
+      .Times(1);
+  controller.CreatePageHandler(
+      rebound_toolbar_page.BindAndGetRemote(),
+      rebound_handler_remote.InitWithNewPipeAndPassReceiver());
+  rebound_toolbar_page.FlushForTesting();
+}
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 TEST_F(ContextualTasksUiTest, SetThreadTitle_DispatchesToToolbarPage) {
   content::TestWebUI web_ui;
@@ -6331,6 +6403,33 @@ TEST_F(ContextualTasksUiTest,
   auto state = future.Take();
   ASSERT_TRUE(state);
   EXPECT_TRUE(state->is_contextual_tasks_enabled);
+}
+
+TEST_F(ContextualTasksUiTest, IsWebUIEnabled_OffTheRecord) {
+  ContextualTasksUIConfig config;
+  Profile* otr_profile =
+      profile_->GetPrimaryOTRProfile(/*create_if_needed=*/true);
+  ASSERT_TRUE(otr_profile);
+
+#if BUILDFLAG(IS_ANDROID)
+  {
+    base::test::ScopedFeatureList scoped_feature_list;
+    scoped_feature_list.InitWithFeatures({kContextualTasksSidePanel},
+                                         {kAllowSignedOutUserInDesktopAndroid});
+    EXPECT_TRUE(config.IsWebUIEnabled(profile_));
+    EXPECT_FALSE(config.IsWebUIEnabled(otr_profile));
+  }
+  {
+    base::test::ScopedFeatureList scoped_feature_list;
+    scoped_feature_list.InitWithFeatures(
+        {kContextualTasksSidePanel, kAllowSignedOutUserInDesktopAndroid}, {});
+    EXPECT_TRUE(config.IsWebUIEnabled(profile_));
+    EXPECT_TRUE(config.IsWebUIEnabled(otr_profile));
+  }
+#else
+  EXPECT_TRUE(config.IsWebUIEnabled(profile_));
+  EXPECT_TRUE(config.IsWebUIEnabled(otr_profile));
+#endif
 }
 
 }  // namespace contextual_tasks

@@ -125,9 +125,7 @@ import org.chromium.chrome.browser.media.PictureInPictureWindowManagerBridge;
 import org.chromium.chrome.browser.merchant_viewer.MerchantTrustSignalsCoordinator;
 import org.chromium.chrome.browser.merchant_viewer.PageInfoStoreInfoController.StoreInfoActionHandler;
 import org.chromium.chrome.browser.metrics.UmaActivityObserver;
-import org.chromium.chrome.browser.multiwindow.MultiInstanceManager.PersistedInstanceType;
 import org.chromium.chrome.browser.multiwindow.MultiWindowModeStateDispatcher;
-import org.chromium.chrome.browser.multiwindow.MultiWindowUtils;
 import org.chromium.chrome.browser.ntp.IncognitoNewTabPage;
 import org.chromium.chrome.browser.ntp.NewTabPage;
 import org.chromium.chrome.browser.ntp.NewTabPageUma;
@@ -179,6 +177,7 @@ import org.chromium.chrome.browser.tab_ui.TabModelDotInfo;
 import org.chromium.chrome.browser.tab_ui.TabSwitcherUtils;
 import org.chromium.chrome.browser.tab_ui.undo_tab_close_snackbar.UndoBarThrottle;
 import org.chromium.chrome.browser.tabmodel.IncognitoStateProvider;
+import org.chromium.chrome.browser.tabmodel.IncognitoTabHostUtils;
 import org.chromium.chrome.browser.tabmodel.OverridableTabCount;
 import org.chromium.chrome.browser.tabmodel.TabCreatorManager;
 import org.chromium.chrome.browser.tabmodel.TabCreatorUtil;
@@ -1778,6 +1777,10 @@ public class ToolbarManager
                 new FullscreenManager.Observer() {
                     @Override
                     public void onEnterFullscreen(Tab tab, FullscreenOptions options) {
+                        if (ChromeFeatureList.sAndroidZoomImmersive.isEnabled()
+                                && isUrlBarFocused()) {
+                            endFuseboxInput();
+                        }
                         if (mFindToolbarManager != null) mFindToolbarManager.hideToolbar();
                         mFullscreenHairlineToken =
                                 setToolbarShadowVisibilityAndClearOldToken(
@@ -2261,9 +2264,8 @@ public class ToolbarManager
                         topControlsStacker,
                         mBrowserControlsSizer,
                         () ->
-                                MultiWindowUtils.getInstanceCount(
-                                        PersistedInstanceType.ACTIVE
-                                                | PersistedInstanceType.OFF_THE_RECORD),
+                                IncognitoTabHostUtils.getActiveIncognitoHostCount(
+                                        profileSupplier.get()),
                         profileSupplier,
                         mOmniboxStubSupplier,
                         SigninAndHistorySyncActivityLauncherImpl.get(),
@@ -3381,7 +3383,12 @@ public class ToolbarManager
     public void onUrlFocusChange(boolean hasFocus) {
         // Detect and report Omnibox sessions originating from CCT.
         // This is important to reduce CCT ActivityType bleeding into Chrome Browser.
-        if (UmaActivityObserver.getCurrentActivityType() == ActivityType.CUSTOM_TAB) {
+        // Gate on mInitializedWithNative because ChromeTabbedActivity#startUmaSession() runs in
+        // startNativeInitialization() before initializeToolbarManager(), so focus churn before
+        // initializeWithNative() (e.g., during initializeState()) occurs before the CTA UMA session
+        // has started.
+        if (mInitializedWithNative
+                && UmaActivityObserver.getCurrentActivityType() == ActivityType.CUSTOM_TAB) {
             // TODO(b/339910285): Remove this once bleeding is negligile or eliminated completely.
             JavaExceptionReporter.reportException(
                     new Exception(
@@ -3984,6 +3991,16 @@ public class ToolbarManager
 
     public @BackPressResult int handleBackPress() {
         boolean ret = back();
+        if (ret) {
+            Tab tab = mActivityTabProvider.get();
+            if (tab != null && tab.getWebContents() != null) {
+                // Reveal the browser controls when a back press navigates tab history. The page
+                // may be handling all touch input, in which case no scroll gesture can bring the
+                // controls back on screen.
+                TabBrowserControlsConstraintsHelper.update(
+                        tab, BrowserControlsState.SHOWN, /* animate= */ true);
+            }
+        }
         onBackPressStateChanged();
         return ret ? BackPressResult.SUCCESS : BackPressResult.FAILURE;
     }

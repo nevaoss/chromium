@@ -33,7 +33,6 @@ StatusIndicatorSceneLayer::StatusIndicatorSceneLayer(
 StatusIndicatorSceneLayer::~StatusIndicatorSceneLayer() = default;
 
 void StatusIndicatorSceneLayer::UpdateStatusIndicatorLayer(
-    JNIEnv* env,
     const base::android::JavaRef<jobject>& jresource_manager,
     int32_t view_resource_id,
     int32_t top_offset,
@@ -59,10 +58,7 @@ void StatusIndicatorSceneLayer::UpdateStatusIndicatorLayer(
       gfx::PointF(0, visible_height - resource->size().height()));
 }
 
-void StatusIndicatorSceneLayer::SetContentTree(
-    JNIEnv* env,
-    const JavaRef<jobject>& jcontent_tree) {
-  SceneLayer* content_tree = FromJavaObject(env, jcontent_tree);
+void StatusIndicatorSceneLayer::SetContentTree(SceneLayer* content_tree) {
   if (!content_tree || !content_tree->layer())
     return;
 

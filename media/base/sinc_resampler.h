@@ -59,10 +59,10 @@ class MEDIA_EXPORT SincResampler {
 
   // Constructs a SincResampler with the specified |read_cb|, which is used to
   // acquire audio data for resampling.  |io_sample_rate_ratio| is the ratio
-  // of input / output sample rates.  |request_frames| controls the size in
-  // frames of the buffer requested by each |read_cb| call.  The value must be
-  // greater than 1.5*`kernel_size_`.  Specify kDefaultRequestSize if there are
-  // no request size constraints.
+  // of input / output sample rates, and must be finite and greater than 0.
+  // |request_frames| controls the size in frames of the buffer requested by
+  // each |read_cb| call.  The value must be greater than 1.5*`kernel_size_`.
+  // Specify kDefaultRequestSize if there are no request size constraints.
   SincResampler(double io_sample_rate_ratio,
                 int request_frames,
                 const ReadCB read_cb);
@@ -95,9 +95,9 @@ class MEDIA_EXPORT SincResampler {
   // previously called it must be called again after the Flush().
   void Flush();
 
-  // Update |io_sample_rate_ratio_|.  SetRatio() will cause a reconstruction of
-  // the kernels used for resampling.  Not thread safe, do not call while
-  // Resample() is in progress.
+  // Update |io_sample_rate_ratio_|, which must be finite and greater than 0.
+  // SetRatio() will cause a reconstruction of the kernels used for resampling.
+  // Not thread safe, do not call while Resample() is in progress.
   void SetRatio(double io_sample_rate_ratio);
 
   // Return number of input frames consumed by a callback but not yet processed.
@@ -152,6 +152,11 @@ class MEDIA_EXPORT SincResampler {
 
   // The ratio of input / output sample rates.
   double io_sample_rate_ratio_;
+
+  // The sinc scale factor `kernel_storage_` was built with. The kernel only
+  // depends on the ratio through this value, so SetRatio() can skip rebuilding
+  // the kernel when it does not change.
+  double kernel_sinc_scale_factor_ = 0.0;
 
   // An index on the source input buffer with sub-sample precision.  It must be
   // double precision to avoid drift.

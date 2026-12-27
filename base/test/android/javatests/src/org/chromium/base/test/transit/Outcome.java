@@ -16,6 +16,7 @@ import org.chromium.build.annotations.Nullable;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.List;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 /**
@@ -52,7 +53,7 @@ import java.util.function.Supplier;
 public class Outcome<R extends @Nullable Object> {
     private final List<Facility<?>> mFacilitiesToEnter = new ArrayList<>();
     private final List<Facility<?>> mFacilitiesToExit = new ArrayList<>();
-    private final List<Facility<?>> mDefaultFacilitiesToSkip = new ArrayList<>();
+    private final List<ConditionalState> mDefaultChildrenToSkip = new ArrayList<>();
     private final List<State> mStatesToEnter = new ArrayList<>();
     private final List<State> mStatesToExit = new ArrayList<>();
     private final List<Condition> mConditions = new ArrayList<>();
@@ -84,9 +85,7 @@ public class Outcome<R extends @Nullable Object> {
      */
     public static <StationT extends Station<?>> Outcome<StationT> hopOnAt(
             Activity activity, StationT station) {
-        Outcome<StationT> outcome = enter(station);
-        outcome.mHopOnActivity = activity;
-        return outcome;
+        return enter(station).hoppingOnAt(activity);
     }
 
     /**
@@ -152,18 +151,32 @@ public class Outcome<R extends @Nullable Object> {
     }
 
     /**
-     * Also skip |facility|, a default Facility of the destination Station, when the app is expected
-     * to arrive without it.
+     * Also skip |child|, a default child of the destination Station, when the app is expected to
+     * arrive without it.
      */
-    public Outcome<R> withoutDefaultFacility(Facility<?> facility) {
-        mDefaultFacilitiesToSkip.add(facility);
+    public Outcome<R> withoutDefaultChild(ConditionalState child) {
+        mDefaultChildrenToSkip.add(child);
         return this;
+    }
+
+    /**
+     * Also skip a default child of the State entered, e.g. {@code ntp -> ntp.getDefaultToolbar()}.
+     */
+    public Outcome<R> withoutDefaultChild(
+            Function<? super R, ? extends ConditionalState> childOnResult) {
+        return withoutDefaultChild(childOnResult.apply(getEnteredState()));
     }
 
     /** Also wait for |conditions|. */
     public Outcome<R> andWaitFor(Condition... conditions) {
         mConditions.addAll(Arrays.asList(conditions));
         return this;
+    }
+
+    private R getEnteredState() {
+        R result = mResult.get();
+        assert result != null : "No State entered";
+        return result;
     }
 
     /**
@@ -174,6 +187,18 @@ public class Outcome<R extends @Nullable Object> {
         assert mDestination != null : "A new Station needs to be entered in the new task";
         assert mHopOnActivity == null : "Hopping on cannot be combined with a new task";
         mInNewTask = true;
+        return this;
+    }
+
+    /**
+     * Hop on Public Transit at the destination Station in |activity|, without an origin Station.
+     * Same as {@link #hopOnAt(Activity, Station)}, for an Outcome created elsewhere, e.g. by a page
+     * Builder.
+     */
+    public Outcome<R> hoppingOnAt(Activity activity) {
+        assert mDestination != null : "A Station needs to be entered to hop on";
+        assert !mInNewTask : "Hopping on cannot be combined with a new task";
+        mHopOnActivity = activity;
         return this;
     }
 
@@ -243,7 +268,7 @@ public class Outcome<R extends @Nullable Object> {
             mStatesToExit.add(state);
         }
         mConditions.addAll(other.mConditions);
-        mDefaultFacilitiesToSkip.addAll(other.mDefaultFacilitiesToSkip);
+        mDefaultChildrenToSkip.addAll(other.mDefaultChildrenToSkip);
         mInNewTask |= other.mInNewTask;
     }
 
@@ -273,8 +298,8 @@ public class Outcome<R extends @Nullable Object> {
         return mFacilitiesToExit;
     }
 
-    List<Facility<?>> getDefaultFacilitiesToSkip() {
-        return mDefaultFacilitiesToSkip;
+    List<ConditionalState> getDefaultChildrenToSkip() {
+        return mDefaultChildrenToSkip;
     }
 
     List<State> getStatesToEnter() {

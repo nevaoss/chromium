@@ -7,6 +7,7 @@ package org.chromium.chrome.browser.init;
 import static org.chromium.build.NullUtil.assumeNonNull;
 
 import android.content.Intent;
+import android.icu.text.PluralRules;
 import android.os.Build;
 import android.os.Process;
 import android.text.format.DateUtils;
@@ -80,7 +81,6 @@ import org.chromium.chrome.browser.night_mode.GlobalNightModeStateProviderHolder
 import org.chromium.chrome.browser.notifications.NotificationUmaTracker;
 import org.chromium.chrome.browser.notifications.TrampolineActivityTracker;
 import org.chromium.chrome.browser.notifications.channels.ChannelsUpdater;
-import org.chromium.chrome.browser.offlinepages.measurements.OfflineMeasurementsBackgroundTask;
 import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridge;
 import org.chromium.chrome.browser.optimization_guide.OptimizationGuideBridgeFactory;
 import org.chromium.chrome.browser.partnercustomizations.PartnerBrowserCustomizations;
@@ -148,6 +148,7 @@ import org.chromium.window.WindowApiCheck;
 
 import java.io.File;
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -176,7 +177,6 @@ public class ProcessInitializationHandler {
     private boolean mInitializedPostNativeFollowingActivityInit;
     private boolean mInitializedDeferredStartupTasks;
     private boolean mNetworkChangeNotifierInitializationComplete;
-    private final Locale mInitialLocale = Locale.getDefault();
 
     private @MonotonicNonNull DevToolsServer mDevToolsServer;
 
@@ -281,6 +281,14 @@ public class ProcessInitializationHandler {
         // Uses USER_VISIBLE_MAY_BLOCK so the task is not startup-fenced if migrated to the native
         // ThreadPool before running.
         PostTask.postTask(TaskTraits.USER_VISIBLE_MAY_BLOCK, PathUtils::getDownloadsDirectory);
+        if (ChromeFeatureList.sAndroidPrewarmPluralRules.isEnabled()) {
+            // Pre-warm ICU plural rules off the UI thread so startup getQuantityString() calls hit
+            // ICU's cache. Call PluralRules directly because getQuantityString() holds the static
+            // ResourcesImpl lock.
+            PostTask.postTask(
+                    TaskTraits.USER_VISIBLE_MAY_BLOCK,
+                    () -> PluralRules.forLocale(Locale.getDefault()));
+        }
         ContentFiltersObserverBridge.warmUp();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
                 && ChromeFeatureList.sClankStartupTabOptimizations.isEnabled()) {
@@ -288,35 +296,61 @@ public class ProcessInitializationHandler {
         }
 
         DeviceUtils.updateDeviceSpecificUserAgentSwitch(ContextUtils.getApplicationContext());
-        // ChromeLifetimeController is pure Java and safe to initialize pre-native. It is
-        // initialized early so that ApplicationLifetime.terminate() can restart the process
-        // if a locale change occurs before post-native initialization.
+        // ChromeLifetimeController is pure Java and safe to initialize pre-native so that
+        // ApplicationLifetime.terminate() always has an active observer.
         ChromeLifetimeController.initialize();
         ApplicationStatus.registerStateListenerForAllActivities(
                 (_, newState) -> {
                     if (newState == ActivityState.CREATED || newState == ActivityState.DESTROYED) {
-                        // When the app locale is overridden a change in system locale will not
-                        // effect Chrome's UI language. There is race condition where the initial
-                        // locale may not equal the overridden default locale
-                        // (https://crbug.com/40188103).
-                        if (GlobalAppLocaleController.getInstance().isOverridden()) return;
-                        // Android destroys Activities at some point after a locale change, but
-                        // doesn't kill the process.  This can lead to a bug where Chrome is halfway
-                        // RTL, where stale natively-loaded resources are not reloaded
-                        // (http://crbug.com/41215786).
-                        if (!mInitialLocale.equals(Locale.getDefault())) {
-                            // See http://crbug.com/545907093 for why we restart when the user
-                            // changes the locale within Chrome.
-                            if (ApplicationLifetime.shouldRestartForLocaleSwitch()) {
-                                Log.e(TAG, "Restarting process because of settings locale change.");
-                                ApplicationLifetime.terminate(/* restart= */ true);
-                            } else {
-                                Log.e(TAG, "Killing process because of OS locale change.");
-                                Process.killProcess(Process.myPid());
-                            }
-                        }
+                        maybeTerminateForLocaleChange(/* forceKill= */ false);
                     }
                 });
+    }
+
+    /**
+     * Checks whether the default locale has changed since early native initialization froze {@code
+     * VariationsFieldTrialCreator::application_locale_}. If so, restarts or kills the process to
+     * prevent {@code VariationsService::EnsureLocaleEquals()} crashes (https://crbug.com/591092637)
+     * and stale natively-loaded resources (http://crbug.com/41215786). Returns {@code false} when
+     * {@link InitializeFeatureList#getInitialLocale()} is {@code null} (e.g., {@code
+     * --disable-native-initialization} or tests without early native init).
+     *
+     * @param forceKill If true, skips the app-locale override check and always kills via {@link
+     *     Process#killProcess} rather than restarting (used right before native LoadLocalState() to
+     *     prevent EnsureLocaleEquals() crashes; requires early native init to have captured {@link
+     *     InitializeFeatureList#getInitialLocale()}).
+     * @return Whether process termination/restart was triggered.
+     */
+    @CalledByNative
+    static boolean maybeTerminateForLocaleChange(boolean forceKill) {
+        ThreadUtils.checkUiThread();
+        // When the app locale is overridden a change in system locale will not affect Chrome's UI
+        // language. There is a race condition where the initial locale may not equal the
+        // overridden default locale (https://crbug.com/40188103).
+        if (!forceKill && GlobalAppLocaleController.getInstance().isOverridden()) return false;
+        Locale initialLocale = InitializeFeatureList.getInitialLocale();
+        // Can be null when early native init is skipped (e.g. --disable-native-initialization
+        // tests), but must be initialized before forceKill is invoked from native.
+        if (initialLocale == null) {
+            assert !forceKill;
+            return false;
+        }
+        if (initialLocale.equals(Locale.getDefault())) return false;
+
+        // See http://crbug.com/545907093 for why we restart when the user changes the locale
+        // within Chrome.
+        if (!forceKill
+                && ApplicationLifetime.shouldRestartForLocaleSwitch()
+                && ChromeBrowserInitializer.getInstance().isFullBrowserInitialized()) {
+            Log.e(TAG, "Restarting process because of settings locale change.");
+            ApplicationLifetime.terminate(/* restart= */ true);
+        } else {
+            // Ideally we would restart the process, but killing avoids risking an infinite
+            // restart loop when native startup has not completed.
+            Log.e(TAG, "Killing process because of OS locale change.");
+            Process.killProcess(Process.myPid());
+        }
+        return true;
     }
 
     /**
@@ -500,7 +534,7 @@ public class ProcessInitializationHandler {
         // extraction might fail. This is ok; in that case, the minidump will be found and uploaded
         // upon the next browser launch.
         ChildProcessCrashObserver.registerCrashCallback(
-                pid -> {
+                (pid, extraLogs) -> {
                     CrashFileManager crashFileManager =
                             new CrashFileManager(
                                     ContextUtils.getApplicationContext().getCacheDir());
@@ -508,7 +542,7 @@ public class ProcessInitializationHandler {
                     File minidump = crashFileManager.getMinidumpSansLogcatForPid(pid);
                     if (minidump != null) {
                         AsyncTask.THREAD_POOL_EXECUTOR.execute(
-                                new LogcatExtractionRunnable(minidump));
+                                new LogcatExtractionRunnable(minidump, extraLogs));
                     } else {
                         Log.e(TAG, "Missing dump for child %d", pid);
                     }
@@ -693,7 +727,6 @@ public class ProcessInitializationHandler {
         tasks.add(OfflineContentAvailabilityStatusProvider::getInstance);
         tasks.add(() -> EnterpriseInfo.getInstance().logDeviceEnterpriseInfo());
         tasks.add(TosDialogBehaviorSharedPrefInvalidator::refreshSharedPreferenceIfTosSkipped);
-        tasks.add(OfflineMeasurementsBackgroundTask::clearPersistedDataFromPrefs);
         tasks.add(
                 () -> {
                     GlobalAppLocaleController.getInstance().maybeSetupLocaleManager();
@@ -863,7 +896,8 @@ public class ProcessInitializationHandler {
                     // succeeds, and there were also other pending minidumps found above. This is
                     // fine; the job scheduler is robust to such duplicate calls.
                     AsyncTask.THREAD_POOL_EXECUTOR.execute(
-                            new LogcatExtractionRunnable(minidumpMissingLogcat));
+                            new LogcatExtractionRunnable(
+                                    minidumpMissingLogcat, Collections.emptyList()));
                 }
             }
 

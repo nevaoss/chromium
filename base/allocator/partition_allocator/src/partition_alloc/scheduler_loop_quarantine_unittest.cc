@@ -2,7 +2,9 @@
 // Use of this source code is governed by a BSD-style license that can be
 // found in the LICENSE file.
 
-#include "partition_alloc/scheduler_loop_quarantine.h"
+// clang-format off
+#include "partition_alloc/scheduler_loop_quarantine_impl.h"
+// clang-format on
 
 #include <array>
 #include <limits>
@@ -31,7 +33,8 @@ namespace {
 template <bool thread_bound>
 internal::SchedulerLoopQuarantineBranch<
     thread_bound,
-    internal::QuarantineTarget::kMiracleObjects>*
+    internal::QuarantineTarget::kMiracleObjects,
+    internal::PartitionAllocQuarantineTraits>*
 GetBranchFromAllocatorRoot(PartitionRoot* root);
 
 template <>
@@ -51,7 +54,9 @@ GetBranchFromAllocatorRoot<true>(PartitionRoot* root) {
 }
 
 using QuarantineConfig = internal::SchedulerLoopQuarantineConfig;
-using QuarantineRoot = internal::SchedulerLoopQuarantineRoot;
+using QuarantineRoot = internal::SchedulerLoopQuarantineRoot<
+    internal::PartitionAllocQuarantineTraits>;
+using QuarantineUnit = internal::PartitionAllocQuarantineTraits::QuarantineUnit;
 
 template <typename Param>
 class SchedulerLoopQuarantineTest : public testing::Test {
@@ -63,7 +68,7 @@ class SchedulerLoopQuarantineTest : public testing::Test {
   void SetUp() override {
     allocator_ =
         std::make_unique<PartitionAllocatorForTesting>(PartitionOptions{});
-    root_.emplace(*allocator_->root());
+    root_.emplace(allocator_->root());
     if constexpr (QuarantineBranch::kThreadBound) {
       scoped_tcache_swap_.emplace(allocator_->root());
     }
@@ -94,16 +99,17 @@ class SchedulerLoopQuarantineTest : public testing::Test {
   void Quarantine(void* object) {
     SlotStart slot_start = SlotStart::Unchecked(object);
     auto* slot_span = internal::SlotSpanMetadata::FromSlotStart(
-        slot_start.Untag(), GetPartitionRoot());
+        slot_start.StripTag(), GetPartitionRoot());
     auto size_details =
         GetPartitionRoot()->SlotSpanToBucketSizeDetails(slot_span);
-    GetQuarantineBranch()->Quarantine(slot_start, slot_span, size_details);
+    GetQuarantineBranch()->Quarantine(
+        QuarantineUnit(slot_start, slot_span, size_details));
   }
 
   size_t GetObjectSize(void* object) {
     SlotStart slot_start = SlotStart::Unchecked(object);
     auto* entry_slot_span = internal::SlotSpanMetadata::FromSlotStart(
-        slot_start.Untag(), GetPartitionRoot());
+        slot_start.StripTag(), GetPartitionRoot());
     return entry_slot_span->bucket->slot_size;
   }
 
@@ -346,7 +352,7 @@ TYPED_TEST(SchedulerLoopQuarantineTest, CapacityUnlimited) {
         this->GetPartitionRoot()->Alloc(kObjectSize));
     object->fill(kInitialByte);
     auto* slot_span = internal::SlotSpanMetadata::FromSlotStart(
-        SlotStart::Unchecked(object).Untag(), this->GetPartitionRoot());
+        SlotStart::Unchecked(object).StripTag(), this->GetPartitionRoot());
     EXPECT_TRUE(this->GetQuarantineBranch()->IsQuarantineTarget(
         this->GetPartitionRoot()->SlotSpanToBucketSizeDetails(slot_span)));
     objects.push_back(object);
@@ -416,7 +422,7 @@ TEST(SchedulerLoopQuarantineTest, ExclusionWithInvalidFirstPartition) {
 
     SlotStart slot_start = SlotStart::Unchecked(ptr);
     auto* slot_span =
-        internal::SlotSpanMetadata::FromSlotStart(slot_start.Untag(), root1);
+        internal::SlotSpanMetadata::FromSlotStart(slot_start.StripTag(), root1);
     auto size_details = root1->SlotSpanToBucketSizeDetails(slot_span);
 
     {
@@ -562,12 +568,6 @@ TYPED_TEST(ThreadBoundSchedulerLoopQuarantineTest, WillPurgeOnTaskFinish) {
   branch->OnTaskFinish();
   EXPECT_TRUE(branch->WillPurgeOnTaskFinish());
 
-  // An external `DisallowScanlessPurge()` holder also prevents purging.
-  branch->DisallowScanlessPurge();
-  EXPECT_FALSE(branch->WillPurgeOnTaskFinish());
-  branch->AllowScanlessPurge();
-  EXPECT_TRUE(branch->WillPurgeOnTaskFinish());
-
   branch->OnTaskFinish();
   EXPECT_FALSE(branch->WillPurgeOnTaskFinish());
 }
@@ -598,7 +598,7 @@ TYPED_TEST(ThreadBoundSchedulerLoopQuarantineTest,
     ptrs.push_back(allocator_root->Alloc(kAllocSize));
   }
   auto* slot_span = internal::SlotSpanMetadata::FromSlotStart(
-      SlotStart::Unchecked(ptrs[0]).Untag(), allocator_root);
+      SlotStart::Unchecked(ptrs[0]).StripTag(), allocator_root);
   const size_t bucket_index =
       allocator_root->SlotSpanToBucketSizeDetails(slot_span).bucket_index();
   const uint8_t limit = tcache->bucket_for_testing(bucket_index)
@@ -620,6 +620,105 @@ TYPED_TEST(ThreadBoundSchedulerLoopQuarantineTest,
   EXPECT_EQ(0u, this->GetStats().count);
   EXPECT_EQ(static_cast<size_t>((limit + 1) / 2),
             tcache->bucket_count_for_testing(bucket_index));
+}
+
+TYPED_TEST(SchedulerLoopQuarantineTest, IsActiveAndInactiveFreeFastPath) {
+  auto* branch = this->GetQuarantineBranch();
+  auto* root = this->GetQuarantineRoot();
+  PartitionRoot* allocator_root = this->GetPartitionRoot();
+
+  EXPECT_TRUE(branch->IsActive());
+
+  // Disable quarantine and verify `Free<kSchedulerLoopQuarantine>()` takes the
+  // inactive fast path without quarantining or mutating quarantine stats.
+  QuarantineConfig disabled_config = this->GetConfig();
+  disabled_config.enable_quarantine = false;
+  branch->Configure(*root, disabled_config);
+  EXPECT_FALSE(branch->IsActive());
+
+  void* keep_alive = allocator_root->Alloc(32);
+  void* ptr = allocator_root->Alloc(32);
+  allocator_root->Free<FreeFlags::kSchedulerLoopQuarantine>(ptr);
+  EXPECT_FALSE(branch->IsQuarantinedForTesting(ptr));
+  auto stats = this->GetStats();
+  EXPECT_EQ(0u, stats.count);
+  EXPECT_EQ(0u, stats.cumulative_count);
+  EXPECT_EQ(0u, stats.quarantine_miss_count);
+
+  if constexpr (TypeParam::BranchImpl::kThreadBound) {
+    // Inactive fast path should place the freed slot directly into ThreadCache.
+    auto* tcache = allocator_root->thread_cache_for_testing();
+    ASSERT_TRUE(internal::ThreadCache::IsValid(tcache));
+    auto* slot_span = internal::SlotSpanMetadata::FromSlotStart(
+        SlotStart::Unchecked(ptr).StripTag(), allocator_root);
+    const size_t bucket_index =
+        allocator_root->SlotSpanToBucketSizeDetails(slot_span).bucket_index();
+    size_t pos = 0;
+    EXPECT_TRUE(tcache->IsInFreelist(SlotStart::Unchecked(ptr).StripTag(),
+                                     bucket_index, pos));
+  }
+
+  // Re-enable quarantine and verify `Free<kSchedulerLoopQuarantine>()` resumes
+  // quarantining.
+  branch->Configure(*root, this->GetConfig());
+  EXPECT_TRUE(branch->IsActive());
+
+  void* ptr2 = allocator_root->Alloc(32);
+  allocator_root->Free<FreeFlags::kSchedulerLoopQuarantine>(ptr2);
+  EXPECT_TRUE(branch->IsQuarantinedForTesting(ptr2));
+  EXPECT_EQ(1u, this->GetStats().count);
+
+  allocator_root->Free(keep_alive);
+}
+
+TYPED_TEST(ThreadBoundSchedulerLoopQuarantineTest,
+           IsActiveReflectsPauseAndTaskControl) {
+  auto* branch = this->GetQuarantineBranch();
+  auto* root = this->GetQuarantineRoot();
+  PartitionRoot* allocator_root = this->GetPartitionRoot();
+
+  EXPECT_TRUE(branch->IsActive());
+
+  // `ScopedSchedulerLoopQuarantineExclusion` flips `IsActive()` off and causes
+  // `Free<kSchedulerLoopQuarantine>()` to bypass quarantine via the fast path.
+  {
+    ScopedSchedulerLoopQuarantineExclusion opt_out;
+    EXPECT_FALSE(branch->IsActive());
+    void* ptr = allocator_root->Alloc(32);
+    allocator_root->Free<FreeFlags::kSchedulerLoopQuarantine>(ptr);
+    EXPECT_FALSE(branch->IsQuarantinedForTesting(ptr));
+    EXPECT_EQ(0u, this->GetStats().cumulative_count);
+  }
+  EXPECT_TRUE(branch->IsActive());
+
+  // `pause_in_between_tasks` makes `IsActive()` false between tasks and true
+  // inside tasks.
+  QuarantineConfig config = this->GetConfig();
+  config.pause_in_between_tasks = true;
+  branch->Configure(*root, config);
+  EXPECT_FALSE(branch->IsActive());
+
+  branch->OnTaskStart();
+  EXPECT_TRUE(branch->IsActive());
+  branch->OnTaskFinish();
+  EXPECT_FALSE(branch->IsActive());
+
+  // `exclude_non_ipc_tasks` keeps `IsActive()` false during non-IPC tasks and
+  // true during Mojo IPC tasks.
+  config.pause_in_between_tasks = false;
+  config.exclude_non_ipc_tasks = true;
+  branch->Configure(*root, config);
+  EXPECT_TRUE(branch->IsActive());
+
+  branch->OnTaskStart(QuarantineTaskType::kNormal);
+  EXPECT_FALSE(branch->IsActive());
+  branch->OnTaskFinish(QuarantineTaskType::kNormal);
+  EXPECT_TRUE(branch->IsActive());
+
+  branch->OnTaskStart(QuarantineTaskType::kMojoIPC);
+  EXPECT_TRUE(branch->IsActive());
+  branch->OnTaskFinish(QuarantineTaskType::kMojoIPC);
+  EXPECT_TRUE(branch->IsActive());
 }
 
 }  // namespace

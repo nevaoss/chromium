@@ -11,26 +11,20 @@
 #include "base/memory/raw_ptr.h"
 #include "base/memory/scoped_refptr.h"
 #include "base/memory/weak_ptr.h"
-#include "base/observer_list.h"
+#include "base/scoped_observation.h"
 #include "base/threading/thread_checker.h"
 #include "build/build_config.h"
-#include "components/enterprise/buildflags/buildflags.h"
 #include "components/prefs/pref_change_registrar.h"
+#include "components/proxy_config/dynamic_routing_overlay_provider.h"
 #include "components/proxy_config/pref_proxy_config_tracker.h"
 #include "components/proxy_config/proxy_config_dictionary.h"
 #include "net/proxy_resolution/proxy_config_service.h"
 #include "net/proxy_resolution/proxy_config_with_annotation.h"
 
-#if BUILDFLAG(ENTERPRISE_PROXY)
-#include "base/scoped_observation.h"
-#include "components/enterprise/net/core/enterprise_proxy_service.h"
-#endif  // BUILDFLAG(ENTERPRISE_PROXY)
-
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || \
     BUILDFLAG(IS_ANDROID)
 #include <optional>
 
-#include "base/scoped_observation.h"
 #include "components/policy/core/common/policy_service.h"
 #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) ||
         // BUILDFLAG(IS_ANDROID)
@@ -74,74 +68,16 @@ enum class ProxyPlatformAffiliationImpact {
 #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) ||
         // BUILDFLAG(IS_ANDROID)
 
-// A net::ProxyConfigService implementation that applies preference proxy
-// settings (pushed from PrefProxyConfigTrackerImpl) as overrides to the proxy
-// configuration determined by a baseline delegate ProxyConfigService on
-// non-ChromeOS platforms. ChromeOS has its own implementation of overrides in
-// ash::ProxyConfigServiceImpl.
-class ProxyConfigServiceImpl : public net::ProxyConfigService,
-                               public net::ProxyConfigService::Observer {
- public:
-  ProxyConfigServiceImpl(std::unique_ptr<net::ProxyConfigService> base_service,
-                         ProxyPrefs::ConfigState initial_config_state,
-                         const net::ProxyConfigWithAnnotation& initial_config);
-
-  ProxyConfigServiceImpl(const ProxyConfigServiceImpl&) = delete;
-  ProxyConfigServiceImpl& operator=(const ProxyConfigServiceImpl&) = delete;
-
-  ~ProxyConfigServiceImpl() override;
-
-  // ProxyConfigService implementation:
-  void AddObserver(net::ProxyConfigService::Observer* observer) override;
-  void RemoveObserver(net::ProxyConfigService::Observer* observer) override;
-  ConfigAvailability GetLatestProxyConfig(
-      net::ProxyConfigWithAnnotation* config) override;
-  void OnLazyPoll() override;
-  bool UsesPolling() override;
-
-  // Method on IO thread that receives the preference proxy settings pushed from
-  // PrefProxyConfigTrackerImpl.
-  void UpdateProxyConfig(ProxyPrefs::ConfigState config_state,
-                         const net::ProxyConfigWithAnnotation& config);
-
-  base::WeakPtr<ProxyConfigServiceImpl> AsWeakPtr();
-
- private:
-  // ProxyConfigService::Observer implementation:
-  void OnProxyConfigChanged(const net::ProxyConfigWithAnnotation& config,
-                            ConfigAvailability availability) override;
-
-  // Makes sure that the observer registration with the base service is set up.
-  void RegisterObserver();
-
-  std::unique_ptr<net::ProxyConfigService> base_service_;
-  base::ObserverList<net::ProxyConfigService::Observer, true>::Unchecked
-      observers_;
-
-  // Tracks configuration state of |pref_config_|. |pref_config_| is valid only
-  // if |pref_config_state_| is not CONFIG_UNSET.
-  ProxyPrefs::ConfigState pref_config_state_;
-
-  // Configuration as defined by prefs.
-  net::ProxyConfigWithAnnotation pref_config_;
-
-  // Indicates whether the base service registration is done.
-  bool registered_observer_;
-
-  base::ThreadChecker thread_checker_;
-
-  base::WeakPtrFactory<ProxyConfigServiceImpl> weak_ptr_factory_{this};
-};
+namespace proxy_config {
+class ProxyConfigServiceImpl;
+}  // namespace proxy_config
 
 // A class that tracks proxy preferences. It translates the configuration
 // to net::ProxyConfig and pushes the result over to
 // ProxyConfigServiceImpl::UpdateProxyConfig.
 class PROXY_CONFIG_EXPORT PrefProxyConfigTrackerImpl
-    : public PrefProxyConfigTracker
-#if BUILDFLAG(ENTERPRISE_PROXY)
-    ,
-      public enterprise_net::EnterpriseProxyService::Observer
-#endif  // BUILDFLAG(ENTERPRISE_PROXY)
+    : public PrefProxyConfigTracker,
+      public proxy_config::DynamicRoutingOverlayProvider::Observer
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || \
     BUILDFLAG(IS_ANDROID)
     ,
@@ -155,6 +91,8 @@ class PROXY_CONFIG_EXPORT PrefProxyConfigTrackerImpl
   // will live on. Use nullptr if it lives on the current thread.
   // `policy_service` is required to check the affiliation over the user, but
   // can be null if its usage is not applicable to the caller.
+  // `dynamic_routing_overlay_provider`, when non-null, supplies dynamic routing
+  // overlay rules.
   // `record_affiliation_metrics` should be set to true on at most one tracker
   // per regular user profile so UMA counts are not duplicated across auxiliary
   // or off-the-record network contexts.
@@ -164,15 +102,13 @@ class PROXY_CONFIG_EXPORT PrefProxyConfigTrackerImpl
                              policy::PolicyService* policy_service = nullptr,
                              bool record_affiliation_metrics = false);
 
-#if BUILDFLAG(ENTERPRISE_PROXY)
-  PrefProxyConfigTrackerImpl(
-      PrefService* pref_service,
-      scoped_refptr<base::SingleThreadTaskRunner>
-          proxy_config_service_task_runner,
-      policy::PolicyService* policy_service,
-      enterprise_net::EnterpriseProxyService* enterprise_proxy_service,
-      bool record_affiliation_metrics = false);
-#endif  // BUILDFLAG(ENTERPRISE_PROXY)
+  PrefProxyConfigTrackerImpl(PrefService* pref_service,
+                             scoped_refptr<base::SingleThreadTaskRunner>
+                                 proxy_config_service_task_runner,
+                             policy::PolicyService* policy_service,
+                             proxy_config::DynamicRoutingOverlayProvider*
+                                 dynamic_routing_overlay_provider,
+                             bool record_affiliation_metrics = false);
 
   PrefProxyConfigTrackerImpl(const PrefProxyConfigTrackerImpl&) = delete;
   PrefProxyConfigTrackerImpl& operator=(const PrefProxyConfigTrackerImpl&) =
@@ -229,11 +165,9 @@ class PROXY_CONFIG_EXPORT PrefProxyConfigTrackerImpl
       net::ProxyConfigWithAnnotation* config,
       policy::PolicyService* policy_service);
 
-#if BUILDFLAG(ENTERPRISE_PROXY)
-  // enterprise_net::EnterpriseProxyService::Observer implementation:
-  void OnDynamicProxyConfigsStatusChanged() override;
-  void OnEnterpriseProxyServiceDestroyed() override;
-#endif  // BUILDFLAG(ENTERPRISE_PROXY)
+  // proxy_config::DynamicRoutingOverlayProvider::Observer implementation:
+  void OnDynamicRoutingOverlayChanged() override;
+  void OnDynamicRoutingOverlayProviderDestroyed() override;
 
 #if BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) || \
     BUILDFLAG(IS_ANDROID)
@@ -276,7 +210,8 @@ class PROXY_CONFIG_EXPORT PrefProxyConfigTrackerImpl
 
   raw_ptr<PrefService> pref_service_;
   raw_ptr<policy::PolicyService> policy_service_ = nullptr;
-  base::WeakPtr<ProxyConfigServiceImpl> proxy_config_service_impl_;
+  base::WeakPtr<proxy_config::ProxyConfigServiceImpl>
+      proxy_config_service_impl_;
   PrefChangeRegistrar proxy_prefs_;
 
   // State of |active_config_|.  |active_config_| is only valid if
@@ -326,13 +261,11 @@ class PROXY_CONFIG_EXPORT PrefProxyConfigTrackerImpl
 #endif  // BUILDFLAG(IS_LINUX) || BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN) ||
         // BUILDFLAG(IS_ANDROID)
 
-#if BUILDFLAG(ENTERPRISE_PROXY)
-  base::ScopedObservation<enterprise_net::EnterpriseProxyService,
-                          enterprise_net::EnterpriseProxyService::Observer>
-      enterprise_proxy_observation_{this};
-#endif  // BUILDFLAG(ENTERPRISE_PROXY)
-  // Caches the active PvD dynamic routing rules so that dynamic routing updates
-  // persist across preference changes.
+  base::ScopedObservation<proxy_config::DynamicRoutingOverlayProvider,
+                          proxy_config::DynamicRoutingOverlayProvider::Observer>
+      dynamic_routing_overlay_observation_{this};
+  // Caches the active dynamic routing overlay rules so they persist across
+  // preference changes.
   net::ProxyConfig::DynamicRoutingConfig active_dynamic_routing_config_;
 };
 

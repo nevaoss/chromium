@@ -19,6 +19,7 @@
 #include "chrome/browser/apps/app_service/chrome_app_deprecation/proto/chrome_app_deprecation.pb.h"
 #include "chrome/browser/extensions/chrome_test_extension_loader.h"
 #include "chrome/browser/extensions/extension_service_test_base.h"
+#include "components/prefs/pref_service.h"
 #include "extensions/browser/extension_registrar.h"
 #include "extensions/browser/extension_registry.h"
 #include "extensions/common/extension_builder.h"
@@ -199,14 +200,15 @@ class ChromeAppDeprecationAdminInstalledTest : public ChromeAppDeprecationTest {
 
 TEST_F(ChromeAppDeprecationAdminInstalledTest, DefaultFeatureFlag) {
   scoped_feature_list_.InitWithEmptyFeatureAndFieldTrialLists();
-  ASSERT_TRUE(base::FeatureList::IsEnabled(kAllowAdminInstalledChromeApps));
+  ASSERT_FALSE(base::FeatureList::IsEnabled(kAllowAdminInstalledChromeApps));
 
+  ScopedSkipSystemDialogForTesting skip_system_dialog;
   EXPECT_EQ(HandleDeprecation(app_->id(), profile()),
-            DeprecationStatus::kLaunchAllowed);
+            DeprecationStatus::kLaunchBlocked);
 
   EXPECT_THAT(histogram_tester_.GetAllSamples(kHistogram),
               BucketsAre(base::Bucket(
-                  /*DeprecationCheckOutcome::kManagedAllowedByFlag*/ 7, 1)));
+                  /*DeprecationCheckOutcome::kManagedBlocked*/ 10, 1)));
 }
 
 TEST_F(ChromeAppDeprecationAdminInstalledTest, DisabledFeatureFlag) {
@@ -524,7 +526,7 @@ class ChromeAppDeprecationAdminInstalledAllowlistTest
 
 TEST_F(ChromeAppDeprecationAdminInstalledAllowlistTest, DefaultFeatureFlag) {
   scoped_feature_list_.InitWithEmptyFeatureAndFieldTrialLists();
-  ASSERT_TRUE(base::FeatureList::IsEnabled(kAllowAdminInstalledChromeApps));
+  ASSERT_FALSE(base::FeatureList::IsEnabled(kAllowAdminInstalledChromeApps));
 
   EXPECT_EQ(HandleDeprecation(app_->id(), profile()),
             DeprecationStatus::kLaunchAllowed);

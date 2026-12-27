@@ -753,12 +753,6 @@ base::span<const std::string> AXPlatformNodeBase::GetStringListAttribute(
   return GetDelegate()->GetStringListAttribute(attribute);
 }
 
-bool AXPlatformNodeBase::GetStringListAttribute(
-    ax::mojom::StringListAttribute attribute,
-    std::vector<std::string>* value) const {
-  return GetDelegate()->GetStringListAttribute(attribute, value);
-}
-
 const base::StringPairs& AXPlatformNodeBase::GetHtmlAttributes() const {
   return GetDelegate()->GetHtmlAttributes();
 }
@@ -1421,8 +1415,10 @@ void AXPlatformNodeBase::ComputeAttributes(PlatformAttributeList* attributes) {
                        attributes);
   }
 
-  // Expose the value of a progress bar, slider, scroll bar or <select> element.
+  // Expose the value of a progress bar, slider, scroll bar, <select> element
+  // or ARIA combo box.
   if (GetData().IsRangeValueSupported() ||
+      GetRole() == ax::mojom::Role::kComboBoxSelect ||
       GetRole() == ax::mojom::Role::kComboBoxMenuButton) {
     std::string value = base::UTF16ToUTF8(GetValueForControl());
     if (!value.empty())

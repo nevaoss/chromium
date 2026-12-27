@@ -106,6 +106,7 @@ source_set("glic") {
     "public/service/glic_activity_manager.h",
     "public/service/glic_activity_types.h",
     "public/service/glic_instance_coordinator.h",
+    "public/service/glic_web_document_session.h",
     "public/service/legacy_glic_activity_manager.h",
     "service/glic_instance_helper.h",
     "service/metrics/metrics_types.cc",
@@ -456,8 +457,8 @@ source_set("provider_spec_impl") {
 # Local ToValue() serialization for GlicExperimentalTriggering, used by
 # chrome://browser-actuator-internals to display decoded payloads without
 # adding a proto_extras target to //components/sharing_message/proto.
-# Disabled on 32-bit Android and Android Dev/Beta/Stable to avoid APK binary
-# size growth in the base module from generated ToValue() code.
+# Disabled on official and 32-bit Android builds to avoid APK binary size
+# growth in the base module from generated ToValue() code.
 # TODO(crbug.com/590587575): Move this target to
 # //components/sharing_message/proto/BUILD.gn with
 # `visibility = [ ":*", "//chrome/browser/glic:*" ]` to avoid potential
@@ -577,6 +578,10 @@ source_set("impl") {
     "host/context/glic_pdf_content_analysis.h",
     "host/context/glic_pin_candidate_comparator.cc",
     "host/context/glic_pin_candidate_comparator.h",
+    "host/context/glic_pin_candidate_provider_impl.cc",
+    "host/context/glic_pin_candidate_provider_impl.h",
+    "host/context/glic_pin_candidate_search.cc",
+    "host/context/glic_pin_candidate_search.h",
     "host/context/glic_pinned_tab_manager_impl.cc",
     "host/context/glic_pinned_tab_manager_impl.h",
     "host/context/glic_share_image_handler.cc",
@@ -591,6 +596,7 @@ source_set("impl") {
     "host/context/glic_tab_data_observer.h",
     "host/context/glic_tab_favicon_observer.cc",
     "host/context/glic_tab_favicon_observer.h",
+    "host/context/glic_web_tab_delegate.h",
     "host/glic_annotation_manager.cc",
     "host/glic_assistant_switcher.cc",
     "host/glic_assistant_switcher.h",
@@ -682,6 +688,8 @@ source_set("impl") {
     "service/glic_ui_types.cc",
     "service/glic_wayfinding_controller.cc",
     "service/glic_wayfinding_controller.h",
+    "service/glic_web_host.cc",
+    "service/glic_web_host.h",
     "service/legacy_glic_activity_manager.cc",
     "service/metrics/glic_instance_coordinator_metrics.cc",
     "service/metrics/glic_instance_coordinator_metrics.h",
@@ -748,6 +756,7 @@ source_set("impl") {
     "//chrome/browser/resources/glic/experimental_opt_in:resources",
     "//chrome/browser/safe_browsing",
     "//chrome/browser/search",
+    "//chrome/browser/send_tab_to_self",
     "//chrome/browser/signin",
     "//chrome/browser/skills",
     "//chrome/browser/skills:public",
@@ -890,6 +899,7 @@ source_set("impl") {
       "//chrome/browser/ui:scoped_tabbed_browser_displayer",
       "//chrome/browser/ui/browser_window",
       "//chrome/browser/ui/interaction",
+      "//chrome/browser/ui/send_tab_to_self",
       "//chrome/browser/ui/side_panel",
       "//chrome/browser/ui/side_panel:side_panel_views_dependent",
       "//chrome/browser/ui/tabs:tab_strip",
@@ -966,10 +976,6 @@ source_set("impl") {
     }
   }
 
-  if (!enable_extensions_core) {
-    deps += [ "//components/guest_view/browser/slim_web_view" ]
-  }
-
   if (is_mac) {
     deps += [ "//ui/accelerated_widget_mac" ]
   }
@@ -1002,6 +1008,11 @@ source_set("impl") {
   }
 }
 
+mojom("glic_provider_feature_mojom") {
+  sources = [ "host/glic_provider_feature.mojom" ]
+  webui_module_path = "/"
+}
+
 mojom("mojo_bindings") {
   sources = [
     "experimental_opt_in/glic_experimental_opt_in.mojom",
@@ -1015,6 +1026,7 @@ mojom("mojo_bindings") {
   webui_module_path = "/"
 
   public_deps = [
+    ":glic_provider_feature_mojom",
     "//chrome/browser/ui/webui/ai_overlay_dialog/tools:mojo_bindings",
     "//chrome/common:actor_webui_mojom",
     "//chrome/common:glic_enums_mojom",
@@ -1080,6 +1092,7 @@ source_set("unit_tests") {
     "glic_provider_spec_impl_unittest.cc",
     "glic_settings_util_unittest.cc",
     "host/auth_controller_unittest.cc",
+    "host/context/glic_pin_candidate_search_unittest.cc",
     "host/context/glic_sharing_utils_unittest.cc",
     "host/glic_assistant_switcher_unittest.cc",
     "host/glic_cic_proxy_loader_unittest.cc",
@@ -1299,6 +1312,7 @@ source_set("browser_tests") {
     "host/context/glic_active_instance_sharing_manager_browsertest.cc",
     "host/context/glic_active_pinned_focused_tab_manager_browsertest.cc",
     "host/context/glic_delegating_sharing_manager_browsertest.cc",
+    "host/context/glic_pin_candidate_provider_impl_browsertest.cc",
     "host/context/glic_pinned_tab_manager_browsertest.cc",
     "host/glic_api_browsertest.cc",
     "host/glic_api_bundle_resource_browsertest.cc",
@@ -1315,6 +1329,7 @@ source_set("browser_tests") {
     "host/glic_permission_enforcement_browsertest.cc",
     "host/glic_site_settings_browsertest.cc",
     "host/glic_start_benchmark_browsertest.cc",
+    "host/glic_tab_context_decryption_token_browsertest.cc",
     "host/glic_web_client_manager_browsertest.cc",
     "host/glic_web_contents_warming_pool_browsertest.cc",
     "host/glic_web_drag_and_drop_browsertest.cc",
@@ -1323,6 +1338,7 @@ source_set("browser_tests") {
     "service/glic_instance_helper_browsertest.cc",
     "service/glic_invoke_browsertest.cc",
     "service/glic_tab_group_browsertest.cc",
+    "service/glic_web_host_browsertest.cc",
     "service/metrics/glic_instance_coordinator_metrics_browsertest.cc",
     "suggestions/contextual_cueing_helper_browsertest.cc",
   ]
@@ -1342,6 +1358,7 @@ source_set("browser_tests") {
     "//chrome/browser/contextual_tasks:ui",
     "//chrome/browser/glic/actor",
     "//chrome/browser/glic/actor:test_support",
+    "//chrome/browser/glic/browser_ui:modal",
     "//chrome/browser/glic/common",
     "//chrome/browser/glic/common:browser_tests",
     "//chrome/browser/glic/gemini_enterprise:browser_tests",
@@ -1396,7 +1413,10 @@ source_set("browser_tests") {
     "//components/signin/public/identity_manager:test_support",
     "//components/skills:features",
     "//components/skills/public",
+    "//components/sync/base",
     "//components/sync_device_info:test_support",
+    "//components/sync_tab_context",
+    "//components/sync_tab_context:test_support",
     "//components/ukm:test_support",
     "//components/zoom",
     "//content/test:test_support",
@@ -1426,8 +1446,6 @@ source_set("browser_tests") {
       "host/glic_paste_policy_browsertest.cc",
       "host/glic_relaunch_panel_browsertest.cc",
       "host/glic_visibility_browsertest.cc",
-      "host/glic_webui_browsertest.cc",
-      "host/guest_util_browsertest.cc",
       "public/glic_enabling_browsertest.cc",
       "public/glic_provider_change_browsertest.cc",
       "public/glic_provider_latch_browsertest.cc",

@@ -4,43 +4,41 @@
 
 #include "chrome/browser/actor/tools/get_pointer/get_pointer_tool_request.h"
 
+#include <memory>
 #include <optional>
+#include <string>
 #include <string_view>
 #include <utility>
 
-#include "base/notimplemented.h"
+#include "base/time/time.h"
+#include "chrome/browser/actor/actor_surface.h"
+#include "chrome/browser/actor/tools/get_pointer/get_pointer_tool.h"
 #include "chrome/browser/actor/tools/registry/tool_definition.h"
 #include "chrome/browser/actor/tools/registry/tool_definition_builder.h"
-#include "chrome/browser/actor/tools/tool.h"
 #include "chrome/browser/actor/tools/tool_request_visitor_functor.h"
 #include "chrome/common/actor/action_result.h"
+#include "components/actor/core/actor_features.h"
 #include "components/actor/public/mojom/actor_types.mojom.h"
+#include "content/public/browser/page.h"
+#include "content/public/browser/web_contents.h"
 
 namespace actor {
-
-namespace {
-
-// The part of the description that does not depend on a request's options.
-// TODO(crbug.com/587484155): `ttc::GetPointerTool::GetDefinition()` has a
-// copy of this and adds what depends on the options. Make it use this one.
-constexpr char kGetPointerToolDescription[] =
-    "Returns a small image of the active webpage around where the user's "
-    "pointer has been during their current request, with a crosshair marking "
-    "the pointed-at spot, plus the page element under it. Use it when the "
-    "user refers to something on screen with words like \"this\", \"that\", "
-    "\"here\" or \"there\" without naming it. If it returns "
-    "no_active_pointer, the user is not pointing at anything; answer from "
-    "the page content or ask.";
-
-}  // namespace
 
 GetPointerToolRequest::GetPointerToolRequest(
     ActorSurfaceHandle actor_surface_handle,
     std::vector<PointerLocation> locations,
-    GetPointerResultOptions options)
+    GetPointerResultOptions options,
+    base::TimeDelta capture_timeout)
     : TabToolRequest(actor_surface_handle),
       locations_(std::move(locations)),
-      options_(options) {}
+      options_(options),
+      capture_timeout_(capture_timeout) {
+  if (ActorSurface* actor_surface = actor_surface_handle.Get();
+      actor_surface && actor_surface->GetWebContents()) {
+    target_page_ =
+        actor_surface->GetWebContents()->GetPrimaryPage().GetWeakPtr();
+  }
+}
 
 GetPointerToolRequest::GetPointerToolRequest(const GetPointerToolRequest&) =
     default;
@@ -50,17 +48,38 @@ GetPointerToolRequest::~GetPointerToolRequest() = default;
 
 // static
 std::optional<ToolDefinition> GetPointerToolRequest::GetToolDefinition() {
+  std::string description =
+      "Returns a small image of the active webpage around where the user's "
+      "pointer has been during their current request, with a crosshair "
+      "marking the pointed-at spot, plus the page element under it. Use it "
+      "when the user refers to something on screen with words like "
+      "\"this\", \"that\", \"here\" or \"there\" without naming it. "
+      "If it returns no_active_pointer, the user is not pointing at "
+      "anything; answer from the page content or ask.";
+  if (kActorGetPointerToolUseSelection.Get()) {
+    description +=
+        " If the user is not pointing but has selected text or an image on "
+        "the page, it returns the selection instead, in an image without a "
+        "crosshair.";
+  }
+  // The tool takes no arguments: where the user pointed comes from the caller.
   return ToolDefinitionBuilder(ToolId::kGetPointer, kModelFacingName,
-                               kGetPointerToolDescription)
+                               description)
       .Build();
 }
 
 ToolRequest::CreateToolResult GetPointerToolRequest::CreateTool(
     TaskId task_id,
     ToolDelegate& tool_delegate) const {
-  // TODO(crbug.com/587484155): Create the tool, which is added in a future CL.
-  NOTIMPLEMENTED();
-  return {/*tool=*/nullptr, MakeResult(mojom::ActionResultCode::kToolUnknown)};
+  ActorSurface* actor_surface = GetActorSurfaceHandle().Get();
+  if (!actor_surface) {
+    return {/*tool=*/nullptr,
+            MakeResult(mojom::ActionResultCode::kTabWentAway)};
+  }
+  return {std::make_unique<GetPointerTool>(
+              task_id, tool_delegate, *actor_surface, target_page_, locations_,
+              options_, capture_timeout_),
+          MakeOkResult()};
 }
 
 void GetPointerToolRequest::Apply(ToolRequestVisitorFunctor& f) const {

@@ -63,7 +63,6 @@
 <translation id="1722488837206509557">In questo modo potrai selezionare i dispositivi disponibili su cui visualizzare i contenuti.</translation>
 <translation id="1733725117201708356">A breve Chromium eliminerà i dati di navigazione</translation>
 <translation id="1736443181683099871">Chromium proverà a fare l'upgrade delle navigazioni a HTTPS</translation>
-<translation id="1736662517232558588">Dati di Chromium cancellati</translation>
 <translation id="1745121272106313518">Chromium verrà riavviato tra <ph name="REMAINING_TIME" /></translation>
 <translation id="1749104137266986751">Quando HTTPS non è disponibile, Chromium utilizza una connessione non sicura senza avvisarti</translation>
 <translation id="1774152462503052664">Lascia Chromium in esecuzione in background</translation>
@@ -74,6 +73,7 @@
 <translation id="1820835682567584003">Chromium sta cercando di <ph name="AUTHENTICATION_PURPOSE" /></translation>
 <translation id="1828328511398219809"><ph name="EXISTING_USER" /> ha già fatto l’accesso. Per mantenere separata la tua attività di navigazione, accedi a Chromium con il tuo profilo personale come <ph name="USER_EMAIL_ADDRESS" />. Potrai anche accedere alle estensioni e molto altro da <ph name="DEVICE" />.</translation>
 <translation id="183031085822326697">La prossima volta che aprirai Chromium sul tuo <ph name="DEVICE_TYPE" />, ti verrà chiesto se vuoi utilizzare Gestore delle password di Google.</translation>
+<translation id="1833464938462854539">Per tornare sempre ai siti che hai aggiunto ai preferiti, scansiona il codice QR con la fotocamera dello smartphone per accedere a Chromium.</translation>
 <translation id="1838374766361614909">Cancella ricerca</translation>
 <translation id="18552579716432081">Per eliminare i dati di navigazione solo da questo dispositivo e conservarli nel tuo Account Google, <ph name="BEGIN_LINK" />esci da Chromium<ph name="END_LINK" />.</translation>
 <translation id="1857749206890802997">Scarica Chromium sullo smartphone per aprire o creare nuovi gruppi di schede ovunque ti trovi.</translation>
@@ -116,6 +116,7 @@
 <translation id="2174917724755363426">Installazione non completata. Vuoi annullarla?</translation>
 <translation id="2185166961232948079">Chromium - Accesso rete - <ph name="PAGE_TITLE" /></translation>
 <translation id="2190166659037789668">Errore controllo aggiornamenti: <ph name="UPDATE_CHECK_ERROR" />.</translation>
+<translation id="2197044454642338662">Se usi lo stesso account in Chromium su tutti i tuoi dispositivi, puoi recuperare più dati e riprendere da dove avevi interrotto.</translation>
 <translation id="2199210295479376551">Rimuovi account da Chromium</translation>
 <translation id="2199625713624030299">Chiudi Ricerca in Chrome</translation>
 <translation id="2209877494277346829">Isola Chromium da altre app</translation>
@@ -141,6 +142,7 @@
 <translation id="2425157128016763890">Fai clic sul pulsante Riassumi per condividere questo documento con Gemini in Chromium per ottenere una rapida panoramica e porre domande aggiuntive</translation>
 <translation id="2440750600860946460">Con gli <ph name="BEGIN_LINK" />strumenti di Chromium<ph name="END_LINK" />, puoi navigare in sicurezza e mantenere il controllo</translation>
 <translation id="2449487342837813167"><ph name="EXISTING_USER" /> ha già eseguito l’accesso. Per tenere separata la tua navigazione, accedi a Chromium nel tuo profilo per <ph name="USER_EMAIL_ADDRESS" />. Potrai anche accedere alle password e ad altri dati su tutti i tuoi dispositivi.</translation>
+<translation id="2450352156071813659">Per usare le password salvate su più dispositivi, scansiona il codice QR con la fotocamera dello smartphone per accedere a Chromium.</translation>
 <translation id="2451727308784734061">Usa la scorciatoia per accedere rapidamente a Gestore delle password. Puoi spostare la scorciatoia nella schermata Home del computer o in Avvio applicazioni.</translation>
 <translation id="2478295928299953161">Chromium verrà chiuso a breve</translation>
 <translation id="2483889755041906834">In Chromium</translation>
@@ -353,6 +355,7 @@
 <translation id="4746050847053251315">Vuoi chiudere comunque Chromium?</translation>
 <translation id="4748217263233248895">È stato appena applicato un aggiornamento di sicurezza speciale per Chromium. Riavvia ora e le schede verranno ripristinate.</translation>
 <translation id="4771701986670315895">Non hai visitato il sito di recente. Chromium ha rimosso <ph name="PERMISSION_1" />, <ph name="PERMISSION_2" /> e altre <ph name="COUNT" /> autorizzazioni.</translation>
+<translation id="4780594963498128279">Recupera più informazioni salvate in Chromium</translation>
 <translation id="4786083865378785874">Se Gemini in Chromium è aperto, il riquadro laterale rimane aperto quando crei nuove schede</translation>
 <translation id="479167709087336770">Viene usato lo stesso controllo ortografico utilizzato nella Ricerca Google. Il testo che digiti nel browser viene inviato a Google. Puoi modificare questo comportamento in qualsiasi momento nelle impostazioni.</translation>
 <translation id="4814736265800133385">Utilizza Chromium senza un account</translation>
@@ -418,6 +421,7 @@ Se questa pagina non funziona come previsto, prova a consentire l'ottimizzazione
 <translation id="5595526984151073167">{NUM_TABS,plural, =1{Condividi scheda con la Ricerca}other{Condividi # schede con la Ricerca}}</translation>
 <translation id="5596063723521813107">{COUNT,plural, =1{L'amministratore richiede il riavvio di Chromium per applicare un aggiornamento. La finestra isolata non verrà riaperta.}other{L'amministratore richiede il riavvio di Chromium per applicare un aggiornamento. # finestre isolate non verranno riaperte.}}</translation>
 <translation id="5596627076506792578">Altre opzioni</translation>
+<translation id="5602727230429365683">Ti stai perdendo nuove funzionalità e correzioni di sicurezza. Per aggiornare Chromium, utilizza il gestore di pacchetti.</translation>
 <translation id="5608863008645990586">Passa a Gemini Enterprise gestito da <ph name="DOMAIN" /></translation>
 <translation id="5614149501995591823">È disponibile un <ph name="IMPORTANT_UPDATE" />. Puoi riavviare ora o impostare Chromium in modo che si aggiorni la prossima volta che lo schermo rimane acceso e inutilizzato per <ph name="IDLE_DURATION" />.</translation>
 <translation id="5623402015214259806">{0,plural, =0{È disponibile un aggiornamento di Chromium}=1{È disponibile un aggiornamento di Chromium}other{È disponibile un aggiornamento di Chromium da # giorni}}</translation>
@@ -450,6 +454,7 @@ Se questa pagina non funziona come previsto, prova a consentire l'ottimizzazione
 <translation id="5924017743176219022">Connessione a Internet in corso…</translation>
 <translation id="5941711191222866238">Riduci a icona</translation>
 <translation id="5953657885167112863">Rendi Chromium personale</translation>
+<translation id="5959107183803051449">Puoi sempre gestire il tuo account in Chromium da questo menu.</translation>
 <translation id="5960071705175224773">Le tue impostazioni sono state modificate da un'app sconosciuta</translation>
 <translation id="5986585015444752010">{COUNT,plural, =1{La tua organizzazione chiude automaticamente Chromium quando non viene utilizzato per 1 minuto.}other{La tua organizzazione chiude automaticamente Chromium quando non viene utilizzato per # minuti.}}</translation>
 <translation id="5990360079535151574">Dal pulsante "Attività contestuali" sulla barra degli strumenti, puoi riaprire Attività contestuali per fare domande mentre navighi</translation>

@@ -25,6 +25,7 @@
 #include "net/log/net_log_event_type.h"
 #include "net/log/net_log_source.h"
 #include "net/quic/quic_http_utils.h"
+#include "net/quic/quic_task_runner.h"
 #include "net/spdy/multiplexed_session_creation_initiator.h"
 #include "net/spdy/spdy_http_utils.h"
 #include "net/ssl/ssl_info.h"
@@ -82,6 +83,7 @@ void QuicHttpStream::RegisterRequest(const HttpRequestInfo* request_info) {
   DCHECK(request_info);
   DCHECK(request_info->traffic_annotation.is_valid());
   request_info_ = request_info;
+  priority_incremental_ = request_info->priority_incremental;
 }
 
 int QuicHttpStream::InitializeStream(bool can_send_early,
@@ -163,6 +165,8 @@ int QuicHttpStream::SendRequest(const HttpRequestHeaders& request_headers,
     // The request body buffer is empty at first.
     request_body_buf_ =
         base::MakeRefCounted<DrainableIOBuffer>(raw_request_body_buf_, 0);
+    stream_->SetStopSendingCallback(base::BindOnce(
+        &QuicHttpStream::OnUploadStopped, weak_factory_.GetWeakPtr()));
   }
 
   // Store the response info.
@@ -359,6 +363,17 @@ void QuicHttpStream::PopulateNetErrorDetails(NetErrorDetails* details) {
 
 void QuicHttpStream::SetPriority(RequestPriority priority) {
   priority_ = priority;
+  // Check `response_info_` because it is only set once `SendRequest()` starts
+  // (matching `ComputeResponseStatus()`), so `SetPriority()` before
+  // `SendRequest()` does not flush a standalone PRIORITY_UPDATE packet before
+  // HEADERS.
+  if (base::FeatureList::IsEnabled(
+          features::kQuicSetPriorityToInternalStream) &&
+      stream_ && response_info_) {
+    uint8_t urgency = ConvertRequestPriorityToQuicPriority(priority_);
+    stream_->SetPriority(quic::QuicStreamPriority(
+        quic::HttpStreamPriority{urgency, priority_incremental_}));
+  }
 }
 
 void QuicHttpStream::OnReadResponseHeadersComplete(int rv) {
@@ -432,6 +447,26 @@ void QuicHttpStream::OnReadTrailingHeadersComplete(int rv) {
     stream_->OnFinRead();
     SetResponseStatus(OK);
   }
+}
+
+void QuicHttpStream::CancelRequestBody() {
+  request_body_stream_->Reset();
+  request_body_stream_ = nullptr;
+  request_body_buf_ = nullptr;
+  raw_request_body_buf_ = nullptr;
+}
+
+void QuicHttpStream::OnUploadStopped(int rv) {
+  if (callback_.is_null() || (next_state_ != STATE_READ_REQUEST_BODY_COMPLETE &&
+                              next_state_ != STATE_SEND_BODY_COMPLETE)) {
+    return;
+  }
+  CancelRequestBody();
+  next_state_ = rv == OK ? STATE_OPEN : STATE_NONE;
+  // Complete SendRequest() with OK for STOP_SENDING so HttpNetworkTransaction
+  // reads the response without retrying the request. A full stream close
+  // still reports its error.
+  DoCallback(rv);
 }
 
 void QuicHttpStream::OnIOComplete(int rv) {
@@ -589,6 +624,11 @@ int QuicHttpStream::DoSendHeadersComplete(int rv) {
 }
 
 int QuicHttpStream::DoReadRequestBody() {
+  if (stream_->stop_sending_received()) {
+    CancelRequestBody();
+    next_state_ = STATE_OPEN;
+    return OK;
+  }
   next_state_ = STATE_READ_REQUEST_BODY_COMPLETE;
   return request_body_stream_->Read(
       raw_request_body_buf_.get(), raw_request_body_buf_->size(),
@@ -597,6 +637,11 @@ int QuicHttpStream::DoReadRequestBody() {
 }
 
 int QuicHttpStream::DoReadRequestBodyComplete(int rv) {
+  if (stream_->stop_sending_received()) {
+    CancelRequestBody();
+    next_state_ = STATE_OPEN;
+    return OK;
+  }
   // |rv| is the result of read from the request body from the last call to
   // DoSendBody().
   if (rv < 0) {
@@ -679,7 +724,7 @@ int QuicHttpStream::ProcessResponseHeaders(
   // take care of 0-RTT where request is sent before handshake is confirmed.
   connect_timing_ = quic_session()->GetConnectTiming();
 
-  base::SingleThreadTaskRunner::GetCurrentDefault()->PostTask(
+  GetQuicTaskRunner(priority_)->PostTask(
       FROM_HERE, base::BindOnce(&QuicHttpStream::ReadTrailingHeaders,
                                 weak_factory_.GetWeakPtr()));
 

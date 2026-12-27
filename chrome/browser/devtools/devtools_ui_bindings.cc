@@ -775,6 +775,11 @@ class DevToolsUIBindings::FrontendWebContentsObserver
       content::NavigationHandle* navigation_handle) override;
   void DocumentOnLoadCompletedInPrimaryMainFrame() override;
   void PrimaryPageChanged(content::Page& page) override;
+#if BUILDFLAG(IS_ANDROID)
+  // On desktop, theme changes arrive via
+  // ThemeServiceObserver::OnThemeChanged().
+  void OnColorProviderChanged() override;
+#endif
 
   raw_ptr<DevToolsUIBindings> devtools_bindings_;
 };
@@ -860,6 +865,12 @@ void DevToolsUIBindings::FrontendWebContentsObserver::PrimaryPageChanged(
     content::Page&) {
   devtools_bindings_->PrimaryPageChanged();
 }
+
+#if BUILDFLAG(IS_ANDROID)
+void DevToolsUIBindings::FrontendWebContentsObserver::OnColorProviderChanged() {
+  devtools_bindings_->OnColorProviderChanged();
+}
+#endif
 
 // DevToolsUIBindings ---------------------------------------------------------
 
@@ -2625,7 +2636,7 @@ void DevToolsUIBindings::MaybeStartLogging() {
     session_start_time_ = base::TimeTicks::Now();
     base::DictValue sync_info = GetSyncInformationForProfile(profile_);
     int64_t session_tags = 0;
-    bool is_signed_in = sync_info.FindBool("accountEmail").has_value() &&
+    bool is_signed_in = sync_info.FindStr("accountEmail").has_value() &&
                         !sync_info.FindBool("isSyncPaused").value_or(false);
     if (is_signed_in) {
       session_tags |= SessionTags::kUserSignedIn;
@@ -3450,6 +3461,13 @@ void DevToolsUIBindings::PrimaryPageChanged() {
     SetDevicesUpdatesEnabled(false);
   }
 }
+
+#if BUILDFLAG(IS_ANDROID)
+void DevToolsUIBindings::OnColorProviderChanged() {
+  CallClientMethod("DevToolsAPI", "colorThemeChanged",
+                   base::Value(GetUserColorSource(profile_)));
+}
+#endif
 
 void DevToolsUIBindings::FrontendLoaded() {
   if (frontend_loaded_) {

@@ -62,6 +62,8 @@ BASE_FEATURE(kLensOverlayUploadChunking, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kLensBypassCompressionForC2pa, base::FEATURE_ENABLED_BY_DEFAULT);
 
+BASE_FEATURE(kLensDesktopImageUploadParams, base::FEATURE_DISABLED_BY_DEFAULT);
+
 BASE_FEATURE(kLensOverlayRecontextualizeOnQuery,
              base::FEATURE_DISABLED_BY_DEFAULT);
 
@@ -102,8 +104,6 @@ BASE_FEATURE(kLensAimSuggestionsGradientBackground,
 BASE_FEATURE(kLensVideoCitations, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kLensUpdatedFeedbackEntrypoint, base::FEATURE_ENABLED_BY_DEFAULT);
-
-BASE_FEATURE(kLensSidePanelUnification, base::FEATURE_ENABLED_BY_DEFAULT);
 
 BASE_FEATURE(kLensOverlayNonBlockingPrivacyNotice,
              base::FEATURE_ENABLED_BY_DEFAULT);
@@ -176,6 +176,10 @@ const base::FeatureParam<int> kLensOverlayScreenshotRenderQuality{
     &kLensOverlay, "overlay-screenshot-render-quality", 90};
 const base::FeatureParam<int> kLensOverlayImageCompressionQuality{
     &kLensOverlay, "image-compression-quality", 40};
+const base::FeatureParam<int> kLensDesktopImageUploadJpegQuality{
+    &kLensDesktopImageUploadParams, "jpeg-quality", 70};
+const base::FeatureParam<int> kLensDesktopNtpImageUploadMaxArea{
+    &kLensDesktopImageUploadParams, "ntp-upload-max-area", 1000000};
 const base::FeatureParam<bool> kLensOverlayUseTieredDownscaling{
     &kLensOverlay, "enable-tiered-downscaling", false};
 const base::FeatureParam<bool> kLensOverlaySendLatencyGen204{
@@ -524,9 +528,6 @@ const base::FeatureParam<LensAimSuggestionsType> kLensAimSuggestionsType(
 const base::FeatureParam<int> kLensOverlayNonBlockingPrivacyNoticeImpressionCap{
     &kLensOverlayNonBlockingPrivacyNotice, "impression-cap", 0};
 
-const base::FeatureParam<bool> kLensSidePanelUnificationAllowSignedOut{
-    &kLensSidePanelUnification, "allow-signed-out", true};
-
 std::string_view LensAimSuggestionModeToString(
     LensAimSuggestionsType type) {
   switch (type) {
@@ -603,6 +604,18 @@ std::string GetLensOverlayResultsSearchURL() {
 
 int GetLensOverlayImageCompressionQuality() {
   return kLensOverlayImageCompressionQuality.Get();
+}
+
+bool IsLensDesktopImageUploadParamsEnabled() {
+  return base::FeatureList::IsEnabled(kLensDesktopImageUploadParams);
+}
+
+int GetLensDesktopImageUploadJpegQuality() {
+  return kLensDesktopImageUploadJpegQuality.Get();
+}
+
+int GetLensDesktopNtpImageUploadMaxArea() {
+  return kLensDesktopNtpImageUploadMaxArea.Get();
 }
 
 int GetLensOverlayScreenshotRenderQuality() {
@@ -864,15 +877,6 @@ bool IsLensOverlayTranslateButtonEnabled() {
 
 bool IsLensOverlaySidePanelOpenInNewTabEnabled() {
   return base::FeatureList::IsEnabled(kLensOverlaySidePanelOpenInNewTab);
-}
-
-bool IsLensSidePanelUnificationEnabled() {
-  return base::FeatureList::IsEnabled(kLensSidePanelUnification);
-}
-
-bool IsLensSidePanelUnificationAllowSignedOut() {
-  return IsLensSidePanelUnificationEnabled() &&
-         kLensSidePanelUnificationAllowSignedOut.Get();
 }
 
 bool IsLensOverlayClusterInfoOptimizationEnabled() {

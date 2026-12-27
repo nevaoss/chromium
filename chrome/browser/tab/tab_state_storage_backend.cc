@@ -21,9 +21,6 @@
 
 namespace tabs {
 
-using OpenTransaction = TabStateStorageDatabase::OpenTransaction;
-using TransactionCallback = base::OnceCallback<bool(OpenTransaction*)>;
-
 namespace {
 
 // MayBlock - DB access may involve disk I/O.
@@ -137,16 +134,6 @@ void TabStateStorageBackend::ClearWindow(std::string_view window_tag) {
                                 std::string(window_tag)));
 }
 
-void TabStateStorageBackend::ClearDivergentNodesForWindow(
-    std::string_view window_tag,
-    bool is_off_the_record) {
-  db_task_runner_->PostTask(
-      FROM_HERE,
-      base::BindOnce(&TabStateStorageDatabase::ClearDivergentNodesForWindow,
-                     base::Unretained(database_.get()), std::string(window_tag),
-                     is_off_the_record));
-}
-
 void TabStateStorageBackend::ClearDivergenceWindow(
     std::string_view window_tag) {
   db_task_runner_->PostTask(
@@ -162,18 +149,6 @@ void TabStateStorageBackend::ClearAllWindowsExcept(
       base::BindOnce(
           base::IgnoreResult(&TabStateStorageDatabase::ClearAllWindowsExcept),
           base::Unretained(database_.get()), std::move(window_tags)));
-}
-
-void TabStateStorageBackend::ClearNodesForWindowExcept(
-    std::string_view window_tag,
-    bool is_off_the_record,
-    std::vector<StorageId> ids) {
-  db_task_runner_->PostTask(
-      FROM_HERE,
-      base::BindOnce(base::IgnoreResult(
-                         &TabStateStorageDatabase::ClearNodesForWindowExcept),
-                     base::Unretained(database_.get()), std::string(window_tag),
-                     is_off_the_record, std::move(ids)));
 }
 
 void TabStateStorageBackend::SetKey(std::string_view window_tag,

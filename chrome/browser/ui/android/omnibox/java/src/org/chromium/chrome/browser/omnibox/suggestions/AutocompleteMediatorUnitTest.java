@@ -28,7 +28,10 @@ import static org.mockito.Mockito.verifyNoMoreInteractions;
 import static org.mockito.Mockito.when;
 
 import android.app.Activity;
+import android.content.ComponentName;
 import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.os.Handler;
 import android.view.ContextThemeWrapper;
 import android.view.KeyEvent;
@@ -47,15 +50,17 @@ import org.mockito.junit.MockitoJUnit;
 import org.mockito.junit.MockitoRule;
 import org.mockito.quality.Strictness;
 import org.robolectric.Robolectric;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.Shadows;
 import org.robolectric.annotation.Config;
 import org.robolectric.shadows.ShadowBuild;
 import org.robolectric.shadows.ShadowLooper;
+import org.robolectric.shadows.ShadowPackageManager;
 import org.robolectric.shadows.ShadowPausedSystemClock;
 
 import org.chromium.base.Callback;
 import org.chromium.base.ContextUtils;
 import org.chromium.base.ResettersForTesting;
-import org.chromium.base.TimeUtils;
 import org.chromium.base.metrics.RecordHistogram;
 import org.chromium.base.supplier.ObservableSuppliers;
 import org.chromium.base.supplier.SettableNonNullObservableSupplier;
@@ -73,6 +78,7 @@ import org.chromium.chrome.browser.omnibox.FuseboxSessionState;
 import org.chromium.chrome.browser.omnibox.LocationBarDataProvider;
 import org.chromium.chrome.browser.omnibox.LocationBarEmbedderUiOverrides;
 import org.chromium.chrome.browser.omnibox.OmniboxMetrics;
+import org.chromium.chrome.browser.omnibox.OmniboxMetrics.ImeActionKeyDownResult;
 import org.chromium.chrome.browser.omnibox.OmniboxMetrics.PrefetchResult;
 import org.chromium.chrome.browser.omnibox.R;
 import org.chromium.chrome.browser.omnibox.UrlBarEditingTextStateProvider;
@@ -86,6 +92,7 @@ import org.chromium.chrome.browser.omnibox.suggestions.AutocompleteCoordinator.O
 import org.chromium.chrome.browser.omnibox.suggestions.SelectionController.TraversalMode;
 import org.chromium.chrome.browser.omnibox.suggestions.SuggestionCommonProperties.RoundSides;
 import org.chromium.chrome.browser.omnibox.suggestions.action.OmniboxActionDelegateImpl;
+import org.chromium.chrome.browser.omnibox.suggestions.action.OmniboxActionFactory;
 import org.chromium.chrome.browser.omnibox.suggestions.action.OmniboxActionInSuggest;
 import org.chromium.chrome.browser.omnibox.suggestions.action.OmniboxPedal;
 import org.chromium.chrome.browser.omnibox.suggestions.action.SiteSearchAction;
@@ -117,7 +124,6 @@ import org.chromium.components.omnibox.AutocompleteResult;
 import org.chromium.components.omnibox.AutocompleteStopReason;
 import org.chromium.components.omnibox.OmniboxCapabilities;
 import org.chromium.components.omnibox.OmniboxFeatureList;
-import org.chromium.components.omnibox.OmniboxFeatures;
 import org.chromium.components.omnibox.OmniboxSuggestionType;
 import org.chromium.components.omnibox.action.OmniboxPedalId;
 import org.chromium.components.omnibox.suggestions.OmniboxSuggestionUiType;
@@ -160,6 +166,8 @@ public class AutocompleteMediatorUnitTest {
     private static final String PAGE_TITLE = "Page Title";
     private static final String TABS_STARTER_PACK_KEYWORD = "@tabs";
     private static final String SAMPLE_QUERY = "sample query";
+    private static final ComponentName DIALER_ACTIVITY =
+            new ComponentName("com.example.dialer", "com.example.dialer.DialerActivity");
 
     @Rule
     public final MockitoRule mMockitoRule = MockitoJUnit.rule().strictness(Strictness.STRICT_STUBS);
@@ -226,6 +234,7 @@ public class AutocompleteMediatorUnitTest {
         mResourceProvider =
                 new OmniboxResourceProvider(mContext, BrandedColorScheme.LIGHT_BRANDED_THEME);
 
+        OmniboxActionFactory.setDialerAvailableForTesting(null);
         UserPrefs.setPrefServiceForTesting(mPrefService);
         TemplateUrlServiceFactory.setInstanceForTesting(mTemplateUrlService);
         PreloadingFeatureMap.setInstanceForTesting(mPreloadingFeatureMap);
@@ -507,6 +516,37 @@ public class AutocompleteMediatorUnitTest {
         }
     }
 
+    private static HistogramWatcher expectImeActionKeyDownResult(
+            @ImeActionKeyDownResult int result) {
+        return HistogramWatcher.newSingleRecordWatcher(
+                OmniboxMetrics.HISTOGRAM_IME_ACTION_KEY_DOWN_RESULT, result);
+    }
+
+    /** Begins input and offers suggestions computed for the supplied user text. */
+    private void beginInputWithSuggestionsFor(String userText) {
+        var session = createEmptySession();
+        session.getAutocompleteInput().setUserText(userText);
+        mMediator.beginInput(session);
+        mSuggestionsList.add(0, createDefaultMatch(userText, JUnitTestGURLs.URL_1));
+        // Pass a copy: AutocompleteResult keeps a reference to the list, and the mediator ignores
+        // results that are equal to the current ones.
+        mMediator.onSuggestionsReceived(
+                AutocompleteResult.fromCache(new ArrayList<>(mSuggestionsList), null),
+                /* isFinal= */ true);
+    }
+
+    private static AutocompleteMatch createDefaultMatch(String userText, GURL url) {
+        // AutocompleteMatch#equals() does not compare URLs, and the mediator ignores results that
+        // are equal to the current ones. The description makes matches for different URLs differ.
+        return AutocompleteMatchBuilder.searchWithType(OmniboxSuggestionType.SEARCH_WHAT_YOU_TYPED)
+                .setDisplayText(userText)
+                .setDescription(url.getSpec())
+                .setInlineAutocompletion("")
+                .setAllowedToBeDefaultMatch(/* allowedToBeDefaultMatch= */ true)
+                .setUrl(url)
+                .build();
+    }
+
     @Test
     public void beginEndInput_propagatesSessionStateToProcessors() {
         // beginInput must notify processors that the session is active so per-session
@@ -534,6 +574,24 @@ public class AutocompleteMediatorUnitTest {
 
         mMediator.endInput();
         verify(mTextStateProvider).setSiteSearchChip(null);
+    }
+
+    @Test
+    public void beginInput_restoresSiteSearchChip() {
+        var session = createEmptySession();
+        session.getAutocompleteInput()
+                .setSiteSearchData(new SiteSearchData("history", "Search history"));
+
+        mMediator.beginInput(session);
+        verify(mTextStateProvider).setSiteSearchChip("Search history");
+
+        clearInvocations(mTextStateProvider);
+        mMediator.endInput();
+        verify(mTextStateProvider).setSiteSearchChip(null);
+
+        clearInvocations(mTextStateProvider);
+        mMediator.beginInput(session);
+        verify(mTextStateProvider).setSiteSearchChip("Search history");
     }
 
     /**
@@ -2001,43 +2059,148 @@ public class AutocompleteMediatorUnitTest {
     }
 
     @Test
-    public void touchDownForPrefetch_TouchDownDelayRecorded() {
-        int delay = 100;
-        long eventTime = TimeUtils.uptimeMillis() - delay;
-
+    public void onImeActionKeyDown_prefetchStarted() {
         var histogramWatcher =
-                HistogramWatcher.newBuilder()
-                        .expectIntRecord(
-                                OmniboxMetrics
-                                        .HISTOGRAM_SEARCH_PREFETCH_SUGGESTION_TOUCH_DOWN_DELAY,
-                                delay)
-                        .build();
+                expectImeActionKeyDownResult(ImeActionKeyDownResult.PREFETCH_STARTED);
+        beginInputWithSuggestionsFor("query");
+        when(mTextStateProvider.getTextWithAutocomplete()).thenReturn("query");
+        // The controller starts a prefetch by default (see setUp()).
 
-        mMediator.beginInput(createEmptySession());
-        mMediator.onSuggestionsReceived(mAutocompleteResult, /* isFinal= */ true);
-
-        mMediator.onSuggestionTouchDown(mSuggestionsList.get(0), /* matchIndex= */ 0, eventTime);
-
-        histogramWatcher.assertExpected();
-    }
-
-    @Test
-    public void onNavigationLikely_enterKeyDown() {
-        setSuggestionNativeObjectRef();
-        mMediator.beginInput(createEmptySession());
-        mMediator.onSuggestionsReceived(mAutocompleteResult, /* isFinal= */ true);
-
-        mMediator.onNavigationLikely(
-                mSuggestionsList.get(0),
-                /* matchIndex= */ 0,
-                /* eventTime= */ 0,
-                NavigationPredictor.ENTER_KEY_DOWN);
+        mMediator.onImeActionKeyDown(TEST_EVENT_TIME);
 
         verify(mAutocompleteController)
                 .onNavigationLikely(
                         null, mSuggestionsList.get(0), 0, NavigationPredictor.ENTER_KEY_DOWN);
+        histogramWatcher.assertExpected();
+    }
+
+    @Test
+    public void onImeActionKeyDown_staleSuggestions() {
+        var histogramWatcher =
+                expectImeActionKeyDownResult(ImeActionKeyDownResult.DROPPED_STALE_SUGGESTIONS);
+        // The latest keystroke has not been processed by autocomplete yet.
+        beginInputWithSuggestionsFor("quer");
+        when(mTextStateProvider.getTextWithAutocomplete()).thenReturn("query");
+
+        mMediator.onImeActionKeyDown(TEST_EVENT_TIME);
+
         verify(mAutocompleteController, never())
-                .onNavigationLikely(any(), any(), anyInt(), eq(NavigationPredictor.TOUCH_DOWN));
+                .onNavigationLikely(any(), any(), anyInt(), anyInt());
+        histogramWatcher.assertExpected();
+    }
+
+    @Test
+    public void onImeActionKeyDown_zeroPrefix() {
+        var histogramWatcher =
+                expectImeActionKeyDownResult(ImeActionKeyDownResult.DROPPED_ZERO_PREFIX);
+        beginInputWithSuggestionsFor("");
+
+        mMediator.onImeActionKeyDown(TEST_EVENT_TIME);
+
+        verify(mAutocompleteController, never())
+                .onNavigationLikely(any(), any(), anyInt(), anyInt());
+        histogramWatcher.assertExpected();
+    }
+
+    @Test
+    public void onImeActionKeyDown_noInputSession() {
+        var histogramWatcher =
+                expectImeActionKeyDownResult(ImeActionKeyDownResult.DROPPED_NO_INPUT_SESSION);
+
+        mMediator.onImeActionKeyDown(TEST_EVENT_TIME);
+
+        verify(mAutocompleteController, never())
+                .onNavigationLikely(any(), any(), anyInt(), anyInt());
+        histogramWatcher.assertExpected();
+    }
+
+    @Test
+    public void prefetchDefaultMatchOnEnterKeyDown_skippedAfterImeForwardOfSameMatch() {
+        var histogramWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectAnyRecordTimes(
+                                OmniboxMetrics
+                                        .HISTOGRAM_SEARCH_PREFETCH_SUGGESTION_TOUCH_DOWN_DELAY,
+                                1)
+                        .build();
+        beginInputWithSuggestionsFor("query");
+        when(mTextStateProvider.getTextWithAutocomplete()).thenReturn("query");
+        mMediator.onImeActionKeyDown(TEST_EVENT_TIME);
+
+        mMediator.prefetchDefaultMatch(TEST_EVENT_TIME, NavigationPredictor.ENTER_KEY_DOWN);
+
+        verify(mAutocompleteController)
+                .onNavigationLikely(any(), any(), anyInt(), eq(NavigationPredictor.ENTER_KEY_DOWN));
+        histogramWatcher.assertExpected();
+    }
+
+    @Test
+    public void prefetchDefaultMatchOnEnterKeyDown_forwardedWithoutImeSignal() {
+        var histogramWatcher =
+                HistogramWatcher.newBuilder()
+                        .expectAnyRecordTimes(
+                                OmniboxMetrics
+                                        .HISTOGRAM_SEARCH_PREFETCH_SUGGESTION_TOUCH_DOWN_DELAY,
+                                1)
+                        .build();
+        beginInputWithSuggestionsFor("query");
+
+        mMediator.prefetchDefaultMatch(TEST_EVENT_TIME, NavigationPredictor.ENTER_KEY_DOWN);
+
+        verify(mAutocompleteController)
+                .onNavigationLikely(
+                        null, mSuggestionsList.get(0), 0, NavigationPredictor.ENTER_KEY_DOWN);
+        histogramWatcher.assertExpected();
+    }
+
+    @Test
+    public void prefetchDefaultMatchOnEnterKeyDown_forwardedAfterBeginInputWithoutEndInput() {
+        beginInputWithSuggestionsFor("query");
+        when(mTextStateProvider.getTextWithAutocomplete()).thenReturn("query");
+        mMediator.onImeActionKeyDown(TEST_EVENT_TIME);
+
+        // Jumping to another tab with an active omnibox calls beginInput() without endInput().
+        beginInputWithSuggestionsFor("query");
+        mMediator.prefetchDefaultMatch(TEST_EVENT_TIME, NavigationPredictor.ENTER_KEY_DOWN);
+
+        verify(mAutocompleteController, times(2))
+                .onNavigationLikely(any(), any(), anyInt(), eq(NavigationPredictor.ENTER_KEY_DOWN));
+    }
+
+    @Test
+    public void onSuggestionTouchDown_noInputSession() {
+        mMediator.onSuggestionTouchDown(
+                mSuggestionsList.get(0), /* matchIndex= */ 0, /* eventTime= */ 0);
+
+        verify(mAutocompleteController, never())
+                .onNavigationLikely(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    public void prefetchDefaultMatchOnEnterKeyDown_noSuggestions() {
+        mMediator.beginInput(createEmptySession());
+
+        mMediator.prefetchDefaultMatch(TEST_EVENT_TIME, NavigationPredictor.ENTER_KEY_DOWN);
+
+        verify(mAutocompleteController, never())
+                .onNavigationLikely(any(), any(), anyInt(), anyInt());
+    }
+
+    @Test
+    public void onImeActionKeyDown_leadTimeRecordedOnceOnActivation() {
+        var histogramWatcher =
+                HistogramWatcher.newSingleRecordWatcher(
+                        OmniboxMetrics.HISTOGRAM_IME_ACTION_KEY_DOWN_LEAD_TIME, 80);
+        beginInputWithSuggestionsFor("query");
+        when(mTextStateProvider.getTextWithAutocomplete()).thenReturn("query");
+        // Only the last touch-down before the activation counts.
+        mMediator.onImeActionKeyDown(/* downTimeMs= */ 900L);
+        mMediator.onImeActionKeyDown(/* downTimeMs= */ 1000L);
+
+        mMediator.loadTypedOmniboxText(/* eventTime= */ 1080L, NavigationTarget.CURRENT_TAB);
+        mMediator.loadTypedOmniboxText(/* eventTime= */ 1200L, NavigationTarget.CURRENT_TAB);
+
+        histogramWatcher.assertExpected();
     }
 
     @Test
@@ -2075,137 +2238,6 @@ public class AutocompleteMediatorUnitTest {
                 /* modifiers= */ 0);
 
         // Ends the omnibox session to reset state of touch down prefetch, and record metrics.
-        mMediator.endInput();
-
-        histogramWatcher.assertExpected();
-    }
-
-    @Test
-    public void touchDownForPrefetch_PrefetchMiss() {
-        var histogramWatcher =
-                HistogramWatcher.newBuilder()
-                        .expectIntRecord(
-                                OmniboxMetrics.HISTOGRAM_SEARCH_PREFETCH_TOUCH_DOWN_PREFETCH_RESULT,
-                                PrefetchResult.MISS)
-                        .expectIntRecord(
-                                OmniboxMetrics
-                                        .HISTOGRAM_SEARCH_PREFETCH_NUM_PREFETCHES_STARTED_IN_OMNIBOX_SESSION,
-                                1)
-                        .build();
-        setSuggestionNativeObjectRef();
-        // Simulate omnibox session start, and offer suggestions.
-        mMediator.beginInput(createEmptySession());
-        mMediator.onSuggestionsReceived(mAutocompleteResult, /* isFinal= */ true);
-
-        // Simulate a suggestion being touched down.
-        mMediator.onSuggestionTouchDown(
-                mSuggestionsList.get(0), /* matchIndex= */ 0, /* eventTime= */ 0);
-
-        // Ensure that no extra signals are sent to native.
-        verify(mAutocompleteController)
-                .onNavigationLikely(
-                        null, mSuggestionsList.get(0), 0, NavigationPredictor.TOUCH_DOWN);
-
-        // Simulate a navigation to a suggestion that was not prefetched. This causes metrics about
-        // prefetch to be recorded.
-        mMediator.onSuggestionClicked(
-                mSuggestionsList.get(1),
-                /* matchIndex= */ 1,
-                JUnitTestGURLs.URL_1,
-                /* modifiers= */ 0);
-
-        // Ends the omnibox session to reset state of touch down prefetch, and record metrics.
-        mMediator.endInput();
-
-        histogramWatcher.assertExpected();
-    }
-
-    @Test
-    public void touchDownForPrefetch_NoPrefetch() {
-        var histogramWatcher =
-                HistogramWatcher.newBuilder()
-                        .expectIntRecord(
-                                OmniboxMetrics.HISTOGRAM_SEARCH_PREFETCH_TOUCH_DOWN_PREFETCH_RESULT,
-                                PrefetchResult.NO_PREFETCH)
-                        .expectIntRecord(
-                                OmniboxMetrics
-                                        .HISTOGRAM_SEARCH_PREFETCH_NUM_PREFETCHES_STARTED_IN_OMNIBOX_SESSION,
-                                0)
-                        .build();
-        setSuggestionNativeObjectRef();
-        // Simulate omnibox session start, and offer suggestions.
-        mMediator.beginInput(createEmptySession());
-        mMediator.onSuggestionsReceived(mAutocompleteResult, /* isFinal= */ true);
-
-        // This will simulate the touch down trigger not starting a prefetch.
-        when(mAutocompleteController.onNavigationLikely(any(), any(), anyInt(), anyInt()))
-                .thenReturn(false);
-
-        // Simulate a suggestion being touched down.
-        mMediator.onSuggestionTouchDown(
-                mSuggestionsList.get(0), /* matchIndex= */ 0, /* eventTime= */ 0);
-
-        // Ensure that no extra signals are sent to native.
-        verify(mAutocompleteController)
-                .onNavigationLikely(
-                        null, mSuggestionsList.get(0), 0, NavigationPredictor.TOUCH_DOWN);
-
-        // Simulate a navigation to the suggestion that was not prefetched. This causes metrics
-        // about prefetch to be recorded.
-        mMediator.onSuggestionClicked(
-                mSuggestionsList.get(0),
-                /* matchIndex= */ 0,
-                JUnitTestGURLs.URL_1,
-                /* modifiers= */ 0);
-
-        // Ends the omnibox session to reset state of touch down prefetch, and record metrics.
-        mMediator.endInput();
-
-        histogramWatcher.assertExpected();
-    }
-
-    @Test
-    public void touchDownForPrefetch_LimitNumPrefetches() {
-        var histogramWatcher =
-                HistogramWatcher.newBuilder()
-                        .expectIntRecord(
-                                OmniboxMetrics
-                                        .HISTOGRAM_SEARCH_PREFETCH_NUM_PREFETCHES_STARTED_IN_OMNIBOX_SESSION,
-                                OmniboxFeatures.DEFAULT_MAX_PREFETCHES_PER_OMNIBOX_SESSION)
-                        .expectIntRecord(
-                                OmniboxMetrics
-                                        .HISTOGRAM_SEARCH_PREFETCH_NUM_PREFETCHES_STARTED_IN_OMNIBOX_SESSION,
-                                1)
-                        .build();
-        setSuggestionNativeObjectRef();
-        // Simulate omnibox session start.
-        mMediator.beginInput(createEmptySession());
-
-        // Triggeer one touch down event the maximum allowed. The extra event should not be sent to
-        // native.
-        int numTouchDownEvents = OmniboxFeatures.DEFAULT_MAX_PREFETCHES_PER_OMNIBOX_SESSION + 1;
-        assertTrue(numTouchDownEvents < mSuggestionsList.size());
-        for (int i = 0; i < numTouchDownEvents; i++) {
-            mMediator.onSuggestionTouchDown(mSuggestionsList.get(i), i, /* eventTime= */ 0);
-        }
-
-        // Ensure that no extra signals are sent to native.
-        verify(
-                        mAutocompleteController,
-                        times(OmniboxFeatures.DEFAULT_MAX_PREFETCHES_PER_OMNIBOX_SESSION))
-                .onNavigationLikely(any(), any(), anyInt(), eq(NavigationPredictor.TOUCH_DOWN));
-
-        // Ends the omnibox session to reset state of touch down prefetch, and record metrics.
-        mMediator.endInput();
-
-        // Since the state is reset, new prefetches are allowed.
-        // Simulate a new omnibox session start.
-        mMediator.beginInput(createEmptySession());
-        mMediator.onSuggestionTouchDown(mSuggestionsList.get(0), 0, /* eventTime= */ 0);
-        verify(
-                        mAutocompleteController,
-                        times(OmniboxFeatures.DEFAULT_MAX_PREFETCHES_PER_OMNIBOX_SESSION + 1))
-                .onNavigationLikely(any(), any(), anyInt(), eq(NavigationPredictor.TOUCH_DOWN));
         mMediator.endInput();
 
         histogramWatcher.assertExpected();
@@ -3957,5 +3989,36 @@ public class AutocompleteMediatorUnitTest {
                 mSuggestionsList.get(0), pedalAction, mSuggestionsList.size() + 1);
         verify(mOmniboxActionDelegate).openIncognitoTab();
         verify(mAutocompleteDelegate).clearOmniboxFocus();
+    }
+
+    @Test
+    @EnableFeatures(ChromeFeatureList.CLANK_STARTUP_TAB_OPTIMIZATIONS)
+    public void constructor_preloadsDialerAsynchronouslyWhenStartupOptimizationsEnabled() {
+        OmniboxActionFactory.setDialerAvailableForTesting(null);
+        registerDialerActivity();
+        AutocompleteMediator mediator = createMediator();
+        assertFalse(OmniboxActionFactory.isDialerAvailable());
+
+        RobolectricUtil.runAllBackgroundAndUi();
+        assertTrue(OmniboxActionFactory.isDialerAvailable());
+        mediator.destroy();
+    }
+
+    @Test
+    @DisableFeatures(ChromeFeatureList.CLANK_STARTUP_TAB_OPTIMIZATIONS)
+    public void constructor_queriesDialerSynchronouslyWhenStartupOptimizationsDisabled() {
+        OmniboxActionFactory.setDialerAvailableForTesting(null);
+        registerDialerActivity();
+        AutocompleteMediator mediator = createMediator();
+        assertTrue(OmniboxActionFactory.isDialerAvailable());
+        mediator.destroy();
+    }
+
+    private static void registerDialerActivity() {
+        ShadowPackageManager shadowPackageManager =
+                Shadows.shadowOf(RuntimeEnvironment.getApplication().getPackageManager());
+        shadowPackageManager.addActivityIfNotPresent(DIALER_ACTIVITY);
+        shadowPackageManager.addIntentFilterForActivity(
+                DIALER_ACTIVITY, new IntentFilter(Intent.ACTION_DIAL));
     }
 }

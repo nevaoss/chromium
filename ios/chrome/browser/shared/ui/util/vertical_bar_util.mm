@@ -33,6 +33,10 @@ namespace {
 // Whether `ScopedDuoVerticalBarSupportedForTesting` forces the support.
 bool g_duo_vertical_bar_supported_for_testing = false;
 
+// The frame that `ScopedVerticalBarColumnFrameForTesting` makes
+// `VerticalBarColumnFrame()` return, if any.
+std::optional<CGRect> g_vertical_bar_column_frame_for_testing;
+
 }  // namespace
 
 bool IsDuoVerticalBarSupported() {
@@ -70,12 +74,14 @@ bool IsDuoFoldedLayout(UITraitCollection* traits) {
 }
 
 bool IsVerticalBarActive(UITraitCollection* traits) {
+  // `verticalBarEdge` only updates once UIKit re-queries the root after a trait
+  // change, so also check the layout the root asks the bar for.
+  if (!IsDuoFoldedLayout(traits)) {
+    return false;
+  }
 #if defined(__IPHONE_27_1) && __IPHONE_OS_VERSION_MAX_ALLOWED >= __IPHONE_27_1
   if (@available(iOS 27.1, *)) {
-    // `verticalBarEdge` only updates once UIKit re-queries the root after a
-    // trait change, so also check the root's current preference.
-    return traits.verticalBarEdge != UIVerticalBarEdgeUnspecified &&
-           !ShouldDisableVerticalBar(traits);
+    return traits.verticalBarEdge != UIVerticalBarEdgeUnspecified;
   }
 #endif
   return false;
@@ -96,10 +102,28 @@ CGRect VerticalBarColumnFrameForSafeArea(CGRect bounds,
 }
 
 CGRect VerticalBarColumnFrame(UIView* view) {
+  if (g_vertical_bar_column_frame_for_testing) {
+    return *g_vertical_bar_column_frame_for_testing;
+  }
   if (!IsVerticalBarActive(view.traitCollection)) {
     return CGRectNull;
   }
   return VerticalBarColumnFrameForSafeArea(view.bounds, view.safeAreaInsets);
+}
+
+ScopedVerticalBarColumnFrameForTesting::ScopedVerticalBarColumnFrameForTesting(
+    CGRect frame)
+    : previous_frame_for_testing_(g_vertical_bar_column_frame_for_testing) {
+  g_vertical_bar_column_frame_for_testing = frame;
+}
+
+ScopedVerticalBarColumnFrameForTesting::
+    ~ScopedVerticalBarColumnFrameForTesting() {
+  g_vertical_bar_column_frame_for_testing = previous_frame_for_testing_;
+}
+
+void ScopedVerticalBarColumnFrameForTesting::SetFrame(CGRect frame) {
+  g_vertical_bar_column_frame_for_testing = frame;
 }
 
 void UpdateVerticalBarConfiguration(UIViewController* view_controller) {

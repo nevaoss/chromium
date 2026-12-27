@@ -11,6 +11,7 @@ import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
+import static org.mockito.ArgumentMatchers.anyFloat;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.eq;
@@ -143,8 +144,10 @@ import java.util.List;
 @DisableFeatures(ChromeFeatureList.FULLSCREEN_INSETS_API_MIGRATION)
 public class CompositorViewHolderUnitTest {
     // Subclass needed to stub getWindowVisibleDisplayFrame(), set initial dimensions without
-    // triggering onSizeChanged(), and forward post() to the main looper when detached.
+    // triggering onSizeChanged(), forward post() to the main looper when detached, and record
+    // calls to onChildViewAdded().
     private static class TestCompositorViewHolder extends CompositorViewHolder {
+        final List<View> mChildViewAddedParents = new ArrayList<>();
         @Nullable Rect mWindowVisibleDisplayFrame;
         private boolean mInSetSizeForTesting;
 
@@ -183,6 +186,12 @@ public class CompositorViewHolderUnitTest {
         @Override
         public boolean post(Runnable action) {
             return new Handler(Looper.getMainLooper()).post(action);
+        }
+
+        @Override
+        public void onChildViewAdded(View parent, View child) {
+            mChildViewAddedParents.add(parent);
+            super.onChildViewAdded(parent, child);
         }
     }
 
@@ -1064,6 +1073,7 @@ public class CompositorViewHolderUnitTest {
     // https://crbug.com/565837684.
 
     @Test
+    @EnableFeatures(ChromeFeatureList.VIRTUAL_KEYBOARD_LIVE_HEIGHT_ONCE_SETTLED)
     public void testWebContentResizeForControlsWhileKeyboardShowing() {
         startWithBrowserControls(/* bottomControlsHeight= */ 0);
         startKeyboardAnimation();
@@ -1088,6 +1098,7 @@ public class CompositorViewHolderUnitTest {
     }
 
     @Test
+    @EnableFeatures(ChromeFeatureList.VIRTUAL_KEYBOARD_LIVE_HEIGHT_ONCE_SETTLED)
     public void testWebContentResizeForControlsShowingWhileKeyboardShows() {
         startWithBrowserControls(/* bottomControlsHeight= */ 0);
         setBrowserControlsShown(false);
@@ -1110,6 +1121,7 @@ public class CompositorViewHolderUnitTest {
     }
 
     @Test
+    @EnableFeatures(ChromeFeatureList.VIRTUAL_KEYBOARD_LIVE_HEIGHT_ONCE_SETTLED)
     public void testWebContentResizeAfterKeyboardSettles_edgeToEdge() {
         // The bottom chin covers the navigation bar and scrolls away with the other controls.
         startWithBrowserControls(NAVIGATION_BAR_HEIGHT);
@@ -1134,6 +1146,7 @@ public class CompositorViewHolderUnitTest {
     }
 
     @Test
+    @EnableFeatures(ChromeFeatureList.VIRTUAL_KEYBOARD_LIVE_HEIGHT_ONCE_SETTLED)
     public void testWebContentResizeAfterKeyboardSettles_bottomControlsHiddenByKeyboard() {
         // A bottom toolbar and the chin.
         final int bottomControlsHeight = 60 + NAVIGATION_BAR_HEIGHT;
@@ -1177,6 +1190,7 @@ public class CompositorViewHolderUnitTest {
     }
 
     @Test
+    @EnableFeatures(ChromeFeatureList.VIRTUAL_KEYBOARD_LIVE_HEIGHT_ONCE_SETTLED)
     public void testWebContentResizeAfterKeyboardSettles_insetWithoutViewResizeIsNotApplied() {
         startWithBrowserControls(/* bottomControlsHeight= */ 0);
         clearInvocations(mWebContents);
@@ -1197,6 +1211,7 @@ public class CompositorViewHolderUnitTest {
     }
 
     @Test
+    @EnableFeatures(ChromeFeatureList.VIRTUAL_KEYBOARD_LIVE_HEIGHT_ONCE_SETTLED)
     public void testWebContentResizeAfterKeyboardSettles_insetAfterViewResizeIsApplied() {
         startWithBrowserControls(/* bottomControlsHeight= */ 0);
 
@@ -2011,6 +2026,46 @@ public class CompositorViewHolderUnitTest {
     }
 
     @Test
+    @EnableFeatures(ChromeFeatureList.ENABLE_ANDROID_SIDE_PANEL)
+    public void testSwitchTab_usesIncomingTabExpectedSideUiSpecs() {
+        // Arrange: show the current tab, which expects no Side UI. Add a second tab that shows a
+        // custom view and expects Side UI on both sides.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        mCompositorViewHolder.setWidthForTesting(VIEWPORT_WIDTH);
+        mCompositorViewHolder.setHeightForTesting(VIEWPORT_HEIGHT);
+        mSideUiStateProviderSupplier.set(mSideUiStateProvider);
+        runCurrentTasks();
+        mCompositorViewHolder.onContentChanged();
+        Tab newTab = mTabModelSelector.addMockTab();
+        View newCustomView = new View(mContext);
+        ContentView newContentView =
+                ContentView.createContentView(mActivity, /* webContents= */ null);
+        WebContents newWebContents = mock(WebContents.class);
+        when(newTab.isShowingCustomView()).thenReturn(true);
+        when(newTab.getView()).thenReturn(newCustomView);
+        when(newTab.getContentView()).thenReturn(newContentView);
+        when(newTab.getWebContents()).thenReturn(newWebContents);
+        when(mSideUiStateProvider.getExpectedSideUiSpecsForTab(newTab))
+                .thenReturn(new SideUiSpecs(SIDE_UI_START_WIDTH, SIDE_UI_END_WIDTH));
+
+        // Act: switch to the second tab. The Side UI has not changed yet, so the current specs
+        // still report no Side UI.
+        mTabModelSelector.getModel(false).setIndex(1, TabSelectionType.FROM_USER);
+        mCompositorViewHolder.onContentChanged();
+
+        // Assert: the incoming tab is laid out with its own expected specs and never with the
+        // stale ones, so it needs no second resize. See crbug.com/541376517.
+        MarginLayoutParams layoutParams = (MarginLayoutParams) newCustomView.getLayoutParams();
+        assertEquals("Unexpected left margin.", SIDE_UI_START_WIDTH, layoutParams.leftMargin);
+        assertEquals("Unexpected right margin.", SIDE_UI_END_WIDTH, layoutParams.rightMargin);
+        verify(newWebContents, atLeastOnce())
+                .setSize(eq(VIEWPORT_WIDTH - SIDE_UI_START_WIDTH - SIDE_UI_END_WIDTH), anyInt());
+        verify(newWebContents, never()).setSize(eq(VIEWPORT_WIDTH), anyInt());
+    }
+
+    @Test
     public void testSetSideUiStateProviderSupplier_nullTab_doesNotQueryExpectedSpecs() {
         reset(mWebContents);
         when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
@@ -2021,7 +2076,7 @@ public class CompositorViewHolderUnitTest {
         mTabModelSelector
                 .getModel(false)
                 .setIndex(TabModel.INVALID_TAB_INDEX, TabSelectionType.FROM_USER);
-        mCompositorViewHolder.mTabVisible = null;
+        mCompositorViewHolder.mForegroundTabHolder = null;
 
         clearInvocations(mSideUiStateProvider);
 
@@ -2048,7 +2103,7 @@ public class CompositorViewHolderUnitTest {
         mTabModelSelector
                 .getModel(false)
                 .setIndex(TabModel.INVALID_TAB_INDEX, TabSelectionType.FROM_USER);
-        mCompositorViewHolder.mTabVisible = null;
+        mCompositorViewHolder.mForegroundTabHolder = null;
 
         // Clear invocations from initial provider availability.
         clearInvocations(mSideUiStateProvider);
@@ -2501,6 +2556,139 @@ public class CompositorViewHolderUnitTest {
         verify(mEventForwarder).setDropUriPermissionsGranted(false);
     }
 
+    @Test
+    public void testSwitchTab_hidesOutgoingContentView() {
+        // Arrange: show the current tab, then add a second tab with its own ContentView.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        mCompositorViewHolder.onContentChanged();
+        assertEquals(mCompositorViewHolder, mContentView.getParent());
+        assertEquals(View.VISIBLE, mContentView.getVisibility());
+        Tab newTab = mTabModelSelector.addMockTab();
+        ContentView newContentView =
+                ContentView.createContentView(mActivity, /* webContents= */ null);
+        when(newTab.getWebContents()).thenReturn(mock(WebContents.class));
+        when(newTab.getContentView()).thenReturn(newContentView);
+        when(newTab.getView()).thenReturn(newContentView);
+
+        // Act: switch to the second tab.
+        mTabModelSelector.getModel(false).setIndex(1, TabSelectionType.FROM_USER);
+        mCompositorViewHolder.onContentChanged();
+
+        // Assert: the outgoing ContentView is detached and hidden, and the incoming one is shown.
+        assertNull(mContentView.getParent());
+        assertEquals(View.INVISIBLE, mContentView.getVisibility());
+        assertEquals(mCompositorViewHolder, newContentView.getParent());
+        assertEquals(View.VISIBLE, newContentView.getVisibility());
+    }
+
+    @Test
+    public void testSwitchTab_movesContentViewListenersToIncomingTab() {
+        // Arrange: show a tab that has its own ContentView and start a touch on it, so that its
+        // ContentView defers keep-screen-on changes. Then add another tab with its own
+        // ContentView. mTab is not used, because setUp() shows it before stubbing its ContentView,
+        // so that ContentView never gets the listeners.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        Tab outgoingTab = mTabModelSelector.addMockTab();
+        ContentView outgoingContentView =
+                ContentView.createContentView(mActivity, /* webContents= */ null);
+        when(outgoingTab.getWebContents()).thenReturn(mock(WebContents.class));
+        when(outgoingTab.getContentView()).thenReturn(outgoingContentView);
+        when(outgoingTab.getView()).thenReturn(outgoingContentView);
+        mTabModelSelector.getModel(false).setIndex(1, TabSelectionType.FROM_USER);
+        mCompositorViewHolder.onContentChanged();
+        verify(outgoingTab, atLeast(1)).addObserver(mTabObserverCaptor.capture());
+        mTabObserverCaptor.getValue().onTouchDown();
+        outgoingContentView.setKeepScreenOn(true);
+        assertFalse(outgoingContentView.getKeepScreenOn());
+        Tab incomingTab = mTabModelSelector.addMockTab();
+        ContentView incomingContentView =
+                ContentView.createContentView(mActivity, /* webContents= */ null);
+        WebContents incomingWebContents = mock(WebContents.class);
+        when(incomingWebContents.getEventForwarder()).thenReturn(mEventForwarder);
+        when(incomingTab.getWebContents()).thenReturn(incomingWebContents);
+        when(incomingTab.getContentView()).thenReturn(incomingContentView);
+        when(incomingTab.getView()).thenReturn(incomingContentView);
+
+        // Act: switch to the other tab.
+        mTabModelSelector.getModel(false).setIndex(2, TabSelectionType.FROM_USER);
+        mCompositorViewHolder.onContentChanged();
+
+        // Assert: the outgoing ContentView applies the keep-screen-on change that it deferred.
+        assertTrue(outgoingContentView.getKeepScreenOn());
+        // Only the incoming ContentView reports its hierarchy changes to CompositorViewHolder.
+        outgoingContentView.addView(new View(mActivity));
+        incomingContentView.addView(new View(mActivity));
+        assertEquals(List.of(incomingContentView), mCompositorViewHolder.mChildViewAddedParents);
+        // Only the incoming ContentView applies CompositorViewHolder's drag event offsets.
+        DragEvent dragEvent = createDragEvent(DragEvent.ACTION_DRAG_STARTED);
+        outgoingContentView.onDragEventWithOffset(dragEvent, 10, 20);
+        verify(mEventForwarder, never()).setDragDispatchingOffset(anyFloat(), anyFloat());
+        incomingContentView.onDragEventWithOffset(dragEvent, 10, 20);
+        verify(mEventForwarder).setDragDispatchingOffset(10f, 20f);
+    }
+
+    @Test
+    public void testOverrideTabNull_keepsUpdatingCurrentTab() {
+        // Arrange: show the current tab, then hide it the way Actor PiP does. The tab stays the
+        // selector's current tab.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        SettableMonotonicObservableSupplier<Integer> bottomSheetInsetSupplier =
+                ObservableSuppliers.createMonotonic();
+        mViewportInsets.setBottomSheetInsetSupplier(bottomSheetInsetSupplier);
+        mCompositorViewHolder.setWidthForTesting(VIEWPORT_WIDTH);
+        mCompositorViewHolder.setHeightForTesting(VIEWPORT_HEIGHT);
+        mCompositorViewHolder.onContentChanged();
+        assertEquals(mCompositorViewHolder, mContentView.getParent());
+        mCompositorViewHolder.overrideTab(null);
+        assertEquals(mTab, mTabModelSelector.getCurrentTab());
+        assertNull(mContentView.getParent());
+        clearInvocations(mWebContents, mCompositorViewJni);
+
+        // Act: change an inset and resize the surface.
+        int bottomSheetInset = 420;
+        bottomSheetInsetSupplier.set(bottomSheetInset);
+        mCompositorViewHolder.onSurfaceResized(800, 600);
+
+        // Assert: both still reach the hidden current tab.
+        verify(mWebContents)
+                .setSize(VIEWPORT_WIDTH, VIEWPORT_HEIGHT - bottomSheetInset - TOOLBAR_HEIGHT);
+        verify(mCompositorViewJni)
+                .onPhysicalBackingSizeChanged(
+                        any(), eq(mWebContents), eq(800), eq(600), anyBoolean());
+    }
+
+    @Test
+    public void testShutDown_stopsShowingNewCurrentTab() {
+        // Arrange: show the current tab, then shut down. Add a second tab with its own
+        // ContentView.
+        when(mWindowAndroid.getActivity()).thenReturn(new WeakReference<>(mActivity));
+        mCompositorViewHolder.onNativeLibraryReady(
+                mWindowAndroid, /* tabContentManager= */ null, mPrefService);
+        mCompositorViewHolder.onContentChanged();
+        assertEquals(mCompositorViewHolder, mContentView.getParent());
+        mCompositorViewHolder.shutDown();
+        assertNull(mContentView.getParent());
+        Tab newTab = mTabModelSelector.addMockTab();
+        ContentView newContentView =
+                ContentView.createContentView(mActivity, /* webContents= */ null);
+        when(newTab.getWebContents()).thenReturn(mock(WebContents.class));
+        when(newTab.getContentView()).thenReturn(newContentView);
+        when(newTab.getView()).thenReturn(newContentView);
+
+        // Act: make the second tab the current tab.
+        mTabModelSelector.getModel(false).setIndex(1, TabSelectionType.FROM_USER);
+
+        // Assert: the second tab is the current tab, and it is not shown.
+        assertEquals(newTab, mTabModelSelector.getCurrentTab());
+        assertNull(newContentView.getParent());
+    }
+
     private void dispatchDrop(ClipData clipData) {
         mCompositorViewHolder.dispatchDragEvent(
                 DragEventBuilder.newBuilder()
@@ -2611,14 +2799,19 @@ public class CompositorViewHolderUnitTest {
         mCompositorViewHolder.updateWebContentsSize(mTab);
     }
 
-    /** Starts the insets animation that the keyboard shows or hides with. */
+    /**
+     * Starts the insets animation that the keyboard shows or hides with. Does nothing unless
+     * VirtualKeyboardLiveHeightOnceSettled is enabled, as the listener is only registered then.
+     */
     private void startKeyboardAnimation() {
+        if (!ChromeFeatureList.sVirtualKeyboardLiveHeightOnceSettled.isEnabled()) return;
         mKeyboardAnimation =
                 new WindowInsetsAnimationCompat(WindowInsetsCompat.Type.ime(), null, 250);
         getKeyboardAnimationListener().onPrepare(mKeyboardAnimation);
     }
 
     private void endKeyboardAnimation() {
+        if (!ChromeFeatureList.sVirtualKeyboardLiveHeightOnceSettled.isEnabled()) return;
         getKeyboardAnimationListener().onEnd(mKeyboardAnimation);
     }
 

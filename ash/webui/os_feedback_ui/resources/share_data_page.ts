@@ -87,12 +87,10 @@ export class ShareDataPageElement extends ShareDataPageElementBase {
     // checked and unchecked.
     strictQuery('#screenshotCheckbox', this.shadowRoot, CrCheckboxElement)
         .ariaDescription = this.i18n('attachScreenshotCheckboxAriaLabel');
+    // The button only previews the image, so don't reuse the checkbox label,
+    // which also mentions Chrome tabs.
     strictQuery('#imageButton', this.shadowRoot, HTMLButtonElement).ariaLabel =
-        this.i18n(
-            'previewImageAriaLabel',
-            strictQuery('#screenshotCheckLabel', this.shadowRoot, HTMLElement)
-                    .textContent ??
-                '');
+        this.i18n('previewImageAriaLabel', this.i18n('attachScreenshotLabel'));
 
     // Set up event listener for email change to retarget |this| to be the
     // ShareDataPageElement's context.
@@ -130,6 +128,14 @@ export class ShareDataPageElement extends ShareDataPageElementBase {
 
   hasScreenshot(): boolean {
     return !!this.screenshotUrl;
+  }
+
+  private isScreenshotIncluded(): boolean {
+    return strictQuery(
+               '#screenshotCheckbox', this.shadowRoot, CrCheckboxElement)
+               .checked &&
+        !!strictQuery('#screenshotImage', this.shadowRoot, HTMLImageElement)
+              .src;
   }
 
   protected handleScreenshotClick(): void {
@@ -182,7 +188,9 @@ export class ShareDataPageElement extends ShareDataPageElementBase {
     // this default behavior.
     e.preventDefault();
 
-    this.feedbackServiceProvider.openSystemInfoDialog();
+    // Open-tab info is only sent with the screenshot, so only preview it then.
+    this.feedbackServiceProvider.openSystemInfoDialog(
+        this.isScreenshotIncluded());
   }
 
   protected handleOpenAutofillMetadataDialog(e: Event): void {
@@ -279,11 +287,7 @@ export class ShareDataPageElement extends ShareDataPageElementBase {
       includeSystemLogsAndHistograms:
           strictQuery('#sysInfoCheckbox', this.shadowRoot, CrCheckboxElement)
               .checked,
-      includeScreenshot:
-          strictQuery('#screenshotCheckbox', this.shadowRoot, CrCheckboxElement)
-              .checked &&
-          !!strictQuery('#screenshotImage', this.shadowRoot, HTMLImageElement)
-                .src,
+      includeScreenshot: this.isScreenshotIncluded(),
       contactUserConsentGranted:
           strictQuery(
               '#userConsentCheckbox', this.shadowRoot, CrCheckboxElement)

@@ -10,6 +10,7 @@
 #include <string_view>
 #include <tuple>
 
+#include "base/auto_reset.h"
 #include "base/files/file_path.h"
 #include "base/functional/callback_helpers.h"
 #include "base/logging.h"
@@ -21,6 +22,7 @@
 #include "base/test/mock_log.h"
 #include "base/test/scoped_command_line.h"
 #include "base/test/scoped_feature_list.h"
+#include "base/time/time.h"
 #include "build/build_config.h"
 #include "content/browser/isolated_origin_util.h"
 #include "content/browser/origin_agent_cluster_isolation_state.h"
@@ -59,6 +61,7 @@
 #include "third_party/blink/public/common/storage_key/storage_key.h"
 #include "url/gurl.h"
 #include "url/origin.h"
+#include "url/url_util.h"
 
 namespace content {
 namespace {
@@ -351,6 +354,22 @@ class ChildProcessSecurityPolicyTest_NoOriginKeyedProcessesByDefault
   base::test::ScopedFeatureList okpbd_feature_list_;
 };
 
+// A test class that turns on origin-keyed processes by default and the
+// exclusion of ads from origin isolation.
+class ChildProcessSecurityPolicyTest_ExcludeAdsFromOriginIsolation
+    : public ChildProcessSecurityPolicyTest {
+ public:
+  ChildProcessSecurityPolicyTest_ExcludeAdsFromOriginIsolation() {
+    ads_feature_list_.InitWithFeatures(
+        {features::kOriginKeyedProcessesByDefault,
+         features::kExcludeAdsFromOriginIsolation},
+        {});
+  }
+
+ private:
+  base::test::ScopedFeatureList ads_feature_list_;
+};
+
 TEST_P(ChildProcessSecurityPolicyTest, ChildID) {
   ChildProcessSecurityPolicyImpl* p =
       ChildProcessSecurityPolicyImpl::GetInstance();
@@ -561,6 +580,155 @@ TEST_P(ChildProcessSecurityPolicyTest, OpaqueBlobAndFileSystemSchemeTest) {
   EXPECT_TRUE(p->CanCommitURL(renderer_id, opaque_blob_url));
   EXPECT_FALSE(p->CanRequestURL(renderer_id, opaque_file_system_url));
   EXPECT_FALSE(p->CanCommitURL(renderer_id, opaque_file_system_url));
+}
+
+TEST_P(ChildProcessSecurityPolicyTest,
+       GrantCommitURLBlobAndFileSystemInnerOrigin) {
+  ChildProcessSecurityPolicyImpl* p =
+      ChildProcessSecurityPolicyImpl::GetInstance();
+
+  // Verify that GrantCommitURL() on a blob: URL embedding a local non-standard
+  // scheme delegates solely to the inner URL and returns immediately, without
+  // falling through to GrantCommitOrigin() on the shared tuple origin when the
+  // inner GrantCommitURL() call returns early without granting origin-wide
+  // commit access.
+  {
+    url::ScopedSchemeRegistryForTests scoped_registry;
+    url::AddLocalScheme("custom-local");
+    RegisterTestScheme("custom-local");
+
+    const GURL blob_local_url("blob:custom-local:///some-guid");
+    const GURL local_resource_url("custom-local:dir/sample.txt");
+    ASSERT_TRUE(blob_local_url.is_valid());
+    ASSERT_TRUE(local_resource_url.is_valid());
+    ASSERT_FALSE(
+        ChildProcessSecurityPolicyImpl::IsMalformedBlobUrl(blob_local_url));
+    ASSERT_FALSE(url::Origin::Create(blob_local_url).opaque());
+    ASSERT_EQ(url::Origin::Create(blob_local_url),
+              url::Origin::Create(local_resource_url));
+
+    MockRenderProcessHost process(browser_context());
+    LockProcessIfNeeded(process.GetID(), browser_context(), local_resource_url);
+    const int renderer_id = process.GetDeprecatedID();
+
+    p->RegisterPseudoScheme("custom-local");
+    p->GrantCommitURL(renderer_id, blob_local_url);
+    p->ClearRegisteredSchemeForTesting("custom-local");
+
+    EXPECT_FALSE(p->CanRequestURL(renderer_id, local_resource_url));
+    EXPECT_FALSE(p->CanCommitURL(renderer_id, local_resource_url));
+
+    // When the inner URL itself grants origin access, GrantCommitURL() on the
+    // blob: URL delegates to the inner URL as expected.
+    p->GrantCommitURL(renderer_id, blob_local_url);
+    EXPECT_TRUE(p->CanRequestURL(renderer_id, blob_local_url));
+    EXPECT_TRUE(p->CanCommitURL(renderer_id, blob_local_url));
+    EXPECT_TRUE(p->CanRequestURL(renderer_id, local_resource_url));
+    EXPECT_TRUE(p->CanCommitURL(renderer_id, local_resource_url));
+  }
+
+  // Verify the same non-fallthrough behavior for filesystem: URLs.
+  {
+    url::ScopedSchemeRegistryForTests scoped_registry;
+    url::AddStandardScheme("custom-fs", url::SCHEME_WITH_HOST);
+    RegisterTestScheme("custom-fs");
+
+    const GURL filesystem_url("filesystem:custom-fs://host-a/temporary/a.txt");
+    const GURL inner_resource_url("custom-fs://host-a/other.txt");
+    ASSERT_TRUE(filesystem_url.is_valid());
+    ASSERT_FALSE(url::Origin::Create(filesystem_url).opaque());
+
+    MockRenderProcessHost process(browser_context());
+    LockProcessIfNeeded(process.GetID(), browser_context(), inner_resource_url);
+    const int renderer_id = process.GetDeprecatedID();
+
+    p->RegisterPseudoScheme("custom-fs");
+    p->GrantCommitURL(renderer_id, filesystem_url);
+    p->ClearRegisteredSchemeForTesting("custom-fs");
+
+    EXPECT_FALSE(p->CanRequestURL(renderer_id, inner_resource_url));
+    EXPECT_FALSE(p->CanCommitURL(renderer_id, inner_resource_url));
+  }
+
+  // Verify that GrantCommitURL() on valid blob: and filesystem: URLs embedding
+  // a non-web-safe standard scheme grants commit access to the inner origin and
+  // request access to the inner scheme, while rejecting malformed blob: URLs
+  // and denying commit to other origins of that scheme.
+  {
+    url::ScopedSchemeRegistryForTests scoped_registry;
+    url::AddStandardScheme("custom-std", url::SCHEME_WITH_HOST);
+    RegisterTestScheme("custom-std");
+
+    const GURL origin_a_url("custom-std://host-a/page.html");
+    const GURL origin_b_url("custom-std://host-b/page.html");
+    const GURL blob_origin_a_url("blob:custom-std://host-a/some-guid");
+    const GURL filesystem_origin_b_url(
+        "filesystem:custom-std://host-b/temporary/sample.txt");
+    const GURL malformed_blob_b_url(
+        "blob:custom-std://username@host-b/some-guid");
+    ASSERT_TRUE(blob_origin_a_url.is_valid());
+    ASSERT_TRUE(filesystem_origin_b_url.is_valid());
+    ASSERT_TRUE(malformed_blob_b_url.is_valid());
+    ASSERT_FALSE(url::Origin::Create(blob_origin_a_url).opaque());
+    ASSERT_FALSE(url::Origin::Create(filesystem_origin_b_url).opaque());
+
+    MockRenderProcessHost process_a(browser_context());
+    LockProcessIfNeeded(process_a.GetID(), browser_context(), origin_a_url);
+    const int renderer_a_id = process_a.GetDeprecatedID();
+
+    p->GrantCommitURL(renderer_a_id, malformed_blob_b_url);
+    EXPECT_FALSE(p->CanRequestURL(renderer_a_id, origin_b_url));
+    EXPECT_FALSE(p->CanCommitURL(renderer_a_id, origin_b_url));
+
+    EXPECT_FALSE(p->CanRequestURL(renderer_a_id, blob_origin_a_url));
+    EXPECT_FALSE(p->CanCommitURL(renderer_a_id, blob_origin_a_url));
+    EXPECT_FALSE(p->CanRequestURL(renderer_a_id, origin_a_url));
+    EXPECT_FALSE(p->CanCommitURL(renderer_a_id, origin_a_url));
+
+    p->GrantCommitURL(renderer_a_id, blob_origin_a_url);
+
+    EXPECT_TRUE(p->CanRequestURL(renderer_a_id, blob_origin_a_url));
+    EXPECT_TRUE(p->CanCommitURL(renderer_a_id, blob_origin_a_url));
+    EXPECT_TRUE(p->CanRequestURL(renderer_a_id, origin_a_url));
+    EXPECT_TRUE(p->CanCommitURL(renderer_a_id, origin_a_url));
+    EXPECT_TRUE(p->CanRequestURL(renderer_a_id, origin_b_url));
+    EXPECT_FALSE(p->CanCommitURL(renderer_a_id, origin_b_url));
+
+    MockRenderProcessHost process_b(browser_context());
+    LockProcessIfNeeded(process_b.GetID(), browser_context(), origin_b_url);
+    const int renderer_b_id = process_b.GetDeprecatedID();
+
+    p->GrantCommitURL(renderer_b_id, filesystem_origin_b_url);
+
+    EXPECT_TRUE(p->CanRequestURL(renderer_b_id, filesystem_origin_b_url));
+    EXPECT_TRUE(p->CanCommitURL(renderer_b_id, filesystem_origin_b_url));
+    EXPECT_TRUE(p->CanRequestURL(renderer_b_id, origin_b_url));
+    EXPECT_TRUE(p->CanCommitURL(renderer_b_id, origin_b_url));
+    EXPECT_TRUE(p->CanRequestURL(renderer_b_id, origin_a_url));
+    EXPECT_FALSE(p->CanCommitURL(renderer_b_id, origin_a_url));
+  }
+
+  // Verify that GrantCommitURL() on opaque blob: and filesystem: URLs is a safe
+  // no-op that preserves opaque blob: allowance and opaque filesystem: denial.
+  {
+    const GURL opaque_blob_url("blob:null/some-guid");
+    const GURL opaque_filesystem_url(
+        "filesystem:chrome-error://chromewebdata/temporary/a.gif");
+    ASSERT_TRUE(url::Origin::Create(opaque_blob_url).opaque());
+    ASSERT_TRUE(url::Origin::Create(opaque_filesystem_url).opaque());
+
+    MockRenderProcessHost process(browser_context());
+    LockProcessIfNeeded(process.GetID(), browser_context());
+    const int renderer_id = process.GetDeprecatedID();
+
+    p->GrantCommitURL(renderer_id, opaque_blob_url);
+    p->GrantCommitURL(renderer_id, opaque_filesystem_url);
+
+    EXPECT_TRUE(p->CanRequestURL(renderer_id, opaque_blob_url));
+    EXPECT_TRUE(p->CanCommitURL(renderer_id, opaque_blob_url));
+    EXPECT_FALSE(p->CanRequestURL(renderer_id, opaque_filesystem_url));
+    EXPECT_FALSE(p->CanCommitURL(renderer_id, opaque_filesystem_url));
+  }
 }
 
 TEST_P(ChildProcessSecurityPolicyTest, AboutTest) {
@@ -3464,7 +3632,8 @@ TEST_P(ChildProcessSecurityPolicyTest,
   // Simulate foo_instance and its BrowsingInstance going away.  This should
   // remove the corresponding BrowsingInstance-specific entries in
   // ChildProcessSecurityPolicy, since they are no longer needed.
-  p->SetBrowsingInstanceCleanupDelayForTesting(0);
+  base::AutoReset<base::TimeDelta> reset_cleanup_delay =
+      p->SetBrowsingInstanceCleanupDelayForTesting(0);
   foo_instance.reset();
   EXPECT_FALSE(IsIsolatedOrigin(&context, foo_browsing_instance_id, foo));
   EXPECT_FALSE(IsIsolatedOrigin(&context, foo_browsing_instance_id, bar));
@@ -3564,7 +3733,8 @@ TEST_P(ChildProcessSecurityPolicyTest,
   // When foo_instance and its BrowsingInstance goes away, the corresponding
   // entry just for that BrowsingInstance entry should be destroyed, but other
   // entries should remain.
-  p->SetBrowsingInstanceCleanupDelayForTesting(0);
+  base::AutoReset<base::TimeDelta> reset_cleanup_delay =
+      p->SetBrowsingInstanceCleanupDelayForTesting(0);
   foo_instance.reset();
   EXPECT_EQ(2, p->GetIsolatedOriginEntryCountForTesting(foo));
   EXPECT_FALSE(IsIsolatedOrigin(&context, foo_browsing_instance_id, foo));
@@ -3613,7 +3783,8 @@ TEST_P(ChildProcessSecurityPolicyTest, NoBrowsingInstanceIDs_OriginKeyed) {
   url::Origin foo = url::Origin::Create(GURL("https://sub.foo.com/"));
   ChildProcessSecurityPolicyImpl* p =
       ChildProcessSecurityPolicyImpl::GetInstance();
-  p->SetBrowsingInstanceCleanupDelayForTesting(0);
+  base::AutoReset<base::TimeDelta> reset_cleanup_delay =
+      p->SetBrowsingInstanceCleanupDelayForTesting(0);
 
   // Create a SiteInstance for sub.foo.com in a new BrowsingInstance.
   TestBrowserContext context;
@@ -3677,7 +3848,8 @@ TEST_P(ChildProcessSecurityPolicyTest_NoOriginKeyedProcessesByDefault,
       url::Origin::Create(GURL("https://sub.foo.com/"));
   ChildProcessSecurityPolicyImpl* p =
       ChildProcessSecurityPolicyImpl::GetInstance();
-  p->SetBrowsingInstanceCleanupDelayForTesting(0);
+  base::AutoReset<base::TimeDelta> reset_cleanup_delay =
+      p->SetBrowsingInstanceCleanupDelayForTesting(0);
 
   // Create a SiteInstance for sub.foo.com in a new BrowsingInstance.
   TestBrowserContext context;
@@ -3749,7 +3921,8 @@ TEST_P(ChildProcessSecurityPolicyTest, NoBrowsingInstanceIDs_UnlockedProcess) {
 
   ChildProcessSecurityPolicyImpl* p =
       ChildProcessSecurityPolicyImpl::GetInstance();
-  p->SetBrowsingInstanceCleanupDelayForTesting(0);
+  base::AutoReset<base::TimeDelta> reset_cleanup_delay =
+      p->SetBrowsingInstanceCleanupDelayForTesting(0);
 
   base::test::ScopedCommandLine scoped_command_line;
   // Disable site isolation so we can get default SiteInstances on all
@@ -4180,14 +4353,7 @@ TEST_P(ChildProcessSecurityPolicyTest,
 
 // Tests that processes are only allowed to commit and access data for content
 // in their own shard (see BrowserContext::SetSitesForEmbedderShard()).
-// TODO(crbug.com/585637933): Fails on Android when run in a batch after
-// other tests; passes when retried alone.
-#if BUILDFLAG(IS_ANDROID)
-#define MAYBE_Shards DISABLED_Shards
-#else
-#define MAYBE_Shards Shards
-#endif
-TEST_P(ChildProcessSecurityPolicyTest, MAYBE_Shards) {
+TEST_P(ChildProcessSecurityPolicyTest, Shards) {
   // TODO(crbug.com/576113096): Support shards in the Rust ProcessState.
   if (IsRustProcessStateEnabled()) {
     GTEST_SKIP() << "Shards are not supported by the Rust ProcessState yet.";
@@ -4354,6 +4520,60 @@ TEST_P(ChildProcessSecurityPolicyTest, MAYBE_Shards) {
   // ChildProcessSecurityPolicy when they are destroyed.
 }
 
+// A process locked to a site-keyed ad SiteInstance can commit only the
+// same-site origins that have a recorded site-keyed state in its
+// BrowsingInstance. Other same-site origins need an origin-keyed process.
+// Before https://crbug.com/586169668 was fixed, the kSiteKeyedByDefault status
+// on the ProcessLock let the process commit any same-site origin.
+TEST_P(ChildProcessSecurityPolicyTest_ExcludeAdsFromOriginIsolation,
+       SiteKeyedAdProcessCanCommitOnlyRecordedOrigins) {
+  ChildProcessSecurityPolicyImpl* p =
+      ChildProcessSecurityPolicyImpl::GetInstance();
+  if (!SiteIsolationPolicy::AreOriginKeyedProcessesEnabledByDefault(
+          browser_context())) {
+    GTEST_SKIP() << "Origin-keyed processes are not enabled by default.";
+  }
+  MockRenderProcessHost process(browser_context());
+
+  url::Origin ad_origin = url::Origin::Create(GURL("https://ad.foo.com"));
+  url::Origin recorded_origin =
+      url::Origin::Create(GURL("https://recorded.foo.com"));
+  url::Origin unrecorded_origin =
+      url::Origin::Create(GURL("https://unrecorded.foo.com"));
+  url::Origin cross_site_origin = url::Origin::Create(GURL("https://bar.com"));
+
+  // Lock the process to a site-keyed SiteInstance for an excluded ad.
+  UrlInfo ad_url_info(
+      UrlInfoInit(ad_origin.GetURL()).WithIsAdTaggedForSiteKeying(true));
+  scoped_refptr<SiteInstanceImpl> ad_instance =
+      SiteInstanceImpl::CreateForUrlInfo(browser_context(), ad_url_info,
+                                         /*is_guest=*/false,
+                                         /*is_fenced=*/false,
+                                         /*is_fixed_storage_partition=*/false);
+  ASSERT_FALSE(ad_instance->GetSiteInfo().agent_cluster_key().IsOriginKeyed());
+  ASSERT_EQ(AgentClusterKey::OACStatus::kSiteKeyedByDefault,
+            ad_instance->GetSiteInfo().oac_status());
+  process.SetProcessLock(ProcessLock::FromSiteInfo(ad_instance->GetSiteInfo()));
+  const IsolationContext& isolation_context =
+      ad_instance->GetIsolationContext();
+  p->IncludeIsolationContext(process.GetDeprecatedID(), isolation_context);
+
+  // NavigationRequest::AddOriginAgentClusterStateIfNecessary() records this
+  // state for each navigation that is excluded as an ad.
+  OriginAgentClusterIsolationState excluded_ad_state =
+      OriginAgentClusterIsolationState::CreateForOriginAgentCluster(
+          /*had_oac_request=*/false, /*requires_origin_keyed_process=*/false);
+  p->AddOriginAgentClusterStateForBrowsingInstance(isolation_context, ad_origin,
+                                                   excluded_ad_state);
+  p->AddOriginAgentClusterStateForBrowsingInstance(
+      isolation_context, recorded_origin, excluded_ad_state);
+
+  EXPECT_TRUE(p->CanCommitNewOrigin(process.GetID(), ad_origin));
+  EXPECT_TRUE(p->CanCommitNewOrigin(process.GetID(), recorded_origin));
+  EXPECT_FALSE(p->CanCommitNewOrigin(process.GetID(), unrecorded_origin));
+  EXPECT_FALSE(p->CanCommitNewOrigin(process.GetID(), cross_site_origin));
+}
+
 // This intentionally excludes {kCppOnly, kProcessState} since that behaves
 // the same as {kCppOnly, kMain} and is redundant to test separately.
 const CpspTestParam kCpspTestParams[] = {
@@ -4372,6 +4592,12 @@ INSTANTIATE_TEST_SUITE_P(,
 INSTANTIATE_TEST_SUITE_P(
     ,
     ChildProcessSecurityPolicyTest_NoOriginKeyedProcessesByDefault,
+    ::testing::ValuesIn(kCpspTestParams),
+    &ChildProcessSecurityPolicyTest::DescribeParams);
+
+INSTANTIATE_TEST_SUITE_P(
+    ,
+    ChildProcessSecurityPolicyTest_ExcludeAdsFromOriginIsolation,
     ::testing::ValuesIn(kCpspTestParams),
     &ChildProcessSecurityPolicyTest::DescribeParams);
 

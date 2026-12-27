@@ -215,6 +215,9 @@ void AIWriter::ModelExecutionCallback(
   if (!responder) {
     return;
   }
+  if (result.execution_duration.is_positive()) {
+    responder->OnExecutionDuration(result.execution_duration);
+  }
   if (!result.response.has_value()) {
     on_device_ai::SendStreamingStatus(
         responder, on_device_ai::ConvertOnDeviceError(result.response.error()));
@@ -224,7 +227,7 @@ void AIWriter::ModelExecutionCallback(
   auto response = optimization_guide::ParsedAnyMetadata<
       optimization_guide::proto::WritingAssistanceApiResponse>(
       result.response->response);
-  if (response) {
+  if (response && !response->output().empty()) {
     responder->OnStreaming(response->output());
   }
   if (result.response->is_complete) {

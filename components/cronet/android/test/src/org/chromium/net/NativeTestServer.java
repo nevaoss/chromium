@@ -129,6 +129,20 @@ public final class NativeTestServer implements AutoCloseable {
         return NativeTestServerJni.get().getEchoBodyURL(mEmbeddedTestServerAdapter);
     }
 
+    /**
+     * Returns a URL that echoes each piece of the request body as soon as it arrives. The request
+     * headers and method come back as {@code echo-<name>} and {@code echo-method} response headers.
+     * HTTP/2 only.
+     */
+    public String getEchoStreamURL() {
+        return NativeTestServerJni.get().getEchoStreamURL(mEmbeddedTestServerAdapter);
+    }
+
+    /** Like {@link #getEchoStreamURL}, then repeats the echoed headers as trailers. */
+    public String getEchoTrailersURL() {
+        return NativeTestServerJni.get().getEchoTrailersURL(mEmbeddedTestServerAdapter);
+    }
+
     public String getEchoHeaderURL(String header) {
         return NativeTestServerJni.get().getEchoHeaderURL(mEmbeddedTestServerAdapter, header);
     }
@@ -247,9 +261,12 @@ public final class NativeTestServer implements AutoCloseable {
         }
 
         public static RawHttpResponse createFromHeaders(List<String> headers) {
+            return create(headers, /* contents= */ "");
+        }
+
+        public static RawHttpResponse create(List<String> headers, String contents) {
             return new RawHttpResponse(
-                    /* headers= */ String.join("\r\n", Objects.requireNonNull(headers)),
-                    /* contents= */ "");
+                    String.join("\r\n", Objects.requireNonNull(headers)), contents);
         }
 
         public String getHeaders() {
@@ -377,6 +394,12 @@ public final class NativeTestServer implements AutoCloseable {
 
         @JniType("std::string")
         String getEchoBodyURL(long nativeEmbeddedTestServerAdapter);
+
+        @JniType("std::string")
+        String getEchoStreamURL(long nativeEmbeddedTestServerAdapter);
+
+        @JniType("std::string")
+        String getEchoTrailersURL(long nativeEmbeddedTestServerAdapter);
 
         @JniType("std::string")
         String getEchoHeaderURL(

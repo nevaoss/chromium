@@ -1874,6 +1874,12 @@ bool ContentBrowserClient::IsSecureContextRoot(
   return false;
 }
 
+std::optional<url::Origin>
+ContentBrowserClient::GetOwnerOriginForGeneratedDocument(
+    NavigationHandle& navigation_handle) {
+  return std::nullopt;
+}
+
 bool ContentBrowserClient::IsCrossOriginSubframeAllowedToShowFilePicker(
     RenderFrameHost* render_frame_host,
     const url::Origin& requesting_origin) {

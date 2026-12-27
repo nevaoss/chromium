@@ -125,7 +125,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Notifications.Android.CachedChannelsStatusOnFirstGetRuleIterator"
-    enum="BooleanInitialized" expires_after="2027-02-13">
+    enum="BooleanInitialized" expires_after="2027-05-30">
   <owner>qinmin@chromium.org</owner>
   <owner>peter@chromium.org</owner>
   <summary>
@@ -162,7 +162,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Notifications.Android.IntentProcessedInParallel"
-    units="intents" expires_after="2027-02-13">
+    units="intents" expires_after="2027-05-30">
   <owner>peter@chromium.org</owner>
   <owner>qinmin@chromium.org</owner>
   <summary>
@@ -177,7 +177,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Notifications.Android.IntentStartToFinishDuration.{NativeInitialized}"
-    units="ms" expires_after="2027-02-13">
+    units="ms" expires_after="2027-05-30">
   <owner>peter@chromium.org</owner>
   <owner>qinmin@chromium.org</owner>
   <summary>
@@ -287,7 +287,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Notifications.Android.JobStartDelay{IntentAction}" units="ms"
-    expires_after="2027-02-13">
+    expires_after="2027-05-30">
   <owner>peter@chromium.org</owner>
   <owner>engedy@chromium.org</owner>
   <summary>
@@ -414,7 +414,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Notifications.Blocker.ScreenCapture.RevealDuration" units="ms"
-    expires_after="2027-02-13">
+    expires_after="2027-05-30">
   <owner>knollr@chromium.org</owner>
   <owner>peter@chromium.org</owner>
   <summary>
@@ -756,8 +756,21 @@ chromium-metrics-reviews@google.com.
   </token>
 </histogram>
 
+<histogram name="Notifications.Fullscreen.ShellQueryDuration"
+    units="microseconds" expires_after="2027-05-20">
+  <owner>peter@chromium.org</owner>
+  <owner>dibyapal@chromium.org</owner>
+  <owner>edomondja@gmail.com</owner>
+  <summary>
+    Time spent in SHQueryUserNotificationState when checking for fullscreen or
+    presentation mode. Recorded when the call returns, including failures. The
+    timing macro records samples only on clients with high-resolution clocks.
+    Calls that hang without returning do not produce a sample.
+  </summary>
+</histogram>
+
 <histogram name="Notifications.LoadProfileResult" enum="BooleanSuccess"
-    expires_after="2027-02-13">
+    expires_after="2027-05-30">
   <owner>knollr@chromium.org</owner>
   <owner>peter@chromium.org</owner>
   <summary>
@@ -1048,6 +1061,9 @@ chromium-metrics-reviews@google.com.
     <variant name=".FromNotificationsBubble"
         summary="after the user clicks Allow in the notifications content
                  setting bubble"/>
+    <variant name=".FromPageInfo"
+        summary="after the user enables notifications or clicks Open System
+                 Settings in Page Info"/>
   </token>
 </histogram>
 

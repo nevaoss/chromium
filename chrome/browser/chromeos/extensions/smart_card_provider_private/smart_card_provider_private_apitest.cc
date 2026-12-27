@@ -5,6 +5,7 @@
 #include <cstdint>
 
 #include "base/functional/bind.h"
+#include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
 #include "base/memory/weak_ptr.h"
 #include "base/strings/stringprintf.h"
@@ -249,7 +250,6 @@ class SmartCardProviderPrivateApiTest : public ExtensionApiTest {
 
     context.Connect("foo-reader", device::mojom::SmartCardShareMode::kShared,
                     std::move(preferred_protocols),
-                    connections_watcher_.GetNewPipe(),
                     result_future.GetCallback());
 
     device::mojom::SmartCardConnectResultPtr result = result_future.Take();
@@ -270,42 +270,6 @@ class SmartCardProviderPrivateApiTest : public ExtensionApiTest {
   SmartCardProviderPrivateAPI& ProviderAPI() {
     return SmartCardProviderPrivateAPI::Get(*profile());
   }
-
-  class TestConnectionsWatcher
-      : public device::mojom::SmartCardConnectionWatcher {
-   public:
-    TestConnectionsWatcher() {
-      receivers_.set_disconnect_handler(base::BindRepeating(
-          &TestConnectionsWatcher::OnDisconnect, base::Unretained(this)));
-    }
-    void NotifyConnectionUsed() override { ++times_used_; }
-    uint32_t GetTimesUsed() const { return times_used_; }
-    uint32_t GetTimesDisconnected() const { return times_disconnected_; }
-    void WaitForDisconnect() { ASSERT_TRUE(disconnect_future_.Wait()); }
-    void ClearDisconnectFuture() { disconnect_future_.Clear(); }
-
-    mojo::PendingRemote<device::mojom::SmartCardConnectionWatcher>
-    GetNewPipe() {
-      mojo::PendingRemote<device::mojom::SmartCardConnectionWatcher>
-          pending_remote;
-      receivers_.Add(this, pending_remote.InitWithNewPipeAndPassReceiver());
-      return pending_remote;
-    }
-    void SeverPipes() { receivers_.Clear(); }
-
-   private:
-    void OnDisconnect() {
-      ++times_disconnected_;
-      disconnect_future_.SetValue();
-    }
-
-   private:
-    uint32_t times_used_ = 0;
-    uint32_t times_disconnected_ = 0;
-    mojo::ReceiverSet<device::mojom::SmartCardConnectionWatcher> receivers_;
-    base::test::TestFuture<void> disconnect_future_;
-    base::WeakPtrFactory<TestConnectionsWatcher> weak_factory_{this};
-  };
 
   using ContextAndConnection =
       std::tuple<mojo::Remote<device::mojom::SmartCardContext>,
@@ -337,8 +301,6 @@ class SmartCardProviderPrivateApiTest : public ExtensionApiTest {
                                     "jofgjdphhceggjecimellaapdjjadibj");
     ExtensionApiTest::SetUpCommandLine(command_line);
   }
-
-  TestConnectionsWatcher connections_watcher_;
 
  private:
   raw_ptr<const Extension, DanglingUntriaged> extension_;
@@ -902,14 +864,11 @@ IN_PROC_BROWSER_TEST_P(SmartCardProviderPrivateApiConnectionTest, Connect) {
   preferred_protocols->t1 = preferred_protocols_t1;
   preferred_protocols->raw = preferred_protocols_raw;
 
-  uint32_t usages_before_connection = connections_watcher_.GetTimesUsed();
-  context->Connect(
-      "foo-reader", share_mode_enum, std::move(preferred_protocols),
-      connections_watcher_.GetNewPipe(), result_future.GetCallback());
+  context->Connect("foo-reader", share_mode_enum,
+                   std::move(preferred_protocols), result_future.GetCallback());
 
   device::mojom::SmartCardConnectResultPtr result = result_future.Take();
   ASSERT_TRUE(result->is_success());
-  EXPECT_EQ(usages_before_connection + 1, connections_watcher_.GetTimesUsed());
 
   device::mojom::SmartCardConnectSuccessPtr success =
       std::move(result->get_success());
@@ -972,8 +931,7 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, ConnectNoProvider) {
   preferred_protocols->t1 = true;
 
   context->Connect("foo-reader", device::mojom::SmartCardShareMode::kShared,
-                   std::move(preferred_protocols), mojo::NullRemote(),
-                   result_future.GetCallback());
+                   std::move(preferred_protocols), result_future.GetCallback());
 
   EXPECT_THAT(result_future.Take(), IsError(SmartCardError::kNoService));
 }
@@ -1001,8 +959,7 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
   preferred_protocols->t1 = true;
 
   context->Connect("foo-reader", device::mojom::SmartCardShareMode::kShared,
-                   std::move(preferred_protocols), mojo::NullRemote(),
-                   result_future.GetCallback());
+                   std::move(preferred_protocols), result_future.GetCallback());
 
   EXPECT_THAT(result_future.Take(), IsError(SmartCardError::kNoService));
 }
@@ -1039,8 +996,7 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, ConnectInvalidHandle) {
   preferred_protocols->t1 = true;
 
   context->Connect("foo-reader", device::mojom::SmartCardShareMode::kShared,
-                   std::move(preferred_protocols), mojo::NullRemote(),
-                   result_future.GetCallback());
+                   std::move(preferred_protocols), result_future.GetCallback());
 
   EXPECT_THAT(result_future.Take(), IsError(SmartCardError::kInternalError));
 }
@@ -1113,12 +1069,10 @@ IN_PROC_BROWSER_TEST_P(SmartCardProviderPrivateApiDisconnectTest, Disconnect) {
 
   base::test::TestFuture<SmartCardResultPtr> result_future;
 
-  uint32_t usages_before = connections_watcher_.GetTimesUsed();
   connection->Disconnect(disposition_enum, result_future.GetCallback());
 
   SmartCardResultPtr result = result_future.Take();
   EXPECT_TRUE(result->is_success());
-  EXPECT_EQ(usages_before + 1, connections_watcher_.GetTimesUsed());
 }
 
 INSTANTIATE_TEST_SUITE_P(
@@ -1134,58 +1088,50 @@ INSTANTIATE_TEST_SUITE_P(
         DisconnectTestParams{"EJECT_CARD",
                              device::mojom::SmartCardDisposition::kEject}));
 
-IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
-                       DisconnectConnectionDisconnectsWatcher) {
-  LoadFakeProviderExtension({kEstablishContextJs, kConnectJs});
-  auto [context, connection] = CreateContextAndConnection();
-  ASSERT_TRUE(connection.is_bound());
-
-  auto disconnect_count = connections_watcher_.GetTimesDisconnected();
-  connections_watcher_.ClearDisconnectFuture();
-  connection.reset();
-  connections_watcher_.WaitForDisconnect();
-  EXPECT_EQ(disconnect_count + 1, connections_watcher_.GetTimesDisconnected());
-}
-
-IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
-                       DisconnectContextDisconnectsWatcher) {
-  LoadFakeProviderExtension({kEstablishContextJs, kConnectJs});
-  auto [context, connection] = CreateContextAndConnection();
-  ASSERT_TRUE(context.is_bound());
-  ASSERT_TRUE(connection.is_bound());
-
-  auto disconnect_count = connections_watcher_.GetTimesDisconnected();
-  connections_watcher_.ClearDisconnectFuture();
-  context.reset();
-  connections_watcher_.WaitForDisconnect();
-  EXPECT_EQ(disconnect_count + 1, connections_watcher_.GetTimesDisconnected());
-}
-
-IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
-                       WatcherDisconnectionSeversConnection) {
-  LoadFakeProviderExtension({kEstablishContextJs, kConnectJs});
-  auto [context, connection] = CreateContextAndConnection();
-  ASSERT_TRUE(connection.is_connected());
-
-  base::test::TestFuture<void> disconnect_future;
-  connection.set_disconnect_handler(disconnect_future.GetCallback());
-  connections_watcher_.SeverPipes();
-  ASSERT_TRUE(disconnect_future.Wait());
-  EXPECT_FALSE(connection.is_connected());
-}
-
 IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, DisconnectNoProvider) {
   LoadFakeProviderExtension({kEstablishContextJs, kConnectJs});
 
   auto [context, connection] = CreateContextAndConnection();
   ASSERT_TRUE(connection.is_bound());
 
+  base::test::TestFuture<void> connection_disconnected;
+  connection.set_disconnect_handler(connection_disconnected.GetCallback());
   base::test::TestFuture<SmartCardResultPtr> result_future;
 
   connection->Disconnect(device::mojom::SmartCardDisposition::kUnpower,
                          result_future.GetCallback());
 
   EXPECT_THAT(result_future.Take(), IsError(SmartCardError::kNoService));
+  EXPECT_TRUE(connection_disconnected.Wait());
+  EXPECT_FALSE(connection.is_connected());
+  EXPECT_EQ(ProviderAPI().GetConnectionReceiverCountForTesting(), 0u);
+}
+
+IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
+                       DisconnectErrorClosesConnectionPipe) {
+  LoadFakeProviderExtension({kEstablishContextJs, kConnectJs, R"(
+      chrome.smartCardProviderPrivate.onDisconnectRequested.addListener(
+          function(requestId, scardHandle, disposition) {
+            chrome.smartCardProviderPrivate.reportPlainResult(
+                requestId, "REMOVED_CARD");
+          });
+      )"});
+
+  auto [context, connection] = CreateContextAndConnection();
+  ASSERT_TRUE(connection.is_bound());
+  EXPECT_EQ(ProviderAPI().GetConnectionReceiverCountForTesting(), 1u);
+
+  base::test::TestFuture<void> connection_disconnected;
+  connection.set_disconnect_handler(connection_disconnected.GetCallback());
+  base::test::TestFuture<SmartCardResultPtr> result_future;
+
+  connection->Disconnect(device::mojom::SmartCardDisposition::kLeave,
+                         result_future.GetCallback());
+
+  EXPECT_THAT(result_future.Take(), IsError(SmartCardError::kRemovedCard));
+  EXPECT_TRUE(connection_disconnected.Wait());
+  EXPECT_FALSE(connection.is_connected());
+  EXPECT_EQ(ProviderAPI().GetConnectionReceiverCountForTesting(), 0u);
 }
 
 IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, DisconnectTimeout) {
@@ -1202,12 +1148,17 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, DisconnectTimeout) {
   auto [context, connection] = CreateContextAndConnection();
   ASSERT_TRUE(connection.is_bound());
 
+  base::test::TestFuture<void> connection_disconnected;
+  connection.set_disconnect_handler(connection_disconnected.GetCallback());
   base::test::TestFuture<SmartCardResultPtr> result_future;
 
   connection->Disconnect(device::mojom::SmartCardDisposition::kUnpower,
                          result_future.GetCallback());
 
   EXPECT_THAT(result_future.Take(), IsError(SmartCardError::kNoService));
+  EXPECT_TRUE(connection_disconnected.Wait());
+  EXPECT_FALSE(connection.is_connected());
+  EXPECT_EQ(ProviderAPI().GetConnectionReceiverCountForTesting(), 0u);
 }
 
 // Tests that smartCardProviderPrivate.onDisconnectRequested is emitted
@@ -1285,6 +1236,8 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
       EventRouterFactory::GetForBrowserContext(profile());
   event_router->AddObserverForTesting(&event_observer);
 
+  base::test::TestFuture<void> connection_disconnected;
+  connection.set_disconnect_handler(connection_disconnected.GetCallback());
   base::test::TestFuture<SmartCardResultPtr> disconnect_result_future;
   connection->Disconnect(SmartCardDisposition::kLeave,
                          disconnect_result_future.GetCallback());
@@ -1293,16 +1246,12 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
                                    1u);
   ASSERT_TRUE(disconnect_result_future.Take()->is_success());
 
-  DisconnectObserver disconnect_observer;
-  ProviderAPI().SetDisconnectObserverForTesting(
-      disconnect_observer.GetClosure());
-
-  // Mojo disconnection from the remote endpoint should not cause
-  // SmartCardProviderPrivateAPI to dispatch a
-  // smartCardProviderPrivate.onDisconnectRequested event to the provider
-  // extension since a successful PC/SC disconnection already took place.
+  // The provider closes the connection receiver after delivering the result, so
+  // dropping the remote does not dispatch a second onDisconnectRequested event.
+  EXPECT_TRUE(connection_disconnected.Wait());
+  EXPECT_FALSE(connection.is_connected());
+  EXPECT_EQ(ProviderAPI().GetConnectionReceiverCountForTesting(), 0u);
   connection.reset();
-  disconnect_observer.Wait();
   EXPECT_EQ(event_observer.GetEventCount(
                 scard_api::OnDisconnectRequested::kEventName),
             1u);
@@ -1466,7 +1415,7 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, ContextBusy) {
             1u);
 
   context->Connect("foo", device::mojom::SmartCardShareMode::kShared,
-                   device::mojom::SmartCardProtocols::New(), mojo::NullRemote(),
+                   device::mojom::SmartCardProtocols::New(),
                    connect_future.GetCallback());
   context.FlushForTesting();
   // The Connect request should not have been sent since the context is still
@@ -1641,13 +1590,11 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, Transmit) {
 
   base::test::TestFuture<device::mojom::SmartCardDataResultPtr> result_future;
 
-  uint32_t usages_before = connections_watcher_.GetTimesUsed();
   connection->Transmit(device::mojom::SmartCardProtocol::kT1, {3u, 2u, 1u},
                        result_future.GetCallback());
 
   auto result = result_future.Take();
   ASSERT_TRUE(result->is_data());
-  EXPECT_EQ(usages_before + 1, connections_watcher_.GetTimesUsed());
 
   EXPECT_EQ(result->get_data(), std::vector<uint8_t>({1u, 100u, 255u}));
 }
@@ -1706,12 +1653,10 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, Control) {
 
   base::test::TestFuture<device::mojom::SmartCardDataResultPtr> result_future;
 
-  uint32_t usages_before = connections_watcher_.GetTimesUsed();
   connection->Control(111u, {3u, 2u, 1u}, result_future.GetCallback());
 
   device::mojom::SmartCardDataResultPtr result = result_future.Take();
   ASSERT_TRUE(result->is_data());
-  EXPECT_EQ(usages_before + 1, connections_watcher_.GetTimesUsed());
 
   EXPECT_EQ(result->get_data(), std::vector<uint8_t>({1u, 100u, 255u}));
 }
@@ -1762,12 +1707,10 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, GetAttrib) {
 
   base::test::TestFuture<device::mojom::SmartCardDataResultPtr> result_future;
 
-  uint32_t usages_before = connections_watcher_.GetTimesUsed();
   connection->GetAttrib(111u, result_future.GetCallback());
 
   device::mojom::SmartCardDataResultPtr result = result_future.Take();
   ASSERT_TRUE(result->is_data());
-  EXPECT_EQ(usages_before + 1, connections_watcher_.GetTimesUsed());
 
   EXPECT_EQ(result->get_data(), std::vector<uint8_t>({1u, 100u, 255u}));
 }
@@ -1822,13 +1765,11 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, SetAttrib) {
 
   base::test::TestFuture<device::mojom::SmartCardResultPtr> result_future;
 
-  uint32_t usages_before = connections_watcher_.GetTimesUsed();
   connection->SetAttrib(111u, std::vector<uint8_t>({3u, 2u, 1u}),
                         result_future.GetCallback());
 
   device::mojom::SmartCardResultPtr result = result_future.Take();
   EXPECT_TRUE(result->is_success());
-  EXPECT_EQ(usages_before + 1, connections_watcher_.GetTimesUsed());
 }
 
 IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest, SetAttribTimeout) {
@@ -1895,12 +1836,10 @@ IN_PROC_BROWSER_TEST_P(SmartCardProviderPrivateApiStatusTest, Status) {
 
   base::test::TestFuture<device::mojom::SmartCardStatusResultPtr> result_future;
 
-  uint32_t usages_before = connections_watcher_.GetTimesUsed();
   connection->Status(result_future.GetCallback());
 
   auto result = result_future.Take();
   ASSERT_TRUE(result->is_status());
-  EXPECT_EQ(usages_before + 1, connections_watcher_.GetTimesUsed());
 
   device::mojom::SmartCardStatusPtr& status = result->get_status();
   EXPECT_EQ(status->reader_name, "FooReader");
@@ -1985,12 +1924,10 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
   base::test::TestFuture<device::mojom::SmartCardTransactionResultPtr>
       result_future;
 
-  uint32_t usages_before = connections_watcher_.GetTimesUsed();
   connection->BeginTransaction(result_future.GetCallback());
 
   auto result = result_future.Take();
   ASSERT_TRUE(result->is_transaction());
-  EXPECT_EQ(usages_before + 1, connections_watcher_.GetTimesUsed());
 
   mojo::AssociatedRemote<device::mojom::SmartCardTransaction> transaction(
       std::move(result->get_transaction()));
@@ -2176,11 +2113,19 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
                        EndTransactionInvalidHandle) {
   LoadFakeProviderExtension({kEstablishContextJs, kConnectJs, kTransactionJs,
                              R"(
+      let pendingDisconnectRequestId = null;
+
       chrome.smartCardProviderPrivate.onDisconnectRequested.addListener(
           disconnect);
 
       function disconnect(requestId, scardHandle, disposition) {
-        chrome.smartCardProviderPrivate.reportPlainResult(requestId, "SUCCESS");
+        pendingDisconnectRequestId = requestId;
+        chrome.test.notifyPass();
+      }
+
+      function finishDisconnect() {
+        chrome.smartCardProviderPrivate.reportPlainResult(
+            pendingDisconnectRequestId, "SUCCESS");
       }
       )"});
 
@@ -2197,12 +2142,16 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
       std::move(begin_result->get_transaction()));
   EXPECT_TRUE(transaction.is_connected());
 
-  // Disconnect the connection while the transaction remote is held.
+  // Start disconnecting the connection while the transaction remote is held.
+  // The handle is invalidated immediately while Disconnect() is in flight.
   base::test::TestFuture<device::mojom::SmartCardResultPtr>
       disconnect_result_future;
-  connection->Disconnect(SmartCardDisposition::kLeave,
-                         disconnect_result_future.GetCallback());
-  EXPECT_TRUE(disconnect_result_future.Take()->is_success());
+  {
+    ResultCatcher result_catcher;
+    connection->Disconnect(SmartCardDisposition::kLeave,
+                           disconnect_result_future.GetCallback());
+    ASSERT_TRUE(result_catcher.GetNextResult()) << result_catcher.message();
+  }
 
   // Calling EndTransaction on the invalidated handle should return
   // kInvalidHandle.
@@ -2213,6 +2162,171 @@ IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
   ASSERT_TRUE(end_result->is_error());
   EXPECT_EQ(end_result->get_error(),
             device::mojom::SmartCardError::kInvalidHandle);
+
+  base::test::TestFuture<void> connection_disconnected;
+  connection.set_disconnect_handler(connection_disconnected.GetCallback());
+  base::test::TestFuture<void> transaction_disconnected;
+  transaction.set_disconnect_handler(transaction_disconnected.GetCallback());
+  BackgroundScriptExecutor::ExecuteScriptAsync(profile(), extension()->id(),
+                                               "finishDisconnect();");
+  EXPECT_TRUE(disconnect_result_future.Take()->is_success());
+  EXPECT_TRUE(connection_disconnected.Wait());
+  EXPECT_TRUE(transaction_disconnected.Wait());
+}
+
+IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
+                       ConnectionMojoDisconnectionAllowsHandleReuse) {
+  LoadFakeProviderExtension({kEstablishContextJs, kConnectJs,
+                             R"(
+      chrome.smartCardProviderPrivate.onDisconnectRequested.addListener(
+          disconnect);
+
+      function disconnect(requestId, scardHandle, disposition) {
+        if (scardHandle !== validHandle) {
+          chrome.smartCardProviderPrivate.reportPlainResult(requestId,
+            "INVALID_HANDLE");
+          return;
+        }
+        validHandle = 0;
+        chrome.smartCardProviderPrivate.reportPlainResult(requestId,
+          "SUCCESS");
+        chrome.test.notifyPass();
+      }
+      )"});
+
+  auto context_result = CreateContext();
+  ASSERT_TRUE(context_result->is_context());
+  mojo::Remote<device::mojom::SmartCardContext> context(
+      std::move(context_result->get_context()));
+
+  ResultCatcher result_catcher;
+  {
+    mojo::Remote<device::mojom::SmartCardConnection> connection =
+        CreateConnection(*context.get());
+    ASSERT_TRUE(connection.is_bound());
+  }
+  ASSERT_TRUE(result_catcher.GetNextResult()) << result_catcher.message();
+
+  // Reconnecting on the same context reuses handle 987 from kConnectJs.
+  mojo::Remote<device::mojom::SmartCardConnection> second_connection =
+      CreateConnection(*context.get());
+  EXPECT_TRUE(second_connection.is_bound());
+  EXPECT_TRUE(second_connection.is_connected());
+}
+
+IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
+                       BeginTransactionCompletesAfterConnectionPipeClosed) {
+  LoadFakeProviderExtension({kEstablishContextJs, kConnectJs,
+                             R"(
+      let pendingBeginTxRequestId = null;
+
+      chrome.smartCardProviderPrivate.onBeginTransactionRequested.addListener(
+          function(requestId, scardHandle) {
+            if (scardHandle !== validHandle) {
+              chrome.smartCardProviderPrivate.reportPlainResult(
+                  requestId, "INVALID_HANDLE");
+              return;
+            }
+            pendingBeginTxRequestId = requestId;
+            chrome.test.notifyPass();
+          });
+
+      function finishBeginTransaction() {
+        chrome.smartCardProviderPrivate.reportPlainResult(
+            pendingBeginTxRequestId, "SUCCESS");
+      }
+
+      chrome.smartCardProviderPrivate.onDisconnectRequested.addListener(
+          function(requestId, scardHandle, disposition) {
+            if (scardHandle !== validHandle) {
+              chrome.smartCardProviderPrivate.reportPlainResult(
+                  requestId, "INVALID_HANDLE");
+              return;
+            }
+            validHandle = 0;
+            chrome.smartCardProviderPrivate.reportPlainResult(
+                requestId, "SUCCESS");
+            chrome.test.notifyPass();
+          });
+      )"});
+
+  auto [context, connection] = CreateContextAndConnection();
+  ASSERT_TRUE(connection.is_bound());
+
+  {
+    ResultCatcher result_catcher;
+    connection->BeginTransaction(base::DoNothing());
+    ASSERT_TRUE(result_catcher.GetNextResult()) << result_catcher.message();
+  }
+
+  DisconnectObserver disconnect_observer;
+  ProviderAPI().SetDisconnectObserverForTesting(
+      disconnect_observer.GetClosure());
+  connection.reset();
+  disconnect_observer.Wait();
+  ProviderAPI().SetDisconnectObserverForTesting(base::RepeatingClosure());
+
+  ResultCatcher result_catcher;
+  BackgroundScriptExecutor::ExecuteScriptAsync(profile(), extension()->id(),
+                                               "finishBeginTransaction();");
+  ASSERT_TRUE(result_catcher.GetNextResult()) << result_catcher.message();
+}
+
+IN_PROC_BROWSER_TEST_F(SmartCardProviderPrivateApiTest,
+                       BeginTransactionCompletesAfterDisconnect) {
+  LoadFakeProviderExtension({kEstablishContextJs, kConnectJs,
+                             R"(
+      let pendingBeginTxRequestId = null;
+
+      chrome.smartCardProviderPrivate.onBeginTransactionRequested.addListener(
+          function(requestId, scardHandle) {
+            if (scardHandle !== validHandle) {
+              chrome.smartCardProviderPrivate.reportPlainResult(
+                  requestId, "INVALID_HANDLE");
+              return;
+            }
+            pendingBeginTxRequestId = requestId;
+            chrome.test.notifyPass();
+          });
+
+      function finishBeginTransaction() {
+        chrome.smartCardProviderPrivate.reportPlainResult(
+            pendingBeginTxRequestId, "SUCCESS");
+      }
+
+      chrome.smartCardProviderPrivate.onDisconnectRequested.addListener(
+          function(requestId, scardHandle, disposition) {
+            if (scardHandle !== validHandle) {
+              chrome.smartCardProviderPrivate.reportPlainResult(
+                  requestId, "INVALID_HANDLE");
+              return;
+            }
+            validHandle = 0;
+            chrome.smartCardProviderPrivate.reportPlainResult(
+                requestId, "SUCCESS");
+          });
+      )"});
+
+  auto [context, connection] = CreateContextAndConnection();
+  ASSERT_TRUE(connection.is_bound());
+
+  ResultCatcher result_catcher;
+  base::test::TestFuture<device::mojom::SmartCardTransactionResultPtr>
+      begin_result_future;
+  connection->BeginTransaction(begin_result_future.GetCallback());
+  ASSERT_TRUE(result_catcher.GetNextResult()) << result_catcher.message();
+
+  base::test::TestFuture<SmartCardResultPtr> disconnect_result_future;
+  connection->Disconnect(SmartCardDisposition::kLeave,
+                         disconnect_result_future.GetCallback());
+  connection.FlushForTesting();
+
+  BackgroundScriptExecutor::ExecuteScriptAsync(profile(), extension()->id(),
+                                               "finishBeginTransaction();");
+
+  EXPECT_THAT(begin_result_future.Take(),
+              IsError(SmartCardError::kInvalidHandle));
+  EXPECT_TRUE(disconnect_result_future.Take()->is_success());
 }
 
 }  // namespace extensions

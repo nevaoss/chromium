@@ -9,6 +9,7 @@
 #include "base/containers/span.h"
 #include "build/branding_buildflags.h"
 #include "build/build_config.h"
+#include "chrome/browser/ttc/core/buildflags.h"
 #include "components/bidi_mapper/buildflags.h"
 #include "components/on_device_translation/buildflags/buildflags.h"
 #include "components/signin/public/base/signin_buildflags.h"
@@ -35,6 +36,7 @@ base::span<const std::string_view> GetChromeUrlsForTest() {
 #endif
       "chrome://actor-internals",
       "chrome://actor-overlay",
+      "chrome://actor-task-side-panel.top-chrome",
       "chrome://autofill-ml-internals",
       "chrome://autofill-internals",
 
@@ -186,6 +188,9 @@ base::span<const std::string_view> GetChromeUrlsForTest() {
       "chrome://traces-internals",
       "chrome://tracing",
       "chrome://translate-internals",
+#if BUILDFLAG(ENABLE_TTC_DEBUG_TOOLS)
+      "chrome://ttc-internals",
+#endif
       "chrome://ukm",
       "chrome://usb-internals",
       "chrome://user-actions",
@@ -345,7 +350,6 @@ base::span<const std::string_view> GetUntestedChromeUrlsForTest() {
       "chrome://signin-dice-web-intercept.top-chrome",
       "chrome://signin-error",
       "chrome://skills",
-      "chrome://tab-group-home",
       // TODO(crbug.com/40137562): Navigating to chrome://tab-strip and quickly
       // navigating away cause DCHECK failure.
       "chrome://tab-strip.top-chrome",

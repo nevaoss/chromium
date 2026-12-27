@@ -39,6 +39,7 @@
 #include "remoting/host/win/core_resource.h"
 #include "remoting/host/win/host_window_win_util.h"
 #include "remoting/host/win/input_extra_info.h"
+#include "remoting/protocol/errors.h"
 #include "third_party/webrtc/modules/desktop_capture/desktop_geometry.h"
 #include "ui/events/event.h"
 
@@ -165,8 +166,9 @@ class PrivacyOverlayWin : public DisconnectWindowBase {
   // Handles a local Disconnect button click or Ctrl+Alt+Esc hotkey press: hides
   // the button and disconnects the session while keeping the backdrops up until
   // session teardown destroys `this`, so the local display does not show the
-  // session while capture and input injection are still running.
-  void RequestDisconnect();
+  // session while capture and input injection are still running. `reason` is
+  // logged by the session.
+  void RequestDisconnect(std::string_view reason);
 
   // Returns `control`'s bounding rectangle in `hwnd_`'s client coordinates.
   bool GetControlRect(HWND control, RECT* rect);
@@ -346,7 +348,8 @@ void PrivacyOverlayWin::Start(
 
   if (!BeginOverlay()) {
     EndOverlay();
-    DisconnectSession("Failed to initialize Privacy Overlay.");
+    DisconnectSession(protocol::ErrorCode::HOST_CONFIGURATION_ERROR,
+                      "Failed to initialize Privacy Overlay.");
     return;
   }
 
@@ -412,7 +415,7 @@ BOOL PrivacyOverlayWin::OnDialogMessage(HWND hwnd,
             kCrdInputExtraInfo) {
           return TRUE;
         }
-        RequestDisconnect();
+        RequestDisconnect(kDisconnectClickedReason);
         return TRUE;
       }
       return FALSE;
@@ -433,7 +436,7 @@ BOOL PrivacyOverlayWin::OnDialogMessage(HWND hwnd,
         return TRUE;
       }
       EndOverlay();
-      DisconnectSession("Disconnect window closed.");
+      DisconnectSession(kDisconnectDeletedReason);
       return TRUE;
 
     // Intercept position changes to keep the button window anchored on its
@@ -493,7 +496,8 @@ BOOL PrivacyOverlayWin::OnDialogMessage(HWND hwnd,
           (message == WM_DPICHANGED) ? static_cast<UINT>(LOWORD(wparam)) : 0;
       if (g_fail_backdrop_updates_for_testing || !UpdateBackdrops()) {
         EndOverlay();
-        DisconnectSession("Failed to update Privacy Overlay backdrops.");
+        DisconnectSession(protocol::ErrorCode::HOST_CONFIGURATION_ERROR,
+                          "Failed to update Privacy Overlay backdrops.");
         return TRUE;
       }
       POINT pt = {mouse_position_.x(), mouse_position_.y()};
@@ -527,7 +531,7 @@ BOOL PrivacyOverlayWin::OnDialogMessage(HWND hwnd,
     // Handle the Ctrl+Alt+Esc disconnect hot-key.
     case WM_HOTKEY:
       if (static_cast<int>(wparam) == kDisconnectHotkeyId) {
-        RequestDisconnect();
+        RequestDisconnect(kDisconnectHotkeyReason);
         return TRUE;
       }
       return FALSE;
@@ -787,7 +791,7 @@ void PrivacyOverlayWin::EndOverlay() {
   button_border_pen_.reset();
 }
 
-void PrivacyOverlayWin::RequestDisconnect() {
+void PrivacyOverlayWin::RequestDisconnect(std::string_view reason) {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
   if (is_ending_ || is_awaiting_session_teardown()) {
     return;
@@ -801,9 +805,8 @@ void PrivacyOverlayWin::RequestDisconnect() {
 
   // May destroy `this` synchronously.
   DisconnectSessionAndAwaitTeardown(
-      "Disconnect window closed.",
-      base::BindOnce(&PrivacyOverlayWin::EndOverlay,
-                     weak_factory_.GetWeakPtr()));
+      reason, base::BindOnce(&PrivacyOverlayWin::EndOverlay,
+                             weak_factory_.GetWeakPtr()));
 }
 
 bool PrivacyOverlayWin::GetControlRect(HWND control, RECT* rect) {
@@ -1286,6 +1289,8 @@ void PrivacyOverlayWin::DeactivateDisconnectButton() {
 
 void PrivacyOverlayWin::StopAutoHideBehavior() {
   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+  LOG(WARNING) << "Local input monitoring is unavailable; keeping the "
+                  "Privacy Overlay Disconnect button visible.";
   auto_hide_timer_.Stop();
   local_input_monitor_.reset();
 

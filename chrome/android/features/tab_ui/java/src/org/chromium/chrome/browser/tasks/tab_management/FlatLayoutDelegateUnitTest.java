@@ -455,7 +455,7 @@ public class FlatLayoutDelegateUnitTest {
 
     @Test
     public void testDidChangeTabGroupTitle_NoOp() {
-        mDelegate.didChangeTabGroupTitle(TAB_GROUP_ID, "New Title");
+        mDelegate.didChangeTabGroupTitle(TabGroupId.fromRawToken(TAB_GROUP_ID), "New Title");
 
         // Flat layout does not display tab group headers, so no updates should occur.
         verifyNoInteractions(mMediator);
@@ -510,7 +510,7 @@ public class FlatLayoutDelegateUnitTest {
         addTabsToModelList(TAB1_ID, TAB2_ID);
 
         // Execute moving mTab1 out.
-        mDelegate.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        mDelegate.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         verify(mMediator).removeObserversForTab(mTab1);
         assertModelListTabIds(TAB2_ID);
@@ -521,7 +521,7 @@ public class FlatLayoutDelegateUnitTest {
         addTabsToModelList(TAB1_ID);
 
         // Execute moving mTab1 (last tab) out.
-        mDelegate.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        mDelegate.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         verify(mMediator).removeObserversForTab(mTab1);
         assertModelListTabIds();
@@ -531,7 +531,7 @@ public class FlatLayoutDelegateUnitTest {
     public void testDidMoveTabOutOfGroup_NotInModelList() {
         addTabsToModelList(TAB2_ID);
 
-        mDelegate.didMoveTabOutOfGroup(mTab1, TAB_GROUP_ID);
+        mDelegate.didMoveTabOutOfGroup(mTab1, TabGroupId.fromRawToken(TAB_GROUP_ID));
 
         verify(mMediator, never()).removeObserversForTab(any());
         // Verify no-op when tab is not in model list.
@@ -581,7 +581,9 @@ public class FlatLayoutDelegateUnitTest {
     @Test
     public void testOnTabGroupMoved_NoOp() {
         mDelegate.onTabGroupMoved(
-                TAB_GROUP_ID, /* tabModelOldIndex= */ 0, /* tabModelNewIndex= */ 1);
+                TabGroupId.fromRawToken(TAB_GROUP_ID),
+                /* tabModelOldIndex= */ 0,
+                /* tabModelNewIndex= */ 1);
 
         // Flat layout does not display tab group headers, so no updates should occur.
         verifyNoInteractions(mMediator);

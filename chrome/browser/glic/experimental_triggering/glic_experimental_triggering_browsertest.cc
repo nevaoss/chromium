@@ -11,9 +11,9 @@
 #include "build/build_config.h"
 #include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_converters.h"
 #include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_coordinator.h"
+#include "chrome/browser/glic/experimental_triggering/glic_experimental_triggering_metrics.h"
 #include "chrome/browser/glic/glic_pref_names.h"
 #include "chrome/browser/glic/host/glic.mojom-shared.h"
-#include "chrome/browser/glic/host/glic_ui.h"
 #include "chrome/browser/glic/public/features.h"
 #include "chrome/browser/glic/public/glic_enabling.h"
 #include "chrome/browser/glic/public/glic_instance.h"
@@ -33,10 +33,20 @@
 
 #if !BUILDFLAG(IS_ANDROID)
 #include "base/functional/callback_helpers.h"
+#include "chrome/browser/glic/public/service/glic_instance_coordinator.h"
 #include "chrome/browser/ui/browser_window/public/browser_window_interface.h"
 #include "chrome/browser/ui/browser_window/public/create_browser_window.h"
 #include "chrome/browser/ui/browser_window/public/global_browser_collection.h"
 #include "ui/gfx/geometry/rect.h"
+#endif
+
+#if BUILDFLAG(IS_CHROMEOS)
+#include "ash/wm/window_pin_util.h"
+#include "base/test/metrics/histogram_tester.h"
+#include "chrome/browser/glic/browser_ui/glic_modal.h"
+#include "chrome/browser/glic/experimental_opt_in/glic_experimental_opt_in_controller.h"
+#include "chrome/common/webui_url_constants.h"
+#include "ui/aura/window.h"
 #endif
 
 namespace glic {
@@ -131,19 +141,18 @@ CreateTriggerActuationProto(const std::string& context_id) {
 }  // namespace
 
 // End-to-end integration test driving `GlicExperimentalTriggeringCoordinator`
-// through the real `GlicKeyedService`, `GlicInvokeHandler`, `Host`, and
-// `chrome://glic` WebUI (`glic_app_controller.ts`) when offline.
-class GlicExperimentalTriggeringOfflineWebUiBrowserTest
+// through the real `GlicKeyedService`, `GlicInvokeHandler`, and `Host` when
+// the guest page fails to load.
+class GlicExperimentalTriggeringLoadFailureBrowserTest
     : public GlicBrowserTest {
  public:
-  GlicExperimentalTriggeringOfflineWebUiBrowserTest() {
-    GlicUI::simulate_no_connection_for_testing();
+  GlicExperimentalTriggeringLoadFailureBrowserTest() {
+    SetGlicPagePath("/status/404");
     feature_list_.InitWithFeatures(
         /*enabled_features=*/{features::kGlicActor,
                               features::kGlicExperimentalTriggering,
                               features::kGlicActorPolicyControlExemption},
-        /*disabled_features=*/{::features::kGlicIgnoreOfflineState,
-                               features::kGlicNoWebview});
+        /*disabled_features=*/{});
   }
 
  private:
@@ -151,8 +160,8 @@ class GlicExperimentalTriggeringOfflineWebUiBrowserTest
 };
 
 IN_PROC_BROWSER_TEST_F(
-    GlicExperimentalTriggeringOfflineWebUiBrowserTest,
-    ForegroundPreparedTabOfflineFailurePopulatesPanelOpenAndLoadErrorMetadata) {
+    GlicExperimentalTriggeringLoadFailureBrowserTest,
+    ForegroundPreparedTabLoadFailurePopulatesPanelOpenAndLoadErrorMetadata) {
   GlicEnabling::ScopedBypassEnablementChecksForTesting scoped_glic_bypass;
   OptInProfileForExperimentalTriggering(GetProfile());
 
@@ -205,21 +214,18 @@ IN_PROC_BROWSER_TEST_F(
 }
 
 // End-to-end integration test driving `GlicExperimentalTriggeringCoordinator`
-// through the real `GlicInvokeHandler` and `chrome://glic` WebUI on a
-// background tab whose panel is hidden (`!instance->IsShowing()`), verifying
-// that a hidden sign-in load failure fails immediately with
-// `GLIC_CLIENT_LOAD_ERROR` and `panel_opened = "0"` rather than stalling on
-// the 5-minute invocation timeout.
-class GlicExperimentalTriggeringSignInWebUiBrowserTest
-    : public GlicBrowserTest {
+// through the real `GlicInvokeHandler` on a background tab whose panel is
+// hidden (`!instance->IsShowing()`), verifying that a hidden sign-in load
+// failure fails immediately with `GLIC_CLIENT_LOAD_ERROR` and
+// `panel_opened = "0"` rather than stalling on the 5-minute invocation timeout.
+class GlicExperimentalTriggeringSignInBrowserTest : public GlicBrowserTest {
  public:
-  GlicExperimentalTriggeringSignInWebUiBrowserTest() {
+  GlicExperimentalTriggeringSignInBrowserTest() {
     feature_list_.InitWithFeatures(
         /*enabled_features=*/{features::kGlicActor,
                               features::kGlicExperimentalTriggering,
                               features::kGlicActorPolicyControlExemption},
-        /*disabled_features=*/{features::kGlicNoWebview,
-                               ::features::kGlicBackgroundTriggering});
+        /*disabled_features=*/{::features::kGlicBackgroundTriggering});
   }
 
  private:
@@ -227,7 +233,7 @@ class GlicExperimentalTriggeringSignInWebUiBrowserTest
 };
 
 IN_PROC_BROWSER_TEST_F(
-    GlicExperimentalTriggeringSignInWebUiBrowserTest,
+    GlicExperimentalTriggeringSignInBrowserTest,
     BackgroundTabHiddenSignInFailureFailsImmediatelyWithPanelClosedMetadata) {
   OptInProfileForExperimentalTriggering(GetProfile());
   InvalidateAccount(GetProfile());
@@ -282,5 +288,143 @@ IN_PROC_BROWSER_TEST_F(
   EXPECT_THAT(metadata, Not(Contains(Key("t_to_client_connected_ms"))));
   EXPECT_THAT(metadata, Contains(Key("t_to_terminal_ms")));
 }
+
+#if !BUILDFLAG(IS_ANDROID)
+class GlicExperimentalTriggeringLockedFullscreenBrowserTest
+    : public GlicBrowserTest {
+ public:
+  GlicExperimentalTriggeringLockedFullscreenBrowserTest() {
+    feature_list_.InitWithFeatures(
+        /*enabled_features=*/{features::kGlicActor,
+                              features::kGlicExperimentalTriggering,
+                              features::kGlicActorPolicyControlExemption},
+        /*disabled_features=*/{});
+  }
+
+ private:
+  base::test::ScopedFeatureList feature_list_;
+};
+
+IN_PROC_BROWSER_TEST_F(GlicExperimentalTriggeringLockedFullscreenBrowserTest,
+                       CancelsActiveSessionOnLockedFullscreenNotification) {
+  GlicEnabling::ScopedBypassEnablementChecksForTesting scoped_glic_bypass;
+  OptInProfileForExperimentalTriggering(GetProfile());
+
+  GlicExperimentalTriggeringCoordinator coordinator(GetProfile());
+  base::test::TestFuture<ExperimentalTriggeringResponse> update_future;
+  ExperimentalTriggeringRequest request;
+  request.version = 1;
+  request.context_id = "locked_fullscreen_active_session";
+  request.task_metadata = TaskMetadata{
+      .conversation_id = "conv_1",
+      .sender_sequence_number = 0,
+  };
+  request.payload = TriggerActuationRequest{.initial_prompt = "hello"};
+
+  std::optional<ExperimentalTriggeringResponse> start_response =
+      coordinator.OnRequest(
+          "locked_fullscreen_active_session", request,
+          ScopedIncomingMessageResultLogger(
+              GlicMetricReporter(GetProfile()),
+              ScopedIncomingMessageResultLogger::Channel::kSharingMessage),
+          update_future.GetRepeatingCallback(), /*prepared_tab=*/nullptr);
+  ASSERT_TRUE(start_response.has_value());
+  ASSERT_TRUE(start_response->task_update.has_value());
+  EXPECT_EQ(start_response->task_update->state, TaskUpdate::State::kStarting);
+  ASSERT_EQ(coordinator.GetUpdatesHandlerMapSizeForTesting(), 1u);
+
+  service()->CloseAllForLockedFullscreen();
+
+  ASSERT_TRUE(update_future.IsReady());
+  ExperimentalTriggeringResponse update = update_future.Take();
+  ASSERT_TRUE(update.task_update.has_value());
+  EXPECT_EQ(update.task_update->state, TaskUpdate::State::kFailed);
+  EXPECT_EQ(update.task_update->data,
+            "Browser entered locked fullscreen mode.");
+  ASSERT_OK(RunUntilEqual(
+      [&]() { return coordinator.GetUpdatesHandlerMapSizeForTesting(); },
+      size_t{0}));
+  EXPECT_FALSE(update_future.IsReady());
+  EXPECT_FALSE(service()->instance_coordinator().IsAnyPanelShowing());
+}
+
+#if BUILDFLAG(IS_CHROMEOS)
+IN_PROC_BROWSER_TEST_F(GlicExperimentalTriggeringLockedFullscreenBrowserTest,
+                       ExperimentalOptInAndTriggeringRefusedWhenLocked) {
+  GlicEnabling::ScopedBypassEnablementChecksForTesting scoped_glic_bypass;
+  service()->enabling().SetCompletedFre(glic::prefs::FreStatus::kCompleted);
+  service()->enabling().SetExperimentalTriggeringEnabled(false);
+
+  // Open a background Gemini tab matching the experimental opt-in focus hosts,
+  // then keep a separate exam tab active before entering locked fullscreen.
+  TabListInterface* tab_list = GetTabListInterface();
+  ASSERT_TRUE(tab_list);
+  tabs::TabInterface* gemini_tab =
+      tab_list->OpenTab(GURL("https://gemini.google.com/app"), /*index=*/-1,
+                        /*foreground=*/false);
+  ASSERT_TRUE(gemini_tab);
+  content::WebContents* gemini_contents = gemini_tab->GetContents();
+  ASSERT_TRUE(gemini_contents);
+  tabs::TabInterface* exam_tab = tab_list->GetActiveTab();
+  ASSERT_TRUE(exam_tab);
+  ASSERT_NE(exam_tab, gemini_tab);
+  const int tab_count_before_lock = tab_list->GetTabCount();
+
+  aura::Window* native_window = GetBrowser()->GetWindow()->GetNativeWindow();
+  ash::PinWindow(native_window, /*trusted=*/true);
+
+  // Opt-in WebContents discovery must not pick the background Gemini tab or
+  // open a fallback tab while locked fullscreen.
+  EXPECT_EQ(service()->opt_in_controller().GetOrCreateSuitableWebContents(),
+            nullptr);
+  EXPECT_EQ(tab_list->GetTabCount(), tab_count_before_lock);
+
+  // Direct ShowDialog() targeting the background Gemini tab must not switch
+  // tabs or open a dialog.
+  base::test::TestFuture<bool> opt_in_result;
+  service()->opt_in_controller().ShowDialog(gemini_contents,
+                                            opt_in_result.GetCallback());
+  EXPECT_FALSE(opt_in_result.Get());
+  EXPECT_EQ(tab_list->GetActiveTab(), exam_tab);
+  EXPECT_EQ(service()->opt_in_controller().GetDialogWidgetForTesting(),
+            nullptr);
+
+  // Shared GlicModal::Show() must also refuse while locked fullscreen.
+  GlicModal::Params modal_params;
+  modal_params.content_url = GURL(chrome::kChromeUIVersionURL);
+  EXPECT_EQ(GlicModal::Show(*exam_tab, std::move(modal_params)), nullptr);
+
+  // Cross-device DeviceOptInRequest arriving through the triggering
+  // coordinator must fail immediately without switching tabs or showing UI.
+  base::HistogramTester histogram_tester;
+  GlicExperimentalTriggeringCoordinator coordinator(GetProfile());
+  ExperimentalTriggeringRequest request;
+  request.version = 1;
+  request.context_id = "locked_fullscreen_opt_in";
+  request.task_metadata = TaskMetadata{.sender_sequence_number = 0};
+  request.payload = DeviceOptInRequest{.triggering_source = "ChromeOS"};
+
+  std::optional<ExperimentalTriggeringResponse> response =
+      coordinator.OnRequest(
+          "locked_fullscreen_opt_in", request,
+          ScopedIncomingMessageResultLogger(
+              GlicMetricReporter(GetProfile()),
+              ScopedIncomingMessageResultLogger::Channel::kSharingMessage),
+          base::DoNothing(), /*prepared_tab=*/nullptr);
+
+  ASSERT_TRUE(response.has_value());
+  ASSERT_TRUE(response->device_opt_in_result.has_value());
+  EXPECT_EQ(*response->device_opt_in_result, DeviceOptInResult::kFailed);
+  EXPECT_EQ(tab_list->GetActiveTab(), exam_tab);
+  EXPECT_EQ(service()->opt_in_controller().GetDialogWidgetForTesting(),
+            nullptr);
+  histogram_tester.ExpectUniqueSample(
+      "Glic.ExperimentalTriggering.IncomingMessageResult.SharingMessage",
+      GlicExperimentalTriggeringIncomingMessageResult::kLockedFullscreen, 1);
+
+  ash::UnpinWindow(native_window);
+}
+#endif  // BUILDFLAG(IS_CHROMEOS)
+#endif  // !BUILDFLAG(IS_ANDROID)
 
 }  // namespace glic

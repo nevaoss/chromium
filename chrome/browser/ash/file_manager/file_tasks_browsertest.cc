@@ -62,11 +62,11 @@
 #include "chrome/browser/ash/login/test/guest_session_mixin.h"
 #include "chrome/browser/ash/login/test/logged_in_user_mixin.h"
 #include "chrome/browser/ash/policy/dlp/dlp_files_controller_ash.h"
+#include "chrome/browser/ash/policy/dlp/dlp_rules_manager.h"
+#include "chrome/browser/ash/policy/dlp/dlp_rules_manager_factory.h"
+#include "chrome/browser/ash/policy/dlp/test/mock_dlp_rules_manager.h"
 #include "chrome/browser/ash/system_web_apps/system_web_app_manager.h"
 #include "chrome/browser/browser_process.h"
-#include "chrome/browser/chromeos/policy/dlp/dlp_rules_manager.h"
-#include "chrome/browser/chromeos/policy/dlp/dlp_rules_manager_factory.h"
-#include "chrome/browser/chromeos/policy/dlp/test/mock_dlp_rules_manager.h"
 #include "chrome/browser/extensions/scoped_test_mv2_enabler.h"
 #include "chrome/browser/policy/profile_policy_connector.h"
 #include "chrome/browser/profiles/profile.h"
@@ -81,9 +81,8 @@
 #include "chrome/browser/ui/webui/ash/office_fallback/office_fallback_ui.h"
 #include "chrome/browser/web_applications/test/profile_test_helper.h"
 #include "chrome/browser/web_applications/test/web_app_install_test_utils.h"
+#include "chrome/browser/web_applications/web_app_command_scheduler.h"
 #include "chrome/browser/web_applications/web_app_provider.h"
-#include "chrome/browser/web_applications/web_app_registry_update.h"
-#include "chrome/browser/web_applications/web_app_sync_bridge.h"
 #include "chrome/test/base/in_process_browser_test.h"
 #include "chrome/test/base/mixin_based_in_process_browser_test.h"
 #include "chrome/test/base/testing_profile.h"
@@ -92,6 +91,7 @@
 #include "chromeos/ash/components/drivefs/mojom/drivefs.mojom.h"
 #include "chromeos/ash/components/file_manager/app_id.h"
 #include "chromeos/ash/experiences/extensions/common/api/file_manager_private.h"
+#include "components/prefs/pref_service.h"
 #include "components/services/app_service/public/cpp/app_instance_waiter.h"
 #include "components/services/app_service/public/cpp/app_launch_params.h"
 #include "components/services/app_service/public/cpp/app_types.h"
@@ -481,6 +481,33 @@ IN_PROC_BROWSER_TEST_P(FileTasksBrowserTest, MultiSelectDefaultHandler) {
   TestExpectationsAgainstDefaultTasks(expectations);
 }
 
+// A directory whose name matches one of the Media App's file handlers (e.g. a
+// folder named "folder.jpg") causes App Service to report the Media App as a
+// generic file handler, since it doesn't handle "inode/directory". Finding
+// tasks for it must not crash, and the Media App must not be made the default.
+IN_PROC_BROWSER_TEST_P(FileTasksBrowserTest, DirectoryWithMediaExtension) {
+  std::vector<extensions::EntryInfo> entries;
+  entries.emplace_back(base::FilePath().AppendASCII("folder.jpg"), "image/jpeg",
+                       /*is_directory=*/true);
+  std::vector<GURL> file_urls = {
+      GURL("filesystem:https://site.com/isolated/folder.jpg")};
+  std::vector<std::string> dlp_source_urls = {""};
+
+  base::test::TestFuture<std::unique_ptr<ResultingTasks>> future;
+  FindAllTypesOfTasks(browser()->GetProfile(), entries, file_urls,
+                      dlp_source_urls, future.GetCallback());
+  std::unique_ptr<ResultingTasks> resulting_tasks = future.Take();
+  ASSERT_TRUE(resulting_tasks);
+
+  auto media_app_task = std::ranges::find(resulting_tasks->tasks, kMediaAppId,
+                                          [](const FullTaskDescriptor& task) {
+                                            return task.task_descriptor.app_id;
+                                          });
+  ASSERT_TRUE(media_app_task != resulting_tasks->tasks.end());
+  EXPECT_TRUE(media_app_task->is_generic_file_handler);
+  EXPECT_FALSE(media_app_task->is_default);
+}
+
 #if BUILDFLAG(GOOGLE_CHROME_BRANDING)
 // Check that QuickOffice has a handler installed for common Office doc types.
 // This test only runs with the is_chrome_branded GN flag set because otherwise
@@ -607,10 +634,12 @@ IN_PROC_BROWSER_TEST_P(FileTasksBrowserTest, ExecuteWebApp) {
   TaskDescriptor task_descriptor(app_id, TaskType::TASK_TYPE_WEB_APP,
                                  "https://www.example.com/handle_file");
   // Skip past the permission dialog.
+  base::test::TestFuture<void> approval;
   web_app::WebAppProvider::GetForTest(profile)
-      ->sync_bridge_unsafe()
-      .SetAppFileHandlerApprovalState(app_id,
-                                      web_app::ApiApprovalState::kAllowed);
+      ->scheduler()
+      .PersistFileHandlersUserChoice(app_id, /*allowed=*/true,
+                                     approval.GetCallback());
+  ASSERT_TRUE(approval.Wait());
 
   base::RunLoop run_loop;
   web_app::WebAppLaunchProcess::SetOpenApplicationCallbackForTesting(

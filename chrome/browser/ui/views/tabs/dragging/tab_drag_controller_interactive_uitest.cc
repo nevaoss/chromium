@@ -2851,8 +2851,9 @@ class ActiveTabTracker : public TabStripModelObserver {
       TabStripModel* tab_strip_model,
       const TabStripModelChange& change,
       const TabStripSelectionChange& selection) override {
-    if (selection.active_tab_changed() && selection.new_contents) {
-      active_contents_.push_back(selection.new_contents.get());
+    tabs::TabInterface* const new_tab = selection.new_state.active_tab();
+    if (selection.active_tab_changed() && new_tab && new_tab->GetContents()) {
+      active_contents_.push_back(new_tab->GetContents());
     }
   }
 
@@ -5452,13 +5453,6 @@ IN_PROC_BROWSER_TEST_P(DetachToBrowserTabDragControllerInteractiveTest,
 // second browser.
 IN_PROC_BROWSER_TEST_P(DetachToBrowserTabDragControllerInteractiveTest,
                        MAYBE_DragSingleTabToSeparateWindow) {
-#if BUILDFLAG(IS_OZONE)
-  // TODO(crbug.com/40267734): Flaky on Linux Wayland.
-  if (ui::OzonePlatform::RunningOnWaylandForTest()) {
-    GTEST_SKIP() << "Flaky on Linux Wayland (crbug.com/544956332)";
-  }
-#endif
-
   TabStrip* tab_strip = GetTabStripForBrowser(browser());
 
   ResetIDs(browser()->GetTabStripModel(), 0);

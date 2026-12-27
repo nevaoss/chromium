@@ -5,7 +5,6 @@
 #ifndef IOS_CHROME_BROWSER_LOCATION_BAR_UI_BUNDLED_LOCATION_BAR_COORDINATOR_H_
 #define IOS_CHROME_BROWSER_LOCATION_BAR_UI_BUNDLED_LOCATION_BAR_COORDINATOR_H_
 
-#import "ios/chrome/browser/location_bar/ui_bundled/location_bar_url_loader.h"
 #import "ios/chrome/browser/omnibox/model/omnibox_focus/omnibox_state_provider.h"
 #import "ios/chrome/browser/shared/coordinator/chrome_coordinator/chrome_coordinator.h"
 #import "ios/chrome/browser/shared/public/commands/contextual_panel_entrypoint_commands.h"
@@ -21,13 +20,11 @@
 @protocol OmniboxPopupPresenterDelegate;
 @protocol OmniboxFocusDelegate;
 @protocol ReaderModeChipCommands;
-@protocol ToolbarOmniboxConsumer;
 
 // Location bar coordinator.
 @interface LocationBarCoordinator
     : ChromeCoordinator <ContextualPanelEntrypointCommands,
                          LocationBarBadgeCommands,
-                         LocationBarURLLoader,
                          OmniboxCommands,
                          OmniboxStateProvider>
 
@@ -64,9 +61,6 @@
 - (instancetype)initWithBaseViewController:(UIViewController*)viewController
                                    browser:(Browser*)browser NS_UNAVAILABLE;
 
-// Indicates whether the popup has results to show or not.
-- (BOOL)omniboxPopupHasAutocompleteResults;
-
 // Indicates if the omnibox currently displays a popup with suggestions.
 - (BOOL)showingOmniboxPopup;
 
@@ -82,9 +76,6 @@
 // Target to forward omnibox-related scribble events to.
 - (UIResponder<UITextInput>*)omniboxScribbleForwardingTarget;
 
-// Returns the toolbar omnibox consumer.
-- (id<ToolbarOmniboxConsumer>)toolbarOmniboxConsumer;
-
 // Sets an object to provide a snapshot of the fakebox buttons to be used during
 // focus and defocus transitions.
 - (void)setFakeboxButtonsSnapshotProvider:
@@ -98,6 +89,10 @@
 
 // Sets whether this location bar is active or not.
 - (void)setLocationBarActive:(BOOL)active;
+
+// Makes `kShareButtonGuide` reference the omnibox's share button if it shows
+// one, e.g. after the toolbars hid theirs, which released the guide.
+- (void)updateShareButtonGuide;
 
 // Sets whether the location bar is at the top or bottom position. Only set when
 // `kChromeNextIa` is enabled.

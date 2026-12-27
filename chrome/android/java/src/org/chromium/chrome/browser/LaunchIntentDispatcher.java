@@ -10,9 +10,11 @@ import static org.chromium.build.NullUtil.assumeNonNull;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.app.ActivityManager.RecentTaskInfo;
+import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
+import android.os.Build;
 import android.text.TextUtils;
 
 import androidx.annotation.IntDef;
@@ -24,6 +26,7 @@ import androidx.core.os.BuildCompat;
 import org.chromium.base.ApiCompatibilityUtils;
 import org.chromium.base.ApplicationStatus;
 import org.chromium.base.CommandLine;
+import org.chromium.base.ContextUtils;
 import org.chromium.base.IntentUtils;
 import org.chromium.base.Log;
 import org.chromium.base.metrics.RecordHistogram;
@@ -53,6 +56,8 @@ import org.chromium.chrome.browser.flags.ChromeFeatureList;
 import org.chromium.chrome.browser.flags.ChromeSwitches;
 import org.chromium.chrome.browser.glic.GlicEnabling;
 import org.chromium.chrome.browser.glic.GlicIntentConstants;
+import org.chromium.chrome.browser.handoff.HandoffController;
+import org.chromium.chrome.browser.handoff.HandoffUtils;
 import org.chromium.chrome.browser.init.ChromeBrowserInitializer;
 import org.chromium.chrome.browser.multiwindow.MultiInstanceManager.PersistedInstanceType;
 import org.chromium.chrome.browser.multiwindow.MultiWindowUtils;
@@ -64,6 +69,7 @@ import org.chromium.chrome.browser.tab.Tab;
 import org.chromium.chrome.browser.tab.TabId;
 import org.chromium.chrome.browser.tabwindow.TabWindowInfo;
 import org.chromium.chrome.browser.tabwindow.TabWindowManager;
+import org.chromium.chrome.browser.tabwindow.WindowId;
 import org.chromium.chrome.browser.util.AndroidTaskUtils;
 import org.chromium.components.embedder_support.util.UrlConstants;
 import org.chromium.components.externalauth.ExternalAuthUtils;
@@ -248,7 +254,12 @@ public class LaunchIntentDispatcher {
         }
 
         Intent bringToFrontIntent =
-                ActorForegroundServiceController.get().createTrustedBringTabToFrontIntent(task);
+                ActorForegroundServiceController.get()
+                        .createTrustedBringTabToFrontIntent(
+                                task.getId(),
+                                task.getTargetTabId(),
+                                task.getGlicConversationId(),
+                                task.getState());
         if (bringToFrontIntent == null) {
             currentActivity.setResult(Activity.RESULT_CANCELED);
             recordExternalTriggerDispatchResult(
@@ -256,15 +267,16 @@ public class LaunchIntentDispatcher {
             return Action.FINISH_ACTIVITY;
         }
 
-        int targetWindowId = resolveTargetWindowId(task);
+        @WindowId int targetWindowId = resolveTargetWindowId(task);
         if (targetWindowId != TabWindowManager.INVALID_WINDOW_ID) {
-            bringToFrontIntent.putExtra(IntentHandler.EXTRA_WINDOW_ID, targetWindowId);
             if (MultiWindowUtils.launchIntentInInstance(bringToFrontIntent, targetWindowId)) {
                 currentActivity.setResult(Activity.RESULT_OK);
                 recordExternalTriggerDispatchResult(
                         ExternalTriggerDispatchResult.ROUTED_TASK_INTERRUPT);
                 return Action.FINISH_ACTIVITY;
             }
+            MultiWindowUtils.finishPersistedAppTask(currentActivity, targetWindowId);
+            bringToFrontIntent.putExtra(IntentHandler.EXTRA_WINDOW_ID, targetWindowId);
             // Without this the launch below targets whichever task is on top rather than the
             // one holding the resolved window.
             bringToFrontIntent.addFlags(Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
@@ -283,29 +295,40 @@ public class LaunchIntentDispatcher {
      * Returns the window that should handle the interrupt, or {@link
      * TabWindowManager#INVALID_WINDOW_ID} to let the launch decide.
      */
-    private static int resolveTargetWindowId(ActorTask task) {
-        // A window whose task is gone must not be resurrected, so both candidates below are
-        // checked against the instances Android still reports as active.
-        Set<Integer> activeWindowIds =
-                MultiWindowUtils.getUsableInstanceIds(PersistedInstanceType.ACTIVE);
-
+    private static @WindowId int resolveTargetWindowId(ActorTask task) {
         @TabId int targetTabId = task.getTargetTabId();
         if (targetTabId != Tab.INVALID_TAB_ID) {
             TabWindowInfo windowInfo =
                     TabWindowManagerSingleton.getInstance().getTabWindowInfoById(targetTabId);
-            if (windowInfo != null && activeWindowIds.contains(windowInfo.windowId)) {
-                return windowInfo.windowId;
+            if (windowInfo != null && windowInfo.windowId != TabWindowManager.INVALID_WINDOW_ID) {
+                Set<Integer> activeWindowIds =
+                        MultiWindowUtils.getUsableInstanceIds(PersistedInstanceType.ACTIVE);
+                if (activeWindowIds.contains(windowInfo.windowId)) {
+                    return windowInfo.windowId;
+                }
             }
         }
 
-        int backgroundWindowId =
-                ActorForegroundServiceController.get().getWindowIdForTask(task.getId());
-        if (backgroundWindowId != TabWindowManager.INVALID_WINDOW_ID
-                && activeWindowIds.contains(backgroundWindowId)) {
-            return backgroundWindowId;
-        }
+        return resolveBackgroundActorWindowId(task.getId());
+    }
 
-        return TabWindowManager.INVALID_WINDOW_ID;
+    /**
+     * Returns the active multi-window instance ID recorded for a background Actor task, or {@link
+     * TabWindowManager#INVALID_WINDOW_ID} if none is recorded or the window is no longer active.
+     */
+    public static @WindowId int resolveBackgroundActorWindowId(int taskId) {
+        if (taskId == ActorTask.INVALID_TASK_ID) {
+            return TabWindowManager.INVALID_WINDOW_ID;
+        }
+        int backgroundWindowId = ActorForegroundServiceController.get().getWindowIdForTask(taskId);
+        if (backgroundWindowId == TabWindowManager.INVALID_WINDOW_ID) {
+            return TabWindowManager.INVALID_WINDOW_ID;
+        }
+        Set<Integer> activeWindowIds =
+                MultiWindowUtils.getUsableInstanceIds(PersistedInstanceType.ACTIVE);
+        return activeWindowIds.contains(backgroundWindowId)
+                ? backgroundWindowId
+                : TabWindowManager.INVALID_WINDOW_ID;
     }
 
     private LaunchIntentDispatcher(Activity activity, Intent intent) {
@@ -442,13 +465,10 @@ public class LaunchIntentDispatcher {
             return false;
         }
 
-        // Strip internal verified extras from incoming client intent so that they cannot be
-        // spoofed.
-        IntentUtils.safeRemoveExtra(mIntent, CustomTabIntentDataProvider.EXTRA_VERIFIED_SHARE_DATA);
-        IntentUtils.safeRemoveExtra(
-                mIntent, CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_HANDLING_DATA);
-        IntentUtils.safeRemoveExtra(
-                mIntent, CustomTabIntentDataProvider.EXTRA_VERIFIED_FILE_CAN_WRITE);
+        // Strip internal verified-data tokens from incoming client intent. Even if stripping is
+        // bypassed (e.g., via pre-Android 13 Parcel mismatch), consumers only honor tokens present
+        // in WebAppLaunchHandler's in-process store.
+        WebAppLaunchHandler.stripVerifiedDataTokens(mIntent);
 
         if (!clearTopIntentsForCustomTabsEnabled(mIntent)) {
             // The old way of delivering intents relies on calling the activity directly via a
@@ -561,6 +581,31 @@ public class LaunchIntentDispatcher {
         }
     }
 
+    // Unconditionally strips any incoming EXTRA_HANDOFF_TRUST_TOKEN, attaches a nested
+    // self-trusted token only when a Handoff form payload arrives via permission-gated
+    // HandoffIntentDispatcher, and otherwise strips EXTRA_HANDOFF_PAGE_CONTEXT.
+    private void maybeAttachHandoffTrustToken(Intent newIntent) {
+        IntentUtils.safeRemoveExtra(newIntent, IntentHandler.EXTRA_HANDOFF_TRUST_TOKEN);
+        Intent activityIntent = mActivity.getIntent();
+        ComponentName activityComponent =
+                activityIntent != null ? activityIntent.getComponent() : null;
+        if (Build.VERSION.SDK_INT >= HandoffUtils.HANDOFF_SDK_VERSION
+                && mActivity instanceof ChromeLauncherActivity
+                && activityComponent != null
+                && HandoffController.HANDOFF_INTENT_DISPATCHER_CLASS_NAME.equals(
+                        activityComponent.getClassName())
+                && IntentHandler.isIntentFromHandoff(newIntent)
+                && IntentUtils.safeHasExtra(newIntent, IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT)
+                && !IntentUtils.isTrustedIntentFromSelf(newIntent)) {
+            Intent trustToken =
+                    new Intent().setPackage(ContextUtils.getApplicationContext().getPackageName());
+            IntentUtils.addTrustedIntentExtras(trustToken);
+            newIntent.putExtra(IntentHandler.EXTRA_HANDOFF_TRUST_TOKEN, trustToken);
+        } else {
+            IntentUtils.safeRemoveExtra(newIntent, IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT);
+        }
+    }
+
     private boolean maybeStartNavigation() {
         if (!ProfileManager.isInitialized()) return false;
         if (IntentHandler.willLaunchIncognitoCustomTab(mIntent)) return false;
@@ -592,6 +637,7 @@ public class LaunchIntentDispatcher {
         maybePrefetchDnsInBackground();
 
         Intent newIntent = new Intent(mIntent);
+        maybeAttachHandoffTrustToken(newIntent);
 
         if (Intent.ACTION_VIEW.equals(newIntent.getAction())
                 && !IntentHandler.wasIntentSenderChrome(newIntent)) {

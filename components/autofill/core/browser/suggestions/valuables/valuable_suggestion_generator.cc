@@ -31,6 +31,7 @@
 #include "components/autofill/core/browser/field_types.h"
 #include "components/autofill/core/browser/foundations/autofill_client.h"
 #include "components/autofill/core/browser/integrators/password_form_classification.h"
+#include "components/autofill/core/browser/permissions/autofill_policy_service.h"
 #include "components/autofill/core/browser/suggestions/suggestion.h"
 #include "components/autofill/core/browser/suggestions/suggestion_generator.h"
 #include "components/autofill/core/browser/suggestions/suggestion_type.h"
@@ -267,7 +268,8 @@ void LoyaltyCardSuggestionGenerator::GenerateSuggestions(
     base::FunctionRef<void(ReturnedSuggestions)> callback) {
   if (client.IsAutofillTypeBlockedByPolicy(
           client.GetLastCommittedPrimaryMainFrameURL(),
-          AutofillClient::AutofillPolicyDataCategory::kPayments)) {
+          AutofillPolicyService::
+              GetOffersAndLoyaltyCardsPolicyDataCategory())) {
     callback({SuggestionDataSource::kLoyaltyCard, {}});
     return;
   }
@@ -285,12 +287,6 @@ void LoyaltyCardSuggestionGenerator::GenerateSuggestions(
     return;
   }
 
-  if (client.GetLastCommittedPrimaryMainFrameOrigin() !=
-      trigger_field.origin()) {
-    callback({SuggestionDataSource::kLoyaltyCard, {}});
-    return;
-  }
-
   std::vector<LoyaltyCard> all_loyalty_cards =
       client.GetValuablesDataManager()->GetLoyaltyCardsToSuggest();
 
@@ -303,7 +299,9 @@ void LoyaltyCardSuggestionGenerator::GenerateSuggestions(
       all_loyalty_cards, [&](const LoyaltyCard& card) {
         return card.GetAffiliationCategory(
                    client.GetLastCommittedPrimaryMainFrameURL()) ==
-               LoyaltyCard::AffiliationCategory::kAffiliated;
+                   LoyaltyCard::AffiliationCategory::kAffiliated &&
+               client.GetLastCommittedPrimaryMainFrameOrigin() ==
+                   trigger_field.origin();
       });
 
   base::span<const LoyaltyCard> affiliated_cards =

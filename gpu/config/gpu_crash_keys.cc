@@ -16,6 +16,9 @@ crash_reporter::CrashKeyString<16> npu_device_id("npu-devid");
 #if !BUILDFLAG(IS_ANDROID)
 crash_reporter::CrashKeyString<16> gpu_count("gpu_count");
 crash_reporter::CrashKeyString<16> npu_count("npu_count");
+#else
+crash_reporter::CrashKeyString<8> gpu_uid_in_isolated_range(
+    "gpu-uid-in-isolated-range");
 #endif  // !BUILDFLAG(IS_ANDROID)
 #if BUILDFLAG(IS_WIN)
 crash_reporter::CrashKeyString<16> gpu_sub_sys_id("gpu-subid");
@@ -38,8 +41,6 @@ crash_reporter::CrashKeyString<32> shader_cache_loaded_kb(
     "gpu-shader-cache-loaded-kb");
 crash_reporter::CrashKeyString<32> persistent_cache_db_kb(
     "gpu-persistent-cache-db-kb");
-crash_reporter::CrashKeyString<1024> current_shader_0("current-shader-0");
-crash_reporter::CrashKeyString<1024> current_shader_1("current-shader-1");
 crash_reporter::CrashKeyString<1024> gpu_gl_error_message(
     "gpu-gl-error-message");
 crash_reporter::CrashKeyString<4> gpu_watchdog_kill_after_power_resume(

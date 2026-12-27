@@ -29,7 +29,7 @@
 #include "partition_alloc/partition_lock.h"
 #include "partition_alloc/partition_stats.h"
 #include "partition_alloc/partition_tls.h"
-#include "partition_alloc/scheduler_loop_quarantine.h"
+#include "partition_alloc/scheduler_loop_quarantine_impl.h"
 #include "partition_alloc/slot_address_and_size.h"
 #include "partition_alloc/slot_start.h"
 #include "partition_alloc/thread_cache.h"
@@ -47,7 +47,14 @@ class HeapDumper;
 
 namespace internal {
 
-
+enum class CacheFillPolicy {
+  // Insert up to `limit`, and call `ClearBucket(bucket, limit / 2)` on
+  // overflow (`bucket.count > limit`) to amortize `PartitionRootLock`.
+  kClearOnOverflow,
+  // Refuse insertion once `bucket.count >= (limit + 1) / 2` (the post-clear
+  // target) so synchronous bulk callers avoid `ClearBucket()` freelist walks.
+  kCapAtHalfLimit,
+};
 constexpr inline size_t kDefaultRootThreadCacheIndex = 0;
 
 #if PA_CONFIG(THREAD_CACHE_FAST_TLS)
@@ -204,15 +211,6 @@ class PA_COMPONENT_EXPORT(PARTITION_ALLOC) ThreadCache {
   ThreadCache(const ThreadCache&&) = delete;
   ThreadCache& operator=(const ThreadCache&) = delete;
 
-  enum class CacheFillPolicy {
-    // Insert up to `limit`, and call `ClearBucket(bucket, limit / 2)` on
-    // overflow (`bucket.count > limit`) to amortize `PartitionRootLock`.
-    kClearOnOverflow,
-    // Refuse insertion once `bucket.count >= (limit + 1) / 2` (the post-clear
-    // target) so synchronous bulk callers avoid `ClearBucket()` freelist walks.
-    kCapAtHalfLimit,
-  };
-
   // Tries to put a slot at |slot_start| into the cache.
   // The slot comes from the bucket at index |bucket_index| from the partition
   // this cache is for. `poison` determines whether the slot will be poisoned,
@@ -224,17 +222,21 @@ class PA_COMPONENT_EXPORT(PARTITION_ALLOC) ThreadCache {
   // Returns the slot size if the insertion succeeds, `nullopt` otherwise.
   // Insertion can fail either because the cache is full or the
   // allocation was too large.
+  struct CachedSlot {
+    SlotStart slot_start = {};
+    size_t slot_size = 0;
+  };
+
   template <CacheFillPolicy fill_policy = CacheFillPolicy::kClearOnOverflow,
             bool poison = true>
-  PA_ALWAYS_INLINE std::optional<size_t> MaybePutInCache(
-      UntaggedSlotStart slot_start,
-      size_t bucket_index);
+  PA_ALWAYS_INLINE std::optional<size_t> MaybePutInCache(SlotStart slot_start,
+                                                         size_t bucket_index);
 
   // Tries to allocate a memory slot from the cache.
   //
   // Has the same behavior as RawAlloc(), that is: no cookie nor ref-count
   // handling.
-  PA_ALWAYS_INLINE std::optional<SlotAddressAndSize> GetFromCache(
+  [[nodiscard]] PA_ALWAYS_INLINE std::optional<CachedSlot> GetFromCache(
       size_t bucket_index);
 
   // Asks this cache to trigger |Purge()| at a later point. Can be called from
@@ -391,8 +393,7 @@ class PA_COMPONENT_EXPORT(PARTITION_ALLOC) ThreadCache {
   // `poison` determines whether the slot will be poisoned, which is not
   // necessary if it has already been poisoned.
   template <bool poison = true>
-  PA_ALWAYS_INLINE void PutInBucket(Bucket& bucket,
-                                    UntaggedSlotStart slot_start);
+  PA_ALWAYS_INLINE void PutInBucket(Bucket& bucket, SlotStart slot_start);
   void ResetForTesting();
   // Releases the entire freelist starting at |head| to the root.
   void FreeAfter(internal::FreelistEntry* head, size_t slot_size);
@@ -449,9 +450,9 @@ class PA_COMPONENT_EXPORT(PARTITION_ALLOC) ThreadCache {
   friend class tools::ThreadCacheInspector;
 };
 
-template <ThreadCache::CacheFillPolicy fill_policy, bool poison>
+template <CacheFillPolicy fill_policy, bool poison>
 PA_ALWAYS_INLINE std::optional<size_t> ThreadCache::MaybePutInCache(
-    UntaggedSlotStart slot_start,
+    SlotStart slot_start,
     size_t bucket_index) {
   PA_REENTRANCY_GUARD(is_in_thread_cache_);
   PA_INCREMENT_COUNTER(GetEnclosingTls()->thread_cache_stats.cache_fill_count);
@@ -502,8 +503,8 @@ PA_ALWAYS_INLINE std::optional<size_t> ThreadCache::MaybePutInCache(
   return bucket.slot_size;
 }
 
-PA_ALWAYS_INLINE std::optional<SlotAddressAndSize> ThreadCache::GetFromCache(
-    size_t bucket_index) {
+PA_ALWAYS_INLINE std::optional<ThreadCache::CachedSlot>
+ThreadCache::GetFromCache(size_t bucket_index) {
 #if PA_CONFIG(THREAD_CACHE_ALLOC_STATS)
   PA_INCREMENT_COUNTER(
       GetEnclosingTls()->thread_cache_stats.allocs_per_bucket_[bucket_index]);
@@ -572,15 +573,15 @@ PA_ALWAYS_INLINE std::optional<SlotAddressAndSize> ThreadCache::GetFromCache(
   PA_DCHECK(cached_memory_ >= bucket.slot_size);
   cached_memory_ -= bucket.slot_size;
 
-  return SlotAddressAndSize{
-      .slot_start = SlotStart::Unchecked(entry).Untag(),
-      .size = bucket.slot_size,
+  return CachedSlot{
+      .slot_start = SlotStart::Unchecked(entry),
+      .slot_size = bucket.slot_size,
   };
 }
 
 template <bool poison>
 PA_ALWAYS_INLINE void ThreadCache::PutInBucket(Bucket& bucket,
-                                               UntaggedSlotStart slot_start) {
+                                               SlotStart slot_start) {
 #if PA_CONFIG(HAS_FREELIST_SHADOW_ENTRY) && \
     PA_BUILDFLAG(PA_ARCH_CPU_X86_64) && PA_BUILDFLAG(HAS_64_BIT_POINTERS)
   if constexpr (poison) {
@@ -606,7 +607,7 @@ PA_ALWAYS_INLINE void ThreadCache::PutInBucket(Bucket& bucket,
         internal::kPartitionCachelineSize == 64,
         "The computation below assumes that cache lines are 64 bytes long.");
     int distance_to_next_cacheline_in_16_bytes =
-        4 - ((slot_start.value() >> 4) & 3);
+        4 - ((slot_start.StripTag().value() >> 4) & 3);
     int slot_size_remaining_in_16_bytes = bucket.slot_size / 16;
     slot_size_remaining_in_16_bytes =
         std::min(slot_size_remaining_in_16_bytes,
@@ -617,13 +618,13 @@ PA_ALWAYS_INLINE void ThreadCache::PutInBucket(Bucket& bucket,
 
 #if !(PA_BUILDFLAG(IS_WIN) && PA_BUILDFLAG(IS_COMPONENT_BUILD)) && \
     PA_HAS_BUILTIN(__builtin_assume_aligned)
-    void* slot_start_tagged = __builtin_assume_aligned(
-        slot_start.Tag().ToObject(), internal::kAlignment);
+    void* slot_start_tagged =
+        __builtin_assume_aligned(slot_start.ToObject(), internal::kAlignment);
 #else
     // TODO(crbug.com/40262684): std::assume_aligned introduce an additional
     // dependency: _libcpp_verbose_abort(const char*, ...).  It will cause
     // "undefined symbol" error when linking allocator_shim.dll.
-    void* slot_start_tagged = slot_start.Tag().ToObject();
+    void* slot_start_tagged = slot_start.ToObject();
 #endif
 
     uint32_t* address_aligned = static_cast<uint32_t*>(slot_start_tagged);

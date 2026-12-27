@@ -22,6 +22,7 @@
 #include "base/run_loop.h"
 #include "base/strings/strcat.h"
 #include "base/test/gmock_callback_support.h"
+#include "base/test/gmock_expected_support.h"
 #include "base/test/mock_callback.h"
 #include "base/test/scoped_feature_list.h"
 #include "base/threading/thread_restrictions.h"
@@ -45,14 +46,14 @@
 #include "chrome/browser/ash/fusebox/fusebox_server.h"
 #include "chrome/browser/ash/guest_os/guest_os_share_path_factory.h"
 #include "chrome/browser/ash/policy/dlp/dialogs/files_policy_dialog.h"
+#include "chrome/browser/ash/policy/dlp/dlp_file_destination.h"
 #include "chrome/browser/ash/policy/dlp/dlp_files_controller_ash.h"
+#include "chrome/browser/ash/policy/dlp/dlp_rules_manager.h"
+#include "chrome/browser/ash/policy/dlp/dlp_rules_manager_factory.h"
 #include "chrome/browser/ash/policy/dlp/files_policy_notification_manager.h"
 #include "chrome/browser/ash/policy/dlp/files_policy_notification_manager_factory.h"
+#include "chrome/browser/ash/policy/dlp/test/mock_dlp_rules_manager.h"
 #include "chrome/browser/ash/policy/dlp/test/mock_files_policy_notification_manager.h"
-#include "chrome/browser/chromeos/policy/dlp/dlp_file_destination.h"
-#include "chrome/browser/chromeos/policy/dlp/dlp_rules_manager.h"
-#include "chrome/browser/chromeos/policy/dlp/dlp_rules_manager_factory.h"
-#include "chrome/browser/chromeos/policy/dlp/test/mock_dlp_rules_manager.h"
 #include "chrome/browser/extensions/extension_apitest.h"
 #include "chrome/browser/profiles/profile.h"
 #include "chrome/common/chrome_paths.h"
@@ -570,12 +571,9 @@ IN_PROC_BROWSER_TEST_F(FileManagerPrivateRecentApiTest,
   ASSERT_TRUE(result->is_list());
   ASSERT_EQ(1u, result->GetList().size()) << *result;
   const base::DictValue& entry = result->GetList().front().GetDict();
-  const std::string* path = entry.FindString("fileFullPath");
-  ASSERT_TRUE(path);
-  EXPECT_EQ("/hello.html", *path);
-  const std::string* root = entry.FindString("fileSystemRoot");
-  ASSERT_TRUE(root);
-  EXPECT_THAT(*root, testing::HasSubstr("/external/fubomona%3Afsp."));
+  EXPECT_EQ("/hello.html", entry.FindStr("fileFullPath"));
+  ASSERT_OK_AND_ASSIGN(std::string_view root, entry.FindStr("fileSystemRoot"));
+  EXPECT_THAT(root, testing::HasSubstr("/external/fubomona%3Afsp."));
 }
 
 IN_PROC_BROWSER_TEST_F(FileManagerPrivateApiTest, MediaMetadata) {

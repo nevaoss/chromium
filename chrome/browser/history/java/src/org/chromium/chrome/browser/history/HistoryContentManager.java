@@ -19,6 +19,7 @@ import android.view.View;
 import android.view.ViewGroup;
 
 import androidx.annotation.StringDef;
+import androidx.annotation.VisibleForTesting;
 import androidx.appcompat.content.res.AppCompatResources;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
@@ -27,6 +28,7 @@ import androidx.recyclerview.widget.RecyclerView.ViewHolder;
 
 import org.chromium.base.ContextUtils;
 import org.chromium.base.ResettersForTesting;
+import org.chromium.base.TimeUtils;
 import org.chromium.build.annotations.NullMarked;
 import org.chromium.build.annotations.Nullable;
 import org.chromium.chrome.browser.flags.ChromeFeatureList;
@@ -121,6 +123,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
 
     private static final int FAVICON_MAX_CACHE_SIZE_BYTES =
             10 * ConversionUtils.BYTES_PER_MEGABYTE; // 10MB
+    @VisibleForTesting static final long RETRY_PENDING_WEB_HISTORY_COOLDOWN_MS = 500L;
     // PageTransition value to use for all URL requests triggered by the history page.
     public static final int PAGE_TRANSITION_TYPE = PageTransition.AUTO_BOOKMARK;
 
@@ -144,7 +147,6 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
     private final Activity mActivity;
     private final Observer mObserver;
     private final boolean mIsSeparateActivity;
-    private final boolean mIsIncognito;
     private final Profile mProfile;
     private final boolean mIsScrollToLoadDisabled;
     private final boolean mShouldShowClearDataIfAvailable;
@@ -169,6 +171,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
 
     private final @Nullable Supplier<BottomSheetController> mBottomSheetControllerSupplier;
     private final @Nullable Supplier<@Nullable Tab> mTabSupplier;
+    private final CriticalActionLinkoutLauncher mCriticalActionLinkoutLauncher;
     private final AppInfoCache mAppInfoCache;
     private final @Nullable Runnable mOpenHistoryItemCallback;
     // Null when shown in the Page Info UI.
@@ -183,6 +186,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
     private final @Nullable String mAppId;
 
     private long mAppQueryStartMs;
+    private long mLastWebHistoryRetryMs = -RETRY_PENDING_WEB_HISTORY_COOLDOWN_MS;
     private final AsyncTabLauncher mRegularAsyncTabLauncher;
     private final AsyncTabLauncher mIncognitoAsyncTabLauncher;
     private final @Nullable HistoryUrlOpener mUrlOpener;
@@ -199,7 +203,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
      *
      * @param activity The Activity associated with the HistoryContentManager.
      * @param observer The Observer to receive updates from this manager.
-     * @param profile The Profile associated with this history.
+     * @param profile The non-off-the-record Profile associated with this history.
      * @param hostName The hostName to retrieve history entries for, or null for all hosts.
      * @param tabSupplier Supplies the current tab, null if the history UI will be shown in a
      *     separate activity.
@@ -209,6 +213,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
      *     opened in a new tab.
      * @param incognitoAsyncTabLauncher Class to launch incognito tabs asynchronously when a history
      *     item is opened in a new tab.
+     * @param criticalActionLinkoutLauncherFactory Creates the launcher of critical action linkouts.
      */
     public static HistoryContentManager createForPageInfo(
             Activity activity,
@@ -219,7 +224,8 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
             HistoryUmaRecorder umaRecorder,
             HistoryProvider historyProvider,
             AsyncTabLauncher regularAsyncTabLauncher,
-            AsyncTabLauncher incognitoAsyncTabLauncher) {
+            AsyncTabLauncher incognitoAsyncTabLauncher,
+            CriticalActionLinkoutLauncher.Factory criticalActionLinkoutLauncherFactory) {
 
         return new HistoryContentManager(
                 /* windowAndroid= */ null,
@@ -252,6 +258,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
                 regularAsyncTabLauncher,
                 incognitoAsyncTabLauncher,
                 /* urlOpener= */ null,
+                criticalActionLinkoutLauncherFactory,
                 /* signinAndHistorySyncActivityLauncher= */ null,
                 /* deviceLockActivityLauncher= */ null);
     }
@@ -270,7 +277,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
      * @param observer The Observer to receive updates from this manager.
      * @param isSeparateActivity Whether the history UI will be shown in a separate activity than
      *     the main Chrome activity.
-     * @param profile The Profile associated with this history.
+     * @param profile The non-off-the-record Profile associated with this history.
      * @param shouldShowPrivacyDisclaimers Whether the privacy disclaimers should be shown, if
      *     available.
      * @param shouldShowClearDataIfAvailable Whether to show the clear history button if available.
@@ -295,6 +302,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
      *     item is opened in a new tab.
      * @param urlOpener Opens history URLs for separate-activity opens and multi-item incognito
      *     opens from HistoryPage/HistoryPane.
+     * @param criticalActionLinkoutLauncherFactory Creates the launcher of critical action linkouts.
      * @param signinAndHistorySyncActivityLauncher Launches the sign-in and history sync activity.
      * @param deviceLockActivityLauncher Launches the device lock activity.
      */
@@ -323,6 +331,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
             AsyncTabLauncher regularAsyncTabLauncher,
             AsyncTabLauncher incognitoAsyncTabLauncher,
             HistoryUrlOpener urlOpener,
+            CriticalActionLinkoutLauncher.Factory criticalActionLinkoutLauncherFactory,
             SigninAndHistorySyncActivityLauncher signinAndHistorySyncActivityLauncher,
             DeviceLockActivityLauncher deviceLockActivityLauncher) {
 
@@ -357,6 +366,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
                 regularAsyncTabLauncher,
                 incognitoAsyncTabLauncher,
                 urlOpener,
+                criticalActionLinkoutLauncherFactory,
                 signinAndHistorySyncActivityLauncher,
                 deviceLockActivityLauncher);
     }
@@ -392,12 +402,13 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
             AsyncTabLauncher regularAsyncTabLauncher,
             AsyncTabLauncher incognitoAsyncTabLauncher,
             @Nullable HistoryUrlOpener urlOpener,
+            CriticalActionLinkoutLauncher.Factory criticalActionLinkoutLauncherFactory,
             @Nullable SigninAndHistorySyncActivityLauncher signinAndHistorySyncActivityLauncher,
             @Nullable DeviceLockActivityLauncher deviceLockActivityLauncher) {
+        assert !profile.isOffTheRecord();
         mActivity = activity;
         mObserver = observer;
         mIsSeparateActivity = isSeparateActivity;
-        mIsIncognito = profile.isOffTheRecord();
         mProfile = profile;
         mBottomSheetControllerSupplier = bottomSheetControllerSupplier;
         mHideSoftKeyboard = hideSoftKeyboard;
@@ -439,6 +450,9 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
                             }
                         };
         mTabSupplier = tabSupplier;
+        mCriticalActionLinkoutLauncher =
+                criticalActionLinkoutLauncherFactory.create(
+                        activity, profile, modalDialogManagerSupplier, tabSupplier);
 
         if (canShowSigninPromo) {
             assert signinAndHistorySyncActivityLauncher != null;
@@ -464,8 +478,6 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
             mHistorySyncPromoCoordinator = null;
         }
 
-        // History service is not keyed for Incognito profiles and {@link HistoryServiceFactory}
-        // explicitly redirects to use regular profile for Incognito case.
         if (sProviderForTests != null && historyProvider != sProviderForTests) {
             historyProvider.destroy();
         }
@@ -555,22 +567,7 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
                 new OnScrollListener() {
                     @Override
                     public void onScrolled(RecyclerView recyclerView, int dx, int dy) {
-                        LinearLayoutManager layoutManager =
-                                (LinearLayoutManager) recyclerView.getLayoutManager();
-
-                        if (!mHistoryAdapter.canLoadMoreItems() || isScrollToLoadDisabled()) {
-                            return;
-                        }
-
-                        // Load more items if the scroll position is close to the bottom of the
-                        // list.
-                        boolean loadedMore = false;
-                        if (assumeNonNull(layoutManager).findLastVisibleItemPosition()
-                                > (mHistoryAdapter.getItemCount() - 25)) {
-                            mHistoryAdapter.loadMoreItems();
-                            loadedMore = true;
-                        }
-                        mObserver.onScrolledCallback(loadedMore);
+                        onRecyclerViewScrolled(dy);
                     }
                 });
 
@@ -987,13 +984,6 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
     }
 
     /**
-     * @return Whether this class is displaying history for the incognito profile.
-     */
-    public boolean isIncognito() {
-        return mIsIncognito;
-    }
-
-    /**
      * @return The total number of history items in the content view.
      */
     public int getItemCount() {
@@ -1136,6 +1126,11 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
         openUrl(item.getUrl(), null, false, true);
     }
 
+    /** Returns the launcher that opens the review surfaces of critical actions. */
+    CriticalActionLinkoutLauncher getCriticalActionLinkoutLauncher() {
+        return mCriticalActionLinkoutLauncher;
+    }
+
     /** Toggles the expansion state of a clustered item. */
     public void toggleCluster(HistoryItem item) {
         mHistoryAdapter.toggleCluster(item);
@@ -1231,5 +1226,40 @@ public class HistoryContentManager implements SignInStateObserver, PrefObserver 
 
     View getResetFiltersButtonForTesting() {
         return assumeNonNull(mResetFiltersButton);
+    }
+
+    @VisibleForTesting
+    void onRecyclerViewScrolled(int dy) {
+        if (isScrollToLoadDisabled()) {
+            return;
+        }
+
+        LinearLayoutManager layoutManager = (LinearLayoutManager) mRecyclerView.getLayoutManager();
+        // Load more items if the scroll position is close to the bottom of the list.
+        boolean nearBottom =
+                assumeNonNull(layoutManager).findLastVisibleItemPosition()
+                        > (mHistoryAdapter.getItemCount() - 25);
+
+        if (!mHistoryAdapter.canLoadMoreItems()) {
+            // A continuation may be pending. Only a real downward user scroll (dy > 0, not the
+            // onScrolled(0, 0) sent after layout) may skip the backoff delay, throttled so one
+            // fling cannot fire multiple retries on fast failures.
+            if (nearBottom && dy > 0) {
+                long nowMs = TimeUtils.elapsedRealtimeMillis();
+                if (nowMs - mLastWebHistoryRetryMs >= RETRY_PENDING_WEB_HISTORY_COOLDOWN_MS) {
+                    if (mHistoryAdapter.onUserScrolledWhileLoading()) {
+                        mLastWebHistoryRetryMs = nowMs;
+                    }
+                }
+            }
+            return;
+        }
+
+        boolean loadedMore = false;
+        if (nearBottom) {
+            mHistoryAdapter.loadMoreItems();
+            loadedMore = true;
+        }
+        mObserver.onScrolledCallback(loadedMore);
     }
 }

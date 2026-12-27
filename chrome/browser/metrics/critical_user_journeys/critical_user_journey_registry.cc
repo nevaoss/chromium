@@ -15,6 +15,7 @@
 #include "chrome/browser/ui/toolbar/app_menu_model.h"
 #include "chrome/browser/ui/ui_features.h"
 #include "chrome/browser/ui/webui/settings/settings_element_ids.h"
+#include "printing/buildflags/buildflags.h"
 #include "ui/base/interaction/interaction_sequence.h"
 
 namespace metrics {
@@ -42,12 +43,18 @@ void CriticalUserJourneyRegistry::AddJourneys() {
   read_anything_hats_params.trigger =
       metrics::kHatsSurveyTriggerReadAnythingJourney;
 
+  HatsParams share_url_hats_params;
+  share_url_hats_params.trigger = metrics::kHatsSurveyTriggerShareUrlJourney;
+
   HatsParams split_view_hats_params;
   split_view_hats_params.trigger = metrics::kHatsSurveyTriggerSplitViewJourney;
 
   HatsParams tab_search_hats_params;
   tab_search_hats_params.trigger =
       metrics::kHatsSurveyTriggerTabSearchJourney;
+
+  HatsParams focus_mode_hats_params;
+  focus_mode_hats_params.trigger = metrics::kHatsSurveyTriggerFocusModeJourney;
 
   // ---------------------------------------------------------------------------
   // Existing Browser Journeys
@@ -74,13 +81,6 @@ void CriticalUserJourneyRegistry::AddJourneys() {
 
   AddJourney(
       CriticalUserJourney::Builder(&kViewDownloadedFileFromAppMenuJourney)
-          .AddStep(kDownloadEndedCustomEventId,
-                   ui::InteractionSequence::StepType::kCustomEvent,
-                   ViewDownloadedFileFromAppMenuJourneySteps::kFinishDownload)
-          .AddStep(
-              kToolbarAppMenuButtonElementId,
-              ui::InteractionSequence::StepType::kActivated,
-              ViewDownloadedFileFromAppMenuJourneySteps::kAppMenuButtonClicked)
           .AddStep(AppMenuModel::kDownloadsMenuItem,
                    ui::InteractionSequence::StepType::kActivated,
                    ViewDownloadedFileFromAppMenuJourneySteps::
@@ -134,15 +134,20 @@ void CriticalUserJourneyRegistry::AddJourneys() {
           .LaunchHatsSurveyOnCompletion(clear_browsing_history_hats_params)
           .Build());
 
-  // Customize Chrome (Themes & Colors)
+  // Customize Chrome
   AddJourney(
       CriticalUserJourney::Builder(&kCustomizeChromeJourney)
           .AddStep(kCustomizeChromeSidePanelWebViewElementId,
                    ui::InteractionSequence::StepType::kShown,
                    CustomizeChromeJourneySteps::kSidePanelShown)
-          .AddStep(kBrowserThemeChangedEventId,
-                   ui::InteractionSequence::StepType::kCustomEvent,
-                   CustomizeChromeJourneySteps::kThemeOrColorSelected)
+          .AddAnyOf({Branch(kBrowserThemeChangedEventId,
+                            CustomizeChromeJourneySteps::kThemeOrColorSelected),
+                     Branch(kCustomizeChromeCustomizationAppliedEventId,
+                            CustomizeChromeJourneySteps::kCustomizationApplied),
+                     Branch(kCustomizeChromeClosedEventId,
+                            CustomizeChromeJourneySteps::
+                                kSidePanelClosedWithoutCustomization)
+                         .SetExitBranch(base::Seconds(2))})
           .LaunchHatsSurveyOnCompletion(customize_chrome_hats_params)
           .Build());
 
@@ -165,6 +170,32 @@ void CriticalUserJourneyRegistry::AddJourneys() {
                    ui::InteractionSequence::ContextMode::kAny)
           .LaunchHatsSurveyOnCompletion(read_anything_hats_params)
           .Build());
+
+#if BUILDFLAG(ENABLE_PRINT_PREVIEW)
+  // Print Preview
+  HatsParams print_preview_hats_params;
+  print_preview_hats_params.trigger =
+      metrics::kHatsSurveyTriggerPrintPreviewJourney;
+  AddJourney(CriticalUserJourney::Builder(&kPrintPreviewJourney)
+                 .AddStep(kPrintPreviewOpenedEventId,
+                          ui::InteractionSequence::StepType::kCustomEvent,
+                          PrintPreviewJourneySteps::kOpened)
+                 .AddAnyOf({
+                     Branch(kPrintPreviewPrintInitiatedEventId,
+                            PrintPreviewJourneySteps::kPrintInitiated),
+                     Branch(kPrintPreviewCancelledEventId,
+                            PrintPreviewJourneySteps::kCancelled)
+                         .SetExitBranch(/*min_dwell=*/base::Seconds(2)),
+                     Branch(kPrintPreviewFailedEventId,
+                            PrintPreviewJourneySteps::kPreviewFailed)
+                         .SetExitBranch(),
+                     Branch(kPrintPreviewInitiatorClosedEventId,
+                            PrintPreviewJourneySteps::kInitiatorClosed)
+                         .SetExitBranch(),
+                 })
+                 .LaunchHatsSurveyOnCompletion(print_preview_hats_params)
+                 .Build());
+#endif  // BUILDFLAG(ENABLE_PRINT_PREVIEW)
 
   // Split View
   AddJourney(
@@ -226,6 +257,54 @@ void CriticalUserJourneyRegistry::AddJourneys() {
                             ChroMenuSearchJourneySteps::kSearchResultClicked)
                    .Build());
   }
+
+  // Share URL
+  AddJourney(
+      CriticalUserJourney::Builder(&kShareUrlJourney)
+          .AddAnyOf(
+              {Branch(kOmniboxUrlCopiedEventId,
+                      ShareUrlJourneySteps::kOmniboxUrlCopied)
+                   .SetHatsEntryPoint("omnibox"),
+               Branch(kUrlCopiedEventId, ShareUrlJourneySteps::kUrlCopied)
+                   .SetHatsEntryPoint("copy link"),
+               Branch(kSendTabToSelfSentEventId,
+                      ShareUrlJourneySteps::kSendTabToSelfSent)
+                   .SetHatsEntryPoint("send to your devices"),
+               Branch(kQrCodeSharedEventId, ShareUrlJourneySteps::kQrCodeShared)
+                   .SetHatsEntryPoint("qr code")})
+          .LaunchHatsSurveyOnCompletion(share_url_hats_params)
+          .Build());
+
+  // Focus Mode (Tab Group & Non-Group Selection Focus)
+  AddJourney(
+      CriticalUserJourney::Builder(&kFocusModeJourney)
+          .AddAnyOf(
+              {Branch(kFocusModeEnteredGroupViaTabContextMenuEventId,
+                      FocusModeJourneySteps::kEnteredGroupViaTabContextMenu)
+                   .SetHatsEntryPoint("group tab context menu"),
+               Branch(kFocusModeEnteredGroupViaEditorBubbleEventId,
+                      FocusModeJourneySteps::kEnteredGroupViaEditorBubble)
+                   .SetHatsEntryPoint("group editor bubble"),
+               Branch(kFocusModeEnteredGroupViaSavedGroupMenuEventId,
+                      FocusModeJourneySteps::kEnteredGroupViaSavedGroupMenu)
+                   .SetHatsEntryPoint("group saved group menu"),
+               Branch(kFocusModeEnteredSingleTabEventId,
+                      FocusModeJourneySteps::kEnteredSingleTab)
+                   .SetHatsEntryPoint("non group single tab context menu"),
+               Branch(kFocusModeEnteredMultiTabEventId,
+                      FocusModeJourneySteps::kEnteredMultiTab)
+                   .SetHatsEntryPoint("non group multi tab context menu")})
+          .SetStepTimeout(base::Hours(24))
+          .AddAnyOf({Branch(kFocusModeCompletedEventId,
+                            FocusModeJourneySteps::kCompleted),
+                     Branch(kFocusModeExitedInvoluntarilyEventId,
+                            FocusModeJourneySteps::kExitedInvoluntarily)
+                         .SetExitBranch(base::Seconds(2)),
+                     Branch(kFocusModeExitedEarlyEventId,
+                            FocusModeJourneySteps::kExitedEarly)
+                         .SetExitBranch(base::Seconds(2))})
+          .LaunchHatsSurveyOnCompletion(focus_mode_hats_params)
+          .Build());
 
   // ---------------------------------------------------------------------------
   // Settings Glow Up Journeys

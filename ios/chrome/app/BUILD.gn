@@ -91,7 +91,10 @@ source_set("tasks_handling_header") {
     "task_scheduling_outcome.h",
   ]
 
-  deps = [ ":app" ]
+  deps = [
+    ":app",
+    "//base",
+  ]
 
   frameworks = [ "Foundation.framework" ]
 }
@@ -197,6 +200,7 @@ source_set("tasks_handling") {
     "//ios/chrome/common/intents:intents_generate_source",
     "//ios/components/webui:url_constants",
     "//ios/web/public/js_image_transcoder",
+    "//mojo/public/cpp/bindings",
     "//net",
     "//ui/base",
     "//url",
@@ -403,6 +407,7 @@ source_set("tests_fake_hook") {
     "//components/signin/internal/identity_manager",
     "//ios/chrome/browser/feature_engagement/model",
     "//ios/chrome/browser/shared/public/snackbar:constants",
+    "//services/network/public/cpp",
   ]
   if (!is_chrome_branded) {
     deps += [ ":tests_hook_helper" ]
@@ -422,6 +427,7 @@ source_set("perf_tests_hook") {
     "//ios/chrome/browser/feature_engagement/model",
     "//ios/chrome/browser/shared/public/snackbar:constants",
     "//ios/public/provider/chrome/browser/primes:primes_api",
+    "//services/network/public/cpp",
   ]
 }
 
@@ -738,7 +744,6 @@ source_set("app_internal") {
     "//ios/chrome/browser/shared/model/paths",
     "//ios/chrome/browser/shared/model/prefs:pref_names",
     "//ios/chrome/browser/shared/model/profile",
-    "//ios/chrome/browser/shared/model/profile:features",
     "//ios/chrome/browser/shared/model/web_state_list",
     "//ios/chrome/browser/shared/public/commands",
     "//ios/chrome/browser/shared/public/features",

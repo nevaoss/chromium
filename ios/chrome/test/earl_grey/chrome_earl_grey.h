@@ -146,9 +146,9 @@ id<GREYAction> grey_longPressWithDuration(base::TimeDelta duration);
 // Waits for `matcher` to not return any elements.
 - (void)waitForUIElementToDisappearWithMatcher:(id<GREYMatcher>)matcher;
 
-// Performs a tap on `button` with a timeout, or a GREYAssert is induced.
-// Occasionally EG doesn't sync up properly to the animations of tab switcher,
-// so it is necessary to poll.
+// Waits for `button` to be sufficiently visible and taps it within a timeout,
+// or a GREYAssert is induced. Occasionally EG doesn't sync up properly to the
+// animations of tab switcher, so it is necessary to poll.
 - (void)waitForAndTapButton:(id<GREYMatcher>)button;
 
 // Taps on the Copy Link context menu action and verifies that the `text` has
@@ -1076,6 +1076,9 @@ id<GREYAction> grey_longPressWithDuration(base::TimeDelta duration);
 
 // Returns whether Next Old Design is enabled.
 - (BOOL)isNextOldDesignEnabled;
+
+// Returns whether the 5-button App Bar layout is enabled.
+- (BOOL)isFiveButtonAppBarLayoutEnabled;
 
 // Returns whether overflow menu refactoring on the NTP is enabled.
 - (BOOL)isOverflowMenuNTPRefactorEnabled;

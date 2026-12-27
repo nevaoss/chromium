@@ -52,3 +52,16 @@ IN_PROC_BROWSER_TEST_F(ContextHubBrowserTest, MemoryBanksPalette) {
   RunTestWithoutTestLoader("context_hub/memory_banks_palette_test.js",
                            "mocha.run()");
 }
+
+IN_PROC_BROWSER_TEST_F(ContextHubBrowserTest, MemoryBanks) {
+  RunTestWithoutTestLoader("context_hub/memory_banks_test.js", "mocha.run()");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextHubBrowserTest, RecordReplay) {
+  RunTestWithoutTestLoader("context_hub/record_replay_test.js", "mocha.run()");
+}
+
+IN_PROC_BROWSER_TEST_F(ContextHubBrowserTest, RecordReplaySidePanel) {
+  RunTestWithoutTestLoader("context_hub/record_replay_side_panel_test.js",
+                           "mocha.run()");
+}

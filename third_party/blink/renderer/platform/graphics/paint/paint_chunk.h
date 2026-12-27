@@ -17,6 +17,7 @@
 #include "third_party/blink/renderer/platform/graphics/paint/drawing_display_item.h"
 #include "third_party/blink/renderer/platform/graphics/paint/hit_test_data.h"
 #include "third_party/blink/renderer/platform/graphics/paint/layer_selection_data.h"
+#include "third_party/blink/renderer/platform/graphics/paint/paint_frame_security_origin.h"
 #include "third_party/blink/renderer/platform/graphics/paint/property_tree_state.h"
 #include "third_party/blink/renderer/platform/graphics/paint/raster_invalidation_tracking.h"
 #include "third_party/blink/renderer/platform/graphics/paint/region_capture_data.h"
@@ -45,13 +46,16 @@ struct PLATFORM_EXPORT PaintChunk {
              const DisplayItemClient& client,
              const Id& id,
              const PropertyTreeStateOrAlias& properties,
+             const PaintFrameSecurityOrigin* frame_origin = nullptr,
              bool effectively_invisible = false)
       : begin_index(begin),
         end_index(end),
         id(id),
         properties(properties),
+        frame_origin(frame_origin),
         text_known_to_be_on_opaque_background(true),
         has_text(false),
+        is_solid_color(false),
         is_cacheable(client.IsCacheable()),
         client_is_just_created(client.IsJustCreated()),
         is_moved_from_cached_subsequence(false),
@@ -62,12 +66,13 @@ struct PLATFORM_EXPORT PaintChunk {
       : begin_index(begin),
         end_index(begin + other.size()),
         id(other.id),
-        background_color(other.background_color),
         properties(other.properties),
         hit_test_data(std::move(other.hit_test_data)),
         region_capture_data(std::move(other.region_capture_data)),
         layer_selection_data(std::move(other.layer_selection_data)),
         tracked_element_rects(std::move(other.tracked_element_rects)),
+        frame_origin(other.frame_origin),
+        background_color(other.background_color),
         bounds(other.bounds),
         drawable_bounds(other.drawable_bounds),
         rect_known_to_be_opaque(other.rect_known_to_be_opaque),
@@ -76,6 +81,7 @@ struct PLATFORM_EXPORT PaintChunk {
         text_known_to_be_on_opaque_background(
             other.text_known_to_be_on_opaque_background),
         has_text(other.has_text),
+        is_solid_color(other.is_solid_color),
         is_cacheable(other.is_cacheable),
         client_is_just_created(false),
         is_moved_from_cached_subsequence(true),
@@ -87,6 +93,7 @@ struct PLATFORM_EXPORT PaintChunk {
     visitor->Trace(region_capture_data);
     visitor->Trace(tracked_element_rects);
     visitor->Trace(layer_selection_data);
+    visitor->Trace(frame_origin);
   }
 
   wtf_size_t size() const {
@@ -154,11 +161,6 @@ struct PLATFORM_EXPORT PaintChunk {
   // of chunk contents, so the id should be stable across document cycles.
   Id id;
 
-  // Color to use for checkerboarding, derived from display item's in this
-  // chunk; or Color::kTransparent if no such display item exists.
-  using BackgroundColorInfo = DrawingDisplayItem::BackgroundColorInfo;
-  BackgroundColorInfo background_color;
-
   // The paint properties which apply to this chunk.
   TraceablePropertyTreeStateOrAlias properties;
 
@@ -166,9 +168,19 @@ struct PLATFORM_EXPORT PaintChunk {
   Member<RegionCaptureData> region_capture_data;
   Member<LayerSelectionData> layer_selection_data;
   Member<TrackedElementRects> tracked_element_rects;
+  Member<const PaintFrameSecurityOrigin> frame_origin;
 
   // The following fields depend on the display items in this chunk.
   // They are updated when a display item is added into the chunk.
+
+  // Color to use for checkerboarding, derived from display items in this
+  // chunk; or SkColors::kTransparent if no such display item exists.
+  // `is_solid_color` is stored in the bitfields below to avoid padding.
+  struct BackgroundColorInfo {
+    SkColor4f color = SkColors::kTransparent;
+    float area = 0;
+  };
+  BackgroundColorInfo background_color;
 
   // The total bounds of visual rects of all display items in this paint chunk,
   // and extra bounds that are not from display items for e.g. hit test.
@@ -196,6 +208,7 @@ struct PLATFORM_EXPORT PaintChunk {
   // being true can simplify code.
   bool text_known_to_be_on_opaque_background : 1;
   bool has_text : 1;
+  bool is_solid_color : 1;
 
   // End of derived data.
   // The following fields are put here to avoid memory gap.

@@ -52,6 +52,7 @@ import org.chromium.chrome.browser.tab_group_sync.TabGroupSyncFeatures;
 import org.chromium.chrome.browser.tab_group_sync.TabGroupSyncFeaturesJni;
 import org.chromium.chrome.browser.tab_ui.TabContentManager;
 import org.chromium.chrome.browser.tabmodel.NextTabPolicy.NextTabPolicySupplier;
+import org.chromium.chrome.browser.tabmodel.undo.UndoClosureCallback;
 import org.chromium.components.browser_ui.site_settings.WebsitePreferenceBridge;
 import org.chromium.components.browser_ui.site_settings.WebsitePreferenceBridgeJni;
 import org.chromium.components.tab_groups.TabGroupColorId;
@@ -817,14 +818,14 @@ public class TabCollectionsTabModelObserversUnitTest {
                 tab2, 1, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
         mTabModel.addTab(
                 tab3, 2, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
-        Runnable undoRunnable = () -> {};
+        UndoClosureCallback undoCallback = oldToNewTabIds -> {};
 
         reset(mTabModelObserver);
         mTabModel.closeTabs(
                 TabClosureParams.closeTabs(List.of(tab1, tab2))
                         .allowUndo(true)
                         .tabClosingSource(TabClosingSource.GRID_TAB_SWITCHER)
-                        .withUndoRunnable(undoRunnable)
+                        .withUndoCallback(undoCallback)
                         .build());
 
         InOrder inOrder = inOrder(mTabModelObserver);
@@ -833,7 +834,7 @@ public class TabCollectionsTabModelObserversUnitTest {
                         eq(List.of(tab1, tab2)),
                         eq(true),
                         eq(TabClosingSource.GRID_TAB_SWITCHER),
-                        eq(undoRunnable),
+                        eq(undoCallback),
                         eq(false),
                         eq(true));
         inOrder.verify(mTabModelObserver).didRemoveTabForClosure(eq(tab1));
@@ -968,7 +969,7 @@ public class TabCollectionsTabModelObserversUnitTest {
 
         reset(mTabGroupObserver);
         TabGroupId groupId = mTabModel.createTabGroup(List.of(tab1, tab2));
-        verify(mTabGroupObserver).onTabGroupCreated(eq(groupId.getToken()));
+        verify(mTabGroupObserver).onTabGroupCreated(eq(groupId));
     }
 
     // onTabGroupRemoving
@@ -1006,12 +1007,12 @@ public class TabCollectionsTabModelObserversUnitTest {
         mTabModel.addTab(
                 tab3, 2, TabLaunchType.FROM_CHROME_UI, TabCreationState.LIVE_IN_FOREGROUND);
 
-        Token groupId = new Token(1L, 2L);
-        tab1.setTabGroupId(TabGroupId.fromOptionalToken(groupId));
-        tab2.setTabGroupId(TabGroupId.fromOptionalToken(groupId));
+        TabGroupId groupId = TabGroupId.generateNew();
+        tab1.setTabGroupId(groupId);
+        tab2.setTabGroupId(groupId);
 
         reset(mTabGroupObserver);
-        mTabModel.moveGroupToIndex(TabGroupId.fromRawToken(groupId), 1);
+        mTabModel.moveGroupToIndex(groupId, 1);
         verify(mTabGroupObserver)
                 .onTabGroupMoved(
                         eq(groupId), /* tabModelOldIndex= */ eq(0), /* tabModelNewIndex= */ eq(1));

@@ -2,8 +2,33 @@
 # Use of this source code is governed by a BSD-style license that can be
 # found in the LICENSE file.
 
+import("//build/config/chrome_build.gni")
+if (is_android) {
+  import("//build/config/android/config.gni")
+}
+
 declare_args() {
   # On Device Translation is still not supported on other platforms.
   # TODO(crbug.com/364795294): Support other platforms.
-  enable_on_device_translation = is_mac || is_win || is_linux || is_chromeos
+  enable_on_device_translation =
+      is_mac || is_win || is_linux || is_chromeos || is_android
+
+  # For test bots without a prebuilt library. Packages the mock TranslateKit
+  # library as libtranslatekit.so in test APKs so android_browsertests
+  # exercises the bundled library path end to end.
+  translate_kit_android_use_mock_library = false
 }
+
+assert(!translate_kit_android_use_mock_library || !is_official_build,
+       "The mock TranslateKit library is only for tests.")
+
+# Whether Chrome for Android bundles libtranslatekit.so in its APK. Branded
+# builds consume translate_kit_android_target from //clank/config.gni when
+# defined; test bots may substitute the mock library instead. Prebuilt libraries
+# exist only for arm, arm64, and x64; on other ABIs (including 32-bit x86 Chrome
+# on x64 targets) the Translator API reports "unavailable".
+enable_bundled_translate_kit =
+    is_android && enable_on_device_translation &&
+    ((is_chrome_branded && defined(translate_kit_android_target)) ||
+     translate_kit_android_use_mock_library) &&
+    (current_cpu == "arm" || current_cpu == "arm64" || current_cpu == "x64")

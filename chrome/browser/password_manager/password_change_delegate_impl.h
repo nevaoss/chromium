@@ -7,6 +7,7 @@
 
 #include <string>
 
+#include "base/callback_list.h"
 #include "base/functional/callback.h"
 #include "base/functional/callback_helpers.h"
 #include "base/memory/raw_ptr.h"
@@ -121,7 +122,7 @@ class PasswordChangeDelegateImpl
     CHECK(!actuator_);
     actuator_ = std::move(actuator);
     if (actuator_) {
-      actuator_->AddObserver(this);
+      actuator_observation_.Observe(actuator_.get());
     }
   }
 #endif
@@ -159,6 +160,9 @@ class PasswordChangeDelegateImpl
 
   void OnTabWillDetach(tabs::TabInterface* tab_interface,
                        tabs::TabInterface::DetachReason reason);
+  void OnTabWillDiscardContents(tabs::TabInterface* tab_interface,
+                                content::WebContents* old_contents,
+                                content::WebContents* new_contents);
 
   void OnLoginStateCheckedWithoutPIResult(LoginCheckResult login_status);
   void OnLoginStateCheckedWithPIResult(LoginCheckResult login_status);
@@ -169,11 +173,17 @@ class PasswordChangeDelegateImpl
 
   void OnCrossOriginNavigationDetected();
 
+  // Cancels any ongoing flow, clears references to `originator_` and
+  // `ui_controller_`, and notifies the owner via `Stop()`.
+  void StopAndClearOriginator();
+
   // Marks an ongoing login check as interrupted, cancels the actuator, and
-  // resets all internal helpers.
+  // resets internal helpers. Keeps `actuator_` alive so a subsequent
+  // `OpenPasswordChangeTab()` from the canceled toast can still open the
+  // actuation tab.
   void CancelOngoingFlow();
 
-  // Resets all internal helpers.
+  // Resets internal helpers other than `actuator_`.
   void ResetInternalState();
 
   void ObserveCrossOriginNavigationInOriginator();
@@ -193,6 +203,9 @@ class PasswordChangeDelegateImpl
   std::unique_ptr<ModelQualityLogsUploader> logs_uploader_;
 
   std::unique_ptr<PasswordChangeActuator> actuator_;
+  base::ScopedObservation<PasswordChangeActuator,
+                          PasswordChangeActuator::Observer>
+      actuator_observation_{this};
 
   // Helper class for checking the login state in the main tab.
   std::unique_ptr<LoginStateChecker> login_state_checker_;
@@ -213,6 +226,7 @@ class PasswordChangeDelegateImpl
   std::unique_ptr<CrossOriginNavigationObserver> navigation_observer_;
 
   base::CallbackListSubscription tab_will_detach_subscription_;
+  base::CallbackListSubscription tab_will_discard_contents_subscription_;
   // Subscription on the removal or submission of OTP fields in `originator_`.
   // The password change flow may be started directly after submitting a
   // username/password and can only proceed if the user submits an OTP in case

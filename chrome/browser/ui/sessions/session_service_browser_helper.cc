@@ -195,12 +195,13 @@ void SessionServiceBrowserHelper::OnTabStripModelChanged(
   // up by sessions when created.
   SessionServiceBase* service = GetSessionServiceIfExisting();
   if (service && !tab_strip_model->closing_all()) {
+    tabs::TabInterface* const new_tab = selection.new_state.active_tab();
     service->SetSelectedTabInWindow(session_id_,
                                     tab_strip_model->active_index());
-    service->SetLastActiveTime(
-        session_id_,
-        sessions::SessionTabHelper::IdForTab(selection.new_contents),
-        base::Time::Now());
+    service->SetLastActiveTime(session_id_,
+                               sessions::SessionTabHelper::IdForTab(
+                                   new_tab ? new_tab->GetContents() : nullptr),
+                               base::Time::Now());
   }
 }
 
@@ -297,9 +298,10 @@ void SessionServiceBrowserHelper::OnSplitTabChanged(
     const SplitTabChange& change) {
   switch (change.type) {
     case SplitTabChange::Type::kAdded: {
-      for (std::pair<tabs::TabInterface*, int> split_tabs :
-           change.GetAddedChange()->tabs()) {
-        UpdateSplitTabSessionData(split_tabs.first, change.split_id);
+      for (tabs::TabHandle split_tab : change.GetAddedChange()->tab_handles()) {
+        if (tabs::TabInterface* tab = split_tab.Get()) {
+          UpdateSplitTabSessionData(tab, change.split_id);
+        }
       }
 
       UpdateSplitTabSessionVisualData(change.split_id);
@@ -322,9 +324,11 @@ void SessionServiceBrowserHelper::OnSplitTabChanged(
     }
 
     case SplitTabChange::Type::kRemoved: {
-      for (std::pair<tabs::TabInterface*, int> split_tabs :
-           change.GetRemovedChange()->tabs()) {
-        UpdateSplitTabSessionData(split_tabs.first, std::nullopt);
+      for (tabs::TabHandle split_tab :
+           change.GetRemovedChange()->tab_handles()) {
+        if (tabs::TabInterface* tab = split_tab.Get()) {
+          UpdateSplitTabSessionData(tab, std::nullopt);
+        }
       }
       break;
     }
@@ -394,8 +398,9 @@ void SessionServiceBrowserHelper::UpdateTabGroupSessionDataForTab(
 void SessionServiceBrowserHelper::UpdateSplitTabSessionData(
     tabs::TabInterface* tab,
     std::optional<split_tabs::SplitTabId> split_id) {
-  CHECK(!IsRelevantToAppSessionService(browser_type_),
-        base::NotFatalUntil::M162);
+  // TODO(crbug.com/587922488): CHECK-exclusion: Convert to a CHECK once we are
+  // confident it won't be triggered.
+  DCHECK(!IsRelevantToAppSessionService(browser_type_));
   SessionService* const session_service =
       SessionServiceFactory::GetForProfile(&*profile_);
   if (!session_service) {

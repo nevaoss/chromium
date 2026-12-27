@@ -459,6 +459,24 @@ public class WebContentsAccessibilityEventsTest {
 
     @Test
     @SmallTest
+    public void test_ariaComboboxUneditableButton() {
+        performTest(
+                "aria-combo-box-uneditable-button.html",
+                "aria-combo-box-uneditable-button-expected-android.txt",
+                /* shouldFilterTrivialEvents= */ false);
+    }
+
+    @Test
+    @SmallTest
+    public void test_ariaComboboxUneditableInputButton() {
+        performTest(
+                "aria-combo-box-uneditable-input-button.html",
+                "aria-combo-box-uneditable-input-button-expected-android.txt",
+                /* shouldFilterTrivialEvents= */ false);
+    }
+
+    @Test
+    @SmallTest
     public void test_ariaControlsChanged() {
         performTest(
                 "aria-controls-changed.html",
@@ -1127,6 +1145,18 @@ public class WebContentsAccessibilityEventsTest {
                 "focus-listbox-multiselect.html",
                 "focus-listbox-multiselect-expected-android.txt",
                 /* shouldFilterTrivialEvents= */ false);
+    }
+
+    @Test
+    @SmallTest
+    public void test_focusUnfocusableContainerFallback() {
+        performTestWithJavascriptMethod(
+                "focus-unfocusable-container-fallback.html",
+                "focus-unfocusable-container-fallback-expected-android.txt",
+                "go()",
+                /* shouldFilterTrivialEvents= */ true,
+                /* testServer= */ false,
+                /* shouldFocusOnPageLoad= */ true);
     }
 
     @Test

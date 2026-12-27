@@ -42,6 +42,23 @@ namespace {
 
 using protocol::Response;
 
+constexpr char kPlatformAutofillNotSupportedError[] =
+    "Autofill is not supported when using platform autofill";
+
+// Returns the `BrowserAutofillManager` for `driver`, or `nullptr` if platform
+// autofill (WebView or 3P Autofill on Android) is used, in which case the
+// driver's manager is an `AndroidAutofillManager` instead.
+autofill::BrowserAutofillManager* GetBrowserAutofillManager(
+    autofill::ContentAutofillDriver& driver) {
+  if (driver.GetAutofillClient().UsesPlatformAutofill()) {
+    return nullptr;
+  }
+  // Safe because `BrowserAutofillManager` is always used when platform
+  // autofill is not enabled.
+  return static_cast<autofill::BrowserAutofillManager*>(
+      &driver.GetAutofillManager());
+}
+
 std::optional<autofill::FormGlobalId> FindFormIdForField(
     autofill::ContentAutofillDriver* driver,
     autofill::FieldGlobalId id) {
@@ -125,24 +142,48 @@ void AutofillHandler::Trigger(
     return;
   }
 
+  if (autofill_driver->GetAutofillClient().UsesPlatformAutofill()) {
+    callback->sendFailure(
+        Response::ServerError(kPlatformAutofillNotSupportedError));
+    return;
+  }
+
   // The form extraction is done by AutofillAgent in renderer process and might
   // not be finished yet, so we need to trigger it and to wait for it to finish
-  // before continuing. See https://crbug.com/442016685.
+  // before continuing. See https://crbug.com/442016685. The frame might be
+  // detached or navigated in the meantime, so `frame_rfh` must not be used
+  // after the form extraction.
   autofill_driver->GetAutofillManager().TriggerFormExtractionInAllFrames(
-      /*force=*/false, base::BindOnce(&AutofillHandler::ContinueTrigger,
-                                      weak_ptr_factory_.GetWeakPtr(), frame_rfh,
-                                      field_id, frame_id, std::move(card),
-                                      std::move(address), std::move(callback)));
+      /*force=*/false,
+      base::BindOnce(&AutofillHandler::ContinueTrigger,
+                     weak_ptr_factory_.GetWeakPtr(),
+                     frame_rfh->GetWeakDocumentPtr(), field_id, frame_id,
+                     std::move(card), std::move(address), std::move(callback)));
 }
 
 void AutofillHandler::ContinueTrigger(
-    content::RenderFrameHost* frame_rfh,
+    content::WeakDocumentPtr weak_document,
     int field_id,
     std::optional<String> frame_id,
     std::unique_ptr<protocol::Autofill::CreditCard> card,
     std::unique_ptr<protocol::Autofill::Address> address,
     std::unique_ptr<TriggerCallback> callback,
     bool success) {
+  // `weak_document` stays valid while the document is pending deletion or in
+  // the back/forward cache, so also check that it's still active.
+  content::RenderFrameHost* frame_rfh =
+      weak_document.AsRenderFrameHostIfValid();
+  if (!frame_rfh || !frame_rfh->IsActive()) {
+    callback->sendFailure(
+        Response::ServerError("Frame was detached or navigated"));
+    return;
+  }
+  if (!frame_rfh->IsRenderFrameLive()) {
+    callback->sendFailure(
+        Response::ServerError("RenderFrameHost is being destroyed"));
+    return;
+  }
+
   autofill::LocalFrameToken frame_token(frame_rfh->GetFrameToken().value());
   autofill::FieldGlobalId global_field_id = {
       frame_token, autofill::FieldRendererId(field_id)};
@@ -176,6 +217,14 @@ void AutofillHandler::ContinueTrigger(
     return;
   }
 
+  autofill::BrowserAutofillManager* autofill_manager =
+      GetBrowserAutofillManager(*autofill_driver);
+  if (!autofill_manager) {
+    callback->sendFailure(
+        Response::ServerError(kPlatformAutofillNotSupportedError));
+    return;
+  }
+
   // Validate that card and address are mutually exclusive.
   if (card && address) {
     callback->sendFailure(
@@ -201,14 +250,12 @@ void AutofillHandler::ContinueTrigger(
                                  base::UTF8ToUTF16(card->GetExpiryYear()));
     tmp_autofill_card.SetRawInfo(autofill::CREDIT_CARD_VERIFICATION_CODE,
                                  base::UTF8ToUTF16(card->GetCvc()));
-    static_cast<autofill::BrowserAutofillManager&>(
-        autofill_driver->GetAutofillManager())
-        .FillOrPreviewForm(
-            autofill::mojom::ActionPersistence::kFill, *form_id,
-            global_field_id, autofill::FillingProduct::kCreditCard,
-            &tmp_autofill_card, autofill::AutofillTriggerSource::kDevtools,
-            /*require_user_confirmation=*/false,
-            /*blocked_fields=*/{});
+    autofill_manager->FillOrPreviewForm(
+        autofill::mojom::ActionPersistence::kFill, *form_id, global_field_id,
+        autofill::FillingProduct::kCreditCard, &tmp_autofill_card,
+        autofill::AutofillTriggerSource::kDevtools,
+        /*require_user_confirmation=*/false,
+        /*blocked_fields=*/{});
   }
   if (address) {
     std::string country_code =
@@ -236,14 +283,12 @@ void AutofillHandler::ContinueTrigger(
       tmp_autofill_profile.SetRawInfo(field_type,
                                       base::UTF8ToUTF16(field_value));
     }
-    static_cast<autofill::BrowserAutofillManager&>(
-        autofill_driver->GetAutofillManager())
-        .FillOrPreviewForm(autofill::mojom::ActionPersistence::kFill, *form_id,
-                           global_field_id, autofill::FillingProduct::kAddress,
-                           &tmp_autofill_profile,
-                           autofill::AutofillTriggerSource::kDevtools,
-                           /*require_user_confirmation=*/false,
-                           /*blocked_fields=*/{});
+    autofill_manager->FillOrPreviewForm(
+        autofill::mojom::ActionPersistence::kFill, *form_id, global_field_id,
+        autofill::FillingProduct::kAddress, &tmp_autofill_profile,
+        autofill::AutofillTriggerSource::kDevtools,
+        /*require_user_confirmation=*/false,
+        /*blocked_fields=*/{});
   }
 
   // `FillOrPreviewForm()` has sent the values to the renderers over the same
@@ -306,10 +351,8 @@ void AutofillHandler::SetAddresses(
     return;
   }
 
-  static_cast<autofill::BrowserAutofillManager&>(
-      autofill_driver->GetAutofillManager())
-      .client()
-      .set_test_addresses(test_address_for_countries);
+  autofill_driver->GetAutofillClient().set_test_addresses(
+      std::move(test_address_for_countries));
   std::move(callback)->sendSuccess();
 }
 

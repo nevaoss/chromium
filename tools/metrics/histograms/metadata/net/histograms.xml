@@ -1576,7 +1576,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.Certificate.SerialNumberLength" units="bytes"
-    expires_after="2027-03-28">
+    expires_after="2027-05-30">
   <owner>davidben@chromium.org</owner>
   <owner>chrome-secure-web-and-net@chromium.org</owner>
   <summary>
@@ -1587,7 +1587,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.Certificate.SerialNumberType"
-    enum="NetCertificateSerialNumberType" expires_after="2027-03-28">
+    enum="NetCertificateSerialNumberType" expires_after="2027-05-30">
   <owner>davidben@chromium.org</owner>
   <owner>chrome-secure-web-and-net@chromium.org</owner>
   <summary>
@@ -1927,6 +1927,18 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Net.DeviceBoundSessions.ConsumedPreProvisionedKeyAge"
+    units="ms" expires_after="2027-10-21">
+  <owner>jdoerrie@chromium.org</owner>
+  <owner>chrome-counter-abuse-alerts@google.com</owner>
+  <summary>
+    Time elapsed between storing a pre-provisioned DBSC-SSO relying party key
+    and consuming it on a successful relying party session registration.
+    Recorded once per claimed key in
+    SingleSignOnKeyManager::ConsumePreProvisionedKey().
+  </summary>
+</histogram>
+
 <histogram name="Net.DeviceBoundSessions.DeferralResultByOutcome.{Outcome}"
     enum="DeviceBoundSessionRefreshResult" expires_after="2027-04-11">
   <owner>drubery@chromium.org</owner>
@@ -1989,7 +2001,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.DeviceBoundSessions.GoogleRegistrationIsFromStandard"
-    enum="Boolean" expires_after="2027-03-28">
+    enum="Boolean" expires_after="2027-05-30">
   <owner>thefrog@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -2014,7 +2026,8 @@ chromium-metrics-reviews@google.com.
     cookie refresh.
 
     Logged right before starting the HTTP transaction (or restarting after a
-    redirect or authentication challenge), after cookies are attached and any
+    redirect, an authentication challenge or, starting in M160, a
+    Secure-Session-GenerateKey response), after cookies are attached and any
     deferral for cookie refresh has completed. Only recorded for requests that
     allow credentials and have not explicitly opted out of DBSC deferrals.
     {Type}
@@ -2153,7 +2166,9 @@ chromium-metrics-reviews@google.com.
     It records the reasons we may not have attempted to refresh despite a bound
     cookie expiring soon. This is logged every time a request is made with a
     bound cookie expiring soon. For the final result of proactive refresh, see
-    Net.DeviceBoundSessions.RefreshResult.Proactive.
+    Net.DeviceBoundSessions.RefreshResult.Proactive. Attempts that first restore
+    the session's binding key are logged separately. If that restore fails, no
+    Net.DeviceBoundSessions.RefreshResult.Proactive is logged.
   </summary>
 </histogram>
 
@@ -2203,7 +2218,9 @@ chromium-metrics-reviews@google.com.
     This records the duration of a proactive refresh of a Device Bound Session
     (https://github.com/w3c/webappsec-dbsc/blob/main/README.md#refresh-procedure).
     This is logged every time a proactive refresh is done, which is triggered by
-    a request with a bound cookie expiring soon.
+    a request with a bound cookie expiring soon. If the session's binding key
+    has to be restored first, this includes the time to restore it, and it is
+    also logged if restoring the key fails.
   </summary>
 </histogram>
 
@@ -2370,14 +2387,15 @@ chromium-metrics-reviews@google.com.
     (https://github.com/w3c/webappsec-dbsc/blob/main/README.md).
 
     Logged right before starting the HTTP transaction (or restarting after a
-    redirect or authentication challenge), after cookies are attached and any
+    redirect, an authentication challenge or, starting in M160, a
+    Secure-Session-GenerateKey response), after cookies are attached and any
     deferral for cookie refresh has completed. Recorded for all requests that
     allow credentials.
   </summary>
 </histogram>
 
 <histogram name="Net.DeviceBoundSessions.RequestDeferralDecision3"
-    enum="DeviceBoundSessionUsage2" expires_after="2027-03-28">
+    enum="DeviceBoundSessionUsage2" expires_after="2027-05-30">
   <owner>thefrog@chromium.org</owner>
   <owner>chrome-counter-abuse-alerts@google.com</owner>
   <summary>
@@ -2386,7 +2404,8 @@ chromium-metrics-reviews@google.com.
     for that decision.
 
     Logged right before starting the HTTP transaction (or restarting after a
-    redirect or authentication challenge), after cookies are attached and any
+    redirect, an authentication challenge or, starting in M160, a
+    Secure-Session-GenerateKey response), after cookies are attached and any
     deferral for cookie refresh has completed. Recorded for all requests that
     allow credentials.
   </summary>
@@ -2414,6 +2433,23 @@ chromium-metrics-reviews@google.com.
     This is logged every time one round trip of a network request is deferred.
     Under normal operations, a small fraction of network requests are deferred
     at most once. See also Net.DeviceBoundSessions.TotalRequestDeferredDuration.
+  </summary>
+</histogram>
+
+<histogram
+    name="Net.DeviceBoundSessions.RequestDeferredDuration.JoinedProactiveRefresh"
+    units="ms" expires_after="2027-05-02">
+  <owner>ahijazi@chromium.org</owner>
+  <owner>chrome-counter-abuse-alerts@google.com</owner>
+  <summary>
+    Like Net.DeviceBoundSessions.RequestDeferredDuration, but only logged for
+    requests that waited on a refresh that started in the background (a
+    proactive or prewarm refresh) instead of one started for a deferred request.
+    Includes every request that waited on that refresh, not only the first one
+    to join it. Logged once per deferral when the waiting requests are
+    unblocked, usually when the refresh completes. Unlike
+    Net.DeviceBoundSessions.RequestDeferredDuration, this goes up to 3 minutes,
+    so waits that end at the 20s or 30s refresh fetch timeout are visible.
   </summary>
 </histogram>
 
@@ -3908,7 +3944,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.EphemeralPortRandomizer.ConnectResult"
-    enum="NetErrorCodes" expires_after="2027-03-31">
+    enum="NetErrorCodes" expires_after="2027-05-30">
   <owner>arichiv@chromium.org</owner>
   <owner>awillia@chromium.org</owner>
   <owner>katabolism-finch@google.com</owner>
@@ -3919,7 +3955,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.EphemeralPortRandomizer.PickPortExhausted" enum="Boolean"
-    expires_after="2027-03-31">
+    expires_after="2027-05-30">
   <owner>arichiv@chromium.org</owner>
   <owner>awillia@chromium.org</owner>
   <owner>katabolism-finch@google.com</owner>
@@ -4604,7 +4640,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.HttpStreamFactory.OnStreamReadyCallbackDelay" units="ms"
-    expires_after="2027-03-28">
+    expires_after="2027-05-30">
   <owner>bashi@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>
@@ -8319,6 +8355,31 @@ chromium-metrics-reviews@google.com.
   </summary>
 </histogram>
 
+<histogram name="Net.QuicSession.ZeroRttNoTicketReason{HostType}"
+    enum="QuicZeroRttNoTicketReason" expires_after="2027-05-17">
+  <owner>aymanm@google.com</owner>
+  <owner>src/net/quic/OWNERS</owner>
+  <summary>
+    Why a QUIC handshake had no TLS session ticket to offer, which rules out
+    0-RTT. Recorded for connections to {HostType} when a QUIC handshake is
+    completed, for the handshakes that Net.QuicSession.ZeroRttReason records in
+    its bucket for a client that did not offer a session. Not recorded for QUIC
+    versions that do not use TLS.
+
+    The reason comes from what a QuicSessionPool (typically one per profile /
+    NetworkContext, not browser-wide) remembers, in memory, about the tickets it
+    looked up since it was created. Cold start means that no ticket was looked
+    up for the server before, so it also counts servers that the client never
+    connected to. At most 4096 servers are tracked. Once that many were looked
+    up, a first lookup for another server is recorded as other, not as cold
+    start.
+  </summary>
+  <token key="HostType">
+    <variant name="" summary="any server"/>
+    <variant name=".Google" summary="Google hosted servers"/>
+  </token>
+</histogram>
+
 <histogram name="Net.QuicSession.ZeroRttReason{HostType}"
     enum="SSLHandshakeEarlyDataReason" expires_after="2027-04-04">
   <owner>dschinazi@chromium.org</owner>
@@ -8720,7 +8781,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.RestrictedCookieManager.SiteForCookiesOK.Subsampled"
-    enum="BooleanMatched" expires_after="2027-03-21">
+    enum="BooleanMatched" expires_after="2027-05-30">
   <owner>morlovich@chromium.org</owner>
   <owner>src/net/cookies/OWNERS</owner>
   <summary>
@@ -10523,7 +10584,7 @@ chromium-metrics-reviews@google.com.
 
 <histogram
     name="Net.TcpSocketPoolLimitRandomization.Transition.{Action}.{PastState}To{NextState}"
-    units="sockets" expires_after="2027-03-31">
+    units="sockets" expires_after="2027-05-30">
   <owner>arichiv@chromium.org</owner>
   <owner>katabolism-finch@google.com</owner>
   <summary>
@@ -10750,7 +10811,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.URLLoader.HasHeaderClient" enum="Boolean"
-    expires_after="2027-03-28">
+    expires_after="2027-05-30">
   <owner>bashi@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>
@@ -10760,7 +10821,7 @@ chromium-metrics-reviews@google.com.
 </histogram>
 
 <histogram name="Net.URLLoader.OnBeforeSendHeadersDuration" units="ms"
-    expires_after="2027-03-28">
+    expires_after="2027-05-30">
   <owner>bashi@chromium.org</owner>
   <owner>blink-network-stack@google.com</owner>
   <summary>

@@ -10,6 +10,7 @@
 #include "ash/constants/ash_features.h"
 #include "ash/constants/ash_pref_names.h"
 #include "ash/constants/ash_switches.h"
+#include "ash/metrics/login_unlock_throughput_recorder.h"
 #include "ash/shell.h"
 #include "ash/webui/shimless_rma/shimless_rma.h"
 #include "base/check.h"
@@ -570,7 +571,9 @@ void ChromeSessionManager::Initialize(
         multi_user_sign_in_policy_controller, system_clock,
         timezone_resolver_manager);
   } else if (parsed_command_line.HasSwitch(switches::kLoginManager)) {
-    oobe_configuration_->CheckConfiguration();
+    oobe_configuration_->CheckConfiguration(
+        /*is_device_registered=*/local_state_->GetInteger(
+            prefs::kDeviceRegistered) > 0);
     if (is_running_test && !force_login_screen_in_test) {
       return;
     }

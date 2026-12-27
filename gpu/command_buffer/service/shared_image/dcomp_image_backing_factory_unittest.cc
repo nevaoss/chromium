@@ -71,9 +71,8 @@ class DCompImageBackingFactoryTest : public testing::Test {
     ASSERT_TRUE(result);
 
     GpuDriverBugWorkarounds workarounds;
-    scoped_refptr<gl::GLShareGroup> share_group = new gl::GLShareGroup();
     context_state_ = base::MakeRefCounted<SharedContextState>(
-        std::move(share_group), surface_, context_,
+        context_,
         /*use_virtualized_gl_contexts=*/false, base::DoNothing(),
         GrContextType::kGL);
     context_state_->InitializeSkia(GpuPreferences(), workarounds);
@@ -81,7 +80,7 @@ class DCompImageBackingFactoryTest : public testing::Test {
                                  GpuFeatureInfo());
 
     d3d11_device_ = gl::QueryD3D11DeviceObjectFromANGLE();
-    gl::InitializeDirectComposition(
+    gl::TryInitializeDirectComposition(
         d3d11_device_,
         /*d3d12_command_queue=*/nullptr,
         gl::CreateDCSurfaceSolidColorPoolFactory(d3d11_device_));

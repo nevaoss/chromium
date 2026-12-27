@@ -1046,6 +1046,11 @@ component("net") {
     "quic/quic_session_pool_proxy_job.h",
     "quic/quic_socket_config_step.cc",
     "quic/quic_socket_config_step.h",
+    "quic/quic_task_runner.cc",
+    "quic/quic_task_runner.h",
+    "quic/quic_tracking_session_cache.cc",
+    "quic/quic_tracking_session_cache.h",
+    "quic/quic_zero_rtt_no_ticket_reason.h",
     "quic/set_quic_flag.cc",
     "quic/set_quic_flag.h",
     "quic/web_transport_client.cc",
@@ -1607,6 +1612,9 @@ component("net") {
       "proxy_resolution/proxy_chain_util_apple.h",
       "proxy_resolution/proxy_resolver_apple.cc",
       "proxy_resolution/proxy_resolver_apple.h",
+      "proxy_resolution/proxy_resolver_apple_request.cc",
+      "proxy_resolution/proxy_resolver_apple_request.h",
+      "proxy_resolution/proxy_resolver_apple_request_internal.h",
       "socket/socket_apple.cc",
       "socket/socket_apple.h",
     ]
@@ -1757,6 +1765,7 @@ component("net") {
     ]
     deps += [
       "//base/version_info",
+      "//net/cert:chrome_root_store_mtc_ca_certificate",
       "//net/cert:root_store_proto_lite",
     ]
     if (is_win) {
@@ -2165,8 +2174,6 @@ source_set("net_deps") {
     if (!optimize_for_size) {
       public_deps += [ "//third_party/zstd:compress" ]
     }
-  } else {
-    public_deps += [ "//third_party/zstd:headers" ]
   }
 }
 
@@ -2557,7 +2564,7 @@ static_library("test_support") {
     "//crypto",
     "//net",
     "//net/dns:test_support",
-    "//net/tools/tld_cleanup",
+    "//net/tools/tld_cleanup:tld_cleanup_util",
     "//net/traffic_annotation:test_support",
     "//testing/gmock",
     "//testing/gtest",
@@ -2567,6 +2574,7 @@ static_library("test_support") {
   deps = [
     ":quic_test_flags_utils",
     ":simple_quic_tools",
+    "//net/cert:chrome_root_store_mtc_ca_certificate",
     "//net/http:transport_security_state_unittest_data_default",
     "//third_party/zlib",
   ]
@@ -2732,15 +2740,8 @@ if (!is_ios && !is_android) {
     ]
   }
 
-  executable("tld_cleanup") {
-    sources = [ "tools/tld_cleanup/tld_cleanup.cc" ]
-
-    deps = [
-      "//base",
-      "//base:i18n",
-      "//build/win:default_exe_manifest",
-      "//net/tools/tld_cleanup",
-    ]
+  group("tld_cleanup") {
+    public_deps = [ "//net/tools/tld_cleanup" ]
   }
 }
 
@@ -2959,10 +2960,8 @@ if (is_ios) {
 
   bundle_data("registry_controlled_domains_bundle_data") {
     testonly = true
-    sources = [
-      "//net/base/registry_controlled_domains/effective_tld_names.dat",
-      "//net/base/registry_controlled_domains/effective_tld_names.gperf",
-    ]
+    sources =
+        [ "//net/base/registry_controlled_domains/effective_tld_names.dat" ]
     outputs = [ "{{bundle_resources_dir}}/" +
                 "{{source_root_relative_dir}}/{{source_file_part}}" ]
   }
@@ -2975,11 +2974,14 @@ if (!is_cronet_build) {
       "cert/qwac_fuzztest.cc",
       "cert/x509_certificate_fuzztest.cc",
       "http/http_cookie_indices_fuzztest.cc",
+      "http/http_no_vary_search_data_fuzztest.cc",
       "http/http_security_headers_hsts_fuzzer.cc",
     ]
 
     fuzztests = [
       "CookieIndicesFuzzTest.FuzzParseFromHeader",
+      "HttpNoVarySearchDataFuzzTest.DeserializeFromPickleAndCompareUrls",
+      "HttpNoVarySearchDataFuzzTest.ParseHeaderAndCompareUrls",
       "HttpSecurityHeadersHstsFuzzer.TestParseHSTSHeader",
       "QwacFuzzTest.FuzzParseQcStatements",
       "QwacFuzzTest.FuzzParseQcTypeInfo",
@@ -2994,13 +2996,19 @@ if (!is_cronet_build) {
 
     deps = [
       ":net",
+      "//base",
       "//testing/gtest",
       "//third_party/fuzztest:fuzztest_gtest_main",
+      "//url",
     ]
   }
 }
 
-if (is_cronet_build) {
+# cronet_test_templates.gni (which defines cronet_test) is only imported when
+# is_android is true. Guard here so evaluating //net/BUILD.gn in $host_toolchain
+# during an Android Cronet build (e.g. via //net/tools/tld_cleanup) does not
+# reference an undefined template.
+if (is_cronet_build && is_android) {
   _test_target_type = "cronet_test"
 } else {
   _test_target_type = "test"
@@ -3157,6 +3165,7 @@ target(_test_target_type, "net_unittests") {
     "http/http_byte_range_unittest.cc",
     "http/http_cache_invalidation_pickle_traits_unittest.cc",
     "http/http_cache_unittest.cc",
+    "http/http_cache_util_unittest.cc",
     "http/http_cache_writers_unittest.cc",
     "http/http_chunked_decoder_unittest.cc",
     "http/http_content_disposition_unittest.cc",
@@ -3267,10 +3276,12 @@ target(_test_target_type, "net_unittests") {
     "quic/quic_socket_data_provider.cc",
     "quic/quic_socket_data_provider.h",
     "quic/quic_socket_data_provider_unittest.cc",
+    "quic/quic_task_runner_unittest.cc",
     "quic/quic_test_packet_maker.cc",
     "quic/quic_test_packet_maker.h",
     "quic/quic_test_packet_printer.cc",
     "quic/quic_test_packet_printer.h",
+    "quic/quic_tracking_session_cache_unittest.cc",
     "quic/set_quic_flag_test.cc",
     "quic/test_quic_crypto_client_config_handle.cc",
     "quic/test_quic_crypto_client_config_handle.h",
@@ -3847,7 +3858,10 @@ target(_test_target_type, "net_unittests") {
     shard_timeout = 300
 
     if (enable_chrome_android_internal) {
-      data_deps += [ "//clank/build/bot/filters:net_unittests_filters" ]
+      data_deps += [
+        "//clank/build/bot/filters:net_unittests_filters",
+        "//internal/testing/filters:net_unittests_filters",
+      ]
     }
   }
 
@@ -4219,6 +4233,21 @@ fuzzer_test("net_lookup_string_in_fixed_set_fuzzer") {
     "//net/base/registry_controlled_domains:lookup_strings_test_sets",
   ]
   dict = "data/fuzzer_dictionaries/net_get_domain_and_registry_fuzzer.dict"
+}
+
+fuzzer_test("net_base_schemeful_site_fuzzer") {
+  sources = [ "base/schemeful_site_fuzzer.cc" ]
+  deps = [
+    ":net_fuzzer_test_support",
+    "//base",
+    "//net",
+    "//testing/libfuzzer/proto:url_proto",
+    "//testing/libfuzzer/proto:url_proto_converter",
+    "//third_party/libprotobuf-mutator",
+  ]
+
+  # TODO(crbug.com/505034799): Migrate to FUZZ_TEST.
+  is_fuzztest_compatible = false
 }
 
 fuzzer_test("net_cert_ct_decode_signed_certificate_timestamp_fuzzer") {

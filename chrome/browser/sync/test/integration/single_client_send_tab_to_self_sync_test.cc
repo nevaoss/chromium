@@ -67,6 +67,7 @@ using testing::ElementsAre;
 using testing::Eq;
 using testing::Field;
 using testing::HasSubstr;
+using testing::IsEmpty;
 using testing::Not;
 using testing::Property;
 using testing::UnorderedElementsAre;
@@ -209,6 +210,9 @@ IN_PROC_BROWSER_TEST_P(SingleClientSendTabToSelfSyncTest,
   }));
 }
 
+// Tests that user-populated form fields are extracted and uploaded in
+// `encrypted_page_context` when the shared URL matches the active tab's last
+// committed URL.
 IN_PROC_BROWSER_TEST_P(SingleClientSendTabToSelfSyncTest,
                        ShouldSendFormFields) {
   const GURL url = embedded_test_server()->GetURL(kAutofillTestFormPath);
@@ -234,12 +238,13 @@ IN_PROC_BROWSER_TEST_P(SingleClientSendTabToSelfSyncTest,
           .Wait());
 
   // Verify the behavior of form field extraction, ahead of exercising the
-  // "real" sending logic below.
+  // "real" sending logic below, including rejecting mismatched URLs on the same
+  // origin and across origins.
   {
     std::stringstream os;
     EXPECT_THAT(
         send_tab_to_self::ExtractFormFieldsFromWebContentsForTesting(
-            web_contents, os)
+            web_contents, url, os)
             .fields,
         UnorderedElementsAre(
             AllOf(Field(&send_tab_to_self::PageContext::FormField::id_attribute,
@@ -251,12 +256,21 @@ IN_PROC_BROWSER_TEST_P(SingleClientSendTabToSelfSyncTest,
                   Field(&send_tab_to_self::PageContext::FormField::value,
                         Eq(base::UTF8ToUTF16(std::string_view(kEmail)))))))
         << os.str();
+    EXPECT_THAT(
+        send_tab_to_self::ExtractFormFieldsFromWebContents(
+            web_contents, embedded_test_server()->GetURL(kEmptyPagePath))
+            .fields,
+        IsEmpty());
+    EXPECT_THAT(send_tab_to_self::ExtractFormFieldsFromWebContents(
+                    web_contents, GURL("https://other-origin.example/target"))
+                    .fields,
+                IsEmpty());
   }
 
   // Trigger sending.
   send_tab_to_self::PageContext context;
   context.form_field_info =
-      send_tab_to_self::ExtractFormFieldsFromWebContents(web_contents);
+      send_tab_to_self::ExtractFormFieldsFromWebContents(web_contents, url);
   SendTabToSelfSyncServiceFactory::GetForProfile(GetProfile(0))
       ->GetSendTabToSelfModel()
       ->SendEntry(url, kTitle, kTargetDeviceSyncCacheGuid, context,
@@ -264,8 +278,9 @@ IN_PROC_BROWSER_TEST_P(SingleClientSendTabToSelfSyncTest,
                   send_tab_to_self::ShareEntryPoint::kShareSheet);
 
   // Wait for the entry to be committed to the server.
-  ASSERT_TRUE(
-      ServerCountMatchStatusChecker(syncer::SEND_TAB_TO_SELF, 1).Wait());
+  ASSERT_TRUE(ServerCountMatchStatusChecker(GetFakeServer(),
+                                            syncer::SEND_TAB_TO_SELF, 1)
+                  .Wait());
 
   // Read the proto from the fake server and verify.
   const std::vector<sync_pb::SyncEntity> entities =
@@ -462,7 +477,9 @@ IN_PROC_BROWSER_TEST_P(SingleClientSendTabToSelfSyncTest,
   user_event_service->RecordUserEvent(
       std::make_unique<sync_pb::UserEventSpecifics>(
           user_events_helper::CreateTestEvent(base::Time::Now())));
-  ASSERT_TRUE(ServerCountMatchStatusChecker(syncer::USER_EVENTS, 1).Wait());
+  ASSERT_TRUE(
+      ServerCountMatchStatusChecker(GetFakeServer(), syncer::USER_EVENTS, 1)
+          .Wait());
 
   // Repurpose the deleted checker to ensure `url` wasn't added.
   EXPECT_TRUE(
@@ -523,7 +540,7 @@ IN_PROC_BROWSER_TEST_P(SingleClientSendTabToSelfSyncTest,
   content::WebContentsAddedObserver web_contents_added_observer;
 
   send_tab_to_self::OpenEntryInNewForegroundTab(
-      GetProfile(0), *entry,
+      GetBrowser(0), *entry,
       send_tab_to_self::ShareActivatedEntryPoint::kAutoOpened);
 
   // Wait until the entry is marked opened in the model.
@@ -581,8 +598,9 @@ IN_PROC_BROWSER_TEST_P(SingleClientSendTabToSelfSyncTest,
   controller->OnDeviceSelected(kTargetDeviceSyncCacheGuid, kSenderDeviceName,
                                FormFactor::kDesktop);
 
-  ASSERT_TRUE(
-      ServerCountMatchStatusChecker(syncer::SEND_TAB_TO_SELF, 1).Wait());
+  ASSERT_TRUE(ServerCountMatchStatusChecker(GetFakeServer(),
+                                            syncer::SEND_TAB_TO_SELF, 1)
+                  .Wait());
 
   const std::vector<sync_pb::SyncEntity> entities =
       fake_server_->GetSyncEntitiesByDataType(syncer::SEND_TAB_TO_SELF);
@@ -631,8 +649,9 @@ IN_PROC_BROWSER_TEST_P(SingleClientSendTabToSelfSyncTest, ShouldSendEmptyPage) {
   controller->OnDeviceSelected(kTargetDeviceSyncCacheGuid, kSenderDeviceName,
                                FormFactor::kDesktop);
 
-  ASSERT_TRUE(
-      ServerCountMatchStatusChecker(syncer::SEND_TAB_TO_SELF, 1).Wait());
+  ASSERT_TRUE(ServerCountMatchStatusChecker(GetFakeServer(),
+                                            syncer::SEND_TAB_TO_SELF, 1)
+                  .Wait());
 
   const std::vector<sync_pb::SyncEntity> entities =
       fake_server_->GetSyncEntitiesByDataType(syncer::SEND_TAB_TO_SELF);

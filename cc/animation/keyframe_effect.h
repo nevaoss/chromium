@@ -159,6 +159,10 @@ class CC_ANIMATION_EXPORT KeyframeEffect : public gfx::KeyframeEffect {
       KeyframeEffect* element_keyframe_effect_impl) const;
   void RemoveKeyframeModelsCompletedOnMainThread(
       KeyframeEffect* element_keyframe_effect_impl) const;
+  // Resets tracked PaintWorklet property values for all controlling-instance
+  // models that still affect pending elements (e.g., when an animation is
+  // detached from its timeline or element after main-thread teardown/cancel).
+  void ResetPendingPaintWorkletProperties();
   // If `replaced_start_time` is provided, it will be set as the start time on
   // this' keyframe models prior to being pushed.
   void PushPropertiesTo(KeyframeEffect* keyframe_effect_impl,
@@ -191,27 +195,37 @@ class CC_ANIMATION_EXPORT KeyframeEffect : public gfx::KeyframeEffect {
       typename KeyframeModels::iterator to_remove_end) override;
 
  private:
-  // Resets a custom property's tracked value so stale values from a previous
-  // effect do not carry into an inactive effect.
-  void ResetCustomPropertyValue(gfx::KeyframeModel* keyframe_model,
-                                int target_property_id);
+  // Resets the tracked PaintWorklet value for `keyframe_model` if it targets a
+  // PaintWorklet-driven property (NATIVE_PROPERTY or CSS_CUSTOM_PROPERTY) on
+  // the impl thread.
+  void ResetCustomPropertyValueIfPaintWorklet(
+      const KeyframeModel* keyframe_model);
 
   void StartKeyframeModels(base::TimeTicks monotonic_time);
-  void PromoteStartedKeyframeModels(AnimationEvents* events);
+  void PromoteStartedKeyframeModels(
+      AnimationEvents* events,
+      std::vector<AnimationPlaybackEvent>& impl_only_events);
   void PurgeDeletedKeyframeModels();
 
-  void MarkKeyframeModelsForDeletion(base::TimeTicks, AnimationEvents* events);
+  void MarkKeyframeModelsForDeletion(
+      base::TimeTicks,
+      AnimationEvents* events,
+      std::vector<AnimationPlaybackEvent>& impl_only_events);
   void MarkFinishedKeyframeModels(base::TimeTicks monotonic_time);
 
   std::optional<gfx::PointF> ScrollOffsetForAnimation() const;
   void GenerateEvent(AnimationEvents* events,
+                     std::vector<AnimationPlaybackEvent>& impl_only_events,
                      const KeyframeModel& keyframe_model,
                      AnimationPlaybackEvent::Type type,
                      base::TimeTicks monotonic_time);
   void GenerateTakeoverEventForScrollAnimation(
       AnimationEvents* events,
+      std::vector<AnimationPlaybackEvent>& impl_only_events,
       const KeyframeModel& keyframe_model,
       base::TimeTicks monotonic_time);
+  void DispatchImplOnlyEvents(
+      std::vector<AnimationPlaybackEvent>& impl_only_events);
 
   raw_ptr<Animation> animation_;
 
@@ -237,6 +251,7 @@ class CC_ANIMATION_EXPORT KeyframeEffect : public gfx::KeyframeEffect {
   std::optional<base::TimeTicks> last_tick_time_;
 
   bool needs_push_properties_;
+  bool is_iterating_keyframe_models_ = false;
 };
 
 }  // namespace cc

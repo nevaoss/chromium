@@ -109,6 +109,7 @@ using base::test::HasValue;
 using base::test::RunOnceCallback;
 using base::test::ValueIs;
 using ::testing::_;
+using ::testing::AllOf;
 using ::testing::ElementsAre;
 using ::testing::Eq;
 using ::testing::InSequence;
@@ -468,6 +469,28 @@ void ExhaustProviderSigningQuota(SessionServiceImpl& service,
       service.TryConsumeSigningQuota(site, SigningQuotaOperation::kRefresh));
 }
 
+// Serves a refresh job that never completes, reporting each intercepted
+// request to `on_intercept`. The request stays pending until its owner cancels
+// it, e.g. when the fetcher's watchdog fires.
+class HungRefreshCapturingInterceptor : public URLRequestInterceptor {
+ public:
+  explicit HungRefreshCapturingInterceptor(
+      base::RepeatingCallback<void(URLRequest*)> on_intercept)
+      : on_intercept_(std::move(on_intercept)) {}
+
+  ~HungRefreshCapturingInterceptor() override = default;
+
+  std::unique_ptr<URLRequestJob> MaybeInterceptRequest(
+      URLRequest* request) const override {
+    on_intercept_.Run(request);
+    return std::make_unique<URLRequestFailedJob>(
+        request, URLRequestFailedJob::START, ERR_IO_PENDING);
+  }
+
+ private:
+  base::RepeatingCallback<void(URLRequest*)> on_intercept_;
+};
+
 class SessionServiceImplTest : public ::testing::Test,
                                public WithTaskEnvironment {
  public:
@@ -528,6 +551,44 @@ class SessionServiceImplTest : public ::testing::Test,
           SiteForCookies(), NetLogWithSource(),
           /*original_request_initiator=*/std::nullopt);
     }
+  }
+
+  // Starts a proactive refresh for `kSessionId` whose network request never
+  // completes, then defers a request that joins it. Stores the priority of the
+  // refresh request after the join in `refresh_request_priority`. Use with
+  // `ASSERT_NO_FATAL_FAILURE()`.
+  void JoinHungProactiveRefresh(RequestPriority* refresh_request_priority) {
+    AddSessionsForTesting({{kSessionId, kRefreshUrlString, kOrigin}});
+    base::test::TestFuture<URLRequest*> intercept_future;
+    URLRequestFilter::GetInstance()->AddUrlInterceptor(
+        kTestRefreshUrl, std::make_unique<HungRefreshCapturingInterceptor>(
+                             intercept_future.GetRepeatingCallback()));
+
+    // A request with a soon-to-expire bound cookie starts a proactive refresh,
+    // which has `IDLE` priority.
+    std::unique_ptr<URLRequest> request =
+        CreateAllowedRequest(context(), kTestUrl);
+    std::unique_ptr<CanonicalCookie> cookie = CanonicalCookie::CreateForTesting(
+        kTestUrl, "test_cookie=v; Secure; Max-Age=1", base::Time::Now(),
+        CookieSourceType::kHTTP);
+    ASSERT_TRUE(cookie);
+    request->set_maybe_sent_cookies({{*cookie, CookieAccessResult()}});
+    DbscRequest dbsc_request(request.get());
+    HttpRequestHeaders extra_headers;
+    EXPECT_FALSE(service().ShouldDefer(dbsc_request, &extra_headers));
+    ASSERT_TRUE(intercept_future.IsReady());
+    URLRequest* refresh_request = intercept_future.Take();
+    ASSERT_TRUE(refresh_request);
+    EXPECT_EQ(refresh_request->priority(), IDLE);
+
+    std::unique_ptr<URLRequest> deferred_request =
+        CreateAllowedRequest(context(), kTestUrl);
+    DbscRequest deferred_dbsc_request(deferred_request.get());
+    service().DeferRequestForRefresh(
+        deferred_dbsc_request,
+        SessionService::DeferralParams(Session::Id(kSessionId)),
+        base::DoNothing());
+    *refresh_request_priority = refresh_request->priority();
   }
 
   void SetService(std::unique_ptr<SessionServiceImpl> service) {
@@ -3347,6 +3408,61 @@ class SessionServiceImplWithStoreTest : public TestWithTaskEnvironment {
     };
   }
 
+  // Registers the origin-scoped session `kSessionId` for
+  // https://sub.example.com. It replaces the session with that ID on the site
+  // of `kTestUrl`, which must already exist. Returns the binding key of the new
+  // session.
+  Session::KeyIdOrError RegisterReplacementSession() {
+    EXPECT_NE(service().GetSession(session_key_), nullptr);
+    {
+      InSequence seq;
+      EXPECT_CALL(store(), DeleteSession(session_key_));
+      EXPECT_CALL(store(),
+                  SaveSession(session_key_.site, _,
+                              SessionStore::SaveSessionMode::kNewSession));
+    }
+    auto scoped_test_fetcher = ScopedTestRegistrationFetcher::CreateWithSuccess(
+        kSessionId, kSubdomainRefreshUrl, kSubdomainUrl,
+        /*include_site=*/false);
+    service().RegisterBoundSession(
+        base::DoNothing(),
+        RegistrationFetcherParam::CreateInstanceForTesting(
+            GURL(kSubdomainRefreshUrl), {crypto::sign::ECDSA_SHA256},
+            "challenge", /*authorization=*/std::nullopt),
+        IsolationInfo::CreateTransient(/*nonce=*/std::nullopt),
+        SiteForCookies(), NetLogWithSource(),
+        /*original_request_initiator=*/std::nullopt);
+    const Session* session = service().GetSession(session_key_);
+    EXPECT_THAT(
+        session,
+        Pointee(AllOf(Property(&Session::origin,
+                               url::Origin::Create(GURL(kSubdomainUrl))),
+                      Property(&Session::unexportable_key_id, HasValue()))));
+    return session ? session->unexportable_key_id()
+                   : base::unexpected(
+                         unexportable_keys::ServiceError::kKeyNotFound);
+  }
+
+  ScopedTestRegistrationFetcher CaptureRefreshCallback(
+      RegistrationFetcher::RegistrationCompleteCallback* out_callback) {
+    return ScopedTestRegistrationFetcher::CreateWithDynamicCallback(
+        base::BindLambdaForTesting(
+            [out_callback](
+                RegistrationFetcher::RegistrationCompleteCallback callback) {
+              *out_callback = std::move(callback);
+            }));
+  }
+
+  void CallRestoreSessionKey(
+      base::OnceCallback<
+          void(std::optional<unexportable_keys::UnexportableSigningKeyId>)>
+          callback) {
+    service().RestoreSessionKey(
+        session_key_, base::NullCallback(),
+        unexportable_keys::BackgroundTaskPriority::kUserVisible,
+        std::move(callback));
+  }
+
   SessionError::ErrorType OnRefreshRequestCompletionInternal(
       SessionService::OnAccessCallback on_access_callback,
       const SessionKey& session_key,
@@ -3388,12 +3504,15 @@ class SessionServiceImplWithStoreTest : public TestWithTaskEnvironment {
 
   // Loads a session for `kTestUrl` whose binding key has not been restored, so
   // that refreshing it triggers a key restore. If `restore_key_callback` is
-  // set, the key restore is expected once, and its callback is saved there.
-  // Otherwise the test sets up its own expectations for the key restore.
+  // set, the key restore is expected once at `priority`, and its callback is
+  // saved there. Otherwise the test sets up its own expectations for the key
+  // restore.
   void LoadSessionWithUnrestoredKey(
       SessionStore::RestoreSessionBindingKeyCallback* restore_key_callback =
           nullptr,
-      std::string_view refresh_url = kUrlString) {
+      std::string_view refresh_url = kUrlString,
+      unexportable_keys::BackgroundTaskPriority priority =
+          unexportable_keys::BackgroundTaskPriority::kUserBlocking) {
     EXPECT_CALL(store(), LoadSessions);
     service().LoadSessionsAsync();
     ASSERT_OK_AND_ASSIGN(std::unique_ptr<Session> session,
@@ -3407,11 +3526,10 @@ class SessionServiceImplWithStoreTest : public TestWithTaskEnvironment {
       return;
     }
 
-    EXPECT_CALL(
-        store(),
-        RestoreSessionBindingKey(
-            SessionKey(SchemefulSite(kTestUrl), Session::Id(kSessionId)),
-            unexportable_keys::BackgroundTaskPriority::kUserBlocking, _))
+    EXPECT_CALL(store(),
+                RestoreSessionBindingKey(SessionKey(SchemefulSite(kTestUrl),
+                                                    Session::Id(kSessionId)),
+                                         priority, _))
         .WillOnce(SaveArgByMove<2>(restore_key_callback));
   }
 
@@ -3426,6 +3544,61 @@ class SessionServiceImplWithStoreTest : public TestWithTaskEnvironment {
     service().DeferRequestForRefresh(
         dbsc_request, SessionService::DeferralParams(Session::Id(kSessionId)),
         std::move(callback));
+  }
+
+  // Defers a new request on the session loaded by
+  // `LoadSessionWithUnrestoredKey()`. `future` receives the refresh result.
+  void DeferRefreshRequest(base::test::TestFuture<RefreshResult>& future) {
+    requests_.push_back(CreateRequestWithContext(
+        context(), kTestUrl, url::Origin::Create(kTestUrl), &delegate_));
+    DbscRequest dbsc_request(requests_.back().get());
+    service().DeferRequestForRefresh(
+        dbsc_request, SessionService::DeferralParams(Session::Id(kSessionId)),
+        future.GetCallback());
+  }
+
+  // Loads a session whose key has not been restored and prewarms it. While the
+  // key is being restored, defers a request that joins the prewarm refresh.
+  // Then restores the key, which starts the refresh, and stores the priority of
+  // its network request in `refresh_request_priority`. Use with
+  // `ASSERT_NO_FATAL_FAILURE()`.
+  void JoinPrewarmDuringKeyRestore(RequestPriority* refresh_request_priority) {
+    // Without concurrent key restore, the fetcher is created once the key is
+    // restored.
+    AddScopedFeatureList().InitAndDisableFeature(
+        features::kDeviceBoundSessionsConcurrentKeyRestore);
+    // Prewarm restores the key at no lower than `kUserVisible`.
+    SessionStore::RestoreSessionBindingKeyCallback restore_key_callback;
+    ASSERT_NO_FATAL_FAILURE(LoadSessionWithUnrestoredKey(
+        &restore_key_callback, kRefreshUrlString,
+        unexportable_keys::BackgroundTaskPriority::kUserVisible));
+    service().PrewarmSessionsForUrl(kTestUrl, base::DoNothing());
+    ASSERT_TRUE(restore_key_callback);
+
+    std::unique_ptr<URLRequest> request =
+        CreateAllowedRequest(context(), kTestUrl);
+    DbscRequest dbsc_request(request.get());
+    service().DeferRequestForRefresh(
+        dbsc_request, SessionService::DeferralParams(Session::Id(kSessionId)),
+        base::DoNothing());
+
+    // Restoring the key starts the refresh, whose request is intercepted
+    // synchronously. The session has no cached challenge, so the request is
+    // unsigned and any key ID works.
+    base::test::TestFuture<RequestPriority> priority_future;
+    AddHttpResponseHandler(
+        kTestRefreshUrl,
+        base::BindRepeating(
+            [](base::RepeatingCallback<void(RequestPriority)> on_request,
+               const URLRequest& refresh_request) {
+              on_request.Run(refresh_request.priority());
+              return TestHttpResponse{};
+            },
+            priority_future.GetRepeatingCallback()));
+    std::move(restore_key_callback)
+        .Run(unexportable_keys::UnexportableSigningKeyId());
+    ASSERT_TRUE(priority_future.IsReady());
+    *refresh_request_priority = priority_future.Take();
   }
 
   // Loads sessions "session_1" and "session_2" for `kTestUrl`, along with
@@ -3520,6 +3693,9 @@ class SessionServiceImplWithStoreTest : public TestWithTaskEnvironment {
     return &unexportable_key_service_;
   }
 
+  // The session that `LoadSessionWithUnrestoredKey()` loads.
+  const SessionKey& session_key() const { return session_key_; }
+
  private:
   // Installed before the key service, which may use the provider during
   // construction and teardown.
@@ -3532,6 +3708,11 @@ class SessionServiceImplWithStoreTest : public TestWithTaskEnvironment {
   std::unique_ptr<URLRequestContext> context_;
   std::unique_ptr<StrictMock<SessionStoreMock>> store_;
   SessionServiceImpl service_;
+  // Requests deferred by `DeferRefreshRequest()`.
+  net::TestDelegate delegate_;
+  std::vector<std::unique_ptr<URLRequest>> requests_;
+  const SessionKey session_key_{SchemefulSite(kTestUrl),
+                                Session::Id(kSessionId)};
 };
 
 TEST_F(SessionServiceImplWithStoreTest, UsesSessionStore) {
@@ -4246,34 +4427,9 @@ TEST_F(SessionServiceImplWithStoreTest, RefreshDurationWithKeyRestoration) {
 }
 
 class ConcurrentKeyRestoreTest : public SessionServiceImplWithStoreTest {
- protected:
-  ScopedTestRegistrationFetcher CaptureRefreshCallback(
-      RegistrationFetcher::RegistrationCompleteCallback* out_callback) {
-    return ScopedTestRegistrationFetcher::CreateWithDynamicCallback(
-        base::BindLambdaForTesting(
-            [out_callback](
-                RegistrationFetcher::RegistrationCompleteCallback callback) {
-              *out_callback = std::move(callback);
-            }));
-  }
-
-  void DeferRefreshRequest(base::test::TestFuture<RefreshResult>& future) {
-    requests_.push_back(CreateRequestWithContext(
-        context(), kTestUrl, url::Origin::Create(kTestUrl), &delegate_));
-    DbscRequest dbsc_request(requests_.back().get());
-    service().DeferRequestForRefresh(
-        dbsc_request, SessionService::DeferralParams(Session::Id(kSessionId)),
-        future.GetCallback());
-  }
-
-  const SessionKey session_key_{SchemefulSite(kTestUrl),
-                                Session::Id(kSessionId)};
-
  private:
   base::test::ScopedFeatureList feature_list_{
       features::kDeviceBoundSessionsConcurrentKeyRestore};
-  net::TestDelegate delegate_;
-  std::vector<std::unique_ptr<URLRequest>> requests_;
 };
 
 TEST_F(ConcurrentKeyRestoreTest, RefreshStartsBeforeKeyIsRestored) {
@@ -4334,11 +4490,11 @@ TEST_F(ConcurrentKeyRestoreTest,
 
   // A persistent restore failure deletes the session, unblocks the request, and
   // drops the in-flight fetcher.
-  EXPECT_CALL(store(), DeleteSession(session_key_));
+  EXPECT_CALL(store(), DeleteSession(session_key()));
   std::move(restore_key_callback)
       .Run(base::unexpected(unexportable_keys::ServiceError::kKeyNotFound));
   EXPECT_EQ(future.Take(), RefreshResult::kFatalError);
-  EXPECT_EQ(service().GetSession(session_key_), nullptr);
+  EXPECT_EQ(service().GetSession(session_key()), nullptr);
   EXPECT_EQ(GetOngoingRegistrationFetchesCount(), 0u);
 }
 
@@ -4346,10 +4502,10 @@ TEST_F(ConcurrentKeyRestoreTest,
 // fetcher was started first and is dropped again.
 TEST_F(ConcurrentKeyRestoreTest, KeyRestoreFailsSynchronously) {
   LoadSessionWithUnrestoredKey();
-  EXPECT_CALL(store(), RestoreSessionBindingKey(session_key_, _, _))
+  EXPECT_CALL(store(), RestoreSessionBindingKey(session_key(), _, _))
       .WillOnce(RunOnceCallback<2>(
           base::unexpected(unexportable_keys::ServiceError::kKeyNotFound)));
-  EXPECT_CALL(store(), DeleteSession(session_key_));
+  EXPECT_CALL(store(), DeleteSession(session_key()));
 
   RegistrationFetcher::RegistrationCompleteCallback fetch_callback;
   ScopedTestRegistrationFetcher scoped_test_fetcher =
@@ -4358,7 +4514,7 @@ TEST_F(ConcurrentKeyRestoreTest, KeyRestoreFailsSynchronously) {
   DeferRefreshRequest(future);
   EXPECT_TRUE(fetch_callback);
   EXPECT_EQ(future.Take(), RefreshResult::kFatalError);
-  EXPECT_EQ(service().GetSession(session_key_), nullptr);
+  EXPECT_EQ(service().GetSession(session_key()), nullptr);
   EXPECT_EQ(GetOngoingRegistrationFetchesCount(), 0u);
 }
 
@@ -4371,7 +4527,7 @@ TEST_F(ConcurrentKeyRestoreTest, RefreshSucceedsBeforeKeyIsRestored) {
   AddHttpResponse(kTestRefreshUrl);
   EXPECT_CALL(
       store(),
-      SaveSession(session_key_.site,
+      SaveSession(session_key().site,
                   Property(&Session::unexportable_key_id,
                            base::test::ErrorIs(
                                unexportable_keys::ServiceError::kKeyNotReady)),
@@ -4385,7 +4541,7 @@ TEST_F(ConcurrentKeyRestoreTest, RefreshSucceedsBeforeKeyIsRestored) {
 
   const unexportable_keys::UnexportableSigningKeyId key;
   std::move(restore_key_callback).Run(key);
-  EXPECT_THAT(service().GetSession(session_key_),
+  EXPECT_THAT(service().GetSession(session_key()),
               Pointee(Property(&Session::unexportable_key_id,
                                base::test::ValueIs(key))));
 }
@@ -4405,7 +4561,7 @@ TEST_F(ConcurrentKeyRestoreTest, RestoredKeySignsChallenge) {
 
   SessionStore::RestoreSessionBindingKeyCallback restore_key_callback;
   LoadSessionWithUnrestoredKey(&restore_key_callback, kRefreshUrlString);
-  Session* loaded_session = service().GetSession(session_key_);
+  Session* loaded_session = service().GetSession(session_key());
   ASSERT_TRUE(loaded_session);
 
   base::test::TestFuture<void> unsigned_request;
@@ -4439,7 +4595,7 @@ TEST_F(ConcurrentKeyRestoreTest, RestoredKeySignsChallenge) {
   EXPECT_FALSE(future.IsReady());
   EXPECT_EQ(GetOngoingRegistrationFetchesCount(), 1u);
 
-  EXPECT_CALL(store(), SaveSession(session_key_.site,
+  EXPECT_CALL(store(), SaveSession(session_key().site,
                                    Property(&Session::unexportable_key_id,
                                             base::test::ValueIs(key)),
                                    SessionStore::SaveSessionMode::kRefresh));
@@ -4465,7 +4621,7 @@ TEST_F(ConcurrentKeyRestoreTest, RefreshedSessionGetsKeyRestoredLater) {
   const Session* refreshed_session_ptr = refreshed_session.get();
   EXPECT_CALL(
       store(),
-      SaveSession(session_key_.site,
+      SaveSession(session_key().site,
                   Property(&Session::unexportable_key_id,
                            base::test::ErrorIs(
                                unexportable_keys::ServiceError::kKeyNotReady)),
@@ -4473,7 +4629,7 @@ TEST_F(ConcurrentKeyRestoreTest, RefreshedSessionGetsKeyRestoredLater) {
   std::move(fetch_callback)
       .Run(nullptr, RegistrationResult(std::move(refreshed_session)));
   EXPECT_EQ(future.Take(), RefreshResult::kRefreshed);
-  ASSERT_EQ(service().GetSession(session_key_), refreshed_session_ptr);
+  ASSERT_EQ(service().GetSession(session_key()), refreshed_session_ptr);
 
   const unexportable_keys::UnexportableSigningKeyId key;
   std::move(restore_key_callback).Run(key);
@@ -4493,7 +4649,7 @@ TEST_F(ConcurrentKeyRestoreTest, StaleKeyRestoreFailureKeepsNextRefresh) {
           .spec());
   SessionStore::RestoreSessionBindingKeyCallback restore_key_callback_1;
   SessionStore::RestoreSessionBindingKeyCallback restore_key_callback_2;
-  EXPECT_CALL(store(), RestoreSessionBindingKey(session_key_, _, _))
+  EXPECT_CALL(store(), RestoreSessionBindingKey(session_key(), _, _))
       .WillOnce(SaveArgByMove<2>(&restore_key_callback_1))
       .WillOnce(SaveArgByMove<2>(&restore_key_callback_2));
 
@@ -4525,10 +4681,41 @@ TEST_F(ConcurrentKeyRestoreTest, StaleKeyRestoreFailureKeepsNextRefresh) {
   EXPECT_EQ(GetOngoingRegistrationFetchesCount(), 0u);
 }
 
+// The session is replaced while a refresh that started without the session's
+// key waits for it. The replacement must keep its own key, and the waiting
+// refresh fetcher must be dropped.
+TEST_F(ConcurrentKeyRestoreTest,
+       KeyRestoredAfterSessionReplacedDropsPendingRefresh) {
+  SessionStore::RestoreSessionBindingKeyCallback restore_key_callback;
+  LoadSessionWithUnrestoredKey(&restore_key_callback);
+  RegistrationFetcher::RegistrationCompleteCallback fetch_callback;
+  base::test::TestFuture<RefreshResult> future;
+  {
+    ScopedTestRegistrationFetcher scoped_test_fetcher =
+        CaptureRefreshCallback(&fetch_callback);
+    DeferRefreshRequest(future);
+  }
+  ASSERT_TRUE(fetch_callback);
+  ASSERT_TRUE(restore_key_callback);
+  const Session::KeyIdOrError replacement_key = RegisterReplacementSession();
+  // Test fetchers never remove themselves, so count relative to now.
+  const size_t fetch_count = GetOngoingRegistrationFetchesCount();
+
+  std::move(restore_key_callback)
+      .Run(unexportable_keys::UnexportableSigningKeyId());
+
+  EXPECT_THAT(
+      service().GetSession(session_key()),
+      Pointee(Property(&Session::unexportable_key_id, replacement_key)));
+  EXPECT_EQ(GetOngoingRegistrationFetchesCount(), fetch_count - 1);
+  ASSERT_TRUE(future.IsReady());
+  EXPECT_EQ(future.Take(), RefreshResult::kTransientSigningError);
+}
+
 TEST_F(ConcurrentKeyRestoreTest, CachedChallengeRestoresKeyFirst) {
   SessionStore::RestoreSessionBindingKeyCallback restore_key_callback;
   LoadSessionWithUnrestoredKey(&restore_key_callback);
-  Session* session = service().GetSession(session_key_);
+  Session* session = service().GetSession(session_key());
   ASSERT_TRUE(session);
   session->set_cached_challenge("challenge");
 
@@ -4567,6 +4754,65 @@ TEST_F(ConcurrentKeyRestoreTest, CrossSiteRefreshAllowedRestoresKeyFirst) {
   std::move(restore_key_callback)
       .Run(unexportable_keys::UnexportableSigningKeyId());
   EXPECT_TRUE(fetch_callback);
+}
+
+// Without a cached challenge, a prewarm refresh sends its unsigned request
+// before the session key is restored. A deferred request that joins it upgrades
+// that in-flight request, and doesn't restore the key again.
+TEST_F(ConcurrentKeyRestoreTest, JoinUpgradesFetcherStartedBeforeKeyRestore) {
+  // Not `AddScopedFeatureList()`: this list must be destroyed before the
+  // fixture's `feature_list_`.
+  base::test::ScopedFeatureList feature_list(
+      features::kDeviceBoundSessionsProactiveRefreshImprovements);
+
+  // Prewarm unwraps the key at no lower than `kUserVisible`. `store()` is a
+  // strict mock, so this also checks that the join doesn't restore the key
+  // again.
+  SessionStore::RestoreSessionBindingKeyCallback restore_key_callback;
+  ASSERT_NO_FATAL_FAILURE(LoadSessionWithUnrestoredKey(
+      &restore_key_callback, kRefreshUrlString,
+      unexportable_keys::BackgroundTaskPriority::kUserVisible));
+
+  // The refresh endpoint never answers, so the refresh request stays in flight.
+  base::test::TestFuture<URLRequest*> intercept_future;
+  net::URLRequestFilter::GetInstance()->AddUrlInterceptor(
+      kTestRefreshUrl, std::make_unique<HungRefreshCapturingInterceptor>(
+                           intercept_future.GetRepeatingCallback()));
+
+  // The cookie lookup and the start of the refresh are synchronous.
+  service().PrewarmSessionsForUrl(kTestUrl, base::DoNothing());
+  ASSERT_TRUE(intercept_future.IsReady());
+  URLRequest* refresh_request = intercept_future.Take();
+  ASSERT_TRUE(refresh_request);
+  EXPECT_EQ(refresh_request->priority(), IDLE);
+  ASSERT_TRUE(restore_key_callback);
+  EXPECT_EQ(GetOngoingRegistrationFetchesCount(), 1u);
+
+  // A deferred request joins the refresh while the key is being restored.
+  base::test::TestFuture<RefreshResult> future;
+  DeferRefreshRequest(future);
+  EXPECT_EQ(refresh_request->priority(), HIGHEST);
+  EXPECT_EQ(GetOngoingRegistrationFetchesCount(), 1u);
+}
+
+TEST_F(SessionServiceImplWithStoreTest,
+       UpgradesJoinedPrewarmDuringKeyRestoreWhenEnabled) {
+  AddScopedFeatureList().InitAndEnableFeature(
+      features::kDeviceBoundSessionsProactiveRefreshImprovements);
+  RequestPriority refresh_request_priority = DEFAULT_PRIORITY;
+  ASSERT_NO_FATAL_FAILURE(
+      JoinPrewarmDuringKeyRestore(&refresh_request_priority));
+  EXPECT_EQ(refresh_request_priority, HIGHEST);
+}
+
+TEST_F(SessionServiceImplWithStoreTest,
+       DoesNotUpgradeJoinedPrewarmDuringKeyRestoreWhenDisabled) {
+  AddScopedFeatureList().InitAndDisableFeature(
+      features::kDeviceBoundSessionsProactiveRefreshImprovements);
+  RequestPriority refresh_request_priority = DEFAULT_PRIORITY;
+  ASSERT_NO_FATAL_FAILURE(
+      JoinPrewarmDuringKeyRestore(&refresh_request_priority));
+  EXPECT_EQ(refresh_request_priority, IDLE);
 }
 
 TEST_F(SessionServiceImplWithStoreTest, RecoveryFromTransientSigningError) {
@@ -4983,6 +5229,109 @@ TEST_F(SessionServiceImplWithStoreTest,
   EXPECT_EQ(refresh_future.Take(), RefreshResult::kRefreshed);
 }
 
+// Another origin on the same site replaces the session while its key is being
+// restored for a refresh. The replacement must keep its own key, and the
+// refresh must not continue with it.
+TEST_F(SessionServiceImplWithStoreTest,
+       KeyRestoredAfterSessionReplacedIsNotInstalled) {
+  SessionStore::RestoreSessionBindingKeyCallback restore_key_callback;
+  LoadSessionWithUnrestoredKey(&restore_key_callback);
+  base::test::TestFuture<RefreshResult> future;
+  DeferRefreshRequest(future);
+  ASSERT_TRUE(restore_key_callback);
+  const Session::KeyIdOrError replacement_key = RegisterReplacementSession();
+  RegistrationFetcher::RegistrationCompleteCallback fetch_callback;
+  ScopedTestRegistrationFetcher scoped_test_fetcher =
+      CaptureRefreshCallback(&fetch_callback);
+
+  std::move(restore_key_callback)
+      .Run(unexportable_keys::UnexportableSigningKeyId());
+
+  EXPECT_THAT(
+      service().GetSession(session_key()),
+      Pointee(Property(&Session::unexportable_key_id, replacement_key)));
+  EXPECT_FALSE(fetch_callback);
+  ASSERT_TRUE(future.IsReady());
+  EXPECT_EQ(future.Take(), RefreshResult::kTransientSigningError);
+}
+
+// A persistent error restoring the key of a replaced session must not delete
+// the replacement.
+TEST_F(SessionServiceImplWithStoreTest,
+       KeyRestoreFailureAfterSessionReplacedKeepsReplacement) {
+  SessionStore::RestoreSessionBindingKeyCallback restore_key_callback;
+  LoadSessionWithUnrestoredKey(&restore_key_callback);
+  base::test::TestFuture<RefreshResult> future;
+  DeferRefreshRequest(future);
+  ASSERT_TRUE(restore_key_callback);
+  const Session::KeyIdOrError replacement_key = RegisterReplacementSession();
+
+  std::move(restore_key_callback)
+      .Run(base::unexpected(unexportable_keys::ServiceError::kKeyNotFound));
+
+  EXPECT_THAT(
+      service().GetSession(session_key()),
+      Pointee(Property(&Session::unexportable_key_id, replacement_key)));
+  ASSERT_TRUE(future.IsReady());
+  EXPECT_EQ(future.Take(), RefreshResult::kTransientSigningError);
+}
+
+// A federated registration restores its provider session's key, and another
+// origin on the provider's site replaces the provider session meanwhile. The
+// registration must fail instead of using the replacement as its provider.
+TEST_F(SessionServiceImplWithStoreTest,
+       FederatedProviderSessionReplacedDuringKeyRestore) {
+  auto [provider_session_key, provider_key, fetch_param] =
+      SetUpFederatedRegistration();
+  SessionStore::RestoreSessionBindingKeyCallback restore_key_callback;
+  EXPECT_CALL(store(), RestoreSessionBindingKey(provider_session_key, _, _))
+      .WillOnce(SaveArgByMove<2>(&restore_key_callback));
+  service().RegisterBoundSession(
+      SessionService::OnAccessCallback(), std::move(fetch_param),
+      IsolationInfo::CreateTransient(/*nonce=*/std::nullopt), SiteForCookies(),
+      NetLogWithSource(), /*original_request_initiator=*/std::nullopt);
+  ASSERT_TRUE(restore_key_callback);
+  const Session::KeyIdOrError replacement_key = RegisterReplacementSession();
+
+  base::HistogramTester histograms;
+  auto scoped_test_fetcher = ScopedTestRegistrationFetcher::CreateWithSuccess(
+      "RelyingSession", "https://rp.com/refresh", "https://rp.com");
+  // `provider_key` matches the thumbprint in `fetch_param`.
+  std::move(restore_key_callback).Run(provider_key);
+
+  histograms.ExpectUniqueSample(
+      "Net.DeviceBoundSessions.RegistrationResult",
+      SessionError::kInvalidFederatedSessionProviderFailedToRestoreKey, 1);
+  EXPECT_THAT(
+      service().GetSession(provider_session_key),
+      Pointee(Property(&Session::unexportable_key_id, replacement_key)));
+}
+
+// Restores of the same wrapped key can overlap. The key service gives both the
+// same key ID, so the restore that finishes second must succeed too.
+TEST_F(SessionServiceImplWithStoreTest, OverlappingKeyRestoresBothSucceed) {
+  LoadSessionWithUnrestoredKey();
+  SessionStore::RestoreSessionBindingKeyCallback restore_key_callback_1;
+  SessionStore::RestoreSessionBindingKeyCallback restore_key_callback_2;
+  EXPECT_CALL(store(), RestoreSessionBindingKey(session_key(), _, _))
+      .WillOnce(SaveArgByMove<2>(&restore_key_callback_1))
+      .WillOnce(SaveArgByMove<2>(&restore_key_callback_2));
+  using KeyFuture = base::test::TestFuture<
+      std::optional<unexportable_keys::UnexportableSigningKeyId>>;
+  KeyFuture future_1;
+  KeyFuture future_2;
+  CallRestoreSessionKey(future_1.GetCallback());
+  CallRestoreSessionKey(future_2.GetCallback());
+  ASSERT_TRUE(restore_key_callback_1);
+  ASSERT_TRUE(restore_key_callback_2);
+
+  const unexportable_keys::UnexportableSigningKeyId key;
+  std::move(restore_key_callback_1).Run(key);
+  std::move(restore_key_callback_2).Run(key);
+  EXPECT_EQ(future_1.Take(), key);
+  EXPECT_EQ(future_2.Take(), key);
+}
+
 TEST_F(SessionServiceImplWithStoreTest, NoSessionUsageDuringInitialization) {
   net::TestDelegate delegate;
   std::unique_ptr<URLRequest> request =
@@ -5113,6 +5462,152 @@ TEST_F(SessionServiceImplWithStoreTest,
   EXPECT_EQ(stored_session->expiry_date(), expected_expiry);
 }
 
+// Tests for restoring a session's binding key during a proactive refresh,
+// gated by `kDeviceBoundSessionsProactiveRefreshImprovements`.
+class SessionServiceImplProactiveKeyRestoreTest
+    : public SessionServiceImplWithStoreTest {
+ public:
+  using Priority = unexportable_keys::BackgroundTaskPriority;
+  using ProactiveRefreshAttempt = SessionServiceImpl::ProactiveRefreshAttempt;
+
+  static constexpr char kAttemptHistogram[] =
+      "Net.DeviceBoundSessions.ProactiveRefreshAttempt";
+  static constexpr char kProactiveResultHistogram[] =
+      "Net.DeviceBoundSessions.RefreshResult.Proactive";
+
+  SessionServiceImplProactiveKeyRestoreTest() {
+    AddScopedFeatureList().InitAndEnableFeature(
+        features::kDeviceBoundSessionsProactiveRefreshImprovements);
+  }
+
+  // Returns whether `ShouldDefer()` defers a same-site request for `kTestUrl`
+  // whose bound cookie expires within the proactive refresh threshold, which
+  // instead tries to start a proactive refresh. The cookie must match the
+  // craving in `CreateSessionProto()`, and its 60 second lifetime must stay
+  // below `kProactiveRefreshThreshold` (currently 120 seconds).
+  bool ShouldDeferRequestWithExpiringCookie() {
+    CookieInclusionStatus status;
+    std::unique_ptr<CanonicalCookie> cookie = CanonicalCookie::Create(
+        kTestUrl, "test_cookie=v; Secure; HttpOnly; SameSite=Lax; Max-Age=60",
+        base::Time::Now(), std::nullopt, std::nullopt, CookieSourceType::kHTTP,
+        &status);
+    CHECK(cookie);
+    net::TestDelegate delegate;
+    std::unique_ptr<URLRequest> request = CreateRequestWithContext(
+        context(), kTestUrl, url::Origin::Create(kTestUrl), &delegate);
+    request->set_maybe_sent_cookies({{*cookie, CookieAccessResult()}});
+    DbscRequest dbsc_request(request.get());
+    HttpRequestHeaders extra_headers;
+    return service().ShouldDefer(dbsc_request, &extra_headers).has_value();
+  }
+
+ protected:
+  // The session loaded by `LoadSessionWithUnrestoredKey()`.
+  const SessionKey session_key_{SchemefulSite(kTestUrl),
+                                Session::Id(kSessionId)};
+};
+
+TEST_F(SessionServiceImplProactiveKeyRestoreTest, RestoresKey) {
+  base::HistogramTester histograms;
+  LoadSessionWithUnrestoredKey();
+
+  // A best-effort proactive refresh still unwraps at `kUserVisible`.
+  EXPECT_CALL(store(),
+              RestoreSessionBindingKey(session_key_, Priority::kUserVisible, _))
+      .WillOnce(
+          RunOnceCallback<2>(unexportable_keys::UnexportableSigningKeyId()));
+  auto scoped_test_fetcher = ScopedTestRegistrationFetcher::CreateWithSuccess(
+      kSessionId, kUrlString, kOrigin);
+  EXPECT_CALL(store(), SaveSession);
+  EXPECT_FALSE(ShouldDeferRequestWithExpiringCookie());
+
+  histograms.ExpectUniqueSample(
+      kAttemptHistogram, ProactiveRefreshAttempt::kAttemptedWithKeyRestore, 1);
+  histograms.ExpectUniqueSample(kProactiveResultHistogram,
+                                SessionError::kSuccess, 1);
+}
+
+TEST_F(SessionServiceImplProactiveKeyRestoreTest, SkipsKeyRestoreWhenDisabled) {
+  AddScopedFeatureList().InitAndDisableFeature(
+      features::kDeviceBoundSessionsProactiveRefreshImprovements);
+  base::HistogramTester histograms;
+  LoadSessionWithUnrestoredKey();
+
+  // `StrictMock` fails the test if the store is asked to restore the key.
+  EXPECT_FALSE(ShouldDeferRequestWithExpiringCookie());
+
+  EXPECT_TRUE(service().GetSession(session_key_));
+  histograms.ExpectUniqueSample(kAttemptHistogram,
+                                ProactiveRefreshAttempt::kMissingKey, 1);
+}
+
+TEST_F(SessionServiceImplProactiveKeyRestoreTest, WaitsForAsyncKeyRestore) {
+  base::HistogramTester histograms;
+  SessionStore::RestoreSessionBindingKeyCallback restore_key_callback;
+  LoadSessionWithUnrestoredKey(&restore_key_callback, kUrlString,
+                               Priority::kUserVisible);
+
+  // The first request starts a proactive refresh, which waits for the key.
+  EXPECT_FALSE(ShouldDeferRequestWithExpiringCookie());
+  ASSERT_TRUE(restore_key_callback);
+
+  // Another request in the proactive refresh window doesn't restore it again.
+  EXPECT_FALSE(ShouldDeferRequestWithExpiringCookie());
+
+  // A request missing the cookie waits for the pending proactive refresh.
+  base::test::TestFuture<RefreshResult> future;
+  DeferRefreshRequest(future);
+  EXPECT_FALSE(future.IsReady());
+
+  // Once the key is restored, the refresh continues and unblocks the request.
+  auto scoped_test_fetcher = ScopedTestRegistrationFetcher::CreateWithSuccess(
+      kSessionId, kUrlString, kOrigin);
+  EXPECT_CALL(store(), SaveSession);
+  std::move(restore_key_callback)
+      .Run(unexportable_keys::UnexportableSigningKeyId());
+  EXPECT_EQ(future.Take(), RefreshResult::kRefreshedAsWaiter);
+
+  histograms.ExpectBucketCount(
+      kAttemptHistogram, ProactiveRefreshAttempt::kAttemptedWithKeyRestore, 1);
+  histograms.ExpectBucketCount(
+      kAttemptHistogram, ProactiveRefreshAttempt::kExistingProactiveRefresh, 1);
+  histograms.ExpectTotalCount(kAttemptHistogram, 2);
+  histograms.ExpectUniqueSample(kProactiveResultHistogram,
+                                SessionError::kSuccess, 1);
+}
+
+// After a transient key restore failure, the next proactive refresh retries
+// the restore, like a refresh for a deferred request would.
+TEST_F(SessionServiceImplProactiveKeyRestoreTest,
+       RetriesAfterTransientFailure) {
+  base::HistogramTester histograms;
+  LoadSessionWithUnrestoredKey();
+  EXPECT_CALL(store(),
+              RestoreSessionBindingKey(session_key_, Priority::kUserVisible, _))
+      .WillOnce(RunOnceCallback<2>(
+          base::unexpected(unexportable_keys::ServiceError::kKeyNotReady)))
+      .WillOnce(
+          RunOnceCallback<2>(unexportable_keys::UnexportableSigningKeyId()));
+
+  EXPECT_FALSE(ShouldDeferRequestWithExpiringCookie());
+  // The refresh endpoint was never contacted.
+  histograms.ExpectTotalCount(kProactiveResultHistogram, 0);
+  histograms.ExpectTotalCount(
+      "Net.DeviceBoundSessions.ProactiveRefreshDuration", 1);
+
+  // A later request in the proactive refresh window restores the key and
+  // refreshes.
+  auto scoped_test_fetcher = ScopedTestRegistrationFetcher::CreateWithSuccess(
+      kSessionId, kUrlString, kOrigin);
+  EXPECT_CALL(store(), SaveSession);
+  EXPECT_FALSE(ShouldDeferRequestWithExpiringCookie());
+
+  histograms.ExpectUniqueSample(
+      kAttemptHistogram, ProactiveRefreshAttempt::kAttemptedWithKeyRestore, 2);
+  histograms.ExpectUniqueSample(kProactiveResultHistogram,
+                                SessionError::kSuccess, 1);
+}
+
 TEST_F(SessionServiceImplTest, GoogleRegistrationLog) {
   base::HistogramTester histogram_tester;
   auto scoped_test_fetcher = ScopedTestRegistrationFetcher::CreateWithSuccess(
@@ -5186,6 +5681,8 @@ TEST_F(SessionServiceImplTest, DeferringRefreshBlocksDeferring) {
 }
 
 TEST_F(SessionServiceImplTest, DeferredWaitersCanTriggerAnotherRefresh) {
+  base::HistogramTester histograms;
+
   // Register a session with kSessionId.
   AddSessionsForTesting({{kSessionId, kRefreshUrlString, kOrigin}});
 
@@ -5238,6 +5735,10 @@ TEST_F(SessionServiceImplTest, DeferredWaitersCanTriggerAnotherRefresh) {
 
   RefreshResult result2 = future2.Take();
   EXPECT_EQ(result2, RefreshResult::kRefreshedAsWaiter);
+  // Neither request waited on a proactive refresh.
+  histograms.ExpectTotalCount(
+      "Net.DeviceBoundSessions.RequestDeferredDuration.JoinedProactiveRefresh",
+      0);
 
   // Simulate what `URLRequestHttpJob` does when it receives the callback.
   SessionKey session_key{site, Session::Id(kSessionId)};
@@ -5313,6 +5814,15 @@ TEST_F(SessionServiceImplTest, ProactiveRefreshBlocksDeferring) {
   service().DeferRequestForRefresh(*dbsc_request, deferral,
                                    future.GetCallback());
 
+  // Defer a second request onto the same proactive refresh.
+  std::unique_ptr<URLRequest> request2 =
+      context()->CreateRequest(kTestUrl, IDLE, &delegate, kDummyAnnotation,
+                               net::handles::kInvalidNetworkHandle);
+  DbscRequest dbsc_request2(request2.get());
+  base::test::TestFuture<RefreshResult> future2;
+  service().DeferRequestForRefresh(dbsc_request2, deferral,
+                                   future2.GetCallback());
+
   // We still only do the proactive refresh
   EXPECT_EQ(tracker.num_pending_refreshes(), 1);
 
@@ -5320,10 +5830,32 @@ TEST_F(SessionServiceImplTest, ProactiveRefreshBlocksDeferring) {
       RegistrationResult(RegistrationResult::NoSessionConfigChange(),
                          /*maybe_stored_cookies=*/{}));
   EXPECT_EQ(future.Take(), RefreshResult::kRefreshedAsWaiter);
+  EXPECT_EQ(future2.Take(), RefreshResult::kRefreshedAsWaiter);
 
   histograms.ExpectUniqueSample(
       "Net.DeviceBoundSessions.ProactiveRefreshAttempt",
       SessionServiceImpl::ProactiveRefreshAttempt::kAttempted, 1);
+  // One sample per request that waited on the proactive refresh.
+  histograms.ExpectTotalCount(
+      "Net.DeviceBoundSessions.RequestDeferredDuration.JoinedProactiveRefresh",
+      2);
+}
+
+TEST_F(SessionServiceImplTest, UpgradesJoinedProactiveRefreshWhenEnabled) {
+  AddScopedFeatureList().InitAndEnableFeature(
+      features::kDeviceBoundSessionsProactiveRefreshImprovements);
+  RequestPriority refresh_request_priority = DEFAULT_PRIORITY;
+  ASSERT_NO_FATAL_FAILURE(JoinHungProactiveRefresh(&refresh_request_priority));
+  EXPECT_EQ(refresh_request_priority, HIGHEST);
+}
+
+TEST_F(SessionServiceImplTest,
+       DoesNotUpgradeJoinedProactiveRefreshWhenDisabled) {
+  AddScopedFeatureList().InitAndDisableFeature(
+      features::kDeviceBoundSessionsProactiveRefreshImprovements);
+  RequestPriority refresh_request_priority = DEFAULT_PRIORITY;
+  ASSERT_NO_FATAL_FAILURE(JoinHungProactiveRefresh(&refresh_request_priority));
+  EXPECT_EQ(refresh_request_priority, IDLE);
 }
 
 // A proactive refresh started from ShouldDefer() can complete synchronously
@@ -6054,6 +6586,8 @@ TEST_F(SessionServiceImplTest,
 
 TEST_F(SessionServiceImplTest,
        PrewarmSessionsForUrl_SigningQuotaExceededJoinsDeferredRefresh) {
+  base::HistogramTester histograms;
+
   AddSessionsForTesting({{kSessionId, kRefreshUrlString, kOrigin}});
 
   RefreshTracker tracker;
@@ -6096,6 +6630,11 @@ TEST_F(SessionServiceImplTest,
   ASSERT_TRUE(future.Wait());
   EXPECT_THAT(future.Get().results,
               testing::ElementsAre(RefreshResult::kRefreshed));
+  // The prewarm joined the deferred request's refresh, so the deferred request
+  // didn't wait on a proactive refresh.
+  histograms.ExpectTotalCount(
+      "Net.DeviceBoundSessions.RequestDeferredDuration.JoinedProactiveRefresh",
+      0);
 }
 
 TEST_F(SessionServiceImplTest,
@@ -8520,4 +9059,5 @@ TEST_F(SessionServiceImplWithStoreSingleSignOnTest,
               ValueIs(aik_id));
   EXPECT_FALSE(sso_key_manager().HasPreProvisionedKeysForTesting());
 }
+
 }  // namespace net::device_bound_sessions

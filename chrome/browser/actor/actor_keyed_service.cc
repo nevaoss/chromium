@@ -40,6 +40,9 @@
 #include "chrome/browser/actor/execution_engine.h"
 #include "chrome/browser/actor/headless_web_contents_manager.h"
 #include "chrome/browser/actor/tab_observation_strategy.h"
+#include "chrome/browser/actor/task_ui/actor_task_ui_model.h"
+#include "chrome/browser/actor/task_ui/actor_task_ui_model_impl.h"
+#include "chrome/browser/actor/task_ui/buildflags.h"
 #include "chrome/browser/actor/tools/tool_request.h"
 #include "chrome/browser/actor/tools/tool_result.h"
 #include "chrome/browser/actor/transport/chrome_actuation_transport_handler_factory.h"
@@ -188,6 +191,7 @@ ActorSurfaceHandle ScopedHeadlessActorSurface::ReleaseOwnership(
 
 ActorKeyedService::ActorKeyedService(Profile* profile) : profile_(profile) {
   actor_ui_state_manager_ = std::make_unique<ui::ActorUiStateManager>(*this);
+  actor_task_ui_model_ = std::make_unique<ActorTaskUiModelImpl>(*this);
   headless_web_contents_manager_ =
       std::make_unique<HeadlessWebContentsManager>(profile_);
   surface_registry_ = std::make_unique<ActorSurfaceRegistry>(
@@ -441,6 +445,7 @@ void ActorKeyedService::Shutdown() {
     }
     actuation_transport_handler_factory_.reset();
   }
+  actor_task_ui_model_.reset();
   surface_registry_.reset();
   headless_web_contents_manager_.reset();
   trace_file_serializer_.reset();
@@ -1174,6 +1179,18 @@ ui::ActorUiStateManager* ActorKeyedService::GetActorUiStateManager(
     base::PassKey<ui::ActorUiStateManager>) {
   return actor_ui_state_manager_.get();
 }
+
+ActorTaskUiModel* ActorKeyedService::GetActorTaskUiModel() {
+  return actor_task_ui_model_.get();
+}
+
+#if BUILDFLAG(ENABLE_ACTOR_TASK_UI_FAKE_SCENARIO)
+void ActorKeyedService::SetActorTaskUiModel(
+    base::PassKey<ActorKeyedServiceFactory>,
+    std::unique_ptr<ActorTaskUiModel> model) {
+  actor_task_ui_model_ = std::move(model);
+}
+#endif
 
 bool ActorKeyedService::IsActiveOnTab(const tabs::TabInterface& tab) const {
   ActorSurfaceHandle actor_surface_handle =

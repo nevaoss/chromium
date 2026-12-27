@@ -1915,7 +1915,7 @@ targets.mixin(
             targets.cipd_package(
                 package = "infra/tools/mac_toolchain/${platform}",
                 location = ".",
-                revision = "git_revision:bc2eb815d4eb1d66007cc1f19dcbe57f59a76b2d",
+                revision = "git_revision:69b017921c0fb07ddc9781049d9d09a9948c7d1d",
             ),
         ],
     ),
@@ -2238,6 +2238,15 @@ targets.mixin(
                 revision = "oW6-jyOPGwPJeLlaldYwrxZoYqzXpjO1OZUdyF3Qq7sC",
             ),
         ],
+    ),
+)
+
+targets.mixin(
+    name = "win-any",
+    swarming = targets.swarming(
+        dimensions = {
+            "os": "Windows",
+        },
     ),
 )
 

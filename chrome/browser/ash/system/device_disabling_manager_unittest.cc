@@ -14,14 +14,12 @@
 #include "base/functional/callback_helpers.h"
 #include "base/memory/ref_counted.h"
 #include "base/run_loop.h"
-#include "chrome/browser/ash/policy/core/device_cloud_policy_manager_ash.h"
 #include "chrome/browser/ash/policy/server_backed_state/server_backed_device_state.h"
 #include "chrome/browser/ash/settings/device_settings_service.h"
 #include "chrome/browser/ash/settings/scoped_cros_settings_test_helper.h"
 #include "chrome/browser/browser_process_platform_part.h"
 #include "chrome/test/base/testing_browser_process.h"
 #include "chromeos/ash/components/dbus/session_manager/fake_session_manager_client.h"
-#include "chromeos/ash/components/login/login_state/login_state.h"
 #include "chromeos/ash/components/policy/device_policy/device_policy_builder.h"
 #include "chromeos/ash/components/system/fake_statistics_provider.h"
 #include "components/account_id/account_id.h"
@@ -106,8 +104,6 @@ void DeviceDisablingManagerTestBase::SetUp() {
   ASSERT_TRUE(user_session_test_environment_->AddRegularUser(
       AccountId::FromUserEmailGaiaId(kTestUser, GaiaId(kTestGaiaId))));
 
-  // DeviceRestrictionScheduleController depends on LoginState.
-  LoginState::Initialize();
   // DeviceDisablingManager depends on DeviceRestrictionScheduleController.
   TestingBrowserProcess::GetGlobal()
       ->platform_part()
@@ -120,16 +116,12 @@ void DeviceDisablingManagerTestBase::TearDown() {
   TestingBrowserProcess::GetGlobal()
       ->platform_part()
       ->ShutdownDeviceRestrictionScheduleController();
-  LoginState::Shutdown();
   user_session_test_environment_.reset();
 }
 
 void DeviceDisablingManagerTestBase::CreateDeviceDisablingManager() {
   device_disabling_manager_ = std::make_unique<DeviceDisablingManager>(
       TestingBrowserProcess::GetGlobal()->local_state(),
-      TestingBrowserProcess::GetGlobal()
-          ->platform_part()
-          ->browser_policy_connector_ash(),
       TestingBrowserProcess::GetGlobal()
           ->platform_part()
           ->device_restriction_schedule_controller(),

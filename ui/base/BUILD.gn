@@ -137,6 +137,8 @@ component("base") {
     "dragdrop/os_exchange_data.h",
     "dragdrop/os_exchange_data_provider_factory.cc",
     "dragdrop/os_exchange_data_provider_factory.h",
+    "l10n/app_locale.cc",
+    "l10n/app_locale.h",
     "l10n/chromium_language_matcher.cc",
     "l10n/chromium_language_matcher.h",
     "l10n/formatter.cc",
@@ -184,7 +186,6 @@ component("base") {
     "models/tree_model.cc",
     "models/tree_model.h",
     "models/tree_node_iterator.h",
-    "models/tree_node_model.h",
     "nine_image_painter_factory.cc",
     "nine_image_painter_factory.h",
     "page_transition_types.cc",
@@ -482,6 +483,7 @@ component("base") {
     ":ui_data_pack",
     ":webui_resource_path",
     "//base",
+    "//base/i18n:language_tag",
     "//skia",
     "//third_party/abseil-cpp:absl",
     "//ui/base/mojom:ui_base_types",
@@ -496,6 +498,7 @@ component("base") {
     "//base",
     "//base:base_static",
     "//base:i18n",
+    "//base/i18n:language_tag",
     "//build:android_buildflags",
     "//build:blink_buildflags",
     "//build:branding_buildflags",
@@ -503,7 +506,6 @@ component("base") {
     "//net",
     "//third_party/brotli:dec",
     "//third_party/icu",
-    "//third_party/modp_b64",
     "//third_party/zlib",
     "//third_party/zlib/google:compression_utils",
     "//third_party/zstd:decompress",
@@ -1020,6 +1022,7 @@ test("ui_base_unittests") {
   sources = [
     "class_property_unittest.cc",
     "clipboard/file_info_unittest.cc",
+    "l10n/app_locale_unittest.cc",
     "l10n/l10n_util_unittest.cc",
     "l10n/localized_strings_unittest.cc",
     "l10n/time_format_unittest.cc",
@@ -1151,7 +1154,7 @@ test("ui_base_unittests") {
       "models/dialog_model_unittest.cc",
       "models/list_model_unittest.cc",
       "models/list_selection_model_unittest.cc",
-      "models/tree_node_model_unittest.cc",
+      "models/tree_model_unittest.cc",
       "text/bytes_formatting_unittest.cc",
       "themed_vector_icon_unittest.cc",
       "webui/web_ui_util_unittest.cc",
@@ -1267,12 +1270,14 @@ test("ui_base_unittests") {
   if (is_win) {
     sources += [
       "dragdrop/os_exchange_data_win_unittest.cc",
+      "fullscreen_win_unittest.cc",
       "view_prop_unittest.cc",
       "win/hwnd_subclass_unittest.cc",
       "win/shell_unittest.cc",
       "win/win_cursor_factory_unittest.cc",
     ]
     deps += [
+      ":fullscreen_win",
       "//ui/base/cursor",
       "//ui/base/cursor/mojom:cursor_type_shared",
       "//ui/base/idle:unit_tests",
@@ -1404,6 +1409,7 @@ if (is_win) {
       "fullscreen_win.cc",
       "fullscreen_win.h",
     ]
+    deps = [ "//base" ]
   }
 }
 

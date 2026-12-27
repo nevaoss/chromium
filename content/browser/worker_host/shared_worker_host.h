@@ -7,6 +7,7 @@
 
 #include <list>
 #include <memory>
+#include <optional>
 #include <set>
 #include <string>
 #include <vector>
@@ -17,6 +18,7 @@
 #include "base/scoped_observation.h"
 #include "base/supports_user_data.h"
 #include "base/unguessable_token.h"
+#include "build/build_config.h"
 #include "content/browser/back_forward_cache/back_forward_cache_metrics.h"
 #include "content/browser/browser_interface_broker_impl.h"
 #include "content/browser/buckets/bucket_context.h"
@@ -46,6 +48,7 @@
 #include "services/network/public/mojom/client_security_state.mojom.h"
 #include "services/network/public/mojom/permissions_policy/permissions_policy_feature.mojom-forward.h"
 #include "services/network/public/mojom/url_loader_factory.mojom-forward.h"
+#include "third_party/blink/public/common/storage_key/storage_key.h"
 #include "third_party/blink/public/common/tokens/tokens.h"
 #include "third_party/blink/public/mojom/blob/blob_url_store.mojom-forward.h"
 #include "third_party/blink/public/mojom/broadcastchannel/broadcast_channel.mojom.h"
@@ -69,11 +72,14 @@
 #include "third_party/blink/public/mojom/compute_pressure/web_pressure_manager.mojom.h"
 #endif  // BUILDFLAG(ENABLE_COMPUTE_PRESSURE)
 
+#if BUILDFLAG(IS_CHROMEOS)
+#include "base/timer/timer.h"
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
 class GURL;
 
 namespace blink {
 class MessagePortChannel;
-class StorageKey;
 }  // namespace blink
 
 namespace content {
@@ -259,9 +265,10 @@ class CONTENT_EXPORT SharedWorkerHost
   // Computes the IsolationInfo used for network requests and code cache
   // partitions from this worker. The SiteForCookies is nulled out when the
   // worker requires cross-site request semantics for cookies (e.g. a worker in
-  // a third-party context, or one created with a first-party storage key via
-  // the Storage Access API), and the NetworkIsolationPartition is populated
-  // according to GetNetworkIsolationPartition().
+  // a third-party context, one created with a first-party storage key via the
+  // Storage Access API, or one running in a process not permitted to host the
+  // creator's origin), and the NetworkIsolationPartition is populated according
+  // to GetNetworkIsolationPartition().
   net::IsolationInfo ComputeIsolationInfoForNetworkRequest(
       bool is_websocket_request) const;
 
@@ -273,8 +280,27 @@ class CONTENT_EXPORT SharedWorkerHost
 
   net::NetworkAnonymizationKey GetNetworkAnonymizationKey() const;
 
+  // Returns the StorageKey for this worker, clamped to an accessible script
+  // origin or precursorless opaque origin if `GetProcessHost()` is not
+  // permitted to host the creator's origin.
   const blink::StorageKey& GetWorkerStorageKey() const;
 
+  // Returns true if requests from this worker must use cross-site cookie
+  // semantics (null SiteForCookies), including when `GetProcessHost()` is not
+  // permitted to host the creator's origin or when the worker is CSP-sandboxed
+  // to an opaque origin.
+  bool RequiresCrossSiteRequestForCookies() const;
+
+  // Returns true when `kSharedWorkerSiteInstanceFromCreatorOrigin` is enabled
+  // and `GetProcessHost()` is not permitted to host the creator's origin (or
+  // its precursor when opaque).
+  bool ShouldRestrictCreatorOriginForProcess() const;
+
+  const url::Origin& GetWorkerRendererOrigin() const;
+
+  void set_file_url_support(bool file_url_support) {
+    file_url_support_ = file_url_support;
+  }
   const base::UnguessableToken& GetReportingSource() const {
     return reporting_source_;
   }
@@ -303,7 +329,10 @@ class CONTENT_EXPORT SharedWorkerHost
   void CreateCodeCacheHost(
       mojo::PendingReceiver<blink::mojom::CodeCacheHost> receiver);
 
-  // Creates a network factory params for subresource requests from this worker.
+  // Creates network factory params for subresource requests from this worker.
+  // Uses the creator's origin as the initiator lock when the worker process is
+  // permitted to host that origin; otherwise clamps the lock and storage key
+  // and enforces cross-site cookie semantics.
   network::mojom::URLLoaderFactoryParamsPtr
   CreateNetworkFactoryParamsForSubresources();
 
@@ -347,6 +376,8 @@ class CONTENT_EXPORT SharedWorkerHost
 
   bool HasActiveClients() const;
 
+  const url::Origin& GetEffectiveOriginLockForSubresources() const;
+
   // blink::mojom::SharedWorkerHost methods:
   void OnConnected(int connection_request_id) override;
   void OnContextClosed() override;
@@ -384,6 +415,12 @@ class CONTENT_EXPORT SharedWorkerHost
 
   StoragePartitionImpl* GetStoragePartitionImpl();
 
+#if BUILDFLAG(IS_CHROMEOS)
+  // TODO(crbug.com/589433673): Remove this temporary diagnostic callback once
+  // SharedWorker startup stalls are resolved.
+  void OnStartupWatchdogExpired();
+#endif  // BUILDFLAG(IS_CHROMEOS)
+
   mojo::Receiver<blink::mojom::SharedWorkerHost> receiver_{this};
 
   // |service_| owns |this|.
@@ -396,6 +433,32 @@ class CONTENT_EXPORT SharedWorkerHost
   // This holds information used to match a shared worker connection request to
   // this shared worker.
   SharedWorkerInstance instance_;
+
+  // True when `kSharedWorkerSiteInstanceFromCreatorOrigin` is enabled and
+  // `GetProcessHost()` is not permitted to host the creator's origin.
+  const bool restrict_creator_origin_for_process_;
+
+  // The storage key of this shared worker. Initialized from
+  // `ComputeRestrictedWorkerStorageKey()` when
+  // `restrict_creator_origin_for_process_` is true or from
+  // `instance_.worker_storage_key()` otherwise, and updated to an opaque
+  // StorageKey in `Start()` if the worker script response includes a CSP
+  // `sandbox` directive without `allow-same-origin`.
+  blink::StorageKey worker_storage_key_;
+
+  // The origin used by this shared worker on the renderer side. Initialized
+  // from `worker_storage_key_.origin()` when
+  // `restrict_creator_origin_for_process_` is true or from
+  // `instance_.renderer_origin()` otherwise, and updated in `Start()` if the
+  // worker is sandboxed with an opaque origin.
+  url::Origin renderer_origin_;
+
+  // True when `Start()` observed a CSP `sandbox` directive without
+  // `allow-same-origin` and `kCSPSandboxedWorkerOpaqueOrigin` is enabled.
+  bool is_csp_sandboxed_to_opaque_origin_ = false;
+
+  bool file_url_support_ = false;
+
   ClientList clients_;
 
   std::vector<network::mojom::ContentSecurityPolicyPtr>
@@ -478,11 +541,22 @@ class CONTENT_EXPORT SharedWorkerHost
   const base::UnguessableToken network_restrictions_id_;
 
   // `kAccessViaAPI` if this worker was created via
-  // `StorageAccessHandle.SharedWorker()`. Sent to the renderer so that the
-  // worker's subresource requests are eligible to use the storage-access grant.
-  const net::StorageAccessApiStatus storage_access_api_status_;
+  // `StorageAccessHandle.SharedWorker()`. Cleared to `kNone` if the worker
+  // script is CSP-sandboxed to an opaque origin. Sent to the renderer so that
+  // the worker's subresource requests are eligible to use the storage-access
+  // grant.
+  net::StorageAccessApiStatus storage_access_api_status_;
 
   std::unique_ptr<network::PermissionsPolicy> permissions_policy_;
+
+#if BUILDFLAG(IS_CHROMEOS)
+  // TODO(crbug.com/589433673): Remove this temporary diagnostic state once the
+  // root cause of SharedWorker startup stalls is fixed.
+  bool rph_ready_at_ctor_ = false;
+  bool rph_ready_at_start_ = false;
+  bool ready_for_inspection_ = false;
+  base::OneShotTimer startup_watchdog_timer_;
+#endif  // BUILDFLAG(IS_CHROMEOS)
 
   base::WeakPtrFactory<SharedWorkerHost> weak_factory_{this};
 };

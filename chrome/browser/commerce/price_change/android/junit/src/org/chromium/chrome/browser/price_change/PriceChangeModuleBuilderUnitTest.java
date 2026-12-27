@@ -25,7 +25,6 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import org.chromium.base.Callback;
-import org.chromium.base.supplier.OneshotSupplierImpl;
 import org.chromium.base.test.BaseRobolectricTestRunner;
 import org.chromium.chrome.browser.commerce.ShoppingServiceFactory;
 import org.chromium.chrome.browser.magic_stack.ModuleDelegate;
@@ -33,7 +32,6 @@ import org.chromium.chrome.browser.magic_stack.ModuleProvider;
 import org.chromium.chrome.browser.price_tracking.PriceTrackingFeatures;
 import org.chromium.chrome.browser.price_tracking.PriceTrackingUtilities;
 import org.chromium.chrome.browser.profiles.Profile;
-import org.chromium.chrome.browser.profiles.ProfileProvider;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
 import org.chromium.chrome.browser.ui.favicon.FaviconHelper;
 import org.chromium.chrome.browser.ui.favicon.FaviconHelperJni;
@@ -49,7 +47,6 @@ public class PriceChangeModuleBuilderUnitTest {
     @Rule public MockitoRule mMockitoRule = MockitoJUnit.rule();
 
     @Mock private Profile mProfile;
-    @Mock private ProfileProvider mProfileProvider;
     @Mock private TabModelSelector mTabModelSelector;
     @Mock private ShoppingService mShoppingService;
     @Mock private ModuleDelegate mModuleDelegate;
@@ -64,17 +61,13 @@ public class PriceChangeModuleBuilderUnitTest {
         when(mFaviconHelperJniMock.init()).thenReturn(1L);
         FaviconHelperJni.setInstanceForTesting(mFaviconHelperJniMock);
         when(mProfile.isOffTheRecord()).thenReturn(false);
-        when(mProfileProvider.getOriginalProfile()).thenReturn(mProfile);
+        when(mModuleDelegate.getProfile()).thenReturn(mProfile);
         CommerceFeatureUtilsJni.setInstanceForTesting(mCommerceFeatureUtilsJniMock);
         doReturn(true).when(mCommerceFeatureUtilsJniMock).isPriceAnnotationsEnabled(anyLong());
 
-        var profileProviderSupplier = new OneshotSupplierImpl<ProfileProvider>();
-        profileProviderSupplier.set(mProfileProvider);
         mModuleBuilder =
                 new PriceChangeModuleBuilder(
-                        RuntimeEnvironment.getApplication(),
-                        profileProviderSupplier,
-                        mTabModelSelector);
+                        RuntimeEnvironment.getApplication(), mTabModelSelector);
         ShoppingServiceFactory.setShoppingServiceForTesting(mShoppingService);
     }
 
@@ -83,24 +76,9 @@ public class PriceChangeModuleBuilderUnitTest {
         doReturn(false).when(mCommerceFeatureUtilsJniMock).isPriceAnnotationsEnabled(anyLong());
         assertFalse(PriceTrackingUtilities.isTrackPricesOnTabsEnabled(mProfile));
 
+        assertFalse(mModuleBuilder.isEligible(mProfile));
         assertFalse(mModuleBuilder.build(mModuleDelegate, mBuildCallback));
         verify(mBuildCallback, never()).onResult(any(ModuleProvider.class));
-    }
-
-    @Test
-    public void testBuildModule_NotEligibleWithoutProfileProvider() {
-        mModuleBuilder =
-                new PriceChangeModuleBuilder(
-                        RuntimeEnvironment.getApplication(),
-                        new OneshotSupplierImpl<ProfileProvider>(),
-                        mTabModelSelector);
-        assertFalse(mModuleBuilder.isEligible());
-    }
-
-    @Test
-    public void testBuildModule_NotEligibleWithoutProfile() {
-        when(mProfileProvider.getOriginalProfile()).thenReturn(null);
-        assertFalse(mModuleBuilder.isEligible());
     }
 
     @Test
@@ -109,6 +87,7 @@ public class PriceChangeModuleBuilderUnitTest {
         PriceTrackingFeatures.setPriceAnnotationsEnabledForTesting(true);
         assertTrue(PriceTrackingUtilities.isTrackPricesOnTabsEnabled(mProfile));
 
+        assertTrue(mModuleBuilder.isEligible(mProfile));
         assertTrue(mModuleBuilder.build(mModuleDelegate, mBuildCallback));
         verify(mBuildCallback, times(1)).onResult(any(ModuleProvider.class));
     }

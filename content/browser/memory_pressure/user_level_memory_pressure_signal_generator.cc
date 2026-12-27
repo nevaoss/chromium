@@ -9,6 +9,7 @@
 #include <unistd.h>
 
 #include "base/android/child_process_binding_types.h"
+#include "base/android/device_info.h"
 #include "base/byte_size.h"
 #include "base/compiler_specific.h"
 #include "base/containers/span.h"
@@ -81,11 +82,16 @@ UserLevelMemoryPressureSignalGenerator::MaybeCreate(
     std::unique_ptr<memory_pressure::MemoryPressureVoter> voter) {
   std::unique_ptr<UserLevelMemoryPressureSignalGenerator> generator;
 
+<<<<<<< HEAD
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
   if (features::IsUserLevelMemoryPressureSignalEnabled()) {
 #else   // !BUILDFLAG(IS_NEVA_APPRUNTIME)
   if (base::SysInfo::Is4GbDevice() || base::SysInfo::Is6GbDevice()) {
 #endif  // BUILDFLAG(IS_NEVA_APPRUNTIME)
+=======
+  if (!base::android::device_info::is_desktop() &&
+      (base::SysInfo::Is4GbDevice() || base::SysInfo::Is6GbDevice())) {
+>>>>>>> 161.0.8200.0~1
     generator = base::WrapUnique(
         new UserLevelMemoryPressureSignalGenerator(std::move(voter)));
   }

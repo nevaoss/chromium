@@ -161,12 +161,18 @@ void ShowSimpleInstallDialogForWebApps(
   views::Widget* simple_dialog_widget =
       constrained_window::ShowWebModalDialogViews(dialog.release(),
                                                   web_contents);
+  if (!delegate_weak_ptr) {
+    return;
+  }
   if (IsWidgetCurrentSizeSmallerThanPreferredSize(simple_dialog_widget,
                                                   kSimpleMaxShrinkage)) {
     delegate_weak_ptr->CloseDialogAsIgnored();
     return;
   }
   delegate_weak_ptr->OnWidgetShownStartTracking(simple_dialog_widget);
+  if (!delegate_weak_ptr) {
+    return;
+  }
 
   base::RecordAction(base::UserMetricsAction("WebAppInstallShown"));
   InstallDialogTestResponse auto_response =
@@ -178,19 +184,6 @@ void ShowSimpleInstallDialogForWebApps(
       dialog_delegate->AcceptDialog();
     }
   }
-}
-
-
-
-// Creates a view for the simple install dialog that contains the
-// WebAppIconNameAndOriginView
-std::unique_ptr<views::View> CreateSimpleInstallDialogView(
-    gfx::ImageSkia icon_image,
-    const std::u16string& title,
-    const GURL& start_url,
-    bool is_maskable) {
-  return WebAppIconNameAndOriginView::Create(icon_image, title, start_url,
-                                             is_maskable);
 }
 
 }  // namespace web_app

@@ -17,7 +17,6 @@ import("//chrome/version.gni")
 import("//components/cronet/android/cronet_test_templates.gni")
 import("//testing/test.gni")
 import("//third_party/jni_zero/jni_zero.gni")
-import("//third_party/netty4/netty4.gni")
 import("//third_party/protobuf/proto_library.gni")
 import("//tools/binary_size/sizes.gni")
 import("//url/features.gni")
@@ -1630,8 +1629,6 @@ android_library("cronet_test_apk_java") {
   sources = [
     "test/src/org/chromium/net/CronetTestApplication.java",
     "test/src/org/chromium/net/CronetTestUtil.java",
-    "test/src/org/chromium/net/Http2TestHandler.java",
-    "test/src/org/chromium/net/Http2TestServer.java",
     "test/src/org/chromium/net/MockCertVerifier.java",
     "test/src/org/chromium/net/MockUrlRequestJobFactory.java",
     "test/src/org/chromium/net/NativeTestServer.java",
@@ -1652,7 +1649,6 @@ android_library("cronet_test_apk_java") {
     "//third_party/google-truth:google_truth_java",
     "//third_party/jni_zero:jni_zero_java",
     "//third_party/junit",
-    "//third_party/netty4:netty_all_java",
   ]
 }
 
@@ -1887,7 +1883,6 @@ android_library("cronet_javatests") {
     "//third_party/hamcrest:hamcrest_core_java",
     "//third_party/junit",
     "//third_party/mockito:mockito_java",
-    "//third_party/netty4:netty_all_java",
   ]
   deps += cronet_javatests_deps_to_package
   data = [
@@ -1907,7 +1902,6 @@ cronet_instrumentation_test_apk("cronet_test_instrumentation_apk") {
   android_manifest = "test/javatests/AndroidManifest.xml"
 
   shared_libraries = [ ":cronet_tests" ]
-  loadable_modules = [ "$root_out_dir/libnetty-tcnative.so" ]
 
   sources = cronet_smoketests_native_common_srcs +
             [ "test/smoketests/src/org/chromium/net/smoke/QuicTest.java" ]
@@ -1955,7 +1949,6 @@ cronet_instrumentation_test_apk("cronet_test_instrumentation_apk") {
            "//third_party/hamcrest:hamcrest_core_java",
            "//third_party/junit",
            "//third_party/mockito:mockito_java",
-           "//third_party/netty-tcnative:netty-tcnative-so",
          ] + cronet_tests_androidx_common_srcs
 
   data_deps = [ "//net:test_support" ]
@@ -2113,7 +2106,6 @@ cronet_test("cronet_unittests_android") {
 _test_deps = cronet_javatests_deps_to_package + [
                ":cronet_build_config_java",
                ":cronet_javatests",
-               "//third_party/netty4:netty_all_java",
              ]
 
 # First, generate an intermediate jar with the various source GEN_JNI classes
@@ -2280,30 +2272,18 @@ copy("cronet_package_copy_native_lib_unstripped") {
 
 copy("cronet_package_copy_native_test_lib") {
   testonly = true
-  sources = [
-    "$root_out_dir/lib${_cronet_shared_library_for_testing_name}.so",
-    "$root_out_dir/libnetty-tcnative.so",
-  ]
+  sources = [ "$root_out_dir/lib${_cronet_shared_library_for_testing_name}.so" ]
   outputs =
       [ "$_test_package_dir/libs/${android_app_abi}/{{source_file_part}}" ]
-  deps = [
-    ":cronet_tests",
-    "//third_party/netty-tcnative:netty-tcnative-so",
-  ]
+  deps = [ ":cronet_tests" ]
 }
 
 copy("cronet_package_copy_native_test_lib_unstripped") {
   testonly = true
-  sources = [
-    "$root_out_dir/lib.unstripped/lib${_cronet_shared_library_for_testing_name}.so",
-    "$root_out_dir/lib.unstripped/libnetty-tcnative.so",
-  ]
+  sources = [ "$root_out_dir/lib.unstripped/lib${_cronet_shared_library_for_testing_name}.so" ]
   outputs =
       [ "$_test_package_dir/symbols/${android_app_abi}/{{source_file_part}}" ]
-  deps = [
-    ":cronet_tests",
-    "//third_party/netty-tcnative:netty-tcnative-so",
-  ]
+  deps = [ ":cronet_tests" ]
 }
 
 copy("cronet_package_copy_test_assets") {

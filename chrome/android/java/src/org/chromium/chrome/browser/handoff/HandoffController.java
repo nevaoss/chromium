@@ -10,15 +10,14 @@ import android.app.HandoffActivityData;
 import android.app.HandoffActivityDataRequestInfo;
 import android.app.HandoffActivityParams;
 import android.content.ComponentName;
-import android.content.Context;
+import android.content.Intent;
 import android.net.Uri;
-import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PersistableBundle;
 import android.os.SystemClock;
-import android.os.UserManager;
 import android.provider.Browser;
+import android.util.Base64;
 
 import androidx.annotation.IntDef;
 import androidx.annotation.VisibleForTesting;
@@ -42,6 +41,7 @@ import org.chromium.chrome.browser.tab.TabSelectionType;
 import org.chromium.chrome.browser.tabmodel.TabModelSelector;
 import org.chromium.content_public.browser.GestureListenerManager;
 import org.chromium.content_public.browser.GestureStateListener;
+import org.chromium.content_public.browser.LoadUrlParams;
 import org.chromium.content_public.browser.RenderCoordinates;
 import org.chromium.content_public.browser.RenderFrameHost;
 import org.chromium.content_public.browser.WebContents;
@@ -49,6 +49,7 @@ import org.chromium.url.GURL;
 
 import java.lang.annotation.Retention;
 import java.lang.annotation.RetentionPolicy;
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -58,6 +59,9 @@ import java.util.Objects;
 @NullMarked
 @SuppressLint("NewApi")
 public class HandoffController implements Destroyable {
+    public static final String HANDOFF_INTENT_DISPATCHER_CLASS_NAME =
+            "org.chromium.chrome.browser.handoff.HandoffIntentDispatcher";
+
     @VisibleForTesting static final int FETCH_TEXT_DEBOUNCE_MS = 300;
 
     @IntDef({
@@ -103,6 +107,7 @@ public class HandoffController implements Destroyable {
     private final ActivityTabProvider mActivityTabProvider;
     private final Delegate mDelegate;
     private final ActivityTabTabObserver mActivityTabTabObserver;
+    private final List<HandoffRetentionDelegate> mRetentionDelegates;
     private final Callback<@Nullable Tab> mCurrentTabObserver =
             _ -> updateHandoffState(HandoffEnableTrigger.TAB_SWITCH);
 
@@ -160,7 +165,8 @@ public class HandoffController implements Destroyable {
 
         boolean isHandoffEnabled(Activity activity);
 
-        @Nullable Object buildHandoffActivityData(Activity activity, String url);
+        @Nullable Object buildHandoffActivityData(
+                ComponentName componentName, String url, PersistableBundle extras);
     }
 
     private static class DelegateImpl implements Delegate {
@@ -179,17 +185,9 @@ public class HandoffController implements Destroyable {
         }
 
         @Override
-        public Object buildHandoffActivityData(Activity activity, String url) {
-            PersistableBundle extras = new PersistableBundle();
-            extras.putBoolean(IntentHandler.EXTRA_INVOKED_FROM_HANDOFF, true);
-            extras.putString(IntentHandler.EXTRA_HANDOFF_URL, url);
-            extras.putString(Browser.EXTRA_APPLICATION_ID, activity.getPackageName());
-            extras.putBoolean(Browser.EXTRA_CREATE_NEW_TAB, true);
-
-            return new HandoffActivityData.Builder(
-                            new ComponentName(
-                                    activity,
-                                    BrowserIntentUtils.CHROME_LAUNCHER_ACTIVITY_CLASS_NAME))
+        public Object buildHandoffActivityData(
+                ComponentName componentName, String url, PersistableBundle extras) {
+            return new HandoffActivityData.Builder(componentName)
                     .setFallbackUri(Uri.parse(url))
                     .setExtras(extras)
                     .build();
@@ -213,6 +211,7 @@ public class HandoffController implements Destroyable {
         mTabModelSelector = tabModelSelector;
         mActivityTabProvider = activityTabProvider;
         mDelegate = delegate;
+        mRetentionDelegates = List.of(new HandoffFormDelegate());
         mTabModelSelector.getCurrentTabSupplier().addSyncObserver(mCurrentTabObserver);
         Tab currentTab = activityTabProvider.get();
         mTabLastUrlSeen =
@@ -438,22 +437,13 @@ public class HandoffController implements Destroyable {
 
     @Contract("null -> false")
     private boolean isHandoffEnabled(@Nullable Tab tab) {
-        if (tab == null || tab.isIncognitoBranded() || isDisallowedByPolicy()) {
+        if (tab == null
+                || tab.isIncognitoBranded()
+                || HandoffUtils.isDisallowedByPolicy(mActivity)) {
             return false;
         }
         return !ExternalIntentUrlChecker.isUnsafeExternalIntentUrl(
                 tab.getUrl(), /* allowLocalFiles= */ false);
-    }
-
-    private boolean isDisallowedByPolicy() {
-        UserManager userManager = (UserManager) mActivity.getSystemService(Context.USER_SERVICE);
-        if (userManager != null) {
-            Bundle restrictions = userManager.getUserRestrictions();
-            // TODO(crbug.com/444503472): Change "disallow_handoff" to UserManager#DISALLOW_HANDOFF,
-            // once it is integrated into the Chrome build.
-            return restrictions.getBoolean("disallow_handoff", false);
-        }
-        return false;
     }
 
     public @Nullable HandoffActivityData onHandoffActivityDataRequested(
@@ -481,36 +471,52 @@ public class HandoffController implements Destroyable {
                 attachmentStatus,
                 HandoffScrollAttachmentStatus.NUM_ENTRIES);
 
-        // 2. Build the handoff data via delegate.
-        String url = appendTextFragment(tab.getUrl().getSpec(), mActiveTabTextFragment);
-        return (HandoffActivityData) mDelegate.buildHandoffActivityData(mActivity, url);
+        // 2. Populate retained state from registered delegates and build Handoff data.
+        String url =
+                HandoffUtils.appendTextFragment(tab.getUrl().getSpec(), mActiveTabTextFragment);
+        HandoffRetentionDelegate.HandoffStateBuilder builder =
+                new HandoffRetentionDelegate.HandoffStateBuilder();
+        for (HandoffRetentionDelegate retentionDelegate : mRetentionDelegates) {
+            retentionDelegate.populateHandoffData(tab, builder);
+        }
+        PersistableBundle extras = buildHandoffExtras(mActivity, url, builder);
+        // Target permission-gated HandoffIntentDispatcher only when form data is attached so
+        // LaunchIntentDispatcher can verify the launch did not come from an untrusted local app
+        // while keeping IntentDispatcher for URL and scroll Handoff (crrev.com/c/8263223).
+        String targetActivityClassName =
+                extras.containsKey(IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT)
+                        ? HANDOFF_INTENT_DISPATCHER_CLASS_NAME
+                        : BrowserIntentUtils.CHROME_LAUNCHER_ACTIVITY_CLASS_NAME;
+        ComponentName componentName = new ComponentName(mActivity, targetActivityClassName);
+        return (HandoffActivityData) mDelegate.buildHandoffActivityData(componentName, url, extras);
     }
 
-    private String appendTextFragment(String url, String selector) {
-        Uri uri = Uri.parse(url);
-        String existingFragment = uri.getEncodedFragment();
-        if (existingFragment == null) existingFragment = "";
+    /**
+     * Restores any supported Handoff state from {@code intent} into {@code resultTab}.
+     *
+     * <p>This entry point is static because {@code ChromeTabbedActivity} processes launch and
+     * queued startup intents before {@code RootUiCoordinator} creates {@code HandoffController},
+     * and Handoff extras must still be scrubbed even when Handoff is disabled.
+     */
+    public static void maybeRestoreHandoffState(
+            @Nullable Tab resultTab, Intent intent, LoadUrlParams loadUrlParams) {
+        HandoffFormDelegate.maybeFillHandoffFormFields(resultTab, intent, loadUrlParams);
+    }
 
-        // 1. Keep any fragment text before ":~:text=" (e.g. "intro" in "#intro:~:text=old").
-        int directiveIndex = existingFragment.indexOf(LinkToTextHelper.TEXT_FRAGMENT_PREFIX);
-        String baseFragment =
-                directiveIndex >= 0
-                        ? existingFragment.substring(0, directiveIndex)
-                        : existingFragment;
-
-        // 2. When selector is empty, remove any existing ":~:text=" from the URL.
-        if (selector == null || selector.isEmpty()) {
-            if (directiveIndex < 0) {
-                return url;
-            }
-            return uri.buildUpon()
-                    .encodedFragment(baseFragment.isEmpty() ? null : baseFragment)
-                    .toString();
+    private static PersistableBundle buildHandoffExtras(
+            Activity activity, String url, HandoffRetentionDelegate.HandoffStateBuilder builder) {
+        PersistableBundle extras = new PersistableBundle();
+        extras.putBoolean(IntentHandler.EXTRA_INVOKED_FROM_HANDOFF, true);
+        extras.putString(IntentHandler.EXTRA_HANDOFF_URL, url);
+        extras.putString(Browser.EXTRA_APPLICATION_ID, activity.getPackageName());
+        extras.putBoolean(Browser.EXTRA_CREATE_NEW_TAB, true);
+        byte[] pageContext = builder.getPageContext();
+        // Attach Base64-encoded PageContext proto if non-empty form fields were extracted.
+        if (pageContext != null && pageContext.length > 0) {
+            extras.putString(
+                    IntentHandler.EXTRA_HANDOFF_PAGE_CONTEXT,
+                    Base64.encodeToString(pageContext, Base64.NO_WRAP));
         }
-
-        // 3. Otherwise, append ":~:text=<selector>" to baseFragment.
-        return uri.buildUpon()
-                .encodedFragment(baseFragment + LinkToTextHelper.TEXT_FRAGMENT_PREFIX + selector)
-                .toString();
+        return extras;
     }
 }

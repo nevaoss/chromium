@@ -11,6 +11,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 #include "base/no_destructor.h"
 #include "base/process/kill.h"
@@ -88,6 +89,7 @@ class CONTENT_EXPORT GpuDataManagerImpl : public GpuDataManager,
   bool IsGpuRasterizationForUIEnabled() override;
   void AppendGpuCommandLine(base::CommandLine* command_line,
                             GpuProcessKind kind) override;
+  std::vector<std::string> GetLogMessagesAsStrings() const override;
   void BlocklistWebGLForTesting() override;
   void SetSkiaGraphiteEnabledForTesting(bool enabled) override;
   void SetInitializedForTesting(bool initialized) override;
@@ -227,6 +229,11 @@ class CONTENT_EXPORT GpuDataManagerImpl : public GpuDataManager,
 #if BUILDFLAG(IS_LINUX)
   bool IsGpuMemoryBufferNV12Supported();
 #endif  // BUILDFLAG(IS_LINUX)
+
+#if BUILDFLAG(IS_ANDROID)
+  void SetAndroidIsolated(bool android_isolated);
+  bool IsAndroidIsolated() const;
+#endif  // BUILDFLAG(IS_ANDROID)
 
   // Binds a new Mojo receiver to handle requests from a renderer.
   static void BindReceiver(
