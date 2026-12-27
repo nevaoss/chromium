@@ -224,11 +224,6 @@ namespace web_app {
 class IsolatedWebAppInstallerViewController;
 }  // namespace web_app
 
-<<<<<<< HEAD
-namespace webid {
-class TestAccountSelectionView;
-}  // namespace webid
-
 // TODO(neva): Remove when WidgetDelegateView and
 // RegisterDeleteCallbackPassKey() is not in use in neva_app_runtime.
 #if BUILDFLAG(IS_NEVA_APPRUNTIME)
@@ -238,8 +233,6 @@ class WebAppWindow;
 }  // namespace neva_app_runtime
 #endif
 
-=======
->>>>>>> 161.0.8200.0~1
 namespace views {
 
 namespace test {

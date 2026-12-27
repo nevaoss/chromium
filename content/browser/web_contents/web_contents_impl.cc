@@ -11311,13 +11311,6 @@ void WebContentsImpl::SetFocusedFrame(FrameTreeNode* node,
     SetFocusedFrameTree(&node->frame_tree());
   }
 
-<<<<<<< HEAD
-#if BUILDFLAG(IS_NEVA_APPRUNTIME)
-  // Added for neva app-runtime frame focused notification
-  if (delegate_)
-    delegate_->DidFrameFocused();
-#endif
-=======
   // Close any popup widgets that weren't created by the newly focused frame.
   // The renderer doesn't always close its popup when its frame loses focus
   // (and a compromised renderer may never do so), and a popup that stays open
@@ -11326,7 +11319,12 @@ void WebContentsImpl::SetFocusedFrame(FrameTreeNode* node,
           features::kPopupWidgetRequiresFocusedCreator)) {
     ClosePopupWidgetsNotCreatedByFrame(*node->current_frame_host());
   }
->>>>>>> 161.0.8200.0~1
+
+#if BUILDFLAG(IS_NEVA_APPRUNTIME)
+  // Added for neva app-runtime frame focused notification
+  if (delegate_)
+    delegate_->DidFrameFocused();
+#endif
 
   CloseListenerManager::DidChangeFocusedFrame(this);
 }

@@ -227,7 +227,6 @@ void WaylandCursor::AttachAndCommit(wl_buffer* buffer,
     return;
   }
 
-<<<<<<< HEAD
 // TODO(neva): Workaround to fix cursor enlarging on webOS when clicking
 // (touching) the screen.
 // Need to investigate why the webOS behaviour is different from the upstream.
@@ -237,7 +236,6 @@ void WaylandCursor::AttachAndCommit(wl_buffer* buffer,
                             hotspot_y_dip);
 #endif  // BUILDFLAG(IS_WEBOS)
 
-=======
   // set_cursor updates the hotspot immediately, but the buffer only on commit,
   // so passing the new hotspot could show the old buffer with the new hotspot
   // for a frame.  Instead, keep the current hotspot and move it with the
@@ -246,7 +244,6 @@ void WaylandCursor::AttachAndCommit(wl_buffer* buffer,
   const gfx::Point hotspot = hotspot_dip_.value_or(new_hotspot);
   const int32_t dx = hotspot.x() - new_hotspot.x();
   const int32_t dy = hotspot.y() - new_hotspot.y();
->>>>>>> 161.0.8200.0~1
   wl_surface_damage(pointer_surface_.get(), 0, 0, buffer_width, buffer_height);
   if (wl::get_version_of_object(pointer_surface_.get()) <
       WL_SURFACE_OFFSET_SINCE_VERSION) {
