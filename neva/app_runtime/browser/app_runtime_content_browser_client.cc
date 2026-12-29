@@ -51,6 +51,7 @@
 #endif
 #include "ipc/constants.mojom.h"
 #include "net/base/filename_util.h"
+#include "net/base/is_potentially_trustworthy.h"
 #include "net/ssl/client_cert_identity.h"
 #include "net/ssl/client_cert_store.h"
 #include "net/ssl/ssl_private_key.h"
@@ -193,7 +194,7 @@ std::optional<storage::QuotaSettings> GetConfiguredQuotaSettings(
 
 void MaybeAppendSecureOriginsAllowlistSwitch(base::CommandLine* cmdline) {
   std::vector<std::string> allowlist =
-      network::SecureOriginAllowlist::GetInstance().GetCurrentAllowlist();
+      net::SecureOriginAllowlist::GetInstance().GetCurrentAllowlist();
   if (!allowlist.empty()) {
     cmdline->AppendSwitchASCII(
         network::switches::kUnsafelyTreatInsecureOriginAsSecure,
