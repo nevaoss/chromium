@@ -145,11 +145,8 @@ NetworkServiceClient::~NetworkServiceClient() {
     net::NetworkChangeNotifier::RemoveConnectionTypeObserver(this);
     net::NetworkChangeNotifier::RemoveMaxBandwidthObserver(this);
     net::NetworkChangeNotifier::RemoveIPAddressObserver(this);
-<<<<<<< HEAD
-#endif  // !BUILDFLAG(IS_NEVA_APPRUNTIME)
-=======
     net::NetworkChangeNotifier::RemoveConnectionCostObserver(this);
->>>>>>> 161.0.8209.0~1
+#endif  // !BUILDFLAG(IS_NEVA_APPRUNTIME)
 #endif  // BUILDFLAG(IS_ANDROID) || BUILDFLAG(IS_LINUX)
   }
 }

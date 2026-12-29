@@ -421,18 +421,6 @@ NetworkService::NetworkService(
   // `registry` holds a valid instance when a NetworkService is out-of-process.
   if (registry_) {
     mojo::SetDefaultProcessErrorHandler(base::BindRepeating(&HandleBadMessage));
-<<<<<<< HEAD
-#if BUILDFLAG(IS_LINUX)
-    // TODO(neva): Workaround to fix webruntime crash caused by enabling
-    // AddressTrackerLinuxIsProxied feature by default in the upstream CL
-    // http://crrev.com/c/7887860. We'll revise this issue in NEVA-8175.
-#if !BUILDFLAG(IS_NEVA_APPRUNTIME)
-    net::NetworkChangeNotifier::SetFactory(
-        new network::NetworkChangeNotifierPassiveFactory());
-#endif  // !BUILDFLAG(IS_NEVA_APPRUNTIME)
-#endif
-=======
->>>>>>> 161.0.8209.0~1
   }
 
   if (receiver.is_valid()) {
@@ -463,10 +451,15 @@ void NetworkService::Initialize(mojom::NetworkServiceParamsPtr params,
   }
 
 #if BUILDFLAG(IS_LINUX)
+  // TODO(neva): Workaround to fix webruntime crash caused by enabling
+  // AddressTrackerLinuxIsProxied feature by default in the upstream CL
+  // http://crrev.com/c/7887860. We'll revise this issue in NEVA-8175.
+#if !BUILDFLAG(IS_NEVA_APPRUNTIME)
   if (registry_ && !mock_network_change_notifier) {
     net::NetworkChangeNotifier::SetFactory(
         new network::NetworkChangeNotifierPassiveFactory());
   }
+#endif  // !BUILDFLAG(IS_NEVA_APPRUNTIME)
 #endif
 
   std::unique_ptr<net::NetworkChangeNotifier> network_change_notifier =

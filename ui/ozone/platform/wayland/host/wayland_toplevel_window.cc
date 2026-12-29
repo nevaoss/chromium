@@ -606,7 +606,6 @@ bool WaylandToplevelWindow::ShouldUseNativeFrame() const {
   return use_native_frame_ && connection()->xdg_decoration_manager_v1();
 }
 
-<<<<<<< HEAD
 ///@name IS_NEVA_APPRUNTIME
 ///@{
 void WaylandToplevelWindow::HandleActivationChanged(bool is_activated) {
@@ -616,7 +615,7 @@ void WaylandToplevelWindow::HandleActivationChanged(bool is_activated) {
   }
 }
 ///@}
-=======
+
 std::optional<bool> WaylandToplevelWindow::GetCompositorEnforcedNativeFrame()
     const {
   if (use_native_frame_ == requested_native_frame_) {
@@ -637,7 +636,6 @@ void WaylandToplevelWindow::OnDecorationModeConfigured(bool server_side) {
   UpdateWindowMask();
   delegate()->OnCompositorEnforcedNativeFrameChanged();
 }
->>>>>>> 161.0.8209.0~1
 
 bool WaylandToplevelWindow::ShouldUpdateWindowShape() const {
   return true;
