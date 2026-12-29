@@ -1714,7 +1714,10 @@ RenderWidgetHostViewAura::CreateSyntheticGestureTarget() {
 
 blink::mojom::InputEventResultState RenderWidgetHostViewAura::FilterInputEvent(
     const blink::WebInputEvent& input_event) {
-<<<<<<< HEAD
+  if (destroy_pending()) {
+    return blink::mojom::InputEventResultState::kNotConsumed;
+  }
+  ScopedInputDispatchPin pin(this);
 #if BUILDFLAG(IS_NEVA_APPRUNTIME) && defined(ENABLE_PINCH_TO_ZOOM)
   if (blink::WebInputEvent::IsPinchGestureEventType(input_event.GetType())) {
     if (host()->delegate()) {
@@ -1726,12 +1729,6 @@ blink::mojom::InputEventResultState RenderWidgetHostViewAura::FilterInputEvent(
     }
   }
 #endif
-=======
-  if (destroy_pending()) {
-    return blink::mojom::InputEventResultState::kNotConsumed;
-  }
-  ScopedInputDispatchPin pin(this);
->>>>>>> 161.0.8209.0~1
   bool consumed = false;
   if (input_event.GetType() == WebInputEvent::Type::kGestureFlingStart) {
     const WebGestureEvent& gesture_event =
